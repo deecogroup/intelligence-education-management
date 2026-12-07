@@ -1,5 +1,5 @@
 import type { FileStorage } from "@/lib/storage";
-import { canImport, type StaffContext } from "./access";
+import { canImport, canUseImport, type StaffContext } from "./access";
 import { checkMapping, headerSignature, suggestMapping, type ColumnMapping, type MappingProblem } from "./mapping";
 import { parsePreview, ParseError, type ParseErrorCode, type Preview } from "./parse";
 import type { ImportRepository } from "./repository";
@@ -35,18 +35,11 @@ export async function uploadImportFile(
   const jobId = deps.newId();
   // The key holds ids only, never the original file name (which may contain personal data).
   const fileKey = `tenants/${ctx.tenantId}/branches/${input.branchId}/imports/${jobId}`;
-  await deps.storage.put(fileKey, input.bytes, {
-    tenantId: ctx.tenantId,
-    branchId: input.branchId,
-    contentType: input.contentType,
-    byteLength: input.bytes.byteLength,
-  });
   await deps.repo.createJob({
     id: jobId,
     tenantId: ctx.tenantId,
     branchId: input.branchId,
     createdBy: ctx.userId,
-    status: "mapping",
     fileKey,
     fileName: input.fileName,
     headers: preview.headers,
@@ -55,6 +48,13 @@ export async function uploadImportFile(
   });
 
   const saved = await deps.repo.findMapping(ctx.tenantId, input.branchId, headerSignature(preview.headers));
+  // The file is written last, so a failed database write leaves no file without a job.
+  await deps.storage.put(fileKey, input.bytes, {
+    tenantId: ctx.tenantId,
+    branchId: input.branchId,
+    contentType: input.contentType,
+    byteLength: input.bytes.byteLength,
+  });
   return saved
     ? { ok: true, jobId, preview, mapping: saved.mapping, mappingSource: "saved" }
     : { ok: true, jobId, preview, mapping: suggestMapping(preview.headers), mappingSource: "suggested" };
@@ -62,22 +62,33 @@ export async function uploadImportFile(
 
 export type SaveMappingResult =
   | { ok: true }
-  | { ok: false; status: 403 | 404 }
+  | { ok: false; status: 403 | 404 | 409 }
   | { ok: false; status: 422; problem: MappingProblem };
 
-/** Step 2: save the mapping for the job's tenant and branch, for files with the same headers. */
+/**
+ * Step 2: save the mapping on the job, and for the job's tenant and branch so that it is
+ * suggested for later files with the same headers.
+ */
 export async function saveImportMapping(
   deps: ImportDeps,
   ctx: StaffContext,
   input: { jobId: string; mapping: readonly unknown[] },
 ): Promise<SaveMappingResult> {
+  // Roles that never import get 403 before the lookup (row-level security would hide the job).
+  if (!canUseImport(ctx)) return { ok: false, status: 403 };
   const job = await deps.repo.getJob(ctx.tenantId, input.jobId);
   if (!job) return { ok: false, status: 404 };
   if (!canImport(ctx, job.branchId)) return { ok: false, status: 403 };
+  if (job.status !== "mapping" && job.status !== "validated") return { ok: false, status: 409 };
 
   const problem = checkMapping(job.headers, input.mapping);
   if (problem) return { ok: false, status: 422, problem };
 
+  // The job keeps the mapping it will be checked with (#27); a later file with the same
+  // headers in this branch gets it suggested. A job past the check step cannot be remapped.
+  if (!(await deps.repo.setJobMapping(ctx.tenantId, job.id, input.mapping as ColumnMapping))) {
+    return { ok: false, status: 409 };
+  }
   await deps.repo.saveMapping({
     tenantId: ctx.tenantId,
     branchId: job.branchId,
