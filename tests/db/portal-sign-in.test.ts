@@ -1,10 +1,13 @@
 // Portal sign-in (issue #43, ADR 0010, drizzle/0009_portal_sign_in.sql): eligibility by phone,
 // app_portal_open_account() after a consumed code, the account's current students, who may call
 // the functions, no new direct access for the app's anonymous context, staff policies unchanged,
-// the keyed code-hash CHECK and the SECURITY DEFINER inventory. Runs as the APP role; fixtures
-// are written as the seed owner (a `user` context) and every test rolls back.
+// the keyed code-hash CHECK, the one_time_code guard, accounts following the holder's phone and
+// the SECURITY DEFINER inventory. Runs as the APP role; fixtures are written as the seed owner
+// (a `user` context) and every test rolls back, except the code rows of earlier "request
+// steps" (committed on purpose, deleted in afterAll).
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { anonymousContext, type RequestContext, type SystemContext } from "@/db/context";
@@ -34,10 +37,22 @@ const anon = (t = A) => anonymousContext(t.id);
 const HASH = "0".repeat(64);
 
 let app: { db: Db; close: () => Promise<void> };
+/** Raw app-role connections for the request steps below (outside the test's transaction). */
+let raw: postgres.Sql;
 beforeAll(() => {
   app = createDb(process.env.DATABASE_URL!, { max: 1 });
+  raw = postgres(process.env.DATABASE_URL!, { max: 8, onnotice: () => {} });
 });
 afterAll(async () => {
+  for (const t of [A, B]) {
+    const ids = committedCodes.filter((c) => c.tenantId === t.id).map((c) => c.id);
+    if (ids.length === 0) continue;
+    await raw.begin(async (c) => {
+      await setAnon(c, t.id);
+      await c`delete from one_time_code where id = any(${ids}::uuid[])`;
+    });
+  }
+  await raw?.end({ timeout: 5 });
   await app?.close();
 });
 
@@ -59,9 +74,69 @@ async function pgError(p: Promise<unknown>): Promise<string> {
   throw new Error("expected the query to fail");
 }
 
+// ---- request steps: code rows written by an EARLIER transaction -------------------------------
+// app_portal_open_account accepts only a code row created before the calling transaction
+// started (created_at < now()), and one_time_code_guard pins created_at to the inserting
+// transaction's now(). So each test opens a few "request step" transactions BEFORE its own
+// transaction starts; requestCode() later writes a row in one of them and commits it, as
+// requestPortalCode does, and the row is then visible to the (read committed) test.
+
+type Tenant = typeof A;
+async function setAnon(c: postgres.Sql | postgres.TransactionSql | postgres.ReservedSql, tenantId: string) {
+  await c`select set_config('app.tenant_id', ${tenantId}, true), set_config('app.actor_type', 'anonymous', true),
+    set_config('app.user_id', '', true), set_config('app.role', '', true), set_config('app.branch_ids', '', true)`;
+}
+const committedCodes: { tenantId: string; id: string }[] = [];
+let pendingSteps: postgres.ReservedSql[] = [];
+const STEPS_PER_TEST = 4;
+
+async function openRequestSteps(): Promise<void> {
+  pendingSteps = await Promise.all(
+    Array.from({ length: STEPS_PER_TEST }, async () => {
+      const c = await raw.reserve();
+      await c`begin`;
+      await c`select now()`;
+      return c;
+    }),
+  );
+}
+async function closeRequestSteps(): Promise<void> {
+  const left = pendingSteps;
+  pendingSteps = [];
+  for (const c of left) {
+    await c`rollback`;
+    c.release();
+  }
+}
+
+/**
+ * A portal_sign_in code row for `phone`, committed by a request step that started before the
+ * test's transaction. `expiresIn` is an interval (negative = already expired); `consumed`
+ * also counts a guess and consumes it inside that earlier step.
+ */
+async function requestCode(phone: string, o: { t?: Tenant; expiresIn?: string; consumed?: boolean } = {}): Promise<string> {
+  const c = pendingSteps.shift();
+  if (!c) throw new Error(`a test may write at most ${STEPS_PER_TEST} earlier codes`);
+  const t = o.t ?? A;
+  try {
+    await setAnon(c, t.id);
+    const [r] = await c<{ id: string }[]>`insert into one_time_code (tenant_id, phone, code_hash, channel, expires_at)
+      values (${t.id}, ${phone}, ${HASH}, 'sms', now() + ${o.expiresIn ?? "5 minutes"}::interval) returning id`;
+    if (o.consumed) {
+      await c`update one_time_code set attempts = attempts + 1, consumed_at = now() where id = ${r.id}`;
+    }
+    await c`commit`;
+    committedCodes.push({ tenantId: t.id, id: r.id });
+    return r.id;
+  } finally {
+    c.release();
+  }
+}
+
 class Rollback extends Error {}
 async function inRolledBack<T>(c: RequestContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
   let result: T | undefined;
+  await openRequestSteps();
   try {
     await withTenant(
       c,
@@ -73,6 +148,8 @@ async function inRolledBack<T>(c: RequestContext, fn: (tx: Tx) => Promise<T>): P
     );
   } catch (e) {
     if (!(e instanceof Rollback)) throw e;
+  } finally {
+    await closeRequestSteps();
   }
   return result as T;
 }
@@ -162,20 +239,18 @@ async function eligible(tx: Tx, phone: string | null): Promise<boolean> {
   return r.ok;
 }
 
-/** A sign-in code for `phone`, consumed now (this transaction) unless `consumed` says otherwise. */
-async function consumedCode(tx: Tx, phone: string, consumed: Q | null = sql`now()`, expires: Q = sql`now() + interval '5 minutes'`) {
-  const r = await one<{ id: string }>(
-    tx,
-    sql`insert into one_time_code (tenant_id, phone, code_hash, channel, expires_at, consumed_at)
-        values (${A.id}, ${phone}, ${HASH}, 'sms', ${expires}, ${consumed}) returning id`,
-  );
-  return r.id;
+/** The verify step in the test's transaction (anonymous context): count a guess, consume. */
+async function guessAndConsume(tx: Tx, codeId: string, o: { guess?: boolean; consume?: boolean } = {}): Promise<void> {
+  if (o.guess ?? true) await tx.execute(sql`update one_time_code set attempts = attempts + 1 where id = ${codeId}`);
+  if (o.consume ?? true) await tx.execute(sql`update one_time_code set consumed_at = now() where id = ${codeId}`);
 }
 
 type Opened = { outcome: string; portal_account_id: string | null; kind: string | null; student_ids: string[] };
+/** The full sign-in of `phone`: a code from an earlier request, guessed and consumed here. */
 async function open(tx: Tx, phone: string): Promise<Opened> {
+  const codeId = await requestCode(phone);
   await asAnon(tx);
-  const codeId = await consumedCode(tx, phone);
+  await guessAndConsume(tx, codeId);
   const r = await one<Opened>(tx, sql`select * from app_portal_open_account(${codeId})`);
   await asOwner(tx);
   return r;
@@ -398,23 +473,116 @@ describe("app_portal_open_account", () => {
     expect(r.links).toEqual([]);
   });
 
-  it("phone conflicts: the holder's account has another phone, or another holder's account has this one", async () => {
+  it("staff changed the holder's phone: signing in with the new phone moves the account and ends its sessions", async () => {
     const r = await inRolledBack(ownerCtx(), async (tx) => {
       const f = await family(tx);
-      const otherPhone = newPhone();
-      const accountId = await addAccount(tx, { guardianId: f.guardianId }, otherPhone);
-      const own = await open(tx, f.phone);
+      const oldPhone = newPhone();
+      const accountId = await addAccount(tx, { guardianId: f.guardianId }, oldPhone);
+      await asAnon(tx);
+      await tx.execute(sql`insert into session (token_hash, tenant_id, portal_account_id, auth_method, idle_expires_at, expires_at)
+        values (${randomUUID().replace(/-/g, "").repeat(2)}, ${A.id}, ${accountId}, 'otp_sms',
+          now() + interval '1 day', now() + interval '30 days')`);
+      await asOwner(tx);
+      const oldPhoneNow = await eligible(tx, oldPhone);
+      const o = await open(tx, f.phone);
+      const acc = await one<{ phone: string; signed: boolean }>(
+        tx,
+        sql`select phone, last_sign_in_at = now() as signed from portal_account where id = ${accountId}`,
+      );
+      await asAnon(tx);
+      const sessions = await one<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from session where portal_account_id = ${accountId}`,
+      );
+      await asOwner(tx);
+      return { o, accountId, acc, sessions: sessions.n, f, oldPhoneNow, ids: await studentIds(tx, accountId) };
+    });
+    expect(r.oldPhoneNow).toBe(false);
+    expect(r.o).toEqual({ outcome: "signed_in", portal_account_id: r.accountId, kind: "guardian", student_ids: [r.f.studentId] });
+    expect(r.acc).toEqual({ phone: r.f.phone, signed: true });
+    expect(r.sessions).toBe(0);
+    expect(r.ids).toEqual([r.f.studentId]);
+  });
 
+  it("a student account follows the student's new phone too", async () => {
+    const r = await inRolledBack(ownerCtx(), async (tx) => {
+      const p = newPhone();
+      const s = await addStudent(tx, { phone: p, portalAccess: true, dob: sql`'2000-01-01'::date` });
+      const accountId = await addAccount(tx, { studentId: s }, newPhone());
+      const o = await open(tx, p);
+      const acc = await one<{ phone: string }>(tx, sql`select phone from portal_account where id = ${accountId}`);
+      return { o, accountId, acc, p };
+    });
+    expect(r.o).toMatchObject({ outcome: "signed_in", portal_account_id: r.accountId, kind: "student" });
+    expect(r.acc.phone).toBe(r.p);
+  });
+
+  it("phone conflicts: another holder's account has this phone (whether or not the holder has an account)", async () => {
+    const r = await inRolledBack(ownerCtx(), async (tx) => {
+      // The holder has an account with an older phone, but another account holds the new one.
+      const f = await family(tx);
+      const oldPhone = newPhone();
+      const accountId = await addAccount(tx, { guardianId: f.guardianId }, oldPhone);
+      const s1 = await addStudent(tx, { phone: newPhone(), portalAccess: true, dob: sql`'2000-01-01'::date` });
+      await addAccount(tx, { studentId: s1 }, f.phone);
+      const own = await open(tx, f.phone);
+      const kept = await one<{ phone: string; last: string | null }>(
+        tx,
+        sql`select phone, last_sign_in_at as last from portal_account where id = ${accountId}`,
+      );
+
+      // The holder has no account and another holder's account has the phone.
       const g = await family(tx);
-      const s = await addStudent(tx, { phone: newPhone(), portalAccess: true, dob: sql`'2000-01-01'::date` });
-      await addAccount(tx, { studentId: s }, g.phone); // a student's account holds the guardian's phone
+      const s2 = await addStudent(tx, { phone: newPhone(), portalAccess: true, dob: sql`'2000-01-01'::date` });
+      await addAccount(tx, { studentId: s2 }, g.phone); // a student's account holds the guardian's phone
       const other = await open(tx, g.phone);
       const n = await one<{ n: number }>(tx, sql`select count(*)::int as n from portal_account where guardian_id = ${g.guardianId}`);
-      return { own, accountId, other, n: n.n };
+      return { own, accountId, kept, oldPhone, other, n: n.n };
     });
     expect(r.own).toEqual({ outcome: "phone_conflict", portal_account_id: r.accountId, kind: "guardian", student_ids: [] });
+    expect(r.kept).toEqual({ phone: r.oldPhone, last: null });
     expect(r.other).toEqual({ outcome: "phone_conflict", portal_account_id: null, kind: "guardian", student_ids: [] });
     expect(r.n).toBe(0);
+  });
+
+  it("only the definer moves an account, and only to its holder's current phone", async () => {
+    const owner = createDb(process.env.DATABASE_OWNER_URL!, { max: 1 });
+    try {
+      const r = await inRolledBack(ownerCtx(), async (tx) => {
+        const f = await family(tx);
+        const accountId = await addAccount(tx, { guardianId: f.guardianId }, newPhone());
+        await asAnon(tx);
+        const direct = await failsInSavepoint(tx, sql`update portal_account set phone = ${f.phone} where id = ${accountId}`);
+        return { direct, f, accountId };
+      });
+      expect(r.direct).toMatch(/only the last sign-in time/);
+      // The owner role (as inside the definer) in the anonymous context: the holder's phone only.
+      const asOwnerRole = await (async () => {
+        let out: { other: string; holder: number } | undefined;
+        try {
+          await withTenant(
+            ownerCtx(),
+            async (tx) => {
+              const f = await family(tx);
+              const accountId = await addAccount(tx, { guardianId: f.guardianId }, newPhone());
+              await asAnon(tx);
+              const other = await failsInSavepoint(tx, sql`update portal_account set phone = ${newPhone()} where id = ${accountId}`);
+              const holder = await rows(tx, sql`update portal_account set phone = ${f.phone} where id = ${accountId} returning 1`);
+              out = { other, holder: holder.length };
+              throw new Rollback();
+            },
+            owner.db,
+          );
+        } catch (e) {
+          if (!(e instanceof Rollback)) throw e;
+        }
+        return out!;
+      })();
+      expect(asOwnerRole.other).toMatch(/only the last sign-in time/);
+      expect(asOwnerRole.holder).toBe(1);
+    } finally {
+      await owner.close();
+    }
   });
 
   it("not eligible: no account, no links", async () => {
@@ -428,32 +596,97 @@ describe("app_portal_open_account", () => {
     expect(r.n).toBe(0);
   });
 
-  it("needs a portal sign-in code consumed by this transaction and not expired", async () => {
+  it("needs a portal sign-in code from an earlier request, guessed and consumed by this transaction, not expired", async () => {
     const r = await inRolledBack(ownerCtx(), async (tx) => {
       const f = await family(tx);
+      const notConsumed = await requestCode(f.phone);
+      const noGuess = await requestCode(f.phone);
+      const consumedEarlier = await requestCode(f.phone, { consumed: true });
+      const expired = await requestCode(f.phone, { expiresIn: "-1 second" });
       await asAnon(tx);
-      const cases = {
-        notConsumed: await consumedCode(tx, f.phone, null),
-        consumedEarlier: await consumedCode(tx, f.phone, sql`now() - interval '1 minute'`),
-        expired: await consumedCode(tx, f.phone, sql`now()`, sql`now() - interval '1 second'`),
-        unknown: randomUUID(),
-      };
+      await guessAndConsume(tx, notConsumed, { consume: false });
+      await guessAndConsume(tx, noGuess, { guess: false });
+      await guessAndConsume(tx, expired);
+      // N1: a clean row written by this transaction and consumed at once (no earlier request).
+      const sameTx = await one<{ id: string }>(
+        tx,
+        sql`insert into one_time_code (tenant_id, phone, code_hash, channel, expires_at)
+            values (${A.id}, ${f.phone}, ${HASH}, 'sms', now() + interval '5 minutes') returning id`,
+      );
+      await guessAndConsume(tx, sameTx.id);
+      const cases = { notConsumed, noGuess, consumedEarlier, expired, sameTransaction: sameTx.id, unknown: randomUUID() };
       const out: Record<string, string> = {};
       for (const [k, id] of Object.entries(cases)) {
         out[k] = await failsInSavepoint(tx, sql`select * from app_portal_open_account(${id})`);
       }
-      // a code of another center, consumed now
-      await setRequestContext(tx, anon(B));
-      const other = await one<{ id: string }>(
-        tx,
-        sql`insert into one_time_code (tenant_id, phone, code_hash, channel, expires_at, consumed_at)
-            values (${B.id}, ${f.phone}, ${HASH}, 'sms', now() + interval '5 minutes', now()) returning id`,
-      );
-      await asAnon(tx);
-      out.otherCenter = await failsInSavepoint(tx, sql`select * from app_portal_open_account(${other.id})`);
-      return out;
+      const n = await one<{ n: number }>(tx, sql`select count(*)::int as n from portal_account where phone = ${f.phone}`);
+      return { out, n: n.n };
     });
-    for (const msg of Object.values(r)) expect(msg).toMatch(/consumed by this transaction/);
+    expect(Object.keys(r.out)).toHaveLength(6);
+    for (const msg of Object.values(r.out)) expect(msg).toMatch(/guessed and consumed by this transaction/);
+    expect(r.n).toBe(0);
+  });
+
+  it("a code of another center, consumed now, is refused", async () => {
+    const r = await inRolledBack(ownerCtx(), async (tx) => {
+      const f = await family(tx);
+      const other = await requestCode(f.phone, { t: B });
+      await setRequestContext(tx, anon(B));
+      await guessAndConsume(tx, other);
+      await asAnon(tx);
+      return failsInSavepoint(tx, sql`select * from app_portal_open_account(${other})`);
+    });
+    expect(r).toMatch(/guessed and consumed by this transaction/);
+  });
+});
+
+describe("one_time_code_guard: how a code row may be written", () => {
+  it("a new row starts unused: inserting it consumed, guessed or backdated is refused", async () => {
+    const r = await inRolledBack(anon(), async (tx) => {
+      const insert = (extra: Q, values: Q) =>
+        failsInSavepoint(
+          tx,
+          sql`insert into one_time_code (tenant_id, phone, code_hash, channel, expires_at${extra})
+              values (${A.id}, '0100000000', ${HASH}, 'sms', now() + interval '5 minutes'${values})`,
+        );
+      return [
+        await insert(sql`, consumed_at`, sql`, now()`),
+        await insert(sql`, attempts`, sql`, 1`),
+        await insert(sql`, created_at`, sql`, now() - interval '1 minute'`),
+        await insert(sql`, created_at, attempts, consumed_at`, sql`, now() - interval '1 minute', 1, now()`),
+      ];
+    });
+    for (const m of r) expect(m).toMatch(/a new one-time code starts unused/);
+  });
+
+  it("an update may only count attempts, consume now or expire sooner", async () => {
+    const r = await inRolledBack(anon(), async (tx) => {
+      const id = await requestCode(newPhone());
+      await asAnon(tx);
+      const bad = [
+        sql`update one_time_code set phone = '0100000009' where id = ${id}`,
+        sql`update one_time_code set code_hash = ${"a".repeat(64)} where id = ${id}`,
+        sql`update one_time_code set created_at = created_at - interval '1 minute' where id = ${id}`,
+        sql`update one_time_code set consumed_at = now() - interval '1 minute' where id = ${id}`,
+        sql`update one_time_code set expires_at = expires_at + interval '1 minute' where id = ${id}`,
+      ];
+      const out: string[] = [];
+      for (const q of bad) out.push(await failsInSavepoint(tx, q));
+      // the verify step's writes are fine
+      await tx.execute(sql`update one_time_code set attempts = attempts + 1 where id = ${id}`);
+      await tx.execute(sql`update one_time_code set consumed_at = now() where id = ${id}`);
+      await tx.execute(sql`update one_time_code set expires_at = now() - interval '1 second' where id = ${id}`);
+      out.push(await failsInSavepoint(tx, sql`update one_time_code set attempts = 0 where id = ${id}`));
+      out.push(await failsInSavepoint(tx, sql`update one_time_code set consumed_at = null where id = ${id}`));
+      const row = await one<{ attempts: number; consumed: boolean }>(
+        tx,
+        sql`select attempts, consumed_at = now() as consumed from one_time_code where id = ${id}`,
+      );
+      return { out, row };
+    });
+    expect(r.out).toHaveLength(7);
+    for (const m of r.out) expect(m).toMatch(/may only count attempts, be consumed now or expire sooner/);
+    expect(r.row).toEqual({ attempts: 1, consumed: true });
   });
 });
 

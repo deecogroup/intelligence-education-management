@@ -14,9 +14,86 @@
 -- student_guardian, consent_record and portal_account_student are narrowed `TO iem_app`
 -- (unchanged for the app) and replaced for iem_owner by `TO iem_owner` policies that keep the
 -- old rule for staff contexts and add the anonymous actor where the sign-in needs it.
+-- Two triggers: one_time_code_guard (new) fixes how a code row may be written, and
+-- portal_account_pre_sign_in_guard (0004, replaced) lets the definer move an account to its
+-- holder's current phone.
 ALTER TABLE "audit_log" DROP CONSTRAINT "audit_log_action_check";--> statement-breakpoint
 ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out'));--> statement-breakpoint
 ALTER TABLE "one_time_code" ADD CONSTRAINT "one_time_code_code_hash_check" CHECK ("one_time_code"."code_hash" ~ '^[0-9a-f]{64}$');
+--> statement-breakpoint
+
+-- ===== one_time_code lifecycle guard ========================================================
+-- app_portal_open_account trusts a code row only when it was created by an EARLIER transaction
+-- (created_at < now()), has had a guess counted (attempts >= 1) and was consumed by the
+-- calling transaction (consumed_at = now()). That only means something if a row cannot be
+-- written in that state directly, so for every role:
+-- * INSERT: created_at = now() (the default), attempts = 0, consumed_at NULL;
+-- * UPDATE: only attempts (never down), consumed_at (NULL -> now() only, never cleared or
+--   moved) and expires_at (never later) change; phone, hash, tenant, created_at are fixed.
+-- The database cannot check the code itself (the HMAC key lives in the app), so an attacker
+-- running arbitrary SQL as iem_app could still request a code in one transaction and consume
+-- it in a second one. What this closes is opening an account in a single statement or
+-- transaction, and an app bug that consumes a code it never checked (ADR 0010 §1).
+CREATE FUNCTION one_time_code_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.created_at IS DISTINCT FROM now() OR NEW.attempts <> 0 OR NEW.consumed_at IS NOT NULL THEN
+      RAISE EXCEPTION 'a new one-time code starts unused: created now, no attempts, not consumed'
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF (to_jsonb(NEW) - 'attempts' - 'consumed_at' - 'expires_at')
+          IS DISTINCT FROM (to_jsonb(OLD) - 'attempts' - 'consumed_at' - 'expires_at')
+        OR NEW.attempts < OLD.attempts
+        OR NEW.expires_at > OLD.expires_at
+        OR (NEW.consumed_at IS DISTINCT FROM OLD.consumed_at
+            AND (OLD.consumed_at IS NOT NULL OR NEW.consumed_at IS DISTINCT FROM now())) THEN
+    RAISE EXCEPTION 'a one-time code may only count attempts, be consumed now or expire sooner'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION one_time_code_guard() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER one_time_code_guard
+  BEFORE INSERT OR UPDATE ON one_time_code
+  FOR EACH ROW EXECUTE FUNCTION one_time_code_guard();
+--> statement-breakpoint
+
+-- ===== portal_account: the account follows its holder's phone ===============================
+-- Replaces the 0004 body. Before sign-in (no staff role) only last_sign_in_at may change, as
+-- before, with one addition: app_portal_open_account (running as iem_owner) may move an
+-- account to its holder's CURRENT phone, after the visitor proved that phone with a code (a
+-- staff member changed the guardian's or student's phone). The app role (iem_app) still
+-- changes last_sign_in_at only, and nobody may move an account to a phone that is not the
+-- holder's phone of record. The function runs as the invoker: current_user is iem_owner only
+-- inside a definer function or a connection of the owner role (migrations, seed).
+CREATE OR REPLACE FUNCTION portal_account_pre_sign_in_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+DECLARE
+  v_ignore text[] := ARRAY['last_sign_in_at', 'updated_at'];
+BEGIN
+  IF public.app_current_role() IS NULL THEN
+    IF NEW.phone IS DISTINCT FROM OLD.phone AND current_user = 'iem_owner'
+       AND (EXISTS (SELECT 1 FROM public.guardian g
+                    WHERE g.tenant_id = NEW.tenant_id AND g.id = NEW.guardian_id AND g.phone = NEW.phone)
+            OR EXISTS (SELECT 1 FROM public.student s
+                       WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.student_id AND s.phone = NEW.phone)) THEN
+      v_ignore := v_ignore || 'phone'::text;
+    END IF;
+    IF (to_jsonb(NEW) - v_ignore) IS DISTINCT FROM (to_jsonb(OLD) - v_ignore) THEN
+      RAISE EXCEPTION 'before sign-in only the last sign-in time of a portal account may change'
+        USING ERRCODE = 'insufficient_privilege';
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$$;
 --> statement-breakpoint
 
 -- ===== Policies: staff rules unchanged for iem_app, sign-in reads for the definer ===========
@@ -74,8 +151,8 @@ CREATE POLICY consent_record_owner_insert ON consent_record AS RESTRICTIVE FOR I
 -- portal_account: the app's anonymous context still cannot create accounts (staff_insert stays
 -- for iem_app); the definer creates them. tenant_isolation, restricted_portal_identity
 -- (anonymous or staff with the holder visible), portal_account_staff_delete (every role) and
--- the trigger portal_account_pre_sign_in_guard (anonymous UPDATE: last_sign_in_at only) apply
--- to the definer unchanged.
+-- the trigger portal_account_pre_sign_in_guard (anonymous UPDATE: last_sign_in_at only; the
+-- definer may also move the account to its holder's current phone, below) apply to the definer.
 ALTER POLICY portal_account_staff_insert ON portal_account TO iem_app;
 --> statement-breakpoint
 -- portal_account_student: the app keeps its rules (anonymous reads; staff writes of family
@@ -161,9 +238,11 @@ REVOKE ALL ON FUNCTION app_portal_eligible_students(text, uuid) FROM PUBLIC;
 --   with this phone wins; otherwise exactly one eligible student with this phone (two or more
 --   students sharing it and no guardian = not eligible);
 -- * 'account_disabled': the holder's account is disabled;
--- * 'phone_conflict': the holder's account has another phone, or the holder has no account and
---   another holder's account has this phone (portal_account.phone is unique per tenant);
--- * 'eligible': kind and holder set; portal_account_id is the holder's account or NULL.
+-- * 'phone_conflict': another holder's account has this phone (portal_account.phone is unique
+--   per tenant);
+-- * 'eligible': kind and holder set; portal_account_id is the holder's account or NULL. The
+--   holder's account may still have an older phone (staff changed the holder's phone): signing
+--   in moves it to this one (app_portal_open_account).
 CREATE FUNCTION app_portal_resolve_phone(p_phone text)
   RETURNS TABLE (outcome text, kind text, guardian_id uuid, student_id uuid, portal_account_id uuid)
   LANGUAGE plpgsql STABLE
@@ -177,7 +256,6 @@ DECLARE
   v_student uuid;
   v_students uuid[];
   v_account uuid;
-  v_account_phone text;
   v_account_status text;
 BEGIN
   IF v_tenant IS NULL OR p_phone IS NULL OR p_phone !~ '^0[0-9]{9}$' THEN
@@ -202,24 +280,19 @@ BEGIN
     v_student := v_students[1];
   END IF;
 
-  SELECT pa.id, pa.phone, pa.status INTO v_account, v_account_phone, v_account_status
+  SELECT pa.id, pa.status INTO v_account, v_account_status
   FROM public.portal_account pa
   WHERE pa.tenant_id = v_tenant
     AND ((v_kind = 'guardian' AND pa.guardian_id = v_guardian)
          OR (v_kind = 'student' AND pa.student_id = v_student));
-  IF v_account IS NOT NULL THEN
-    IF v_account_status = 'disabled' THEN
-      RETURN QUERY SELECT 'account_disabled'::text, v_kind, v_guardian, v_student, v_account;
-    ELSIF v_account_phone <> p_phone THEN
-      RETURN QUERY SELECT 'phone_conflict'::text, v_kind, v_guardian, v_student, v_account;
-    ELSE
-      RETURN QUERY SELECT 'eligible'::text, v_kind, v_guardian, v_student, v_account;
-    END IF;
+  IF v_account_status = 'disabled' THEN
+    RETURN QUERY SELECT 'account_disabled'::text, v_kind, v_guardian, v_student, v_account;
   ELSIF EXISTS (SELECT 1 FROM public.portal_account pa
-                WHERE pa.tenant_id = v_tenant AND pa.phone = p_phone) THEN
-    RETURN QUERY SELECT 'phone_conflict'::text, v_kind, v_guardian, v_student, NULL::uuid;
+                WHERE pa.tenant_id = v_tenant AND pa.phone = p_phone
+                  AND pa.id IS DISTINCT FROM v_account) THEN
+    RETURN QUERY SELECT 'phone_conflict'::text, v_kind, v_guardian, v_student, v_account;
   ELSE
-    RETURN QUERY SELECT 'eligible'::text, v_kind, v_guardian, v_student, NULL::uuid;
+    RETURN QUERY SELECT 'eligible'::text, v_kind, v_guardian, v_student, v_account;
   END IF;
 END
 $$;
@@ -249,12 +322,16 @@ BEGIN
 END
 $$;
 --> statement-breakpoint
--- Verify step, after the app has checked the code and set consumed_at = now() on its
--- one_time_code row in the SAME transaction (consumed_at equals the transaction's now(); the
--- row must be a portal_sign_in code, not expired). The phone comes from that row, never from
--- the caller. Resolves the phone again, and when eligible: creates the holder's account or
--- reuses it, stamps last_sign_in_at, and syncs portal_account_student to exactly the currently
--- eligible students (adds new ones, removes the rest). outcome 'signed_in' or the resolution
+-- Verify step, after the app has counted a guess on its one_time_code row, checked the code and
+-- set consumed_at = now() in the SAME transaction. The row must be a portal_sign_in code, not
+-- expired, created by an EARLIER transaction (created_at < now()), with attempts >= 1 and
+-- consumed_at equal to this transaction's now(); one_time_code_guard keeps rows from being
+-- written in that state directly. The phone comes from that row, never from the caller.
+-- Resolves the phone again, and when eligible: creates the holder's account or reuses it
+-- (moving it to this phone if staff changed the holder's phone since, which also ends the
+-- account's sessions: they were opened with the old phone), stamps last_sign_in_at, and syncs
+-- portal_account_student to exactly the currently eligible students (adds new ones, removes
+-- the rest). outcome 'signed_in' or the resolution
 -- outcome ('not_eligible', 'account_disabled', 'phone_conflict'; nothing written, student_ids
 -- empty, portal_account_id the holder's account when there is one).
 -- The app holds the (center, phone) advisory lock in this transaction, so two verifies of one
@@ -271,6 +348,7 @@ DECLARE
   v_phone text;
   r record;
   v_account uuid;
+  v_old_phone text;
   v_ids uuid[];
 BEGIN
   IF public.app_current_actor_type() IS DISTINCT FROM 'anonymous' OR v_tenant IS NULL THEN
@@ -279,9 +357,10 @@ BEGIN
   END IF;
   SELECT c.phone INTO v_phone FROM public.one_time_code c
   WHERE c.tenant_id = v_tenant AND c.id = p_one_time_code_id
-    AND c.purpose = 'portal_sign_in' AND c.consumed_at = now() AND c.expires_at > now();
+    AND c.purpose = 'portal_sign_in' AND c.consumed_at = now() AND c.expires_at > now()
+    AND c.created_at < now() AND c.attempts >= 1;
   IF v_phone IS NULL THEN
-    RAISE EXCEPTION 'a portal sign-in code consumed by this transaction is required'
+    RAISE EXCEPTION 'a portal sign-in code from an earlier request, guessed and consumed by this transaction, is required'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
@@ -297,8 +376,14 @@ BEGIN
     RETURNING pa.id INTO v_account;
   ELSE
     v_account := r.portal_account_id;
-    UPDATE public.portal_account pa SET last_sign_in_at = now()
+    SELECT pa.phone INTO v_old_phone FROM public.portal_account pa
+    WHERE pa.tenant_id = v_tenant AND pa.id = v_account
+    FOR UPDATE;
+    UPDATE public.portal_account pa SET last_sign_in_at = now(), phone = v_phone
     WHERE pa.tenant_id = v_tenant AND pa.id = v_account;
+    IF v_old_phone IS DISTINCT FROM v_phone THEN
+      DELETE FROM public.session s WHERE s.tenant_id = v_tenant AND s.portal_account_id = v_account;
+    END IF;
   END IF;
 
   v_ids := ARRAY(SELECT e.id
@@ -319,7 +404,8 @@ $$;
 -- eligible (a student who left, a withdrawn consent, a guardian unlinked or a minor's consent
 -- withdrawn take effect on the next request, without a new sign-in). Empty for an unknown or
 -- disabled account, and when the holder's phone no longer equals the account's phone (staff
--- changed it: the holder signs in again with the new phone). Sorted, never NULL.
+-- changed it: the session ends, and the holder signs in again with the new phone, which moves
+-- the account to it). Sorted, never NULL.
 CREATE FUNCTION app_portal_account_student_ids(p_portal_account_id uuid) RETURNS uuid[]
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp

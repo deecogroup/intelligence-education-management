@@ -1415,15 +1415,33 @@ describe("B4: sign-in tables", () => {
         .filter((l) => branchIds.includes(rec.students.find((s) => s.id === l.studentId)!.branchId))
         .map((l) => l.guardianId);
     for (const c of [branchOneOnly(), ctx("sales")]) {
+      // Other suites (portal sign-in, Playwright) may have committed accounts of their own, so
+      // the seeded account is checked by id, and every other visible row by its holder/student.
       const r = await withTenant(
         c,
         async (tx) => ({
-          accounts: await count(tx, sql`select count(*)::int as n from portal_account`),
-          links: await rows<{ student_id: string }>(tx, sql`select student_id from portal_account_student`),
+          seeded: await count(tx, sql`select count(*)::int as n from portal_account where id = ${pa.id}`),
+          hiddenHolder: await count(
+            tx,
+            sql`select count(*)::int as n from portal_account p
+                 where not exists (select 1 from guardian g where g.tenant_id = p.tenant_id and g.id = p.guardian_id)
+                   and not exists (select 1 from student s where s.tenant_id = p.tenant_id and s.id = p.student_id)`,
+          ),
+          links: await rows<{ student_id: string }>(
+            tx,
+            sql`select student_id from portal_account_student where portal_account_id = ${pa.id}`,
+          ),
+          hiddenStudent: await count(
+            tx,
+            sql`select count(*)::int as n from portal_account_student l
+                 where not exists (select 1 from student s where s.tenant_id = l.tenant_id and s.id = l.student_id)`,
+          ),
         }),
         app.db,
       );
-      expect(r.accounts, c.role!).toBe(visibleGuardians(c.branchIds).includes(pa.guardianId) ? 1 : 0);
+      expect(r.seeded, c.role!).toBe(visibleGuardians(c.branchIds).includes(pa.guardianId) ? 1 : 0);
+      expect(r.hiddenHolder, c.role!).toBe(0);
+      expect(r.hiddenStudent, c.role!).toBe(0);
       const visibleStudents = pa.studentIds.filter((id) =>
         c.branchIds.includes(rec.students.find((s) => s.id === id)!.branchId),
       );

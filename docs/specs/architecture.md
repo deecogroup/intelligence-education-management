@@ -141,9 +141,13 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
   app_portal_account_student_ids(p_portal_account_id uuid) RETURNS uuid[]
   ```
 
-  `app_portal_open_account` only accepts a `portal_sign_in` code consumed by the calling
-  transaction (`consumed_at = now()`) and takes the phone from that row; it creates or reuses
-  the holder's account, stamps `last_sign_in_at` and syncs the account's student links.
+  `app_portal_open_account` only accepts a `portal_sign_in` code created by an earlier
+  transaction (`created_at < now()`), with a guess counted (`attempts >= 1`) and consumed by
+  the calling transaction (`consumed_at = now()`); the trigger `one_time_code_guard` keeps code
+  rows from being written in that state directly. It takes the phone from that row, creates
+  or reuses the holder's account (moving it to the holder's current phone when staff changed
+  that phone, which ends the account's sessions), stamps `last_sign_in_at` and syncs the
+  account's student links.
   `app_portal_account_student_ids` is called on every portal request; an empty array ends the
   session. A signed-in parent or student is **not** a request context yet (§5): portal pages
   use these results only, never the anonymous context for family data.
@@ -706,6 +710,11 @@ saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks
   Sign-in landed with #43 (ADR `0010`); after sign-in, portal code uses `anonymousContext()`
   only for the session lookup and `app_portal_account_student_ids()`. Pages that show family
   data wait for the portal context (below).
+- **Portal phone handed to another holder** (ADR `0010`): an account keeps its old phone until
+  its holder signs in with the new one. If staff give that old phone to another guardian or
+  student first, the new holder gets `phone_conflict` until then; staff remedy: disable or
+  delete the old account (`portal_account_staff_delete`). Decide with the portal account
+  screens whether changing a holder's phone should also update or free the account at once.
 - **Platform support context** (`0006` §5): `actorType: "platform"` exists as a placeholder
   (`platformAdminId`); `withTenant` refuses it until the platform-admin issue designs its id
   column in `audit_log`, read-only grants and time box.

@@ -58,10 +58,16 @@ links (tested). Staff rules are unchanged for `iem_app`.
   (restrictive, all commands: rows visible to the anonymous actor or to a records role that
   sees the student; new rows must be the account's family and either anonymous or a records
   role that sees the student).
-- `portal_account` needs nothing else: `tenant_isolation`, `restricted_portal_identity`
-  (anonymous or staff with the holder visible), `portal_account_staff_delete` and the trigger
-  `portal_account_pre_sign_in_guard` (anonymous UPDATE changes `last_sign_in_at` only) apply
-  to the definer as they are, so it can insert an account and stamp `last_sign_in_at`.
+- `portal_account`: `tenant_isolation`, `restricted_portal_identity` (anonymous or staff with
+  the holder visible) and `portal_account_staff_delete` apply to the definer as they are, so
+  it can insert an account and stamp `last_sign_in_at`. The trigger
+  `portal_account_pre_sign_in_guard` (0004: before sign-in an UPDATE changes
+  `last_sign_in_at` only) is replaced: when `current_user` is `iem_owner` (inside the definer)
+  it also allows `phone` to change, and only to the holder's current phone of record. The app
+  role still changes `last_sign_in_at` only.
+- `one_time_code` gets the trigger `one_time_code_guard` (every role): a new row has
+  `created_at = now()`, `attempts = 0` and no `consumed_at`; an update may only raise
+  `attempts`, set `consumed_at` from NULL to `now()`, or bring `expires_at` forward.
 - The seed and provisioning (owner role with a staff `user` context) keep the rules they had.
 
 **Eligibility** (`app_portal_eligible_students(kind, holder)`, internal):
@@ -78,9 +84,10 @@ links (tested). Staff rules are unchanged for `iem_app`.
 **Resolution of a phone** (`app_portal_resolve_phone(phone)`, internal): a malformed phone is
 `not_eligible`. An eligible guardian with the phone wins over a student with the same phone;
 otherwise exactly one eligible student with the phone (two or more share it and no guardian:
-`not_eligible`). Then the holder's account: `disabled` → `account_disabled`; its phone differs
-→ `phone_conflict`; no account for the holder but another holder's account has the phone →
-`phone_conflict` (`portal_account.phone` is unique per tenant); otherwise `eligible`.
+`not_eligible`). Then the holder's account: `disabled` → `account_disabled`; another holder's
+account has the phone → `phone_conflict` (`portal_account.phone` is unique per tenant);
+otherwise `eligible`, with the holder's account if it has one, even when that account still
+has an older phone (see "Phone changes" below).
 
 **Functions for the app** (owned by `iem_owner`, `SECURITY DEFINER`, `search_path` pinned to
 `pg_catalog, public, pg_temp`, `EXECUTE` revoked from `PUBLIC` and granted to `iem_app`; each
@@ -99,8 +106,13 @@ app_portal_resolve_phone(p_phone text)
 ```
 
 - `app_portal_open_account` needs a `portal_sign_in` row of `one_time_code`, not expired,
-  whose `consumed_at` equals the transaction's `now()` (consumed by the calling transaction;
-  otherwise it raises). The phone is read from that row, never passed by the caller. It
+  created by an earlier transaction (`created_at < now()`), with at least one guess counted
+  (`attempts >= 1`) and `consumed_at` equal to the transaction's `now()` (consumed by the
+  calling transaction); otherwise it raises. With `one_time_code_guard` this means the app
+  cannot open an account with a row it wrote pre-consumed, nor in the transaction that created
+  the code. It is not proof that the code was checked: the HMAC key lives only in the app, so
+  an attacker running arbitrary SQL as `iem_app` could still request a code in one transaction
+  and consume it in a second. The phone is read from that row, never passed by the caller. It
   resolves the phone again; when eligible it creates the holder's account or reuses it,
   stamps `last_sign_in_at`, and makes `portal_account_student` exactly the currently eligible
   students (adds and removes links), and returns `outcome = 'signed_in'`. Otherwise it writes
@@ -109,6 +121,19 @@ app_portal_resolve_phone(p_phone text)
 - `app_portal_account_student_ids` is the per-request check: the account's links that are
   still eligible, sorted; empty (never NULL) for an unknown or disabled account and when the
   holder's phone no longer equals the account's phone.
+
+**Phone changes.** When staff change a guardian's or student's phone, the account keeps the
+old phone: its sessions end on the next request (`app_portal_account_student_ids` is empty)
+and the old phone no longer signs in. When the holder signs in with the new phone,
+`app_portal_open_account` moves the account to it (same account id, same links) and deletes
+the account's sessions, which were opened with the old phone. If another holder's account
+already has the new phone, the outcome is `phone_conflict` and nothing changes. The reverse
+case (the old phone given to another holder before the first one signs in again: the new
+holder gets `phone_conflict`) is open in `architecture.md` §5; staff can disable or delete the
+old account.
+
+**Age of majority:** 18, hard-coded in `app_portal_eligible_students` (an assumption recorded
+in `defaults.md` rows 25 and 27, still open).
 
 **Other schema changes:** `audit_log_action_check` gains `portal.sign_in`,
 `portal.sign_in_failed`, `portal.sign_out`; `one_time_code_code_hash_check` requires
@@ -216,3 +241,7 @@ only what these functions return.
 ## Log
 
 - 2026-12-07: Accepted (architect, delegated). Migration `0009_portal_sign_in`.
+- 2026-12-07: Review of #43, before merge: the code row must come from an earlier transaction
+  with a guess counted, enforced with `one_time_code_guard`; an account follows its holder's
+  new phone on the next sign-in instead of locking them out (`phone_conflict`); age 18 recorded
+  as an assumption in `defaults.md`.
