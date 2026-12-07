@@ -225,6 +225,37 @@ async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
       undoData: { created: ["student"] },
     })),
   );
+  // An upload still being mapped in the other branch (rows pending, nothing written yet).
+  const draft = r.draftImport;
+  await tx.insert(importJob).values({
+    id: draft.job.id,
+    tenantId,
+    branchId: draft.job.branchId,
+    createdBy: draft.job.createdBy,
+    status: "mapping",
+    fileKey: draft.job.fileKey,
+    fileName: draft.job.fileName,
+    headers: draft.job.headers,
+    totalRows: draft.rows.length,
+  });
+  await tx.insert(importMapping).values({
+    tenantId,
+    branchId: draft.job.branchId,
+    headerSignature: draft.job.headerSignature,
+    headers: draft.job.headers,
+    mapping: draft.job.mapping,
+    updatedBy: draft.job.createdBy,
+  });
+  await tx.insert(importRow).values(
+    draft.rows.map((row) => ({
+      id: row.id,
+      tenantId,
+      branchId: draft.job.branchId,
+      importJobId: draft.job.id,
+      rowNumber: row.rowNumber,
+      data: row.data,
+    })),
+  );
   await tx
     .insert(consentRecord)
     .values(r.consents.map((c) => ({ ...c, tenantId, source: "staff", wordingVersion: "mau-1" })));

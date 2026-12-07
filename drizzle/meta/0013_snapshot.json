@@ -1,5 +1,5 @@
 {
-  "id": "50a34fde-d537-4a7f-b5cb-2e382f4b64dd",
+  "id": "1a972153-1afb-44c1-932a-88ea555b307d",
   "prevId": "8ae79dff-7efd-4860-9f29-a276c8a05d8f",
   "version": "7",
   "dialect": "postgresql",
@@ -706,7 +706,7 @@
         },
         "audit_log_action_check": {
           "name": "audit_log_action_check",
-          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'student.list_viewed', 'student.viewed')"
+          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached')"
         },
         "audit_log_user_agent_check": {
           "name": "audit_log_user_agent_check",
@@ -5755,12 +5755,6 @@
               "expression": "lower(\"full_name\")",
               "asc": true,
               "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
               "nulls": "last"
             }
           ],

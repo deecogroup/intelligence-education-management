@@ -138,3 +138,32 @@ describe("import commit metadata (issue #28)", () => {
     expect(validateAuditMetadata("import.student_filled", { fields: ["school", "school"] }).dropped).toEqual(["fields"]);
   });
 });
+
+describe("course metadata (issue #29)", () => {
+  it("keeps the branch count, the changed field names and the old and new fee", () => {
+    expect(validateAuditMetadata("course.created", { branchCount: 2 })).toEqual({ data: { branchCount: 2 }, dropped: [] });
+    expect(validateAuditMetadata("course.updated", { fields: ["name", "branches", "status"] })).toEqual({
+      data: { fields: ["name", "branches", "status"] },
+      dropped: [],
+    });
+    expect(validateAuditMetadata("course.fee_changed", { oldFeeVnd: 3_000_000, newFeeVnd: 3_500_000 })).toEqual({
+      data: { oldFeeVnd: 3_000_000, newFeeVnd: 3_500_000 },
+      dropped: [],
+    });
+    expect(validateAuditMetadata("course.fee_changed", { oldFeeVnd: null, newFeeVnd: 0 }).data).toEqual({
+      oldFeeVnd: null,
+      newFeeVnd: 0,
+    });
+  });
+
+  it("drops field values, unknown or repeated field names, and fees that are not whole VND", () => {
+    expect(validateAuditMetadata("course.updated", { fields: ["name"], name: "Tiếng Anh" }).dropped).toEqual(["name"]);
+    expect(validateAuditMetadata("course.updated", { fields: ["fee"] }).dropped).toEqual(["fields"]);
+    expect(validateAuditMetadata("course.updated", { fields: ["name", "name"] }).dropped).toEqual(["fields"]);
+    expect(validateAuditMetadata("course.updated", { fields: [] }).dropped).toEqual(["fields"]);
+    const { data, dropped } = validateAuditMetadata("course.fee_changed", { oldFeeVnd: 1.5, newFeeVnd: -1 });
+    expect(data).toEqual({});
+    expect(dropped.sort()).toEqual(["newFeeVnd", "oldFeeVnd"]);
+    expect(validateAuditMetadata("course.fee_changed", { newFeeVnd: "3000000" }).dropped).toEqual(["newFeeVnd"]);
+  });
+});

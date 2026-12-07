@@ -1,12 +1,11 @@
 import { z } from "zod";
 import { withTenant } from "@/db";
+import { failure, mappingErrorResponse } from "@/features/import/route-support";
 import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { saveImportMapping } from "@/features/import/service";
 import { isSameOriginRequest, requireStaffRoute } from "@/lib/auth";
 import { errorResponse } from "@/lib/errors";
 import { authorize, handleStaffRoute } from "@/lib/permissions";
-
-const ERRORS = { 404: "notFound", 409: "conflict" } as const;
 
 const bodySchema = z.strictObject({ mapping: z.array(z.unknown()).max(500) });
 
@@ -22,22 +21,22 @@ export function PUT(request: Request, { params }: RouteContext<"/api/import/jobs
     authorize(session, "write", "import", undefined, { entity: { type: "import_job" } });
 
     const jobId = z.uuid().safeParse((await params).jobId);
-    if (!jobId.success) return Response.json({ error: "notFound" }, { status: 404 });
+    if (!jobId.success) return errorResponse("not_found");
     let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return Response.json({ error: "badRequest" }, { status: 400 });
+      return errorResponse("validation.invalid");
     }
     const parsed = bodySchema.safeParse(body);
-    if (!parsed.success) return Response.json({ error: "badRequest" }, { status: 400 });
+    if (!parsed.success) return errorResponse("validation.invalid");
 
     const ctx = session.ctx;
     const result = await withTenant(ctx, (tx) =>
       saveImportMapping(importDeps(tx, request.headers), ctx, { jobId: jobId.data, mapping: parsed.data.mapping }),
     );
     if (result.ok) return Response.json({ ok: true });
-    if (result.status === 422) return Response.json({ error: "invalidMapping", problem: result.problem }, { status: 422 });
-    return Response.json({ error: ERRORS[result.status] }, { status: result.status });
+    if (result.status === 422) return mappingErrorResponse(result.problem);
+    return failure(result);
   });
 }

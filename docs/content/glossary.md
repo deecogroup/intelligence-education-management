@@ -87,6 +87,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `soldByMonths` | Theo tháng | | |
 | `sessionsLeft` | Số buổi còn lại | | |
 | `courseEndDate` | Ngày kết thúc khóa | | |
+| `courseActive` | Đang mở | | Course status: open for new enrolments and classes. |
+| `courseRetired` | Ngừng mở | Đã xóa, ngưng | Course status: kept for history, hidden from new enrolments and classes. |
 | `renewal` | Gia hạn ⚠️ | Tái tục, tái đăng ký | Q6. |
 | `pause` | Bảo lưu | Tạm dừng, tạm nghỉ | |
 | `courseTransfer` | Chuyển khóa học | | |

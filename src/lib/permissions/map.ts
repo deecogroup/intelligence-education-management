@@ -33,6 +33,10 @@ export const PERMISSION_RESOURCES = [
   "classes",
   /** Excel import of students (import wizard). */
   "import",
+  /** Course catalogue: names, lengths and where each course is offered (no money). */
+  "courses",
+  /** List prices of courses (course_fee). Restricted like tuition; set by the owner only. */
+  "course_fees",
   /** Center settings (branding, rules, templates). */
   "settings",
   /** Staff accounts, roles and branch assignments. */
@@ -107,6 +111,16 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { owner: "all", branch_manager: "branch", sales: "branch" },
     write: { owner: "all", branch_manager: "branch", sales: "branch" },
   },
+  // Course catalogue (issue #29, defaults row 30): every staff role reads course names; the
+  // owner manages every course, a branch manager the courses offered only at their branches
+  // (app_can_manage_course() decides per course; the map checks each branch named).
+  courses: {
+    read: { ...OFFICE, hr: "branch", teacher: "branch" },
+    write: { owner: "all", branch_manager: "branch" },
+  },
+  // List prices (defaults rows 30 and 36): read like tuition; only the owner sets them
+  // (course_fee policies: app_can_write_tuition and owner only).
+  course_fees: { read: OFFICE, write: OWNER_ONLY },
   // roles.md: settings and users belong to the owner.
   settings: { read: OWNER_ONLY, write: OWNER_ONLY },
   users: { read: OWNER_ONLY, write: OWNER_ONLY },
@@ -198,7 +212,7 @@ export function allowedBranchIdsFor(
 
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
-  type: "tenant" | "branch" | "app_user" | "import_job";
+  type: "tenant" | "branch" | "app_user" | "import_job" | "course";
   id?: string | null;
 };
 

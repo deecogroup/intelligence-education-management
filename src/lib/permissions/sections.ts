@@ -10,6 +10,7 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   leads: null,
   students: { action: "read", resource: "students" },
   enrolments: { action: "read", resource: "enrolments" },
+  courses: { action: "read", resource: "courses" },
   classes: { action: "read", resource: "classes" },
   schedule: { action: "read", resource: "classes" },
   teachers: null,

@@ -1,0 +1,190 @@
+import { readdirSync } from "node:fs";
+import path from "node:path";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { STAFF_ROLES } from "../../src/db/schema";
+import { sectionSegments, type ShellKind } from "../../src/components/shells/nav-config";
+import { can, type PermissionContext } from "../../src/lib/permissions/map";
+import { staffSectionPermission, type SectionPermission } from "../../src/lib/permissions/sections";
+import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
+import { auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser } from "./db";
+import { SESSION_COOKIE, signIn } from "./sign-in";
+
+// Tenant-isolation and permission suite for staff and teacher pages (issue #7 AC3, AC4).
+// Pages are discovered from src/app/staff and src/app/teacher; `/<shell>/[section]` is expanded
+// from the navigation config. A new static staff page must declare its permission in
+// PAGE_PERMISSIONS (null = open to all staff), and any other dynamic segment, in either shell,
+// fails the discovery test until DYNAMIC_FILLS says how to fill it: no page is skipped silently.
+
+const APP_DIR = path.join(__dirname, "..", "..", "src", "app");
+const FORBIDDEN_TEXT = "Bạn không có quyền xem trang này";
+const BRANCH_COOKIE = "__Host-iem_branch";
+
+/** The permission each staff page checks with checkPageAccess(); "[section]" pages use sections.ts. */
+const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
+  "/staff": null,
+  "/staff/[section]": "per-section",
+  "/staff/students/import": { action: "write", resource: "import" },
+  "/staff/courses": { action: "read", resource: "courses" },
+  "/staff/students": { action: "read", resource: "students" },
+  "/staff/students/[studentId]": { action: "read", resource: "students" },
+};
+
+/**
+ * Values for dynamic segments other than `/<shell>/[section]`. A branch-1 seed student: roles
+ * without branch 1 get the 404 page (no hint it exists), which is not a refusal.
+ */
+const DYNAMIC_FILLS: Record<string, string> = {
+  "/staff/students/[studentId]": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
+};
+
+type StaffPage = { path: string; permission: SectionPermission; shell: ShellKind };
+type Discovery = { patterns: string[]; pages: StaffPage[]; unhandled: string[] };
+
+function pagePatterns(dir: string, segments: string[]): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (entry.name.startsWith("_")) continue;
+      const next = /^\(.*\)$/.test(entry.name) ? segments : [...segments, entry.name];
+      found.push(...pagePatterns(path.join(dir, entry.name), next));
+    } else if (/^page\.(tsx|ts|jsx|js)$/.test(entry.name)) {
+      found.push(`/${segments.join("/")}`);
+    }
+  }
+  return found.sort();
+}
+
+/**
+ * Every concrete page URL of a shell, with the permission it needs. Patterns with a dynamic
+ * segment other than the shell's own `/<shell>/[section]` are returned in `unhandled`.
+ */
+function discoverPages(shell: "staff" | "teacher"): Discovery {
+  const patterns = pagePatterns(path.join(APP_DIR, shell), [shell]);
+  const pages: StaffPage[] = [];
+  const unhandled: string[] = [];
+  for (const pattern of patterns) {
+    const declared = shell === "staff" ? PAGE_PERMISSIONS[pattern] : null;
+    if (pattern === `/${shell}/[section]`) {
+      for (const section of sectionSegments(shell)) {
+        const p = pattern.replace("[section]", section);
+        // A static page with the same path wins over the dynamic one.
+        if (patterns.includes(p)) continue;
+        pages.push({ path: p, permission: shell === "staff" ? staffSectionPermission(section) : null, shell });
+      }
+    } else if (pattern.includes("[") && Object.hasOwn(DYNAMIC_FILLS, pattern)) {
+      const p = pattern.replace(/\[[^\]]+\]/, DYNAMIC_FILLS[pattern]);
+      pages.push({ path: p, permission: declared === "per-section" || declared === undefined ? null : declared, shell });
+    } else if (pattern.includes("[")) {
+      unhandled.push(pattern);
+    } else {
+      pages.push({ path: pattern, permission: declared === "per-section" || declared === undefined ? null : declared, shell });
+    }
+  }
+  return { patterns, pages, unhandled };
+}
+
+const STAFF = discoverPages("staff");
+const TEACHER = discoverPages("teacher");
+const desktopOnly = (info: TestInfo) => test.skip(info.project.name !== "desktop", "runs once (desktop project)");
+
+const ctxOf = (role: string): PermissionContext => {
+  const u = seedUser(SEED.A, role);
+  return {
+    tenantId: SEED.A.id,
+    userId: u.id,
+    role: u.role,
+    branchIds: u.role === "owner" ? SEED.A.branches.map((b) => b.id) : u.branchIds,
+  };
+};
+
+/** Waits until the page's own content (heading or refusal) is rendered. */
+async function settled(page: Page) {
+  await expect(page.locator("main").getByRole("heading", { level: 1 }).or(page.getByText(FORBIDDEN_TEXT)).first()).toBeVisible();
+}
+
+test("discovery: every staff page declares its permission, the dynamic sections expand, and no dynamic page is left out", ({}, info) => {
+  desktopOnly(info);
+  // Any dynamic segment other than /<shell>/[section], staff or teacher, must be taught here.
+  expect(STAFF.unhandled, "teach isolation-pages.spec.ts how to fill these staff segments").toEqual([]);
+  expect(TEACHER.unhandled, "teach isolation-pages.spec.ts how to fill these teacher segments").toEqual([]);
+  for (const pattern of STAFF.patterns) {
+    expect(Object.hasOwn(PAGE_PERMISSIONS, pattern), `${pattern}: add it to PAGE_PERMISSIONS`).toBe(true);
+  }
+  for (const pattern of Object.keys(PAGE_PERMISSIONS)) expect(STAFF.patterns, "stale PAGE_PERMISSIONS entry").toContain(pattern);
+  expect(STAFF.pages.map((p) => p.path)).toEqual(expect.arrayContaining(["/staff", "/staff/tuition", "/staff/students/import"]));
+  expect(TEACHER.pages.length).toBeGreaterThan(1);
+  // Every staff role of the schema has a seed user, so the matrix below covers all roles.
+  for (const role of STAFF_ROLES) expect(seedUser(SEED.A, role), `seed user for ${role}`).toBeDefined();
+});
+
+test("center A's session replayed on center B's subdomain opens no staff or teacher page", async ({ page, baseURL, context }, info) => {
+  desktopOnly(info);
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  const session = (await context.cookies()).find((c) => c.name === SESSION_COOKIE)!;
+  await context.addCookies([{ ...session, domain: new URL(centerUrl(baseURL, CENTER_B.label)).hostname }]);
+  for (const p of [...STAFF.pages, ...TEACHER.pages]) {
+    await page.goto(centerUrl(baseURL, CENTER_B.label, p.path));
+    await expect(page, p.path).toHaveURL(centerUrl(baseURL, CENTER_B.label, "/login"));
+    await expect(page.getByText(CENTER_A.name)).toHaveCount(0);
+  }
+});
+
+// Permission matrix for pages: every staff role (STAFF_ROLES) of center A against every staff
+// page that checks a permission. The refusal is shown in the page and audited
+// (`permission.denied`) exactly for the refused pages; the entries are those written with this
+// test's own user agent, so the phone and desktop runs cannot satisfy each other's checks.
+for (const role of STAFF_ROLES) {
+  test(`${role}: staff pages open or refuse exactly as the permission map says, and refusals are audited`, async ({ browser, baseURL }) => {
+    const ua = auditMarker();
+    const context = await browser.newContext({ userAgent: ua });
+    try {
+      const page = await context.newPage();
+      const ctx = ctxOf(role);
+      const before = await deniedEntriesTagged(SEED.A, ctx.userId, ua);
+      expect(before).toEqual([]);
+      await signIn(page, baseURL, CENTER_A.label, role);
+      const denied: string[] = [];
+      for (const p of STAFF.pages) {
+        const allowed = p.permission === null || can(ctx, p.permission.action, p.permission.resource);
+        await page.goto(centerUrl(baseURL, CENTER_A.label, p.path));
+        await settled(page);
+        await expect(page.getByText(FORBIDDEN_TEXT), `${role} ${p.path}`).toHaveCount(allowed ? 0 : 1);
+        if (!allowed && p.permission) denied.push(`${p.permission.resource}.${p.permission.action}`);
+      }
+      // Not vacuous: settings is owner-only, so every other role meets at least one refusal.
+      if (role === "owner") expect(denied).toEqual([]);
+      else expect(denied.length, `${role} should be refused somewhere`).toBeGreaterThan(0);
+      const fresh = newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua));
+      // Entries for exactly the refused permissions: each refusal is audited, and no page the
+      // role may open writes one. (A refused page visit currently writes its entry twice, see
+      // the PR notes; the check is on the set of permissions, not on the count.)
+      const keys = [...new Set(fresh.map((e) => e.data?.permission))].sort();
+      expect(keys, `${role}: permission.denied entries`).toEqual([...new Set(denied)].sort());
+      for (const e of fresh) expect(e.data?.role).toBe(role);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+test("a branch-1 user with the branch cookie set to branch 2 (or another center's branch) sees only branch 1", async ({ page, baseURL, context }) => {
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  const [branch1, branch2] = SEED.A.branches;
+  const host = new URL(centerUrl(baseURL, CENTER_A.label)).hostname;
+  for (const value of [branch2.id, SEED.B.branches[0].id]) {
+    await context.addCookies([{ name: BRANCH_COOKIE, value, domain: host, path: "/", secure: true, httpOnly: true, sameSite: "Lax" }]);
+    // The import page offers the user's branches and starts on the cookie's branch if allowed.
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
+    const picker = page.getByRole("combobox", { name: "Chi nhánh" }).last();
+    await expect(picker).toHaveText(branch1.name);
+    await picker.click();
+    await expect(page.getByRole("option")).toHaveText([branch1.name]);
+    await page.keyboard.press("Escape");
+    for (const p of STAFF.pages) {
+      await page.goto(centerUrl(baseURL, CENTER_A.label, p.path));
+      await settled(page);
+      await expect(page.getByText(branch2.name), `${p.path} with cookie ${value}`).toHaveCount(0);
+      await expect(page.getByText(SEED.B.branches[0].name)).toHaveCount(0);
+    }
+  }
+});

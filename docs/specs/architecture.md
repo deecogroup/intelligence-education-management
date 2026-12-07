@@ -797,6 +797,40 @@ app_next_student_codes(p_count integer) RETURNS text[]
   `fields`: names from `IMPORT_FILLABLE_FIELDS` in `src/lib/audit/actions.ts`, each once,
   never values). The rollback refuses while such entries exist.
 
+### Migrated: course catalogue (issue #29, `drizzle/0013_course_catalogue.sql`)
+
+The catalogue tables and policies exist since `0004`/`0005` (rows `course`, `course_branch`,
+`course_fee` above; "Course writes"). 0013 only adds three audit actions; the issue's flows
+are tested as `iem_app` in `tests/db/course-catalogue.test.ts`.
+
+- **Create (owner):** in one transaction insert `course`, one `course_branch` per branch and
+  one `course_fee` per offer, all with the same amount (defaults row 30). **Create (branch
+  manager):** `course` and its `course_branch` rows at their branches in the **same**
+  transaction; a course left without an offer becomes the owner's (`42501` on a later offer).
+  A branch manager cannot write `course_fee` (`42501`), so a course they create has no fee
+  until the owner sets one; the form must say so.
+- **Edit:** `UPDATE course ... SET version = version + 1 WHERE id = $1 AND version = $2`.
+  A refused edit (branch manager on a course offered at another branch, or any other role)
+  is **zero rows, not an error**: the action returns 403 when the course is visible and 404
+  when it is not (another tenant). Inserts refused by a policy raise `42501`.
+- **Fee change (owner):** update every `course_fee` row of the course (`version + 1`,
+  `updated_by`), one `course.fee_changed`. No trigger reaches `enrolment_price`: existing
+  enrolments keep their agreed price.
+- **Offers:** a new offer of a course that has a fee gets its fee row in the same transaction
+  (owner). Removing an offer needs its fee deleted first (`23503`,
+  `course_fee_course_branch_fk`), so only the owner removes an offer that has a fee.
+- **Deactivate** = `status = 'retired'` (`COURSE_STATUSES`), same rights as an edit. Hiding
+  retired courses from new enrolments and classes is application logic (no trigger). A course
+  with offers, classes or enrolments cannot be deleted (`23503`: `course_branch_course_fk`,
+  `class_course_fk`, `enrolment_course_fk`).
+- **Fee visibility:** `course_fee` rows are returned only for `app_can_read_tuition(branch)`
+  (owner, branch manager, accountant, sales) **at the caller's branches**; HR and teachers get
+  none. List responses for them must omit the fee field, not send `null` as "free".
+- **Audit actions** (entity `course`): `course.created` `{ branchCount }`; `course.updated`
+  `{ fields }`, names from `COURSE_AUDIT_FIELDS` (`src/lib/audit/actions.ts`), each once,
+  never values; `course.fee_changed` `{ oldFeeVnd: int | null, newFeeVnd: int }`. The
+  rollback refuses while such entries exist.
+
 ### Migrated: message send log (issue #42, `drizzle/0007_message_send_log.sql`, `0009`; policies narrowed in `drizzle/0008_job_context_and_schedule_hardening.sql`)
 
 | Table | Owner | Scope (RLS) | Extra restriction | App grants |

@@ -96,7 +96,14 @@
     {
       "idx": 13,
       "version": "7",
-      "when": 1796679241460,
+      "when": 1796678180013,
+      "tag": "0013_course_catalogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796680079891,
       "tag": "0014_student_list_and_profile",
       "breakpoints": true
     }

@@ -7,7 +7,7 @@
 ALTER TABLE "audit_log" DROP CONSTRAINT "audit_log_action_check";--> statement-breakpoint
 DROP INDEX "student_tenant_name_idx";--> statement-breakpoint
 CREATE INDEX "student_tenant_name_idx" ON "student" USING btree ("tenant_id",lower("full_name"),"id");--> statement-breakpoint
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'student.list_viewed', 'student.viewed'));
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'student.list_viewed', 'student.viewed'));
 --> statement-breakpoint
 -- Accent- and case-insensitive text for search (issue #32 AC2): NFC first (text typed on some
 -- phones arrives decomposed), then lower-case (ASCII; the database may use the C locale, so

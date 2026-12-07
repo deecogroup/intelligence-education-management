@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { STAFF_ROLES } from "@/db/schema";
 import {
+  COURSE_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   SIGN_IN_FAILURE_REASONS,
@@ -24,6 +25,8 @@ export const PERMISSION_KEY = /^[a-z][a-z_]{0,31}(\.[a-z][a-z_]{0,31}){1,3}$/;
 
 /** A non-negative row count. */
 const COUNT = z.number().int().nonnegative().max(1_000_000);
+/** An amount in VND: a non-negative integer (money is never a float). */
+const VND = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 /** A phone masked by maskPhone() (src/lib/messaging): seven `*` and the last three digits. */
 export const MASKED_PHONE = /^[*]{7}[0-9]{3}$/;
 
@@ -73,6 +76,16 @@ export const AUDIT_METADATA_SCHEMAS = {
       .max(IMPORT_FILLABLE_FIELDS.length)
       .refine((xs) => new Set(xs).size === xs.length, "duplicate field"),
   },
+  "course.created": { branchCount: COUNT },
+  "course.updated": {
+    /** Names of the changed fields, each at most once; never their values. */
+    fields: z
+      .array(z.enum(COURSE_AUDIT_FIELDS))
+      .min(1)
+      .max(COURSE_AUDIT_FIELDS.length)
+      .refine((xs) => new Set(xs).size === xs.length, "duplicate field"),
+  },
+  "course.fee_changed": { oldFeeVnd: VND.nullable(), newFeeVnd: VND },
   "portal.sign_in": { method: z.enum(SIGN_IN_METHODS), recipientMasked: z.string().regex(MASKED_PHONE) },
   "portal.sign_in_failed": {
     reason: z.enum(PORTAL_SIGN_IN_FAILURE_REASONS),

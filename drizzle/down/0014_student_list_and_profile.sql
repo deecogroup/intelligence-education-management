@@ -1,5 +1,5 @@
 -- Rollback of 0014_student_list_and_profile. Applied by `pnpm db:rollback` as the owner role.
--- Drops app_fold_text(), restores student_tenant_name_idx without id and the 0012 list of audit
+-- Drops app_fold_text(), restores student_tenant_name_idx without id and the 0013 list of audit
 -- actions. Refuses to run while
 -- audit_log holds student.list_viewed or student.viewed entries: audit history is never
 -- deleted or rewritten, so such entries must be exported and removed by hand (an owner
@@ -18,4 +18,4 @@ DROP FUNCTION IF EXISTS app_fold_text(text);
 DROP INDEX IF EXISTS "student_tenant_name_idx";
 CREATE INDEX "student_tenant_name_idx" ON "student" USING btree ("tenant_id",lower("full_name"));
 ALTER TABLE "audit_log" DROP CONSTRAINT IF EXISTS "audit_log_action_check";
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached'));
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached'));

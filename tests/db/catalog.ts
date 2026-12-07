@@ -1,0 +1,238 @@
+// Catalog queries behind the tenant- and branch-isolation suite (issue #7). The suite discovers
+// tables from the Postgres catalog instead of a hand-written list, so a table added by a later
+// migration is checked automatically. The same functions run against a throwaway probe table
+// (in a rolled-back transaction) to prove that a forgotten policy makes the suite fail.
+import { sql } from "drizzle-orm";
+import type { Db, Tx } from "@/db/client";
+
+/** Platform tables that carry tenant_id but deliberately have no RLS (architecture.md). */
+export const NO_RLS_ALLOWLIST = ["tenant_domain"];
+
+/**
+ * Tables with a branch_id column whose rows every branch of the tenant may see, with the
+ * reason. Any other table with branch_id must be branch-scoped (`tenant_branch_isolation`).
+ * `branchCheckedWrites: true` means the reason relies on writes being limited to the user's
+ * branches: the suite then proves that every write the app role may do (INSERT, UPDATE,
+ * DELETE grants) is covered by a restrictive policy that calls a branch-checking function
+ * on branch_id (branchCheckedWriteGaps below).
+ */
+export const TENANT_WIDE_BRANCH_TABLES: Record<string, { reason: string; branchCheckedWrites: boolean }> = {
+  audit_log: {
+    reason: "audit trail of the whole center; append-only, read by owner-level screens (architecture.md §2)",
+    branchCheckedWrites: false,
+  },
+  user_branch: { reason: "user administration is tenant-level (architecture.md, tenant-level tables in v1)", branchCheckedWrites: false },
+  course_branch: { reason: "course catalogue is shared by the center; writes are branch-checked (0006)", branchCheckedWrites: true },
+  teacher_branch: {
+    reason: "staff see where each teacher works (substitutes, clash checks); writes are branch-checked",
+    branchCheckedWrites: true,
+  },
+  holiday: { reason: "a holiday with branch_id NULL applies to all branches; writes are branch-checked", branchCheckedWrites: true },
+  teacher_busy_slot: { reason: "cross-branch clash projection, holds no personal data (0006 §3)", branchCheckedWrites: false },
+};
+
+/**
+ * Permissive policies on branch-scoped tables that do not carry the branch predicate, each
+ * with the exact shape it must keep and why it is safe. Permissive policies are OR-combined,
+ * so any other tenant-only permissive policy would let a user read every branch.
+ */
+export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
+  string,
+  { roles: string[]; cmd: string; qualIncludes: string[]; withCheck: null; reason: string }
+> = {
+  "student.student_portal_sign_in": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheck: null,
+    reason:
+      "portal sign-in (0009): applies only to the definer role iem_owner, never to the app role iem_app " +
+      "(permissive policies are per role); read-only; and only in the anonymous context, which " +
+      "app_current_actor_type() accepts only with no user, no role and an empty branch list, so no " +
+      "staff session can ever match it",
+  },
+};
+
+type Conn = Db | Tx;
+
+async function rows<T>(db: Conn, query: ReturnType<typeof sql>): Promise<T[]> {
+  return (await db.execute(query)) as unknown as T[];
+}
+
+/** Tables with RLS-protected tenant data: every public table with tenant_id, plus `tenant`. */
+export async function listTenantTables(db: Conn): Promise<string[]> {
+  const r = await rows<{ table_name: string }>(
+    db,
+    sql`select table_name from information_schema.columns
+        where table_schema = 'public' and column_name = 'tenant_id'
+        order by table_name`,
+  );
+  return ["tenant", ...r.map((x) => x.table_name).filter((t) => !NO_RLS_ALLOWLIST.includes(t))];
+}
+
+/** Ordinary tables in public whose row-level security is not both enabled and forced. */
+export async function tablesWithoutForcedRls(db: Conn): Promise<string[]> {
+  const r = await rows<{ relname: string }>(
+    db,
+    sql`select relname from pg_class
+        where relnamespace = 'public'::regnamespace and relkind in ('r', 'p')
+          and not (relrowsecurity and relforcerowsecurity)
+        order by relname`,
+  );
+  return r.map((x) => x.relname);
+}
+
+/** Tenant-owned tables (tenant_id) that are missing forced RLS: must always be empty. */
+export async function tenantTablesWithoutForcedRls(db: Conn): Promise<string[]> {
+  const [tenantTables, unforced] = await Promise.all([listTenantTables(db), tablesWithoutForcedRls(db)]);
+  return tenantTables.filter((t) => unforced.includes(t));
+}
+
+/** Tables (other than `tenant`) that carry both tenant_id and branch_id. */
+export async function tablesWithBranchColumn(db: Conn): Promise<string[]> {
+  const r = await rows<{ table_name: string }>(
+    db,
+    sql`select b.table_name from information_schema.columns b
+        join information_schema.columns t
+          on t.table_schema = b.table_schema and t.table_name = b.table_name and t.column_name = 'tenant_id'
+        where b.table_schema = 'public' and b.column_name = 'branch_id'
+        order by b.table_name`,
+  );
+  return r.map((x) => x.table_name);
+}
+
+export type PolicyRow = {
+  tablename: string;
+  policyname: string;
+  roles: string[];
+  cmd: string;
+  qual: string | null;
+  with_check: string | null;
+};
+
+const TENANT_PREDICATE = "app_current_tenant_id()";
+const BRANCH_PREDICATE = "app_branch_allowed(branch_id)";
+const carriesBranch = (expr: string | null) => expr === null || (expr.includes(TENANT_PREDICATE) && expr.includes(BRANCH_PREDICATE));
+
+/** Permissive policies of public tables. */
+async function permissivePolicies(db: Conn): Promise<PolicyRow[]> {
+  return rows<PolicyRow>(
+    db,
+    sql`select tablename::text, policyname::text, roles::text[] as roles, cmd, qual, with_check from pg_policies
+        where schemaname = 'public' and permissive = 'PERMISSIVE'
+        order by tablename, policyname`,
+  );
+}
+
+/** Whether an allowlisted branchless policy still has exactly its documented shape. */
+function matchesAllowlist(p: PolicyRow): boolean {
+  const allowed = BRANCHLESS_PERMISSIVE_POLICIES[`${p.tablename}.${p.policyname}`];
+  if (!allowed) return false;
+  return (
+    JSON.stringify([...p.roles].sort()) === JSON.stringify([...allowed.roles].sort()) &&
+    p.cmd === allowed.cmd &&
+    p.with_check === allowed.withCheck &&
+    p.qual !== null &&
+    allowed.qualIncludes.every((part) => p.qual!.includes(part))
+  );
+}
+
+/**
+ * Permissive policies (`table.policy`) on tables with branch_id (tenant-wide allowlist aside)
+ * whose USING or WITH CHECK lacks the tenant and branch predicates and that are not in
+ * BRANCHLESS_PERMISSIVE_POLICIES with their documented shape. Must always be empty.
+ */
+export async function leakyBranchPolicies(db: Conn): Promise<string[]> {
+  const [withBranch, policies] = await Promise.all([tablesWithBranchColumn(db), permissivePolicies(db)]);
+  return policies
+    .filter((p) => withBranch.includes(p.tablename) && !Object.hasOwn(TENANT_WIDE_BRANCH_TABLES, p.tablename))
+    .filter((p) => !(carriesBranch(p.qual) && carriesBranch(p.with_check)) && !matchesAllowlist(p))
+    .map((p) => `${p.tablename}.${p.policyname}`);
+}
+
+/** Allowlisted branchless policies that no longer exist or changed shape (stale allowlist). */
+export async function staleBranchlessAllowlist(db: Conn): Promise<string[]> {
+  const policies = await permissivePolicies(db);
+  return Object.keys(BRANCHLESS_PERMISSIVE_POLICIES).filter(
+    (key) => !policies.some((p) => `${p.tablename}.${p.policyname}` === key && matchesAllowlist(p)),
+  );
+}
+
+/**
+ * Branch-scoped tables: at least one permissive policy checks both the tenant and
+ * app_branch_allowed(branch_id) (the `tenant_branch_isolation` template, architecture.md §2),
+ * and every other permissive policy does too in USING and WITH CHECK (they are OR-combined),
+ * apart from the documented BRANCHLESS_PERMISSIVE_POLICIES.
+ */
+export async function branchScopedTables(db: Conn): Promise<string[]> {
+  const policies = await permissivePolicies(db);
+  const tables = [...new Set(policies.map((p) => p.tablename))];
+  return tables
+    .filter((t) => {
+      const own = policies.filter((p) => p.tablename === t);
+      const branchPolicies = own.filter((p) => p.qual !== null && carriesBranch(p.qual) && carriesBranch(p.with_check));
+      const others = own.filter((p) => !branchPolicies.includes(p) && !matchesAllowlist(p));
+      return branchPolicies.length > 0 && others.length === 0;
+    })
+    .sort();
+}
+
+/**
+ * Tables with branch_id that are neither branch-scoped nor in TENANT_WIDE_BRANCH_TABLES:
+ * must always be empty. A new table that forgets the branch policy, or adds a permissive
+ * policy without it, shows up here.
+ */
+export async function branchTablesWithoutBranchPolicy(db: Conn): Promise<string[]> {
+  const [withBranch, scoped] = await Promise.all([tablesWithBranchColumn(db), branchScopedTables(db)]);
+  return withBranch.filter((t) => !scoped.includes(t) && !Object.hasOwn(TENANT_WIDE_BRANCH_TABLES, t));
+}
+
+/**
+ * Functions that check the branch list: app_branch_allowed itself and every public function
+ * whose body calls it (e.g. app_can_write_holiday, app_can_manage_teacher).
+ */
+async function branchCheckingFunctions(db: Conn): Promise<string[]> {
+  const r = await rows<{ proname: string }>(
+    db,
+    sql`select proname::text from pg_proc
+        where pronamespace = 'public'::regnamespace
+          and (proname = 'app_branch_allowed' or prosrc like '%app_branch_allowed(%')`,
+  );
+  return r.map((x) => x.proname);
+}
+
+/**
+ * For tenant-wide tables whose reason says writes are branch-checked: each write the app role
+ * is granted (INSERT, UPDATE, DELETE) that no restrictive policy limits with a branch-checking
+ * function called on branch_id, as `table.COMMAND`. Must always be empty.
+ */
+export async function branchCheckedWriteGaps(db: Conn, appRole = "iem_app"): Promise<string[]> {
+  const fns = await branchCheckingFunctions(db);
+  const checks = (expr: string | null) => expr !== null && fns.some((f) => expr.includes(`${f}(branch_id`));
+  const gaps: string[] = [];
+  for (const [table, entry] of Object.entries(TENANT_WIDE_BRANCH_TABLES)) {
+    if (!entry.branchCheckedWrites) continue;
+    const grants = await rows<{ privilege_type: string }>(
+      db,
+      sql`select privilege_type from information_schema.role_table_grants
+          where table_schema = 'public' and table_name = ${table} and grantee = ${appRole}
+            and privilege_type in ('INSERT', 'UPDATE', 'DELETE')`,
+    );
+    const restrictive = await rows<{ cmd: string; roles: string[]; qual: string | null; with_check: string | null }>(
+      db,
+      sql`select cmd, roles::text[] as roles, qual, with_check from pg_policies
+          where schemaname = 'public' and tablename = ${table} and permissive = 'RESTRICTIVE'`,
+    );
+    for (const { privilege_type: cmd } of grants) {
+      const covered = restrictive.some(
+        (p) =>
+          (p.cmd === cmd || p.cmd === "ALL") &&
+          (p.roles.includes("public") || p.roles.includes(appRole)) &&
+          // INSERT is checked by WITH CHECK, DELETE by USING, UPDATE needs both.
+          (cmd === "INSERT" ? checks(p.with_check) : cmd === "DELETE" ? checks(p.qual) : checks(p.qual) && checks(p.with_check)),
+      );
+      if (!covered) gaps.push(`${table}.${cmd}`);
+    }
+  }
+  return gaps;
+}

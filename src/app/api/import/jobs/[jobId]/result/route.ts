@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { getImportResult } from "@/features/import/commit";
-import { errorResponse, failure, importJobRoute } from "@/features/import/route-support";
+import { failure, importJobRoute } from "@/features/import/route-support";
 import { importWizardEnabled } from "@/features/import/runtime";
 import { requireStaffRoute } from "@/lib/auth";
+import { errorResponse } from "@/lib/errors";
 import { handleStaffRoute } from "@/lib/permissions";
 
 const query = z.strictObject({
@@ -18,7 +19,7 @@ export function GET(request: Request, { params }: RouteContext<"/api/import/jobs
     const { jobId } = await params;
     return importJobRoute(request, session, jobId, { mutating: false }, async (deps, ctx) => {
       const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
-      if (!parsed.success) return errorResponse(400);
+      if (!parsed.success) return errorResponse("validation.invalid");
       const result = await getImportResult(deps, ctx, { jobId, afterRow: parsed.data.after, limit: parsed.data.limit });
       return result.ok
         ? Response.json({ counts: result.counts, items: result.items, nextAfter: result.nextAfterRow })
