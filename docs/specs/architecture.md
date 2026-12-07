@@ -1111,9 +1111,8 @@ Hand-written; no change to `src/db/schema.ts` or `AUDIT_ACTIONS`. Rollback
 `drizzle/down/0020_portal_consent.sql` is reversible and keeps consent rows written through the
 portal (valid under the older schema, and history).
 
-- Journal order: 0020 runs after 0018 (idx 18; snapshot `prevId` = 0018's, a copy of it since
-  the schema did not change). 0019 is claimed by #31 (undo import): whichever merges second
-  re-stamps `when`, renumbers its journal `idx` and chains its snapshot.
+- Journal order: 0020 runs after 0019_import_undo (idx 19; snapshot `prevId` = 0019's, a copy of
+  it since the schema did not change). 0020 adds no audit actions, so 0019's action list stands.
 - Functions (same pattern as the 0015 portal timetable: SECURITY DEFINER owned by `iem_owner`,
   `search_path` pinned, EXECUTE for `iem_app` only, anonymous actor of the tenant with the
   signed-in `portal_account_id`, `42501` for any other context):
