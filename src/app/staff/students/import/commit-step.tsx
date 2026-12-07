@@ -75,6 +75,7 @@ export function ConfirmStep({
           <li key={text}>{text}</li>
         ))}
       </ul>
+      <p className="text-sm text-muted-foreground">{t("commit.statusNote")}</p>
       <p className="text-sm text-muted-foreground">{t("commit.consentNote")}</p>
       {notSaved.length > 0 && (
         <p className="text-sm text-muted-foreground">

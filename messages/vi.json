@@ -319,7 +319,8 @@
       "confirm": "Xác nhận nhập",
       "back": "Quay lại kiểm tra",
       "saving": "Đang lưu dữ liệu…",
-      "guardianFallbackName": "Phụ huynh của {name}"
+      "guardianFallbackName": "Phụ huynh của {name}",
+      "statusNote": "Học viên được lưu ở trạng thái “Tiềm năng” cho đến khi có khóa học đang học; học viên đã nghỉ được lưu là “Đã nghỉ”. Trạng thái ghi trong file vẫn được giữ trong lần nhập này."
     },
     "result": {
       "done": "Đã nhập xong. Các học viên dưới đây đã được lưu vào {branch}.",
