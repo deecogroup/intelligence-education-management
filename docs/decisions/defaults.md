@@ -85,5 +85,6 @@ Maintained by the `analyst`. Builders use the default when a rule is not yet con
 | 79 | Production hosting and email provider (blocks #178, #184, #189, #190, #191, #193) | Not decided; everything stays portable (`0001-hosting.md`) | No (platform) | Decision on production hosting and email provider | open |
 | 80 | Legal check before real data is migrated (blocks #191; see row 27) | No real data is migrated until the check is done | No | Cross-border data transfer, retention of minors' data, consent wording | open |
 | 81 | Go-live plan (blocks #192, #193) | None yet; the go-live work is prepared so that it works with or without a parallel run | No | When is go-live? Will the center keep the old spreadsheets in parallel? Which pilot staff test which roles? | open |
+| 82 | Order of the student list | Sorted by full name as written (family name first), letters with marks after plain ones (database byte order) | No | Should lists sort by given name (the last word), as many Vietnamese school lists do, and with Vietnamese alphabet order (Ă, Â, Đ ...)? | open |
 
 Add new rows as questions come up. Never change a status to confirmed without the owner.
