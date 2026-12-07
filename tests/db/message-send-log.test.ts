@@ -1,12 +1,13 @@
-// Message send log (issue #42, drizzle/0007_message_send_log.sql, ADR 0009). Runs as the APP
+// Message send log (issue #42, drizzle/0007_message_send_log.sql, narrowed by
+// drizzle/0008_job_context_and_schedule_hardening.sql, ADR 0009). Runs as the APP
 // role. The generic checks (forced RLS, tenant_id NOT NULL, tenant-led index, no rows without
 // context, rows in both tenants and none of the other) run in tenancy.test.ts.
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { STAFF_ROLES, type StaffRole } from "@/db/schema";
-import { withTenant } from "@/db/tenant";
-import type { RequestContext } from "@/db/context";
+import { withSystemActor, withTenant } from "@/db/tenant";
+import { anonymousContext, type RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
@@ -20,8 +21,8 @@ function staff(role: StaffRole, t = A): RequestContext {
     branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds,
   };
 }
-/** The portal sign-in flow (and, until #50, system jobs): no signed-in user. */
-const preSignIn = (t = A): RequestContext => ({ tenantId: t.id, userId: null, role: null, branchIds: [] });
+/** The portal sign-in flow: the anonymous actor. */
+const preSignIn = (t = A): RequestContext => anonymousContext(t.id);
 
 let app: { db: Db; close: () => Promise<void> };
 
@@ -111,6 +112,35 @@ describe("who writes the send log", () => {
     expect(n).toBe(1);
   });
 
+  it("the system actor (message queue jobs) inserts for its own center, never another", async () => {
+    const run = (target: string) =>
+      withSystemActor(
+        A.id,
+        async (tx) => {
+          await tx.execute(insert(target));
+          throw new Rollback();
+        },
+        app.db,
+      ).catch((e) => {
+        if (e instanceof Rollback) return "inserted";
+        const err = e as { message: string; cause?: { message?: string } };
+        return err.cause?.message ?? err.message;
+      });
+    expect(await run(A.id)).toBe("inserted");
+    expect(await run(B.id)).toMatch(/row-level security/);
+  });
+
+  it("a context with no actor type (hand-made, no user) cannot insert", async () => {
+    const q = sql`select set_config('app.tenant_id', ${A.id}, true)`;
+    const msg = await pgError(
+      app.db.transaction(async (tx) => {
+        await tx.execute(q);
+        await tx.execute(insert(A.id));
+      }),
+    );
+    expect(msg).toMatch(/row-level security/);
+  });
+
   it("no signed-in staff role can insert, the owner included", async () => {
     for (const role of STAFF_ROLES) {
       expect(await failsIn(staff(role), insert(A.id)), role).toMatch(/row-level security/);
@@ -134,11 +164,25 @@ describe("who reads the send log", () => {
     expect(await countIn(staff("owner", B))).toBeGreaterThan(0);
   });
 
-  it("every other staff role and the pre-sign-in context read nothing", async () => {
+  it("every other staff role, the pre-sign-in context and the system actor read nothing", async () => {
     for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {
       expect(await countIn(staff(role)), role).toBe(0);
     }
     expect(await countIn(preSignIn())).toBe(0);
+    const n = await withSystemActor(
+      A.id,
+      async (tx) => (await rows<{ n: number }>(tx, sql`select count(*)::int as n from message_send_log`))[0].n,
+      app.db,
+    );
+    expect(n).toBe(0);
+  });
+
+  it("app.role = owner without the user actor reads nothing", async () => {
+    const n = await inRolledBack(preSignIn(), async (tx) => {
+      await tx.execute(sql`select set_config('app.role', 'owner', true)`);
+      return (await rows<{ n: number }>(tx, sql`select count(*)::int as n from message_send_log`))[0].n;
+    });
+    expect(n).toBe(0);
   });
 
   it("an owner sees a new entry of their center, never one of another center", async () => {
@@ -146,7 +190,9 @@ describe("who reads the send log", () => {
       await tx.execute(insert(B.id, { masked: "*******999" }));
       // Same transaction, now as A's owner (contexts are transaction-local settings).
       await tx.execute(sql`select set_config('app.tenant_id', ${A.id}, true),
-        set_config('app.user_id', ${staff("owner").userId!}, true), set_config('app.role', 'owner', true)`);
+        set_config('app.user_id', ${staff("owner").userId!}, true), set_config('app.role', 'owner', true),
+        set_config('app.branch_ids', ${staff("owner").branchIds.join(",")}, true),
+        set_config('app.actor_type', 'user', true)`);
       return rows<{ n: number }>(
         tx,
         sql`select count(*)::int as n from message_send_log where recipient_masked = '*******999'`,

@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { withTenant } from "@/db/tenant";
-import type { RequestContext } from "@/db/context";
+import type { RequestContext, UserContext } from "@/db/context";
 import {
   audit,
   auditPermissionDenied,
@@ -23,7 +23,7 @@ const ownerA = A.users.find((u) => u.role === "owner")!;
 const ownerB = B.users.find((u) => u.role === "owner")!;
 const teacherA = A.users.find((u) => u.role === "teacher")!;
 
-const ownerCtx = (t: typeof A): RequestContext => ({
+const ownerCtx = (t: typeof A): UserContext => ({
   tenantId: t.id,
   userId: t.users.find((u) => u.role === "owner")!.id,
   role: "owner",
@@ -36,7 +36,7 @@ const teacherCtx: RequestContext = {
   branchIds: teacherA.branchIds,
 };
 /** Before sign-in: tenant from the subdomain, no user (0004). */
-const anonCtx = (t: typeof A): RequestContext => ({ tenantId: t.id, userId: null, role: null, branchIds: [] });
+const anonCtx = (t: typeof A): RequestContext => ({ actorType: "anonymous", tenantId: t.id, userId: null, role: null, branchIds: [] });
 
 const REQUEST = {
   ip: "203.0.113.9",

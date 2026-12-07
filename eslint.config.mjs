@@ -2,7 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-function restrictedImports(blockFakeData) {
+function restrictedImports(blockFakeData, blockPlatform = true) {
   return {
     paths: [
       { name: "postgres", message: "Use withTenant() from @/db." },
@@ -13,12 +13,35 @@ function restrictedImports(blockFakeData) {
         group: ["@/db/client", "@/db/tenant", "**/db/client"],
         message: "Import from @/db and run queries inside withTenant().",
       },
+      ...(blockPlatform
+        ? [{ group: ["@/db/platform", "**/db/platform"], message: "Platform-level reads are for the job scheduler (src/jobs/) only." }]
+        : []),
       ...(blockFakeData
         ? [{ group: ["@/lib/fake", "@/lib/fake/*", "**/lib/fake/*", "./fake/*", "**/fake/*"], message: "Fake data is for tests and scripts only. Use @/lib/phone for phone rules." }]
         : []),
     ],
   };
 }
+
+// Request-context guard (ADR 0006 Consequences, issue #50): the transaction settings read by
+// row-level security (app.tenant_id, app.actor_type, app.user_id, app.role, app.branch_ids, and
+// any future app.*_id/_ids/_type) are set only by src/db (withTenant, withSystemActor,
+// listActiveTenantIds). Any string that calls set_config/current_setting or names such a
+// setting is an error elsewhere. DB tests (tests/db) may set them to simulate attacks.
+// Case-insensitive: Postgres setting and function names are (SET_CONFIG('APP.ROLE', ...),
+// SET LOCAL APP.ACTOR_TYPE ...). Covers TS and JS sources in src/ (outside src/db) and scripts/.
+const CONTEXT_SETTING = String.raw`set_config|current_setting|\bapp\.(role|[a-z_]+_(id|ids|type))\b`;
+const contextSettingRule = [
+  "error",
+  {
+    selector: `Literal[value=/${CONTEXT_SETTING}/i]`,
+    message: "Request-context settings (set_config, app.*) are set only in src/db/. Use withTenant() or withSystemActor() from @/db.",
+  },
+  {
+    selector: `TemplateElement[value.raw=/${CONTEXT_SETTING}/i]`,
+    message: "Request-context settings (set_config, app.*) are set only in src/db/. Use withTenant() or withSystemActor() from @/db.",
+  },
+];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -27,8 +50,17 @@ const eslintConfig = defineConfig([
   // Fake-data guard: generated fake data stays in tests and scripts, never in app code.
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/db/**"],
+    ignores: ["src/db/**", "src/jobs/**"],
     rules: { "no-restricted-imports": ["error", restrictedImports(true)] },
+  },
+  {
+    files: ["src/jobs/**/*.{ts,tsx}"],
+    rules: { "no-restricted-imports": ["error", restrictedImports(true, false)] },
+  },
+  {
+    files: ["src/**/*.{ts,tsx,mts,js,mjs}", "scripts/**/*.{ts,tsx,mts,js,mjs}"],
+    ignores: ["src/db/**"],
+    rules: { "no-restricted-syntax": contextSettingRule },
   },
   {
     files: ["src/**/*.test.{ts,tsx}", "src/**/test-support/**", "src/lib/fake/**"],

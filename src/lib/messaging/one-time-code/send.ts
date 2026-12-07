@@ -1,5 +1,5 @@
 import "server-only";
-import { messageSendLog, withTenant } from "@/db";
+import { anonymousContext, messageSendLog, withTenant } from "@/db";
 import type { Locale } from "@/i18n/config";
 import { maskPhone, normalizeVnPhone } from "@/lib/phone";
 import { getOneTimeCodeChannel } from "./channels";
@@ -16,11 +16,12 @@ export type SendLogEntry = {
 };
 
 /**
- * Writes one `message_send_log` row in its own transaction, as the pre-sign-in context (the
- * table accepts inserts only without a signed-in user). No RETURNING: only owners may read it.
+ * Writes one `message_send_log` row in its own transaction, as the anonymous (sign-in) actor
+ * (the table accepts inserts only from the `anonymous` and `system` actors, drizzle/0008). No
+ * RETURNING: only owners may read it. The message queue will write as `system` instead.
  */
 export async function writeSendLog(entry: SendLogEntry): Promise<void> {
-  await withTenant({ tenantId: entry.tenantId, userId: null, role: null, branchIds: [] }, async (tx) => {
+  await withTenant(anonymousContext(entry.tenantId), async (tx) => {
     await tx.insert(messageSendLog).values(entry);
   });
 }

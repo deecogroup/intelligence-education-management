@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { and, count, eq, gt, gte, lt, max, ne, sql } from "drizzle-orm";
-import { appUser, loginAttempt, userCredential, withTenant, type Tx } from "@/db";
+import { anonymousContext, appUser, loginAttempt, userCredential, withTenant, type Tx } from "@/db";
 import { auditSignIn, auditSignInFailed, type AuditRequest } from "@/lib/audit";
 import type { SignInFailureReason } from "@/lib/audit/actions";
 import { env } from "@/lib/env";
@@ -10,7 +10,7 @@ import { EMAIL_MAX_LENGTH, LOGIN_ATTEMPT_RETENTION_MS, PASSWORD_MAX_LENGTH } fro
 import { emailHmac, normalizeEmail } from "./email";
 import { hashPassword, verifyPassword } from "./password";
 import { ipRateLimitBucket, isRateLimited, type FailureCounts, type RateLimits } from "./rate-limit";
-import { createSession, deleteExpiredSessions, deleteUserSessions, preSignInContext } from "./session";
+import { createSession, deleteExpiredSessions, deleteUserSessions } from "./session";
 
 /** Optional database for tests; the app always uses the shared pool. */
 type DbOption = Parameters<typeof withTenant>[2];
@@ -170,7 +170,7 @@ export async function signInWithPassword(
   const now = options.now ?? new Date();
   const limits = options.limits ?? rateLimitsFromEnv();
   const key = options.hmacKey ?? env().AUTH_EMAIL_HMAC_KEY;
-  const ctx = preSignInContext(input.tenantId);
+  const ctx = anonymousContext(input.tenantId);
   const ip = normalizeIp(input.request.ip);
   const ipBucket = ipRateLimitBucket(ip);
   const request: AuditRequest = { ...input.request, ip };
@@ -286,7 +286,9 @@ export async function signInWithPassword(
 /**
  * Housekeeping for one center: deletes expired sessions and sign-in attempts older than 30
  * days. RLS is per center, so a scheduler calls it once per center (in its own transaction);
- * the pg-boss job that does so comes with the worker. Returns how many rows went.
+ * the pg-boss job that does so comes with the worker. Runs as the `anonymous` actor: sessions
+ * and login attempts are closed to the `system` actor (drizzle/0008), so the job calls this
+ * function rather than deleting under withSystemActor. Returns how many rows went.
  */
 export async function deleteExpiredSessionsAndAttempts(
   tenantId: string,
@@ -294,7 +296,7 @@ export async function deleteExpiredSessionsAndAttempts(
 ): Promise<{ sessions: number; attempts: number }> {
   const now = options.now ?? new Date();
   return withTenant(
-    preSignInContext(tenantId),
+    anonymousContext(tenantId),
     async (tx) => {
       const sessions = await deleteExpiredSessions(tx, now);
       const attempts = await tx

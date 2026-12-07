@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { authSession as session, loginAttempt } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
-import type { RequestContext } from "@/db/context";
+import { anonymousContext, type RequestContext } from "@/db/context";
 import { SEED_PASSWORD, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
@@ -23,12 +23,7 @@ const ownerCtx = (t: typeof A): RequestContext => ({
   branchIds: t.branches.map((b) => b.id),
 });
 /** The context sign-in runs in: tenant from the host, no user yet. */
-const preSignIn = (t: typeof A): RequestContext => ({
-  tenantId: t.id,
-  userId: null,
-  role: null,
-  branchIds: [],
-});
+const preSignIn = (t: typeof A): RequestContext => anonymousContext(t.id);
 
 let app: { db: Db; close: () => Promise<void> };
 

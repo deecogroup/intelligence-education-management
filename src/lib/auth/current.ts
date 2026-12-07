@@ -1,11 +1,11 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { withTenant } from "@/db";
+import { anonymousContext, withTenant } from "@/db";
 import { getCurrentSite } from "@/lib/tenancy/current";
 import { LOGIN_PATH } from "./config";
 import { readSessionCookie } from "./cookie";
-import { preSignInContext, validateSessionToken, type StaffSession } from "./session";
+import { validateSessionToken, type StaffSession } from "./session";
 import { isWellFormedToken } from "./token";
 
 /**
@@ -22,7 +22,7 @@ export const getSession = cache(async (): Promise<StaffSession | null> => {
   const token = await readSessionCookie();
   if (!isWellFormedToken(token)) return null;
   const tenantId = site.tenant.tenantId;
-  return withTenant(preSignInContext(tenantId), (tx) => validateSessionToken(tx, tenantId, token));
+  return withTenant(anonymousContext(tenantId), (tx) => validateSessionToken(tx, tenantId, token));
 });
 
 /**

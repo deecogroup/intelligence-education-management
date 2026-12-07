@@ -6,7 +6,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { withTenant } from "@/db";
+import { anonymousContext, withTenant } from "@/db";
 import { auditRequestFromHeaders, auditSignOut } from "@/lib/audit";
 import { env } from "@/lib/env";
 import { clearBranchCookie } from "@/lib/permissions/branch-cookie";
@@ -14,7 +14,7 @@ import { getCurrentSite } from "@/lib/tenancy/current";
 import { EMAIL_MAX_LENGTH, LOGIN_PATH, PASSWORD_MAX_LENGTH, STAFF_HOME } from "./config";
 import { clearSessionCookie, readSessionCookie, setSessionCookie } from "./cookie";
 import { getSession } from "./current";
-import { deleteSessionByToken, preSignInContext } from "./session";
+import { deleteSessionByToken } from "./session";
 import { signInWithPassword } from "./sign-in";
 import { isWellFormedToken } from "./token";
 
@@ -57,7 +57,7 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
   // A new token at every sign-in: end the browser's previous session, audited as a sign-out
   // of its user (who may be someone else signing in on a shared computer).
   if (isWellFormedToken(previousToken)) {
-    await withTenant(previous?.ctx ?? preSignInContext(tenantId), async (tx) => {
+    await withTenant(previous?.ctx ?? anonymousContext(tenantId), async (tx) => {
       const userId = await deleteSessionByToken(tx, previousToken);
       if (previous && userId === previous.userId) await auditSignOut(previous.ctx, { request }, { tx });
     });
@@ -77,7 +77,7 @@ export async function signOut(): Promise<void> {
     if (isWellFormedToken(token)) {
       const request = auditRequestFromHeaders(await headers());
       const tenantId = site.tenant.tenantId;
-      await withTenant(session?.ctx ?? preSignInContext(tenantId), async (tx) => {
+      await withTenant(session?.ctx ?? anonymousContext(tenantId), async (tx) => {
         const userId = await deleteSessionByToken(tx, token);
         if (session && userId === session.userId) await auditSignOut(session.ctx, { request }, { tx });
       });

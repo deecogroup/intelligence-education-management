@@ -73,7 +73,7 @@ function sendOneTimeCode(input: { tenantId: string; centerName: string; phone: s
 - `sendOneTimeCode` normalises the phone (`invalid_phone` without a log row: an invalid
   number cannot be masked), returns `channel_not_configured` without a log row when codes are
   disabled, otherwise calls the channel and writes one `message_send_log` row in its own
-  `withTenant` with the pre-sign-in context (`userId: null`). It must be called **outside**
+  `withTenant` with the pre-sign-in context (`anonymousContext(tenantId)`). It must be called **outside**
   any open transaction: no network I/O inside a database transaction. #43 commits the
   `one_time_code` row first, then sends. A failure to write the log row is thrown.
 - Real channels call one shared guard, `refuseUnsafeRecipient(phone)`, before any I/O: fake
@@ -107,6 +107,8 @@ a single server.
   an owner-role operation, as for `audit_log`.
 - INSERT only from contexts without a signed-in user (sign-in flow; system jobs until #50
   narrows it to `anonymous`/`system`). SELECT owner only. Writers do not use `RETURNING`.
+  Amended 2026-12-07 by `drizzle/0008_job_context_and_schedule_hardening.sql` (#50): INSERT
+  by the `anonymous` and `system` actors only; SELECT by an owner `user` actor only.
 - Week 3's message queue keeps its queue in its own table and writes each delivery attempt
   here, adding a nullable reference, purposes and channel values in its migration. A Zalo
   recipient that is not a phone needs a new masked form then.

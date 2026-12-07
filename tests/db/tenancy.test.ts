@@ -12,8 +12,8 @@ const [A, B] = SEED_TENANTS;
 /** Platform tables that carry tenant_id but deliberately have no RLS (architecture.md). */
 const NO_RLS_ALLOWLIST = ["tenant_domain"];
 
-/** Sign-in tables that no signed-in context reads (drizzle/0002: one_time_code). */
-const PRE_SIGN_IN_ONLY = ["one_time_code"];
+/** Sign-in tables that no signed-in context reads (one_time_code; login_attempt, drizzle/0008). */
+const PRE_SIGN_IN_ONLY = ["one_time_code", "login_attempt"];
 
 const ctxFor = (t: typeof A): RequestContext => {
   const owner = t.users.find((u) => u.role === "owner")!;
@@ -319,7 +319,7 @@ describe("cross-tenant isolation", () => {
       // Tables closed to signed-in users (sign-in data) are checked in a pre-sign-in context.
       const checks: [RequestContext, string[]][] = [
         [ctxFor(me), tenantTables.filter((t) => !PRE_SIGN_IN_ONLY.includes(t))],
-        [{ tenantId: me.id, userId: null, role: null, branchIds: [] }, PRE_SIGN_IN_ONLY],
+        [{ actorType: "anonymous", tenantId: me.id, userId: null, role: null, branchIds: [] }, PRE_SIGN_IN_ONLY],
       ];
       for (const [c, tables] of checks) {
         await withTenant(

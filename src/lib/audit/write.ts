@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { AUDIT_USER_AGENT_MAX, auditLog, withTenant, type RequestContext, type Tx } from "@/db";
+import { AUDIT_USER_AGENT_MAX, actorTypeOf, auditLog, withTenant, type RequestContext, type Tx } from "@/db";
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES, type AuditAction, type AuditEntityType } from "./actions";
 import { validateAuditMetadata } from "./metadata";
 import { containsPersonalData, sanitizeAuditMetadata, type AuditMetadata } from "./sanitize";
@@ -40,7 +40,8 @@ export type AuditEntry = {
   metadata?: Record<string, unknown>;
   request?: AuditRequest;
   /**
-   * Default: the user of the transaction's context (`app.user_id`), or `anonymous` before
+   * Default: the actor of the transaction's context: `system` or `platform` for those
+   * actors (`app.actor_type`), otherwise the user (`app.user_id`), or `anonymous` before
    * sign-in. A user id that is not a user of this tenant is stored as `anonymous`.
    */
   actor?: AuditActor;
@@ -103,7 +104,11 @@ async function insertAudit(tx: Tx, entry: AuditEntry, tenantId: string | null): 
       ? actor.type
       : resolvedUserId === null
         ? "anonymous"
-        : sql`case when ${resolvedUserId} is null then 'anonymous' else 'user' end`;
+        : actor === undefined
+          ? // The context's actor (drizzle/0008): jobs and support staff are stored as themselves.
+            sql`case when app_current_actor_type() in ('system', 'platform') then app_current_actor_type()
+                     when ${resolvedUserId} is null then 'anonymous' else 'user' end`
+          : sql`case when ${resolvedUserId} is null then 'anonymous' else 'user' end`;
 
   await tx.insert(auditLog).values({
     tenantId: tenantId ?? sql`app_current_tenant_id()`,
@@ -143,7 +148,7 @@ function cleanMetadata(action: AuditAction, metadata: unknown): AuditMetadata {
  * inside the caller's transaction (which must belong to `ctx`'s tenant); without, it opens its
  * own `withTenant(ctx)` transaction, so the entry is kept whatever the caller does next.
  * A `tx` of another tenant than `ctx.tenantId` is refused by RLS.
- * The actor defaults to `ctx.userId`.
+ * The actor defaults to the context's actor: `ctx.userId` for a user, else its actor type.
  */
 export async function audit(
   ctx: RequestContext,
@@ -160,11 +165,16 @@ export async function audit(
     metadata,
     branchId: options.branchId,
     request: options.request,
-    actor: options.actor ?? { type: "user", userId: ctx.userId },
+    actor: options.actor ?? defaultActor(ctx),
   };
   // Passing ctx.tenantId makes RLS reject a transaction that belongs to another tenant.
   if (options.tx) return insertAudit(options.tx, entry, ctx.tenantId);
   await withTenant(ctx, (tx) => insertAudit(tx, entry, ctx.tenantId));
+}
+
+function defaultActor(ctx: RequestContext): AuditActor {
+  const type = actorTypeOf(ctx);
+  return type === "user" ? { type: "user", userId: ctx.userId } : { type };
 }
 
 function cleanUserAgent(value: string | null | undefined): string | null {

@@ -5,7 +5,7 @@ import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
-import type { RequestContext } from "@/db/context";
+import { anonymousContext, type RequestContext } from "@/db/context";
 import { appUser, authSession as session, loginAttempt, userCredential } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "@/lib/auth/config";
@@ -14,7 +14,6 @@ import { hashPassword } from "@/lib/auth/password";
 import {
   deleteSessionByToken,
   deleteUserSessions,
-  preSignInContext,
   validateSessionToken,
 } from "@/lib/auth/session";
 import { deleteExpiredSessionsAndAttempts, signInWithPassword, type SignInOptions } from "@/lib/auth/sign-in";
@@ -75,7 +74,7 @@ function signIn(
 }
 
 const validate = (t: T, token: string, now?: Date, hostTenant: T = t) =>
-  withTenant(preSignInContext(t.id), (tx) => validateSessionToken(tx, hostTenant.id, token, now), app.db);
+  withTenant(anonymousContext(t.id), (tx) => validateSessionToken(tx, hostTenant.id, token, now), app.db);
 
 const sessionRow = (t: T, token: string) =>
   withTenant(
@@ -107,7 +106,7 @@ const auditFor = (t: T, requestId: string) =>
 
 const attemptsFor = (t: T, email: string) =>
   withTenant(
-    ownerCtx(t),
+    anonymousContext(t.id),
     (tx) =>
       rows<{ success: boolean; reason: string | null }>(
         tx,
@@ -140,7 +139,7 @@ async function withTestUser<R>(
   );
   // ADR 0008: only the pre-sign-in context (or the user) may write a credential row.
   await withTenant(
-    preSignInContext(t.id),
+    anonymousContext(t.id),
     (tx) => tx.insert(userCredential).values({ tenantId: t.id, userId: id, passwordHash }),
     app.db,
   );
@@ -171,7 +170,13 @@ describe("signInWithPassword", () => {
     const s = await validate(A, r.token);
     expect(s).toMatchObject({ tenantId: A.id, userId: userOf(A, "owner").id, role: "owner" });
     expect(s!.branchIds.sort()).toEqual(A.branches.map((b) => b.id).sort());
-    expect(s!.ctx).toEqual({ tenantId: A.id, userId: s!.userId, role: "owner", branchIds: s!.branchIds });
+    expect(s!.ctx).toEqual({
+      actorType: "user",
+      tenantId: A.id,
+      userId: s!.userId,
+      role: "owner",
+      branchIds: s!.branchIds,
+    });
     expect(s).not.toHaveProperty("token");
 
     expect(await auditFor(A, requestId)).toEqual([
@@ -224,16 +229,23 @@ describe("signInWithPassword", () => {
     const requestId = marker();
     const email = `bi-mat-${randomUUID()}@mau-a.example`;
     await signIn(A, email, "MatKhauBiMat-987", { requestId });
-    const dump = await withTenant(
+    // audit_log is read as the owner; login_attempt only by the anonymous actor (drizzle/0008).
+    const audits = await withTenant(
       ownerCtx(A),
       (tx) =>
         rows<{ t: string }>(
           tx,
-          sql`select (select coalesce(string_agg(row_to_json(a)::text, ''), '') from audit_log a where request_id = ${requestId})
-                || (select coalesce(string_agg(row_to_json(l)::text, ''), '') from login_attempt l) as t`,
+          sql`select coalesce(string_agg(row_to_json(a)::text, ''), '') as t from audit_log a where request_id = ${requestId}`,
         ),
       app.db,
     );
+    const attempts = await withTenant(
+      anonymousContext(A.id),
+      (tx) =>
+        rows<{ t: string }>(tx, sql`select coalesce(string_agg(row_to_json(l)::text, ''), '') as t from login_attempt l`),
+      app.db,
+    );
+    const dump = [{ t: audits[0].t + attempts[0].t }];
     expect(dump[0].t).not.toContain("MatKhauBiMat");
     expect(dump[0].t).not.toContain(email);
   });
@@ -244,7 +256,7 @@ describe("signInWithPassword", () => {
       const old = await hash(u.password, { memoryCost: 4096, timeCost: 3, parallelism: 1 });
       const changedAt = new Date("2026-01-01T00:00:00Z");
       await withTenant(
-        preSignInContext(A.id),
+        anonymousContext(A.id),
         (tx) =>
           tx
             .update(userCredential)
@@ -254,7 +266,7 @@ describe("signInWithPassword", () => {
       );
       expect((await signIn(A, u.email, u.password)).ok).toBe(true);
       const [row] = await withTenant(
-        preSignInContext(A.id),
+        anonymousContext(A.id),
         (tx) =>
           tx
             .select({
@@ -356,7 +368,7 @@ describe("session lifecycle", () => {
   it("sign-out deletes the row; the old token is refused afterwards", async () => {
     const token = ((await signIn(A, userOf(A, "teacher").email, SEED_PASSWORD)) as { token: string }).token;
     expect(await validate(A, token)).not.toBeNull();
-    const userId = await withTenant(preSignInContext(A.id), (tx) => deleteSessionByToken(tx, token), app.db);
+    const userId = await withTenant(anonymousContext(A.id), (tx) => deleteSessionByToken(tx, token), app.db);
     expect(userId).toBe(userOf(A, "teacher").id);
     expect(await validate(A, token)).toBeNull();
     expect(await sessionRow(A, token)).toBeUndefined();
@@ -504,7 +516,7 @@ describe("rate limiting under parallel requests", () => {
 
   const attemptsFromBucket = (t: T, bucket: string) =>
     withTenant(
-      ownerCtx(t),
+      anonymousContext(t.id),
       (tx) =>
         rows<{ reason: string | null }>(tx, sql`select reason from login_attempt where ip <<= ${bucket}::inet order by id`),
       app.db,
@@ -591,7 +603,7 @@ describe("deleteExpiredSessionsAndAttempts", () => {
         token: string;
       }).token;
       const oldAttempt = await withTenant(
-        ownerCtx(A),
+        anonymousContext(A.id),
         async (tx) => {
           const [r] = await tx
             .insert(loginAttempt)
@@ -620,7 +632,7 @@ describe("deleteExpiredSessionsAndAttempts", () => {
       expect(await sessionRow(A, old)).toBeUndefined();
       expect(await sessionRow(A, live)).toBeDefined();
       const left = await withTenant(
-        ownerCtx(A),
+        anonymousContext(A.id),
         (tx) => rows(tx, sql`select 1 from login_attempt where id = ${oldAttempt}`),
         app.db,
       );
