@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import vi from "../../../messages/vi.json";
+import { isActive, NAV, navHref, sectionSegments, type ShellKind } from "./nav-config";
+
+describe("navigation config", () => {
+  it("has a Vietnamese label for every item", () => {
+    for (const shell of Object.keys(NAV) as ShellKind[]) {
+      const labels = vi.shell[shell].nav as Record<string, string>;
+      for (const item of NAV[shell]) expect(labels[item.labelKey], `${shell}.${item.labelKey}`).toBeTruthy();
+    }
+  });
+
+  it("keeps bottom navigation to four items", () => {
+    expect(NAV.teacher).toHaveLength(4);
+    expect(NAV.portal).toHaveLength(4);
+  });
+
+  it("builds hrefs and active states", () => {
+    expect(navHref("staff", "")).toBe("/staff");
+    expect(navHref("teacher", "timetable")).toBe("/teacher/timetable");
+    expect(isActive("/staff", "staff", "")).toBe(true);
+    expect(isActive("/staff/students", "staff", "")).toBe(false);
+    expect(isActive("/staff/students/42", "staff", "students")).toBe(true);
+    expect(isActive("/staff/studentsx", "staff", "students")).toBe(false);
+    expect(sectionSegments("portal")).toEqual(["schedule", "learning", "tuition"]);
+  });
+});

@@ -1,0 +1,123 @@
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+
+// Issue #8: shells at 375 px (project "phone") and 1280 px (project "desktop").
+// Each test attaches a full-page screenshot to the report for UX review.
+
+const isPhone = (info: TestInfo) => info.project.name === "phone";
+
+async function attachScreenshot(page: Page, info: TestInfo, name: string) {
+  await info.attach(`${name}-${info.project.name}`, {
+    body: await page.screenshot({ fullPage: true, animations: "disabled" }),
+    contentType: "image/png",
+  });
+}
+
+async function expectTouchTargets(page: Page, selector: string, count: number) {
+  const items = page.locator(selector);
+  await expect(items).toHaveCount(count);
+  for (const box of await items.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))) {
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+  }
+}
+
+async function expectNoHorizontalScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test("login page uses the default theme and fits the screen", async ({ page }, info) => {
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { level: 1, name: "Đăng nhập" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await expect(page.getByLabel("Mật khẩu")).toBeVisible();
+  const submit = page.getByRole("button", { name: "Đăng nhập" });
+  expect((await submit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(page.locator("style[data-tenant-theme]")).toHaveAttribute("data-tenant-theme", "default");
+  await expectNoHorizontalScroll(page);
+  await attachScreenshot(page, info, "login");
+});
+
+test("staff shell: sidebar on desktop, menu on phone", async ({ page }, info) => {
+  await page.goto("/staff");
+  const userMenu = page.getByRole("button", { name: "Tài khoản" });
+  await expect(userMenu).toBeVisible();
+  const menuButton = page.getByRole("button", { name: "Mở menu" });
+
+  if (isPhone(info)) {
+    await expect(page.getByTestId("staff-sidebar")).toBeHidden();
+    await expect(menuButton).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await attachScreenshot(page, info, "staff");
+    await menuButton.click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("combobox", { name: "Chi nhánh" })).toHaveText("Tất cả chi nhánh");
+    await attachScreenshot(page, info, "staff-menu");
+    await sheet.getByRole("link", { name: "Học viên" }).click();
+    await expect(page).toHaveURL(/\/staff\/students$/);
+    await expect(page.getByRole("dialog")).toBeHidden();
+  } else {
+    const sidebar = page.getByTestId("staff-sidebar");
+    await expect(sidebar).toBeVisible();
+    await expect(menuButton).toBeHidden();
+    await expect(sidebar.getByRole("combobox", { name: "Chi nhánh" })).toHaveText("Tất cả chi nhánh");
+    await expect(sidebar.getByRole("link", { name: "Tổng quan" })).toHaveAttribute("aria-current", "page");
+    await attachScreenshot(page, info, "staff");
+    await sidebar.getByRole("link", { name: "Học viên" }).click();
+    await expect(page).toHaveURL(/\/staff\/students$/);
+  }
+  await expect(page.getByRole("heading", { level: 1, name: "Học viên" })).toBeVisible();
+  // Previous routes stay mounted but hidden (cacheComponents), so match the visible one.
+  await expect(page.getByText("Tính năng đang được xây dựng").filter({ visible: true })).toBeVisible();
+
+  await userMenu.click();
+  await expect(page.getByRole("menuitem", { name: "Đăng xuất" })).toBeVisible();
+});
+
+for (const shell of [
+  { path: "/teacher", name: "teacher", links: ["Hôm nay", "Lịch dạy", "Báo cáo", "Cá nhân"] },
+  { path: "/portal", name: "portal", links: ["Trang chủ", "Lịch học", "Học tập", "Học phí"] },
+]) {
+  test(`${shell.name} shell: bottom navigation with 44 px touch targets`, async ({ page }, info) => {
+    await page.goto(shell.path);
+    const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
+    await expect(nav).toBeVisible();
+    for (const name of shell.links) await expect(nav.getByRole("link", { name })).toBeVisible();
+    await expect(nav.getByRole("link", { name: shell.links[0] })).toHaveAttribute("aria-current", "page");
+    await expectTouchTargets(page, `[data-shell="${shell.name}"] nav a`, 4);
+    await expect(page.getByRole("button", { name: "Tài khoản" })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+
+    // Bottom navigation stays at the bottom of the viewport.
+    const box = (await nav.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(Math.round(box.y + box.height)).toBe(viewport.height);
+    await attachScreenshot(page, info, shell.name);
+
+    await nav.getByRole("link", { name: shell.links[1] }).click();
+    await expect(page.getByRole("heading", { level: 1, name: shell.links[1] })).toBeVisible();
+  });
+}
+
+test("design system: tenant branding, dialog and toast", async ({ page }, info) => {
+  await page.goto("/design-system");
+  const branded = page.getByTestId("theme-branded");
+  await expect(branded.getByTestId("tenant-logo")).toBeVisible();
+  await expect(branded.getByText("Trung tâm Mẫu")).toBeVisible();
+  await expect(branded.locator(".bg-primary").first()).toHaveCSS("background-color", "rgb(15, 118, 110)");
+  await expect(page.getByTestId("theme-default").locator(".bg-primary").first()).toHaveCSS(
+    "background-color",
+    "rgb(29, 78, 216)",
+  );
+  await expectNoHorizontalScroll(page);
+  await attachScreenshot(page, info, "design-system");
+
+  await page.getByRole("button", { name: "Mở hộp thoại" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Xác nhận lưu thay đổi" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Đóng" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: "Hiện thông báo" }).click();
+  await expect(page.getByText("Đã lưu thay đổi.")).toBeVisible();
+});
