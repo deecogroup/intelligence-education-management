@@ -15,4 +15,4 @@ A staff user has one account per center, one role, and a list of branches. Every
 
 Platform support staff use a separate admin login; their actions inside a center are written to that center's audit log.
 
-The full product spec per module is added to `docs/specs/` by the analyst.
+The product spec per module is in `docs/specs/` (start with `00-overview.md`).

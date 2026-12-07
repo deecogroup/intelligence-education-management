@@ -55,7 +55,7 @@ analyst story → architect (schema/contract OK) → fullstack-builder → ux-co
 
 ## Engineering rules
 
-- **Stack:** see `docs/decisions/0002-stack.md` (status: Proposed until the owner accepts).
+- **Stack:** see `docs/decisions/0002-stack.md` (Accepted).
 - **Tenancy:** every tenant-owned table has `tenant_id`, and Postgres row-level security enforces it. Every request is checked against tenant **and** allowed branches. Never query without tenant context.
 - **Permissions:** role × branch. Tuition and payments, teacher pay, and sales commission each have restricted visibility (see `docs/specs/roles.md`). Test the restriction, not just the happy path.
 - **Anything that differs between centers is a tenant setting**, not hard-coded: commission and promotion rules, message templates and timing, lead stages, overdue rules, holidays, pay rates, custom fields, roles.

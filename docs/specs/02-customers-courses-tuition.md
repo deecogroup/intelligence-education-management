@@ -1,0 +1,74 @@
+# 2. Customers, courses, tuition (priority 2)
+
+**Purpose:** one source of truth for who studies what and what they owe, from first enquiry to enrolment, payment and leaving.
+**Users:** sales (front desk staff are salespeople), accountant, branch managers, owner.
+
+## Leads
+
+- A lead is a student in an early status; one record runs from enquiry to enrolment, keeping history. Sales see leads in their pipeline.
+- Stages (assumption): enquiry → placement test → trial lesson (optional) → trial done (optional) → enrolled, or lost with a reason. The placement result is stored as an assessment and sets the starting level. Placement tests and trials are booked against rooms and real sessions (module 3).
+- Automatic capture from website form, Facebook and Zalo with source recorded, duplicates matched by phone, assignment to a salesperson (assumption: round-robin per branch, tenant setting). Which integrations are possible: to verify. Planned for a later release.
+- A lead can record the referring parent (module 5).
+
+## Students and families
+
+- Siblings linked through the parent; one parent account covers several children (enables sibling discount).
+- Details: name, phone, parents and contacts, date of birth, school and grade, level and placement result, learning goal (e.g. IELTS, school support, communication), lead source. Custom fields per center.
+- **Consent at enrolment:** parental consent for Zalo messages, portal and data use, with date and who recorded it. Imported students are "consent not yet recorded" until a parent confirms (portal or Zalo link).
+- **Leaving reasons:** finished, moved, unhappy, price, schedule, other.
+- **Duplicate merge:** merge two records of the same student or parent, keeping all enrolments, payments, attendance and messages. Logged; managers only (assumption).
+
+## Courses and enrolments
+
+- Courses sold by sessions or by months (per course). Sessions left drive renewal for session-based courses; end date for month-based.
+- Each course has a syllabus.
+- Each enrolment stores its own agreed price and the promotions/manual discounts applied. Fee changes apply to new enrolments only.
+- Registration form or contract generated from a template per center (student, course, price, payment schedule, policies), printable. On-screen signing later (assumption).
+
+## Payments, receipts and overdue
+
+- Payments recorded by hand with method (cash, bank transfer, card). No automatic bank or QR matching.
+- Recorded and edited by sales, accountant and managers (to confirm).
+- Only sales, managers, owners and accountants see tuition amounts and payments. Parents see their own children's.
+- Instalments: payment schedule per enrolment, with a due date and reminder per instalment.
+- Each payment produces a receipt (print and PDF), also shown in the portal. E-invoice connection later.
+- Refunds, course transfers and pauses are proper flows with their own screens; money and session rules are tenant settings (to agree). A refund reverses the commission earned on it.
+- **Overdue rules (defaults, tenant settings):**
+  1. Overdue after a grace period (3 days after due date).
+  2. Then: one polite Zalo reminder with the amount, student on the overdue list, follow-up task for the assigned salesperson.
+  3. After 7 days overdue: escalate to the branch manager.
+  4. New enrolments and renewals blocked until settled, unless a manager overrides.
+  5. Never automatic: no flag on the teacher's roster, no block on attending class. Stopping a student is a manual manager decision.
+  6. Parents see the overdue amount in the portal.
+
+## How tuition works
+
+- Amount due = agreed price; balance = amount due − payments.
+- Status: paid, partly paid, overdue (after grace period).
+- Earned tuition: as sessions are taught (or months pass), paid tuition becomes earned; the rest is received but not yet earned.
+
+## Finance reports
+
+Cash collected per month per branch and combined, by method; tuition received but not yet earned; outstanding and overdue by age (0–7, 8–30, 30+ days); refunds, transfers and pauses per month; enrolments, renewals and leavers with reasons; discounts given per month; teacher pay per month per branch (restricted); commission per month (restricted).
+
+## Excel import (built first)
+
+1. Upload the file, choosing the branch.
+2. The system suggests column mapping (using the saved mapping for that branch); the user corrects it.
+3. Checks: duplicates (same phone, similar names), missing fields, odd values; siblings linked by parent phone.
+4. Preview of what will be created before saving.
+5. Import runs, with undo and a downloadable error file.
+6. Mapping saved for the branch.
+- Scope: current and past students (past ones as "left"), past enrolments, full payment history.
+
+## Key screens
+
+Import wizard; lead list and pipeline; student list with search and filters; student profile with history (enrolments, payments, attendance, messages, assessments, consent); family view; merge tool; course catalogue with syllabus; enrolment with price calculator; payment schedule and contract; refund, transfer and pause flows; payment entry with receipt; tuition ledger with overdue list and follow-up tasks; finance reports.
+
+## Automation
+
+Import checks, sibling linking and undo; tuition status; instalment reminders; overdue tasks and escalation; lead → enrolled on first enrolment; receipt per payment.
+
+## Open questions
+
+Excel format per branch and samples; lead stages; lead sources and assignment; contract and receipt templates; overdue rules; refund/transfer/pause rules; who may record and edit payments; instalments.

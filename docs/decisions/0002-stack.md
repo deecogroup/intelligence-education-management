@@ -1,6 +1,6 @@
 # 0002 – Technology stack
 
-**Status:** Proposed. Only the owner can change this to Accepted.
+**Status:** Accepted by the owner on 2026-12-07.
 
 ## Proposal
 
