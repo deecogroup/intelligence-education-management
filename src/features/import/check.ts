@@ -34,7 +34,19 @@ export type ProblemCode =
   | "likelyDuplicateStudent"
   | "possibleDuplicateStudent"
   | "siblingRow"
-  | "existingGuardian";
+  | "existingGuardian"
+  // Enrolment imports (#30, enrolment-check.ts)
+  | "studentNotFound"
+  | "studentAmbiguous"
+  | "courseNotFound"
+  | "courseAmbiguous"
+  | "courseNotOffered"
+  | "endBeforeStart"
+  | "invalidPrice"
+  | "priceMissing"
+  | "invalidSessions"
+  | "sessionsIgnored"
+  | "existingEnrolment";
 
 export type Problem = {
   code: ProblemCode;
@@ -46,6 +58,8 @@ export type Problem = {
   studentId?: string;
   studentCode?: string;
   branchId?: string;
+  /** The value as written in the file, when staff need it to fix the problem (an unknown course name). */
+  value?: string;
 };
 
 export type RowResult = "ready" | "warning" | "error";
@@ -56,7 +70,22 @@ export type RowAction = "create" | "fill" | "skip";
 export type StudentStatusValue = "lead" | "enrolled" | "left";
 
 /** Normalised values, as they would be saved. Absent = not imported. */
-export type RowData = Partial<Record<ImportFieldKey, string>> & { studentStatus?: StudentStatusValue };
+export type EnrolmentStatusValue = "active" | "finished";
+
+/** Enrolment imports: the student and course a row was matched to at the check (for the screen and the summary). */
+export type EnrolmentMatch = {
+  studentId: string;
+  studentCode: string;
+  studentFullName: string;
+  studentStatus: StudentStatusValue;
+  courseId: string;
+};
+
+export type RowData = Partial<Record<ImportFieldKey, string>> & {
+  studentStatus?: StudentStatusValue;
+  enrolmentStatus?: EnrolmentStatusValue;
+  match?: EnrolmentMatch;
+};
 
 export type CheckedRow = {
   rowNumber: number;
@@ -283,7 +312,7 @@ export function checkValues(row: SheetRow, mapping: ColumnMapping, today: string
         data[field] = value.replace(/\s+/g, "");
         break;
       default:
-        data[field] = value.replace(/\s+/g, " ");
+        (data as Record<string, string>)[field] = value.replace(/\s+/g, " ");
     }
   }
 
@@ -383,6 +412,19 @@ export function checkRows(rows: readonly SheetRow[], mapping: ColumnMapping, ctx
   });
 }
 
+/** Enrolment imports (#30): what the commit would save. */
+export type EnrolmentSummary = {
+  toCreate: number;
+  current: number;
+  finished: number;
+  /** Enrolments saved without an agreed price (unknown, AC4). */
+  pricesUnknown: number;
+  /** Matched students who are not enrolled yet and get a current enrolment (AC5). */
+  studentsToEnrol: number;
+  /** Course names that match no active course, with how many rows use each (AC3). */
+  unknownCourses: { name: string; rows: number }[];
+};
+
 export type CheckSummary = {
   total: number;
   ready: number;
@@ -397,6 +439,8 @@ export type CheckSummary = {
   /** Error rows not set to skip: the commit stays disabled while this is above zero. */
   blocking: number;
   crossBranchMatches: number;
+  /** Enrolment imports only. */
+  enrolments?: EnrolmentSummary;
 };
 
 const DUPLICATE_CODES: ReadonlySet<ProblemCode> = new Set([

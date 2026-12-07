@@ -181,7 +181,13 @@
       "file": "File Excel hoặc CSV",
       "fileHint": "File .xlsx hoặc .csv, tối đa 10 MB. Hệ thống đọc trang tính đầu tiên; dòng đầu tiên có dữ liệu là dòng tiêu đề.",
       "submit": "Tải lên và xem trước",
-      "uploading": "Đang đọc file…"
+      "uploading": "Đang đọc file…",
+      "kind": "Loại dữ liệu",
+      "kinds": {
+        "students": "Học viên và phụ huynh",
+        "enrolments": "Ghi danh (khóa học đang học và đã học)"
+      },
+      "kindHint": "Với ghi danh, học viên phải có sẵn trong hệ thống (nhập học viên trước) và khóa học phải có trong danh mục Khóa học."
     },
     "errors": {
       "forbidden": "Bạn không có quyền nhập dữ liệu cho chi nhánh này.",
@@ -207,7 +213,8 @@
       "saving": "Đang lưu…",
       "savedOk": "Đã lưu cách ghép cột. Lần sau tải file có cùng tiêu đề, hệ thống sẽ tự áp dụng.",
       "startOver": "Tải file khác",
-      "saveAndCheck": "Lưu và kiểm tra dữ liệu"
+      "saveAndCheck": "Lưu và kiểm tra dữ liệu",
+      "studentKeyHint": "Để tìm học viên, cần ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh."
     },
     "fields": {
       "studentCode": "Mã học viên",
@@ -224,7 +231,13 @@
       "learningGoal": "Mục tiêu học",
       "leadSource": "Nguồn",
       "studentStatus": "Trạng thái học viên",
-      "notes": "Ghi chú"
+      "notes": "Ghi chú",
+      "courseName": "Khóa học",
+      "startDate": "Ngày bắt đầu",
+      "endDate": "Ngày kết thúc khóa",
+      "sessionsPurchased": "Số buổi đã mua",
+      "agreedPrice": "Học phí áp dụng",
+      "enrolmentStatus": "Trạng thái ghi danh"
     },
     "check": {
       "intro": "Hệ thống đã kiểm tra từng dòng trước khi nhập. Chưa có dữ liệu nào được lưu.",
@@ -238,7 +251,15 @@
         "guardiansToCreate": "Phụ huynh sẽ tạo mới",
         "siblingsLinked": "Anh chị em được gắn chung phụ huynh",
         "skipped": "Dòng bỏ qua",
-        "errors": "Dòng lỗi chưa xử lý"
+        "errors": "Dòng lỗi chưa xử lý",
+        "enrolmentsToCreate": "Ghi danh sẽ tạo",
+        "current": "Đang học",
+        "finished": "Đã hoàn thành",
+        "pricesUnknown": "Chưa rõ học phí áp dụng",
+        "studentsToEnrol": "Học viên chuyển sang “Đang học”",
+        "unknownCourses": "Khóa học chưa có trong danh mục",
+        "unknownCoursesHint": "Thêm các khóa học này vào danh mục Khóa học (hoặc sửa tên trong file), rồi bấm “Kiểm tra lại”.",
+        "unknownCourseRows": "{name}: {rows, plural, other {# dòng}}"
       },
       "result": {
         "ready": "Sẵn sàng",
@@ -260,7 +281,8 @@
         "problems": "Vấn đề",
         "action": "Xử lý",
         "empty": "Không có dòng nào cần xem lại.",
-        "more": "Xem thêm"
+        "more": "Xem thêm",
+        "course": "Khóa học"
       },
       "action": {
         "label": "Xử lý dòng {row}",
@@ -292,7 +314,18 @@
         "likelyDuplicateStudent": "Có thể là hồ sơ trùng với học viên {code} ở {branch}.",
         "possibleDuplicateStudent": "Tên gần giống học viên {code} ở {branch}, cùng số điện thoại phụ huynh.",
         "siblingRow": "Anh chị em với dòng {row}: dùng chung một phụ huynh.",
-        "existingGuardian": "Phụ huynh đã có trong hệ thống; học viên sẽ được gắn với phụ huynh này."
+        "existingGuardian": "Phụ huynh đã có trong hệ thống; học viên sẽ được gắn với phụ huynh này.",
+        "studentNotFound": "Không tìm thấy học viên này ở chi nhánh (theo mã học viên, hoặc họ tên và số điện thoại phụ huynh). Hãy nhập học viên trước.",
+        "studentAmbiguous": "Có nhiều học viên cùng họ tên và số điện thoại phụ huynh. Hãy ghi mã học viên vào file.",
+        "courseNotFound": "Khóa học “{value}” chưa có trong danh mục, hoặc đã ngừng mở.",
+        "courseAmbiguous": "Có nhiều khóa học tên “{value}”. Hãy đổi tên cho khác nhau trong danh mục Khóa học.",
+        "courseNotOffered": "Khóa học “{value}” chưa mở ở chi nhánh này.",
+        "endBeforeStart": "{field} trước ngày bắt đầu.",
+        "invalidPrice": "{field} không đọc được. Ghi số tiền nguyên, ví dụ 4.500.000.",
+        "priceMissing": "Chưa có {field}; ghi danh được lưu với học phí chưa rõ (không phải 0 ₫).",
+        "invalidSessions": "{field} không đọc được, sẽ dùng số buổi của khóa học.",
+        "sessionsIgnored": "Khóa học tính theo tháng nên {field} không được lưu.",
+        "existingEnrolment": "Học viên {code} đã có ghi danh khóa học này với cùng ngày bắt đầu."
       },
       "commitReady": "Kiểm tra xong. Bấm “Nhập vào hệ thống” để xem lại lần cuối trước khi lưu.",
       "nothingToImport": "Không còn dòng nào để nhập: mọi dòng đều đang bỏ qua."
@@ -303,13 +336,18 @@
       "willFill": "{count, plural, other {# học viên đã có được bổ sung ô trống}}",
       "willCreateFamilies": "{count, plural, other {# phụ huynh mới}}",
       "willSkip": "{count, plural, other {# dòng bỏ qua}}",
-      "consentNote": "Học viên được nhập sẽ ở trạng thái “chưa ghi nhận đồng ý” và chưa có tài khoản cổng thông tin. Phụ huynh xác nhận khi đăng nhập lần đầu.",
+      "consentNote": "Học viên được nhập sẽ ở trạng thái “Chưa có xác nhận đồng ý” và chưa có tài khoản cổng thông tin. Phụ huynh xác nhận khi đăng nhập lần đầu.",
       "notSaved": "Các cột sau chưa được lưu vào hồ sơ học viên trong phiên bản này: {fields}.",
       "confirm": "Xác nhận nhập",
       "back": "Quay lại kiểm tra",
       "saving": "Đang lưu dữ liệu…",
       "guardianFallbackName": "Phụ huynh của {name}",
-      "statusNote": "Học viên được lưu ở trạng thái “Tiềm năng” cho đến khi có khóa học đang học; học viên đã nghỉ được lưu là “Đã nghỉ”. Trạng thái ghi trong file vẫn được giữ trong lần nhập này."
+      "statusNote": "Học viên được lưu ở trạng thái “Tiềm năng” cho đến khi có khóa học đang học; học viên đã nghỉ được lưu là “Đã nghỉ”. Trạng thái ghi trong file vẫn được giữ trong lần nhập này.",
+      "introEnrolments": "Hệ thống sẽ lưu cùng lúc các ghi danh dưới đây vào {branch}. Nếu có lỗi khi lưu, sẽ không có dữ liệu nào được lưu.",
+      "willCreateEnrolments": "{count, plural, other {# ghi danh mới}} ({current} đang học, {finished} đã hoàn thành)",
+      "willEnrol": "{count, plural, other {# học viên}} chuyển sang trạng thái “Đang học”",
+      "willPriceUnknown": "{count, plural, other {# ghi danh}} chưa rõ học phí áp dụng",
+      "enrolmentNote": "Ghi danh đã hoàn thành chỉ được lưu làm lịch sử, không được xếp vào lớp."
     },
     "result": {
       "done": "Đã nhập xong. Các học viên dưới đây đã được lưu vào {branch}.",
@@ -334,7 +372,11 @@
         "skipped": "Bỏ qua"
       },
       "downloadErrors": "Tải file lỗi (.xlsx)",
-      "another": "Nhập file khác"
+      "another": "Nhập file khác",
+      "doneEnrolments": "Đã nhập xong. Các ghi danh dưới đây đã được lưu vào {branch}.",
+      "enrolmentsCreated": "Ghi danh đã tạo",
+      "enrolledCount": "Học viên chuyển sang “Đang học”",
+      "pricesUnknown": "Chưa rõ học phí áp dụng"
     }
   },
   "errors": {
@@ -377,7 +419,8 @@
       "blocking": "Vẫn còn dòng lỗi chưa xử lý. Hãy sửa file hoặc chọn “Bỏ qua”.",
       "nothing_to_import": "Không có dòng nào để nhập. Mọi dòng đều đang được bỏ qua.",
       "action_not_allowed": "Không thể chọn cách xử lý này cho dòng này. Hãy tải lại trang rồi chọn lại.",
-      "commit_failed": "Không lưu được dữ liệu, chưa có gì được lưu. Hãy tải file lên lại để thử lần nữa."
+      "commit_failed": "Không lưu được dữ liệu, chưa có gì được lưu. Hãy tải file lên lại để thử lần nữa.",
+      "missing_student_key": "Để tìm học viên, cần ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh."
     }
   },
   "messageTemplates": {

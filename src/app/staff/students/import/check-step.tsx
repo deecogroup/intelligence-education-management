@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { ImportKind } from "@/db/schema";
 import type { CheckSummary, RowAction } from "@/features/import/check";
 import { describeProblem } from "@/features/import/problem-text";
 import type { ImportFieldKey } from "@/features/import/fields";
@@ -22,6 +23,7 @@ const NO_ACTION = "__none";
 // are stacked cards below the sm breakpoint so it stays usable at 375 px.
 export function CheckStep({
   jobId,
+  kind,
   totalRows,
   branchNames,
   branchName,
@@ -29,6 +31,7 @@ export function CheckStep({
   onRestart,
 }: {
   jobId: string;
+  kind: ImportKind;
   totalRows: number;
   branchNames: Record<string, string>;
   /** The job's branch, where the students will be saved. */
@@ -113,12 +116,13 @@ export function CheckStep({
   const text = (key: string, values?: Record<string, string | number>) => t(key as never, values as never);
 
   if (phase === "result" && counts) {
-    return <ResultStep jobId={jobId} counts={counts} branchName={branchName} onAnother={onRestart} />;
+    return <ResultStep jobId={jobId} kind={kind} counts={counts} branchName={branchName} onAnother={onRestart} />;
   }
   if (phase === "confirm" && summary) {
     return (
       <ConfirmStep
         jobId={jobId}
+        kind={kind}
         summary={summary}
         notSaved={notSaved}
         branchName={branchName}
@@ -134,7 +138,34 @@ export function CheckStep({
     );
   }
 
-  const nothingToImport = summary !== null && summary.studentsToCreate + summary.studentsToFill === 0;
+  const enrolments = kind === "enrolments";
+  const toImport = summary === null ? 0 : enrolments ? (summary.enrolments?.toCreate ?? 0) : summary.studentsToCreate + summary.studentsToFill;
+  const nothingToImport = summary !== null && toImport === 0;
+  const summaryItems: readonly (readonly [string, number])[] = !summary
+    ? []
+    : enrolments
+      ? [
+          ["enrolmentsToCreate", summary.enrolments?.toCreate ?? 0],
+          ["current", summary.enrolments?.current ?? 0],
+          ["finished", summary.enrolments?.finished ?? 0],
+          ["studentsToEnrol", summary.enrolments?.studentsToEnrol ?? 0],
+          ["pricesUnknown", summary.enrolments?.pricesUnknown ?? 0],
+          ["skipped", summary.skipped],
+          ["errors", summary.blocking],
+        ]
+      : [
+          ["studentsToCreate", summary.studentsToCreate],
+          ["studentsToFill", summary.studentsToFill],
+          ["guardiansToCreate", summary.guardiansToCreate],
+          ["siblingsLinked", summary.siblingsLinked],
+          ["skipped", summary.skipped],
+          ["errors", summary.blocking],
+        ];
+  const unknownCourses = summary?.enrolments?.unknownCourses ?? [];
+  const columns = enrolments
+    ? (["row", "student", "course", "result", "problems", "action"] as const)
+    : (["row", "student", "parentPhone", "result", "problems", "action"] as const);
+  const grid = enrolments ? "sm:grid-cols-[4rem_1fr_10rem_7rem_2fr_14rem]" : "sm:grid-cols-[4rem_1fr_8rem_7rem_2fr_14rem]";
   const canCommit = summary !== null && summary.blocking === 0 && !nothingToImport;
 
   return (
@@ -157,23 +188,28 @@ export function CheckStep({
         <>
           <p className="text-sm text-muted-foreground">{t("check.intro")}</p>
           <p className="text-sm">{t("check.counts", { ready: summary.ready, warning: summary.warning, error: summary.error, duplicate: summary.duplicate })}</p>
-          <dl aria-label={t("check.summary.title")} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            {(
-              [
-                ["studentsToCreate", summary.studentsToCreate],
-                ["studentsToFill", summary.studentsToFill],
-                ["guardiansToCreate", summary.guardiansToCreate],
-                ["siblingsLinked", summary.siblingsLinked],
-                ["skipped", summary.skipped],
-                ["errors", summary.blocking],
-              ] as const
-            ).map(([key, value]) => (
+          <dl
+            aria-label={t("check.summary.title")}
+            className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${enrolments ? "lg:grid-cols-7" : "lg:grid-cols-6"}`}
+          >
+            {summaryItems.map(([key, value]) => (
               <div key={key} className="rounded-md border p-3" data-summary={key}>
-                <dt className="text-xs text-muted-foreground">{t(`check.summary.${key}`)}</dt>
+                <dt className="text-xs text-muted-foreground">{text(`check.summary.${key}`)}</dt>
                 <dd className="text-xl font-semibold tabular-nums">{value}</dd>
               </div>
             ))}
           </dl>
+          {unknownCourses.length > 0 && (
+            <section aria-labelledby={`${ids}-unknown`} className="rounded-md border border-warning/40 p-3 text-sm" data-unknown-courses>
+              <h3 id={`${ids}-unknown`} className="font-medium">{t("check.summary.unknownCourses")}</h3>
+              <ul className="mt-1 flex list-disc flex-col gap-1 pl-5 break-words">
+                {unknownCourses.map((c) => (
+                  <li key={c.name}>{t("check.summary.unknownCourseRows", { name: c.name, rows: c.rows })}</li>
+                ))}
+              </ul>
+              <p className="mt-2 text-muted-foreground">{t("check.summary.unknownCoursesHint")}</p>
+            </section>
+          )}
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex flex-col gap-2 sm:w-64">
@@ -196,8 +232,8 @@ export function CheckStep({
           </div>
 
           <div role="table" aria-label={t("check.table.caption")} className="flex flex-col divide-y rounded-md border">
-            <div role="row" className="hidden gap-3 bg-muted/50 p-3 text-xs font-medium sm:grid sm:grid-cols-[4rem_1fr_8rem_7rem_2fr_14rem]">
-              {(["row", "student", "parentPhone", "result", "problems", "action"] as const).map((h) => (
+            <div role="row" className={`hidden gap-3 bg-muted/50 p-3 text-xs font-medium sm:grid ${grid}`}>
+              {columns.map((h) => (
                 <span key={h} role="columnheader">{t(`check.table.${h}`)}</span>
               ))}
             </div>
@@ -207,14 +243,21 @@ export function CheckStep({
                 key={r.rowNumber}
                 role="row"
                 data-row={r.rowNumber}
-                className="grid grid-cols-1 gap-2 p-3 text-sm sm:grid-cols-[4rem_1fr_8rem_7rem_2fr_14rem] sm:items-start sm:gap-3"
+                className={`grid grid-cols-1 gap-2 p-3 text-sm sm:items-start sm:gap-3 ${grid}`}
               >
                 <span role="cell" className="font-medium tabular-nums">
                   <span className="sm:hidden">{t("check.table.row")} </span>
                   {r.rowNumber}
                 </span>
-                <span role="cell" className="break-words">{r.studentFullName ?? "—"}</span>
-                <span role="cell" className="tabular-nums">{r.parentPhone ?? "—"}</span>
+                <span role="cell" className="break-words">
+                  {r.studentFullName ?? "—"}
+                  {enrolments && r.studentCode ? <span className="block text-xs text-muted-foreground tabular-nums">{r.studentCode}</span> : null}
+                </span>
+                {enrolments ? (
+                  <span role="cell" className="break-words">{r.courseName ?? "—"}</span>
+                ) : (
+                  <span role="cell" className="tabular-nums">{r.parentPhone ?? "—"}</span>
+                )}
                 <span role="cell">
                   <Badge variant={RESULT_BADGE[r.result]}>{t(`check.result.${r.result}`)}</Badge>
                 </span>

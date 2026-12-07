@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { STAFF_ROLES } from "@/db/schema";
+import { IMPORT_KINDS, STAFF_ROLES } from "@/db/schema";
 import {
   COURSE_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
@@ -66,6 +66,17 @@ export const AUDIT_METADATA_SCHEMAS = {
     familiesReused: COUNT,
     /** Distinct parent contact numbers looked up across branches at commit (as in import.checked). */
     lookups: COUNT,
+    /** What the job imported (issue #30); absent on student imports committed before it. */
+    kind: z.enum(IMPORT_KINDS),
+    /** Enrolment imports: enrolments created (also in `created`). */
+    enrolmentsCreated: COUNT,
+    /**
+     * Enrolment imports: students set to enrolled (one import.student_enrolled each). Not
+     * `students…`: person keys must be ids.
+     */
+    enrolledCount: COUNT,
+    /** Enrolment imports: enrolments saved without an agreed price (unknown, not 0). */
+    pricesUnknown: COUNT,
   },
   "import.student_filled": {
     importJobId: z.uuid(),
