@@ -562,13 +562,13 @@ Notes on the hub:
 | `room` | C | branch | writes: owner, branch manager | S I U D |
 | `holiday` (`branch_id` NULL = whole center) | C | tenant read (all staff see every closure) | writes `app_can_write_holiday(branch_id)`: center-wide rows owner only; branch rows owner or branch manager of that branch (defaults row 20) | S I U D |
 | `teacher` (profile; optional `app_user_id` with role `teacher`, unique per tenant) | C | tenant read | writes `app_can_manage_teacher(home_branch_id)`: owner, HR, branch manager, of the home branch | S I U D |
-| `teacher_branch` | C | tenant read | writes `app_can_manage_teacher(branch_id)` | S I D |
+| `teacher_branch` | C | tenant read | writes `app_can_manage_teacher(branch_id)` and `app_can_manage_teacher(<teacher's home branch>)` (owner, HR or home-branch manager, for their own branches; `0015`) | S I D |
 | `class` | C | branch | teacher reads only classes they teach or have a session in; writes `app_can_plan_schedule()` (owner, branch manager, sales) | S I U D |
 | `class_pattern` | C | branch | reads follow the class; writes `app_can_plan_schedule()` | S I U D |
 | `class_session` | C | branch | teacher reads only sessions where they are teacher or substitute; writes `app_can_plan_schedule()`; the effective teacher may only mark it taught; to/from `taught`, any change to a taught session and deleting one: owner and branch manager only (#56) | S I U D |
 | `class_enrolment` (roster) | C | branch | teachers read none (`TO iem_app`); writes `app_can_plan_schedule()` | S I D, U on `joined_on`, `left_on`, `tag`, `version`, `updated_at` |
 | `teacher_busy_slot` (projection) | C | tenant read | no app writes: only the `SECURITY DEFINER` trigger `class_session_busy_sync` writes it (#56) | S |
-| `attendance` | B | branch | reads: student-records roles, teacher for own sessions (teacher or substitute); writes: effective teacher, owner, branch manager; delete: owner, branch manager; insert refused when the guard cannot see the session (#56) | S I D, U on `status`, `note`, `version`, `updated_at` |
+| `attendance` | B | branch | reads: student-records roles, HR (`0015`), teacher for own sessions (teacher or substitute); writes: effective teacher inside the attendance window (`0015`), owner, branch manager; delete: owner, branch manager; insert refused when the guard cannot see the session (#56) | S I D, U on `status`, `note`, `version`, `updated_at` |
 
 **Teacher access (criterion 10, defaults row 23).** A teacher's context is the `teacher` role
 plus the branches they teach at. `app_current_teacher_id()` maps the signed-in login to its
@@ -588,8 +588,8 @@ active `teacher` profile (NULL for any other role), and the policies compare it 
   `student` and the teacher restriction on `class_enrolment` are declared `TO iem_app`, like
   the guardian scoping policies. The definer is still bound by the tenant and branch policies
   and by the `class_session` teacher policy (declared for every role), so it returns nothing
-  for sessions the caller cannot see and only students of the caller's branches. HR gets an
-  empty roster.
+  for sessions the caller cannot see and only students of the caller's branches. HR gets the
+  names too since `0015` (#41 AC7); `app_class_roster` (below) serves a class's roster tab.
 - **Attendance:** a teacher reads attendance of sessions they teach or substitute, and
   inserts or updates it only as the **effective teacher** (substitute if set, else teacher).
   The class teacher of a covered session reads it but cannot take its attendance. Owners and
@@ -685,6 +685,68 @@ getSessionRoster(tx, classSessionId): Promise<RosterEntry[]>  // app_session_ros
 getAttendanceForSessions(tx, sessionIds): Promise<AttendanceDto[]>
 saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks the session taught (defaults row 8)
 ```
+
+### Migrated: schedule chain (issues #35-#41, #44, `drizzle/0015_schedule_chain.sql`)
+
+One migration so the slice C, B and portal builders of the week-2 chain do not wait for schema.
+Rollback refuses while `audit_log` holds any of its actions; teacher display names are lost.
+
+- **Audit actions** (`src/lib/audit/actions.ts`, metadata allowlists in `metadata.ts`; ids,
+  dates, counts and enums only): `room.created|updated|deleted`, `holiday.created|updated|deleted`,
+  `teacher.created|updated`, `class.created|updated`, `class.sessions_generated`,
+  `class.student_added|student_updated|student_removed` (entity `class_enrolment`),
+  `attendance.recorded` (entity `class_session`, status counts) and `attendance.corrected`
+  (entity `attendance`, previous and new status, `afterWindow`, `reasonCode`). Reasons for
+  overrides (defaults rows 22 and 24) are `OVERRIDE_REASON_CODES`, never free text. Metadata
+  keys avoid the sanitiser's person words (`maxSize`, not `maxStudents`) and `session`.
+- **Schema:** `teacher.display_name` (optional, shown in the portal as
+  `coalesce(display_name, full_name)`); `class_session_tenant_class_starts_key` (one session
+  per class and start: a repeated or concurrent generation fails with `23505`);
+  `class_enrolment_tenant_enrolment_open_key` (an enrolment has at most one roster row without
+  `left_on`).
+- **Guards:** `class_guard` also refuses a retired course, an inactive teacher or an inactive
+  room when it is set or changed (existing classes keep them, #36 AC4);
+  `class_enrolment_course_guard` also requires an `active` enrolment; `teacher_branch` writes
+  need the caller to manage both the link's branch and the teacher's home branch (#36 AC3).
+- **Attendance window** (defaults row 22), enforced for teachers in the database: tenant
+  settings `attendance.opens_minutes_before` (default 30) and
+  `attendance.teacher_edit_days_after` (default 1), JSON integers, constants in
+  `src/db/schema.ts`; a malformed value raises `22023`. The effective teacher inserts and
+  updates attendance, and marks the session taught, only inside the window; owners and branch
+  managers at any time. HR reads attendance and session rosters (#41 AC7).
+- **Functions** (all `STABLE`; definers owned by `iem_owner` with `search_path` pinned to
+  `pg_catalog, public, pg_temp`, `EXECUTE` for `iem_app` only):
+
+```sql
+app_setting_int(p_key text, p_default integer, p_min integer, p_max integer) RETURNS integer
+app_attendance_window(p_starts_at timestamptz) RETURNS TABLE (opens_at timestamptz, closes_at timestamptz)
+  -- closes_at exclusive; slice B shows "opens at" from it (#41 AC6)
+app_attendance_teacher_may_write(p_class_session_id uuid) RETURNS boolean
+app_class_roster(p_class_id uuid, p_on date)  -- SECURITY DEFINER; p_on NULL = not left by today
+  RETURNS TABLE (class_enrolment_id uuid, student_id uuid, student_code text, full_name text,
+                 joined_on date, left_on date, tag text)
+  -- student-records roles; a teacher for a class they are class teacher of or teach a session in
+-- Portal (anonymous actor of the tenant, like ADR 0010; empty for an unlinked student, 404):
+app_portal_children(p_portal_account_id uuid) RETURNS TABLE (student_id uuid, full_name text)
+app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)
+  RETURNS TABLE (class_id uuid, class_name text, course_name text, branch_name text, room_name text,
+                 teacher_display_name text, class_status text, joined_on date, left_on date)
+app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)  -- 1-50
+  RETURNS TABLE (class_session_id uuid, class_id uuid, class_name text, starts_at timestamptz,
+                 ends_at timestamptz, status text, branch_name text, room_name text,
+                 teacher_display_name text)
+```
+
+  The portal definers read `class`, `class_session`, `class_enrolment` and `room` through
+  `TO iem_owner` SELECT policies for the anonymous actor (`*_portal_read`), like
+  `student_portal_sign_in`; the app role gains nothing.
+- **Left to slice code:** session generation (walk local dates, skip `holiday` rows of the
+  center or the branch, `(date + time) AT TIME ZONE time_zone`, delete future untaught sessions
+  and insert, update `planned_end_date`, one transaction, lock the class row first with
+  `SELECT ... FOR UPDATE`); overlapping slots of one class; capacity (lock the class row, count
+  the roster, sales never past the maximum, nobody past the room capacity); 404 for HR or a
+  manager without any of a teacher's branches (teachers are tenant-level rows); keeping
+  `user_branch` in step with `teacher_branch` for a linked teacher (§5).
 
 ### Migrated: import check functions (issue #27, `drizzle/0011_import_check_functions.sql`)
 
@@ -847,9 +909,6 @@ app_next_student_codes(p_count integer) RETURNS text[]
   branches in its `user_branch` rows, while classes need `teacher_branch`. Decide with the
   user administration story (#5 follow-up) whether `teacher_branch` drives a teacher's
   `branchIds`, or slice C keeps both in one transaction (current rule).
-- **Attendance window** (defaults row 22) is checked by slice B in the application (tenant
-  setting); the database only limits who writes. If teachers must be stopped from editing
-  after the window in the database too, add a policy reading the setting.
 - **Make-up and trial roster tags**: `class_enrolment.tag` allows `regular` only; make-up and
   trial stories add values (and a one-day roster row per make-up).
 - **Own statements from former branches** (`0006` §2): teachers and sales see their own pay or
@@ -861,6 +920,8 @@ app_next_student_codes(p_count integer) RETURNS text[]
 
 Closed: `tenant_domain` enumeration (issue #4): the app's table grant was revoked and replaced
 by `resolve_tenant()` in `drizzle/0002_resolve_tenant.sql`.
+Closed: attendance window in the database (defaults row 22) and the read side of the portal
+timetable (issue #44), in `drizzle/0015_schedule_chain.sql`.
 Closed: portal sign-in (issue #43) in `drizzle/0009_portal_sign_in.sql` and ADR `0010`.
 Closed: portal phone handed to another holder, phone-move audit and per-IP check storage
 (issue #64) in `drizzle/0010_portal_sign_in_hardening.sql` and ADR `0010`.
