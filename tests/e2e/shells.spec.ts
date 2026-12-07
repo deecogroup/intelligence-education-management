@@ -135,7 +135,10 @@ test("design system (root domain): default theme, sample branding, dialog and to
   // The root domain has no center, so the page itself uses the neutral default theme.
   await expect(page.locator("style[data-tenant-theme]")).toHaveAttribute("data-tenant-theme", "default");
   const branded = page.getByTestId("theme-branded");
-  await expect(branded.getByTestId("tenant-logo")).toBeVisible();
+  const logo = branded.getByTestId("tenant-logo");
+  await expect(logo).toBeVisible();
+  // The sample logo actually loads (it is a public/ file served on the root domain).
+  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(branded.getByText("Trung tâm Mẫu")).toBeVisible();
   await expect(branded.locator(".bg-primary").first()).toHaveCSS("background-color", "rgb(15, 118, 110)");
   await expect(page.getByTestId("theme-default").locator(".bg-primary").first()).toHaveCSS(
