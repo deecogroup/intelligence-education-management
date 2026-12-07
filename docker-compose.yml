@@ -3,22 +3,25 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: app
-      POSTGRES_PASSWORD: app
-      POSTGRES_DB: iem
+      # Local-only superuser, used only by the init script to create iem_owner and iem_app.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
     ports:
       - "5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
+      - ./scripts/db/bootstrap.sql:/bootstrap/bootstrap.sql:ro
+      - ./scripts/db/docker-init.sh:/docker-entrypoint-initdb.d/10-bootstrap.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d iem"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d iem"]
       interval: 5s
       retries: 10
 
   app:
     build: .
     environment:
-      DATABASE_URL: postgres://app:app@db:5432/iem
+      # App role: cannot bypass row-level security. Run `pnpm db:migrate` from the host first.
+      DATABASE_URL: postgres://iem_app:dev_app_pw@db:5432/iem
       APP_ROOT_DOMAIN: localhost:3000
     ports:
       - "3000:3000"
