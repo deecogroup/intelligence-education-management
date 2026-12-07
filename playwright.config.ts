@@ -1,4 +1,6 @@
 import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 // Local runs read DATABASE_URL from .env.local (the standalone server does not load it).
@@ -35,7 +37,7 @@ export default defineConfig({
         url: `${baseURL}/api/health`,
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
-        // The import wizard runs against a fake tenant in tests (see src/lib/env.ts).
+        // The import wizard is behind its feature flag (see src/lib/env.ts).
         // `pnpm start` is a production build, which requires TRUSTED_PROXY_HOPS and
         // AUTH_EMAIL_HMAC_KEY. One trusted hop: sign-in tests send their own X-Forwarded-For so
         // each test has its own rate-limit bucket (requests without it record no IP). The HMAC
@@ -48,6 +50,8 @@ export default defineConfig({
           // production build would otherwise count as production.
           DEPLOY_ENV: "test",
           OTP_CHANNEL: "fake",
+          // Uploaded files go to a temporary directory (production builds refuse memory storage).
+          FILE_STORAGE_DIR: process.env.FILE_STORAGE_DIR ?? path.join(tmpdir(), "iem-e2e-files"),
         },
       },
 });

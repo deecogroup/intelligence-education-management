@@ -54,6 +54,10 @@ services:
       # A local stack, not a deployment: dev-only pages and the fake one-time code channel
       # (ADR 0009). Without it the production image counts as production.
       DEPLOY_ENV: development
+      # Private uploaded files (imports), kept in a named volume.
+      FILE_STORAGE_DIR: /var/lib/iem/files
+    volumes:
+      - app-files:/var/lib/iem/files
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
@@ -62,3 +66,4 @@ services:
 
 volumes:
   db-data:
+  app-files:

@@ -41,11 +41,13 @@ const schema = z
     DATABASE_OWNER_URL: z.string().url().optional(),
     // Root domain that center subdomains hang off, e.g. `yourapp.com`. Required in production.
     APP_ROOT_DOMAIN: z.string().trim().min(1).optional(),
-    // Import wizard (#11). "demo" runs it with a fake tenant and in-memory storage, for
-    // local work and end-to-end tests only, until sign-in (#5) and roles (#6) exist.
-    // Never set it on staging or production; parseEnv refuses it unless the root domain
-    // is localhost. Sign-in (#5) and roles (#6) remove the demo context.
+    // Import wizard (#11, #27): unfinished feature. "demo" switches it on, for local work and
+    // end-to-end tests only; parseEnv refuses it unless the root domain is localhost. Staff
+    // must be signed in (#5).
     FEATURE_IMPORT_WIZARD: z.enum(["off", "demo"]).default("off"),
+    // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
+    // containers). Unset = in memory, lost on restart; refused in production.
+    FILE_STORAGE_DIR: z.string().trim().min(1).optional(),
     // Number of reverse proxies in front of the app that append to X-Forwarded-For (0004-auth).
     // 0 = no trusted proxy: the client IP is unknown and recorded as null (local development).
     // Expected 1 behind Azure Container Apps ingress (verify on staging). Set it exactly: too high lets clients choose
