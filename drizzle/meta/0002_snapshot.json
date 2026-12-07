@@ -1,5 +1,5 @@
 {
-  "id": "5afd8dbf-0488-4b17-8d71-5fcba53f98d4",
+  "id": "366695d4-b4ab-407b-b517-12db7583a24f",
   "prevId": "c7f8ffba-13d3-42ca-911d-973ccae195c9",
   "version": "7",
   "dialect": "postgresql",
@@ -46,17 +46,18 @@
           "notNull": true,
           "default": "'active'"
         },
-        "password_hash": {
-          "name": "password_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "last_login_at": {
           "name": "last_login_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         },
         "created_at": {
           "name": "created_at",
@@ -632,6 +633,13 @@
           "notNull": true,
           "default": "'active'"
         },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1033,6 +1041,13 @@
           "notNull": true,
           "default": "'active'"
         },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1255,11 +1270,37 @@
           "primaryKey": false,
           "notNull": true
         },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
         "fee_vnd": {
           "name": "fee_vnd",
           "type": "bigint",
           "primaryKey": false,
           "notNull": true
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
@@ -1267,15 +1308,30 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
+        "course_fee_tenant_branch_idx": {
+          "name": "course_fee_tenant_branch_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "course_fee_tenant_updated_by_idx": {
           "name": "course_fee_tenant_updated_by_idx",
           "columns": [
@@ -1313,17 +1369,19 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "course_fee_course_fk": {
-          "name": "course_fee_course_fk",
+        "course_fee_course_branch_fk": {
+          "name": "course_fee_course_branch_fk",
           "tableFrom": "course_fee",
-          "tableTo": "course",
+          "tableTo": "course_branch",
           "columnsFrom": [
             "tenant_id",
-            "course_id"
+            "course_id",
+            "branch_id"
           ],
           "columnsTo": [
             "tenant_id",
-            "id"
+            "course_id",
+            "branch_id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -1349,7 +1407,8 @@
           "name": "course_fee_pkey",
           "columns": [
             "tenant_id",
-            "course_id"
+            "course_id",
+            "branch_id"
           ]
         }
       },
@@ -1410,12 +1469,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "agreed_price_vnd": {
-          "name": "agreed_price_vnd",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -1441,6 +1494,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         },
         "created_at": {
           "name": "created_at",
@@ -1671,6 +1731,15 @@
             "tenant_id",
             "id"
           ]
+        },
+        "enrolment_tenant_id_id_branch_id_key": {
+          "name": "enrolment_tenant_id_id_branch_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ]
         }
       },
       "policies": {},
@@ -1687,13 +1756,198 @@
           "name": "enrolment_import_job_check",
           "value": "\"enrolment\".\"import_job_id\" is null or \"enrolment\".\"source\" = 'import'"
         },
-        "enrolment_agreed_price_vnd_check": {
-          "name": "enrolment_agreed_price_vnd_check",
-          "value": "\"enrolment\".\"agreed_price_vnd\" >= 0"
-        },
         "enrolment_sessions_purchased_check": {
           "name": "enrolment_sessions_purchased_check",
           "value": "\"enrolment\".\"sessions_purchased\" is null or \"enrolment\".\"sessions_purchased\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.enrolment_price": {
+      "name": "enrolment_price",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_id": {
+          "name": "enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "list_price_vnd": {
+          "name": "list_price_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agreed_price_vnd": {
+          "name": "agreed_price_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "enrolment_price_tenant_branch_created_idx": {
+          "name": "enrolment_price_tenant_branch_created_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "enrolment_price_tenant_created_by_idx": {
+          "name": "enrolment_price_tenant_created_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"enrolment_price\".\"created_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "enrolment_price_tenant_id_tenant_id_fk": {
+          "name": "enrolment_price_tenant_id_tenant_id_fk",
+          "tableFrom": "enrolment_price",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "enrolment_price_enrolment_fk": {
+          "name": "enrolment_price_enrolment_fk",
+          "tableFrom": "enrolment_price",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "enrolment_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "enrolment_price_created_by_fk": {
+          "name": "enrolment_price_created_by_fk",
+          "tableFrom": "enrolment_price",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "enrolment_price_tenant_enrolment_revision_key": {
+          "name": "enrolment_price_tenant_enrolment_revision_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "enrolment_id",
+            "revision"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "enrolment_price_revision_check": {
+          "name": "enrolment_price_revision_check",
+          "value": "\"enrolment_price\".\"revision\" > 0"
+        },
+        "enrolment_price_agreed_price_vnd_check": {
+          "name": "enrolment_price_agreed_price_vnd_check",
+          "value": "\"enrolment_price\".\"agreed_price_vnd\" >= 0"
+        },
+        "enrolment_price_list_price_vnd_check": {
+          "name": "enrolment_price_list_price_vnd_check",
+          "value": "\"enrolment_price\".\"list_price_vnd\" is null or \"enrolment_price\".\"list_price_vnd\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -1732,6 +1986,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         },
         "created_at": {
           "name": "created_at",
@@ -2391,6 +2652,27 @@
           "method": "btree",
           "with": {}
         },
+        "import_row_tenant_branch_idx": {
+          "name": "import_row_tenant_branch_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "import_row_tenant_student_idx": {
           "name": "import_row_tenant_student_idx",
           "columns": [
@@ -2822,6 +3104,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3197,6 +3486,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         },
         "created_at": {
           "name": "created_at",
@@ -3603,6 +3899,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3724,6 +4027,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -3738,7 +4055,30 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "tenant_setting_tenant_id_updated_by_idx": {
+          "name": "tenant_setting_tenant_id_updated_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"tenant_setting\".\"updated_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "tenant_setting_tenant_id_tenant_id_fk": {
           "name": "tenant_setting_tenant_id_tenant_id_fk",
@@ -3899,6 +4239,100 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_credential": {
+      "name": "user_credential",
+      "schema": "",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "password_changed_at": {
+          "name": "password_changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "user_credential_tenant_id_tenant_id_fk": {
+          "name": "user_credential_tenant_id_tenant_id_fk",
+          "tableFrom": "user_credential",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_credential_user_fk": {
+          "name": "user_credential_user_fk",
+          "tableFrom": "user_credential",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "user_credential_pkey": {
+          "name": "user_credential_pkey",
+          "columns": [
+            "tenant_id",
+            "user_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "user_credential_password_hash_check": {
+          "name": "user_credential_password_hash_check",
+          "value": "btrim(\"user_credential\".\"password_hash\") <> ''"
+        }
+      },
       "isRLSEnabled": false
     }
   },

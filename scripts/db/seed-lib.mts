@@ -15,6 +15,7 @@ import {
   courseBranch,
   courseFee,
   enrolment,
+  enrolmentPrice,
   guardian,
   importJob,
   importMapping,
@@ -28,6 +29,7 @@ import {
   tenantDomain,
   tenantSetting,
   userBranch,
+  userCredential,
 } from "../../src/db/schema";
 import type { Tx } from "../../src/db/client";
 import { withTenant } from "../../src/db/tenant";
@@ -51,9 +53,13 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
             email: u.email,
             fullName: u.fullName,
             role: u.role,
-            passwordHash: null, // set by the auth flow (issue #5)
           })),
         );
+        // Credentials with a hash of random bytes nobody knows: seed users cannot sign in with
+        // a password until the auth flow (issue #5) sets one.
+        await tx
+          .insert(userCredential)
+          .values(t.users.map((u) => ({ tenantId: t.id, userId: u.id, passwordHash: unusableHash() })));
         const links = t.users.flatMap((u) =>
           u.branchIds.map((branchId) => ({ tenantId: t.id, userId: u.id, branchId })),
         );
@@ -103,11 +109,14 @@ async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
     })),
   );
   await tx
-    .insert(courseFee)
-    .values(r.courses.map((c) => ({ tenantId, courseId: c.id, feeVnd: c.feeVnd, updatedBy: owner })));
-  await tx
     .insert(courseBranch)
     .values(r.courses.flatMap((c) => c.branchIds.map((branchId) => ({ tenantId, courseId: c.id, branchId }))));
+  // One fee per course (defaults row 30), stored on every branch row where it is offered.
+  await tx.insert(courseFee).values(
+    r.courses.flatMap((c) =>
+      c.branchIds.map((branchId) => ({ tenantId, courseId: c.id, branchId, feeVnd: c.feeVnd, updatedBy: owner })),
+    ),
+  );
 
   const { job, rows } = r.importJob;
   await tx.insert(importJob).values({
@@ -137,7 +146,31 @@ async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
   await tx.insert(guardian).values(r.guardians.map((g) => ({ ...g, tenantId })));
   await tx.insert(student).values(r.students.map((s) => ({ ...s, tenantId })));
   await tx.insert(studentGuardian).values(r.studentGuardians.map((l) => ({ ...l, tenantId })));
-  await tx.insert(enrolment).values(r.enrolments.map((e) => ({ ...e, tenantId })));
+  await tx.insert(enrolment).values(
+    r.enrolments.map((e) => ({
+      id: e.id,
+      tenantId,
+      branchId: e.branchId,
+      studentId: e.studentId,
+      courseId: e.courseId,
+      startDate: e.startDate,
+      sessionsPurchased: e.sessionsPurchased,
+      salespersonUserId: e.salespersonUserId,
+      source: e.source,
+      importJobId: e.importJobId,
+    })),
+  );
+  // Revision 1 of each agreed price (restricted side table, ADR 0006 §2).
+  await tx.insert(enrolmentPrice).values(
+    r.enrolments.map((e) => ({
+      tenantId,
+      branchId: e.branchId,
+      enrolmentId: e.id,
+      listPriceVnd: e.source === "import" ? null : r.courses.find((c) => c.id === e.courseId)!.feeVnd,
+      agreedPriceVnd: e.agreedPriceVnd,
+      createdBy: owner,
+    })),
+  );
   await tx.insert(importRow).values(
     rows.map((row) => ({
       id: row.id,

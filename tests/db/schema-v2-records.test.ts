@@ -73,6 +73,7 @@ const rec = A.records;
 const studentIn = (branchId: string) => rec.students.find((s) => s.branchId === branchId)!;
 const enrolmentIn = (branchId: string) => rec.enrolments.find((e) => e.branchId === branchId)!;
 const job = rec.importJob.job;
+const allBranchIds = () => A.branches.map((b) => b.id);
 
 beforeAll(() => {
   app = createDb(process.env.DATABASE_URL!, { max: 1 });
@@ -90,6 +91,7 @@ const V2_TABLES = [
   "course_fee",
   "course_branch",
   "enrolment",
+  "enrolment_price",
   "import_job",
   "import_mapping",
   "import_row",
@@ -97,10 +99,17 @@ const V2_TABLES = [
   "portal_account_student",
   "one_time_code",
   "session",
+  "user_credential",
 ];
+/** Table-level grants that differ from the full S I U D set. */
+const NARROW_GRANTS: Record<string, string> = {
+  consent_record: "INSERT,SELECT", // append-only
+  enrolment_price: "INSERT,SELECT", // append-only money (ADR 0005)
+  enrolment: "DELETE,INSERT,SELECT", // UPDATE is column-level, below
+};
 
 describe("schema v2 part 1 tables", () => {
-  it("exist with tenant_id and grants for the app role (consent_record append-only)", async () => {
+  it("exist with tenant_id and grants for the app role (append-only tables narrower)", async () => {
     const r = await withTenant(
       ctx("owner"),
       (tx) =>
@@ -116,8 +125,23 @@ describe("schema v2 part 1 tables", () => {
     );
     const privs = Object.fromEntries(r.map((x) => [x.table_name, x.privs]));
     for (const t of V2_TABLES) {
-      expect(privs[t], t).toBe(t === "consent_record" ? "INSERT,SELECT" : "DELETE,INSERT,SELECT,UPDATE");
+      expect(privs[t], t).toBe(NARROW_GRANTS[t] ?? "DELETE,INSERT,SELECT,UPDATE");
     }
+  });
+
+  it("enrolment is updatable only in status, start date and bookkeeping columns", async () => {
+    const r = await withTenant(
+      ctx("owner"),
+      (tx) =>
+        rows<{ column_name: string }>(
+          tx,
+          sql`select column_name from information_schema.column_privileges
+              where grantee = 'iem_app' and table_name = 'enrolment' and privilege_type = 'UPDATE'
+              order by column_name`,
+        ),
+      app.db,
+    );
+    expect(r.map((x) => x.column_name)).toEqual(["start_date", "status", "updated_at", "version"]);
   });
 });
 
@@ -152,8 +176,8 @@ describe("branch-scoped tables (criterion 2): a branch-1 user and branch 2", () 
       sql`insert into student (tenant_id, branch_id, student_code, full_name)
           values (${A.id}, ${b}, ${`T-${b.slice(-4)}`}, 'Học viên thử (Mẫu)')`,
     enrolment: (b) =>
-      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, agreed_price_vnd)
-          values (${A.id}, ${b}, ${s1().id}, ${rec.courses[0].id}, '2026-12-01', 1000000)`,
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+          values (${A.id}, ${b}, ${s1().id}, ${rec.courses[0].id}, '2026-12-01')`,
     import_job: (b) =>
       sql`insert into import_job (tenant_id, branch_id, created_by, file_key, file_name, headers)
           values (${A.id}, ${b}, ${user("branch_manager").id}, 'k', 'f.xlsx', array['A'])`,
@@ -178,7 +202,8 @@ describe("branch-scoped tables (criterion 2): a branch-1 user and branch 2", () 
           branchOneOnly(),
           sql`update ${sql.identifier(t)} set branch_id = ${B2} where branch_id = ${B1}`,
         ),
-      ).toMatch(/row-level security/);
+        // enrolment.branch_id is not updatable at all (column-level grant).
+      ).toMatch(t === "enrolment" ? /permission denied/ : /row-level security/);
       const touched = await inRolledBack(branchOneOnly(), async (tx) => {
         const u = await rows(
           tx,
@@ -252,48 +277,100 @@ describe("student records are closed to teacher and HR", () => {
   }
 });
 
-describe("restricted money columns (criterion 8)", () => {
+describe("enrolments are readable by every staff role in its branches (ADR 0006 §2)", () => {
+  for (const role of ["teacher", "hr"] as const) {
+    it(`${role} lists enrolments of its branches but cannot write them`, async () => {
+      const c = ctx(role);
+      const n = await withTenant(c, (tx) => count(tx, sql`select count(*)::int as n from enrolment`), app.db);
+      expect(n).toBe(rec.enrolments.filter((e) => c.branchIds.includes(e.branchId)).length);
+      expect(n).toBeGreaterThan(0);
+      const e = enrolmentIn(B1);
+      expect(
+        await failsIn(
+          c,
+          sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+              values (${A.id}, ${B1}, ${e.studentId}, ${e.courseId}, '2026-12-01')`,
+        ),
+      ).toMatch(/row-level security/);
+      const touched = await inRolledBack(c, async (tx) => {
+        const u = await rows(tx, sql`update enrolment set status = 'finished' where id = ${e.id} returning 1`);
+        const d = await rows(tx, sql`delete from enrolment where id = ${e.id} returning 1`);
+        return u.length + d.length;
+      });
+      expect(touched).toBe(0);
+    });
+  }
+});
+
+describe("restricted money: course fees and agreed prices (criterion 8)", () => {
+
   for (const role of ["teacher", "hr"] as const) {
     it(`${role} cannot read course fees or agreed prices, directly or through slice A`, async () => {
-      const c = ctx(role, { branchIds: A.branches.map((b) => b.id) });
+      const c = ctx(role, { branchIds: allBranchIds() });
       await withTenant(
         c,
         async (tx) => {
           expect(await count(tx, sql`select count(*)::int as n from course_fee`)).toBe(0);
-          expect(await count(tx, sql`select count(*)::int as n from enrolment`)).toBe(0);
-          expect(await contextCanSeeTuition(tx)).toBe(false);
-          const courses = await listCourses(tx);
-          expect(courses).toHaveLength(rec.courses.length);
+          expect(await count(tx, sql`select count(*)::int as n from enrolment_price`)).toBe(0);
+          expect(await contextCanSeeTuition(tx, B1)).toBe(false);
+          const courses = await listCourses(tx, B1);
+          expect(courses).toHaveLength(rec.courses.filter((x) => x.branchIds.includes(B1)).length);
           expect(courses.every((x) => x.feeVnd === null)).toBe(true);
-          expect(await listStudentEnrolments(tx, enrolmentIn(B1).studentId)).toEqual([]);
+          const list = await listStudentEnrolments(tx, enrolmentIn(B1).studentId);
+          expect(list.length).toBeGreaterThan(0);
+          expect(list.every((x) => x.agreedPriceVnd === null)).toBe(true);
         },
         app.db,
       );
     });
+
+    it(`${role} cannot write a fee or a price`, async () => {
+      const c = ctx(role, { branchIds: allBranchIds() });
+      const e = enrolmentIn(B1);
+      expect(
+        await failsIn(
+          c,
+          sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, agreed_price_vnd)
+              values (${A.id}, ${B1}, ${e.id}, 1, 1)`,
+        ),
+      ).toMatch(/row-level security/);
+      const touched = await inRolledBack(c, (tx) =>
+        rows(tx, sql`update course_fee set fee_vnd = fee_vnd + 1 returning 1`),
+      );
+      expect(touched).toHaveLength(0);
+    });
   }
 
-  it("a context without a staff role (pre-sign-in, system job) sees no fees or enrolments", async () => {
+  it("a context without a staff role (pre-sign-in, system job) sees no fees or prices", async () => {
     const r = await withTenant(
-      { ...preSignIn(), branchIds: A.branches.map((b) => b.id) },
+      { ...preSignIn(), branchIds: allBranchIds() },
       async (tx) => ({
         fees: await count(tx, sql`select count(*)::int as n from course_fee`),
-        enrolments: await count(tx, sql`select count(*)::int as n from enrolment`),
+        prices: await count(tx, sql`select count(*)::int as n from enrolment_price`),
       }),
       app.db,
     );
-    expect(r).toEqual({ fees: 0, enrolments: 0 });
+    expect(r).toEqual({ fees: 0, prices: 0 });
   });
 
   for (const role of ["owner", "branch_manager", "accountant", "sales"] as const) {
-    it(`${role} reads fees and the agreed prices of its branches`, async () => {
+    it(`${role} reads fees and agreed prices of its branches only`, async () => {
       const c = ctx(role);
       await withTenant(
         c,
         async (tx) => {
-          const courses = await listCourses(tx);
-          expect(courses.map((x) => x.feeVnd).sort()).toEqual(rec.courses.map((x) => x.feeVnd).sort());
+          for (const b of A.branches.map((x) => x.id)) {
+            const courses = await listCourses(tx, b);
+            const offered = rec.courses.filter((x) => x.branchIds.includes(b));
+            expect(courses).toHaveLength(offered.length);
+            const allowed = c.branchIds.includes(b);
+            expect(await contextCanSeeTuition(tx, b)).toBe(allowed);
+            expect(courses.map((x) => x.feeVnd).sort()).toEqual(
+              allowed ? offered.map((x) => x.feeVnd).sort() : offered.map(() => null),
+            );
+          }
           const visible = rec.enrolments.filter((e) => c.branchIds.includes(e.branchId));
-          expect(await count(tx, sql`select count(*)::int as n from enrolment`)).toBe(visible.length);
+          expect(await count(tx, sql`select count(*)::int as n from enrolment_price`)).toBe(visible.length);
           const e = visible[0];
           const list = await listStudentEnrolments(tx, e.studentId);
           expect(list.find((x) => x.id === e.id)?.agreedPriceVnd).toBe(e.agreedPriceVnd);
@@ -303,10 +380,14 @@ describe("restricted money columns (criterion 8)", () => {
     });
   }
 
-  it("sales limited to branch 2 does not see branch-1 agreed prices", async () => {
-    const e = enrolmentIn(B1);
-    const list = await withTenant(ctx("sales"), (tx) => listStudentEnrolments(tx, e.studentId), app.db);
-    expect(list).toEqual([]);
+  it("a branch manager of branch 1 cannot read prices of a branch-2 enrolment, even by id", async () => {
+    const e = enrolmentIn(B2);
+    const n = await withTenant(
+      branchOneOnly(),
+      (tx) => count(tx, sql`select count(*)::int as n from enrolment_price where enrolment_id = ${e.id}`),
+      app.db,
+    );
+    expect(n).toBe(0);
   });
 
   it("only the owner may set or change a course fee (defaults row 30)", async () => {
@@ -319,6 +400,7 @@ describe("restricted money columns (criterion 8)", () => {
         return u.length + d.length;
       });
       expect(touched, role).toBe(0);
+      const branchId = ctx(role).branchIds[0];
       const message = await pgError(
         inRolledBack(ctx(role), async (tx) => {
           const [c] = await rows<{ id: string }>(
@@ -326,7 +408,12 @@ describe("restricted money columns (criterion 8)", () => {
             sql`insert into course (tenant_id, name, billing_unit, session_count, session_minutes)
                 values (${A.id}, 'Khóa thử (Mẫu)', 'sessions', 10, 60) returning id`,
           );
-          await tx.execute(sql`insert into course_fee (tenant_id, course_id, fee_vnd) values (${A.id}, ${c.id}, 1000000)`);
+          await tx.execute(
+            sql`insert into course_branch (tenant_id, course_id, branch_id) values (${A.id}, ${c.id}, ${branchId})`,
+          );
+          await tx.execute(
+            sql`insert into course_fee (tenant_id, course_id, branch_id, fee_vnd) values (${A.id}, ${c.id}, ${branchId}, 1000000)`,
+          );
         }),
       );
       expect(message, role).toMatch(/row-level security/);
@@ -334,48 +421,104 @@ describe("restricted money columns (criterion 8)", () => {
     const updated = await inRolledBack(ctx("owner"), (tx) =>
       rows(tx, sql`update course_fee set fee_vnd = fee_vnd + 100000 where course_id = ${courseId} returning 1`),
     );
-    expect(updated).toHaveLength(1);
+    expect(updated).toHaveLength(rec.courses[0].branchIds.length);
   });
 
-  it("changing a fee leaves existing enrolments' agreed prices untouched", async () => {
+  it("a fee exists only where the course is offered", async () => {
+    const c = rec.courses.find((x) => x.branchIds.length === 1)!;
+    const other = A.branches.map((b) => b.id).find((b) => !c.branchIds.includes(b))!;
+    expect(
+      await failsIn(
+        ctx("owner"),
+        sql`insert into course_fee (tenant_id, course_id, branch_id, fee_vnd) values (${A.id}, ${c.id}, ${other}, 1)`,
+      ),
+    ).toMatch(/course_fee_course_branch_fk/);
+  });
+
+  it("changing a fee leaves existing agreed prices untouched", async () => {
     const e = rec.enrolments.find((x) => x.courseId === rec.courses[0].id)!;
     const price = await inRolledBack(ctx("owner"), async (tx) => {
       await tx.execute(sql`update course_fee set fee_vnd = fee_vnd * 2 where course_id = ${e.courseId}`);
-      return rows<{ p: number }>(tx, sql`select agreed_price_vnd::int as p from enrolment where id = ${e.id}`);
+      return (await listStudentEnrolments(tx, e.studentId)).find((x) => x.id === e.id)?.agreedPriceVnd;
     });
-    expect(price).toEqual([{ p: e.agreedPriceVnd }]);
+    expect(price).toBe(e.agreedPriceVnd);
   });
 });
 
-describe("agreed price: only the owner may change it (defaults row 21)", () => {
+describe("agreed price: append-only revisions, changes by the owner only (defaults row 21)", () => {
   const e = () => enrolmentIn(B1);
+  const addRevision = (revision: number, price: number) =>
+    sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, agreed_price_vnd)
+        values (${A.id}, ${B1}, ${e().id}, ${revision}, ${price})`;
+
+  it("price rows cannot be updated or deleted by anyone, the owner included", async () => {
+    for (const q of [
+      sql`update enrolment_price set agreed_price_vnd = agreed_price_vnd - 1`,
+      sql`delete from enrolment_price`,
+    ]) {
+      expect(await failsIn(ctx("owner"), q)).toMatch(/permission denied/);
+    }
+  });
 
   for (const role of ["branch_manager", "accountant", "sales"] as const) {
-    it(`${role} cannot change an agreed price`, async () => {
-      const c = ctx(role, { branchIds: A.branches.map((b) => b.id) });
-      const message = await failsIn(
-        c,
-        sql`update enrolment set agreed_price_vnd = agreed_price_vnd - 1 where id = ${e().id}`,
+    it(`${role} cannot add a revision (change an agreed price)`, async () => {
+      const c = ctx(role, { branchIds: allBranchIds() });
+      expect(await failsIn(c, addRevision(2, 1234000))).toMatch(
+        /only the owner may change an enrolment agreed price/,
       );
-      expect(message).toMatch(/only the owner may change an enrolment agreed price/);
     });
   }
 
-  it("a branch manager can still update other enrolment fields", async () => {
-    const r = await inRolledBack(branchOneOnly(), (tx) =>
-      rows(tx, sql`update enrolment set status = 'finished', updated_at = now() where id = ${e().id} returning 1`),
-    );
+  it("a branch manager can record the first price of a new enrolment in its branch", async () => {
+    const r = await inRolledBack(branchOneOnly(), async (tx) => {
+      const [n] = await rows<{ id: string }>(
+        tx,
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+            values (${A.id}, ${B1}, ${e().studentId}, ${e().courseId}, '2026-12-01') returning id`,
+      );
+      return rows(
+        tx,
+        sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, agreed_price_vnd)
+            values (${A.id}, ${B1}, ${n.id}, 1500000) returning 1`,
+      );
+    });
     expect(r).toHaveLength(1);
   });
 
-  it("the owner can change it", async () => {
-    const r = await inRolledBack(ctx("owner"), (tx) =>
-      rows<{ p: number }>(
-        tx,
-        sql`update enrolment set agreed_price_vnd = 1234000 where id = ${e().id} returning agreed_price_vnd::int as p`,
+  it("the owner can add the next revision, which becomes the current price; revisions are consecutive", async () => {
+    const current = await inRolledBack(ctx("owner"), async (tx) => {
+      await tx.execute(addRevision(2, 1234000));
+      return (await listStudentEnrolments(tx, e().studentId)).find((x) => x.id === e().id)?.agreedPriceVnd;
+    });
+    expect(current).toBe(1234000);
+    expect(await failsIn(ctx("owner"), addRevision(3, 1))).toMatch(/revisions must be consecutive/);
+    expect(await failsIn(ctx("owner"), addRevision(1, 1))).toMatch(/enrolment_price_tenant_enrolment_revision_key/);
+  });
+
+  it("a price row carries its enrolment's branch", async () => {
+    expect(
+      await failsIn(
+        ctx("owner"),
+        sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, agreed_price_vnd)
+            values (${A.id}, ${B2}, ${e().id}, 2, 1)`,
       ),
+    ).toMatch(/enrolment_price_enrolment_fk/);
+  });
+
+  it("deleting an enrolment (import undo) removes its price rows", async () => {
+    const n = await inRolledBack(ctx("owner"), async (tx) => {
+      await tx.execute(sql`delete from import_row where enrolment_id = ${e().id}`);
+      await tx.execute(sql`delete from enrolment where id = ${e().id}`);
+      return count(tx, sql`select count(*)::int as n from enrolment_price where enrolment_id = ${e().id}`);
+    });
+    expect(n).toBe(0);
+  });
+
+  it("a branch manager can still update an enrolment's status", async () => {
+    const r = await inRolledBack(branchOneOnly(), (tx) =>
+      rows(tx, sql`update enrolment set status = 'finished', version = version + 1 where id = ${e().id} returning 1`),
     );
-    expect(r).toEqual([{ p: 1234000 }]);
+    expect(r).toHaveLength(1);
   });
 });
 
@@ -483,8 +626,8 @@ describe("courses and enrolments (criterion 6)", () => {
     const bStudent = B.records.students[0];
     const bCourse = B.records.courses[0];
     const insert = (studentId: string, courseId: string) =>
-      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, agreed_price_vnd)
-          values (${A.id}, ${B1}, ${studentId}, ${courseId}, '2026-12-01', 1000000)`;
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+          values (${A.id}, ${B1}, ${studentId}, ${courseId}, '2026-12-01')`;
     expect(await failsIn(ctx("owner"), insert(bStudent.id, rec.courses[0].id))).toMatch(/foreign key/);
     expect(await failsIn(ctx("owner"), insert(studentIn(B1).id, bCourse.id))).toMatch(/foreign key/);
     expect(
@@ -500,8 +643,8 @@ describe("courses and enrolments (criterion 6)", () => {
     expect(
       await failsIn(
         ctx("owner"),
-        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, agreed_price_vnd, source, import_job_id)
-            values (${A.id}, ${B1}, ${studentIn(B1).id}, ${rec.courses[0].id}, '2026-12-01', 1000000, 'manual', ${job.id})`,
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source, import_job_id)
+            values (${A.id}, ${B1}, ${studentIn(B1).id}, ${rec.courses[0].id}, '2026-12-01', 'manual', ${job.id})`,
       ),
     ).toMatch(/enrolment_import_job_check/);
   });

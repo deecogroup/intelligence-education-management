@@ -2,9 +2,9 @@ import type { StaffRole } from "@/db";
 
 /**
  * Roles that may see tuition figures (course fees, agreed prices, payments), from
- * docs/specs/roles.md. Mirrors the SQL helper app_can_see_tuition() in
- * drizzle/0002_schema_v2_records.sql; the database policy is the real control, this list is
- * for shaping screens (hide the column instead of showing an empty one).
+ * docs/specs/roles.md. Mirrors the role list of the SQL helper app_can_read_tuition(branch_id)
+ * in drizzle/0002_schema_v2_records.sql, which also checks the branch; the database policy is
+ * the real control, this list is for shaping screens (hide the column, not show it empty).
  */
 export const TUITION_ROLES = ["owner", "branch_manager", "accountant", "sales"] as const satisfies readonly StaffRole[];
 
