@@ -1,17 +1,35 @@
-// Deterministic seed: two obviously fake tenants, two branches each, one user per role.
+// Deterministic seed: two obviously fake tenants, two branches each, one user per role, and
+// fake students, guardians, courses, enrolments, an import and a portal account per tenant.
 // Runs as the migration owner role. Re-running replaces the seed tenants (and only them).
 // Used by scripts/db/seed.mts and the DB test suite setup.
+import { createHash, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
 import {
   appUser,
   auditLog,
+  authSession,
   branch,
+  consentRecord,
+  course,
+  courseBranch,
+  courseFee,
+  enrolment,
+  guardian,
+  importJob,
+  importMapping,
+  importRow,
+  oneTimeCode,
+  portalAccount,
+  portalAccountStudent,
+  student,
+  studentGuardian,
   tenant,
   tenantDomain,
   tenantSetting,
   userBranch,
 } from "../../src/db/schema";
+import type { Tx } from "../../src/db/client";
 import { withTenant } from "../../src/db/tenant";
 import { SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
@@ -53,5 +71,113 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
       },
       db,
     );
+    // Sample records are entered as the center's owner: the student-records and tuition
+    // policies need a staff role, and only the owner may set course fees.
+    const owner = t.users.find((u) => u.role === "owner")!;
+    await withTenant(
+      { tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) },
+      (tx) => seedRecords(tx, t),
+      db,
+    );
   }
+}
+
+/** A hash of random bytes nobody knows: seeded sessions and codes can never be used. */
+const unusableHash = () => createHash("sha256").update(randomBytes(32)).digest("hex");
+
+async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
+  const r = t.records;
+  const tenantId = t.id;
+  const owner = t.users.find((u) => u.role === "owner")!.id;
+
+  await tx.insert(course).values(
+    r.courses.map((c) => ({
+      id: c.id,
+      tenantId,
+      name: c.name,
+      level: c.level,
+      billingUnit: c.billingUnit,
+      sessionCount: c.sessionCount,
+      monthCount: c.monthCount,
+      sessionMinutes: c.sessionMinutes,
+    })),
+  );
+  await tx
+    .insert(courseFee)
+    .values(r.courses.map((c) => ({ tenantId, courseId: c.id, feeVnd: c.feeVnd, updatedBy: owner })));
+  await tx
+    .insert(courseBranch)
+    .values(r.courses.flatMap((c) => c.branchIds.map((branchId) => ({ tenantId, courseId: c.id, branchId }))));
+
+  const { job, rows } = r.importJob;
+  await tx.insert(importJob).values({
+    id: job.id,
+    tenantId,
+    branchId: job.branchId,
+    createdBy: job.createdBy,
+    status: "committed",
+    fileKey: job.fileKey,
+    fileName: job.fileName,
+    headers: job.headers,
+    totalRows: rows.length,
+    mapping: job.mapping,
+    summary: { created: rows.length },
+    committedAt: new Date("2026-11-30T03:00:00Z"),
+    committedBy: job.createdBy,
+  });
+  await tx.insert(importMapping).values({
+    tenantId,
+    branchId: job.branchId,
+    headerSignature: job.headerSignature,
+    headers: job.headers,
+    mapping: job.mapping,
+    updatedBy: job.createdBy,
+  });
+
+  await tx.insert(guardian).values(r.guardians.map((g) => ({ ...g, tenantId })));
+  await tx.insert(student).values(r.students.map((s) => ({ ...s, tenantId })));
+  await tx.insert(studentGuardian).values(r.studentGuardians.map((l) => ({ ...l, tenantId })));
+  await tx.insert(enrolment).values(r.enrolments.map((e) => ({ ...e, tenantId })));
+  await tx.insert(importRow).values(
+    rows.map((row) => ({
+      id: row.id,
+      tenantId,
+      branchId: job.branchId,
+      importJobId: job.id,
+      rowNumber: row.rowNumber,
+      data: row.data,
+      status: "imported" as const,
+      action: "create",
+      studentId: row.studentId,
+      guardianId: row.guardianId,
+      enrolmentId: r.enrolments.find((e) => e.studentId === row.studentId)?.id ?? null,
+      undoData: { created: ["student"] },
+    })),
+  );
+  await tx
+    .insert(consentRecord)
+    .values(r.consents.map((c) => ({ ...c, tenantId, source: "staff", wordingVersion: "mau-1" })));
+
+  const pa = r.portalAccount;
+  await tx
+    .insert(portalAccount)
+    .values({ id: pa.id, tenantId, kind: "guardian", guardianId: pa.guardianId, phone: pa.phone });
+  await tx
+    .insert(portalAccountStudent)
+    .values(pa.studentIds.map((studentId) => ({ tenantId, portalAccountId: pa.id, studentId })));
+
+  // Expired sign-in rows so every table has data; their secrets were never kept.
+  const past = new Date(Date.now() - 24 * 3600 * 1000);
+  await tx.insert(authSession).values([
+    { tokenHash: unusableHash(), tenantId, userId: owner, authMethod: "password", idleExpiresAt: past, expiresAt: past },
+    { tokenHash: unusableHash(), tenantId, portalAccountId: pa.id, authMethod: "otp_sms", idleExpiresAt: past, expiresAt: past },
+  ]);
+  await tx.insert(oneTimeCode).values({
+    tenantId,
+    phone: pa.phone,
+    codeHash: unusableHash(),
+    channel: "sms",
+    expiresAt: past,
+    attempts: 5,
+  });
 }

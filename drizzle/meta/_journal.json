@@ -15,6 +15,13 @@
       "when": 1796659265199,
       "tag": "0001_rls_and_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796662459845,
+      "tag": "0002_schema_v2_records",
+      "breakpoints": true
     }
   ]
 }

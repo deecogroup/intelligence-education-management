@@ -165,6 +165,35 @@ Notes on the hub:
 - **Class sessions** (C, table `class_session`, so it does not clash with the auth `session` table in `0004`) are generated from a class's weekly pattern and linked to `syllabus_lesson`
   (B) by id; B reads sessions through C's functions.
 
+### Migrated: records, portal identity and auth sessions (issue #25, `drizzle/0002_schema_v2_records.sql`)
+
+| Table | Scope (RLS) | Extra restriction | App grants |
+|---|---|---|---|
+| `student`, `import_job`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()` | S I U D |
+| `guardian`, `student_guardian` | tenant | `app_can_see_student_records()` | S I U D |
+| `consent_record` | tenant, append-only | `app_can_see_student_records()` | S I |
+| `course` | tenant | none (all staff see the catalogue) | S I U D |
+| `course_branch` | tenant read | writes need `app_branch_allowed(branch_id)` | S I U D |
+| `course_fee` (1:1 side table for the fee) | tenant | read `app_can_see_tuition()`; write owner only | S I U D |
+| `enrolment` | branch | `app_can_see_tuition()` (whole table) | S I U D |
+| `portal_account`, `portal_account_student` | tenant | no staff role (sign-in) or `app_can_see_student_records()` | S I U D |
+| `one_time_code`, `session` | tenant | none (ADR 0004) | S I U D |
+
+- `app_can_see_tuition()` and `app_can_see_student_records()` are true for `owner`,
+  `branch_manager`, `accountant`, `sales`; teacher, HR and contexts without a staff role get
+  no rows. They are separate helpers because they are expected to diverge (teachers will need
+  student names on their rosters, never prices).
+- Only the owner may change `enrolment.agreed_price_vnd` (trigger
+  `enrolment_agreed_price_guard`, defaults row 21); other enrolment columns follow the policy.
+- Phones are stored in the form returned by `normalizeVnPhone()` (`src/lib/phone.ts`), checked
+  by `CHECK (phone ~ '^0[0-9]{9}$')`; `guardian.phone` and `portal_account.phone` are unique
+  per tenant.
+- Slice A read functions for restricted money: `listCourses`, `listStudentEnrolments`,
+  `contextCanSeeTuition` in `src/modules/records`.
+- Not yet designed: a portal request context (parents reading their children's rows,
+  consent given in the portal) and teacher access to student names for rosters. Both need
+  their own policy changes; see issues #43 and #26.
+
 ## 5. Open items
 
 - **`tenant_domain` enumeration** (issue #4, subdomain routing): the app role currently has
