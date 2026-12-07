@@ -5,12 +5,14 @@
 //   root domain, APEX_PATHS            -> 200: "/" neutral product page, "/design-system"
 //   root domain, any other path        -> 404 (center pages like /login exist only on a center)
 //   active center, APEX_ONLY_PATHS     -> 404 (product pages are not center pages)
+//   any host, /dev/*, not dev or test  -> 404 (dev-only pages, ADR 0009 §4)
 //   active center, any other path      -> request continues; pages read getCurrentTenant()
 //   suspended center (any path)        -> 503, branded "temporarily unavailable" page, no sign-in
 //   unknown / closed / reserved /
 //   invalid / multi-level / other host -> 404, Vietnamese "not found" page (app/not-found.tsx)
 import { NextResponse, type NextRequest } from "next/server";
-import { APEX_ONLY_PATHS, APEX_PATHS, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
+import { env, isDevLike } from "@/lib/env";
+import { APEX_ONLY_PATHS, APEX_PATHS, isDevOnlyPath, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
 import { resolveSite } from "@/lib/tenancy/site";
 import { renderUnavailablePage, UNAVAILABLE_STATUS } from "@/lib/tenancy/unavailable-page";
 
@@ -35,7 +37,9 @@ export async function proxy(request: NextRequest) {
         },
       });
     case "tenant":
-      return APEX_ONLY_PATHS.has(request.nextUrl.pathname) ? notFound(request) : NextResponse.next();
+      if (APEX_ONLY_PATHS.has(request.nextUrl.pathname)) return notFound(request);
+      if (isDevOnlyPath(request.nextUrl.pathname) && !isDevLike(env())) return notFound(request);
+      return NextResponse.next();
   }
 }
 

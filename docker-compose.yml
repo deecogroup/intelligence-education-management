@@ -48,6 +48,9 @@ services:
       APP_ROOT_DOMAIN: localhost:3000
       # Required in production builds. No reverse proxy locally: the client IP is not recorded.
       TRUSTED_PROXY_HOPS: "0"
+      # A local stack, not a deployment: dev-only pages and the fake one-time code channel
+      # (ADR 0009). Without it the production image counts as production.
+      DEPLOY_ENV: development
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

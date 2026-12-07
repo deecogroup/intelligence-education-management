@@ -37,6 +37,13 @@ export default defineConfig({
         timeout: 120_000,
         // The import wizard runs against a fake tenant in tests (see src/lib/env.ts).
         // `pnpm start` is a production build, which requires TRUSTED_PROXY_HOPS; no proxy here.
-        env: { FEATURE_IMPORT_WIZARD: "demo", TRUSTED_PROXY_HOPS: process.env.TRUSTED_PROXY_HOPS ?? "0" },
+        // DEPLOY_ENV=test: dev-only pages and the fake one-time code outbox (ADR 0009); the
+        // production build would otherwise count as production.
+        env: {
+          FEATURE_IMPORT_WIZARD: "demo",
+          TRUSTED_PROXY_HOPS: process.env.TRUSTED_PROXY_HOPS ?? "0",
+          DEPLOY_ENV: "test",
+          OTP_CHANNEL: "fake",
+        },
       },
 });

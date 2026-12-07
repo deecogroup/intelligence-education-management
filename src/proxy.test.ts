@@ -14,6 +14,13 @@ const { getMiddlewareMatchers } = createRequire(import.meta.url)(
 
 vi.mock("./lib/tenancy/site", () => ({ resolveSite: vi.fn() }));
 
+// DEPLOY_ENV for the dev-only path checks (ADR 0009 §4); the rest of the env is real.
+const deployEnv = vi.hoisted(() => ({ value: "development" as string }));
+vi.mock("./lib/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./lib/env")>();
+  return { ...actual, env: () => ({ ...actual.env(), DEPLOY_ENV: deployEnv.value }) };
+});
+
 const mockSite = (site: Site) => vi.mocked(resolveSite).mockResolvedValue(site);
 
 const tenant = {
@@ -109,5 +116,27 @@ describe("config.matcher", () => {
     "/_next/imageX",
   ])("runs the proxy for %s", (path) => {
     expect(runsProxy(path)).toBe(true);
+  });
+
+  describe("dev-only pages (/dev)", () => {
+    beforeEach(() => mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } }));
+
+    it.each(["development", "test"])("serves them on a center when DEPLOY_ENV=%s", async (value) => {
+      deployEnv.value = value;
+      const res = await proxy(request("mau-a.localhost:3000", "/dev/outbox"));
+      expect(res.headers.get("x-middleware-next")).toBe("1");
+    });
+
+    it.each(["staging", "production"])("answers not found when DEPLOY_ENV=%s", async (value) => {
+      deployEnv.value = value;
+      for (const path of ["/dev", "/dev/outbox", "/dev/outbox/x"]) {
+        const res = await proxy(request("mau-a.localhost:3000", path));
+        expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname, path).toBe(NOT_FOUND_PATH);
+      }
+      // Look-alikes are ordinary paths.
+      const other = await proxy(request("mau-a.localhost:3000", "/developer"));
+      expect(other.headers.get("x-middleware-next")).toBe("1");
+      deployEnv.value = "development";
+    });
   });
 });
