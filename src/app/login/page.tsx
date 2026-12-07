@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { Suspense } from "react";
 import { AuthShell } from "@/components/shells/auth-shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
@@ -10,7 +11,16 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("title") };
 }
 
-export default async function LoginPage() {
+// Center branding comes from the request's host: render inside <Suspense> (cacheComponents).
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <Login />
+    </Suspense>
+  );
+}
+
+async function Login() {
   const [theme, t] = await Promise.all([getTenantTheme(), getTranslations("login")]);
   return (
     <AuthShell theme={theme}>

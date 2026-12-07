@@ -1,6 +1,36 @@
+import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { Suspense } from "react";
+import { AuthShell } from "@/components/shells/auth-shell";
+import { getCurrentSite } from "@/lib/tenancy/current";
+import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 
-export default async function HomePage() {
+// `<center>.<domain>/`: the center's branded page (staff login follows in #5).
+// Root domain `/`: a neutral product page with no center data.
+// Both depend on the request's host, so they render inside <Suspense> (cacheComponents).
+export default function HomePage() {
+  return (
+    <Suspense>
+      <Home />
+    </Suspense>
+  );
+}
+
+async function Home() {
+  const site = await getCurrentSite();
+  if (site.kind === "tenant") {
+    const [theme, t] = await Promise.all([getTenantTheme(), getTranslations("tenantHome")]);
+    return (
+      <AuthShell theme={theme}>
+        <div className="flex flex-col gap-3">
+          <h1 className="text-2xl font-semibold sm:text-3xl">{site.tenant.name}</h1>
+          <p className="text-base text-muted-foreground">{t("placeholder")}</p>
+        </div>
+      </AuthShell>
+    );
+  }
+  // proxy.ts answers unknown and suspended hosts before this page renders.
+  if (site.kind !== "apex") notFound();
   const t = await getTranslations("home");
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-3 p-6">

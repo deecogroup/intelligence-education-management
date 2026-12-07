@@ -69,7 +69,8 @@ export const tenant = pgTable(
 /**
  * Subdomain directory: maps `<subdomain>.<root domain>` to a tenant before anyone signs in.
  * Platform table, deliberately WITHOUT row-level security: it holds only public DNS labels
- * and tenant ids. The app role may only SELECT it.
+ * and tenant ids. The app role has NO privilege on it; it resolves one subdomain at a time
+ * through the SECURITY DEFINER function resolve_tenant() (resolveTenantBySubdomain in @/db).
  */
 export const tenantDomain = pgTable(
   "tenant_domain",

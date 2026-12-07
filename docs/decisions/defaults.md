@@ -40,5 +40,6 @@ Maintained by the `analyst`. Builders use the default when a rule is not yet con
 | 34 | Accountant's commission visibility ("All" in `roles.md`) | Commission in the branches the accountant is assigned to | Yes | Does "All" mean every branch of the center, or only assigned branches? | open |
 | 35 | Teacher leave visible to other branches | Other branches see only that the teacher is busy, not that it is leave | Yes | May staff at other branches see that a teacher is on leave (without the reason)? | open |
 | 36 | Who sees list prices, discount requests and commission rules | Restricted like tuition (`course_fee`, `discount_request`) and commission (`commission_rule`): teachers and HR do not see them; sales see list prices and their own discount requests | Yes | May teachers or HR see course list prices? May sales see the commission rules? | open |
+| 37 | What visitors see on a suspended center's subdomain | Branded "temporarily unavailable" page (HTTP 503), no sign-in; closed centers show "not found" (404) | No (platform rule) | Should a suspended center show its name and a notice, or look like it doesn't exist? | open |
 
 Add new rows as questions come up. Never change a status to confirmed without the owner.

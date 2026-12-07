@@ -1,0 +1,113 @@
+import { createRequire } from "node:module";
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import vi_messages from "../messages/vi.json";
+import { config, proxy } from "./proxy";
+import { NOT_FOUND_PATH } from "./lib/tenancy/routes";
+import { resolveSite, type Site } from "./lib/tenancy/site";
+
+// Next.js's own matcher compiler (internal, untyped): the test exercises the exact regular
+// expression Next.js builds from config.matcher. If a Next.js upgrade moves it, update the path.
+const { getMiddlewareMatchers } = createRequire(import.meta.url)(
+  "next/dist/build/analysis/get-page-static-info",
+) as { getMiddlewareMatchers: (matcher: string[], nextConfig: object) => { regexp: string }[] };
+
+vi.mock("./lib/tenancy/site", () => ({ resolveSite: vi.fn() }));
+
+const mockSite = (site: Site) => vi.mocked(resolveSite).mockResolvedValue(site);
+
+const tenant = {
+  tenantId: "00000000-0000-4000-8000-000000000001",
+  name: "Trung tâm Mẫu B",
+  logoUrl: null,
+  primaryColor: "#047857",
+  isActive: false,
+} as unknown as Extract<Site, { kind: "tenant" }>["tenant"];
+
+function request(host: string, path = "/") {
+  return new NextRequest(`http://${host}${path}`, { headers: { host } });
+}
+
+describe("proxy()", () => {
+  beforeEach(() => vi.mocked(resolveSite).mockReset());
+
+  it("resolves the raw Host header", async () => {
+    mockSite({ kind: "apex" });
+    await proxy(request("mau-a.localhost:3000"));
+    expect(resolveSite).toHaveBeenCalledWith("mau-a.localhost:3000");
+  });
+
+  it("lets an active center's request through", async () => {
+    mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+    const res = await proxy(request("mau-a.localhost:3000", "/any/path"));
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  it("rewrites an unknown host to the not-found path", async () => {
+    mockSite({ kind: "not-found" });
+    const res = await proxy(request("khong-ton-tai.localhost:3000", "/hoc-vien"));
+    expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe(NOT_FOUND_PATH);
+  });
+
+  it("answers a suspended center with the branded 503 page, never cached", async () => {
+    mockSite({ kind: "suspended", tenant });
+    const res = await proxy(request("mau-b.localhost:3000", "/dang-nhap"));
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(res.headers.get("x-middleware-next")).toBeNull();
+    const html = await res.text();
+    expect(html).toContain("<h1>Trung tâm Mẫu B</h1>");
+    expect(html).toContain(vi_messages.unavailable.title);
+    expect(html).not.toMatch(/<form|<script/i);
+  });
+
+  it("serves only the allowed paths on the root domain", async () => {
+    mockSite({ kind: "apex" });
+    const home = await proxy(request("localhost:3000", "/"));
+    expect(home.headers.get("x-middleware-next")).toBe("1");
+
+    const designSystem = await proxy(request("localhost:3000", "/design-system"));
+    expect(designSystem.headers.get("x-middleware-next")).toBe("1");
+
+    for (const path of ["/dang-nhap", "/login", "/staff", "/teacher", "/portal"]) {
+      const other = await proxy(request("localhost:3000", path));
+      expect(new URL(other.headers.get("x-middleware-rewrite")!).pathname, path).toBe(NOT_FOUND_PATH);
+    }
+  });
+
+  it("does not serve root-domain-only pages on a center", async () => {
+    mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+    const res = await proxy(request("mau-a.localhost:3000", "/design-system"));
+    expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe(NOT_FOUND_PATH);
+    expect(res.headers.get("x-middleware-next")).toBeNull();
+  });
+});
+
+describe("config.matcher", () => {
+  // Compiled the way Next.js compiles it, so this tests the real regular expression.
+  const [{ regexp }] = getMiddlewareMatchers(config.matcher, {});
+  const runsProxy = (path: string) => new RegExp(regexp).test(path);
+
+  it.each(["/api/health", "/favicon.ico", "/_next/static/chunks/main.js", "/_next/image"])(
+    "skips %s",
+    (path) => {
+      expect(runsProxy(path)).toBe(false);
+    },
+  );
+
+  it.each([
+    "/",
+    "/dang-nhap",
+    "/api/healthz",
+    "/api/health/x",
+    "/api/health-check",
+    "/favicon.icoX",
+    "/favicon.ico/x",
+    "/_next/staticX",
+    "/_next/imageX",
+  ])("runs the proxy for %s", (path) => {
+    expect(runsProxy(path)).toBe(true);
+  });
+});

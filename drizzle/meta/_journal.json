@@ -15,6 +15,13 @@
       "when": 1796659265199,
       "tag": "0001_rls_and_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796660927953,
+      "tag": "0002_resolve_tenant",
+      "breakpoints": true
     }
   ]
 }

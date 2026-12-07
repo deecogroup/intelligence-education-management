@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { auditLog, branch } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
+import { resolveTenantBySubdomain } from "@/db/resolve-tenant";
 import type { RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -53,7 +54,11 @@ async function pgError(p: Promise<unknown>): Promise<string> {
 
 /** Run `fn` inside withTenant and roll the transaction back, so tests leave the seed intact. */
 class Rollback extends Error {}
-async function inRolledBackTenant<T>(ctx: RequestContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
+async function inRolledBackTenant<T>(
+  ctx: RequestContext,
+  fn: (tx: Tx) => Promise<T>,
+  db: Db = app.db,
+): Promise<T> {
   let result: T | undefined;
   try {
     await withTenant(
@@ -62,7 +67,7 @@ async function inRolledBackTenant<T>(ctx: RequestContext, fn: (tx: Tx) => Promis
         result = await fn(tx);
         throw new Rollback();
       },
-      app.db,
+      db,
     );
   } catch (e) {
     if (!(e instanceof Rollback)) throw e;
@@ -486,16 +491,156 @@ describe("audit_log is append-only for the app role", () => {
   });
 });
 
-describe("tenant_domain directory", () => {
-  it("resolves a subdomain without tenant context but is read-only for the app", async () => {
+describe("tenant_domain directory is not readable by the app role", () => {
+  it("denies SELECT and every write on tenant_domain", async () => {
+    for (const q of [
+      sql`select tenant_id from tenant_domain where subdomain = ${A.subdomain}`,
+      sql`select count(*) from tenant_domain`,
+      sql`insert into tenant_domain (subdomain, tenant_id) values ('x', ${A.id})`,
+      sql`update tenant_domain set tenant_id = ${B.id}`,
+      sql`delete from tenant_domain`,
+    ]) {
+      expect(await pgError(app.db.execute(q))).toMatch(/permission denied/);
+    }
+  });
+
+  it("grants the app role no privilege on any table in the no-RLS allowlist", async () => {
+    // A table without RLS is only safe if the app cannot reach it directly.
+    for (const table of NO_RLS_ALLOWLIST) {
+      const [r] = await rows<{ any: boolean }>(
+        app.db,
+        sql`select has_table_privilege(current_user, ${table},
+              'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') as any`,
+      );
+      expect(r.any, table).toBe(false);
+      const [c] = await rows<{ any: boolean }>(
+        app.db,
+        sql`select has_any_column_privilege(current_user, ${table},
+              'SELECT, INSERT, UPDATE, REFERENCES') as any`,
+      );
+      expect(c.any, `${table} (column grants)`).toBe(false);
+    }
+  });
+});
+
+describe("resolve_tenant() / resolveTenantBySubdomain()", () => {
+  const brand = (t: typeof A) => ({
+    tenantId: t.id,
+    isActive: true,
+    name: t.name,
+    logoUrl: null,
+    primaryColor: t.primaryColor,
+  });
+
+  it("resolves each seed subdomain to its own tenant only, without tenant context", async () => {
+    expect(await resolveTenantBySubdomain(A.subdomain, app.db)).toEqual(brand(A));
+    expect(await resolveTenantBySubdomain(B.subdomain, app.db)).toEqual(brand(B));
     const r = await rows<{ tenant_id: string }>(
       app.db,
-      sql`select tenant_id from tenant_domain where subdomain = ${A.subdomain}`,
+      sql`select tenant_id from resolve_tenant(${A.subdomain})`,
     );
     expect(r).toEqual([{ tenant_id: A.id }]);
-    const message = await pgError(
-      app.db.execute(sql`insert into tenant_domain (subdomain, tenant_id) values ('x', ${A.id})`),
+  });
+
+  it("normalises the input (trim, lowercase)", async () => {
+    const r = await resolveTenantBySubdomain(`  ${A.subdomain.toUpperCase()}\t`, app.db);
+    expect(r?.tenantId).toBe(A.id);
+  });
+
+  it("returns nothing for unknown, reserved or invalid subdomains", async () => {
+    const misses = [
+      "khong-ton-tai",
+      "www",
+      "APP",
+      " admin ",
+      "api",
+      "",
+      "   ",
+      `${A.subdomain}.example`,
+      `-${A.subdomain}`,
+      `${A.subdomain}-`,
+      A.subdomain.replace("-", "_"),
+      "a".repeat(64),
+      "%",
+      `${A.subdomain}' or '1'='1`,
+    ];
+    for (const s of misses) {
+      expect(await resolveTenantBySubdomain(s, app.db), JSON.stringify(s)).toBeNull();
+    }
+    const [n] = await rows<{ n: number }>(
+      app.db,
+      sql`select count(*)::int as n from resolve_tenant(null)`,
     );
-    expect(message).toMatch(/permission denied/);
+    expect(n.n).toBe(0);
+  });
+
+  it("reports a suspended center as inactive and hides a closed one", async () => {
+    // Status is platform-controlled, so change it as the owner role and roll back.
+    const run = (status: string) =>
+      inRolledBackTenant(
+        ctxFor(A),
+        async (tx) => {
+          await tx.execute(sql`update tenant set status = ${status} where id = ${A.id}`);
+          return resolveTenantBySubdomain(A.subdomain, tx);
+        },
+        owner.db,
+      );
+    expect(await run("suspended")).toEqual({ ...brand(A), isActive: false });
+    expect(await run("closed")).toBeNull();
+    expect(await resolveTenantBySubdomain(A.subdomain, app.db)).toEqual(brand(A));
+  });
+
+  it("does not change the caller's tenant context", async () => {
+    const r = await withTenant(
+      ctxFor(B),
+      async (tx) => {
+        const resolved = await resolveTenantBySubdomain(A.subdomain, tx);
+        const [after] = await rows<{ t: string; ids: string[] }>(
+          tx,
+          sql`select app_current_tenant_id()::text as t,
+                (select array_agg(id::text) from tenant) as ids`,
+        );
+        return { resolved: resolved?.tenantId, ...after };
+      },
+      app.db,
+    );
+    expect(r).toEqual({ resolved: A.id, t: B.id, ids: [B.id] });
+
+    // Without context, the context stays empty after the call.
+    const [none] = await rows<{ t: string | null; n: number }>(
+      app.db,
+      sql`select (select tenant_id::text from resolve_tenant(${A.subdomain})) as x,
+            app_current_tenant_id()::text as t, (select count(*)::int from tenant) as n`,
+    );
+    expect(none).toMatchObject({ t: null, n: 0 });
+  });
+
+  it("is SECURITY DEFINER with a pinned search_path, owned by the table owner, executable by the app only", async () => {
+    const [f] = await rows<{
+      secdef: boolean;
+      volatility: string;
+      config: string[];
+      same_owner: boolean;
+      public_exec: boolean;
+      app_exec: boolean;
+    }>(
+      app.db,
+      sql`select p.prosecdef as secdef, p.provolatile as volatility, p.proconfig as config,
+            p.proowner = (select relowner from pg_class where oid = 'public.tenant'::regclass)
+              as same_owner,
+            exists (select 1 from aclexplode(p.proacl) a
+                    where a.grantee = 0 and a.privilege_type = 'EXECUTE') as public_exec,
+            has_function_privilege(current_user, p.oid, 'EXECUTE') as app_exec
+          from pg_proc p
+          where p.oid = 'public.resolve_tenant(text)'::regprocedure`,
+    );
+    expect(f).toEqual({
+      secdef: true,
+      volatility: "v",
+      config: ["search_path=pg_catalog, public, pg_temp"],
+      same_owner: true,
+      public_exec: false,
+      app_exec: true,
+    });
   });
 });
