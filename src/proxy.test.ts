@@ -78,7 +78,10 @@ describe("proxy()", () => {
     const designSystem = await proxy(request("localhost:3000", "/design-system"));
     expect(designSystem.headers.get("x-middleware-next")).toBe("1");
 
-    for (const path of ["/dang-nhap", "/login", "/staff", "/teacher", "/portal"]) {
+    const sampleLogo = await proxy(request("localhost:3000", "/sample/logo.svg"));
+    expect(sampleLogo.headers.get("x-middleware-next")).toBe("1");
+
+    for (const path of ["/sample", "/samplex/logo.svg", "/dang-nhap", "/login", "/staff", "/teacher", "/portal"]) {
       const other = await proxy(request("localhost:3000", path));
       expect(new URL(other.headers.get("x-middleware-rewrite")!).pathname, path).toBe(NOT_FOUND_PATH);
     }

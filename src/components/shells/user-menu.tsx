@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { signOut } from "@/lib/auth/actions";
+import { userInitial } from "./user-initial";
 
 /** Header user menu: the signed-in user's name and role, profile, sign-out. */
 export function UserMenu({
@@ -29,7 +30,7 @@ export function UserMenu({
 }) {
   const t = useTranslations("shell.userMenu");
   const [signingOut, startSignOut] = useTransition();
-  const initial = userName?.trim().split(/\s+/).at(-1)?.[0]?.toUpperCase();
+  const initial = userInitial(userName);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
