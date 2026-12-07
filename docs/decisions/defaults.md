@@ -17,5 +17,6 @@ Maintained by the `analyst`. Builders use the default when a rule is not yet con
 | 11 | Refunds, transfers, pauses | Flows built; money and session rules configurable | Yes | Exact rules | open |
 | 12 | Travel buffer between branches | 30 minutes | Yes | Travel times | open |
 | 13 | Teacher payroll period | Monthly | Yes | Period and payday | open |
+| 14 | What visitors see on a suspended center's subdomain | Branded "temporarily unavailable" page (HTTP 503), no sign-in; closed centers show "not found" (404) | No (platform rule) | Should a suspended center show its name and a notice, or look like it doesn't exist? | open |
 
 Add new rows as questions come up. Never change a status to confirmed without the owner.

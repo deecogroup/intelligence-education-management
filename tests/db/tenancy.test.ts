@@ -636,8 +636,8 @@ describe("resolve_tenant() / resolveTenantBySubdomain()", () => {
     );
     expect(f).toEqual({
       secdef: true,
-      volatility: "s",
-      config: ["search_path=pg_catalog, public"],
+      volatility: "v",
+      config: ["search_path=pg_catalog, public, pg_temp"],
       same_owner: true,
       public_exec: false,
       app_exec: true,

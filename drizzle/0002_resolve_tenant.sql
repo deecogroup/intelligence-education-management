@@ -21,12 +21,14 @@
 -- app.tenant_id and restores it before returning, so the context never leaks into the
 -- caller's transaction; on error the (sub)transaction aborts, which also reverts the setting.
 -- (A function-level `SET app.tenant_id` clause would do this automatically, but setting a
--- custom parameter there requires superuser.)
+-- custom parameter there requires superuser.) Because it calls set_config the function is VOLATILE,
+-- and pg_temp is listed last in search_path so temporary objects can never shadow catalog
+-- or public names.
 
 CREATE FUNCTION resolve_tenant(p_subdomain text)
   RETURNS TABLE (tenant_id uuid, is_active boolean, name text, logo_url text, primary_color text)
-  LANGUAGE plpgsql STABLE SECURITY DEFINER
-  SET search_path = pg_catalog, public
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
   AS $$
 #variable_conflict use_column
 DECLARE

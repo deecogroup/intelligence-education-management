@@ -66,6 +66,9 @@ test("root domain answers 404 for any other path", async ({ page }) => {
   await expectNotFound(page, "/dang-nhap");
 });
 
+// Placeholder: no page sets a cookie yet, so this passes trivially and proves nothing today.
+// Real coverage comes with sign-in in #5 (the __Host- session cookie must have no Domain); keep
+// this test and extend it to sign in first once #5 lands.
 test("no cookie is set with a Domain attribute", async ({ page, baseURL, context }) => {
   await page.goto(centerUrl(baseURL, "mau-a"));
   for (const cookie of await context.cookies()) {

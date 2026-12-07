@@ -8,7 +8,7 @@ import { createTranslator } from "next-intl";
 import type { ResolvedTenant } from "@/db";
 import { defaultLocale } from "@/i18n/config";
 import messages from "../../../messages/vi.json";
-import { safeBrandColor } from "./brand";
+import { safeBrandColor, safeLogoUrl } from "./brand";
 
 /** Temporary: the center is suspended, not gone. Search engines and monitors read it so. */
 export const UNAVAILABLE_STATUS = 503;
@@ -23,17 +23,6 @@ const ESCAPES: Record<string, string> = {
 
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ESCAPES[c]);
-}
-
-/** Only http(s) logo URLs are rendered; anything else is dropped. */
-function safeLogoUrl(url: string | null): string | null {
-  if (!url) return null;
-  try {
-    const u = new URL(url);
-    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
-  } catch {
-    return null;
-  }
 }
 
 type BrandingOnly = Pick<ResolvedTenant, "name" | "logoUrl" | "primaryColor">;

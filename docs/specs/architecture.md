@@ -73,8 +73,8 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 - **Building the context** (issue #5, platform): subdomain → `resolveTenantBySubdomain()` →
   `tenantId` (only if `isActive`);
   session → `userId`, `role`; `branchIds` = all branches of the tenant for `owner`, otherwise
-  the user's `user_branch` rows. The context is built once per request on the server, never
-  from client input.
+  the user's `user_branch` rows. The context is built on the server from the `Host` header and
+  the session cookie (see "Where it is called" below), never from other client input.
 - **Guard rail**: ESLint forbids importing `@/db/client`, `@/db/tenant`, `postgres` or
   `drizzle-orm/postgres-js` anywhere in `src/` outside `src/db/`. Application code imports
   `@/db` only.
@@ -117,6 +117,13 @@ const t = await resolveTenantBySubdomain(label); // ResolvedTenant | null
   means changing both, in one migration.
 - The root domain is stripped by the caller (platform, issue #4/#5); the function takes the
   single label only.
+- **Where it is called** (issue #4): `src/proxy.ts` resolves the host on every request to
+  fix the status code (404 / 503) before anything streams, and server components resolve it
+  again with `getCurrentSite()` (`src/lib/tenancy/current.ts`, memoised per render with React
+  `cache()`). That is two cheap lookups per page request, never cached across requests, so a
+  suspended or closed center stops resolving on its next request. The proxy does not pass the
+  tenant to pages in a request header; if that is ever added, the proxy must first delete any
+  client-supplied copy of the header, or a visitor could choose their own tenant.
 
 ### Branch scoping
 

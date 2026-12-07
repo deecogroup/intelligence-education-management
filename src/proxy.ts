@@ -40,6 +40,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Everything except build assets, image optimisation, the favicon and the liveness check
-  // (which must answer on any host, including the container's IP).
-  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|api/health).*)"],
+  // (which must answer on any host, including the container's IP). The favicon and health
+  // exclusions are anchored with `$` so look-alikes (`/api/healthz`, `/api/health/x`,
+  // `/favicon.icoX`) still go through the proxy; the build-asset prefixes are directories.
+  // Must stay a string literal (Next.js reads it statically); src/proxy.test.ts checks it.
+  matcher: ["/((?!_next/static/|_next/image$|favicon\\.ico$|api/health$).*)"],
 };

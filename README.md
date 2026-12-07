@@ -51,8 +51,13 @@ page's status is fixed at 200 once its shell is sent):
 | `/api/health` on any host | 200 (excluded from the proxy) |
 
 The host is read from the `Host` header only (`X-Forwarded-Host` is not trusted), so a front
-proxy or ingress must pass the original `Host` through. The center is looked up on every
-request with `resolve_tenant()` and never cached across requests. The standalone server
+proxy or ingress must pass the original `Host` through. The center is looked up with
+`resolve_tenant()` twice per page request: once in the proxy (to fix the status code) and once
+more in the page through `getCurrentSite()`, memoised for the rest of that render with React
+`cache()`. Both are cheap single-row lookups and neither is cached across requests. The proxy
+does not hand the resolved center to pages in a request header: a client can send any header,
+so a tenant header may only be introduced if the proxy first strips client-supplied copies.
+The standalone server
 (`pnpm start`) does not read `.env.local`; Playwright loads it for local runs.
 
 With Docker (app + Postgres):
