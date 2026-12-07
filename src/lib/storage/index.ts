@@ -70,8 +70,8 @@ export class DirectoryFileStorage implements FileStorage {
     const tmp = `${file}.${randomUUID()}.tmp`;
     await writeFile(`${tmp}m`, JSON.stringify(meta), { mode: 0o600 });
     await writeFile(tmp, bytes, { mode: 0o600 });
-    await rename(`${tmp}m`, `${file}.meta.json`);
     await rename(tmp, file);
+    await rename(`${tmp}m`, `${file}.meta.json`);
   }
 
   async get(tenantId: string, key: string) {

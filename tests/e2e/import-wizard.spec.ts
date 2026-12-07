@@ -83,4 +83,12 @@ test("a job of another center is not found (404)", async ({ request, baseURL }) 
     data: { mapping: ["studentFullName", "parentPhone"] },
   });
   expect(res.status()).toBe(404);
+
+  for (const role of ["teacher", "hr", "accountant"]) {
+    const refused = await request.put(`/api/import/jobs/${jobId}/mapping`, {
+      headers: { host: host(CENTER_A.label), "content-type": "application/json", "x-demo-role": role },
+      data: { mapping: ["studentFullName", "parentPhone"] },
+    });
+    expect(refused.status()).toBe(403);
+  }
 });

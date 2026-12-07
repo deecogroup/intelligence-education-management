@@ -1,5 +1,5 @@
 import type { FileStorage } from "@/lib/storage";
-import { canImport, type StaffContext } from "./access";
+import { canImport, canUseImport, type StaffContext } from "./access";
 import { checkMapping, headerSignature, suggestMapping, type ColumnMapping, type MappingProblem } from "./mapping";
 import { parsePreview, ParseError, type ParseErrorCode, type Preview } from "./parse";
 import type { ImportRepository } from "./repository";
@@ -35,12 +35,6 @@ export async function uploadImportFile(
   const jobId = deps.newId();
   // The key holds ids only, never the original file name (which may contain personal data).
   const fileKey = `tenants/${ctx.tenantId}/branches/${input.branchId}/imports/${jobId}`;
-  await deps.storage.put(fileKey, input.bytes, {
-    tenantId: ctx.tenantId,
-    branchId: input.branchId,
-    contentType: input.contentType,
-    byteLength: input.bytes.byteLength,
-  });
   await deps.repo.createJob({
     id: jobId,
     tenantId: ctx.tenantId,
@@ -54,6 +48,13 @@ export async function uploadImportFile(
   });
 
   const saved = await deps.repo.findMapping(ctx.tenantId, input.branchId, headerSignature(preview.headers));
+  // The file is written last, so a failed database write leaves no file without a job.
+  await deps.storage.put(fileKey, input.bytes, {
+    tenantId: ctx.tenantId,
+    branchId: input.branchId,
+    contentType: input.contentType,
+    byteLength: input.bytes.byteLength,
+  });
   return saved
     ? { ok: true, jobId, preview, mapping: saved.mapping, mappingSource: "saved" }
     : { ok: true, jobId, preview, mapping: suggestMapping(preview.headers), mappingSource: "suggested" };
@@ -73,6 +74,8 @@ export async function saveImportMapping(
   ctx: StaffContext,
   input: { jobId: string; mapping: readonly unknown[] },
 ): Promise<SaveMappingResult> {
+  // Roles that never import get 403 before the lookup (row-level security would hide the job).
+  if (!canUseImport(ctx)) return { ok: false, status: 403 };
   const job = await deps.repo.getJob(ctx.tenantId, input.jobId);
   if (!job) return { ok: false, status: 404 };
   if (!canImport(ctx, job.branchId)) return { ok: false, status: 403 };

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { withTenant } from "@/db";
 import { MAX_FILE_BYTES } from "@/features/import/parse";
 import { importDeps, importStaffContext } from "@/features/import/runtime";
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
   }
   const file = form.get("file");
   const branchId = form.get("branchId");
-  if (!(file instanceof File) || typeof branchId !== "string") {
+  if (!(file instanceof File) || typeof branchId !== "string" || !z.uuid().safeParse(branchId).success) {
     return Response.json({ error: "badRequest" }, { status: 400 });
   }
   if (file.size > MAX_FILE_BYTES) return Response.json({ error: "tooLarge" }, { status: 413 });

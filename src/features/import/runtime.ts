@@ -23,13 +23,17 @@ export function importWizardEnabled(): boolean {
   return env().FEATURE_IMPORT_WIZARD === "demo";
 }
 
+// The demo acts without sign-in, so it only ever reaches the seeded fake centers
+// (scripts/db/seed-data.mts), never a real tenant in the same database.
+const SEED_TENANT_ID = /^00000000-0000-4000-8000-00000000[ab]000$/;
+
 const STAFF_ROLES: readonly StaffRole[] = ["owner", "branch_manager", "accountant", "hr", "sales", "teacher"];
 
 /** The staff context for an import request, or null (no center, no such user): answer 404. */
 export async function importStaffContext(headers: Pick<Headers, "get">): Promise<StaffContext | null> {
   if (!importWizardEnabled()) return null;
   const site = await resolveSite(headers.get("host"));
-  if (site.kind !== "tenant") return null;
+  if (site.kind !== "tenant" || !SEED_TENANT_ID.test(site.tenant.tenantId)) return null;
   const tenantId = site.tenant.tenantId;
   const asked = headers.get("x-demo-role") as StaffRole | null;
   const role = asked && STAFF_ROLES.includes(asked) ? asked : "owner";
@@ -44,7 +48,10 @@ export async function importStaffContext(headers: Pick<Headers, "get">): Promise
     if (!user) return null;
     const branches =
       role === "owner"
-        ? await tx.select({ id: branch.id }).from(branch).where(eq(branch.tenantId, tenantId))
+        ? await tx
+            .select({ id: branch.id })
+            .from(branch)
+            .where(and(eq(branch.tenantId, tenantId), eq(branch.status, "active")))
         : await tx
             .select({ id: userBranch.branchId })
             .from(userBranch)

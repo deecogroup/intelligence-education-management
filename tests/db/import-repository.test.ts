@@ -106,10 +106,12 @@ describe("import jobs and mappings in the database", () => {
     const branchOne = ctx("branch_manager");
     expect(await run(branchOne, (d) => saveImportMapping(d, branchOne, { jobId: up.jobId, mapping }))).toEqual({ ok: false, status: 404 });
 
-    // Teachers and HR cannot see import jobs at all; the accountant can read but not import.
+    // Teachers and HR cannot see import jobs at all (RLS) and are refused first (403);
+    // the accountant can read records but not import.
     for (const role of ["teacher", "hr"] as const) {
       const c = ctx(role);
       expect(await run(c, (d) => d.repo.getJob(A.id, up.jobId))).toBeNull();
+      expect(await run(c, (d) => saveImportMapping(d, c, { jobId: up.jobId, mapping }))).toEqual({ ok: false, status: 403 });
     }
     const accountant = ctx("accountant");
     expect(await run(accountant, (d) => saveImportMapping(d, accountant, { jobId: up.jobId, mapping }))).toEqual({ ok: false, status: 403 });
