@@ -2,6 +2,7 @@
 
 import { LogOutIcon, UserIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useTransition } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,10 +11,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { signOut } from "@/lib/auth/actions";
 
-/** TODO(#5): show the signed-in user's name and wire sign-out. */
-export function UserMenu({ userName }: { userName?: string }) {
+/** Header user menu: the signed-in user's name and role, profile, sign-out. */
+export function UserMenu({ userName, roleLabel }: { userName?: string; roleLabel?: string }) {
   const t = useTranslations("shell.userMenu");
+  const [signingOut, startSignOut] = useTransition();
   const initial = userName?.trim().split(/\s+/).at(-1)?.[0]?.toUpperCase();
   return (
     <DropdownMenu>
@@ -26,13 +29,20 @@ export function UserMenu({ userName }: { userName?: string }) {
         </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>{userName ?? t("label")}</DropdownMenuLabel>
+        <DropdownMenuLabel data-testid="user-menu-label" className="flex flex-col gap-0.5">
+          <span>{userName ?? t("label")}</span>
+          {roleLabel && <span className="text-xs font-normal text-muted-foreground">{roleLabel}</span>}
+        </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem>
           <UserIcon aria-hidden />
           {t("profile")}
         </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive">
+        <DropdownMenuItem
+          variant="destructive"
+          disabled={signingOut}
+          onSelect={() => startSignOut(() => signOut())}
+        >
           <LogOutIcon aria-hidden />
           {t("signOut")}
         </DropdownMenuItem>

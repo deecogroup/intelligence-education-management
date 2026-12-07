@@ -9,6 +9,22 @@ import { z } from "zod";
 /** Local development default. Never used in production: there it must be set explicitly. */
 export const DEV_ROOT_DOMAIN = "localhost:3000";
 
+/**
+ * Public development key for the email HMAC. Never used in production (parseEnv requires
+ * AUTH_EMAIL_HMAC_KEY there). Rate-limit rows made with it reveal nothing a guess could not.
+ */
+export const DEV_EMAIL_HMAC_KEY = "iem-development-only-email-hmac-key-not-secret";
+
+/** A positive integer from a string variable, with a default. */
+const positiveInt = (fallback: number) =>
+  z
+    .string()
+    .trim()
+    .regex(/^[1-9][0-9]{0,3}$/, "must be an integer from 1 to 9999")
+    .transform(Number)
+    .optional()
+    .transform((v) => v ?? fallback);
+
 const schema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -34,6 +50,21 @@ const schema = z
       .regex(/^[0-5]$/, "TRUSTED_PROXY_HOPS must be an integer from 0 to 5")
       .transform(Number)
       .optional(),
+    // Sign-in (#5, 0004-auth §4). Key for HMAC-SHA256 of the normalised email in login_attempt
+    // (rate limiting without storing emails). At least 32 characters, random, from the secret
+    // store. Required when NODE_ENV=production; elsewhere a fixed, public development key is used.
+    // Changing it resets per-email rate-limit counts (old rows no longer match); nothing else.
+    AUTH_EMAIL_HMAC_KEY: z.string().min(32, "AUTH_EMAIL_HMAC_KEY must be at least 32 characters").optional(),
+    // Failed sign-ins allowed per IP address, and per email, within one center during the
+    // window; the next attempt is refused until older failures leave the window.
+    AUTH_MAX_FAILURES_PER_IP: positiveInt(5),
+    AUTH_MAX_FAILURES_PER_EMAIL: positiveInt(5),
+    AUTH_FAILURE_WINDOW_MINUTES: positiveInt(15),
+    // Development only: "1" names the session cookie `iem_session` without the `__Host-`
+    // prefix and without `Secure`, for browsers that refuse Secure cookies on
+    // http://<center>.localhost (Safari). Refused when NODE_ENV=production or the root domain is
+    // not localhost. Chromium and Firefox do not need it.
+    AUTH_INSECURE_DEV_COOKIE: z.enum(["0", "1"]).default("0"),
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === "production" && !value.APP_ROOT_DOMAIN) {
@@ -50,11 +81,27 @@ const schema = z
         message: "TRUSTED_PROXY_HOPS is required when NODE_ENV=production (0 if no reverse proxy)",
       });
     }
+    if (value.NODE_ENV === "production" && !value.AUTH_EMAIL_HMAC_KEY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["AUTH_EMAIL_HMAC_KEY"],
+        message: "AUTH_EMAIL_HMAC_KEY is required when NODE_ENV=production",
+      });
+    }
+    if (value.NODE_ENV === "production" && value.AUTH_INSECURE_DEV_COOKIE === "1") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["AUTH_INSECURE_DEV_COOKIE"],
+        message: "AUTH_INSECURE_DEV_COOKIE is never allowed when NODE_ENV=production",
+      });
+    }
   })
   .transform((value) => ({
     ...value,
     APP_ROOT_DOMAIN: value.APP_ROOT_DOMAIN ?? DEV_ROOT_DOMAIN,
     TRUSTED_PROXY_HOPS: value.TRUSTED_PROXY_HOPS ?? 0,
+    AUTH_EMAIL_HMAC_KEY: value.AUTH_EMAIL_HMAC_KEY ?? DEV_EMAIL_HMAC_KEY,
+    AUTH_INSECURE_DEV_COOKIE: value.AUTH_INSECURE_DEV_COOKIE === "1",
   }));
 
 export type Env = z.infer<typeof schema>;
@@ -66,6 +113,10 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   // The demo import context has no sign-in: refuse it anywhere but a local machine.
   if (parsed.FEATURE_IMPORT_WIZARD === "demo" && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
     throw new Error("FEATURE_IMPORT_WIZARD=demo is only allowed when APP_ROOT_DOMAIN is localhost");
+  }
+  // The insecure cookie has no __Host- prefix and no Secure flag: a local machine only.
+  if (parsed.AUTH_INSECURE_DEV_COOKIE && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
+    throw new Error("AUTH_INSECURE_DEV_COOKIE=1 is only allowed when APP_ROOT_DOMAIN is localhost");
   }
   return parsed;
 }

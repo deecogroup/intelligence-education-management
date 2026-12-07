@@ -1,3 +1,4 @@
+import { isSameOriginRequest } from "@/lib/auth/origin";
 import { MAX_FILE_BYTES } from "@/features/import/parse";
 import { demoStaffContext, importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { uploadImportFile } from "@/features/import/service";
@@ -6,6 +7,8 @@ import { uploadImportFile } from "@/features/import/service";
 // Never logs the file or its contents.
 export async function POST(request: Request) {
   if (!importWizardEnabled()) return new Response(null, { status: 404 });
+  // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
+  if (!isSameOriginRequest(request.headers)) return Response.json({ error: "forbidden" }, { status: 403 });
   const ctx = demoStaffContext(request);
 
   // Room for the multipart envelope on top of the file itself. A length is required so

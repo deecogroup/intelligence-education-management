@@ -8,7 +8,8 @@
     "status": "Hệ thống đang được xây dựng."
   },
   "tenantHome": {
-    "placeholder": "Trang đăng nhập dành cho nhân viên sẽ sớm có tại đây."
+    "placeholder": "Nhân viên và giáo viên của trung tâm đăng nhập để bắt đầu làm việc.",
+    "signIn": "Đăng nhập"
   },
   "notFound": {
     "title": "Không tìm thấy trang",
@@ -91,6 +92,14 @@
         "learning": "Học tập",
         "tuition": "Học phí"
       }
+    },
+    "roles": {
+      "owner": "Chủ trung tâm",
+      "branch_manager": "Quản lý chi nhánh",
+      "accountant": "Kế toán",
+      "hr": "Nhân sự",
+      "sales": "Tư vấn viên",
+      "teacher": "Giáo viên"
     }
   },
   "login": {
@@ -99,7 +108,11 @@
     "email": "Email",
     "password": "Mật khẩu",
     "submit": "Đăng nhập",
-    "notReady": "Chức năng đăng nhập đang được hoàn thiện."
+    "submitting": "Đang đăng nhập…",
+    "errors": {
+      "invalid": "Email hoặc mật khẩu không đúng. Vui lòng thử lại.",
+      "rateLimited": "Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau {minutes} phút."
+    }
   },
   "designSystem": {
     "title": "Hệ thống thiết kế",

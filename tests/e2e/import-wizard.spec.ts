@@ -1,12 +1,15 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
 import { CENTER_A, centerUrl } from "./center-url";
+import { signIn } from "./sign-in";
 
 // Staff pages live on a center subdomain (#4).
 // Runs with FEATURE_IMPORT_WIZARD=demo (see playwright.config.ts): fake tenant, in-memory storage.
+// The page is behind sign-in (#5); the import API still uses the demo context until #6.
 const sample = path.join(__dirname, "fixtures", "hoc-vien-mau.csv");
 
 test("upload a CSV, see the preview, fix the mapping and save it", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label);
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nhập học viên từ Excel");
   await page.getByLabel("File Excel hoặc CSV").setInputFiles(sample);
@@ -44,6 +47,7 @@ test("upload a CSV, see the preview, fix the mapping and save it", async ({ page
 });
 
 test("an unsupported file shows a Vietnamese error", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label);
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
   await page.getByLabel("File Excel hoặc CSV").setInputFiles({ name: "cu.xls", mimeType: "application/vnd.ms-excel", buffer: Buffer.from("x") });
   await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
