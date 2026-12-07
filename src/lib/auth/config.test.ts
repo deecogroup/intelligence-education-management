@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   DEV_SESSION_COOKIE,
+  isPortalPath,
   isProtectedPath,
+  isStaffPath,
+  portalCookieOptions,
   SESSION_ABSOLUTE_MS,
   SESSION_COOKIE,
   SESSION_EXTEND_INTERVAL_MS,
@@ -41,4 +44,22 @@ describe("isProtectedPath", () => {
     "does not protect %s",
     (p) => expect(isProtectedPath(p)).toBe(false),
   );
+});
+
+describe("portal paths and cookie (ADR 0010)", () => {
+  it("uses its own __Host- cookie with the staff cookie's attributes", () => {
+    expect(portalCookieOptions(false)).toEqual({ ...sessionCookieOptions(false), name: "__Host-iem_portal_session" });
+    expect(portalCookieOptions(true)).toEqual({ ...sessionCookieOptions(true), name: "iem_portal_session" });
+  });
+
+  it.each(["/portal", "/portal/", "/portal/schedule"])("treats %s as a portal page", (p) => {
+    expect(isPortalPath(p)).toBe(true);
+    expect(isStaffPath(p)).toBe(false);
+  });
+
+  it.each(["/portal/sign-in", "/portal/sign-in/x", "/portals", "/staff"])("does not treat %s as a portal page", (p) =>
+    expect(isPortalPath(p)).toBe(false),
+  );
+
+  it("leaves the portal sign-in page public", () => expect(isProtectedPath("/portal/sign-in")).toBe(false));
 });

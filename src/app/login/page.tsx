@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AuthShell } from "@/components/shells/auth-shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getSession } from "@/lib/auth";
-import { STAFF_HOME } from "@/lib/auth/config";
+import { PORTAL_SIGN_IN_PATH, STAFF_HOME } from "@/lib/auth/config";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 import { LoginForm } from "./login-form";
 
@@ -36,8 +37,14 @@ async function Login() {
           </CardTitle>
           <CardDescription>{t("subtitle")}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-6">
           <LoginForm />
+          <Link
+            href={PORTAL_SIGN_IN_PATH}
+            className="min-h-touch inline-flex items-center text-sm text-muted-foreground underline-offset-4 hover:underline"
+          >
+            {t("portalLink")}
+          </Link>
         </CardContent>
       </Card>
     </AuthShell>

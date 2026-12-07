@@ -249,7 +249,9 @@ async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
     phone: pa.phone,
     codeHash: unusableHash(),
     channel: "sms",
-    expiresAt: past,
+    // Expired at seeding, not a day before: codes are deleted 24 hours after they expire
+    // (ADR 0010), and the cleanup tests must leave a row in every table.
+    expiresAt: new Date(),
     attempts: 5,
   });
   // The fake channel's log entry for that code (issue #42): masked phone, never the code.

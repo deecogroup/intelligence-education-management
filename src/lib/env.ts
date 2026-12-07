@@ -22,6 +22,12 @@ const IMPLEMENTED_OTP_CHANNELS: ReadonlySet<string> = new Set(["fake"]);
  */
 export const DEV_EMAIL_HMAC_KEY = "iem-development-only-email-hmac-key-not-secret";
 
+/**
+ * Public development key for portal one-time code hashes (ADR 0010). Used only in development
+ * and test deployments; staging and production need OTP_HMAC_KEY whenever codes are enabled.
+ */
+export const DEV_OTP_HMAC_KEY = "iem-development-only-otp-hmac-key-not-secret";
+
 /** A positive integer from a string variable, with a default. */
 const positiveInt = (fallback: number) =>
   z
@@ -83,6 +89,15 @@ const schema = z
     // http://<center>.localhost (Safari). Refused when NODE_ENV=production or the root domain is
     // not localhost. Chromium and Firefox do not need it.
     AUTH_INSECURE_DEV_COOKIE: z.enum(["0", "1"]).default("0"),
+    // Portal sign-in (#43, ADR 0010). Key for HMAC-SHA256 of one-time codes: at least 32
+    // random characters from the secret store. Required on staging and production when
+    // OTP_CHANNEL is set; development and test use a public key.
+    OTP_HMAC_KEY: z.string().min(32, "OTP_HMAC_KEY must be at least 32 characters").optional(),
+    // Codes per phone and per IP within the window (minutes), and per phone in 24 hours.
+    OTP_MAX_PER_PHONE: positiveInt(3),
+    OTP_MAX_PER_IP: positiveInt(10),
+    OTP_WINDOW_MINUTES: positiveInt(15),
+    OTP_MAX_PER_PHONE_PER_DAY: positiveInt(10),
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === "production" && !value.APP_ROOT_DOMAIN) {
@@ -126,6 +141,8 @@ const schema = z
       TRUSTED_PROXY_HOPS: value.TRUSTED_PROXY_HOPS ?? 0,
       AUTH_EMAIL_HMAC_KEY: value.AUTH_EMAIL_HMAC_KEY ?? DEV_EMAIL_HMAC_KEY,
       AUTH_INSECURE_DEV_COOKIE: value.AUTH_INSECURE_DEV_COOKIE === "1",
+      /** null only where codes are disabled (staging/production without OTP_CHANNEL). */
+      OTP_HMAC_KEY: value.OTP_HMAC_KEY ?? (devLike ? DEV_OTP_HMAC_KEY : null),
     };
   });
 
@@ -155,6 +172,9 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   }
   if (parsed.OTP_CHANNEL !== null && !IMPLEMENTED_OTP_CHANNELS.has(parsed.OTP_CHANNEL)) {
     throw new Error(`OTP_CHANNEL=${parsed.OTP_CHANNEL} is not implemented yet; use fake or leave it unset`);
+  }
+  if (parsed.OTP_CHANNEL !== null && parsed.OTP_HMAC_KEY === null) {
+    throw new Error(`OTP_HMAC_KEY is required when OTP_CHANNEL is set and DEPLOY_ENV=${parsed.DEPLOY_ENV}`);
   }
   return parsed;
 }

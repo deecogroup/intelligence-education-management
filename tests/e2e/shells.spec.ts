@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { signIn } from "./sign-in";
+import { guardianPhone, portalSignIn } from "./portal";
+import { randomTestIp, signIn } from "./sign-in";
 
 // Issue #8: shells at 375 px (project "phone") and 1280 px (project "desktop").
 // Each test attaches a full-page screenshot to the report for UX review.
@@ -101,7 +102,13 @@ for (const shell of [
   { path: "/portal", name: "portal", links: ["Trang chủ", "Lịch học", "Học tập", "Học phí"] },
 ]) {
   test(`${shell.name} shell: bottom navigation with 44 px touch targets`, async ({ page, baseURL }, info) => {
-    await signIn(page, baseURL, CENTER_A.label, shell.name === "teacher" ? "teacher" : "owner");
+    if (shell.name === "portal") {
+      // Parents sign in with a phone and a one-time code (#43).
+      await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
+      await portalSignIn(page, baseURL, CENTER_A.label, guardianPhone("mau-a", 4, info.project.name));
+    } else {
+      await signIn(page, baseURL, CENTER_A.label, "teacher");
+    }
     await page.goto(centerUrl(baseURL, CENTER_A.label, shell.path));
     await expectCenterTheme(page, CENTER_A);
     const nav = page.getByRole("navigation", { name: "Điều hướng chính" });

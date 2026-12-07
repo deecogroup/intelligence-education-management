@@ -100,6 +100,10 @@
       "hr": "Nhân sự",
       "sales": "Tư vấn viên",
       "teacher": "Giáo viên"
+    },
+    "portalAccount": {
+      "guardian": "Phụ huynh",
+      "student": "Học viên"
     }
   },
   "login": {
@@ -112,7 +116,8 @@
     "errors": {
       "invalid": "Email hoặc mật khẩu không đúng. Vui lòng thử lại.",
       "rateLimited": "Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau {minutes} phút."
-    }
+    },
+    "portalLink": "Phụ huynh hoặc học viên? Đăng nhập bằng số điện thoại"
   },
   "designSystem": {
     "title": "Hệ thống thiết kế",
@@ -242,5 +247,38 @@
       "send_failed": "Không gửi được mã. Vui lòng thử lại.",
       "channel_not_configured": "Chưa cấu hình kênh gửi mã xác nhận."
     }
+  },
+  "portalForbidden": {
+    "title": "Trang dành cho nhân viên trung tâm",
+    "description": "Tài khoản phụ huynh và học viên không mở được trang này.",
+    "backToPortal": "Về trang phụ huynh và học viên"
+  },
+  "portalSignIn": {
+    "title": "Đăng nhập dành cho phụ huynh và học viên",
+    "phoneStep": {
+      "description": "Nhập số điện thoại đã đăng ký với trung tâm. Trung tâm sẽ gửi mã xác nhận qua tin nhắn.",
+      "phone": "Số điện thoại",
+      "phoneHint": "Ví dụ: 0912 345 678",
+      "submit": "Nhận mã xác nhận",
+      "submitting": "Đang gửi…"
+    },
+    "codeStep": {
+      "description": "Nếu số điện thoại {phone} đã được đăng ký với trung tâm, mã xác nhận gồm 6 chữ số vừa được gửi tới số này. Mã có hiệu lực trong 5 phút.",
+      "code": "Mã xác nhận",
+      "submit": "Đăng nhập",
+      "submitting": "Đang đăng nhập…",
+      "resend": "Gửi lại mã",
+      "resent": "Đã gửi lại mã xác nhận.",
+      "changePhone": "Đổi số điện thoại"
+    },
+    "errors": {
+      "invalid_phone": "Số điện thoại không hợp lệ. Vui lòng kiểm tra lại.",
+      "rate_limited": "Đã yêu cầu quá nhiều lần. Vui lòng thử lại sau ít phút.",
+      "unavailable": "Hiện chưa đăng nhập bằng mã xác nhận được. Vui lòng liên hệ trung tâm.",
+      "invalid_code": "Mã xác nhận không đúng. Vui lòng kiểm tra lại.",
+      "code_expired": "Mã xác nhận đã hết hạn hoặc đã được dùng. Vui lòng gửi lại mã.",
+      "not_allowed": "Số điện thoại này chưa được dùng để đăng nhập. Vui lòng liên hệ trung tâm."
+    },
+    "staffLink": "Nhân viên trung tâm? Đăng nhập tại đây"
   }
 }

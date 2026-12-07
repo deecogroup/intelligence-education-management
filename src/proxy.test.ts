@@ -99,7 +99,7 @@ describe("proxy(): session cookie presence (0004 §6)", () => {
     mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
   });
 
-  it.each(["/staff", "/staff/students", "/teacher", "/teacher/timetable", "/portal", "/portal/learning"])(
+  it.each(["/staff", "/staff/students", "/teacher", "/teacher/timetable"])(
     "redirects %s to /login without a session cookie",
     async (path) => {
       const res = await proxy(request("mau-a.localhost:3000", path));
@@ -117,6 +117,37 @@ describe("proxy(): session cookie presence (0004 §6)", () => {
   it("does not accept the development cookie name unless it is enabled", async () => {
     const res = await proxy(request("mau-a.localhost:3000", "/staff", `iem_session=${TOKEN}`));
     expect(res.status).toBe(307);
+  });
+
+  it.each(["/portal", "/portal/learning"])("redirects %s to the portal sign-in without a portal cookie", async (path) => {
+    for (const cookie of [undefined, `__Host-iem_session=${TOKEN}`]) {
+      const res = await proxy(request("mau-a.localhost:3000", path, cookie));
+      expect(res.status).toBe(307);
+      expect(new URL(res.headers.get("location")!).pathname).toBe("/portal/sign-in");
+    }
+  });
+
+  it("lets the portal through with a portal cookie, and the sign-in page without one", async () => {
+    const res = await proxy(request("mau-a.localhost:3000", "/portal", `__Host-iem_portal_session=${TOKEN}`));
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    const signIn = await proxy(request("mau-a.localhost:3000", "/portal/sign-in"));
+    expect(signIn.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it.each(["/staff", "/teacher/me"])("answers 403 on %s for someone signed in to the portal only", async (path) => {
+    const res = await proxy(request("mau-a.localhost:3000", path, `__Host-iem_portal_session=${TOKEN}`));
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const html = await res.text();
+    expect(html).toContain(vi_messages.portalForbidden.title);
+    expect(html).not.toMatch(/<form|<script/i);
+  });
+
+  it("lets staff through even when the browser also holds a portal cookie", async () => {
+    const res = await proxy(
+      request("mau-a.localhost:3000", "/staff", `__Host-iem_session=${TOKEN}; __Host-iem_portal_session=${TOKEN}`),
+    );
+    expect(res.headers.get("x-middleware-next")).toBe("1");
   });
 
   it.each(["/", "/login", "/staffroom", "/api/import/files", "/khong-co-trang-nay"])(

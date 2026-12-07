@@ -14,7 +14,16 @@ import {
 import { signOut } from "@/lib/auth/actions";
 
 /** Header user menu: the signed-in user's name and role, profile, sign-out. */
-export function UserMenu({ userName, roleLabel }: { userName?: string; roleLabel?: string }) {
+export function UserMenu({
+  userName,
+  roleLabel,
+  onSignOut = signOut,
+}: {
+  userName?: string;
+  roleLabel?: string;
+  /** Server Action that ends the session: staff sign-out unless given (portal: portalSignOut). */
+  onSignOut?: () => Promise<void>;
+}) {
   const t = useTranslations("shell.userMenu");
   const [signingOut, startSignOut] = useTransition();
   const initial = userName?.trim().split(/\s+/).at(-1)?.[0]?.toUpperCase();
@@ -41,7 +50,7 @@ export function UserMenu({ userName, roleLabel }: { userName?: string; roleLabel
         <DropdownMenuItem
           variant="destructive"
           disabled={signingOut}
-          onSelect={() => startSignOut(() => signOut())}
+          onSelect={() => startSignOut(() => onSignOut())}
         >
           <LogOutIcon aria-hidden />
           {t("signOut")}
