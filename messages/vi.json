@@ -193,7 +193,7 @@
       "forbidden": "Bạn không có quyền nhập dữ liệu cho chi nhánh này.",
       "noFile": "Vui lòng chọn file.",
       "generic": "Có lỗi xảy ra. Vui lòng thử lại.",
-      "checkFailed": "Không kiểm tra được file. Hãy tải file lên lại."
+      "checkFailed": "Không kiểm tra được file. Vui lòng tải file lên lại."
     },
     "preview": {
       "summary": "Trang tính “{sheet}”: {total, plural, other {# dòng dữ liệu}}. Đang hiển thị {shown} dòng đầu.",
@@ -293,7 +293,7 @@
       },
       "downloadErrors": "Tải file lỗi (.xlsx)",
       "commit": "Nhập vào hệ thống",
-      "commitBlocked": "Hãy sửa file hoặc chọn “Bỏ qua” cho {count, plural, other {# dòng lỗi}} trước khi nhập.",
+      "commitBlocked": "Vui lòng sửa file hoặc chọn “Bỏ qua” cho {count, plural, other {# dòng lỗi}} trước khi nhập.",
       "errorFile": {
         "sheet": "Dòng cần sửa",
         "row": "Dòng trong file gốc",
@@ -328,7 +328,7 @@
         "existingEnrolment": "Học viên {code} đã có ghi danh khóa học này với cùng ngày bắt đầu."
       },
       "commitReady": "Kiểm tra xong. Bấm “Nhập vào hệ thống” để xem lại lần cuối trước khi lưu.",
-      "nothingToImport": "Không còn dòng nào để nhập: mọi dòng đều đang bỏ qua."
+      "nothingToImport": "Không có dòng nào để nhập: mọi dòng đều đang bỏ qua."
     },
     "commit": {
       "intro": "Hệ thống sẽ lưu cùng lúc các học viên, phụ huynh và liên kết anh chị em dưới đây vào {branch}. Nếu có lỗi khi lưu, sẽ không có dữ liệu nào được lưu.",
@@ -404,23 +404,24 @@
       "too_large": "File lớn hơn 10 MB. Vui lòng chia nhỏ file rồi tải lên lại.",
       "too_many_rows": "File có hơn 10.000 dòng dữ liệu. Vui lòng chia nhỏ file rồi tải lên lại.",
       "empty": "File trống.",
-      "unsupported_type": "Chỉ nhận file .xlsx hoặc .csv. Với file .xls cũ, hãy mở bằng Excel và lưu lại dưới dạng .xlsx.",
-      "unreadable": "Không đọc được file. Hãy kiểm tra file có bị hỏng hoặc đặt mật khẩu không.",
+      "unsupported_type": "Chỉ nhận file .xlsx hoặc .csv. Với file .xls cũ, vui lòng mở bằng Excel rồi lưu lại dưới dạng .xlsx.",
+      "unreadable": "Không đọc được file. Vui lòng kiểm tra file có bị hỏng hoặc có đặt mật khẩu không.",
       "no_header": "Không tìm thấy dòng tiêu đề trong trang tính đầu tiên.",
       "missing_required": "Chưa ghép cột cho trường bắt buộc: {fields}.",
       "duplicate_field": "Mỗi trường chỉ được ghép với một cột. Trường bị ghép nhiều lần: {fields}.",
-      "invalid_mapping": "Cách ghép cột không khớp với file. Hãy tải lại trang rồi ghép cột lại.",
-      "not_editable": "Lần nhập này đã kết thúc (đã lưu hoặc bị lỗi) nên không thay đổi được nữa. Hãy tải file lên lại.",
-      "check_first": "File này chưa được kiểm tra. Hãy kiểm tra file trước.",
-      "check_changed": "Dữ liệu của trung tâm đã thay đổi kể từ lúc kiểm tra (ví dụ có người vừa nhập cùng học viên). Hãy kiểm tra lại trước khi nhập.",
-      "no_mapping": "Chưa ghép cột cho file này. Hãy ghép cột trước khi kiểm tra.",
-      "file_missing": "Không tìm thấy file đã tải lên. Hãy tải file lên lại.",
-      "file_changed": "File đã tải lên không còn khớp với cách ghép cột. Hãy tải file lên lại.",
-      "blocking": "Vẫn còn dòng lỗi chưa xử lý. Hãy sửa file hoặc chọn “Bỏ qua”.",
-      "nothing_to_import": "Không có dòng nào để nhập. Mọi dòng đều đang được bỏ qua.",
-      "action_not_allowed": "Không thể chọn cách xử lý này cho dòng này. Hãy tải lại trang rồi chọn lại.",
-      "commit_failed": "Không lưu được dữ liệu, chưa có gì được lưu. Hãy tải file lên lại để thử lần nữa.",
-      "missing_student_key": "Để tìm học viên, cần ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh."
+      "invalid_mapping": "Cách ghép cột không khớp với file. Vui lòng tải lại trang rồi ghép cột lại.",
+      "not_editable": "Lần nhập này đã kết thúc (đã lưu hoặc không thành công) nên không thay đổi được nữa. Để nhập tiếp, vui lòng tải file lên lại.",
+      "check_first": "Dữ liệu chưa được kiểm tra theo cách ghép cột hiện tại. Vui lòng kiểm tra lại trước khi nhập.",
+      "check_changed": "Dữ liệu của trung tâm đã thay đổi kể từ lúc kiểm tra (ví dụ có người vừa nhập cùng học viên). Vui lòng kiểm tra lại trước khi nhập.",
+      "no_mapping": "Chưa ghép cột cho file này. Vui lòng ghép cột trước khi kiểm tra.",
+      "file_missing": "Không tìm thấy file đã tải lên. Vui lòng tải file lên lại.",
+      "file_changed": "File đã tải lên không còn khớp với cách ghép cột. Vui lòng tải file lên lại.",
+      "blocking": "Vẫn còn dòng lỗi chưa xử lý. Vui lòng sửa file hoặc chọn “Bỏ qua”.",
+      "nothing_to_import": "Không có dòng nào để nhập: mọi dòng đều đang bỏ qua. Vui lòng chọn cách xử lý khác cho các dòng cần nhập.",
+      "action_not_allowed": "Cách xử lý này không dùng được cho dòng đã chọn. Vui lòng tải lại trang rồi chọn lại.",
+      "commit_failed": "Không lưu được dữ liệu, chưa có gì được lưu. Vui lòng tải file lên lại để thử lần nữa.",
+      "length_required": "Không nhận được đầy đủ file. Vui lòng tải file lên lại.",
+      "missing_student_key": "Để tìm học viên, vui lòng ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh."
     }
   },
   "messageTemplates": {

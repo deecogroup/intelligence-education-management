@@ -6,6 +6,7 @@ import { failure, importJobRoute } from "@/features/import/route-support";
 import { importWizardEnabled } from "@/features/import/runtime";
 import { errorFileRows } from "@/features/import/service";
 import { requireStaffRoute } from "@/lib/auth";
+import { errorResponse } from "@/lib/errors";
 import { handleStaffRoute } from "@/lib/permissions";
 import { writeXlsx } from "@/lib/xlsx/write";
 
@@ -14,7 +15,7 @@ import { writeXlsx } from "@/lib/xlsx/write";
 // audited as an export (import.error_file_downloaded).
 export function GET(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/error-file">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return new Response(null, { status: 404 });
+    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
     const { jobId } = await params;
     return importJobRoute(request, session, jobId, { mutating: false }, async (deps, ctx, tx) => {

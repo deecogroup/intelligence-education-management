@@ -12,9 +12,22 @@ import { describeProblem } from "@/features/import/problem-text";
 import type { ImportFieldKey } from "@/features/import/fields";
 import type { CommitCounts } from "@/features/import/repository";
 import type { RowView } from "@/features/import/service";
+import { checkErrorText, type StepErrorText } from "@/features/import/step-errors";
 import { ConfirmStep, ResultStep } from "./commit-step";
+import { useImportErrorText } from "./use-error-text";
 
 type Filter = "problems" | "all";
+
+/** A failed answer of the check, rows or row action API, with the text to show for it. */
+class StepFailure extends Error {
+  constructor(readonly text: StepErrorText) {
+    super("import check step failed");
+  }
+}
+
+async function failureOf(res: Response): Promise<StepFailure> {
+  return new StepFailure(checkErrorText(res.status, await res.json().catch(() => null)));
+}
 const RESULT_BADGE = { ready: "success", warning: "warning", error: "destructive" } as const;
 const NO_ACTION = "__none";
 
@@ -40,9 +53,12 @@ export function CheckStep({
   onRestart: () => void;
 }) {
   const t = useTranslations("import");
+  const errorText = useImportErrorText();
   const ids = useId();
   const [running, setRunning] = useState(true);
-  const [failed, setFailed] = useState(false);
+  // What went wrong: a known error code shows its own text (#70), anything else checkFailed.
+  const [failed, setFailed] = useState<StepErrorText | null>(null);
+  const fail = (e: unknown) => setFailed(e instanceof StepFailure ? e.text : "fallback");
   const [summary, setSummary] = useState<CheckSummary | null>(null);
   const [notSaved, setNotSaved] = useState<ImportFieldKey[]>([]);
   const [phase, setPhase] = useState<"check" | "confirm" | "result">("check");
@@ -55,7 +71,7 @@ export function CheckStep({
   const loadRows = useCallback(
     async (f: Filter, after: number, append: boolean) => {
       const res = await fetch(`${base}/rows?filter=${f}&after=${after}&limit=50`);
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) throw await failureOf(res);
       const body = (await res.json()) as { items: RowView[]; nextAfter: number | null };
       setRows((prev) => (append ? [...prev, ...body.items] : body.items));
       setNextAfter(body.nextAfter);
@@ -67,13 +83,13 @@ export function CheckStep({
   const run = useCallback(async () => {
     try {
       const res = await fetch(`${base}/check`, { method: "POST" });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) throw await failureOf(res);
       const body = (await res.json()) as { summary: CheckSummary; notSaved: ImportFieldKey[] };
       setSummary(body.summary);
       setNotSaved(body.notSaved);
       await loadRows(filter, 0, false);
-    } catch {
-      setFailed(true);
+    } catch (e) {
+      fail(e);
     } finally {
       setRunning(false);
     }
@@ -88,7 +104,7 @@ export function CheckStep({
 
   function rerun() {
     setRunning(true);
-    setFailed(false);
+    setFailed(null);
     void run();
   }
 
@@ -96,8 +112,8 @@ export function CheckStep({
     setFilter(f);
     try {
       await loadRows(f, 0, false);
-    } catch {
-      setFailed(true);
+    } catch (e) {
+      fail(e);
     }
   }
 
@@ -107,7 +123,8 @@ export function CheckStep({
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ action }),
     });
-    if (!res.ok) return setFailed(true);
+    if (!res.ok) return fail(await failureOf(res));
+    setFailed(null);
     setSummary(((await res.json()) as { summary: CheckSummary }).summary);
     setRows((prev) => prev.map((r) => (r.rowNumber === rowNumber ? { ...r, action } : r)));
   }
@@ -178,9 +195,9 @@ export function CheckStep({
           <progress className="h-2 w-full" aria-label={t("check.running", { total: totalRows })} />
         </div>
       )}
-      {failed && (
+      {failed !== null && (
         <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-          {t("errors.checkFailed")}
+          {errorText(failed, t("errors.checkFailed"))}
         </p>
       )}
 
@@ -292,7 +309,7 @@ export function CheckStep({
             ))}
           </div>
           {nextAfter !== null && (
-            <Button type="button" variant="outline" className="self-center" onClick={() => void loadRows(filter, nextAfter, true)}>
+            <Button type="button" variant="outline" className="self-center" onClick={() => void loadRows(filter, nextAfter, true).catch(fail)}>
               {t("check.table.more")}
             </Button>
           )}

@@ -6,8 +6,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ImportKind } from "@/db/schema";
 import type { CheckSummary } from "@/features/import/check";
+import { commitErrorView } from "@/features/import/step-errors";
 import type { ImportFieldKey } from "@/features/import/fields";
 import type { CommitCounts, CommittedRow } from "@/features/import/repository";
+import { useImportErrorText } from "./use-error-text";
 
 const OUTCOME_BADGE = { created: "success", filled: "secondary", skipped: "outline" } as const;
 
@@ -40,10 +42,11 @@ export function ConfirmStep({
   onDone: (counts: CommitCounts) => void;
 }) {
   const t = useTranslations("import");
-  const tError = useTranslations("errors");
+  const errorText = useImportErrorText();
   const ids = useId();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; recheck: boolean; final: boolean } | null>(null);
+  const commitFailed = () => errorText({ code: "import.commit_failed" }, "");
 
   async function commit() {
     setSaving(true);
@@ -52,13 +55,11 @@ export function ConfirmStep({
       const res = await fetch(`/api/import/jobs/${encodeURIComponent(jobId)}/commit`, { method: "POST" });
       const body = await res.json().catch(() => ({}));
       if (res.ok) return onDone((body as { counts: CommitCounts }).counts);
-      if (res.status === 403) return setError({ message: t("errors.forbidden"), recheck: false, final: true });
-      const code = (body as { error?: { code?: unknown } }).error?.code;
-      if (code === "import.check_changed") return setError({ message: tError(code), recheck: true, final: false });
-      if (code === "import.blocking") return setError({ message: tError(code), recheck: false, final: false });
-      setError({ message: tError("import.commit_failed"), recheck: false, final: true });
+      // Each known code shows its own text (#70); import.commit_failed only for unknown or 5xx.
+      const view = commitErrorView(res.status, body);
+      setError({ message: errorText(view.text, commitFailed()), recheck: view.recheck, final: view.final });
     } catch {
-      setError({ message: tError("import.commit_failed"), recheck: false, final: true });
+      setError({ message: commitFailed(), recheck: false, final: true });
     } finally {
       setSaving(false);
     }
