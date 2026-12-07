@@ -11,7 +11,7 @@ const body = z.strictObject({ action: z.enum(["create", "fill", "skip"]) });
 // Chooses what happens to one row at commit (JSON: { action: "create" | "fill" | "skip" }).
 export function PUT(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/rows/[rowNumber]">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return new Response(null, { status: 404 });
+    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
     const { jobId, rowNumber } = await params;
     return importJobRoute(request, session, jobId, { mutating: true }, async (deps, ctx) => {

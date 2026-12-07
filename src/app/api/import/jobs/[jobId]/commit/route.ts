@@ -12,7 +12,7 @@ import { handleStaffRoute, isForbiddenError } from "@/lib/permissions";
 // marked failed in a transaction of its own so staff see what happened.
 export function POST(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/commit">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return new Response(null, { status: 404 });
+    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
     const { jobId } = await params;
     const t = await getTranslations({ locale: "vi", namespace: "import" });
