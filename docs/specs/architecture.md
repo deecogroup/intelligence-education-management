@@ -67,6 +67,7 @@ exported from `@/db`). It opens a transaction and sets, with `set_config(name, v
 | Setting | SQL helper | Value |
 |---|---|---|
 | `app.tenant_id` | `app_current_tenant_id()` | Tenant uuid, from the subdomain. Required. |
+| `app.actor_type` | `app_current_actor_type()` | `user`, `anonymous`, `system` or `platform` (`0006` §4, issue #50). The helper returns NULL when the value is missing or does not fit `app.user_id`/`app.role` (a `user` has both, every other actor neither). |
 | `app.user_id` | `app_current_user_id()` | Signed-in staff user, `''` before sign-in. |
 | `app.role` | `app_current_role()` | Staff role, `''` before sign-in. |
 | `app.branch_ids` | `app_current_branch_ids()`, `app_branch_allowed(uuid)` | Comma-separated uuids of branches the user may access. |
@@ -74,12 +75,35 @@ exported from `@/db`). It opens a transaction and sets, with `set_config(name, v
 ```ts
 import { withTenant, type RequestContext } from "@/db";
 
-const ctx: RequestContext = { tenantId, userId, role, branchIds };
+const ctx: RequestContext = { tenantId, userId, role, branchIds }; // actorType "user" by default
 const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 ```
 
+**Actor types** (`RequestContext` in `src/db/context.ts`, a union on `actorType`):
+
+| `actorType` | `userId` / `role` | `branchIds` | Built by | Reaches |
+|---|---|---|---|---|
+| `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
+| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, §4) and tenant-level rows; no branch-scoped rows |
+| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables, no student records, tuition or schedule writes (no role); commission and other helpers that name `system` (§5) |
+| `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
+
+- A context with `userId: null` **must** say `anonymous` or `system`; there is no implicit
+  "no user" shape, so a job can never run as a sign-in lookup.
+- `withSystemActor(tenantId, (tx, ctx) => ...)` opens one transaction as `system`, checks the
+  tenant is `active` (else `TenantNotActiveError`) and loads every branch of the tenant into
+  the context. Jobs requested by a user (`requestedBy`) instead load that user's current role
+  and branches and use `withTenant` with a `user` context (`0006` §4). Audit entries written
+  in a system transaction default to `actor_type = 'system'`.
+- **Tenant fan-out**: the scheduler gets the ids of active centers with
+  `listActiveTenantIds()` from `@/db/platform` (importable only from `src/jobs/`, eslint). It
+  calls `app_active_tenant_ids()` (`SECURITY DEFINER`, pinned `search_path`, `EXECUTE` to
+  `iem_app`), which works only for the `system` actor **with no tenant context** (refused
+  inside `withTenant` and for every other actor), returns ids only, and reads each tenant's
+  status in that tenant's own context, like `resolve_tenant()`. The app still has no
+  privilege on `tenant_domain`. A tenant without a subdomain row is not served and not listed.
 - The context is validated with zod (`requestContextSchema`): uuids only, known roles, and
-  `userId`/`role` both set or both null. Malformed values never reach SQL.
+  the user/role/actor combination above. Malformed values never reach SQL.
 - Settings are transaction-local, so when the transaction ends the pooled connection carries
   no context. A query outside `withTenant` sees **zero rows** and every write fails the
   policy's `WITH CHECK`.
@@ -93,7 +117,10 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
   (`0007`).
 - **Guard rail**: ESLint forbids importing `@/db/client`, `@/db/tenant`, `postgres` or
   `drizzle-orm/postgres-js` anywhere in `src/` outside `src/db/`. Application code imports
-  `@/db` only.
+  `@/db` only. ESLint also forbids, in `src/` outside `src/db/` and in `scripts/`, any string
+  that calls `set_config`/`current_setting` or names a context setting (`app.role`,
+  `app.<name>_id`, `_ids`, `_type`): only `src/db` sets the context (`0006` Consequences).
+  `src/db/lint-guard.test.ts` fails if the rule is removed. DB tests may set them on purpose.
 - Platform/provisioning code that runs as `iem_owner` also uses `withTenant` (see
   `scripts/db/seed-lib.mts`); there is no "see everything" path.
 
@@ -263,11 +290,11 @@ Notes on the hub:
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
 | `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`; DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1; must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
 | `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only | S I |
-| `portal_account` | tenant | no staff role: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible | S I U D |
-| `portal_account_student` | tenant | no staff role: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible | S I D |
-| `one_time_code` | tenant | no signed-in user only (`app_current_user_id() IS NULL`) | S I U D |
-| `session` | tenant | no signed-in user, or the user's own rows; the owner may also read and delete other staff sessions | S I U D |
-| `user_credential` (`0008`) | tenant | no user in context (sign-in) or own row only | S I U D |
+| `portal_account` | tenant | `anonymous` actor: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible; `system` none | S I U D |
+| `portal_account_student` | tenant | `anonymous` actor: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible; `system` none | S I D |
+| `one_time_code` | tenant | the `anonymous` actor only (`0006` migration; was "no user in context") | S I U D |
+| `session` | tenant | the `anonymous` actor, or the user's own rows; the owner may also read and delete other staff sessions | S I U D |
+| `user_credential` (`0008`) | tenant | the `anonymous` actor (sign-in, invite, reset) or own row only | S I U D |
 
 - Tuition helpers follow `0006` §2: `app_can_read_tuition(branch_id)` and
   `app_can_write_tuition(branch_id)` are true for `owner`, `branch_manager`, `accountant` and
@@ -373,8 +400,10 @@ Notes on the hub:
 - **Consent rows name a linked guardian.** Checked when the row is written, not with a foreign
   key to `student_guardian`, so unlinking a parent later does not need the consent history to
   be deleted or rewritten.
-- **Sign-in tables** (`0004`). `one_time_code` is reachable only without a signed-in user, so
-  no staff role reads parents' phones or code hashes there. `code_hash` must be a keyed hash,
+- **Sign-in tables** (`0004`, narrowed by `0006_job_context_and_schedule_hardening`, #50).
+  "Without a signed-in user" below means the `anonymous` actor: a `system` job has no user
+  either but reaches none of these tables. `one_time_code` is reachable only without a
+  signed-in user, so no staff role reads parents' phones or code hashes there. `code_hash` must be a keyed hash,
   HMAC-SHA256 with a server secret from the environment over tenant id, phone and code: a
   plain hash of a 6-digit code is reversed by trying a million values (requirement for #42 and
   #43). `session` rows are reachable without a user (the cookie lookup at sign-in and on each
@@ -415,10 +444,10 @@ Notes on the hub:
 | `teacher_branch` | C | tenant read | writes `app_can_manage_teacher(branch_id)` | S I D |
 | `class` | C | branch | teacher reads only classes they teach or have a session in; writes `app_can_plan_schedule()` (owner, branch manager, sales) | S I U D |
 | `class_pattern` | C | branch | reads follow the class; writes `app_can_plan_schedule()` | S I U D |
-| `class_session` | C | branch | teacher reads only sessions where they are teacher or substitute; writes `app_can_plan_schedule()`; the effective teacher may only mark it taught | S I U D |
+| `class_session` | C | branch | teacher reads only sessions where they are teacher or substitute; writes `app_can_plan_schedule()`; the effective teacher may only mark it taught; to/from `taught`, any change to a taught session and deleting one: owner and branch manager only (#56) | S I U D |
 | `class_enrolment` (roster) | C | branch | teachers read none (`TO iem_app`); writes `app_can_plan_schedule()` | S I D, U on `joined_on`, `left_on`, `tag`, `version`, `updated_at` |
-| `teacher_busy_slot` (projection) | C | tenant read | writes: allowed branch and `app_can_plan_schedule()`; kept by trigger from `class_session` | S I U D |
-| `attendance` | B | branch | reads: student-records roles, teacher for own sessions (teacher or substitute); writes: effective teacher, owner, branch manager; delete: owner, branch manager | S I D, U on `status`, `note`, `version`, `updated_at` |
+| `teacher_busy_slot` (projection) | C | tenant read | no app writes: only the `SECURITY DEFINER` trigger `class_session_busy_sync` writes it (#56) | S |
+| `attendance` | B | branch | reads: student-records roles, teacher for own sessions (teacher or substitute); writes: effective teacher, owner, branch manager; delete: owner, branch manager; insert refused when the guard cannot see the session (#56) | S I D, U on `status`, `note`, `version`, `updated_at` |
 
 **Teacher access (criterion 10, defaults row 23).** A teacher's context is the `teacher` role
 plus the branches they teach at. `app_current_teacher_id()` maps the signed-in login to its
@@ -445,9 +474,19 @@ active `teacher` profile (NULL for any other role), and the policies compare it 
   The class teacher of a covered session reads it but cannot take its attendance. Owners and
   branch managers write any attendance of their branches (late corrections, defaults row 22);
   sales, accountant and HR do not write it (front desk is an open question in row 22).
-- **Marking taught** (defaults row 8): the effective teacher may update their session's
-  `status` from `scheduled`/`moved` to `taught` and nothing else (trigger
-  `class_session_guard`); `taught_at` is stamped by the database.
+- **Marking taught** (defaults rows 8 and 41, hardened by #56): the effective teacher may
+  update their session's `status` from `scheduled`/`moved` to `taught` and nothing else
+  (trigger `class_session_guard`); `taught_at` is stamped by the database. Otherwise only the
+  **owner or a branch manager** may insert a taught session, move a session to or from
+  `taught`, or change anything on a taught session (it is a pay record); sales plan only
+  sessions that are not taught. Deleting a taught session is owner or branch manager only:
+  the restrictive policy `class_session_taught_delete` hides taught rows from other deleters,
+  and trigger `class_session_delete_guard` refuses deletes cascaded from `class` (cascades
+  bypass RLS); deletes made through the owner login role (offboarding, seed) pass.
+  `taught_at >= starts_at` (CHECK `class_session_taught_at_check`), so **a session cannot be
+  marked taught before it starts**: slice B's `saveAttendance` may record attendance in the
+  window before the start (defaults row 22) but marks the session taught only once
+  `starts_at` has passed (the guard raises `check_violation` otherwise).
 - **Context requirement (platform):** a teacher's `branchIds` must include every branch in
   their `teacher_branch` rows, or their sessions there stay invisible (branch policy). Until
   the user administration story syncs them, slice C adds the `user_branch` row in the same
@@ -469,7 +508,15 @@ active `teacher` profile (NULL for any other role), and the policies compare it 
   covers the session's local date), `teacher_app_user_guard` and
   `app_user_teacher_role_guard` (a linked login keeps the role `teacher`),
   `class_pattern_time_zone_guard` (zone defaults to the tenant's, must be valid),
-  `class_session_busy_sync` (projection).
+  `class_session_busy_sync` (projection; `SECURITY DEFINER`, `search_path` pinned to
+  `pg_catalog, public, pg_temp`, #56), `class_session_delete_guard` (taught sessions, #56).
+  `attendance_guard` fails closed: an insert whose session it cannot find is refused.
+- **Busy slots are written only by their trigger** (#56). The app has `SELECT` only on
+  `teacher_busy_slot`; the sync function, owned by `iem_owner`, derives every value from the
+  `class_session` row the caller was allowed to write, and is bound by the tenant-only
+  policies `busy_slot_sync_insert`/`busy_slot_sync_delete` (no UPDATE: it deletes and
+  re-inserts). Leave and substitution stories add their source types to the same pattern:
+  a `SECURITY DEFINER` sync trigger on the source table, never an app grant.
 - Deletes: patterns and sessions are removed with their class (same writers, same branch);
   attendance never cascades, so a class or roster row with attendance cannot be deleted (set
   the class `cancelled`, set `left_on`). Teacher links do not cascade from `teacher`.
@@ -518,18 +565,26 @@ saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks
 
 - **v1 schema gaps** (`0005`, issue #49): closed in `0004_schema_v2_records` (updated_at
   trigger, `version`, `tenant_setting.created_at` and its `updated_by` index).
-- **`system` actor in `RequestContext`** (architect, before the first pg-boss job merges;
-  `0006` §4; issue #50): jobs currently reuse the pre-sign-in shape (`userId: null, role: null`). Add an
-  actor type (`user`/`system`/`platform`/`anonymous`), `app.actor_type` and its helper, and
-  the `system` grants in the write helpers (commission accrual). The same change narrows the
-  "no user in context" clauses of `user_credential`, `session`, `one_time_code`,
-  `portal_account` and `portal_account_student` to the `anonymous` actor (`0008`).
-- **Portal code must not reuse the `userId = null` shape.** That shape is the sign-in context:
-  it reads every credential, session, one-time code and portal account of the center. A
-  signed-in parent or student running with it would see other families' rows. Until
-  `app.actor_type` and the portal context exist (#50, #43), portal pages after sign-in wait
-  for that context instead of running with `userId: null`; the sign-in flow itself is the only
-  portal code that uses the pre-sign-in context.
+- **Commission helpers must accept `system`** (slice D, when the first commission table is
+  migrated; `0006` §2): `app_can_write_commission(p_branch_id)` and
+  `app_can_read_commission(p_branch_id, p_sales_user_id)` include
+  `app_current_actor_type() = 'system'` (still with `app_branch_allowed(p_branch_id)`; a system
+  context carries every branch), because commission accrual runs as a system job, not in the
+  sales user's transaction. No other helper names `system` today; a helper that should must
+  say so in its migration.
+- **New sign-in tables use the `anonymous` actor**, never `app_current_user_id() IS NULL` or
+  `app_current_role() IS NULL`, for their pre-sign-in clause (a system job has no user
+  either). This applies to `login_attempt` (staff sign-in, #5): if it lands with a tenant-only
+  policy, the architect adds a restrictive `app_current_actor_type() = 'anonymous'` policy to
+  it (attempts are written and counted before sign-in only).
+- **Portal code must not reuse the anonymous shape after sign-in.** `anonymous` is the sign-in
+  context: it reads every credential, session, one-time code and portal account of the
+  center. A signed-in parent or student running with it would see other families' rows.
+  Until the portal context exists (#43), portal pages after sign-in wait for it; the sign-in
+  flow itself is the only portal code that uses `anonymousContext()`.
+- **Platform support context** (`0006` §5): `actorType: "platform"` exists as a placeholder
+  (`platformAdminId`); `withTenant` refuses it until the platform-admin issue designs its id
+  column in `audit_log`, read-only grants and time box.
 - **Portal context** (with the portal story, slice B; `0006` §2): parents and students are not
   staff. They need a context with `portal_account_id` and allowed student ids, and portal
   variants of the tuition read helper ("own children only"; students "own, unless the center
@@ -552,3 +607,5 @@ saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks
 
 Closed: `tenant_domain` enumeration (issue #4): the app's table grant was revoked and replaced
 by `resolve_tenant()` in `drizzle/0002_resolve_tenant.sql`.
+Closed: `system` actor in `RequestContext` (issue #50) and busy-slot / taught-session
+hardening (issue #56), in `drizzle/0006_job_context_and_schedule_hardening.sql`.

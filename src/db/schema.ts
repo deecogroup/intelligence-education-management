@@ -1457,7 +1457,7 @@ export const classSession = pgTable(
     substituteTeacherId: uuid("substitute_teacher_id"),
     syllabusLessonId: uuid("syllabus_lesson_id"),
     status: text("status").$type<ClassSessionStatus>().notNull().default("scheduled"),
-    /** Set by the database when the status becomes `taught` (defaults row 8). */
+    /** Set by the database when the status becomes `taught` (defaults row 8); never before `starts_at`. */
     taughtAt: timestamp("taught_at", { withTimezone: true }),
     version: version(),
     createdAt: createdAt(),
@@ -1509,6 +1509,8 @@ export const classSession = pgTable(
       sql`${t.substituteTeacherId} is null or ${t.substituteTeacherId} is distinct from ${t.teacherId}`,
     ),
     check("class_session_taught_check", sql`(${t.status} = 'taught') = (${t.taughtAt} is not null)`),
+    // A session cannot be taught before it starts (issue #56).
+    check("class_session_taught_at_check", sql`${t.taughtAt} is null or ${t.taughtAt} >= ${t.startsAt}`),
   ],
 );
 
@@ -1631,9 +1633,10 @@ export const attendance = pgTable(
 /**
  * Center-wide "busy" projection (ADR 0006 §3): when a teacher is busy, at which branch, and
  * nothing else (no class, room, student or leave details). Readable by every staff user of the
- * tenant; written only for allowed branches. Rows for class sessions are kept in sync by a
- * trigger on `class_session` (the effective teacher: substitute if set, else teacher; none
- * for cancelled sessions). `source_type`/`source_id` exist only to keep the projection in sync.
+ * tenant. The app cannot write it (no grant, issue #56): rows for class sessions are kept in
+ * sync by the SECURITY DEFINER trigger `class_session_busy_sync` (the effective teacher:
+ * substitute if set, else teacher; none for cancelled sessions). `source_type`/`source_id`
+ * exist only to keep the projection in sync.
  */
 export const teacherBusySlot = pgTable(
   "teacher_busy_slot",

@@ -317,7 +317,7 @@ describe("cross-tenant isolation", () => {
       // Tables closed to signed-in users (sign-in data) are checked in a pre-sign-in context.
       const checks: [RequestContext, string[]][] = [
         [ctxFor(me), tenantTables.filter((t) => !PRE_SIGN_IN_ONLY.includes(t))],
-        [{ tenantId: me.id, userId: null, role: null, branchIds: [] }, PRE_SIGN_IN_ONLY],
+        [{ actorType: "anonymous", tenantId: me.id, userId: null, role: null, branchIds: [] }, PRE_SIGN_IN_ONLY],
       ];
       for (const [c, tables] of checks) {
         await withTenant(

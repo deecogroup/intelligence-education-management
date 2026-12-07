@@ -42,15 +42,17 @@ import {
   userCredential,
 } from "../../src/db/schema";
 import type { Tx } from "../../src/db/client";
+import { anonymousContext } from "../../src/db/context";
 import { withTenant } from "../../src/db/tenant";
 import { SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
 export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_TENANTS): Promise<void> {
   for (const t of tenants) {
     // Row-level security is forced for the owner role too, so provisioning runs inside the
-    // new tenant's own context.
+    // new tenant's own context. It is the anonymous actor because it writes credentials, as
+    // the invite flow does (only the anonymous actor or the user themself may, 0006).
     await withTenant(
-      { tenantId: t.id, userId: null, role: null, branchIds: [] },
+      anonymousContext(t.id),
       async (tx) => {
         await tx.delete(tenant).where(eq(tenant.id, t.id));
         await tx.insert(tenant).values({ id: t.id, name: t.name, primaryColor: t.primaryColor });
@@ -101,7 +103,7 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
     // Sign-in rows are written as the sign-in flow writes them: before anyone is signed in
     // (one_time_code is closed to signed-in contexts, session to other users' contexts).
     await withTenant(
-      { tenantId: t.id, userId: null, role: null, branchIds: [] },
+      anonymousContext(t.id),
       (tx) => seedSignIn(tx, t),
       db,
     );

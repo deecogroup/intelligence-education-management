@@ -43,6 +43,13 @@
       "when": 1796666912222,
       "tag": "0005_schema_v2_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796668482905,
+      "tag": "0006_job_context_and_schedule_hardening",
+      "breakpoints": true
     }
   ]
 }

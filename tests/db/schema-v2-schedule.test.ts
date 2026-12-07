@@ -7,8 +7,8 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
-import { withTenant } from "@/db/tenant";
-import { contextSettings, type RequestContext } from "@/db/context";
+import { setRequestContext, withTenant } from "@/db/tenant";
+import type { RequestContext, UserContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
@@ -16,7 +16,7 @@ const [B1, B2] = A.branches.map((b) => b.id);
 const user = (role: StaffRole, t = A) => t.users.find((u) => u.role === role)!;
 
 /** Context of a seed user: owners get every branch, others their user_branch rows. */
-function ctx(role: StaffRole, overrides: Partial<RequestContext> = {}, t = A): RequestContext {
+function ctx(role: StaffRole, overrides: Partial<UserContext> = {}, t = A): UserContext {
   const u = user(role, t);
   return {
     tenantId: t.id,
@@ -74,10 +74,7 @@ const read = <T,>(c: RequestContext, q: ReturnType<typeof sql>) =>
 
 /** Switch the request context inside one transaction (to play two users in one rollback). */
 async function switchTo(tx: Tx, c: RequestContext) {
-  const s = contextSettings(c);
-  await tx.execute(sql`select set_config('app.tenant_id', ${s["app.tenant_id"]}, true),
-      set_config('app.user_id', ${s["app.user_id"]}, true), set_config('app.role', ${s["app.role"]}, true),
-      set_config('app.branch_ids', ${s["app.branch_ids"]}, true)`);
+  await setRequestContext(tx, c);
 }
 
 // Seed rows used below (deterministic ids, see scripts/db/seed-data.mts).
@@ -123,6 +120,7 @@ const NARROW_GRANTS: Record<string, string> = {
   teacher_branch: "DELETE,INSERT,SELECT", // key columns only
   class_enrolment: "DELETE,INSERT,SELECT", // UPDATE is column-level
   attendance: "DELETE,INSERT,SELECT", // UPDATE is column-level
+  teacher_busy_slot: "SELECT", // written only by the class_session sync trigger (#56)
 };
 
 describe("schema v2 part 2 tables (criterion 1)", () => {
@@ -253,7 +251,10 @@ describe("branch-scoped tables (criterion 9): a branch-1 user and branch 2", () 
   for (const t of tables) {
     it(`${t}: insert into the allowed branch works, into another branch fails`, async () => {
       expect(await inRolledBack(branchOneOnly(), (tx) => tx.execute(inserts[t](B1)))).toBeDefined();
-      expect(await failsIn(branchOneOnly(), inserts[t](B2))).toMatch(/row-level security/);
+      // attendance_guard refuses a session the caller cannot see before RLS does (#56).
+      expect(await failsIn(branchOneOnly(), inserts[t](B2))).toMatch(
+        /row-level security|session of this attendance was not found/,
+      );
     });
 
     it(`${t}: cannot move a row to another branch or touch the other branch's rows`, async () => {
@@ -622,9 +623,12 @@ describe("teacher access (criterion 10, roles denied)", () => {
 
   it("a teacher cannot write attendance of sessions they do not teach", async () => {
     const c2Future = futureOf(C2);
-    expect(await failsIn(teacherCtx(), insertAttendance(c2Future, rosterOf(C2)[0]))).toMatch(/row-level security/);
+    // Sessions the teacher cannot see: attendance_guard fails closed (#56) before RLS refuses.
+    expect(await failsIn(teacherCtx(), insertAttendance(c2Future, rosterOf(C2)[0]))).toMatch(
+      /session of this attendance was not found/,
+    );
     expect(await failsIn(teacherCtx(), insertAttendance(futureOf(C3), rosterOf(C3)[0]))).toMatch(
-      /row-level security/,
+      /session of this attendance was not found/,
     );
     const touched = await inRolledBack(teacherCtx(), async (tx) => ({
       updated: (await rows(tx, sql`update attendance set status = 'present' where class_session_id = ${notCovered.id} returning 1`))
@@ -765,18 +769,29 @@ describe("teacher busy slots (ADR 0006 §3)", () => {
     expect(r).toEqual({ before: T1.id, sub: T2.id, moved: true, cancelled: [], back: 1, gone: [] });
   });
 
-  it("are written only for allowed branches and only by planners", async () => {
-    const add = (b: string) =>
+  it("are written only by the class_session trigger: no role inserts, updates or deletes them (#56)", async () => {
+    // The attack from the #55 review: a planner forging a slot (to block a teacher) or
+    // reassigning / removing one (to hide a clash).
+    const slot = sessionsOf(C1)[0];
+    const attacks = (b: string) => [
       sql`insert into teacher_busy_slot (tenant_id, teacher_id, branch_id, starts_at, ends_at, source_type, source_id)
-          values (${A.id}, ${T1.id}, ${b}, '2027-06-01T02:00Z', '2027-06-01T03:00Z', 'class_session', gen_random_uuid())`;
-    expect(await inRolledBack(branchOneOnly(), (tx) => tx.execute(add(B1)))).toBeDefined();
-    expect(await failsIn(branchOneOnly(), add(B2))).toMatch(/row-level security/);
-    expect(await failsIn(teacherCtx(), add(B1))).toMatch(/row-level security/);
-    const touched = await inRolledBack(teacherCtx(), async (tx) => ({
-      del: (await rows(tx, sql`delete from teacher_busy_slot returning 1`)).length,
-      upd: (await rows(tx, sql`update teacher_busy_slot set ends_at = ends_at returning 1`)).length,
-    }));
-    expect(touched).toEqual({ del: 0, upd: 0 });
+          values (${A.id}, ${T1.id}, ${b}, '2027-06-01T02:00Z', '2027-06-01T03:00Z', 'class_session', gen_random_uuid())`,
+      sql`update teacher_busy_slot set teacher_id = ${T2.id} where source_id = ${slot.id}`,
+      sql`update teacher_busy_slot set ends_at = starts_at + interval '1 minute'`,
+      sql`delete from teacher_busy_slot where source_id = ${slot.id}`,
+    ];
+    for (const c of [ctx("owner"), branchOneOnly(), ctx("sales", { branchIds: [B1, B2] }), teacherCtx()]) {
+      for (const q of attacks(B1)) expect(await failsIn(c, q), c.role ?? "").toMatch(/permission denied for table teacher_busy_slot/);
+    }
+  });
+
+  it("the sync trigger is SECURITY DEFINER with a pinned search_path", async () => {
+    const [f] = await read<{ prosecdef: boolean; proconfig: string[] | null; owner: string }>(
+      ctx("owner"),
+      sql`select prosecdef, proconfig, pg_get_userbyid(proowner) as owner from pg_proc
+          where proname = 'class_session_busy_sync'`,
+    );
+    expect(f).toEqual({ prosecdef: true, proconfig: ["search_path=pg_catalog, public, pg_temp"], owner: "iem_owner" });
   });
 
   it("app_teacher_timetable: details where the caller may see the session, busy elsewhere", async () => {
@@ -864,5 +879,113 @@ describe("#51 review follow-up: 64-bit 'written by this transaction' stamp", () 
       );
     });
     expect(r).toHaveLength(1);
+  });
+});
+
+describe("#56: taught sessions (defaults rows 8 and 41)", () => {
+  const sales = () => ctx("sales"); // branch 2 only
+  const pastB1 = () => futureOf(C1); // scheduled, already started (seed), branch 1
+  const pastB2 = () => futureOf(C4); // scheduled, already started (seed), branch 2
+  const laterB1 = () => sessionsOf(C1).at(-1)!; // scheduled, months ahead
+  const taughtB2 = () => sessionsOf(C4).find((s) => s.status === "taught")!;
+  const NOT_ALLOWED = /only the session's teacher, the owner or a branch manager may mark a session taught/;
+
+  it("taught_at is never before starts_at (CHECK and guard)", async () => {
+    const [c] = await read<{ def: string }>(
+      ctx("owner"),
+      sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'class_session_taught_at_check'`,
+    );
+    expect(c.def).toMatch(/taught_at IS NULL\) OR \(taught_at >= starts_at/);
+    const s = pastB1();
+    expect(
+      await failsIn(
+        ctx("owner"),
+        sql`update class_session set status = 'taught', taught_at = starts_at - interval '1 minute' where id = ${s.id}`,
+      ),
+    ).toMatch(/cannot be taught before it starts/);
+    // Sales cannot even try; the owner backfilling a time inside the session is fine.
+    const ok = await inRolledBack(ctx("owner"), (tx) =>
+      rows(tx, sql`update class_session set status = 'taught', taught_at = starts_at + interval '5 minutes'
+                   where id = ${s.id} returning 1`),
+    );
+    expect(ok).toHaveLength(1);
+    // A teacher cannot mark a session that has not started yet.
+    expect(
+      await failsIn(teacherCtx(), sql`update class_session set status = 'taught' where id = ${laterB1().id}`),
+    ).toMatch(/cannot be taught before it starts/);
+  });
+
+  it("sales cannot mark a session taught, insert one as taught, or move one back", async () => {
+    const s = pastB2();
+    const t = taughtB2();
+    for (const q of [
+      sql`update class_session set status = 'taught' where id = ${s.id}`,
+      sql`update class_session set status = 'taught', taught_at = starts_at where id = ${s.id}`,
+      sql`update class_session set status = 'scheduled' where id = ${t.id}`,
+      sql`update class_session set status = 'cancelled' where id = ${t.id}`,
+      // A taught session is a pay record: sales cannot re-point or move it either.
+      sql`update class_session set teacher_id = ${T3.id} where id = ${t.id}`,
+      sql`update class_session set taught_at = taught_at + interval '1 minute' where id = ${t.id}`,
+      sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, status)
+          values (${A.id}, ${B2}, ${C4.id}, 99, '2026-11-01T02:00Z', '2026-11-01T03:30Z', 'taught')`,
+    ]) {
+      expect(await failsIn(sales(), q)).toMatch(NOT_ALLOWED);
+    }
+    // Sales still plans sessions that are not taught.
+    const moved = await inRolledBack(sales(), (tx) =>
+      rows(tx, sql`update class_session set starts_at = starts_at + interval '1 hour',
+                   ends_at = ends_at + interval '1 hour' where id = ${laterB1().id} or id = ${sessionsOf(C4).at(-1)!.id}
+                   returning 1`),
+    );
+    expect(moved).toHaveLength(1); // the branch-2 one; branch 1 is not sales' branch
+  });
+
+  it("the owner and a branch manager move sessions to and from taught", async () => {
+    for (const c of [ctx("owner"), branchOneOnly()]) {
+      const r = await inRolledBack(c, async (tx) => ({
+        to: (await rows(tx, sql`update class_session set status = 'taught' where id = ${pastB1().id} returning 1`)).length,
+        back: (await rows(tx, sql`update class_session set status = 'scheduled' where id = ${pastB1().id} returning 1`))
+          .length,
+      }));
+      expect(r, c.role ?? "").toEqual({ to: 1, back: 1 });
+    }
+  });
+
+  it("only the owner or a branch manager deletes a taught session, directly or through its class", async () => {
+    // A taught session without attendance (attendance blocks deletes altogether).
+    const setup = async (tx: Tx) => {
+      const [k] = await rows<{ id: string }>(
+        tx,
+        sql`insert into class (tenant_id, branch_id, course_id, code, name, start_date, max_students)
+            values (${A.id}, ${B2}, ${C4.courseId}, 'DEL-1', 'Lớp xoá (Mẫu)', '2026-11-01', 10) returning id`,
+      );
+      const [s] = await rows<{ id: string }>(
+        tx,
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, status)
+            values (${A.id}, ${B2}, ${k.id}, 1, '2026-11-01T02:00Z', '2026-11-01T03:30Z', 'taught') returning id`,
+      );
+      return { classId: k.id, sessionId: s.id };
+    };
+    const r = await inRolledBack(ctx("owner"), async (tx) => {
+      const { classId, sessionId } = await setup(tx);
+      await switchTo(tx, sales());
+      const direct = (await rows(tx, sql`delete from class_session where id = ${sessionId} returning 1`)).length;
+      await tx.execute(sql`savepoint a`);
+      const cascade = await pgError(tx.execute(sql`delete from class where id = ${classId}`));
+      await tx.execute(sql`rollback to savepoint a`);
+      await switchTo(tx, ctx("owner"));
+      const byOwner = (await rows(tx, sql`delete from class where id = ${classId} returning 1`)).length;
+      return { direct, cascade, byOwner };
+    });
+    expect(r.direct).toBe(0);
+    expect(r.cascade).toMatch(/only the owner or a branch manager may delete a taught session/);
+    expect(r.byOwner).toBe(1);
+    // A branch manager deletes a taught session of their branch directly.
+    const bm = await inRolledBack(ctx("owner"), async (tx) => {
+      await tx.execute(sql`update class_session set status = 'taught' where id = ${pastB1().id}`);
+      await switchTo(tx, branchOneOnly());
+      return rows(tx, sql`delete from class_session where id = ${pastB1().id} returning 1`);
+    });
+    expect(bm).toHaveLength(1);
   });
 });

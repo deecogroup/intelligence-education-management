@@ -5,8 +5,8 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
-import { withTenant } from "@/db/tenant";
-import { contextSettings, type RequestContext } from "@/db/context";
+import { setRequestContext, withTenant } from "@/db/tenant";
+import type { RequestContext, UserContext } from "@/db/context";
 import { contextCanSeeTuition, listCourses, listStudentEnrolments } from "@/modules/records";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -15,7 +15,7 @@ const [B1, B2] = A.branches.map((b) => b.id);
 const user = (role: StaffRole, t = A) => t.users.find((u) => u.role === role)!;
 
 /** Context of a seed user: owners get every branch, others their user_branch rows. */
-function ctx(role: StaffRole, overrides: Partial<RequestContext> = {}, t = A): RequestContext {
+function ctx(role: StaffRole, overrides: Partial<UserContext> = {}, t = A): UserContext {
   const u = user(role, t);
   return {
     tenantId: t.id,
@@ -27,7 +27,7 @@ function ctx(role: StaffRole, overrides: Partial<RequestContext> = {}, t = A): R
 }
 /** Signed-in staff with access to branch 1 only (the seed branch manager). */
 const branchOneOnly = () => ctx("branch_manager");
-const preSignIn = (t = A): RequestContext => ({ tenantId: t.id, userId: null, role: null, branchIds: [] });
+const preSignIn = (t = A): RequestContext => ({ actorType: "anonymous", tenantId: t.id, userId: null, role: null, branchIds: [] });
 
 let app: { db: Db; close: () => Promise<void> };
 
@@ -75,6 +75,14 @@ const studentBranch = (studentId: string) => rec.students.find((s) => s.id === s
 const enrolmentIn = (branchId: string) => rec.enrolments.find((e) => e.branchId === branchId)!;
 const job = rec.importJob.job;
 const allBranchIds = () => A.branches.map((b) => b.id);
+/** A background job of tenant A (issue #50): no user, no role, every branch. */
+const systemJob = (): RequestContext => ({
+  actorType: "system",
+  tenantId: A.id,
+  userId: null,
+  role: null,
+  branchIds: allBranchIds(),
+});
 
 beforeAll(() => {
   app = createDb(process.env.DATABASE_URL!, { max: 1 });
@@ -360,15 +368,17 @@ describe("restricted money: course fees and agreed prices (criterion 8)", () => 
   }
 
   it("a context without a staff role (pre-sign-in, system job) sees no fees or prices", async () => {
-    const r = await withTenant(
-      { ...preSignIn(), branchIds: allBranchIds() },
-      async (tx) => ({
-        fees: await count(tx, sql`select count(*)::int as n from course_fee`),
-        prices: await count(tx, sql`select count(*)::int as n from enrolment_price`),
-      }),
-      app.db,
-    );
-    expect(r).toEqual({ fees: 0, prices: 0 });
+    for (const c of [preSignIn(), systemJob()]) {
+      const r = await withTenant(
+        c,
+        async (tx) => ({
+          fees: await count(tx, sql`select count(*)::int as n from course_fee`),
+          prices: await count(tx, sql`select count(*)::int as n from enrolment_price`),
+        }),
+        app.db,
+      );
+      expect(r).toEqual({ fees: 0, prices: 0 });
+    }
   });
 
   for (const role of ["owner", "branch_manager", "accountant", "sales"] as const) {
@@ -747,10 +757,7 @@ const firstErrorIn = (c: RequestContext, ...qs: ReturnType<typeof sql>[]) =>
   );
 /** Switch the request context inside one transaction (to play two users in one rollback). */
 async function switchTo(tx: Tx, c: RequestContext) {
-  const s = contextSettings(c);
-  await tx.execute(sql`select set_config('app.tenant_id', ${s["app.tenant_id"]}, true),
-      set_config('app.user_id', ${s["app.user_id"]}, true), set_config('app.role', ${s["app.role"]}, true),
-      set_config('app.branch_ids', ${s["app.branch_ids"]}, true)`);
+  await setRequestContext(tx, c);
 }
 const allBranches = (role: StaffRole) => ctx(role, { branchIds: allBranchIds() });
 const multiBranchCourse = () => rec.courses.find((c) => c.branchIds.length > 1)!;
@@ -783,7 +790,9 @@ describe("B1: course and course_branch writes follow defaults row 30", () => {
   }
 
   it("a pre-sign-in context cannot write the catalogue", async () => {
-    expect(await failsIn({ ...preSignIn(), branchIds: allBranchIds() }, newCourse)).toMatch(/row-level security/);
+    for (const c of [preSignIn(), systemJob()]) {
+      expect(await failsIn(c, newCourse)).toMatch(/row-level security/);
+    }
   });
 
   it("a branch manager edits a course offered only at its branches, not a multi-branch or other-branch one", async () => {
@@ -1331,11 +1340,9 @@ describe("B4: sign-in tables", () => {
     expect(owner.portal).toBe(0);
     // Ending a teacher's sessions (account disabled): insert one before sign-in, end it as the owner.
     const ended = await inRolledBack(ctx("owner"), async (tx) => {
-      await tx.execute(sql`select set_config('app.user_id', '', true), set_config('app.role', '', true)`);
+      await switchTo(tx, preSignIn());
       await tx.execute(insertSession(user("teacher").id));
-      await tx.execute(
-        sql`select set_config('app.user_id', ${user("owner").id}, true), set_config('app.role', 'owner', true)`,
-      );
+      await switchTo(tx, ctx("owner"));
       return rows(tx, sql`delete from session where user_id = ${user("teacher").id} returning 1`);
     });
     expect(ended).toHaveLength(1);
