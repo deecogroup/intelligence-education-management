@@ -141,6 +141,12 @@ describe("parsePreview – crafted workbooks", () => {
     expect(performance.now() - started).toBeLessThan(10_000);
   });
 
+  it("charges the cell budget for out-of-order cells too", () => {
+    const row = '<row><c r="IV1"/><c r="A1"/></row>';
+    const bytes = workbookWith(`<worksheet><sheetData>${row.repeat(20_000)}</sheetData></worksheet>`);
+    expect(code(() => parsePreview("x.xlsx", bytes))).toBe("tooLarge");
+  });
+
   it("refuses a cell past the last Excel column", () => {
     const bytes = workbookWith('<worksheet><sheetData><row r="1"><c r="ZZZZZZZ1" t="inlineStr"><is><t>A</t></is></c></row></sheetData></worksheet>');
     expect(code(() => parsePreview("x.xlsx", bytes))).toBe("unreadable");

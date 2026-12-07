@@ -210,7 +210,8 @@ export function readXlsx(bytes: Uint8Array, onRow: (cells: string[]) => boolean 
         const num = Number(text);
         value = type !== "str" && type !== "e" && dateStyles.has(style) && Number.isFinite(num) ? serialToDate(num) : text;
       }
-      cellBudget -= col + 1 - cells.length;
+      // Every cell costs at least 1, plus any padding it adds (cells may come out of order).
+      cellBudget -= Math.max(1, col + 1 - cells.length);
       if (cellBudget < 0) throw new XlsxError("tooLarge");
       while (cells.length < col) cells.push("");
       cells[col] = value;
