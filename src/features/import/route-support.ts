@@ -29,6 +29,8 @@ const REASON_CODES = {
   blocking: "import.blocking",
   nothingToImport: "import.nothing_to_import",
   actionNotAllowed: "import.action_not_allowed",
+  notUndoable: "import.not_undoable",
+  undoBlocked: "import.undo_blocked",
 } as const satisfies Record<string, ErrorCode>;
 
 export type ImportFailureReason = keyof typeof REASON_CODES;
@@ -65,13 +67,14 @@ export async function importJobRoute(
   request: Request,
   session: StaffSession,
   jobId: string,
-  opts: { mutating: boolean },
+  /** `write`: a read (GET) that still needs the import write role (e.g. the undo check). */
+  opts: { mutating: boolean; write?: boolean },
   fn: (deps: ImportDeps, ctx: StaffContext, tx: Tx) => Promise<Response>,
 ): Promise<Response> {
   // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
   if (opts.mutating && !isSameOriginRequest(request.headers)) return errorResponse("auth.forbidden");
   // Roles that never import get 403 before the lookup (row-level security would answer 404).
-  authorize(session, opts.mutating ? "write" : "read", "import", undefined, { entity: { type: "import_job" } });
+  authorize(session, opts.mutating || opts.write ? "write" : "read", "import", undefined, { entity: { type: "import_job" } });
   if (!z.uuid().safeParse(jobId).success) return errorResponse("not_found");
   const ctx = session.ctx;
   return withTenant(ctx, (tx) => fn(importDeps(tx, request.headers), ctx, tx));

@@ -377,6 +377,59 @@
       "enrolmentsCreated": "Ghi danh đã tạo",
       "enrolledCount": "Học viên chuyển sang “Đang học”",
       "pricesUnknown": "Chưa rõ học phí áp dụng"
+    },
+    "history": {
+      "title": "Lịch sử nhập",
+      "empty": "Chưa có lần nhập nào được lưu ở chi nhánh của bạn.",
+      "columns": {
+        "committedAt": "Thời gian nhập",
+        "branch": "Chi nhánh",
+        "kind": "Loại dữ liệu",
+        "file": "File",
+        "created": "Đã tạo",
+        "status": "Trạng thái",
+        "action": "Xử lý"
+      },
+      "kinds": {
+        "students": "Học viên",
+        "enrolments": "Ghi danh"
+      },
+      "createdCount": {
+        "students": "{count, plural, other {# học viên}}",
+        "enrolments": "{count, plural, other {# ghi danh}}"
+      },
+      "status": {
+        "committed": "Đã nhập",
+        "undone": "Đã hoàn tác"
+      },
+      "undo": "Hoàn tác",
+      "undoLabel": "Hoàn tác lần nhập file {file}",
+      "done": "Đã hoàn tác lần nhập. Các hồ sơ do lần nhập này tạo ra đã được xóa.",
+      "failed": "Không hoàn tác được. Vui lòng thử lại.",
+      "dialog": {
+        "title": "Hoàn tác lần nhập",
+        "file": "File: {file}",
+        "checking": "Đang kiểm tra các hồ sơ của lần nhập này…",
+        "blocked": "Không thể hoàn tác: {count, plural, other {# hồ sơ}} đã được dùng sau khi nhập. Chưa có gì bị xóa. Hoàn tác chỉ áp dụng cho cả lần nhập khi chưa hồ sơ nào được dùng.",
+        "usedStudent": "{code} {name}: {reason}",
+        "usedFamily": "Phụ huynh do lần nhập tạo: {reason}",
+        "confirm": {
+          "students": "Hệ thống sẽ xóa {count, plural, other {# học viên}} do lần nhập này tạo ra, cùng các phụ huynh mới và liên kết anh chị em; các ô đã bổ sung cho hồ sơ có sẵn sẽ được để trống lại. Phụ huynh đã có từ trước được giữ nguyên. Không thể khôi phục sau khi hoàn tác.",
+          "enrolments": "Hệ thống sẽ xóa {count, plural, other {# ghi danh}} do lần nhập này tạo ra, cùng học phí áp dụng của các ghi danh đó; học viên được trả lại trạng thái trước khi nhập. Không thể khôi phục sau khi hoàn tác."
+        },
+        "undo": "Hoàn tác lần nhập",
+        "undoing": "Đang hoàn tác…",
+        "close": "Đóng"
+      },
+      "reasons": {
+        "class": "đã được xếp lớp",
+        "attendance": "đã có điểm danh",
+        "consent": "đã có xác nhận đồng ý",
+        "portal_account": "đã có tài khoản cổng thông tin",
+        "enrolment": "đã có ghi danh",
+        "price_changed": "học phí áp dụng đã được thay đổi",
+        "edited": "đã được sửa sau khi nhập"
+      }
     }
   },
   "errors": {
@@ -421,7 +474,10 @@
       "action_not_allowed": "Cách xử lý này không dùng được cho dòng đã chọn. Vui lòng tải lại trang rồi chọn lại.",
       "commit_failed": "Không lưu được dữ liệu, chưa có gì được lưu. Vui lòng tải file lên lại để thử lần nữa.",
       "length_required": "Không nhận được đầy đủ file. Vui lòng tải file lên lại.",
-      "missing_student_key": "Để tìm học viên, vui lòng ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh."
+      "missing_student_key": "Để tìm học viên, vui lòng ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh.",
+      "not_undoable": "Lần nhập này không hoàn tác được: chỉ hoàn tác được lần nhập đã lưu và chưa hoàn tác.",
+      "undo_blocked": "Không thể hoàn tác vì {count, plural, other {# hồ sơ}} đã được dùng sau khi nhập. Chưa có gì bị xóa.",
+      "undo_changed": "Dữ liệu vừa thay đổi trong lúc hoàn tác nên chưa có gì bị xóa. Vui lòng kiểm tra lại rồi thử lần nữa."
     }
   },
   "messageTemplates": {
