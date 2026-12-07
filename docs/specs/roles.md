@@ -21,6 +21,7 @@ The product spec per module is in `docs/specs/` (start with `00-overview.md`).
 
 - The table above is encoded in `src/lib/permissions/map.ts` (`can()`, `authorize()`); change both together. Tuition, teacher pay and commission are checked again by the database (`0006` §2); `tests/db/permissions.test.ts` keeps `can()` and the tuition helpers in agreement.
 - Course catalogue (`courses`, issue #29, `defaults.md` row 30): every staff role reads course names; the owner edits every course and a branch manager the courses offered only at their branches. List prices (`course_fees`) are read like tuition (not HR, not teachers) and set by the owner only.
+- Student and family records (`students`, issues #32, #33): the owner, branch managers, sales and the accountant read them in their branches; only the owner, branch managers and sales add or change students, parents and consent (the accountant is read-only). HR and teachers get none (teachers see rosters only, `defaults.md` row 23). The database checks writes again (`app_can_write_student_records()`, migration 0018).
 - "All" for the accountant's commission is read as the accountant's assigned branches (`defaults.md` row 34).
 - A refused request answers 403 (`auth.forbidden`) and writes `permission.denied` to the audit log. A branch outside the user's list is refused the same way.
 - Staff with two or more branches get a branch switcher ("Tất cả chi nhánh" plus each branch); the choice is a cookie that the server re-checks against the user's branches on every request.

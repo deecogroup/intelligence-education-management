@@ -124,9 +124,9 @@ describe("other resources", () => {
   const allowed = (resource: PermissionResource, action: PermissionAction) =>
     STAFF_ROLES.filter((role) => can(ctx(role), action, resource, X));
 
-  it("students: office roles only", () => {
+  it("students: office roles read; the accountant does not write (issue #33)", () => {
     expect(allowed("students", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
-    expect(allowed("students", "write")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("students", "write")).toEqual(["owner", "branch_manager", "sales"]);
   });
 
   it("enrolments (no prices): every role reads, office roles write", () => {

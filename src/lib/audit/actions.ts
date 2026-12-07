@@ -129,6 +129,40 @@ export const AUDIT_ACTIONS = [
   "student.list_viewed",
   /** Office staff opened a student's profile (issue #32 AC8). Entity = the `student`. */
   "student.viewed",
+  /**
+   * Office staff added a student by hand (issue #33). Entity = the `student`. Whether the
+   * parent was an existing one (sibling link) and whether a likely duplicate was overridden.
+   */
+  "student.created",
+  /**
+   * Office staff looked up a parent phone while adding a student (issue #33 AC2). Entity = the
+   * tenant. Counts only: whether a parent matched, how many linked students, and how many of those are
+   * in branches the user cannot see. Never the phone or names. Lets the owner spot enumeration.
+   */
+  "student.parent_looked_up",
+  /**
+   * A student's details changed (issue #33 AC6). Entity = the `student`; metadata: the changed
+   * field names (STUDENT_AUDIT_FIELDS); when the student's own phone changed, the old and new
+   * numbers masked; when status or message recipient changed, the old and new enum values.
+   * Never names, dates of birth or other free-text values.
+   */
+  "student.updated",
+  /** A parent was linked to a student (issue #33 AC2, AC4). Entity = the `student`. */
+  "student.guardian_linked",
+  /** A parent was unlinked from a student (issue #33 AC4). Entity = the `student`. */
+  "student.guardian_unlinked",
+  /** A link's relationship or primary-contact flag changed (issue #33 AC4). Entity = the `student`. */
+  "student.guardian_changed",
+  /**
+   * A parent's own details changed (issue #33 AC6). Entity = the `guardian`; metadata: the
+   * changed field names and, for the phone, the old and new numbers masked.
+   */
+  "guardian.updated",
+  /**
+   * A consent decision was recorded (issue #33 AC5 by staff, #45 by a parent in the portal).
+   * Entity = the `student`; metadata: scope, decision, source and the guardian's id.
+   */
+  "consent.recorded",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -155,6 +189,7 @@ export const AUDIT_ENTITY_TYPES = [
   "class_session",
   "class_enrolment",
   "attendance",
+  "guardian",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -200,6 +235,27 @@ export const COURSE_AUDIT_FIELDS = [
 ] as const;
 
 export type CourseAuditField = (typeof COURSE_AUDIT_FIELDS)[number];
+
+/** Student fields named in `student.updated` metadata.fields (issue #33). Names only. */
+export const STUDENT_AUDIT_FIELDS = [
+  "fullName",
+  "dateOfBirth",
+  "school",
+  "grade",
+  "level",
+  "learningGoal",
+  "leadSource",
+  "phone",
+  "messageRecipient",
+  "status",
+] as const;
+
+export type StudentAuditField = (typeof STUDENT_AUDIT_FIELDS)[number];
+
+/** Guardian fields named in `guardian.updated` metadata.fields (issue #33). Names only. */
+export const GUARDIAN_AUDIT_FIELDS = ["fullName", "phone", "email"] as const;
+
+export type GuardianAuditField = (typeof GUARDIAN_AUDIT_FIELDS)[number];
 
 /** Why a sign-in failed (`auth.sign_in_failed` metadata.reason). Never the password itself. */
 export const SIGN_IN_FAILURE_REASONS = [
