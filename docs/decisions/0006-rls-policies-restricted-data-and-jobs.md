@@ -1,0 +1,254 @@
+# 0006 – RLS policy templates, restricted data, background jobs and platform access
+
+**Status:** Accepted by the architect on 2026-12-07, under the owner's delegation of technical decisions.
+
+## Context
+
+`0003` decided the mechanism (forced RLS, `iem_owner`/`iem_app`, `withTenant`, composite
+foreign keys) and `architecture.md` §1–3 documents the request context, branch scoping and
+migration checklist. Not yet decided:
+
+- the exact SQL a migration adds for each kind of new table;
+- how tuition, teacher pay and commission (`roles.md`) are restricted **in the database**;
+- how data that must be seen across branches (teacher clash checks) is read, given that
+  forced RLS also applies to `SECURITY DEFINER` functions owned by `iem_owner`;
+- how pg-boss jobs get tenant context;
+- how platform support staff reach a center's data;
+- what each PR must add to the tenant-isolation suite.
+
+## Options
+
+For restricted figures:
+
+1. Hide columns in the UI and in TypeScript only.
+2. Column grants. Not workable: every staff role uses the same database role (`iem_app`).
+3. Views that filter by `app_current_role()`. Views run as their owner unless created with
+   `security_invoker`, so they are easy to get wrong.
+4. **Separate tables for restricted figures, with policies that also check the role.**
+
+For cross-branch reads: widen the branch policy / `SECURITY DEFINER` function (does not work:
+`iem_owner` is subject to forced RLS) / **a narrow tenant-level projection table**.
+
+## Decision
+
+### 1. Policy templates
+
+Every migration that creates a tenant-owned table adds this block (and the reverse in
+`drizzle/down/<tag>.sql`: `DROP POLICY`, `REVOKE`, then `DROP TABLE` in the generated down).
+
+**Tenant-level table** (visible to every staff role in the center):
+
+```sql
+ALTER TABLE <t> ENABLE ROW LEVEL SECURITY;
+ALTER TABLE <t> FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON <t>
+  USING (tenant_id = app_current_tenant_id())
+  WITH CHECK (tenant_id = app_current_tenant_id());
+GRANT SELECT, INSERT, UPDATE, DELETE ON <t> TO iem_app;  -- only the verbs the slice needs
+```
+
+**Branch-scoped table:** the same, with the `tenant_branch_isolation` policy from
+`architecture.md` §2 (`tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id)`
+in both `USING` and `WITH CHECK`).
+
+Rules:
+
+- One policy per table where possible. A table may have several **permissive** policies
+  only when they serve different commands (`FOR SELECT`, `FOR INSERT`, as on `audit_log`);
+  `RESTRICTIVE` policies are used to add the role conditions below, so they can never widen
+  access.
+- Grant only the verbs the slice uses. Strictly append-only tables get `SELECT, INSERT` and
+  no `UPDATE`/`DELETE` policy (the `audit_log` pattern). Tables whose money is immutable but
+  whose status changes get a column-level `UPDATE` grant on the status columns only. Which
+  table is which is listed in `0005` (Money and quantities).
+- Moving a row to another branch must pass `WITH CHECK` for the new branch, so only a user
+  with access to both branches (or an owner) can transfer it.
+
+### 2. Restricted figures: separate tables plus role policies
+
+- Restricted figures live **only** in tables whose every row is restricted. If a
+  non-restricted entity has a restricted figure, the figure moves to a 1:1 side table. So
+  `enrolment` (student, class or course, branch, status, dates) is **not** restricted and can
+  be listed by teachers and HR; the agreed price lives in `enrolment_price` and discounts in
+  `enrolment_discount`, which are restricted. `payment`, `receipt`, `refund` and
+  `payment_schedule` are restricted as whole tables.
+- **Pay rates and sales targets are restricted too:** `pay_rate` is in the pay family
+  (per branch, `teacher_user_id`, `app_can_read_pay` / `app_can_write_pay`) and
+  `sales_target` is in the commission family (per branch, `sales_user_id`,
+  `app_can_read_commission` / `app_can_write_commission`). A center-wide rate is stored as one
+  row per branch. Unclassified tables that hold prices or rates (`course_fee`,
+  `discount_request`, `commission_rule`) are classified when they are migrated, following
+  `defaults.md` #36; until then they default to restricted.
+- **Every restricted table carries `branch_id NOT NULL`** and uses the branch-scoped
+  `tenant_branch_isolation` policy (§1). Figures that span branches are split into per-branch
+  rows: a teacher's pay for a period is `pay_statement` + `pay_statement_line` rows **per
+  branch** (a teacher working at X and Y gets one statement per branch; totals across branches
+  are sums computed by slice C), and commission likewise per branch. Rows also carry the
+  subject's `app_user` id (`teacher_user_id`, `sales_user_id`, composite FK, nullable when the
+  person has no account) so "own only" can be checked without a join.
+- Each family gets one **read** helper and one **write** helper, added by the migration that
+  creates the first table of that family. Every helper also checks
+  `app_branch_allowed(p_branch_id)` itself, so branch limits hold even if a table were given
+  the wrong permissive policy:
+
+  | Helper | True for (and only when `app_branch_allowed(p_branch_id)`) |
+  |---|---|
+  | `app_can_read_tuition(p_branch_id uuid)` | `owner`, `branch_manager`, `accountant`, `sales` |
+  | `app_can_write_tuition(p_branch_id uuid)` | `owner`, `branch_manager`, `accountant`, `sales` (finer rules, e.g. who approves a refund, are in `can()`) |
+  | `app_can_read_pay(p_branch_id uuid, p_teacher_user_id uuid)` | `owner`, `branch_manager`, `accountant`, `hr`; `teacher` only when `p_teacher_user_id = app_current_user_id()` |
+  | `app_can_write_pay(p_branch_id uuid)` | `owner`, `accountant`, `hr` |
+  | `app_can_read_commission(p_branch_id uuid, p_sales_user_id uuid)` | `owner`, `branch_manager`, `accountant`, the `system` actor (§4; needed because `INSERT ... RETURNING` and `UPDATE ... WHERE` also apply SELECT policies); `sales` only when `p_sales_user_id = app_current_user_id()` |
+  | `app_can_write_commission(p_branch_id uuid)` | `owner`, `accountant`, and the `system` actor (§4) |
+
+  Teachers never write pay rows and sales never write commission rows. Commission accrual on a
+  payment therefore does **not** run inside the sales user's `recordPayment` transaction: the
+  payment enqueues a commission job that runs as the `system` actor (§4). "All" in `roles.md`
+  is read as "all branches the user is assigned to" (owners are assigned every branch); whether
+  the accountant's "All" for commission means every branch is an open question in
+  `defaults.md`. Helpers are `STABLE`, revoked from `PUBLIC` and granted to `iem_app`, like the
+  v1 helpers. Role names in helpers follow `roles.md` and change if roles become tenant
+  settings (`0005` Consequences).
+
+- The table gets the `tenant_branch_isolation` policy plus **one restrictive policy per
+  granted command**: reads use the read helper, writes use the write helper. No restrictive
+  `FOR ALL` policy, because it would let anyone who may read a row also write it:
+
+  ```sql
+  CREATE POLICY restricted_pay_select ON pay_statement_line AS RESTRICTIVE FOR SELECT
+    USING (app_can_read_pay(branch_id, teacher_user_id));
+  CREATE POLICY restricted_pay_insert ON pay_statement_line AS RESTRICTIVE FOR INSERT
+    WITH CHECK (app_can_write_pay(branch_id));
+  -- only on tables with an UPDATE grant (status columns, 0005):
+  CREATE POLICY restricted_pay_update ON pay_statement AS RESTRICTIVE FOR UPDATE
+    USING (app_can_write_pay(branch_id)) WITH CHECK (app_can_write_pay(branch_id));
+  ```
+
+- Known limitation: a teacher or sales user sees their own rows only for branches currently
+  in their list; statements from a branch they no longer work at disappear for them (owners,
+  accountants and HR still see them). If that matters, both the permissive branch policy (split
+  into a `FOR SELECT` variant) and the read helper's branch check gain an own-rows clause
+  (`OR teacher_user_id = app_current_user_id()`); open item in `architecture.md` §5.
+- Values derived for wider audiences are stored as their own non-sensitive rows, never read
+  through the restricted table: the sales leaderboard is a table of ranks without amounts;
+  the owner dashboard reads totals through slice functions under the owner's context.
+- The UI also hides what the role cannot see, and the slice's read functions shape DTOs per
+  role, but the policies are the control that tests check.
+- No views for access control. If a view is ever needed, it is `WITH (security_invoker =
+  true)` and noted in its migration.
+- **Portal (parent/student) access is not covered yet.** Parents see tuition for their own
+  children only, students their own unless the center hides it (a tenant setting). Portal
+  users are not staff and have no role or branch list; they need their own context shape
+  (`portal_account_id` plus allowed student ids) and portal variants of the tuition read
+  helper that check `student_id`. Decided with the portal story (slice B); until then no
+  portal code may read restricted tables. Open item in `architecture.md` §5.
+
+### 3. Cross-branch reads use projection tables
+
+A function cannot see rows outside `app.branch_ids`, because `iem_owner` has no `BYPASSRLS`
+and RLS is forced. When a slice needs center-wide facts, it keeps a **tenant-level projection
+table** with only the columns needed and no personal data, written in the same transaction as
+the source rows. Branch policies are never widened.
+
+Example: `teacher_busy_slot (tenant_id, teacher_id, branch_id, start_at, end_at, source_type,
+source_id)`, maintained by slice C on every session, leave or substitution write, read by
+`checkClashes`. Policies:
+
+```sql
+CREATE POLICY busy_slot_select ON teacher_busy_slot FOR SELECT
+  USING (tenant_id = app_current_tenant_id());                      -- whole center
+CREATE POLICY busy_slot_insert ON teacher_busy_slot FOR INSERT
+  WITH CHECK (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id));
+CREATE POLICY busy_slot_update ON teacher_busy_slot FOR UPDATE
+  USING (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id))
+  WITH CHECK (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id));
+CREATE POLICY busy_slot_delete ON teacher_busy_slot FOR DELETE
+  USING (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id));
+```
+
+So every staff user can see when a teacher is busy anywhere, but only writes slots of their own
+branches (leave slots carry the branch of the leave part they come from). The table says
+**busy, nothing more**: no leave type or reason, no notes, no class or student names.
+`source_type`/`source_id` exist only to keep the projection in sync; `checkClashes` returns
+busy/free and the branch for slots of other branches, not the source type, until the owner
+answers whether staff at other branches may see that a teacher is on leave (`defaults.md`).
+
+### 4. Background jobs (pg-boss)
+
+- **One job = one tenant.** The payload carries `tenantId`, ids of the records concerned and,
+  for user-requested work, `requestedBy` (user id). No names, phone numbers, message text or
+  amounts in payloads: pg-boss stores them in its tables and archive.
+- The worker builds the context the same way as a request (`architecture.md` §2): it checks
+  the tenant is `active`, then, for `requestedBy`, loads that user's **current** role and
+  branches (revoked access applies to queued work).
+- **System actor (scheduled follow-up).** Today `RequestContext` (`src/db/context.ts`) has only
+  the pre-sign-in shape for jobs: `userId: null, role: null`, which RLS treats like an
+  anonymous login lookup. That is not good enough: commission accrual (§2) and reminder jobs
+  need a distinct, auditable actor. The architect adds an explicit actor type to
+  `RequestContext` (`user` / `system` / `platform` / `anonymous`), an `app.actor_type`
+  setting with an `app_current_actor_type()` helper, and grants the `system` actor exactly the
+  write helpers that name it (§2). System jobs keep running with all branches of the tenant in
+  `app.branch_ids` and no user id. This lands in one PR **before the first pg-boss job merges** (tracked
+  in `architecture.md` §5). Until then no job may touch restricted tables.
+- Each job runs its database work inside one `withTenant` call and writes audit entries with
+  `actor_type = 'system'` (or `'user'` with `actor_user_id` for requested work).
+- Fan-out (daily reminders, monthly counts) is a scheduler job that enqueues one job per active
+  tenant (`0003`: no global read path).
+- pg-boss keeps its tables in its own schema (`pgboss`), outside `public`. `iem_app` has no DDL
+  rights, so that schema is installed and upgraded by the migrate step with the owner
+  connection, and the worker starts with pg-boss's automatic migration turned off. The exact
+  options are checked when the queue issue adds the dependency.
+
+### 5. Platform support access
+
+Follows `0004` §8 (separate admin login, `admin` host, second factor). In the database:
+
+- Support staff act **inside one center at a time** through `withTenant` with that center's
+  `tenantId`; there is no cross-tenant query path and no RLS-bypassing role.
+- Access is read-only by default, time-boxed, and every action is written to that center's
+  `audit_log` with `actor_type = 'platform'`. By default support does not see tuition, pay or
+  commission; widening that is an owner decision.
+- `RequestContext` will need an actor type and a platform-admin id that is not an `app_user`
+  row; the architect adds this with the platform-admin issue.
+
+### 6. Tenant-isolation test obligations
+
+`tests/db/tenancy.test.ts` already checks every table with `tenant_id` automatically (forced
+RLS, `tenant_id NOT NULL`, a `tenant_id`-led index, no rows without context, no rows from the
+other seed tenant). A PR that adds tables must also:
+
+1. Add seed rows for the table in **both** seed tenants (the cross-tenant test requires rows).
+2. For branch-scoped tables: show that a user limited to one branch cannot read, insert,
+   update or move rows of another branch.
+3. For each composite foreign key: show that a row cannot reference another tenant's row.
+4. For restricted tables, per role in `roles.md`:
+   - **read** allowed and denied, including "own only" for teachers and sales;
+   - **branch limit**: a `branch_manager`, `accountant` or `hr` assigned only to branch X
+     cannot read rows of branch Y, including pay of a teacher who works only at Y and
+     commission of a sales user who works only at Y;
+   - **write denied** for every role without the write helper: a `teacher` cannot insert or
+     update their own pay rows, a `sales` user cannot insert or update their own commission
+     rows, `hr` and `teacher` cannot insert tuition rows, `branch_manager` cannot insert pay
+     rows; and no role can update an amount column or delete a row of a strictly append-only
+     table.
+5. For projection tables: show they carry no personal data columns, stay in sync with the
+   source rows, are readable across branches and writable only for allowed branches.
+6. For jobs: show a job for tenant A cannot read or write tenant B's rows, and that a revoked
+   `requestedBy` user's job is refused.
+
+## Consequences
+
+- Restricted data is enforced even if a screen or slice function forgets a check; the cost is
+  more tables (side tables, projections) and one extra policy per restricted table.
+- Projection tables duplicate a few columns and must be kept in sync by the owning slice in the
+  same transaction.
+- RLS protects against mistakes in application code, not against code that deliberately calls
+  `set_config('app.tenant_id', ...)`. Setting `app.*` settings is allowed only in `src/db/`;
+  review and tooling must enforce that.
+- Platform support, the `system` actor and portal users need context changes before they are
+  built; the `system` actor is scheduled before the first job (§4), the others come with their
+  issues. Nothing in v1 depends on them.
+- Per-branch pay and commission rows mean a teacher working at two branches gets two
+  statements per period; a combined view is a sum, built by slice C for roles that may see
+  both branches.
+- RLS helpers name the fixed roles from `roles.md`. If roles become a tenant setting
+  (open question in `defaults.md`), the helpers switch to permission keys in one migration.
