@@ -7,6 +7,7 @@ Decision records:
 - `docs/decisions/0005-schema-conventions.md` – ids, naming, time, money, enumerations, archival, indexes, custom fields
 - `docs/decisions/0006-rls-policies-restricted-data-and-jobs.md` – policy templates, restricted figures, cross-branch projections, jobs, platform access, isolation-test obligations
 - `docs/decisions/0007-api-conventions.md` – Server Actions vs Route Handlers, errors, pagination, wire formats, idempotency
+- `docs/decisions/0009-message-channels-and-deploy-env.md` – `DEPLOY_ENV`, `OTP_CHANNEL`, one-time code channel adapter, fake outbox, message send log
 
 ## 1. Tenancy model
 
@@ -225,7 +226,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5), message queue and send log (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5), `message_send_log` (#42, `0009`), message queue (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
 | **A – Records & money** | `student`, `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise`, `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
@@ -514,6 +515,15 @@ getAttendanceForSessions(tx, sessionIds): Promise<AttendanceDto[]>
 saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks the session taught (defaults row 8)
 ```
 
+### Migrated: message send log (issue #42, `drizzle/0007_message_send_log.sql`, `0009`)
+
+| Table | Owner | Scope (RLS) | Extra restriction | App grants |
+|---|---|---|---|---|
+| `message_send_log` (append-only) | Platform (integrations) | tenant | INSERT only without a signed-in user (sign-in flow, system jobs); SELECT owner only; recipient stored masked (`maskPhone()`, CHECK `^[*]{7}[0-9]{3}$`), never the code or text | S I |
+
+- Written only by `sendOneTimeCode()` (`src/lib/messaging/`) and later the message queue; no
+  `INSERT ... RETURNING` (the owner-only SELECT policy would refuse it).
+
 ## 5. Open items
 
 - **v1 schema gaps** (`0005`, issue #49): closed in `0004_schema_v2_records` (updated_at
@@ -523,7 +533,8 @@ saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks
   actor type (`user`/`system`/`platform`/`anonymous`), `app.actor_type` and its helper, and
   the `system` grants in the write helpers (commission accrual). The same change narrows the
   "no user in context" clauses of `user_credential`, `session`, `one_time_code`,
-  `portal_account` and `portal_account_student` to the `anonymous` actor (`0008`).
+  `portal_account` and `portal_account_student` to the `anonymous` actor (`0008`), and the
+  INSERT policy of `message_send_log` to `anonymous` and `system` (`0009`).
 - **Portal code must not reuse the `userId = null` shape.** That shape is the sign-in context:
   it reads every credential, session, one-time code and portal account of the center. A
   signed-in parent or student running with it would see other families' rows. Until

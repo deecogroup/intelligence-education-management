@@ -6,6 +6,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
+import { maskPhone } from "../../src/lib/phone";
 import {
   appUser,
   attendance,
@@ -26,6 +27,7 @@ import {
   importJob,
   importMapping,
   importRow,
+  messageSendLog,
   oneTimeCode,
   portalAccount,
   portalAccountStudent,
@@ -237,6 +239,15 @@ async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
     channel: "sms",
     expiresAt: past,
     attempts: 5,
+  });
+  // The fake channel's log entry for that code (issue #42): masked phone, never the code.
+  await tx.insert(messageSendLog).values({
+    tenantId,
+    channel: "fake",
+    purpose: "portal_sign_in",
+    recipientMasked: maskPhone(pa.phone)!,
+    status: "sent",
+    occurredAt: past,
   });
 }
 

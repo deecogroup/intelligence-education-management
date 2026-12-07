@@ -43,6 +43,13 @@
       "when": 1796666912222,
       "tag": "0005_schema_v2_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796668482548,
+      "tag": "0007_message_send_log",
+      "breakpoints": true
     }
   ]
 }
