@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
-import { CENTER_A, centerUrl } from "./center-url";
+import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import { deniedEntriesOf, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
 
 // Staff pages live on a center subdomain (#4), behind sign-in (#5), with role × branch checks
-// (#6). Runs with FEATURE_IMPORT_WIZARD=on (see playwright.config.ts): files in memory.
+// (#6). Runs with FEATURE_IMPORT_WIZARD=on (see playwright.config.ts) on the seeded fake
+// centers, signed in as their seeded staff users; files go to a temporary storage directory.
 // Seed center A: sales works at branch 2 only; teacher, HR and accountant at both branches.
 const sample = path.join(__dirname, "fixtures", "hoc-vien-mau.csv");
 const [BRANCH_1, BRANCH_2] = SEED.A.branches;
@@ -20,6 +21,17 @@ async function uploadAs(page: Page, branchId: string) {
     return { status: res.status, body: await res.json().catch(() => null) };
   }, branchId);
 }
+
+/**
+ * Signs in as `role` in the browser, then returns headers for direct API calls. Node does not
+ * resolve *.localhost, so calls go to baseURL with the center's Host and the session cookie.
+ */
+async function apiHeaders(page: Page, baseURL: string | undefined, role: string, center: string = CENTER_A.label) {
+  await signIn(page, baseURL, center, role);
+  const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
+  return { host: new URL(centerUrl(baseURL, center)).host, cookie };
+}
+const csvFile = (text: string) => ({ name: "a.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
 
 test("upload a CSV, see the preview, fix the mapping and save it", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label);
@@ -118,4 +130,35 @@ test("the upload API answers 401 without a session", async ({ request, baseURL }
   });
   expect(res.status()).toBe(401);
   expect(await res.json()).toEqual({ error: { code: "auth.unauthenticated" } });
+});
+
+test("roles that do not import cannot save a mapping (403); another center cannot see the job (404)", async ({ browser, baseURL }) => {
+  const as = async (role: string, center: string = CENTER_A.label) => {
+    const context = await browser.newContext();
+    const headers = await apiHeaders(await context.newPage(), baseURL, role, center);
+    return { context, headers };
+  };
+  const owner = await as("owner");
+  const up = await owner.context.request.post("/api/import/files", {
+    headers: owner.headers,
+    multipart: { branchId: CENTER_A.branch1, file: csvFile("Họ tên,SĐT phụ huynh\nA,0100000001\n") },
+  });
+  expect(up.status()).toBe(201);
+  const { jobId } = await up.json();
+  const put = (headers: Record<string, string>) =>
+    owner.context.request.put(`/api/import/jobs/${jobId}/mapping`, {
+      headers: { ...headers, "content-type": "application/json" },
+      data: { mapping: ["studentFullName", "parentPhone"] },
+    });
+
+  for (const role of ["teacher", "hr", "accountant"]) {
+    const other = await as(role);
+    expect((await put(other.headers)).status()).toBe(403);
+    await other.context.close();
+  }
+  const otherCenter = await as("owner", CENTER_B.label);
+  expect((await put(otherCenter.headers)).status()).toBe(404);
+  expect((await put(owner.headers)).status()).toBe(200);
+  await otherCenter.context.close();
+  await owner.context.close();
 });

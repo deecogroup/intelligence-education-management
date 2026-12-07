@@ -11,7 +11,7 @@ describe("parseEnv", () => {
     expect(env.DATABASE_URL).toBeUndefined();
   });
 
-  it("allows the import wizard (in-memory storage) only on localhost", () => {
+  it("allows the import wizard (unfinished) only on localhost", () => {
     expect(parseEnv({ FEATURE_IMPORT_WIZARD: "on" }).FEATURE_IMPORT_WIZARD).toBe("on");
     expect(() => parseEnv({ FEATURE_IMPORT_WIZARD: "on", APP_ROOT_DOMAIN: "example.com" })).toThrow();
     // The demo mode (fake tenant, role from a header) was removed with issue #6.

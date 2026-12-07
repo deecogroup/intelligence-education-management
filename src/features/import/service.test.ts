@@ -101,4 +101,12 @@ describe("saveImportMapping", () => {
       branchId: "b1",
     });
   });
+
+  it("stores the mapping on the job itself", async () => {
+    const r = await upload(ctx());
+    if (!r.ok) throw new Error("expected ok");
+    const mapping = ["studentFullName", "parentPhone", null];
+    await saveImportMapping(deps, ctx(), { jobId: r.jobId, mapping });
+    expect((await deps.repo.getJob("t1", r.jobId))?.mapping).toEqual(mapping);
+  });
 });

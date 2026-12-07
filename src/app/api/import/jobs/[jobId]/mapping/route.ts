@@ -1,15 +1,18 @@
 import { z } from "zod";
-import { requireStaffRoute } from "@/lib/auth";
-import { isSameOriginRequest } from "@/lib/auth/origin";
-import { errorResponse } from "@/lib/errors";
-import { authorize, handleStaffRoute } from "@/lib/permissions";
+import { withTenant } from "@/db";
 import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { saveImportMapping } from "@/features/import/service";
+import { isSameOriginRequest, requireStaffRoute } from "@/lib/auth";
+import { errorResponse } from "@/lib/errors";
+import { authorize, handleStaffRoute } from "@/lib/permissions";
+
+const ERRORS = { 404: "notFound", 409: "conflict" } as const;
 
 const bodySchema = z.strictObject({ mapping: z.array(z.unknown()).max(500) });
 
 // Import wizard step 2: save the column mapping (JSON: { mapping: (field | null)[] }).
 // The branch is the stored job's; saveImportMapping() checks role × branch (403, audited).
+// A job hidden by row-level security (other branch or center) answers 404, never 403.
 export function PUT(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/mapping">) {
   return handleStaffRoute(request, async () => {
     if (!importWizardEnabled()) return new Response(null, { status: 404 });
@@ -29,9 +32,12 @@ export function PUT(request: Request, { params }: RouteContext<"/api/import/jobs
     const parsed = bodySchema.safeParse(body);
     if (!parsed.success) return Response.json({ error: "badRequest" }, { status: 400 });
 
-    const result = await saveImportMapping(importDeps(), session.ctx, { jobId: jobId.data, mapping: parsed.data.mapping });
+    const ctx = session.ctx;
+    const result = await withTenant(ctx, (tx) =>
+      saveImportMapping(importDeps(tx), ctx, { jobId: jobId.data, mapping: parsed.data.mapping }),
+    );
     if (result.ok) return Response.json({ ok: true });
     if (result.status === 422) return Response.json({ error: "invalidMapping", problem: result.problem }, { status: 422 });
-    return Response.json({ error: "notFound" }, { status: 404 });
+    return Response.json({ error: ERRORS[result.status] }, { status: result.status });
   });
 }

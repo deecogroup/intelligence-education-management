@@ -34,11 +34,12 @@ const schema = z
     DATABASE_OWNER_URL: z.string().url().optional(),
     // Root domain that center subdomains hang off, e.g. `yourapp.com`. Required in production.
     APP_ROOT_DOMAIN: z.string().trim().min(1).optional(),
-    // Import wizard (#11): "on" or "off". The wizard runs as the signed-in user with the
-    // role × branch checks (#6); the old "demo" mode (fake tenant, x-demo-role header) is gone.
-    // Uploaded files and mappings are still kept in memory, so parseEnv refuses "on" unless
-    // the root domain is localhost, until the wizard uses the database tables and the storage
-    // adapter. Never upload real customer files except on a local machine.
+    // Import wizard (#11, #27): unfinished feature, "on" or "off". The wizard runs as the
+    // signed-in user with the role × branch checks (#6); the old "demo" mode (fake tenant,
+    // x-demo-role header) is gone. Jobs and mappings are in the database and files go through
+    // the storage adapter (#57), but parseEnv still refuses "on" unless the root domain is
+    // localhost: the wizard is unfinished, there is no cloud blob adapter yet (0001), and real
+    // customer files may only be uploaded on a local machine.
     FEATURE_IMPORT_WIZARD: z
       .string()
       .trim()
@@ -52,6 +53,9 @@ const schema = z
               : "FEATURE_IMPORT_WIZARD must be on or off",
         }),
       ),
+    // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
+    // containers). Unset = in memory, lost on restart; refused in production.
+    FILE_STORAGE_DIR: z.string().trim().min(1).optional(),
     // Number of reverse proxies in front of the app that append to X-Forwarded-For (0004-auth).
     // 0 = no trusted proxy: the client IP is unknown and recorded as null (local development).
     // Expected 1 behind Azure Container Apps ingress (verify on staging). Set it exactly: too high lets clients choose
@@ -123,9 +127,9 @@ const LOCAL_HOSTS = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
   const parsed = schema.parse(source);
-  // The import wizard still keeps files in memory: a local machine only.
+  // The import wizard is unfinished and real customer files stay on local machines: localhost only.
   if (parsed.FEATURE_IMPORT_WIZARD === "on" && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
-    throw new Error("FEATURE_IMPORT_WIZARD=on is only allowed when APP_ROOT_DOMAIN is localhost (in-memory storage)");
+    throw new Error("FEATURE_IMPORT_WIZARD=on is only allowed when APP_ROOT_DOMAIN is localhost");
   }
   // The insecure cookie has no __Host- prefix and no Secure flag: a local machine only.
   if (parsed.AUTH_INSECURE_DEV_COOKIE && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {

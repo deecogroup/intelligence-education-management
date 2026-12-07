@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { requireStaffRoute } from "@/lib/auth";
-import { isSameOriginRequest } from "@/lib/auth/origin";
-import { errorResponse } from "@/lib/errors";
-import { authorize, handleStaffRoute } from "@/lib/permissions";
+import { withTenant } from "@/db";
 import { MAX_FILE_BYTES } from "@/features/import/parse";
 import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { uploadImportFile } from "@/features/import/service";
+import { isSameOriginRequest, requireStaffRoute } from "@/lib/auth";
+import { errorResponse } from "@/lib/errors";
+import { authorize, handleStaffRoute } from "@/lib/permissions";
 
 // Import wizard step 1: upload a file (multipart: "file", "branchId").
 // 0007 order: signed-in staff (401) → same origin → input → role × branch (403, audited) → work.
@@ -40,12 +40,17 @@ export function POST(request: Request) {
     authorize(session, "write", "import", branchId.data, { entity: { type: "import_job" } });
     if (file.size > MAX_FILE_BYTES) return Response.json({ error: "tooLarge" }, { status: 413 });
 
-    const result = await uploadImportFile(importDeps(), session.ctx, {
-      branchId: branchId.data,
-      fileName: file.name,
-      contentType: file.type || "application/octet-stream",
-      bytes: new Uint8Array(await file.arrayBuffer()),
-    });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const ctx = session.ctx;
+    // Row-level security (withTenant) backstops tenant, branch and role on the job row.
+    const result = await withTenant(ctx, (tx) =>
+      uploadImportFile(importDeps(tx), ctx, {
+        branchId: branchId.data,
+        fileName: file.name,
+        contentType: file.type || "application/octet-stream",
+        bytes,
+      }),
+    );
     if (!result.ok) return Response.json({ error: result.error }, { status: result.error === "tooLarge" ? 413 : 400 });
     return Response.json(result, { status: 201 });
   });

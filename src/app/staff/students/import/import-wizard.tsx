@@ -85,7 +85,7 @@ export function ImportWizard({ branches, defaultBranchId }: { branches: Branch[]
       if (problem?.code === "missingRequired" || problem?.code === "duplicateField") {
         return setError(t(`errors.${problem.code}`, { fields: fieldList(problem.fields) }));
       }
-      setError(res.status === 403 ? t("errors.forbidden") : t("errors.generic"));
+      setError(res.status === 403 ? t("errors.forbidden") : res.status === 409 ? t("errors.conflict") : t("errors.generic"));
     } catch {
       setError(t("errors.generic"));
     } finally {

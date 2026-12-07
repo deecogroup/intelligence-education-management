@@ -2,9 +2,9 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
-import { importWizardEnabled } from "@/features/import/runtime";
+import { importBranches, importWizardEnabled } from "@/features/import/runtime";
 import { requireStaff } from "@/lib/auth";
-import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { checkPageAccess, getBranchScope } from "@/lib/permissions";
 import { ImportWizard } from "./import-wizard";
 
 // Office staff screen (desktop-first, works at 375 px). Behind FEATURE_IMPORT_WIZARD.
@@ -30,11 +30,11 @@ async function ImportPageContent() {
       </div>
     );
   }
-  const allowed = new Set(allowedBranchIdsFor(session, "write", "import"));
-  const [all, scope] = await Promise.all([listAllowedBranches(session), getBranchScope()]);
-  const branches = all.filter((b) => allowed.has(b.id));
-  // Start on the branch chosen in the switcher, when one is chosen and allowed here.
-  const defaultBranchId = scope.selected && allowed.has(scope.selected) ? scope.selected : undefined;
+  // Active branches where the role may import (permission map), for the picker.
+  const [branches, scope] = await Promise.all([importBranches(session), getBranchScope()]);
+  // Start on the branch chosen in the switcher, when one is chosen and offered here.
+  const defaultBranchId =
+    scope.selected && branches.some((b) => b.id === scope.selected) ? scope.selected : undefined;
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       {heading}

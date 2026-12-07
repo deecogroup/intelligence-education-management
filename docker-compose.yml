@@ -51,6 +51,10 @@ services:
       # Required in production builds. Public, local-only value; real environments take it
       # from the secret store.
       AUTH_EMAIL_HMAC_KEY: local-compose-only-email-hmac-key-not-secret
+      # Private uploaded files (imports), kept in a named volume.
+      FILE_STORAGE_DIR: /var/lib/iem/files
+    volumes:
+      - app-files:/var/lib/iem/files
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
@@ -59,3 +63,4 @@ services:
 
 volumes:
   db-data:
+  app-files:
