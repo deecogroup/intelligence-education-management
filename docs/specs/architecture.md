@@ -67,10 +67,10 @@ exported from `@/db`). It opens a transaction and sets, with `set_config(name, v
 | Setting | SQL helper | Value |
 |---|---|---|
 | `app.tenant_id` | `app_current_tenant_id()` | Tenant uuid, from the subdomain. Required. |
-| `app.actor_type` | `app_current_actor_type()` | `user`, `anonymous`, `system` or `platform` (`0006` §4, issue #50). The helper returns NULL when the value is missing or does not fit `app.user_id`/`app.role` (a `user` has both, every other actor neither). |
+| `app.actor_type` | `app_current_actor_type()` | `user`, `anonymous`, `system` or `platform` (`0006` §4, issue #50). The helper returns NULL when the value is missing or does not fit `app.user_id`/`app.role` (a `user` has both, every other actor neither) or, for `anonymous`, when `app.branch_ids` is not empty. |
 | `app.user_id` | `app_current_user_id()` | Signed-in staff user, `''` before sign-in. |
 | `app.role` | `app_current_role()` | Staff role, `''` before sign-in. |
-| `app.branch_ids` | `app_current_branch_ids()`, `app_branch_allowed(uuid)` | Comma-separated uuids of branches the user may access. |
+| `app.branch_ids` | `app_current_branch_ids()`, `app_branch_allowed(uuid)` | Comma-separated uuids of branches the user may access. Since `0007`, `app_branch_allowed` is also false when `app_current_actor_type()` is NULL, so an inconsistent context reads no branch-scoped row. |
 
 ```ts
 import { withTenant, type RequestContext } from "@/db";
@@ -552,6 +552,10 @@ active `teacher` profile (NULL for any other role), and the policies compare it 
   the restrictive policy `class_session_taught_delete` hides taught rows from other deleters,
   and trigger `class_session_delete_guard` refuses deletes cascaded from `class` (cascades
   bypass RLS); deletes made through the owner login role (offboarding, seed) pass.
+  **Tenant offboarding must connect as `iem_owner`, not as a Postgres superuser:** the
+  trigger checks `pg_has_role(session_user, 'iem_app', 'MEMBER')`, which is true for every
+  superuser, so a superuser without an owner or branch-manager context is refused on taught
+  sessions like the app (fails closed; run it as `iem_owner` instead of weakening the check).
   `taught_at >= starts_at` (CHECK `class_session_taught_at_check`), so **a session cannot be
   marked taught before it starts**: slice B's `saveAttendance` may record attendance in the
   window before the start (defaults row 22) but marks the session taught only once

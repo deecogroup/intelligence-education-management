@@ -208,6 +208,10 @@ CREATE POLICY restricted_credential ON user_credential AS RESTRICTIVE
   USING (app_current_user_id() IS NULL OR user_id = app_current_user_id())
   WITH CHECK (app_current_user_id() IS NULL OR user_id = app_current_user_id());
 
+CREATE OR REPLACE FUNCTION app_branch_allowed(p_branch_id uuid) RETURNS boolean
+  LANGUAGE sql STABLE PARALLEL SAFE
+  AS $$ SELECT p_branch_id = ANY (public.app_current_branch_ids()) $$;
+
 REVOKE ALL ON FUNCTION app_current_actor_type() FROM iem_app;
 DROP FUNCTION IF EXISTS app_current_actor_type();
 

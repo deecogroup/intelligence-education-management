@@ -28,15 +28,17 @@ function restrictedImports(blockFakeData, blockPlatform = true) {
 // any future app.*_id/_ids/_type) are set only by src/db (withTenant, withSystemActor,
 // listActiveTenantIds). Any string that calls set_config/current_setting or names such a
 // setting is an error elsewhere. DB tests (tests/db) may set them to simulate attacks.
+// Case-insensitive: Postgres setting and function names are (SET_CONFIG('APP.ROLE', ...),
+// SET LOCAL APP.ACTOR_TYPE ...). Covers TS and JS sources in src/ (outside src/db) and scripts/.
 const CONTEXT_SETTING = String.raw`set_config|current_setting|\bapp\.(role|[a-z_]+_(id|ids|type))\b`;
 const contextSettingRule = [
   "error",
   {
-    selector: `Literal[value=/${CONTEXT_SETTING}/]`,
+    selector: `Literal[value=/${CONTEXT_SETTING}/i]`,
     message: "Request-context settings (set_config, app.*) are set only in src/db/. Use withTenant() or withSystemActor() from @/db.",
   },
   {
-    selector: `TemplateElement[value.raw=/${CONTEXT_SETTING}/]`,
+    selector: `TemplateElement[value.raw=/${CONTEXT_SETTING}/i]`,
     message: "Request-context settings (set_config, app.*) are set only in src/db/. Use withTenant() or withSystemActor() from @/db.",
   },
 ];
@@ -56,7 +58,7 @@ const eslintConfig = defineConfig([
     rules: { "no-restricted-imports": ["error", restrictedImports(true, false)] },
   },
   {
-    files: ["src/**/*.{ts,tsx,mts}", "scripts/**/*.{ts,mts}"],
+    files: ["src/**/*.{ts,tsx,mts,js,mjs}", "scripts/**/*.{ts,tsx,mts,js,mjs}"],
     ignores: ["src/db/**"],
     rules: { "no-restricted-syntax": contextSettingRule },
   },

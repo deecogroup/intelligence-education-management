@@ -17,15 +17,20 @@ ALTER TABLE "class_session" ADD CONSTRAINT "class_session_taught_at_check" CHECK
 
 -- ===== #50: actor type =====================================================================
 -- The actor of the request context (src/db/context.ts). NULL when the setting is missing or
--- inconsistent with app.user_id / app.role (a `user` needs both, every other actor neither),
--- so a hand-made context matches no actor clause. Same shape as the 0001 helpers.
+-- inconsistent with app.user_id / app.role / app.branch_ids (a `user` needs a user and a role,
+-- every other actor neither; `anonymous` also has no branches), so a hand-made context matches
+-- no actor clause. Same shape as the 0001 helpers.
 CREATE FUNCTION app_current_actor_type() RETURNS text
   LANGUAGE sql STABLE PARALLEL SAFE
   AS $$ SELECT CASE
            WHEN s.a = 'user'
                 AND public.app_current_user_id() IS NOT NULL AND public.app_current_role() IS NOT NULL
              THEN s.a
-           WHEN s.a IN ('anonymous', 'system', 'platform')
+           WHEN s.a = 'anonymous'
+                AND public.app_current_user_id() IS NULL AND public.app_current_role() IS NULL
+                AND cardinality(public.app_current_branch_ids()) = 0
+             THEN s.a
+           WHEN s.a IN ('system', 'platform')
                 AND public.app_current_user_id() IS NULL AND public.app_current_role() IS NULL
              THEN s.a
          END
@@ -34,6 +39,14 @@ CREATE FUNCTION app_current_actor_type() RETURNS text
 REVOKE ALL ON FUNCTION app_current_actor_type() FROM PUBLIC;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app_current_actor_type() TO iem_app;
+--> statement-breakpoint
+-- Branch-scoped rows need a consistent actor: a context whose actor resolves to NULL (missing
+-- app.actor_type, or e.g. an `anonymous` actor with branch ids set by hand) reads and writes no
+-- branch-scoped row, whatever app.branch_ids says. Signature, owner and grants unchanged.
+CREATE OR REPLACE FUNCTION app_branch_allowed(p_branch_id uuid) RETURNS boolean
+  LANGUAGE sql STABLE PARALLEL SAFE
+  AS $$ SELECT p_branch_id = ANY (public.app_current_branch_ids())
+               AND public.app_current_actor_type() IS NOT NULL $$;
 --> statement-breakpoint
 
 -- Sign-in tables (ADR 0008, architecture.md §5): "no user in context" becomes "the anonymous

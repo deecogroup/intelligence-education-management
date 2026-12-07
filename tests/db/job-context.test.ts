@@ -111,6 +111,26 @@ describe("app.actor_type and app_current_actor_type()", () => {
     expect(r).toEqual([null, null, null]);
   });
 
+  it("an anonymous actor with hand-set branch ids resolves to no actor and reads no branch rows", async () => {
+    const branchIds = A.branches.map((b) => b.id).join(",");
+    const tables = ["class_session", "class", "room"];
+    for (const table of tables) {
+      const n = await withTenant(ownerCtx(), (tx) => count(tx, sql`select count(*)::int as n from ${sql.identifier(table)}`), app.db);
+      expect(n, `seed has ${table} rows`).toBeGreaterThan(0);
+    }
+    const r = await inRolledBack(anonymousContext(A.id), async (tx) => {
+      await tx.execute(sql`select set_config('app.branch_ids', ${branchIds}, true)`);
+      const out: Record<string, unknown> = {
+        actor: (await rows<{ a: string | null }>(tx, sql`select app_current_actor_type() as a`))[0].a,
+      };
+      for (const table of tables) {
+        out[table] = await count(tx, sql`select count(*)::int as n from ${sql.identifier(table)}`);
+      }
+      return out;
+    });
+    expect(r).toEqual({ actor: null, class_session: 0, class: 0, room: 0 });
+  });
+
   it("the helper is owned by iem_owner and runs as the invoker", async () => {
     const [f] = await read<{ owner: string; secdef: boolean }>(
       ownerCtx(),

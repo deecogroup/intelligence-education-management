@@ -40,7 +40,11 @@ export type RequestContext = UserContext | AnonymousContext | SystemContext | Pl
 
 const base = { tenantId: z.uuid(), branchIds: z.array(z.uuid()) };
 const variants = z.discriminatedUnion("actorType", [
-  z.object({ ...base, actorType: z.literal("user"), userId: z.uuid(), role: z.enum(STAFF_ROLES) }).strict(),
+  // Not strict: a signed-in staff session (requireStaff()) carries display fields such as
+  // fullName and expiresAt; zod strips unknown keys, so only the five context fields reach
+  // contextSettings(). The other actors stay strict so they can never carry a user, role or
+  // other identity by accident.
+  z.object({ ...base, actorType: z.literal("user"), userId: z.uuid(), role: z.enum(STAFF_ROLES) }),
   z
     .object({
       ...base,

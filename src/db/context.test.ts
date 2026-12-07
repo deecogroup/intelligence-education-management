@@ -20,6 +20,28 @@ describe("contextSettings", () => {
     });
   });
 
+  it("accepts a staff session object with extra fields and uses only the context fields", () => {
+    const ctx = { actorType: "user" as const, tenantId: T, userId: U, role: "owner" as const, branchIds: [B1] };
+    const session = { ...ctx, ctx, fullName: "Nguyễn Văn Mẫu", expiresAt: new Date() };
+    expect(contextSettings(session)).toEqual({
+      "app.tenant_id": T,
+      "app.actor_type": "user",
+      "app.user_id": U,
+      "app.role": "owner",
+      "app.branch_ids": B1,
+    });
+    expect(requestContextSchema.parse(session)).toEqual(ctx);
+  });
+
+  it("keeps the anonymous and system shapes strict (no extra identity fields)", () => {
+    for (const bad of [
+      { ...anonymousContext(T), platformAdminId: U },
+      { actorType: "system", tenantId: T, userId: null, role: null, branchIds: [], fullName: "x" },
+    ]) {
+      expect(() => contextSettings(bad as unknown as RequestContext), JSON.stringify(bad)).toThrow();
+    }
+  });
+
   it("maps the anonymous (pre-sign-in) context, which has no branches", () => {
     expect(contextSettings(anonymousContext(T))).toEqual({
       "app.tenant_id": T,
