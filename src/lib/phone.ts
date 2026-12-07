@@ -47,3 +47,9 @@ export function maskPhone(value: string): string | null {
   const n = normalizeVnPhone(value);
   return n ? "*".repeat(7) + n.slice(-3) : null;
 }
+
+/** For display: a normalised number as "0xxx xxx xxx" (glossary); anything else unchanged. */
+export function formatVnPhone(value: string): string {
+  const n = normalizeVnPhone(value);
+  return n ? `${n.slice(0, 4)} ${n.slice(4, 7)} ${n.slice(7)}` : value.trim();
+}

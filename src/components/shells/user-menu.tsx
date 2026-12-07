@@ -18,11 +18,14 @@ export function UserMenu({
   userName,
   roleLabel,
   onSignOut = signOut,
+  showProfile = true,
 }: {
   userName?: string;
   roleLabel?: string;
   /** Server Action that ends the session: staff sign-out unless given (portal: portalSignOut). */
   onSignOut?: () => Promise<void>;
+  /** The profile item; hidden in the portal until a portal profile exists. */
+  showProfile?: boolean;
 }) {
   const t = useTranslations("shell.userMenu");
   const [signingOut, startSignOut] = useTransition();
@@ -43,10 +46,12 @@ export function UserMenu({
           {roleLabel && <span className="text-xs font-normal text-muted-foreground">{roleLabel}</span>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem>
-          <UserIcon aria-hidden />
-          {t("profile")}
-        </DropdownMenuItem>
+        {showProfile && (
+          <DropdownMenuItem>
+            <UserIcon aria-hidden />
+            {t("profile")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           variant="destructive"
           disabled={signingOut}

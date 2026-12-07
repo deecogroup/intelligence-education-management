@@ -41,7 +41,7 @@ async function Login() {
           <LoginForm />
           <Link
             href={PORTAL_SIGN_IN_PATH}
-            className="min-h-touch inline-flex items-center text-sm text-muted-foreground underline-offset-4 hover:underline"
+            className="min-h-touch inline-flex items-center text-sm text-muted-foreground underline underline-offset-4"
           >
             {t("portalLink")}
           </Link>

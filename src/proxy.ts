@@ -20,6 +20,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   isPortalPath,
+  isStaffApiPath,
   isStaffPath,
   LOGIN_PATH,
   PORTAL_HOME,
@@ -63,12 +64,15 @@ export async function proxy(request: NextRequest) {
         // Signed in to the portal only: staff pages are not theirs (403, #43 AC6). Cookie
         // presence only; requireStaff() still refuses anyone without a staff session.
         if (has(portalCookieOptions(insecure).name)) {
-          return new NextResponse(renderPortalForbiddenPage(PORTAL_HOME), {
+          return new NextResponse(renderPortalForbiddenPage(PORTAL_HOME, LOGIN_PATH), {
             status: FORBIDDEN_STATUS,
             headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
           });
         }
         return NextResponse.redirect(new URL(LOGIN_PATH, request.url));
+      }
+      if (isStaffApiPath(path) && !has(sessionCookieOptions(insecure).name) && has(portalCookieOptions(insecure).name)) {
+        return NextResponse.json({ error: "forbidden" }, { status: FORBIDDEN_STATUS, headers: { "Cache-Control": "no-store" } });
       }
       if (isPortalPath(path) && !has(portalCookieOptions(insecure).name)) {
         return NextResponse.redirect(new URL(PORTAL_SIGN_IN_PATH, request.url));

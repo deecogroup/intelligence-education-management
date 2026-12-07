@@ -7,7 +7,7 @@ import type { PortalSignInFailureReason, SignInMethod } from "@/lib/audit/action
 import { env } from "@/lib/env";
 import { getOneTimeCodeRoute, type OneTimeCodeRoute } from "@/lib/messaging/one-time-code";
 import { maskPhone, normalizeVnPhone } from "@/lib/phone";
-import { normalizeIp } from "@/lib/request/client-ip";
+import { normalizeIp, warnOnceIfClientIpUnknown } from "@/lib/request/client-ip";
 import { SESSION_ABSOLUTE_MS, SESSION_EXTEND_INTERVAL_MS, SESSION_IDLE_MS } from "../config";
 import { ipRateLimitBucket } from "../rate-limit";
 import { generateSessionToken, hashSessionToken } from "../token";
@@ -24,6 +24,8 @@ export type PortalOptions = { db?: DbOption; limits?: SendLimits; hmacKey?: stri
 
 export function sendLimitsFromEnv(): SendLimits {
   const e = env();
+  // Without a trusted proxy the client IP is unknown and the per-IP limit is off: say so once.
+  warnOnceIfClientIpUnknown(e);
   return {
     maxPerPhone: e.OTP_MAX_PER_PHONE,
     maxPerIp: e.OTP_MAX_PER_IP,
@@ -192,7 +194,12 @@ export async function verifyPortalCode(
         await auditFailure(tx, tenantId, { accountId, reason, method, phone, request });
       };
 
-      if (!row || !row.usable) {
+      if (!row) {
+        // No code was ever requested for this number here: nothing to audit (an unlimited
+        // loop of such checks must not grow the audit log, review S2).
+        return { ok: false as const, error: "code_expired" as const };
+      }
+      if (!row.usable) {
         await fail("code_expired");
         return { ok: false as const, error: "code_expired" as const };
       }

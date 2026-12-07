@@ -30,7 +30,7 @@ async function ThemedShell({ children }: { children: ReactNode }) {
         <>
           {/* Children's names need the portal context; hidden while there is fewer than two. */}
           <ChildSwitcher items={[]} />
-          <UserMenu roleLabel={t(session.kind)} onSignOut={portalSignOut} />
+          <UserMenu roleLabel={t(session.kind)} onSignOut={portalSignOut} showProfile={false} />
         </>
       }
     >

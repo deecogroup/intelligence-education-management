@@ -16,7 +16,7 @@ import { randomTestIp, SESSION_COOKIE, signIn } from "./sign-in";
 // Codes come from the fake channel's dev outbox. Each test sets its own X-Forwarded-For so it
 // has its own per-IP send limit, and its own seeded guardian phone.
 
-const SENT = /đã được đăng ký với trung tâm, mã xác nhận gồm 6 chữ số vừa được gửi/;
+const SENT = /Trung tâm đã gửi mã xác nhận gồm 6 chữ số tới số .* nếu số này đã đăng ký với trung tâm/;
 
 test.beforeEach(async ({ page }) => {
   await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
@@ -86,7 +86,7 @@ test("a portal session is refused on another center and on staff pages", async (
   // Staff pages answer 403 for a parent.
   const staff = await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff"));
   expect(staff?.status()).toBe(403);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Trang dành cho nhân viên trung tâm");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Trang này dành cho nhân viên trung tâm");
 
   // The same token planted on center B's host is not a session there.
   const hostB = new URL(centerUrl(baseURL, CENTER_B.label)).hostname;
@@ -104,9 +104,10 @@ test("a staff session does not open the portal as a parent", async ({ page, base
 
 test("the sign-in page fits the phone width and links staff to their login", async ({ page, baseURL }) => {
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/portal/sign-in"));
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Đăng nhập dành cho phụ huynh và học viên");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Đăng nhập");
+  await expect(page.getByText("Cổng thông tin dành cho phụ huynh và học viên.")).toBeVisible();
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
-  await page.getByRole("link", { name: "Nhân viên trung tâm? Đăng nhập tại đây" }).click();
+  await page.getByRole("link", { name: "Nhân viên, giáo viên: đăng nhập bằng email" }).click();
   await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/login"));
 });

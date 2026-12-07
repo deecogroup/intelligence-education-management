@@ -1,9 +1,10 @@
+import { PORTAL_CODE_TTL_MINUTES } from "../config";
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 // Portal one-time codes (ADR 0010 §2): 6 digits, only an HMAC is stored.
 
 /** How long a code is valid (0004 §8). The SMS text says "5 phút": change both together. */
-export const CODE_TTL_MS = 5 * 60 * 1000;
+export const CODE_TTL_MS = PORTAL_CODE_TTL_MINUTES * 60 * 1000;
 /** Guesses allowed per code (0004 §8). */
 export const MAX_CODE_ATTEMPTS = 5;
 

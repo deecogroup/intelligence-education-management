@@ -83,10 +83,22 @@ export function isPortalPath(pathname: string): boolean {
   return under(pathname, PORTAL_PATH_PREFIX) && !under(pathname, PORTAL_SIGN_IN_PATH);
 }
 
+/**
+ * Route handlers for staff (everything under /api except the health check and the future
+ * portal API). proxy.ts answers 403 there when the browser holds only a portal cookie
+ * (#43 AC6); the handlers themselves still answer 401 without a staff session.
+ */
+export function isStaffApiPath(pathname: string): boolean {
+  return under(pathname, "/api") && !under(pathname, "/api/health") && !under(pathname, "/api/portal");
+}
+
 /** Any path that needs a signed-in person (staff or portal). */
 export function isProtectedPath(pathname: string): boolean {
   return isStaffPath(pathname) || isPortalPath(pathname);
 }
+
+/** How long a portal one-time code is valid (0004 §8); the sign-in page and SMS say so. */
+export const PORTAL_CODE_TTL_MINUTES = 5;
 
 /** Where staff land after signing in. */
 export const STAFF_HOME = "/staff";

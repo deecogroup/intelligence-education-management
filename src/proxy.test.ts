@@ -143,6 +143,17 @@ describe("proxy(): session cookie presence (0004 §6)", () => {
     expect(html).not.toMatch(/<form|<script/i);
   });
 
+  it("answers 403 on staff route handlers for someone signed in to the portal only", async () => {
+    const res = await proxy(request("mau-a.localhost:3000", "/api/import/files", `__Host-iem_portal_session=${TOKEN}`));
+    expect(res.status).toBe(403);
+    const staff = await proxy(
+      request("mau-a.localhost:3000", "/api/import/files", `__Host-iem_session=${TOKEN}; __Host-iem_portal_session=${TOKEN}`),
+    );
+    expect(staff.headers.get("x-middleware-next")).toBe("1");
+    const none = await proxy(request("mau-a.localhost:3000", "/api/import/files"));
+    expect(none.headers.get("x-middleware-next")).toBe("1");
+  });
+
   it("lets staff through even when the browser also holds a portal cookie", async () => {
     const res = await proxy(
       request("mau-a.localhost:3000", "/staff", `__Host-iem_session=${TOKEN}; __Host-iem_portal_session=${TOKEN}`),

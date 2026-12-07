@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeMatches, generateCode, hashCode, unusableCodeHash } from "./code";
+import { CODE_TTL_MS, codeMatches, generateCode, hashCode, unusableCodeHash } from "./code";
 import { isOverSendLimit } from "./limits";
 
 const KEY = "test-only-otp-hmac-key-0123456789abcdef";
@@ -36,6 +36,10 @@ describe("one-time code hashing (ADR 0010)", () => {
     expect(codeMatches(h, hashCode(KEY, { tenantId: T, phone: "0100000001", code: "000000" }))).toBe(false);
     expect(codeMatches("abc", "abc")).toBe(false);
   });
+});
+
+it("keeps the code lifetime in step with what the page and the SMS say (5 phút)", () => {
+  expect(CODE_TTL_MS).toBe(5 * 60 * 1000);
 });
 
 describe("send limits", () => {

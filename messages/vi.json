@@ -117,7 +117,7 @@
       "invalid": "Email hoặc mật khẩu không đúng. Vui lòng thử lại.",
       "rateLimited": "Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau {minutes} phút."
     },
-    "portalLink": "Phụ huynh hoặc học viên? Đăng nhập bằng số điện thoại"
+    "portalLink": "Phụ huynh, học viên: đăng nhập bằng số điện thoại"
   },
   "designSystem": {
     "title": "Hệ thống thiết kế",
@@ -249,21 +249,22 @@
     }
   },
   "portalForbidden": {
-    "title": "Trang dành cho nhân viên trung tâm",
-    "description": "Tài khoản phụ huynh và học viên không mở được trang này.",
-    "backToPortal": "Về trang phụ huynh và học viên"
+    "title": "Trang này dành cho nhân viên trung tâm",
+    "description": "Phụ huynh và học viên xem thông tin học tập trên cổng thông tin của trung tâm.",
+    "backToPortal": "Về cổng thông tin",
+    "staffSignIn": "Đăng nhập cho nhân viên"
   },
   "portalSignIn": {
-    "title": "Đăng nhập dành cho phụ huynh và học viên",
+    "title": "Đăng nhập",
     "phoneStep": {
       "description": "Nhập số điện thoại đã đăng ký với trung tâm. Trung tâm sẽ gửi mã xác nhận qua tin nhắn.",
       "phone": "Số điện thoại",
-      "phoneHint": "Ví dụ: 0912 345 678",
+      "phoneHint": "09xx xxx xxx",
       "submit": "Nhận mã xác nhận",
       "submitting": "Đang gửi…"
     },
     "codeStep": {
-      "description": "Nếu số điện thoại {phone} đã được đăng ký với trung tâm, mã xác nhận gồm 6 chữ số vừa được gửi tới số này. Mã có hiệu lực trong 5 phút.",
+      "description": "Trung tâm đã gửi mã xác nhận gồm 6 chữ số tới số {phone} nếu số này đã đăng ký với trung tâm. Mã có hiệu lực trong {minutes} phút.",
       "code": "Mã xác nhận",
       "submit": "Đăng nhập",
       "submitting": "Đang đăng nhập…",
@@ -272,13 +273,15 @@
       "changePhone": "Đổi số điện thoại"
     },
     "errors": {
-      "invalid_phone": "Số điện thoại không hợp lệ. Vui lòng kiểm tra lại.",
+      "invalid_phone": "Số điện thoại chưa đúng. Vui lòng nhập số di động gồm 10 chữ số.",
       "rate_limited": "Đã yêu cầu quá nhiều lần. Vui lòng thử lại sau ít phút.",
-      "unavailable": "Hiện chưa đăng nhập bằng mã xác nhận được. Vui lòng liên hệ trung tâm.",
+      "unavailable": "Chưa đăng nhập được bằng mã xác nhận. Vui lòng liên hệ trung tâm.",
       "invalid_code": "Mã xác nhận không đúng. Vui lòng kiểm tra lại.",
       "code_expired": "Mã xác nhận đã hết hạn hoặc đã được dùng. Vui lòng gửi lại mã.",
-      "not_allowed": "Số điện thoại này chưa được dùng để đăng nhập. Vui lòng liên hệ trung tâm."
+      "not_allowed": "Số điện thoại này chưa được mở quyền đăng nhập cổng thông tin. Vui lòng liên hệ trung tâm."
     },
-    "staffLink": "Nhân viên trung tâm? Đăng nhập tại đây"
+    "staffLink": "Nhân viên, giáo viên: đăng nhập bằng email",
+    "subtitle": "Cổng thông tin dành cho phụ huynh và học viên.",
+    "metaTitle": "Đăng nhập cổng thông tin"
   }
 }
