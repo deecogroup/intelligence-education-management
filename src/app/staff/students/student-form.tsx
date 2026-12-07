@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { GUARDIAN_RELATIONSHIPS, MESSAGE_RECIPIENTS, STUDENT_STATUSES } from "@/db/schema";
 import type { AppError, Result } from "@/lib/errors";
 import { normalizeVnPhone } from "@/lib/phone";
-import { createStudentAction, updateStudentAction } from "./actions";
+import { createStudentAction, lookupParentPhoneAction, updateStudentAction } from "./actions";
 
 // Add / edit student form (issue #33). Desktop-first two columns, one column on phones.
 // Errors are codes from the server, shown next to their fields in Vietnamese (AC7).
@@ -91,12 +91,15 @@ export function StudentForm({
   const normalized = normalizeVnPhone(parentPhone);
   useEffect(() => {
     if (editing || !normalized) return;
-    const controller = new AbortController();
-    fetch(`/api/students/parent-lookup?phone=${encodeURIComponent(normalized)}`, { signal: controller.signal })
-      .then((r) => (r.ok ? (r.json() as Promise<Lookup>) : null))
-      .then((body) => setLookup(body))
+    let current = true;
+    lookupParentPhoneAction(normalized)
+      .then((r) => {
+        if (current) setLookup(r.ok ? r.data : null);
+      })
       .catch(() => {});
-    return () => controller.abort();
+    return () => {
+      current = false;
+    };
   }, [editing, normalized]);
   const shownLookup = normalized ? lookup : null;
 

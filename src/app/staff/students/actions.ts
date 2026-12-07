@@ -8,6 +8,7 @@ import { withTenant } from "@/db";
 import {
   addGuardian,
   createStudent,
+  lookupParentPhone,
   recordConsent,
   removeGuardian,
   updateGuardian,
@@ -17,9 +18,10 @@ import {
 } from "@/features/students/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
-import type { Result } from "@/lib/errors";
+import { ok, type Result } from "@/lib/errors";
 import type { PermissionContext } from "@/lib/permissions";
 import { handleStaffAction } from "@/lib/permissions";
+import { normalizeVnPhone } from "@/lib/phone";
 
 type Command<T> = (deps: StudentDeps, ctx: PermissionContext, raw: unknown) => Promise<Result<T>>;
 
@@ -51,4 +53,17 @@ export async function updateGuardianAction(input: unknown) {
 }
 export async function recordConsentAction(input: unknown) {
   return run(recordConsent, input);
+}
+
+/**
+ * AC2: as staff type a parent phone, whether it belongs to a parent of the center and which
+ * children they have (names only for the user's branches). A Server Action rather than a GET
+ * route: it is a tenant-wide query by phone, not a read of a record by id.
+ */
+export async function lookupParentPhoneAction(phone: unknown) {
+  return run(async (deps, ctx, raw) => {
+    const normalized = typeof raw === "string" ? normalizeVnPhone(raw) : null;
+    if (!normalized) return ok({ guardian: null, children: [] });
+    return ok(await lookupParentPhone(deps, ctx, normalized));
+  }, phone);
 }
