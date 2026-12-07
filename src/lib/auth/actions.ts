@@ -9,6 +9,7 @@ import { z } from "zod";
 import { withTenant } from "@/db";
 import { auditRequestFromHeaders, auditSignOut } from "@/lib/audit";
 import { env } from "@/lib/env";
+import { clearBranchCookie } from "@/lib/permissions/branch-cookie";
 import { getCurrentSite } from "@/lib/tenancy/current";
 import { EMAIL_MAX_LENGTH, LOGIN_PATH, PASSWORD_MAX_LENGTH, STAFF_HOME } from "./config";
 import { clearSessionCookie, readSessionCookie, setSessionCookie } from "./cookie";
@@ -62,6 +63,8 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
     });
   }
   await setSessionCookie(result.token, result.expiresAt);
+  // The branch switcher's choice belongs to the previous user of this browser.
+  await clearBranchCookie();
   redirect(STAFF_HOME);
 }
 
@@ -81,5 +84,6 @@ export async function signOut(): Promise<void> {
     }
   }
   await clearSessionCookie();
+  await clearBranchCookie();
   redirect(LOGIN_PATH);
 }

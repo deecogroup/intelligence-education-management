@@ -1,0 +1,249 @@
+import { describe, expect, it } from "vitest";
+import { STAFF_ROLES, type StaffRole } from "@/db/schema";
+import { NAV } from "@/components/shells/nav-config";
+import { PERMISSION_KEY } from "@/lib/audit/metadata";
+import {
+  allowedBranchIdsFor,
+  authorize,
+  can,
+  ForbiddenError,
+  PERMISSION_ACTIONS,
+  PERMISSION_RESOURCES,
+  PERMISSIONS,
+  permissionKey,
+  permissionScope,
+  type PermissionAction,
+  type PermissionContext,
+  type PermissionResource,
+} from "./map";
+import { STAFF_SECTION_PERMISSIONS } from "./sections";
+
+// Issue #6 AC 5: every role against tuition, teacher pay and commission, including denials.
+// Branch X is the user's branch, Y is another branch of the same center.
+
+const X = "00000000-0000-4000-8000-0000000000a1";
+const Y = "00000000-0000-4000-8000-0000000000b2";
+const ME = "00000000-0000-4000-8000-000000000101";
+const SOMEONE_ELSE = "00000000-0000-4000-8000-000000000202";
+
+const ctx = (role: StaffRole, branchIds: string[] = [X]): PermissionContext => ({
+  tenantId: "00000000-0000-4000-8000-000000000000",
+  userId: ME,
+  role,
+  // Owners are assigned every branch of the center (session.ts allowedBranchIds).
+  branchIds: role === "owner" ? [X, Y] : branchIds,
+});
+
+type Expect = "yes" | "no" | "own";
+
+/** roles.md, read as in 0006 §2 and defaults row 34. */
+const EXPECTED: Record<"tuition" | "teacher_pay" | "commission", Record<PermissionAction, Record<StaffRole, Expect>>> = {
+  tuition: {
+    read: { owner: "yes", branch_manager: "yes", accountant: "yes", hr: "no", sales: "yes", teacher: "no" },
+    write: { owner: "yes", branch_manager: "yes", accountant: "yes", hr: "no", sales: "yes", teacher: "no" },
+  },
+  teacher_pay: {
+    read: { owner: "yes", branch_manager: "yes", accountant: "yes", hr: "yes", sales: "no", teacher: "own" },
+    write: { owner: "yes", branch_manager: "no", accountant: "yes", hr: "yes", sales: "no", teacher: "no" },
+  },
+  commission: {
+    read: { owner: "yes", branch_manager: "yes", accountant: "yes", hr: "no", sales: "own", teacher: "no" },
+    write: { owner: "yes", branch_manager: "no", accountant: "yes", hr: "no", sales: "no", teacher: "no" },
+  },
+};
+
+const cases = (Object.keys(EXPECTED) as (keyof typeof EXPECTED)[]).flatMap((resource) =>
+  PERMISSION_ACTIONS.flatMap((action) =>
+    STAFF_ROLES.map((role) => ({ resource, action, role, expected: EXPECTED[resource][action][role] })),
+  ),
+);
+
+describe("restricted figures: tuition, teacher pay, commission", () => {
+  it("covers every role, action and family", () => {
+    expect(cases).toHaveLength(3 * 2 * 6);
+  });
+
+  it.each(cases)("$role $action $resource: $expected", ({ resource, action, role, expected }) => {
+    const c = ctx(role);
+    const subject = { subjectUserId: ME };
+    const other = { subjectUserId: SOMEONE_ELSE };
+    switch (expected) {
+      case "yes":
+        expect(can(c, action, resource, X)).toBe(true);
+        expect(can(c, action, resource, X, other)).toBe(true);
+        expect(can(c, action, resource)).toBe(true);
+        expect(permissionScope(c, action, resource)).toBe(role === "owner" ? "all" : "branch");
+        break;
+      case "own":
+        expect(can(c, action, resource, X, subject)).toBe(true);
+        expect(can(c, action, resource, X, other)).toBe(false);
+        expect(can(c, action, resource, X, { subjectUserId: null })).toBe(false);
+        expect(permissionScope(c, action, resource)).toBe("own");
+        break;
+      case "no":
+        expect(can(c, action, resource, X)).toBe(false);
+        expect(can(c, action, resource, X, subject)).toBe(false);
+        expect(can(c, action, resource)).toBe(false);
+        expect(permissionScope(c, action, resource)).toBeNull();
+        expect(() => authorize(c, action, resource, X)).toThrow(ForbiddenError);
+        break;
+    }
+  });
+
+  it.each(cases.filter((c) => c.expected !== "no" && c.role !== "owner"))(
+    "$role $action $resource: refused for a branch they are not assigned to",
+    ({ resource, action, role }) => {
+      const c = ctx(role);
+      expect(can(c, action, resource, Y, { subjectUserId: ME })).toBe(false);
+      try {
+        authorize(c, action, resource, Y, { subjectUserId: ME });
+        expect.unreachable();
+      } catch (e) {
+        expect(e).toBeInstanceOf(ForbiddenError);
+        expect(e).toMatchObject({ reason: "branch", branchId: Y, permission: `${resource}.${action}` });
+      }
+    },
+  );
+
+  it("owners reach every branch of the center, and nothing outside it", () => {
+    for (const resource of ["tuition", "teacher_pay", "commission"] as const) {
+      expect(can(ctx("owner"), "read", resource, X)).toBe(true);
+      expect(can(ctx("owner"), "read", resource, Y)).toBe(true);
+      expect(can(ctx("owner"), "read", resource, "00000000-0000-4000-8000-00000000ffff")).toBe(false);
+    }
+  });
+
+  it("a user with no branch may do nothing branch-wide", () => {
+    const c = ctx("accountant", []);
+    expect(can(c, "read", "tuition")).toBe(false);
+    expect(can(c, "read", "tuition", X)).toBe(false);
+  });
+});
+
+describe("other resources", () => {
+  const allowed = (resource: PermissionResource, action: PermissionAction) =>
+    STAFF_ROLES.filter((role) => can(ctx(role), action, resource, X));
+
+  it("students: office roles only", () => {
+    expect(allowed("students", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("students", "write")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+  });
+
+  it("enrolments (no prices): every role reads, office roles write", () => {
+    expect(allowed("enrolments", "read")).toEqual([...STAFF_ROLES]);
+    expect(allowed("enrolments", "write")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+  });
+
+  it("classes: every role reads, owner, branch managers and sales plan", () => {
+    expect(allowed("classes", "read")).toEqual([...STAFF_ROLES]);
+    expect(allowed("classes", "write")).toEqual(["owner", "branch_manager", "sales"]);
+  });
+
+  it("import: owner, branch managers and sales; teacher, HR and accountant refused", () => {
+    expect(allowed("import", "write")).toEqual(["owner", "branch_manager", "sales"]);
+    for (const role of ["teacher", "hr", "accountant"] as const) {
+      expect(can(ctx(role), "write", "import")).toBe(false);
+    }
+    expect(can(ctx("sales"), "write", "import", Y)).toBe(false);
+  });
+
+  it("settings and users: owner only", () => {
+    for (const resource of ["settings", "users"] as const) {
+      for (const action of PERMISSION_ACTIONS) expect(allowed(resource, action)).toEqual(["owner"]);
+    }
+  });
+
+  it("sales leaderboard: ranks for sales and those who see commission, never HR or teachers", () => {
+    expect(allowed("sales_leaderboard", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("sales_leaderboard", "write")).toEqual([]);
+  });
+
+  it("branches: every role in its own branches only", () => {
+    expect(allowed("branches", "read")).toEqual([...STAFF_ROLES]);
+    for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {
+      expect(can(ctx(role), "read", "branches", Y)).toBe(false);
+    }
+  });
+
+  it("allowedBranchIdsFor keeps only the user's branches where the action is allowed", () => {
+    expect(allowedBranchIdsFor(ctx("sales", [X, Y]), "write", "import")).toEqual([X, Y]);
+    expect(allowedBranchIdsFor(ctx("hr", [X, Y]), "write", "import")).toEqual([]);
+    expect(allowedBranchIdsFor(ctx("owner"), "read", "settings")).toEqual([X, Y]);
+  });
+});
+
+describe("map shape", () => {
+  it("has an entry for every resource and action, and only known roles", () => {
+    for (const resource of PERMISSION_RESOURCES) {
+      for (const action of PERMISSION_ACTIONS) {
+        const entry = PERMISSIONS[resource][action];
+        expect(entry).toBeDefined();
+        for (const role of Object.keys(entry)) expect(STAFF_ROLES).toContain(role);
+      }
+    }
+  });
+
+  it("only owners have the `all` scope", () => {
+    for (const resource of PERMISSION_RESOURCES) {
+      for (const action of PERMISSION_ACTIONS) {
+        for (const [role, scope] of Object.entries(PERMISSIONS[resource][action])) {
+          if (scope === "all") expect(role).toBe("owner");
+        }
+      }
+    }
+  });
+
+  it("every permission key is a valid audit permission key", () => {
+    for (const resource of PERMISSION_RESOURCES) {
+      for (const action of PERMISSION_ACTIONS) expect(permissionKey(action, resource)).toMatch(PERMISSION_KEY);
+    }
+  });
+
+  it("an unknown role is denied everything", () => {
+    const c = { ...ctx("owner"), role: "constructor" as StaffRole };
+    expect(can(c, "read", "students", X)).toBe(false);
+    expect(permissionScope(c, "read", "students")).toBeNull();
+  });
+});
+
+describe("ForbiddenError", () => {
+  it("carries the key, reason, branch and entity, and no ids in its message", () => {
+    try {
+      authorize(ctx("teacher"), "read", "tuition", X);
+      expect.unreachable();
+    } catch (e) {
+      const err = e as ForbiddenError;
+      expect(err.code).toBe("auth.forbidden");
+      expect(err.permission).toBe("tuition.read");
+      expect(err.reason).toBe("role");
+      expect(err.branchId).toBe(X);
+      expect(err.entity).toEqual({ type: "branch", id: X });
+      expect(err.message).not.toContain(X);
+      expect(err.message).not.toContain(ME);
+    }
+  });
+
+  it("names the tenant when no branch is involved, or the entity given", () => {
+    expect(() => authorize(ctx("hr"), "read", "settings")).toThrow(
+      expect.objectContaining({ entity: { type: "tenant", id: null } }),
+    );
+    expect(() => authorize(ctx("hr"), "write", "import", X, { entity: { type: "import_job" } })).toThrow(
+      expect.objectContaining({ entity: { type: "import_job" } }),
+    );
+  });
+});
+
+describe("staff sections", () => {
+  it("lists every staff navigation section", () => {
+    expect(Object.keys(STAFF_SECTION_PERMISSIONS).sort()).toEqual(NAV.staff.map((i) => i.segment).sort());
+  });
+
+  it("tuition and settings sections are closed to roles without access", () => {
+    const tuition = STAFF_SECTION_PERMISSIONS.tuition!;
+    expect(can(ctx("teacher"), tuition.action, tuition.resource)).toBe(false);
+    expect(can(ctx("hr"), tuition.action, tuition.resource)).toBe(false);
+    expect(can(ctx("sales"), tuition.action, tuition.resource)).toBe(true);
+    const settings = STAFF_SECTION_PERMISSIONS.settings!;
+    expect(can(ctx("branch_manager"), settings.action, settings.resource)).toBe(false);
+  });
+});

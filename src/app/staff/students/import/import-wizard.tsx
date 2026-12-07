@@ -15,7 +15,7 @@ import type { Preview } from "@/features/import/parse";
 type Branch = { id: string; name: string };
 type Uploaded = { jobId: string; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" };
 
-const uploadErrors = ["tooLarge", "empty", "unsupportedType", "unreadable", "noHeader", "forbidden"] as const;
+const uploadErrors = ["tooLarge", "empty", "unsupportedType", "unreadable", "noHeader"] as const;
 // Radix Select cannot use "" as a value.
 const IGNORE = "__ignore";
 
@@ -28,10 +28,14 @@ function InlineError({ message }: { message: string | null }) {
   );
 }
 
-export function ImportWizard({ branches }: { branches: Branch[] }) {
+/**
+ * `branches`: only the branches where the user may import (checked on the server, and again
+ * by the API for the branch sent). `defaultBranchId`: the branch chosen in the switcher, if any.
+ */
+export function ImportWizard({ branches, defaultBranchId }: { branches: Branch[]; defaultBranchId?: string }) {
   const t = useTranslations("import");
   const ids = useId();
-  const [branchId, setBranchId] = useState(branches[0]?.id ?? "");
+  const [branchId, setBranchId] = useState(defaultBranchId ?? branches[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
@@ -51,6 +55,8 @@ export function ImportWizard({ branches }: { branches: Branch[] }) {
       const res = await fetch("/api/import/files", { method: "POST", body: form });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
+        // 403 (role or branch not allowed) has the 0007 shape { error: { code } }.
+        if (res.status === 403) return setError(t("errors.forbidden"));
         const code = uploadErrors.find((c) => c === body.error);
         return setError(code ? t(`errors.${code}`) : t("errors.generic"));
       }

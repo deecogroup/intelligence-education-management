@@ -1,5 +1,5 @@
 import type { FileStorage } from "@/lib/storage";
-import { canImport, type StaffContext } from "./access";
+import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { checkMapping, headerSignature, suggestMapping, type ColumnMapping, type MappingProblem } from "./mapping";
 import { parsePreview, ParseError, type ParseErrorCode, type Preview } from "./parse";
 import type { ImportRepository } from "./repository";
@@ -11,18 +11,20 @@ export type ImportDeps = {
   now: () => Date;
 };
 
+// Permission checks (issue #6): authorize() throws ForbiddenError when the role may not import
+// or the branch is not one of the user's; the Route Handler answers 403 and audits it.
+
 export type UploadResult =
   | { ok: true; jobId: string; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" }
-  | { ok: false; status: 403 } 
   | { ok: false; status: 400; error: ParseErrorCode };
 
 /** Step 1: store the file privately, read the preview, and suggest a mapping. */
 export async function uploadImportFile(
   deps: ImportDeps,
-  ctx: StaffContext,
+  ctx: PermissionContext,
   input: { branchId: string; fileName: string; contentType: string; bytes: Uint8Array },
 ): Promise<UploadResult> {
-  if (!canImport(ctx, input.branchId)) return { ok: false, status: 403 };
+  authorize(ctx, "write", "import", input.branchId, { entity: { type: "import_job" } });
 
   let preview: Preview;
   try {
@@ -62,18 +64,19 @@ export async function uploadImportFile(
 
 export type SaveMappingResult =
   | { ok: true }
-  | { ok: false; status: 403 | 404 }
+  | { ok: false; status: 404 }
   | { ok: false; status: 422; problem: MappingProblem };
 
 /** Step 2: save the mapping for the job's tenant and branch, for files with the same headers. */
 export async function saveImportMapping(
   deps: ImportDeps,
-  ctx: StaffContext,
+  ctx: PermissionContext,
   input: { jobId: string; mapping: readonly unknown[] },
 ): Promise<SaveMappingResult> {
   const job = await deps.repo.getJob(ctx.tenantId, input.jobId);
   if (!job) return { ok: false, status: 404 };
-  if (!canImport(ctx, job.branchId)) return { ok: false, status: 403 };
+  // The branch comes from the stored job, never from the client (0007 step 3).
+  authorize(ctx, "write", "import", job.branchId, { entity: { type: "import_job", id: job.id } });
 
   const problem = checkMapping(job.headers, input.mapping);
   if (problem) return { ok: false, status: 422, problem };

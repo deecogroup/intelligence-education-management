@@ -1,12 +1,25 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 import { CENTER_A, centerUrl } from "./center-url";
+import { deniedEntriesOf, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
 
-// Staff pages live on a center subdomain (#4).
-// Runs with FEATURE_IMPORT_WIZARD=demo (see playwright.config.ts): fake tenant, in-memory storage.
-// The page is behind sign-in (#5); the import API still uses the demo context until #6.
+// Staff pages live on a center subdomain (#4), behind sign-in (#5), with role × branch checks
+// (#6). Runs with FEATURE_IMPORT_WIZARD=on (see playwright.config.ts): files in memory.
+// Seed center A: sales works at branch 2 only; teacher, HR and accountant at both branches.
 const sample = path.join(__dirname, "fixtures", "hoc-vien-mau.csv");
+const [BRANCH_1, BRANCH_2] = SEED.A.branches;
+
+/** Posts a small CSV to the upload API from the signed-in page (same origin, session cookie). */
+async function uploadAs(page: Page, branchId: string) {
+  return page.evaluate(async (branch) => {
+    const form = new FormData();
+    form.set("branchId", branch);
+    form.set("file", new File(["Họ tên\nA\n"], "a.csv", { type: "text/csv" }));
+    const res = await fetch("/api/import/files", { method: "POST", body: form });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  }, branchId);
+}
 
 test("upload a CSV, see the preview, fix the mapping and save it", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label);
@@ -54,21 +67,55 @@ test("an unsupported file shows a Vietnamese error", async ({ page, baseURL }) =
   await expect(page.locator("main").getByRole("alert")).toContainText("Chỉ nhận file .xlsx hoặc .csv");
 });
 
+test("sales sees only their own branch and can upload there", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
+  const picker = page.getByRole("combobox", { name: "Chi nhánh" }).last();
+  await expect(picker).toHaveText(BRANCH_2.name);
+  await picker.click();
+  await expect(page.getByRole("option")).toHaveText([BRANCH_2.name]);
+  await page.keyboard.press("Escape");
+  expect((await uploadAs(page, BRANCH_2.id)).status).toBe(201);
+});
+
 for (const role of ["teacher", "hr", "accountant"]) {
-  test(`${role} cannot upload (403)`, async ({ request, baseURL }) => {
-    const res = await request.post("/api/import/files", {
-      // Node does not resolve *.localhost, so send the center's Host header directly.
-      headers: { host: new URL(centerUrl(baseURL, CENTER_A.label)).host, "x-demo-role": role },
-      multipart: { branchId: "demo-branch-1", file: { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("Họ tên\nA\n") } },
-    });
-    expect(res.status()).toBe(403);
+  test(`${role} cannot upload (403) and the refusal is audited`, async ({ page, baseURL }) => {
+    const since = new Date(Date.now() - 1000);
+    await signIn(page, baseURL, CENTER_A.label, role);
+    const res = await uploadAs(page, BRANCH_1.id);
+    expect(res).toEqual({ status: 403, body: { error: { code: "auth.forbidden" } } });
+
+    const entries = await deniedEntriesOf(SEED.A, seedUser(SEED.A, role).id, since);
+    expect(entries.length).toBeGreaterThanOrEqual(1);
+    expect(entries[0]).toMatchObject({ entity_type: "import_job", data: { permission: "import.write", role } });
+
+    // The page itself shows the refusal instead of the wizard.
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
+    await expect(page.getByText("Bạn không có quyền xem trang này")).toBeVisible();
+    await expect(page.getByLabel("File Excel hoặc CSV")).toHaveCount(0);
   });
 }
 
-test("sales cannot upload for a branch they do not work in (403)", async ({ request, baseURL }) => {
+test("sales cannot upload for a branch they do not work in (403, audited)", async ({ page, baseURL }) => {
+  const since = new Date(Date.now() - 1000);
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  expect(await uploadAs(page, BRANCH_1.id)).toEqual({ status: 403, body: { error: { code: "auth.forbidden" } } });
+  // Another center's branch is refused the same way.
+  expect((await uploadAs(page, SEED.B.branches[0].id)).status).toBe(403);
+
+  const entries = await deniedEntriesOf(SEED.A, seedUser(SEED.A, "sales").id, since);
+  expect(entries.map((e) => e.branch_id)).toContain(BRANCH_1.id);
+  // A branch of another center is never stored.
+  expect(entries.map((e) => e.branch_id)).not.toContain(SEED.B.branches[0].id);
+  for (const e of entries) expect(e.data).toMatchObject({ permission: "import.write", role: "sales" });
+});
+
+test("the upload API answers 401 without a session", async ({ request, baseURL }) => {
   const res = await request.post("/api/import/files", {
-    headers: { host: new URL(centerUrl(baseURL, CENTER_A.label)).host, "x-demo-role": "sales" },
-    multipart: { branchId: "demo-branch-2", file: { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("Họ tên\nA\n") } },
+    // Node does not resolve *.localhost, so send the center's Host header directly.
+    headers: { host: new URL(centerUrl(baseURL, CENTER_A.label)).host },
+    multipart: { branchId: BRANCH_1.id, file: { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("Họ tên\nA\n") } },
   });
-  expect(res.status()).toBe(403);
+  expect(res.status()).toBe(401);
+  expect(await res.json()).toEqual({ error: { code: "auth.unauthenticated" } });
 });

@@ -5,7 +5,8 @@ import { requireStaff } from "@/lib/auth";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 
 // Center branding and the session come from the request: render inside <Suspense> (see
-// staff/layout.tsx). Teachers are staff; role checks per screen come with #6.
+// staff/layout.tsx). Teachers are staff. Not the access check: each page calls
+// requireStaff() and the permission checks itself (#6, src/app/entry-points.test.ts).
 export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
   return (
     <Suspense>
