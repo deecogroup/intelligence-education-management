@@ -9,6 +9,12 @@ describe("parseEnv", () => {
     expect(env.DATABASE_URL).toBeUndefined();
   });
 
+  it("allows the demo import wizard only on localhost", () => {
+    expect(parseEnv({ FEATURE_IMPORT_WIZARD: "demo" }).FEATURE_IMPORT_WIZARD).toBe("demo");
+    expect(() => parseEnv({ FEATURE_IMPORT_WIZARD: "demo", APP_ROOT_DOMAIN: "example.com" })).toThrow();
+    expect(parseEnv({}).FEATURE_IMPORT_WIZARD).toBe("off");
+  });
+
   it("rejects an invalid database URL", () => {
     expect(() => parseEnv({ DATABASE_URL: "not a url" })).toThrow();
   });
