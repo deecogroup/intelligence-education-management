@@ -1,9 +1,10 @@
 import { getTranslations } from "next-intl/server";
 import { withTenant } from "@/db";
 import { CommitConflict, commitImport, markImportFailed } from "@/features/import/commit";
-import { errorResponse, failure, importJobRoute } from "@/features/import/route-support";
+import { failure, importJobRoute } from "@/features/import/route-support";
 import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { requireStaffRoute } from "@/lib/auth";
+import { errorResponse } from "@/lib/errors";
 import { handleStaffRoute, isForbiddenError } from "@/lib/permissions";
 
 // Import wizard step 4 (#28): save a checked job's students, parents and sibling links. One
@@ -24,17 +25,17 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
     } catch (e) {
       if (isForbiddenError(e)) throw e;
       // A record changed under the commit (rolled back): check again, nothing to mark.
-      if (e instanceof CommitConflict) return errorResponse(409, { reason: "checkChanged" });
+      if (e instanceof CommitConflict) return errorResponse("import.check_changed");
       // Lost a race (a code or a parent phone saved by someone else meanwhile, a serialization
       // failure or deadlock): rolled back and safe to retry after checking again.
       if (RETRYABLE.has(sqlState(e) ?? "")) {
         // Constraint name only (no values), to spot a clash that is not a race and would repeat.
         console.warn("import commit lost a race; staff check again", sqlState(e), constraintName(e) ?? "");
-        return errorResponse(409, { reason: "checkChanged" });
+        return errorResponse("import.check_changed");
       }
       console.error("import commit failed; nothing was saved", e instanceof Error ? e.name : "unknown");
       await withTenant(session.ctx, (tx) => markImportFailed(importDeps(tx, request.headers), session.ctx, { jobId }));
-      return Response.json({ error: "internal", reason: "commitFailed" }, { status: 500 });
+      return errorResponse("import.commit_failed");
     }
   });
 }

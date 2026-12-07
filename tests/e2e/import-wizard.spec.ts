@@ -247,10 +247,21 @@ test("roles that do not import cannot save a mapping or commit (403); another ce
     await other.context.close();
   }
   const otherCenter = await as("owner", CENTER_B.label);
-  expect((await put(otherCenter.headers)).status()).toBe(404);
-  expect((await commit(otherCenter.headers)).status()).toBe(404);
+  // Errors use the 0007 shape { error: { code, meta? } }.
+  for (const res of [await put(otherCenter.headers), await commit(otherCenter.headers)]) {
+    expect(res.status()).toBe(404);
+    expect(await res.json()).toEqual({ error: { code: "not_found" } });
+  }
   // Not checked yet: nothing to commit.
-  expect((await commit(owner.headers)).status()).toBe(409);
+  const early = await commit(owner.headers);
+  expect(early.status()).toBe(409);
+  expect(await early.json()).toEqual({ error: { code: "import.check_first" } });
+  const badMapping = await owner.context.request.put(`/api/import/jobs/${jobId}/mapping`, {
+    headers: { ...owner.headers, "content-type": "application/json" },
+    data: { mapping: ["parentPhone", null] },
+  });
+  expect(badMapping.status()).toBe(422);
+  expect(await badMapping.json()).toEqual({ error: { code: "import.missing_required", meta: { fields: "studentFullName" } } });
   expect((await put(owner.headers)).status()).toBe(200);
   await otherCenter.context.close();
   await owner.context.close();
