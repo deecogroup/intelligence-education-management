@@ -21,8 +21,8 @@ export function readJournal(): JournalEntry[] {
   return (JSON.parse(raw) as { entries: JournalEntry[] }).entries;
 }
 
-/** The seed value from `--seed=<value>` or the SEED environment variable. */
+/** The seed value from `--seed=<value>` or the IEM_SEED environment variable. */
 export function seedArg(): string | undefined {
   const flag = process.argv.find((a) => a.startsWith("--seed="));
-  return flag ? flag.slice("--seed=".length) : process.env.SEED;
+  return flag ? flag.slice("--seed=".length) : process.env.IEM_SEED;
 }

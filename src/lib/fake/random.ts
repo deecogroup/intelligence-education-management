@@ -1,6 +1,9 @@
 // Seeded random numbers for fake data. Same seed, same output, on every machine.
 // Not for anything security related.
 
+/** Seed used for the committed fixtures and the default `pnpm seed`. */
+export const DEFAULT_SEED = 20261207;
+
 export type Rng = {
   /** Float in [0, 1). */
   next(): number;
@@ -67,5 +70,6 @@ export function deriveSeed(seed: number, label: string): number {
 export function parseSeed(value: string | undefined, fallback: number): number {
   if (value === undefined || value.trim() === "") return fallback;
   const n = Number(value);
-  return Number.isSafeInteger(n) ? n >>> 0 : deriveSeed(0, value);
+  // Whole numbers that fit 32 bits are used as they are; anything else is hashed.
+  return Number.isInteger(n) && n >= 0 && n <= 0xffffffff ? n : deriveSeed(0, value.trim());
 }

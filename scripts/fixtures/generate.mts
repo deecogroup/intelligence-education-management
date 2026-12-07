@@ -3,8 +3,8 @@
 // The committed files use the default seed; a unit test checks they are up to date.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { DEFAULT_SEED, fixtureFiles } from "../../src/lib/fake/import-fixtures";
-import { parseSeed } from "../../src/lib/fake/random";
+import { fixtureFiles } from "../../src/lib/fake/import-fixtures";
+import { DEFAULT_SEED, parseSeed } from "../../src/lib/fake/random";
 import { seedArg } from "../db/shared.mts";
 
 const seed = parseSeed(seedArg(), DEFAULT_SEED);

@@ -35,8 +35,10 @@ const NS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationsh
 const NS_PKG_REL = "http://schemas.openxmlformats.org/package/2006/relationships";
 const CT = "application/vnd.openxmlformats-officedocument.spreadsheetml";
 
-// Fixed timestamp so the zip bytes never change between runs.
-const MTIME = new Date(Date.UTC(2026, 0, 1, 0, 0, 0));
+// Fixed timestamp so the zip bytes never change between runs. Zip stores local time, and
+// fflate reads the local fields of this Date, so build it in local time: the same bytes in
+// every time zone. Built per call, so the zone in effect at write time is the one used.
+const fixedMtime = () => new Date(2026, 0, 1, 0, 0, 0);
 
 export function writeXlsx(sheets: XlsxSheet[]): Uint8Array {
   if (sheets.length === 0) throw new Error("a workbook needs at least one sheet");
@@ -76,9 +78,10 @@ export function writeXlsx(sheets: XlsxSheet[]): Uint8Array {
     return `${XML}<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_REL}">${cols}<sheetData>${rows}</sheetData>${merges}</worksheet>`;
   };
 
+  const mtime = fixedMtime();
   const files: Zippable = {};
   const add = (name: string, content: string) => {
-    files[name] = [strToU8(content), { mtime: MTIME }];
+    files[name] = [strToU8(content), { mtime }];
   };
   // Sheets first: they fill the shared strings table.
   sheets.forEach((s, i) => add(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)));

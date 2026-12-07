@@ -1,9 +1,8 @@
 // Deterministic, obviously fake seed data for local development and the DB test suite.
 // Never put real centers, people, phone numbers or prices here (public repository).
 import type { StaffRole } from "../../src/db/schema";
-import { DEFAULT_SEED } from "../../src/lib/fake/import-fixtures";
 import { fakeName } from "../../src/lib/fake/names";
-import { createRng, deriveSeed, type Rng } from "../../src/lib/fake/random";
+import { createRng, DEFAULT_SEED, deriveSeed, type Rng } from "../../src/lib/fake/random";
 
 /** Marks every generated person as fake wherever their name is shown. */
 export const FAKE_MARK = "(Mẫu)";

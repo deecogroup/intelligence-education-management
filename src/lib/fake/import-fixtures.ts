@@ -3,11 +3,11 @@
 // Regenerate with `pnpm seed:fixtures` (writes tests/fixtures/import/).
 import { fakeStudents, type FakeStudent } from "./people";
 import { formatPhone, PHONE_STYLES } from "./phone";
-import { createRng, deriveSeed, type Rng } from "./random";
+import { createRng, DEFAULT_SEED, deriveSeed, type Rng } from "./random";
 import { stripAccents } from "./names";
 import { excelSerial, writeXlsx, type XlsxCell, type XlsxSheet } from "./xlsx";
 
-export const DEFAULT_SEED = 20261207;
+export { DEFAULT_SEED };
 
 export type ExpectedRow = {
   /** 1-based row number in the first sheet. */
@@ -29,6 +29,11 @@ export type ImportFixture = {
 };
 
 const FAKE_BANNER = "DỮ LIỆU MẪU – KHÔNG CÓ THẬT";
+/** A last sheet that marks the file as fake for anyone who opens it. */
+const bannerSheet = (): XlsxSheet => ({
+  name: "Ghi chú",
+  rows: [[FAKE_BANNER], ["Tệp được tạo tự động cho kiểm thử. Tên, số điện thoại và số tiền đều là giả."]],
+});
 const gender = (s: FakeStudent) => (s.gender === "male" ? "Nam" : "Nữ");
 const parts = (isoDate: string) => isoDate.split("-").map(Number) as [number, number, number];
 const serial = (isoDate: string) => ({ date: excelSerial(...parts(isoDate)) });
@@ -146,7 +151,7 @@ function mixedFormats(rng: Rng): ImportFixture {
     fileName: "hoc-vien-dinh-dang-lon-xon.xlsx",
     description: "Short headings, then mixed formats in every row: Excel dates, dd/mm/yyyy, d/m/yyyy, dd-mm-yyyy, dd.mm.yy, yyyy-mm-dd, bare serial numbers and a few US mm/dd/yyyy dates (day over 12 only); phones with spaces, dots, dashes, +84 or a lost leading zero; names in upper/lower case, extra spaces or without accents; gender as Nam/M/Trai/Nữ/F/Gái or blank; money as a number, 3.500.000, 3,500,000đ or 3,5tr.",
     headerRows: [1],
-    sheets: [{ name: "Học viên", rows, widths: [26, 12, 6, 16, 24, 14, 12, 14, 22] }],
+    sheets: [{ name: "Học viên", rows, widths: [26, 12, 6, 16, 24, 14, 12, 14, 22] }, bannerSheet()],
     expected,
   };
 }
@@ -202,6 +207,7 @@ function duplicates(rng: Rng): ImportFixture {
     sheets: [
       { name: "Đang học", rows, widths: [26, 12, 18, 24, 14, 7] },
       { name: "Đã nghỉ", rows: [header, ...left.map((s) => line(s))] },
+      bannerSheet(),
     ],
     expected,
   };

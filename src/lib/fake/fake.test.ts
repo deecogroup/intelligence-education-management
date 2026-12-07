@@ -1,12 +1,12 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { buildImportFixtures, DEFAULT_SEED, fixtureFiles } from "./import-fixtures";
+import { buildImportFixtures, fixtureFiles } from "./import-fixtures";
 import { fakeName, stripAccents } from "./names";
 import { fakeStudents } from "./people";
 import { fakePhone, formatPhone, isFakePhone, PHONE_STYLES } from "./phone";
-import { createRng, deriveSeed, parseSeed } from "./random";
+import { createRng, DEFAULT_SEED, deriveSeed, parseSeed } from "./random";
 import { excelSerial, writeXlsx } from "./xlsx";
 
 describe("random", () => {
@@ -35,6 +35,8 @@ describe("random", () => {
     expect(parseSeed(" ", 7)).toBe(7);
     expect(parseSeed("123", 7)).toBe(123);
     expect(parseSeed("demo", 7)).toBe(parseSeed("demo", 8));
+    // Numbers past 32 bits are hashed, so they do not wrap onto small seeds.
+    expect(parseSeed(String(2 ** 32 + 5), 7)).not.toBe(5);
   });
 });
 
@@ -115,10 +117,31 @@ describe("import fixtures", () => {
     expect(fixtureFiles(1)[0].bytes).not.toEqual(a[0].bytes);
   });
 
+  const dir = path.resolve(__dirname, "../../../tests/fixtures/import");
+
   it("match the committed files (run pnpm seed:fixtures after a change)", () => {
-    const dir = path.resolve(__dirname, "../../../tests/fixtures/import");
     for (const f of fixtureFiles()) {
       expect(new Uint8Array(readFileSync(path.join(dir, f.name))), f.name).toEqual(f.bytes);
+    }
+  });
+
+  it("are the only files in the fixtures folder (no real customer files)", () => {
+    const generated = fixtureFiles().map((f) => f.name);
+    expect(readdirSync(dir).sort()).toEqual([...generated, "README.md"].sort());
+  });
+
+  it("are byte-identical in every time zone", () => {
+    const original = process.env.TZ;
+    try {
+      process.env.TZ = "UTC";
+      const utc = fixtureFiles();
+      for (const tz of ["Asia/Ho_Chi_Minh", "America/Los_Angeles", "Pacific/Kiritimati"]) {
+        process.env.TZ = tz;
+        expect(fixtureFiles(), tz).toEqual(utc);
+      }
+    } finally {
+      if (original === undefined) delete process.env.TZ;
+      else process.env.TZ = original;
     }
   });
 

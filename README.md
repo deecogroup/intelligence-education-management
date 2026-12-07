@@ -24,7 +24,7 @@ sudo -u postgres psql -v owner_password=dev_owner_pw -v app_password=dev_app_pw 
   -v db_name=iem -f scripts/db/bootstrap.sql
 pnpm db:migrate         # apply migrations (DATABASE_OWNER_URL)
 pnpm seed               # two fake centers (mau-a, mau-b), 2 branches each, one user per role
-                        # (same as db:seed; --seed=<value> or SEED=<value> picks other fake names)
+                        # (same as db:seed; --seed=<value> or IEM_SEED=<value> picks other fake names)
 pnpm db:rollback        # undo the last migration (--all to undo everything)
 pnpm db:generate --name <change>   # architect only: generate SQL from src/db/schema.ts
 ```
@@ -33,9 +33,10 @@ pnpm db:generate --name <change>   # architect only: generate SQL from src/db/sc
 
 All sample data is generated and obviously fake (public repository): centers and branches are
 named "Mẫu", people get random Vietnamese-style names marked "(Mẫu)", emails end in `.example`,
-and phone numbers are in the fake range `0100 xxx xxx`, which is not a dialable Vietnamese
-number (mobiles start 03/05/07/08/09, landlines 02). Code that sends SMS or Zalo messages must
-refuse those numbers with `isFakePhone()` from `src/lib/fake/phone.ts`. Same seed value, same data.
+and phone numbers are in the fake range `0100 xxx xxx`, which no Vietnamese number uses today
+(mobiles start 03/05/07/08/09, landlines 02). Vietnam has no official fiction range, so code
+that sends SMS or Zalo messages must send only to `isVnMobile()` numbers and refuse
+`isFakePhone()` ones (`src/lib/phone.ts`). Same seed value, same data.
 
 `pnpm seed:fixtures` regenerates the messy import spreadsheets in `tests/fixtures/import/`
 (see the README there). A unit test fails if the committed files are out of date.
