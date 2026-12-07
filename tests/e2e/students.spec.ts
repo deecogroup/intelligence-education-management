@@ -5,7 +5,7 @@ import { signIn } from "./sign-in";
 
 // Issue #32: office staff find a student and open the profile. Table at 1280 px, cards at 375 px.
 const A = SEED.A;
-const [BRANCH_1, BRANCH_2] = A.branches;
+const BRANCH_2 = A.branches[1];
 const isPhone = (info: TestInfo) => info.project.name === "phone";
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D");
 

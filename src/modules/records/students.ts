@@ -257,11 +257,16 @@ export async function getStudentProfile(
           )
           .orderBy(asc(student.fullName), asc(student.id));
 
-  const [enrolmentRows, courses, branches] = await Promise.all([
-    listStudentEnrolments(tx, studentId),
-    tx.select({ id: course.id, name: course.name }).from(course),
-    tx.select({ id: branch.id, name: branch.name }).from(branch),
-  ]);
+  const enrolmentRows = await listStudentEnrolments(tx, studentId);
+  const courseIds = [...new Set(enrolmentRows.map((e) => e.courseId))];
+  const branchIds = [...new Set(enrolmentRows.map((e) => e.branchId))];
+  const [courses, branches] =
+    enrolmentRows.length === 0
+      ? [[], []]
+      : await Promise.all([
+          tx.select({ id: course.id, name: course.name }).from(course).where(inArray(course.id, courseIds)),
+          tx.select({ id: branch.id, name: branch.name }).from(branch).where(inArray(branch.id, branchIds)),
+        ]);
   const courseName = new Map(courses.map((c) => [c.id, c.name]));
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
   const enrolments: ProfileEnrolment[] = enrolmentRows.map((e) => {

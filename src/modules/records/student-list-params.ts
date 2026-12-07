@@ -24,7 +24,8 @@ export type StudentCursor = { name: string; id: string };
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /**
- * Reads the list state from the URL. Anything malformed is dropped (an edited URL shows the
+ * Reads the list state from the URL. Deliberately lenient, unlike ADR 0007's strictObject for
+ * actions: this is a GET page, so anything malformed is dropped (an edited URL shows the
  * unfiltered list rather than an error page); a well-formed branch id outside the user's
  * branches is refused by the page, not here.
  */
@@ -68,7 +69,7 @@ export function parseStudentSearch(term: string): StudentSearch {
   let phoneDigits: string | null = null;
   if (/^[+\d\s.\-()]+$/.test(text)) {
     let d = text.replace(/\D/g, "");
-    if (text.startsWith("+84") || d.startsWith("0084")) d = "0" + d.replace(/^(00)?84/, "").replace(/^0/, "");
+    if ((text.startsWith("+") && d.startsWith("84")) || d.startsWith("0084")) d = "0" + d.replace(/^(00)?84/, "").replace(/^0/, "");
     else if (d.startsWith("84") && (d.length === 11 || d.length === 12)) d = "0" + d.slice(2).replace(/^0/, "");
     if (d.length >= 3) phoneDigits = d;
   }

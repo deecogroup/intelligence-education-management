@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense, type ReactNode } from "react";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
@@ -44,7 +45,10 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     // Re-read row, then the branch check (0007 step 3); RLS already limits it to the branches.
     if (!p || !can(session, "read", "students", p.branchId)) return null;
     await writeAudit(tx, { action: "student.viewed", entityType: "student", entityId: p.id, branchId: p.branchId, request });
-    const [{ timeZone }] = await tx.select({ timeZone: tenant.timeZone }).from(tenant);
+    const [{ timeZone }] = await tx
+      .select({ timeZone: tenant.timeZone })
+      .from(tenant)
+      .where(eq(tenant.id, session.ctx.tenantId));
     return { p, timeZone };
   });
   if (!profile) notFound();

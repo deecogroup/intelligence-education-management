@@ -159,9 +159,21 @@ describe("getStudentProfile", () => {
     const byGuardian = new Map<string, string[]>();
     for (const l of A.records.studentGuardians) byGuardian.set(l.guardianId, [...(byGuardian.get(l.guardianId) ?? []), l.studentId]);
     const family = [...byGuardian.values()].find((ids) => ids.length > 1);
-    if (!family) return; // the seed has no shared parent in this run
-    const p = (await profile(ctx(A, "owner"), family[0]))!;
-    expect(p.siblings.map((s) => s.id).sort()).toEqual(family.slice(1).sort());
+    expect(family, "the seed links one parent to children in both branches").toBeDefined();
+    const p = (await profile(ctx(A, "owner"), family![0]))!;
+    expect(p.siblings.map((s) => s.id).sort()).toEqual(family!.slice(1).sort());
+  });
+
+  it("hides a sibling at a branch the user does not have", async () => {
+    const byGuardian = new Map<string, string[]>();
+    for (const l of A.records.studentGuardians) byGuardian.set(l.guardianId, [...(byGuardian.get(l.guardianId) ?? []), l.studentId]);
+    const branchOf = (id: string) => A.records.students.find((s) => s.id === id)!.branchId;
+    const family = [...byGuardian.values()].find((ids) => ids.some((id) => branchOf(id) === B1) && ids.some((id) => branchOf(id) === B2));
+    expect(family, "the seed has a family across both branches").toBeDefined();
+    const inB1 = family!.filter((id) => branchOf(id) === B1);
+    const p = (await profile(ctx(A, "branch_manager", [B1]), inB1[0]))!;
+    for (const s of p.siblings) expect(branchOf(s.id)).toBe(B1);
+    expect(p.siblings.map((s) => s.id).sort()).toEqual(inB1.slice(1).sort());
   });
 
   it("omits the price field when the caller may not see tuition (AC5)", async () => {
