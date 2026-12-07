@@ -442,8 +442,9 @@ describe("optional references are tenant-safe composite foreign keys", () => {
         tx.insert(auditLog).values({
           tenantId: A.id,
           branchId: B.branches[0].id,
-          action: "test.fk_check",
-          entityType: "test",
+          actorType: "system",
+          action: "permission.denied",
+          entityType: "test_fk_check",
         }),
       ),
     );
@@ -459,13 +460,14 @@ describe("optional references are tenant-safe composite foreign keys", () => {
       await tx.insert(auditLog).values({
         tenantId: A.id,
         branchId: b.id,
-        action: "test.branch_deleted",
-        entityType: "test",
+        actorType: "system",
+        action: "permission.denied",
+        entityType: "test_branch_deleted",
       });
       await tx.execute(sql`delete from branch where id = ${b.id}`);
       return rows<{ branch_id: string | null }>(
         tx,
-        sql`select branch_id from audit_log where action = 'test.branch_deleted'`,
+        sql`select branch_id from audit_log where entity_type = 'test_branch_deleted'`,
       );
     });
     expect(after).toEqual([{ branch_id: null }]);
@@ -481,12 +483,12 @@ describe("audit_log is append-only for the app role", () => {
         await tx.insert(auditLog).values({
           tenantId: A.id,
           actorUserId: ctx.userId,
-          action: "test.inserted",
-          entityType: "test",
+          action: "permission.denied",
+          entityType: "test_inserted",
         });
         const r = await rows<{ n: number }>(
           tx,
-          sql`select count(*)::int as n from audit_log where action = 'test.inserted'`,
+          sql`select count(*)::int as n from audit_log where entity_type = 'test_inserted'`,
         );
         return r[0].n;
       },

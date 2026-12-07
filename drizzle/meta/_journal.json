@@ -26,8 +26,15 @@
     {
       "idx": 3,
       "version": "7",
-      "when": 1796664590124,
-      "tag": "0003_schema_v2_records",
+      "when": 1796664265546,
+      "tag": "0003_audit_log_actor_action_user_agent",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796665530923,
+      "tag": "0004_schema_v2_records",
       "breakpoints": true
     }
   ]

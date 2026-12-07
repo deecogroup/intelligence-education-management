@@ -1,4 +1,4 @@
--- Rollback of 0003_schema_v2_records. Destroys all data in the v2 tables; applied by
+-- Rollback of 0004_schema_v2_records. Destroys all data in the v2 tables; applied by
 -- `pnpm db:rollback` as the owner role. Policies are dropped explicitly (ADR 0006 §1), then
 -- the guard triggers, the tables (with their updated_at triggers) and the helper functions.
 -- Password hashes are copied back to app_user first, so the v1 shape is restored without loss.
