@@ -1,11 +1,13 @@
-// Auth tables (issue #5, 0004-auth): session and login_attempt RLS, grants and constraints,
-// app_user password columns and the seeded dev password. Runs as the APP role.
+// Auth tables (issue #5, 0004-auth, 0008): what 0005_auth_sessions adds on top of the session
+// and user_credential tables of 0004_schema_v2_records (login_attempt, the session checks and
+// the narrow UPDATE grant), and the seeded dev password. Runs as the APP role. The session
+// policies themselves are covered in schema-v2-records.test.ts ("B4: sign-in tables").
 import { createHash, randomBytes } from "node:crypto";
 import { verify } from "@node-rs/argon2";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
-import { loginAttempt, session } from "@/db/schema";
+import { authSession as session, loginAttempt } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import type { RequestContext } from "@/db/context";
 import { SEED_PASSWORD, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
@@ -69,7 +71,10 @@ async function inRolledBackTenant<T>(ctx: RequestContext, fn: (tx: Tx) => Promis
   return result as T;
 }
 
-const sha256 = (s: string | Buffer) => createHash("sha256").update(s).digest();
+/** session.token_hash form: sha256 as 64 lowercase hex characters. */
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+/** login_attempt.email_hmac form: 32 raw bytes. */
+const digest32 = (s: string) => createHash("sha256").update(s).digest();
 const DAY = 24 * 60 * 60 * 1000;
 
 function newSession(t: typeof A, userId = teacherOf(t).id) {
@@ -90,7 +95,7 @@ function newSession(t: typeof A, userId = teacherOf(t).id) {
   };
 }
 
-const countSessionsByHash = (tx: Tx, hash: Buffer) =>
+const countSessionsByHash = (tx: Tx, hash: string) =>
   rows<{ n: number }>(tx, sql`select count(*)::int as n from session where token_hash = ${hash}`).then(
     (r) => r[0].n,
   );
@@ -114,7 +119,17 @@ describe("grants", () => {
     expect(await priv("session", "TRUNCATE")).toBe(false);
     expect(await colPriv("session", "last_seen_at", "UPDATE")).toBe(true);
     expect(await colPriv("session", "idle_expires_at", "UPDATE")).toBe(true);
-    for (const col of ["token_hash", "tenant_id", "user_id", "created_at", "expires_at", "ip", "user_agent", "auth_method"]) {
+    for (const col of [
+      "token_hash",
+      "tenant_id",
+      "user_id",
+      "portal_account_id",
+      "created_at",
+      "expires_at",
+      "ip",
+      "user_agent",
+      "auth_method",
+    ]) {
       expect(await colPriv("session", col, "UPDATE"), col).toBe(false);
     }
   });
@@ -144,7 +159,7 @@ describe("grants", () => {
 describe("session", () => {
   it("is found by token hash in the pre-sign-in context of its own center only", async () => {
     const { token, row } = newSession(A);
-    await withTenant(ownerCtx(A), (tx) => tx.insert(session).values(row), app.db);
+    await withTenant(preSignIn(A), (tx) => tx.insert(session).values(row), app.db);
     try {
       const hash = sha256(token);
       const inA = await withTenant(preSignIn(A), (tx) => countSessionsByHash(tx, hash), app.db);
@@ -222,8 +237,13 @@ describe("session", () => {
 
   it("is deleted with its user (ON DELETE CASCADE)", async () => {
     const { row } = newSession(A);
-    const left = await inRolledBackTenant(ownerCtx(A), async (tx) => {
+    const left = await inRolledBackTenant(preSignIn(A), async (tx) => {
+      // Created before sign-in (the owner may not create sessions for others), then removed
+      // as the owner.
       await tx.insert(session).values(row);
+      await tx.execute(
+        sql`select set_config('app.user_id', ${ownerOf(A).id}, true), set_config('app.role', 'owner', true)`,
+      );
       await tx.execute(sql`delete from app_user where id = ${row.userId}`);
       return countSessionsByHash(tx, row.tokenHash);
     });
@@ -233,10 +253,10 @@ describe("session", () => {
   it("enforces the CHECK constraints", async () => {
     const base = newSession(A).row;
     const bad = [
-      { ...base, tokenHash: Buffer.alloc(16) },
+      { ...base, tokenHash: "ab".repeat(16) },
+      { ...base, tokenHash: sha256("x").toUpperCase() },
       { ...base, authMethod: "one_time_code" as unknown as "password" },
       { ...base, idleExpiresAt: new Date(base.expiresAt.getTime() + 1000) },
-      { ...base, expiresAt: new Date(Date.now() - DAY), idleExpiresAt: new Date(Date.now() - DAY) },
       { ...base, userAgent: "x".repeat(257) },
     ];
     for (const values of bad) {
@@ -251,7 +271,7 @@ describe("session", () => {
 describe("login_attempt", () => {
   const attempt = (t: typeof A) => ({
     tenantId: t.id,
-    emailHmac: sha256("hmac-input-for-test"),
+    emailHmac: digest32("hmac-input-for-test"),
     ip: "198.51.100.9",
     success: false,
     reason: "wrong_password",
@@ -315,19 +335,15 @@ describe("login_attempt", () => {
   });
 });
 
-describe("app_user password columns", () => {
-  it("disabled_at is set exactly when the status is disabled", async () => {
-    const id = teacherOf(A).id;
-    for (const set of [sql`status = 'disabled'`, sql`disabled_at = now()`]) {
-      const message = await pgError(
-        inRolledBackTenant(ownerCtx(A), (tx) => tx.execute(sql`update app_user set ${set} where id = ${id}`)),
-      );
-      expect(message).toMatch(/check constraint/);
-    }
-    const r = await inRolledBackTenant(ownerCtx(A), (tx) =>
-      rows(tx, sql`update app_user set status = 'disabled', disabled_at = now() where id = ${id} returning 1`),
+describe("credentials (ADR 0008)", () => {
+  it("app_user has no password or disabled_at column; status is the only account state", async () => {
+    const cols = await rows<{ column_name: string }>(
+      app.db,
+      sql`select column_name from information_schema.columns
+          where table_schema = 'public' and table_name = 'app_user'
+            and column_name in ('password_hash', 'password_changed_at', 'disabled_at')`,
     );
-    expect(r).toHaveLength(1);
+    expect(cols).toEqual([]);
   });
 
   it("seeded staff users sign in with the documented fake password (argon2id, 0004 parameters)", async () => {
@@ -336,7 +352,8 @@ describe("app_user password columns", () => {
       (tx) =>
         rows<{ password_hash: string; password_changed_at: Date | null }>(
           tx,
-          sql`select password_hash, password_changed_at from app_user`,
+          sql`select c.password_hash, c.password_changed_at
+              from app_user u join user_credential c on c.tenant_id = u.tenant_id and c.user_id = u.id`,
         ),
       app.db,
     );

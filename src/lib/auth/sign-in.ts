@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { and, count, eq, gt, gte, lt, max, ne, sql } from "drizzle-orm";
-import { appUser, loginAttempt, withTenant, type Tx } from "@/db";
+import { appUser, loginAttempt, userCredential, withTenant, type Tx } from "@/db";
 import { auditSignIn, auditSignInFailed, type AuditRequest } from "@/lib/audit";
 import type { SignInFailureReason } from "@/lib/audit/actions";
 import { env } from "@/lib/env";
@@ -195,10 +195,15 @@ export async function signInWithPassword(
         ? await tx
             .select({
               id: appUser.id,
-              passwordHash: appUser.passwordHash,
+              passwordHash: userCredential.passwordHash,
               status: appUser.status,
             })
             .from(appUser)
+            // ADR 0008: the hash lives in user_credential; no row = no password sign-in.
+            .leftJoin(
+              userCredential,
+              and(eq(userCredential.tenantId, appUser.tenantId), eq(userCredential.userId, appUser.id)),
+            )
             .where(eq(appUser.email, email))
             .limit(1)
         : [];
@@ -257,9 +262,9 @@ export async function signInWithPassword(
       // password_changed_at stays. Only if the stored hash is still the one just verified.
       if (newHash && user!.passwordHash) {
         await tx
-          .update(appUser)
+          .update(userCredential)
           .set({ passwordHash: newHash })
-          .where(and(eq(appUser.id, userId), eq(appUser.passwordHash, user!.passwordHash)));
+          .where(and(eq(userCredential.userId, userId), eq(userCredential.passwordHash, user!.passwordHash)));
       }
       const s = await createSession(tx, {
         tenantId: input.tenantId,

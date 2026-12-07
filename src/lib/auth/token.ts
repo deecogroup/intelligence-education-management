@@ -14,7 +14,10 @@ export function isWellFormedToken(token: string | null | undefined): token is st
   return typeof token === "string" && TOKEN_FORMAT.test(token);
 }
 
-/** sha256(token), the session's primary key. The token itself is never stored. */
-export function hashSessionToken(token: string): Buffer {
-  return createHash("sha256").update(token, "utf8").digest();
+/**
+ * sha256(token) as 64 lowercase hex characters, the session's primary key (CHECK
+ * session_token_hash_check). The token itself is never stored.
+ */
+export function hashSessionToken(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
 }

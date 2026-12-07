@@ -2,8 +2,8 @@ import "server-only";
 import { and, eq, lte, or } from "drizzle-orm";
 import {
   appUser,
+  authSession as session,
   branch,
-  session,
   SESSION_USER_AGENT_MAX,
   userBranch,
   type RequestContext,
@@ -15,8 +15,9 @@ import { SESSION_ABSOLUTE_MS, SESSION_EXTEND_INTERVAL_MS, SESSION_IDLE_MS } from
 import { generateSessionToken, hashSessionToken } from "./token";
 
 // Server-side sessions (0004 §1-2). Every function takes the caller's transaction, which runs
-// in the center's context (withTenant). RLS on `session` is tenant-only, so the pre-sign-in
-// context of the center from the host is enough; a session of another center is never found.
+// in the center's context (withTenant). RLS on `session` lets the pre-sign-in context of the
+// center from the host (no user) reach the center's sessions; a session of another center is
+// never found. Only staff sessions (user_id set) are handled here; portal sessions come later.
 
 /** A signed-in staff member's request context: what withTenant() needs, with both ids set. */
 export type StaffContext = {
@@ -107,14 +108,13 @@ export async function validateSessionToken(
       expiresAt: session.expiresAt,
       role: appUser.role,
       status: appUser.status,
-      disabledAt: appUser.disabledAt,
       fullName: appUser.fullName,
     })
     .from(session)
     .innerJoin(appUser, and(eq(appUser.tenantId, session.tenantId), eq(appUser.id, session.userId)))
     .where(eq(session.tokenHash, tokenHash))
     .limit(1);
-  if (!row) return null;
+  if (!row || row.userId === null) return null;
   // RLS already limits the lookup to the transaction's center; check the host's center
   // explicitly as well, so a session can never be used on another center's subdomain.
   if (row.tenantId !== tenantId) return null;
@@ -123,7 +123,7 @@ export async function validateSessionToken(
     await tx.delete(session).where(eq(session.tokenHash, tokenHash));
     return null;
   }
-  if (row.status === "disabled" || row.disabledAt !== null) {
+  if (row.status === "disabled") {
     await deleteUserSessions(tx, row.userId);
     return null;
   }

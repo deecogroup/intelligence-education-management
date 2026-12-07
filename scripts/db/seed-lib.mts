@@ -1,4 +1,5 @@
-// Deterministic seed: two obviously fake tenants, two branches each, one user per role.
+// Deterministic seed: two obviously fake tenants, two branches each, one user per role, and
+// fake students, guardians, courses, enrolments, an import and a portal account per tenant.
 // Runs as the migration owner role. Re-running replaces the seed tenants (and only them).
 // Used by scripts/db/seed.mts and the DB test suite setup.
 import { createHash, randomBytes } from "node:crypto";
@@ -8,28 +9,43 @@ import type { Db } from "../../src/db/client";
 import {
   appUser,
   auditLog,
+  authSession,
   branch,
+  consentRecord,
+  course,
+  courseBranch,
+  courseFee,
+  enrolment,
+  enrolmentPrice,
+  guardian,
+  importJob,
+  importMapping,
+  importRow,
   loginAttempt,
-  session,
+  oneTimeCode,
+  portalAccount,
+  portalAccountStudent,
+  student,
+  studentGuardian,
   tenant,
   tenantDomain,
   tenantSetting,
   userBranch,
+  userCredential,
 } from "../../src/db/schema";
+import type { Tx } from "../../src/db/client";
 import { withTenant } from "../../src/db/tenant";
 import { SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
 /** argon2id with the 0004-auth parameters (19 MiB, 2 passes, parallelism 1). */
 export const SEED_ARGON2_OPTIONS = { memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 /** Random 32 bytes hashed with sha256; the input is thrown away, so nobody can use the row. */
 const unusableDigest = () => createHash("sha256").update(randomBytes(32)).digest();
 
 export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_TENANTS): Promise<void> {
   // One hash for all seeded users (fake centers only); argon2id defaults to a random salt.
   const passwordHash = await hash(SEED_PASSWORD, SEED_ARGON2_OPTIONS);
-  const now = new Date();
   for (const t of tenants) {
     // Row-level security is forced for the owner role too, so provisioning runs inside the
     // new tenant's own context.
@@ -47,10 +63,13 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
             email: u.email,
             fullName: u.fullName,
             role: u.role,
-            passwordHash,
-            passwordChangedAt: now,
           })),
         );
+        // Every seed user signs in with SEED_PASSWORD (fake centers only; seed-guard.mts keeps
+        // this seed off any non-local database).
+        await tx
+          .insert(userCredential)
+          .values(t.users.map((u) => ({ tenantId: t.id, userId: u.id, passwordHash })));
         const links = t.users.flatMap((u) =>
           u.branchIds.map((branchId) => ({ tenantId: t.id, userId: u.id, branchId })),
         );
@@ -58,31 +77,6 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
         await tx.insert(tenantSetting).values(
           Object.entries(SEED_SETTINGS).map(([key, value]) => ({ tenantId: t.id, key, value })),
         );
-        // One session and one failed attempt per center, so the isolation suite has rows in
-        // every table. The session token is random and discarded: the row cannot sign anyone
-        // in. The attempt uses a documentation IP (192.0.2.0/24) and a random email digest, so
-        // it never counts towards a real rate limit.
-        const ownerUser = t.users.find((u) => u.role === "owner")!;
-        await tx.insert(session).values({
-          tokenHash: unusableDigest(),
-          tenantId: t.id,
-          userId: ownerUser.id,
-          createdAt: now,
-          lastSeenAt: now,
-          idleExpiresAt: new Date(now.getTime() + 14 * DAY_MS),
-          expiresAt: new Date(now.getTime() + 30 * DAY_MS),
-          ip: "192.0.2.10",
-          userAgent: "seed",
-          authMethod: "password",
-        });
-        await tx.insert(loginAttempt).values({
-          tenantId: t.id,
-          emailHmac: unusableDigest(),
-          ip: "192.0.2.10",
-          success: false,
-          reason: "wrong_password",
-          createdAt: now,
-        });
         await tx.insert(auditLog).values({
           tenantId: t.id,
           actorType: "system",
@@ -93,5 +87,161 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
       },
       db,
     );
+    // Sample records are entered as the center's owner: the student-records and tuition
+    // policies need a staff role, and only the owner may set course fees.
+    const owner = t.users.find((u) => u.role === "owner")!;
+    await withTenant(
+      { tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) },
+      (tx) => seedRecords(tx, t),
+      db,
+    );
+    // Sign-in rows are written as the sign-in flow writes them: before anyone is signed in
+    // (one_time_code is closed to signed-in contexts, session to other users' contexts).
+    await withTenant(
+      { tenantId: t.id, userId: null, role: null, branchIds: [] },
+      (tx) => seedSignIn(tx, t),
+      db,
+    );
   }
+}
+
+/** A hash of random bytes nobody knows: seeded sessions and codes can never be used. */
+const unusableHash = () => createHash("sha256").update(randomBytes(32)).digest("hex");
+
+async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
+  const r = t.records;
+  const tenantId = t.id;
+  const owner = t.users.find((u) => u.role === "owner")!.id;
+
+  await tx.insert(course).values(
+    r.courses.map((c) => ({
+      id: c.id,
+      tenantId,
+      name: c.name,
+      level: c.level,
+      billingUnit: c.billingUnit,
+      sessionCount: c.sessionCount,
+      monthCount: c.monthCount,
+      sessionMinutes: c.sessionMinutes,
+    })),
+  );
+  await tx
+    .insert(courseBranch)
+    .values(r.courses.flatMap((c) => c.branchIds.map((branchId) => ({ tenantId, courseId: c.id, branchId }))));
+  // One fee per course (defaults row 30), stored on every branch row where it is offered.
+  await tx.insert(courseFee).values(
+    r.courses.flatMap((c) =>
+      c.branchIds.map((branchId) => ({ tenantId, courseId: c.id, branchId, feeVnd: c.feeVnd, updatedBy: owner })),
+    ),
+  );
+
+  const { job, rows } = r.importJob;
+  await tx.insert(importJob).values({
+    id: job.id,
+    tenantId,
+    branchId: job.branchId,
+    createdBy: job.createdBy,
+    status: "committed",
+    fileKey: job.fileKey,
+    fileName: job.fileName,
+    headers: job.headers,
+    totalRows: rows.length,
+    mapping: job.mapping,
+    summary: { created: rows.length },
+    // committed_at and committed_by are stamped by import_job_status_guard; the job's
+    // enrolments below must be inserted in this same transaction (enrolment_import_job_guard).
+  });
+  await tx.insert(importMapping).values({
+    tenantId,
+    branchId: job.branchId,
+    headerSignature: job.headerSignature,
+    headers: job.headers,
+    mapping: job.mapping,
+    updatedBy: job.createdBy,
+  });
+
+  await tx.insert(guardian).values(r.guardians.map((g) => ({ ...g, tenantId })));
+  await tx.insert(student).values(r.students.map((s) => ({ ...s, tenantId })));
+  await tx.insert(studentGuardian).values(r.studentGuardians.map((l) => ({ ...l, tenantId })));
+  await tx.insert(enrolment).values(
+    r.enrolments.map((e) => ({
+      id: e.id,
+      tenantId,
+      branchId: e.branchId,
+      studentId: e.studentId,
+      courseId: e.courseId,
+      startDate: e.startDate,
+      sessionsPurchased: e.sessionsPurchased,
+      salespersonUserId: e.salespersonUserId,
+      source: e.source,
+      importJobId: e.importJobId,
+    })),
+  );
+  // Revision 1 of each agreed price (restricted side table, ADR 0006 §2).
+  await tx.insert(enrolmentPrice).values(
+    r.enrolments.map((e) => ({
+      tenantId,
+      branchId: e.branchId,
+      enrolmentId: e.id,
+      listPriceVnd: e.source === "import" ? null : r.courses.find((c) => c.id === e.courseId)!.feeVnd,
+      agreedPriceVnd: e.agreedPriceVnd,
+      createdBy: owner,
+    })),
+  );
+  await tx.insert(importRow).values(
+    rows.map((row) => ({
+      id: row.id,
+      tenantId,
+      branchId: job.branchId,
+      importJobId: job.id,
+      rowNumber: row.rowNumber,
+      data: row.data,
+      status: "imported" as const,
+      action: "create",
+      studentId: row.studentId,
+      guardianId: row.guardianId,
+      enrolmentId: r.enrolments.find((e) => e.studentId === row.studentId)?.id ?? null,
+      undoData: { created: ["student"] },
+    })),
+  );
+  await tx
+    .insert(consentRecord)
+    .values(r.consents.map((c) => ({ ...c, tenantId, source: "staff", wordingVersion: "mau-1" })));
+
+  const pa = r.portalAccount;
+  await tx
+    .insert(portalAccount)
+    .values({ id: pa.id, tenantId, kind: "guardian", guardianId: pa.guardianId, phone: pa.phone });
+  await tx
+    .insert(portalAccountStudent)
+    .values(pa.studentIds.map((studentId) => ({ tenantId, portalAccountId: pa.id, studentId })));
+}
+
+/** Expired sign-in rows so every table has data; their secrets were never kept. */
+async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const owner = t.users.find((u) => u.role === "owner")!.id;
+  const pa = t.records.portalAccount;
+  const past = new Date(Date.now() - 24 * 3600 * 1000);
+  await tx.insert(authSession).values([
+    { tokenHash: unusableHash(), tenantId, userId: owner, authMethod: "password", idleExpiresAt: past, expiresAt: past },
+    { tokenHash: unusableHash(), tenantId, portalAccountId: pa.id, authMethod: "otp_sms", idleExpiresAt: past, expiresAt: past },
+  ]);
+  await tx.insert(oneTimeCode).values({
+    tenantId,
+    phone: pa.phone,
+    codeHash: unusableHash(),
+    channel: "sms",
+    expiresAt: past,
+    attempts: 5,
+  });
+  // One failed attempt from a documentation IP (192.0.2.0/24) with a random email digest, so it
+  // never counts towards a real rate limit.
+  await tx.insert(loginAttempt).values({
+    tenantId,
+    emailHmac: unusableDigest(),
+    ip: "192.0.2.10",
+    success: false,
+    reason: "wrong_password",
+  });
 }

@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
-import { appUser, loginAttempt, session } from "@/db/schema";
+import { appUser, authSession as session, loginAttempt, userCredential } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "@/lib/auth/config";
 import { emailHmac } from "@/lib/auth/email";
@@ -135,9 +135,13 @@ async function withTestUser<R>(
         email,
         fullName: "Người dùng kiểm thử (Mẫu)",
         role: input.role ?? "teacher",
-        passwordHash,
-        passwordChangedAt: new Date(),
       }),
+    app.db,
+  );
+  // ADR 0008: only the pre-sign-in context (or the user) may write a credential row.
+  await withTenant(
+    preSignInContext(t.id),
+    (tx) => tx.insert(userCredential).values({ tenantId: t.id, userId: id, passwordHash }),
     app.db,
   );
   try {
@@ -240,17 +244,26 @@ describe("signInWithPassword", () => {
       const old = await hash(u.password, { memoryCost: 4096, timeCost: 3, parallelism: 1 });
       const changedAt = new Date("2026-01-01T00:00:00Z");
       await withTenant(
-        ownerCtx(A),
-        (tx) => tx.update(appUser).set({ passwordHash: old, passwordChangedAt: changedAt }).where(eq(appUser.id, u.id)),
+        preSignInContext(A.id),
+        (tx) =>
+          tx
+            .update(userCredential)
+            .set({ passwordHash: old, passwordChangedAt: changedAt })
+            .where(eq(userCredential.userId, u.id)),
         app.db,
       );
       expect((await signIn(A, u.email, u.password)).ok).toBe(true);
       const [row] = await withTenant(
-        ownerCtx(A),
+        preSignInContext(A.id),
         (tx) =>
           tx
-            .select({ passwordHash: appUser.passwordHash, passwordChangedAt: appUser.passwordChangedAt, lastLoginAt: appUser.lastLoginAt })
+            .select({
+              passwordHash: userCredential.passwordHash,
+              passwordChangedAt: userCredential.passwordChangedAt,
+              lastLoginAt: appUser.lastLoginAt,
+            })
             .from(appUser)
+            .innerJoin(userCredential, eq(userCredential.userId, appUser.id))
             .where(eq(appUser.id, u.id)),
         app.db,
       );
@@ -376,7 +389,7 @@ describe("disabled users", () => {
       const t2 = ((await signIn(A, u.email, u.password)) as { token: string }).token;
       await withTenant(
         ownerCtx(A),
-        (tx) => tx.execute(sql`update app_user set status = 'disabled', disabled_at = now() where id = ${u.id}`),
+        (tx) => tx.execute(sql`update app_user set status = 'disabled' where id = ${u.id}`),
         app.db,
       );
       expect(await validate(A, t1)).toBeNull();

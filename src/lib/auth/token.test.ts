@@ -16,9 +16,9 @@ describe("session tokens (0004 §1)", () => {
   it("are stored as sha256 only", () => {
     const t = generateSessionToken();
     const h = hashSessionToken(t);
-    expect(h).toHaveLength(32);
-    expect(h.equals(createHash("sha256").update(t).digest())).toBe(true);
-    expect(h.toString("base64url")).not.toBe(t);
+    expect(h).toMatch(/^[0-9a-f]{64}$/);
+    expect(h).toBe(createHash("sha256").update(t).digest("hex"));
+    expect(h).not.toContain(t);
   });
 
   it.each([null, undefined, "", "abc", "a".repeat(44), `${"a".repeat(42)}=`, `${"a".repeat(42)}+`, `${"a".repeat(42)} `])(
