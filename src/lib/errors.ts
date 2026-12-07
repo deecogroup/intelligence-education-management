@@ -29,6 +29,11 @@ export const ERROR_CODES = [
   // Course catalogue (#29)
   "courses.name_taken",
   "courses.offer_has_fee",
+  // Rooms and holiday calendar (#35)
+  "rooms.name_taken",
+  "rooms.in_use",
+  "holidays.end_before_start",
+  "holidays.too_long",
   // Import from Excel (#26-#28): upload, column mapping, check and commit.
   "import.too_large",
   "import.too_many_rows",
@@ -81,6 +86,10 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "students.consent_scope_required": 422,
   "courses.name_taken": 409,
   "courses.offer_has_fee": 422,
+  "rooms.name_taken": 409,
+  "rooms.in_use": 409,
+  "holidays.end_before_start": 422,
+  "holidays.too_long": 422,
   "import.too_large": 413,
   "import.too_many_rows": 400,
   "import.empty": 400,
