@@ -536,6 +536,8 @@ export const student = pgTable(
     grade: text("grade"),
     level: text("level"),
     learningGoal: text("learning_goal"),
+    /** Where the student came from, free text until the lead pipeline (slice D) replaces it. */
+    leadSource: text("lead_source"),
     /** The student's own phone, normalised (src/lib/phone.ts). */
     phone: text("phone"),
     portalAccess: boolean("portal_access").notNull().default(false),

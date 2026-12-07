@@ -1,7 +1,8 @@
 // Import undo (issue #31, drizzle/0019_import_undo.sql): the "used" check
 // app_import_used_records(), the guardian label (guardian.import_job_id) and its guard, the undo
-// exception for guardians, the enrolment stamp in the enrolment DELETE exception, and the undo
-// order of architecture.md §4 ("Migrated: import undo"). Runs as the APP role against the seed
+// exception for guardians, the enrolment stamp in the enrolment DELETE exception, the student
+// stamp of a deleted family link, the undo under 0018's student write rule, and the undo order
+// of architecture.md §4 ("Migrated: import undo"). Runs as the APP role against the seed
 // (scripts/db/seed-data.mts): tenant A, the branch manager works at branch 1, sales at branch 2,
 // accountant, HR and teacher at both. Jobs are committed for real in beforeAll by branch-2 sales
 // (an undo needs a commit made by an earlier transaction); every undo below rolls back, and
@@ -13,6 +14,8 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
+import { recordConsent, removeGuardian, updateGuardian, updateStudent } from "@/features/students/service";
+import type { PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
@@ -101,8 +104,9 @@ async function commitStudents(
   tx: Tx,
   branchId: string,
   spec: { students: GuardianRef[]; fills?: { studentId: string }[] },
+  role: StaffRole = "sales",
 ) {
-  const [job] = await rows<{ id: string }>(tx, newJob("sales", branchId, "students"));
+  const [job] = await rows<{ id: string }>(tx, newJob(role, branchId, "students"));
   const fills = spec.fills ?? [];
   let n = 2;
   for (let i = 0; i < spec.students.length; i++) {
@@ -119,8 +123,9 @@ async function commitStudents(
   for (const [i] of spec.students.entries()) {
     const [s] = await rows<{ id: string }>(
       tx,
-      sql`insert into student (tenant_id, branch_id, student_code, full_name, import_job_id)
-          values (${A.id}, ${branchId}, ${fakeCode()}, ${`Học viên hoàn tác ${i + 1} (dữ liệu mẫu)`}, ${job.id}) returning id`,
+      // Adults (the file's date of birth), so the edit screen may unlink their only parent.
+      sql`insert into student (tenant_id, branch_id, student_code, full_name, date_of_birth, import_job_id)
+          values (${A.id}, ${branchId}, ${fakeCode()}, ${`Học viên hoàn tác ${i + 1} (dữ liệu mẫu)`}, '2000-01-01', ${job.id}) returning id`,
     );
     studentIds.push(s.id);
   }
@@ -160,8 +165,8 @@ async function commitStudents(
 type Line = { studentId: string; status: "active" | "finished"; priceVnd: number | null };
 
 /** The commit of an enrolments job (architecture.md §4, "Migrated: enrolment import"). */
-async function commitEnrolments(tx: Tx, branchId: string, lines: Line[]) {
-  const [job] = await rows<{ id: string }>(tx, newJob("sales", branchId, "enrolments"));
+async function commitEnrolments(tx: Tx, branchId: string, lines: Line[], role: StaffRole = "sales") {
+  const [job] = await rows<{ id: string }>(tx, newJob(role, branchId, "enrolments"));
   for (const [i, l] of lines.entries()) {
     await tx.execute(sql`insert into import_row (tenant_id, branch_id, import_job_id, row_number, data, status, action, student_id)
         values (${A.id}, ${branchId}, ${job.id}, ${i + 2}, '{}', 'valid', 'create', ${l.studentId})`);
@@ -178,7 +183,7 @@ async function commitEnrolments(tx: Tx, branchId: string, lines: Line[]) {
     enrolmentIds.push(e.id);
     if (l.priceVnd !== null) {
       await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, agreed_price_vnd, created_by)
-          values (${A.id}, ${branchId}, ${e.id}, ${l.priceVnd}, ${userId("sales")})`);
+          values (${A.id}, ${branchId}, ${e.id}, ${l.priceVnd}, ${userId(role)})`);
     }
     const [before] = await rows<{ status: string; leavingReason: string | null; leavingNote: string | null }>(
       tx,
@@ -703,5 +708,159 @@ describe("the undo exceptions cannot delete outside the job", () => {
       return rows(tx, sql`delete from enrolment where import_job_id = ${e2.jobId} returning 1`);
     });
     expect(r).toEqual([]);
+  });
+});
+
+/** The service's permission context for a signed-in staff member (the #33 service functions). */
+const staff = (role: StaffRole): PermissionContext => ({ ...ctx(role), userId: userId(role), role });
+
+// Migration 0018 (issue #33) added a restrictive write rule on student, guardian,
+// student_guardian and consent_record (app_can_write_student_records: owner, branch_manager,
+// sales) and the edit screens. The undo must still work for those three roles, and every edit
+// made through the screens must make the record "used".
+describe("with the 0018 student write rule and edit screens", () => {
+  it("a branch manager undoes their branch's jobs: deletes students and guardians, clears fills, restores statuses", async () => {
+    const bm = ctx("branch_manager");
+    expect(bm.branchIds).toContain(B1);
+    const hand = await withTenant(
+      bm,
+      async (tx) => {
+        const [fill] = await rows<{ id: string }>(
+          tx,
+          sql`insert into student (tenant_id, branch_id, student_code, full_name)
+              values (${A.id}, ${B1}, ${fakeCode()}, 'Học viên chi nhánh 1 (dữ liệu mẫu)') returning id`,
+        );
+        const [left] = await rows<{ id: string }>(
+          tx,
+          sql`insert into student (tenant_id, branch_id, student_code, full_name, status, leaving_reason, leaving_note)
+              values (${A.id}, ${B1}, ${fakeCode()}, 'Học viên nghỉ chi nhánh 1 (dữ liệu mẫu)', 'left', 'moved', 'Chuyển nhà') returning id`,
+        );
+        return { fillId: fill.id, leftId: left.id };
+      },
+      app.db,
+    );
+    let sj: Awaited<ReturnType<typeof commitStudents>> | undefined;
+    let ej: Awaited<ReturnType<typeof commitEnrolments>> | undefined;
+    try {
+      sj = await withTenant(
+        bm,
+        (tx) => commitStudents(tx, B1, { students: [{ newKey: "m" }], fills: [{ studentId: hand.fillId }] }, "branch_manager"),
+        app.db,
+      );
+      ej = await withTenant(
+        bm,
+        (tx) => commitEnrolments(tx, B1, [{ studentId: hand.leftId, status: "active", priceVnd: 2_000_000 }], "branch_manager"),
+        app.db,
+      );
+      const { jobId: sJob, guardianIds } = sj;
+      const { jobId: eJob } = ej;
+      const r = await inRolledBack(bm, async (tx) => {
+        const students = await undo(tx, sJob);
+        const enrolments = await undo(tx, eJob);
+        return {
+          students,
+          enrolments,
+          guardian: await exists(tx, "guardian", guardianIds.m),
+          filled: await rows(tx, sql`select school from student where id = ${hand.fillId}`),
+          left: await rows(tx, sql`select status, leaving_reason, leaving_note from student where id = ${hand.leftId}`),
+        };
+      });
+      expect(r.students).toMatchObject({ used: [], job: 1, students: 1, guardians: 1, cleared: 1, rows: 2 });
+      expect(r.enrolments).toMatchObject({ used: [], job: 1, enrolments: 1, restored: 1, rows: 1 });
+      expect(r.guardian).toBe(false);
+      expect(r.filled).toEqual([{ school: null }]);
+      expect(r.left).toEqual([{ status: "left", leaving_reason: "moved", leaving_note: "Chuyển nhà" }]);
+    } finally {
+      await withTenant(
+        ctx("owner"),
+        async (tx) => {
+          if (ej) await tx.execute(sql`delete from enrolment where import_job_id = ${ej.jobId}`);
+          if (sj) await tx.execute(sql`delete from student where import_job_id = ${sj.jobId}`);
+          await tx.execute(sql`delete from student where id in (${hand.fillId}, ${hand.leftId})`);
+          for (const id of Object.values(sj?.guardianIds ?? {})) await tx.execute(sql`delete from guardian where id = ${id}`);
+          for (const j of [sj, ej]) if (j) await tx.execute(sql`delete from import_job where id = ${j.jobId}`);
+        },
+        app.db,
+      );
+    }
+  });
+
+  const sorted = (xs: Used[]) => xs.map((x) => `${x.record_kind}:${x.record_id}:${x.student_id}:${x.reason}`).sort();
+  const entry = (kind: string, id: string, studentId: string | null, reason: string) => `${kind}:${id}:${studentId}:${reason}`;
+
+  it("a lead source changed on the edit screen makes the student edited", async () => {
+    const st2 = s1.studentIds[2];
+    const r = await inRolledBack(ctx("sales"), async (tx) => {
+      const [s] = await rows<{ version: number; full_name: string; status: string; message_recipient: string }>(
+        tx,
+        sql`select version, full_name, status, message_recipient from student where id = ${st2}`,
+      );
+      const res = await updateStudent({ tx }, staff("sales"), {
+        id: st2,
+        version: s.version,
+        fullName: s.full_name,
+        dateOfBirth: "2000-01-01",
+        school: "",
+        grade: "",
+        level: "",
+        learningGoal: "",
+        leadSource: "Giới thiệu",
+        messageRecipient: s.message_recipient,
+        phone: "",
+        status: s.status,
+      });
+      expect(res.ok, JSON.stringify(res)).toBe(true);
+      return usedRecords(tx, s1.jobId);
+    });
+    expect(sorted(r)).toEqual([entry("student", st2, st2, "edited")]);
+  });
+
+  it("unlinking a parent on the edit screen makes the student edited, though the link row is gone", async () => {
+    // [3] is linked only to the guardian that existed before the job; [0] shares new guardian "a" with [1].
+    const [st0, , , st3] = s1.studentIds;
+    const r = await inRolledBack(ctx("sales"), async (tx) => {
+      const a = await removeGuardian({ tx }, staff("sales"), { studentId: st3, guardianId: pre.guardianId });
+      expect(a.ok, JSON.stringify(a)).toBe(true);
+      const b = await removeGuardian({ tx }, staff("sales"), { studentId: st0, guardianId: s1.guardianIds.a });
+      expect(b.ok, JSON.stringify(b)).toBe(true);
+      return usedRecords(tx, s1.jobId);
+    });
+    expect(sorted(r)).toEqual([entry("student", st0, st0, "edited"), entry("student", st3, st3, "edited")].sort());
+  });
+
+  it("a parent edited or a consent recorded on the edit screens makes the record used", async () => {
+    const [st0, st1, st2] = s1.studentIds;
+    const r = await inRolledBack(ctx("sales"), async (tx) => {
+      const [g] = await rows<{ version: number; full_name: string; phone: string }>(
+        tx,
+        sql`select version, full_name, phone from guardian where id = ${s1.guardianIds.a}`,
+      );
+      const edited = await updateGuardian({ tx }, staff("sales"), {
+        studentId: st0,
+        guardianId: s1.guardianIds.a,
+        version: g.version,
+        fullName: g.full_name,
+        phone: g.phone,
+        email: "sua-tay@example.com",
+      });
+      expect(edited.ok, JSON.stringify(edited)).toBe(true);
+      const consent = await recordConsent({ tx, now: () => new Date("2026-12-07T03:00:00Z") }, staff("sales"), {
+        studentId: st2,
+        guardianId: s1.guardianIds.b,
+        scopes: ["portal"],
+        decision: "granted",
+        date: "2026-12-01",
+      });
+      expect(consent.ok, JSON.stringify(consent)).toBe(true);
+      return usedRecords(tx, s1.jobId);
+    });
+    // "b" is not deleted by the undo (job S2's student still links to it): only the student's consent counts.
+    expect(sorted(r)).toEqual(
+      [
+        entry("guardian", s1.guardianIds.a, st0, "edited"),
+        entry("guardian", s1.guardianIds.a, st1, "edited"),
+        entry("student", st2, st2, "consent"),
+      ].sort(),
+    );
   });
 });

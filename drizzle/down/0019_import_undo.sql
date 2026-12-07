@@ -3,7 +3,7 @@
 -- key and index) and the "written by" stamps of student, student_guardian and enrolment with
 -- their triggers (bookkeeping only: nothing else reads them once the policies below are back),
 -- restores the 0005 app_can_see_unlinked_guardian (no undo exception), the 0016 enrolment DELETE
--- policy (without the enrolment stamp) and the 0016 list of audit actions. Refuses to run while
+-- policy (without the enrolment stamp) and the 0018 list of audit actions. Refuses to run while
 -- audit_log holds import.undone entries: audit history is never deleted or rewritten, so such
 -- entries must be exported and removed by hand (an owner decision) before rolling back.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
@@ -47,6 +47,8 @@ CREATE OR REPLACE FUNCTION app_can_see_unlinked_guardian(p_guardian_id uuid) RET
 
 DROP TRIGGER IF EXISTS guardian_import_job_guard ON guardian;
 DROP FUNCTION IF EXISTS guardian_import_job_guard();
+DROP TRIGGER IF EXISTS student_guardian_stamp_student ON student_guardian;
+DROP FUNCTION IF EXISTS student_guardian_stamp_student();
 DROP TRIGGER IF EXISTS enrolment_stamp_write_xact ON enrolment;
 DROP TRIGGER IF EXISTS student_guardian_stamp_write_xact ON student_guardian;
 DROP TRIGGER IF EXISTS student_stamp_write_xact ON student;
@@ -59,4 +61,4 @@ ALTER TABLE "student" DROP COLUMN IF EXISTS "last_write_xact";
 ALTER TABLE "enrolment" DROP COLUMN IF EXISTS "last_write_xact";
 
 ALTER TABLE "audit_log" DROP CONSTRAINT IF EXISTS "audit_log_action_check";
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed'));
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded'));
