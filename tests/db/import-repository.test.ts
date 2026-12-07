@@ -19,7 +19,7 @@ const [B1, B2] = A.branches.map((b) => b.id);
 
 function ctx(role: StaffRole, t = A): StaffContext {
   const u = t.users.find((x) => x.role === role)!;
-  return { tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds };
+  return { actorType: "user", tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds };
 }
 
 // Invented sample data. A random header makes each run's signature new, so runs do not
