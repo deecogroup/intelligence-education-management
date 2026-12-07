@@ -47,10 +47,25 @@ const schema = z
     DATABASE_OWNER_URL: z.string().url().optional(),
     // Root domain that center subdomains hang off, e.g. `yourapp.com`. Required in production.
     APP_ROOT_DOMAIN: z.string().trim().min(1).optional(),
-    // Import wizard (#11, #27): unfinished feature. "demo" switches it on, for local work and
-    // end-to-end tests only; parseEnv refuses it unless the root domain is localhost. Staff
-    // must be signed in (#5).
-    FEATURE_IMPORT_WIZARD: z.enum(["off", "demo"]).default("off"),
+    // Import wizard (#11, #27): unfinished feature, "on" or "off". The wizard runs as the
+    // signed-in user with the role × branch checks (#6); the old "demo" mode (fake tenant,
+    // x-demo-role header) is gone. Jobs and mappings are in the database and files go through
+    // the storage adapter (#57), but parseEnv still refuses "on" unless the root domain is
+    // localhost: the wizard is unfinished, there is no cloud blob adapter yet (0001), and real
+    // customer files may only be uploaded on a local machine.
+    FEATURE_IMPORT_WIZARD: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(
+        z.enum(["off", "on"], {
+          error: (issue) =>
+            issue.input === "demo"
+              ? "FEATURE_IMPORT_WIZARD=demo was removed (issue #6): use on, with a seeded sign-in"
+              : "FEATURE_IMPORT_WIZARD must be on or off",
+        }),
+      ),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),
@@ -153,9 +168,9 @@ const LOCAL_HOSTS = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
   const parsed = schema.parse(source);
-  // The demo import context has no sign-in: refuse it anywhere but a local machine.
-  if (parsed.FEATURE_IMPORT_WIZARD === "demo" && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
-    throw new Error("FEATURE_IMPORT_WIZARD=demo is only allowed when APP_ROOT_DOMAIN is localhost");
+  // The import wizard is unfinished and real customer files stay on local machines: localhost only.
+  if (parsed.FEATURE_IMPORT_WIZARD === "on" && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
+    throw new Error("FEATURE_IMPORT_WIZARD=on is only allowed when APP_ROOT_DOMAIN is localhost");
   }
   // The insecure cookie has no __Host- prefix and no Secure flag: a local machine only.
   if (parsed.AUTH_INSECURE_DEV_COOKIE && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {

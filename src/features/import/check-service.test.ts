@@ -1,7 +1,8 @@
 import { strToU8 } from "fflate";
 import { beforeEach, describe, expect, it } from "vitest";
+import type { StaffRole } from "@/db/schema";
+import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { MemoryFileStorage } from "@/lib/storage";
-import type { StaffContext, StaffRole } from "./access";
 import { MemoryImportRepository } from "./repository";
 import {
   chooseRowAction,
@@ -28,7 +29,7 @@ const CSV = [
 ].join("\n");
 const MAPPING = ["studentCode", "studentFullName", "parentPhone", "dateOfBirth"];
 
-const ctx = (role: StaffRole = "sales", branchIds = ["b1"], tenantId = "t1"): StaffContext => ({ tenantId, userId: `u-${role}`, role, branchIds });
+const ctx = (role: StaffRole = "sales", branchIds = ["b1"], tenantId = "t1"): PermissionContext => ({ tenantId, userId: `u-${role}`, role, branchIds });
 
 let deps: ImportDeps;
 let repo: MemoryImportRepository;
@@ -86,9 +87,9 @@ describe("runImportCheck", () => {
 
   it("refuses roles that do not import, other branches and other centers", async () => {
     const jobId = await mappedJob();
-    expect(await runImportCheck(deps, ctx("teacher"), { jobId })).toEqual({ ok: false, status: 403 });
-    expect(await runImportCheck(deps, ctx("accountant"), { jobId })).toEqual({ ok: false, status: 403 });
-    expect(await runImportCheck(deps, ctx("sales", ["b2"]), { jobId })).toEqual({ ok: false, status: 403 });
+    await expect(runImportCheck(deps, ctx("teacher"), { jobId })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(runImportCheck(deps, ctx("accountant"), { jobId })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(runImportCheck(deps, ctx("sales", ["b2"]), { jobId })).rejects.toBeInstanceOf(ForbiddenError);
     expect(await runImportCheck(deps, ctx("sales", ["b1"], "t2"), { jobId })).toEqual({ ok: false, status: 404 });
     expect(audits.filter((a) => a.action === "import.checked")).toHaveLength(0);
   });
@@ -130,7 +131,7 @@ describe("chooseRowAction", () => {
     const r2 = await chooseRowAction(deps, ctx(), { jobId, rowNumber: 6, action: "skip" });
     expect(r2).toMatchObject({ ok: true, summary: { blocking: 0 } });
     expect(await chooseRowAction(deps, ctx(), { jobId, rowNumber: 99, action: "skip" })).toEqual({ ok: false, status: 404 });
-    expect(await chooseRowAction(deps, ctx("hr"), { jobId, rowNumber: 5, action: "skip" })).toEqual({ ok: false, status: 403 });
+    await expect(chooseRowAction(deps, ctx("hr"), { jobId, rowNumber: 5, action: "skip" })).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
 
@@ -144,7 +145,7 @@ describe("errorFileRows", () => {
     expect(r.rows.map((x) => x.cells[0])).toEqual(["4", "5", "6", "7"]);
     expect(r.rows[0].cells).toEqual(["4", "", "HỌC VIÊN MỘT", "0100 000 001", ""]);
     expect(audits.at(-1)).toEqual({ action: "import.error_file_downloaded", jobId, branchId: "b1", metadata: { rows: 4 } });
-    expect(await errorFileRows(deps, ctx("teacher"), { jobId })).toEqual({ ok: false, status: 403 });
+    await expect(errorFileRows(deps, ctx("teacher"), { jobId })).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
 

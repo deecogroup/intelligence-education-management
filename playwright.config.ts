@@ -37,13 +37,13 @@ export default defineConfig({
         url: `${baseURL}/api/health`,
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
-        // The import wizard is behind its feature flag (see src/lib/env.ts).
+        // The import wizard is switched on for signed-in staff (feature flag, src/lib/env.ts).
         // `pnpm start` is a production build, which requires TRUSTED_PROXY_HOPS and
         // AUTH_EMAIL_HMAC_KEY. One trusted hop: sign-in tests send their own X-Forwarded-For so
         // each test has its own rate-limit bucket (requests without it record no IP). The HMAC
         // key is a public test-only value.
         env: {
-          FEATURE_IMPORT_WIZARD: "demo",
+          FEATURE_IMPORT_WIZARD: "on",
           TRUSTED_PROXY_HOPS: "1",
           AUTH_EMAIL_HMAC_KEY: process.env.AUTH_EMAIL_HMAC_KEY ?? "e2e-test-only-email-hmac-key-not-secret",
           // DEPLOY_ENV=test: dev-only pages and the fake one-time code outbox (ADR 0009); the

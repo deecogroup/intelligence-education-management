@@ -16,7 +16,7 @@ import { CheckStep } from "./check-step";
 type Branch = { id: string; name: string };
 type Uploaded = { jobId: string; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" };
 
-const uploadErrors = ["tooLarge", "tooManyRows", "empty", "unsupportedType", "unreadable", "noHeader", "forbidden"] as const;
+const uploadErrors = ["tooLarge", "tooManyRows", "empty", "unsupportedType", "unreadable", "noHeader"] as const;
 // Radix Select cannot use "" as a value.
 const IGNORE = "__ignore";
 
@@ -29,10 +29,23 @@ function InlineError({ message }: { message: string | null }) {
   );
 }
 
-export function ImportWizard({ branches, branchNames }: { branches: Branch[]; branchNames: Record<string, string> }) {
+/**
+ * `branches`: only the branches where the user may import (checked on the server, and again
+ * by the API for the branch sent). `defaultBranchId`: the branch chosen in the switcher, if any.
+ * `branchNames`: every branch of the center, to name the branch of an existing student.
+ */
+export function ImportWizard({
+  branches,
+  defaultBranchId,
+  branchNames,
+}: {
+  branches: Branch[];
+  defaultBranchId?: string;
+  branchNames: Record<string, string>;
+}) {
   const t = useTranslations("import");
   const ids = useId();
-  const [branchId, setBranchId] = useState(branches[0]?.id ?? "");
+  const [branchId, setBranchId] = useState(defaultBranchId ?? branches[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
@@ -53,6 +66,8 @@ export function ImportWizard({ branches, branchNames }: { branches: Branch[]; br
       const res = await fetch("/api/import/files", { method: "POST", body: form });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
+        // 403 (role or branch not allowed) has the 0007 shape { error: { code } }.
+        if (res.status === 403) return setError(t("errors.forbidden"));
         const code = uploadErrors.find((c) => c === body.error);
         return setError(code ? t(`errors.${code}`) : t("errors.generic"));
       }

@@ -1,0 +1,259 @@
+// Role × branch permission map (issue #6). Mirrors docs/specs/roles.md; change both together.
+//
+// Pure: no I/O, no Next.js. Entry points call can()/authorize() after requireStaff() and
+// before withTenant() (0007 step 3). Postgres row-level security is the second layer: the
+// restricted families (tuition, teacher pay, commission) are also checked by the
+// app_can_read_*/app_can_write_* helpers (0006 §2), and tests/db/permissions.test.ts keeps the
+// tuition rows of this map and those helpers in agreement.
+import type { StaffRole } from "@/db/schema";
+
+export const PERMISSION_ACTIONS = ["read", "write"] as const;
+export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
+
+/**
+ * What is being accessed. Names are `[a-z_]` so `<resource>.<action>` is a valid audit
+ * permission key (PERMISSION_KEY in src/lib/audit/metadata.ts).
+ */
+export const PERMISSION_RESOURCES = [
+  /** Working in a branch at all: the branch switcher and any request naming a branch. */
+  "branches",
+  /** Student and family records (personal data of minors). */
+  "students",
+  /** Enrolments without prices (who studies which course, at which branch). */
+  "enrolments",
+  /** Tuition and payments: prices, fees, payments, receipts, refunds. Restricted. */
+  "tuition",
+  /** Teacher pay: pay rates, pay statements, payroll. Restricted. */
+  "teacher_pay",
+  /** Sales figures and commission. Restricted. */
+  "commission",
+  /** Sales leaderboard: ranks without amounts (roles.md "plus leaderboard rank"). */
+  "sales_leaderboard",
+  /** Classes, rooms, sessions and schedules. */
+  "classes",
+  /** Excel import of students (import wizard). */
+  "import",
+  /** Center settings (branding, rules, templates). */
+  "settings",
+  /** Staff accounts, roles and branch assignments. */
+  "users",
+] as const;
+export type PermissionResource = (typeof PERMISSION_RESOURCES)[number];
+
+/**
+ * How far a granted permission reaches.
+ * - `all`: every branch of the center. Only owners, whose branchIds are every branch, so the
+ *   branch check is the same as `branch`; the label documents roles.md's "All".
+ * - `branch`: the branches the user is assigned to (`user_branch`).
+ * - `own`: the user's own rows only (teacher's own pay, salesperson's own commission), and
+ *   only in assigned branches.
+ */
+export type PermissionScope = "all" | "branch" | "own";
+
+type RoleScopes = Partial<Record<StaffRole, PermissionScope>>;
+
+const OFFICE: RoleScopes = { owner: "all", branch_manager: "branch", accountant: "branch", sales: "branch" };
+const OWNER_ONLY: RoleScopes = { owner: "all" };
+
+/**
+ * The map. A role missing from an entry is denied. Comments cite roles.md and decisions.
+ * Finer rules (who approves a discount or refund, price changes after revision 1) belong to
+ * the slices and add their own resources here when they ship.
+ */
+export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, RoleScopes>> = {
+  // Every staff role works in its assigned branches (owners: all). Branches are managed in
+  // settings by the owner.
+  branches: {
+    read: { ...OFFICE, hr: "branch", teacher: "branch" },
+    write: OWNER_ONLY,
+  },
+  // app_can_see_student_records(): owner, branch manager, accountant, sales. Teachers see
+  // names on their rosters only through classes (defaults row 23); HR sees none.
+  students: { read: OFFICE, write: OFFICE },
+  // Enrolments carry no money (0006 §2): every staff role may list them in its branches.
+  enrolments: {
+    read: { ...OFFICE, hr: "branch", teacher: "branch" },
+    write: OFFICE,
+  },
+  // roles.md "Tuition & payments": owner, branch manager, accountant, sales. Not HR, not
+  // teachers. Same as app_can_read_tuition / app_can_write_tuition.
+  tuition: { read: OFFICE, write: OFFICE },
+  // roles.md "Teacher pay": owner yes, branch manager their branches, accountant yes, HR yes,
+  // teacher own only, sales no. Writes (0006 §2 app_can_write_pay): owner, accountant, HR.
+  teacher_pay: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch", hr: "branch", teacher: "own" },
+    write: { owner: "all", accountant: "branch", hr: "branch" },
+  },
+  // roles.md "Sales figures & commission": owner all, branch manager their branches,
+  // accountant "All" (assigned branches, defaults row 34), sales own only, HR and teacher no.
+  // Writes (0006 §2 app_can_write_commission): owner, accountant (and the system actor).
+  commission: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
+    write: { owner: "all", accountant: "branch" },
+  },
+  // Ranks without amounts: those who may see commission, and every salesperson of the branch.
+  sales_leaderboard: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "branch" },
+    write: {},
+  },
+  // Every staff role reads classes and schedules in its branches (teachers: branches taught
+  // at). Planning (defaults row 41, app_can_plan_schedule): owner, branch manager, sales.
+  classes: {
+    read: { ...OFFICE, hr: "branch", teacher: "branch" },
+    write: { owner: "all", branch_manager: "branch", sales: "branch" },
+  },
+  // Import wizard (issue #11): the roles that add students, in their branches.
+  import: {
+    read: { owner: "all", branch_manager: "branch", sales: "branch" },
+    write: { owner: "all", branch_manager: "branch", sales: "branch" },
+  },
+  // roles.md: settings and users belong to the owner.
+  settings: { read: OWNER_ONLY, write: OWNER_ONLY },
+  users: { read: OWNER_ONLY, write: OWNER_ONLY },
+};
+
+/** The parts of a staff request context the checks need (StaffContext / StaffSession). */
+export type PermissionContext = {
+  tenantId: string;
+  userId: string;
+  role: StaffRole;
+  branchIds: readonly string[];
+};
+
+export type PermissionTarget = {
+  /**
+   * The person the row belongs to (`teacher_user_id`, `sales_user_id`) for `own`-scoped
+   * permissions. When given, `own` is allowed only if it is the caller. When omitted, can()
+   * answers whether the role may see its own rows at all: list loaders must then filter by
+   * `ctx.userId` whenever permissionScope() is `own` (RLS does too).
+   */
+  subjectUserId?: string | null;
+};
+
+/** `<resource>.<action>`, the key written to the audit log on a denial. */
+export function permissionKey(action: PermissionAction, resource: PermissionResource): string {
+  return `${resource}.${action}`;
+}
+
+/** The role's scope for an action on a resource, or null when the role has none. */
+export function permissionScope(
+  ctx: Pick<PermissionContext, "role">,
+  action: PermissionAction,
+  resource: PermissionResource,
+): PermissionScope | null {
+  const entry = PERMISSIONS[resource]?.[action];
+  if (!entry || !Object.hasOwn(entry, ctx.role)) return null;
+  return entry[ctx.role] ?? null;
+}
+
+export type DenyReason = "role" | "branch" | "own";
+
+/** Why can() would refuse, or null when it allows. */
+export function denyReason(
+  ctx: PermissionContext,
+  action: PermissionAction,
+  resource: PermissionResource,
+  branchId?: string | null,
+  target: PermissionTarget = {},
+): DenyReason | null {
+  const scope = permissionScope(ctx, action, resource);
+  if (scope === null) return "role";
+  // Every scope is limited to the user's branches (owners have all of them). Without a branch
+  // the question is "anywhere": a user with no branch at all may do nothing.
+  if (branchId === undefined || branchId === null) {
+    if (ctx.branchIds.length === 0) return "branch";
+  } else if (!ctx.branchIds.includes(branchId)) {
+    return "branch";
+  }
+  if (scope === "own" && target.subjectUserId !== undefined && target.subjectUserId !== ctx.userId) {
+    return "own";
+  }
+  return null;
+}
+
+/**
+ * Allow (true) or deny (false). `branchId` is the branch of the row or of the list being
+ * loaded, taken from the server (session selection or a re-read row), never trusted from the
+ * client unchecked. Without `branchId`, answers whether the role may do it in any of its
+ * branches (for menus and for picking which branches to offer).
+ */
+export function can(
+  ctx: PermissionContext,
+  action: PermissionAction,
+  resource: PermissionResource,
+  branchId?: string | null,
+  target?: PermissionTarget,
+): boolean {
+  return denyReason(ctx, action, resource, branchId, target) === null;
+}
+
+/** The ids among `ctx.branchIds` where the role may do `action` on `resource`. */
+export function allowedBranchIdsFor(
+  ctx: PermissionContext,
+  action: PermissionAction,
+  resource: PermissionResource,
+): string[] {
+  return ctx.branchIds.filter((id) => can(ctx, action, resource, id));
+}
+
+/** What a denial is about, for the audit entry. Ids only. */
+export type ForbiddenEntity = {
+  type: "tenant" | "branch" | "app_user" | "import_job";
+  id?: string | null;
+};
+
+/**
+ * Thrown by authorize(). Entry points turn it into a 403 (`auth.forbidden`) and write
+ * `permission.denied` to the audit log in its own transaction (src/lib/permissions/deny.ts),
+ * so the entry survives the refused request. Never serialised to the client.
+ */
+export class ForbiddenError extends Error {
+  readonly code = "auth.forbidden" as const;
+  readonly ctx: PermissionContext;
+  readonly action: PermissionAction;
+  readonly resource: PermissionResource;
+  readonly permission: string;
+  readonly branchId: string | null;
+  readonly reason: DenyReason;
+  readonly entity: ForbiddenEntity;
+
+  constructor(input: {
+    ctx: PermissionContext;
+    action: PermissionAction;
+    resource: PermissionResource;
+    branchId?: string | null;
+    reason: DenyReason;
+    entity?: ForbiddenEntity;
+  }) {
+    const permission = permissionKey(input.action, input.resource);
+    // Key and reason only: no ids, names or other request data in the message.
+    super(`forbidden: ${permission} (${input.reason})`);
+    this.name = "ForbiddenError";
+    this.ctx = input.ctx;
+    this.action = input.action;
+    this.resource = input.resource;
+    this.permission = permission;
+    this.branchId = input.branchId ?? null;
+    this.reason = input.reason;
+    this.entity =
+      input.entity ?? (input.branchId ? { type: "branch", id: input.branchId } : { type: "tenant", id: null });
+  }
+}
+
+export function isForbiddenError(e: unknown): e is ForbiddenError {
+  return e instanceof ForbiddenError;
+}
+
+/** can(), throwing ForbiddenError on a denial. */
+export function authorize(
+  ctx: PermissionContext,
+  action: PermissionAction,
+  resource: PermissionResource,
+  branchId?: string | null,
+  options: PermissionTarget & { entity?: ForbiddenEntity } = {},
+): void {
+  const reason = denyReason(ctx, action, resource, branchId, options);
+  if (reason !== null) {
+    throw new ForbiddenError({ ctx, action, resource, branchId, reason, entity: options.entity });
+  }
+}

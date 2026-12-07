@@ -9,7 +9,8 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import { auditLog, importRow, type StaffRole } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { writeAudit } from "@/lib/audit/write";
-import type { StaffContext } from "@/features/import/access";
+import type { StaffContext } from "@/lib/auth/session";
+import { ForbiddenError } from "@/lib/permissions/map";
 import { DbImportRepository } from "@/features/import/repository";
 import {
   chooseRowAction,
@@ -35,7 +36,7 @@ const inB2 = rec.students.find((s) => s.branchId === B2)!;
 
 function ctx(role: StaffRole, t = A): StaffContext {
   const u = t.users.find((x) => x.role === role)!;
-  return { tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds };
+  return { actorType: "user", tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds };
 }
 
 let app: { db: Db; close: () => Promise<void> };
@@ -162,7 +163,8 @@ describe("import check in the database", () => {
     const { jobId } = await checkedJob(ctx("sales"));
     for (const role of ["teacher", "hr", "accountant"] as const) {
       const c = ctx(role);
-      expect(await run(c, (d) => runImportCheck(d, c, { jobId }))).toEqual({ ok: false, status: 403 });
+      // Refused by the permission map before the lookup (ForbiddenError: 403, audited by the route).
+      await expect(run(c, (d) => runImportCheck(d, c, { jobId }))).rejects.toBeInstanceOf(ForbiddenError);
     }
     const branchOne = ctx("branch_manager");
     expect(await run(branchOne, (d) => runImportCheck(d, branchOne, { jobId }))).toEqual({ ok: false, status: 404 });

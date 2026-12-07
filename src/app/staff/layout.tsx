@@ -1,14 +1,17 @@
 import { Suspense, type ReactNode } from "react";
+import { BranchSwitcher } from "@/components/shells/branch-switcher";
 import { SignedInUserMenu } from "@/components/shells/signed-in-user-menu";
 import { StaffShell } from "@/components/shells/staff-shell";
 import { requireStaff } from "@/lib/auth";
+import { getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 
-// The shell shows the center's branding (from the request's host) and the signed-in user
-// (from the session cookie), so it renders inside <Suspense> (cacheComponents). The whole shell
-// waits for both, so there is no flash of the default colors and nothing renders for a visitor
-// without a valid session (requireStaff() redirects to /login). Pages that load data call
-// requireStaff() themselves too (0007): layouts do not re-render on client navigation.
+// The shell shows the center's branding (from the request's host), the signed-in user and the
+// branch switcher (from the session cookie), so it renders inside <Suspense> (cacheComponents).
+// The whole shell waits for them, so there is no flash of the default colors and nothing
+// renders for a visitor without a valid session (requireStaff() redirects to /login).
+// This is not the access check: every page calls requireStaff() itself (0007; layouts do not
+// re-render on client navigation), enforced by src/app/entry-points.test.ts.
 export default function StaffLayout({ children }: LayoutProps<"/staff">) {
   return (
     <Suspense>
@@ -18,9 +21,16 @@ export default function StaffLayout({ children }: LayoutProps<"/staff">) {
 }
 
 async function ThemedShell({ children }: { children: ReactNode }) {
-  const [theme, session] = await Promise.all([getTenantTheme(), requireStaff()]);
+  const [theme, session, scope] = await Promise.all([getTenantTheme(), requireStaff(), getBranchScope()]);
+  // Users with one branch get no switcher (issue #6). Branch names are not restricted data.
+  const branches = scope.switchable ? await listAllowedBranches(session) : [];
+  const switcher =
+    scope.switchable && scope.selected ? (
+      // Keyed by the choice, so both copies (sidebar, phone menu) reset after a refresh.
+      <BranchSwitcher key={scope.selected} branches={branches} value={scope.selected} />
+    ) : null;
   return (
-    <StaffShell theme={theme} userMenu={<SignedInUserMenu session={session} />}>
+    <StaffShell theme={theme} branchSwitcher={switcher} userMenu={<SignedInUserMenu session={session} />}>
       {children}
     </StaffShell>
   );

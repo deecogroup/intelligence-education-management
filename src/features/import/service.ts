@@ -1,5 +1,5 @@
 import type { FileStorage } from "@/lib/storage";
-import { canImport, canUseImport, type StaffContext } from "./access";
+import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import {
   checkRows,
   checkValues,
@@ -42,18 +42,20 @@ export type ImportDeps = {
   audit: (entry: ImportAuditEntry) => Promise<void>;
 };
 
+// Permission checks (issue #6): authorize() throws ForbiddenError when the role may not import
+// or the branch is not one of the user's; the Route Handler answers 403 and audits it.
+
 export type UploadResult =
   | { ok: true; jobId: string; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" }
-  | { ok: false; status: 403 } 
   | { ok: false; status: 400; error: ParseErrorCode };
 
 /** Step 1: store the file privately, read the preview, and suggest a mapping. */
 export async function uploadImportFile(
   deps: ImportDeps,
-  ctx: StaffContext,
+  ctx: PermissionContext,
   input: { branchId: string; fileName: string; contentType: string; bytes: Uint8Array },
 ): Promise<UploadResult> {
-  if (!canImport(ctx, input.branchId)) return { ok: false, status: 403 };
+  authorize(ctx, "write", "import", input.branchId, { entity: { type: "import_job" } });
 
   let preview: Preview;
   try {
@@ -94,7 +96,7 @@ export async function uploadImportFile(
 
 export type SaveMappingResult =
   | { ok: true }
-  | { ok: false; status: 403 | 404 | 409 }
+  | { ok: false; status: 404 | 409 }
   | { ok: false; status: 422; problem: MappingProblem };
 
 /**
@@ -103,14 +105,16 @@ export type SaveMappingResult =
  */
 export async function saveImportMapping(
   deps: ImportDeps,
-  ctx: StaffContext,
+  ctx: PermissionContext,
   input: { jobId: string; mapping: readonly unknown[] },
 ): Promise<SaveMappingResult> {
-  // Roles that never import get 403 before the lookup (row-level security would hide the job).
-  if (!canUseImport(ctx)) return { ok: false, status: 403 };
+  // Roles that never import get 403 before the lookup (row-level security would hide the job,
+  // which would answer 404). Without a branch, authorize() checks the role and any branch.
+  authorize(ctx, "write", "import", null, { entity: { type: "import_job", id: input.jobId } });
   const job = await deps.repo.getJob(ctx.tenantId, input.jobId);
   if (!job) return { ok: false, status: 404 };
-  if (!canImport(ctx, job.branchId)) return { ok: false, status: 403 };
+  // The branch comes from the stored job, never from the client (0007 step 3).
+  authorize(ctx, "write", "import", job.branchId, { entity: { type: "import_job", id: job.id } });
   if (job.status !== "mapping" && job.status !== "validated") return { ok: false, status: 409 };
 
   const problem = checkMapping(job.headers, input.mapping);
@@ -137,20 +141,27 @@ export async function saveImportMapping(
 // Step 3: check (#27)
 
 export type CheckFailure =
-  | { ok: false; status: 403 | 404 }
+  | { ok: false; status: 404 }
   | { ok: false; status: 409; reason: "notEditable" | "noMapping" | "fileMissing" | "fileChanged" | "checkFirst" };
 
-/** Loads the job for a step after mapping, applying the role, branch and status rules. */
+/**
+ * Loads the job for a step after mapping, applying the role, branch and status rules.
+ * Steps that change the job need `import.write`, reading steps `import.read`; a denial throws
+ * ForbiddenError (403, audited by the entry point). A job hidden by RLS answers 404.
+ */
 async function jobForCheck(
   deps: ImportDeps,
-  ctx: StaffContext,
+  ctx: PermissionContext,
   jobId: string,
   opts: { editable: boolean },
 ): Promise<{ ok: true; job: ImportJob } | CheckFailure> {
-  if (!canUseImport(ctx)) return { ok: false, status: 403 };
+  const action = opts.editable ? "write" : "read";
+  // Roles that never import get 403 before the lookup (RLS would hide the job: 404).
+  authorize(ctx, action, "import", null, { entity: { type: "import_job", id: jobId } });
   const job = await deps.repo.getJob(ctx.tenantId, jobId);
   if (!job) return { ok: false, status: 404 };
-  if (!canImport(ctx, job.branchId)) return { ok: false, status: 403 };
+  // The branch comes from the stored job, never from the client (0007 step 3).
+  authorize(ctx, action, "import", job.branchId, { entity: { type: "import_job", id: job.id } });
   if (opts.editable && job.status !== "mapping" && job.status !== "validated") {
     return { ok: false, status: 409, reason: "notEditable" };
   }
@@ -183,7 +194,7 @@ export type CheckResult = { ok: true; summary: CheckSummary } | CheckFailure;
  * one import_row per data row and the summary on the job; nothing else is written. Running it
  * again replaces the previous result (and the actions chosen).
  */
-export async function runImportCheck(deps: ImportDeps, ctx: StaffContext, input: { jobId: string }): Promise<CheckResult> {
+export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, input: { jobId: string }): Promise<CheckResult> {
   const found = await jobForCheck(deps, ctx, input.jobId, { editable: true });
   if (!found.ok) return found;
   const { job } = found;
@@ -289,7 +300,7 @@ export type RowsResult = { ok: true; items: RowView[]; nextAfterRow: number | nu
 /** Checked rows, by row number (keyset: rows after `afterRow`). */
 export async function listImportRows(
   deps: ImportDeps,
-  ctx: StaffContext,
+  ctx: PermissionContext,
   input: { jobId: string; afterRow: number; limit: number; problemsOnly: boolean },
 ): Promise<RowsResult> {
   const found = await jobForCheck(deps, ctx, input.jobId, { editable: false });
@@ -309,7 +320,7 @@ export type RowActionResult =
 /** Chooses what happens to one row at commit (skip, create, or fill an existing student's empty fields). */
 export async function chooseRowAction(
   deps: ImportDeps,
-  ctx: StaffContext,
+  ctx: PermissionContext,
   input: { jobId: string; rowNumber: number; action: RowAction },
 ): Promise<RowActionResult> {
   const found = await jobForCheck(deps, ctx, input.jobId, { editable: true });
@@ -324,7 +335,7 @@ export async function chooseRowAction(
   return { ok: true, summary };
 }
 
-async function allRows(deps: ImportDeps, ctx: StaffContext, jobId: string): Promise<StoredRow[]> {
+async function allRows(deps: ImportDeps, ctx: PermissionContext, jobId: string): Promise<StoredRow[]> {
   const out: StoredRow[] = [];
   for (let after = 0; ; ) {
     const page = await deps.repo.listRows(ctx.tenantId, jobId, { afterRow: after, limit: 2000, problemsOnly: false });
@@ -335,7 +346,7 @@ async function allRows(deps: ImportDeps, ctx: StaffContext, jobId: string): Prom
 }
 
 /** Recounts after a choice and stores the summary; null when the job left the check step. */
-async function recomputeSummary(deps: ImportDeps, ctx: StaffContext, job: ImportJob): Promise<CheckSummary | null> {
+async function recomputeSummary(deps: ImportDeps, ctx: PermissionContext, job: ImportJob): Promise<CheckSummary | null> {
   const rows = await allRows(deps, ctx, job.id);
   const phones = new Set<string>();
   for (const r of rows) {
@@ -353,7 +364,7 @@ async function recomputeSummary(deps: ImportDeps, ctx: StaffContext, job: Import
 /** The job's current summary (for the screen after a reload). */
 export async function getImportSummary(
   deps: ImportDeps,
-  ctx: StaffContext,
+  ctx: PermissionContext,
   input: { jobId: string },
 ): Promise<{ ok: true; summary: CheckSummary } | CheckFailure> {
   const found = await jobForCheck(deps, ctx, input.jobId, { editable: false });
@@ -369,7 +380,7 @@ export type ErrorFileResult = { ok: true; headers: string[]; rows: { cells: stri
  * Rows for the error file (AC8): the original columns of every error and warning row, with
  * its problems. The route renders the problems in Vietnamese and writes the .xlsx.
  */
-export async function errorFileRows(deps: ImportDeps, ctx: StaffContext, input: { jobId: string }): Promise<ErrorFileResult> {
+export async function errorFileRows(deps: ImportDeps, ctx: PermissionContext, input: { jobId: string }): Promise<ErrorFileResult> {
   const found = await jobForCheck(deps, ctx, input.jobId, { editable: false });
   if (!found.ok) return found;
   const { job } = found;

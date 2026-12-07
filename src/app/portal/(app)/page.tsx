@@ -1,7 +1,17 @@
+import { Suspense } from "react";
 import { SectionPlaceholder } from "@/components/shells/section-placeholder";
+import { requirePortal } from "@/lib/auth/portal";
 
-// Placeholder: shows no family data, so the layout's requirePortal() is its guard. A page that
-// loads data calls requirePortal() itself first (0007), once the portal context exists.
+// Every entry point checks the session itself (0007, issue #6), even placeholders.
 export default function PortalHomePage() {
+  return (
+    <Suspense>
+      <PortalHome />
+    </Suspense>
+  );
+}
+
+async function PortalHome() {
+  await requirePortal();
   return <SectionPlaceholder shell="portal" segment="" />;
 }

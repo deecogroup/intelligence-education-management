@@ -16,3 +16,10 @@ A staff user has one account per center, one role, and a list of branches. Every
 Platform support staff use a separate admin login; their actions inside a center are written to that center's audit log.
 
 The product spec per module is in `docs/specs/` (start with `00-overview.md`).
+
+## In code
+
+- The table above is encoded in `src/lib/permissions/map.ts` (`can()`, `authorize()`); change both together. Tuition, teacher pay and commission are checked again by the database (`0006` §2); `tests/db/permissions.test.ts` keeps `can()` and the tuition helpers in agreement.
+- "All" for the accountant's commission is read as the accountant's assigned branches (`defaults.md` row 34).
+- A refused request answers 403 (`auth.forbidden`) and writes `permission.denied` to the audit log. A branch outside the user's list is refused the same way.
+- Staff with two or more branches get a branch switcher ("Tất cả chi nhánh" plus each branch); the choice is a cookie that the server re-checks against the user's branches on every request.

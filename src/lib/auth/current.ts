@@ -34,3 +34,24 @@ export const requireStaff = cache(async (): Promise<StaffSession> => {
   if (!session) redirect(LOGIN_PATH);
   return session;
 });
+
+/** Thrown by requireStaffRoute() when no staff member is signed in; answered with 401. */
+export class UnauthenticatedError extends Error {
+  readonly code = "auth.unauthenticated" as const;
+  constructor() {
+    super("unauthenticated");
+    this.name = "UnauthenticatedError";
+  }
+}
+
+/**
+ * requireStaff() for Route Handlers: an API answers 401 (`auth.unauthenticated`) instead of
+ * redirecting to the login page. Throws UnauthenticatedError; handleStaffRoute()
+ * (`@/lib/permissions`) turns it into the response. Call it first in every Route Handler
+ * under src/app/api except the health check (tests/unit check: src/app/entry-points.test.ts).
+ */
+export async function requireStaffRoute(): Promise<StaffSession> {
+  const session = await getSession();
+  if (!session) throw new UnauthenticatedError();
+  return session;
+}
