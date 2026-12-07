@@ -453,6 +453,19 @@
       "user_taken": "Người dùng này đã được liên kết với hồ sơ giáo viên khác. Vui lòng chọn người dùng khác hoặc để trống.",
       "branch_in_use": "Giáo viên còn lớp hoặc buổi học sắp tới tại chi nhánh này. Vui lòng đổi giáo viên của các lớp đó trước khi bỏ chi nhánh.",
       "link_needs_all_branches": "Chỉ chủ trung tâm hoặc người quản lý tất cả chi nhánh dạy của giáo viên này mới đổi được người dùng liên kết."
+    },
+    "classes": {
+      "code_taken": "Chi nhánh đã có lớp học với mã lớp này.",
+      "slot_end_before_start": "Giờ kết thúc phải sau giờ bắt đầu.",
+      "slots_overlap": "Khung giờ này trùng với một khung giờ khác của lớp trong cùng ngày.",
+      "min_over_max": "Sĩ số tối thiểu để mở lớp không được lớn hơn sĩ số tối đa.",
+      "course_not_offered": "Khóa học này không mở tại chi nhánh đã chọn.",
+      "course_retired": "Khóa học này đã ngừng mở nên không tạo được lớp mới.",
+      "teacher_not_at_branch": "Giáo viên này không dạy tại chi nhánh của lớp.",
+      "teacher_inactive": "Giáo viên này đã ngừng dạy. Vui lòng chọn giáo viên khác.",
+      "room_inactive": "Phòng học này đã ngừng sử dụng. Vui lòng chọn phòng khác.",
+      "schedule_locked": "Lớp đã có buổi học đã dạy nên không đổi được ngày khai giảng và lịch học hằng tuần.",
+      "status_locked": "Lớp đã có buổi học đã dạy nên không chuyển về “Dự kiến” được."
     }
   },
   "messageTemplates": {
@@ -942,5 +955,110 @@
     },
     "readOnly": "Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.",
     "notSet": "—"
+  },
+  "classes": {
+    "title": "Lớp học",
+    "intro": "Lớp học của từng chi nhánh: khóa học, giáo viên, phòng học, lịch học hằng tuần và sĩ số.",
+    "introTeacher": "Các lớp bạn được phân công dạy.",
+    "add": "Thêm lớp học",
+    "readOnly": "Bạn chỉ xem được danh sách lớp học.",
+    "edit": "Sửa",
+    "editLabel": "Sửa lớp học {code}",
+    "empty": {
+      "title": "Chưa có lớp học nào",
+      "body": "Thêm lớp học để xếp lịch học, giáo viên và phòng học."
+    },
+    "table": {
+      "caption": "Danh sách lớp học",
+      "class": "Lớp học",
+      "branch": "Chi nhánh",
+      "course": "Khóa học",
+      "teacher": "Giáo viên",
+      "room": "Phòng học",
+      "pattern": "Lịch học hằng tuần",
+      "startDate": "Ngày khai giảng",
+      "size": "Sĩ số",
+      "status": "Trạng thái"
+    },
+    "card": {
+      "teacherRoom": "Giáo viên: {teacher} · Phòng: {room}",
+      "startSize": "Khai giảng {date} · Sĩ số {size}"
+    },
+    "sizeValue": "{count}/{max}",
+    "status": {
+      "planned": "Dự kiến",
+      "open": "Đã mở lớp",
+      "finished": "Đã kết thúc",
+      "cancelled": "Đã hủy"
+    },
+    "weekday": {
+      "1": "Thứ Hai",
+      "2": "Thứ Ba",
+      "3": "Thứ Tư",
+      "4": "Thứ Năm",
+      "5": "Thứ Sáu",
+      "6": "Thứ Bảy",
+      "7": "Chủ nhật"
+    },
+    "weekdayShort": {
+      "1": "T2",
+      "2": "T3",
+      "3": "T4",
+      "4": "T5",
+      "5": "T6",
+      "6": "T7",
+      "7": "CN"
+    },
+    "form": {
+      "addTitle": "Thêm lớp học",
+      "editTitle": "Sửa lớp học {code}",
+      "description": "Giờ học tính theo múi giờ của trung tâm.",
+      "fixedValue": "Chi nhánh: {branch} · Khóa học: {course}",
+      "branch": "Chi nhánh",
+      "course": "Khóa học",
+      "courseHint": "Chỉ hiện khóa học đang mở tại chi nhánh này.",
+      "noCourses": "Chi nhánh này chưa có khóa học nào đang mở.",
+      "choose": "Chọn",
+      "chooseError": "Vui lòng chọn một mục trong danh sách.",
+      "code": "Mã lớp",
+      "codeHint": "Không trùng với lớp khác cùng chi nhánh, ví dụ TN1-A.",
+      "codeError": "Vui lòng nhập mã lớp (tối đa 30 ký tự).",
+      "name": "Tên lớp",
+      "nameError": "Vui lòng nhập tên lớp (tối đa 120 ký tự).",
+      "startDate": "Ngày khai giảng",
+      "startDateError": "Vui lòng chọn ngày khai giảng.",
+      "pattern": "Lịch học hằng tuần",
+      "patternHint": "Thêm một khung giờ cho mỗi buổi học trong tuần.",
+      "patternLocked": "Lớp đã có buổi học đã dạy nên không đổi được ngày khai giảng và lịch học hằng tuần.",
+      "slot": "Khung giờ {n}",
+      "weekday": "Thứ",
+      "startTime": "Giờ bắt đầu",
+      "endTime": "Giờ kết thúc",
+      "slotError": "Vui lòng chọn thứ, giờ bắt đầu và giờ kết thúc.",
+      "addSlot": "Thêm khung giờ",
+      "removeSlot": "Xóa khung giờ {n}",
+      "removeSlotShort": "Xóa khung giờ",
+      "teacher": "Giáo viên",
+      "teacherHint": "Chỉ hiện giáo viên đang dạy tại chi nhánh này.",
+      "noTeachers": "Chi nhánh này chưa có giáo viên nào đang dạy.",
+      "room": "Phòng học",
+      "roomOption": "{name} ({count} chỗ)",
+      "noRooms": "Chi nhánh này chưa có phòng học nào đang hoạt động.",
+      "max": "Sĩ số tối đa",
+      "maxError": "Sĩ số tối đa phải là số nguyên lớn hơn 0 (tối đa 500).",
+      "min": "Sĩ số tối thiểu để mở lớp",
+      "minHint": "Không bắt buộc.",
+      "minError": "Sĩ số tối thiểu phải là số nguyên lớn hơn 0 (tối đa 500), hoặc để trống.",
+      "overRoom": "Sĩ số tối đa lớn hơn sức chứa phòng ({count} chỗ). Lớp chỉ nhận tối đa {count} học viên.",
+      "status": "Trạng thái",
+      "statusHint": "Lớp mới ở trạng thái “Dự kiến”. Chuyển sang “Đã mở lớp” khi lớp chính thức mở.",
+      "plannedEnd": "Ngày kết thúc dự kiến",
+      "plannedEndEmpty": "Có sau khi tạo các buổi học",
+      "futureSessions": "Giáo viên và phòng học mới áp dụng cho các buổi học từ hôm nay trở đi. Buổi học đã dạy giữ nguyên.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu lớp học."
+    }
   }
 }

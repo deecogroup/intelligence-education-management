@@ -140,6 +140,11 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `class` | Lớp học | | Short form: "Lớp". `class` is a reserved word: fine as an i18n key; identifiers use `classId` / `ClassGroup`, table `classes`. |
 | `session` | Buổi học | Tiết, ca | Short form: "Buổi". One meeting of a class. |
 | `weeklyPattern` | Lịch học hằng tuần | Lịch cố định | |
+| `classCode` | Mã lớp | | Unique within a branch, shown exactly as entered (#37). |
+| `classTitle` | Tên lớp | | The class's name field (`className` is the message variable). |
+| `classStartDate` | Ngày khai giảng | Ngày bắt đầu lớp | First day of a class (#37). |
+| `classPlannedEnd` | Ngày kết thúc dự kiến | | Set when sessions are generated (#38); empty until then. |
+| `weeklySlot` | Khung giờ học | Ca học, tiết | One weekday and time range of the weekly pattern ("Thêm khung giờ", "Khung giờ 1"). |
 | `schedule` | Lịch học | | |
 | `timetable` | Thời khóa biểu | TKB | Teacher's or student's own view. |
 | `today` | Hôm nay | | Teacher home tab. |
@@ -161,6 +166,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `cancelSession` | Hủy buổi học | | |
 
 **Session status** (`sessionStatus`): `scheduled` Đã lên lịch · `moved` Đã dời · `cancelled` Đã hủy · `taught` Đã dạy
+
+**Class status** (`classStatus`, #37): `planned` Dự kiến · `open` Đã mở lớp · `finished` Đã kết thúc · `cancelled` Đã hủy
 
 **Room status** (`roomStatus`, #35): `active` Hoạt động · `inactive` Ngừng sử dụng. A room used by a class shows "Đang xếp lớp".
 
