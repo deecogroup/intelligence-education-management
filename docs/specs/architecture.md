@@ -188,6 +188,49 @@ Data migrations on `audit_log` must lift `FORCE ROW LEVEL SECURITY` for their UP
 the migration transaction (`NO FORCE` ... `FORCE`): the owner role is subject to RLS too, and
 without a tenant context its UPDATEs silently match no rows.
 
+### Sign-in tables (issue #5)
+
+Migration `0004_auth_sessions` (design in `0004-auth`):
+
+- `app_user` gains `password_changed_at` and `disabled_at`. `password_hash` (argon2id PHC
+  string, nullable until a password is set) and the per-tenant unique, lowercase `email`
+  exist since v1. CHECK `app_user_disabled_at_check`: `disabled_at` is set if and only if
+  `status = 'disabled'`, so deactivation sets both in one update.
+- `session`: `token_hash bytea` PK (`sha256(token)`, 32 bytes; the token itself is never
+  stored), `tenant_id`, `user_id` (composite FK to `app_user`, `ON DELETE CASCADE`),
+  `created_at`, `last_seen_at`, `idle_expires_at`, `expires_at` (CHECK `idle_expires_at <=
+  expires_at`), `ip inet`, `user_agent` (at most 256 characters), `auth_method` (CHECK, only
+  `'password'` for now; the portal adds `'one_time_code'` and `'portal_link'` from
+  `SIGN_IN_METHODS` with a migration). Indexes: `(tenant_id, user_id)` for "end all sessions
+  of a user", `(tenant_id, idle_expires_at)` for cleanup.
+- `login_attempt`: `bigint` identity id, `tenant_id`, `email_hmac bytea` (HMAC-SHA256 of the
+  normalised email, 32 bytes; no plain email), `ip inet`, `success`, `reason` (null on success,
+  otherwise one of `SIGN_IN_FAILURE_REASONS` in `src/lib/audit/actions.ts`; adding a reason
+  needs a migration), `created_at`. Indexes: `(tenant_id, ip, created_at)`,
+  `(tenant_id, email_hmac, created_at)` for the 15-minute counts, `(tenant_id, created_at)`
+  for the 30-day cleanup.
+- **RLS is tenant-only on both** and forced. Sign-in and the per-request session lookup run
+  in `withTenant` with the tenant from the host and no user (`userId: null`). Any context of
+  the center, including this pre-sign-in one, can therefore read every session row of that
+  center. That is intended: finding a session needs the cookie token, which is not stored, and
+  a `token_hash` cannot be turned back into a cookie. Sessions are not limited to their own
+  user because an owner must end another user's sessions on deactivation. Application code
+  reads sessions only through `src/lib/auth/` and never returns `token_hash` to a client.
+- **Grants for `iem_app`:** `session` `SELECT, INSERT, DELETE` plus `UPDATE (last_seen_at,
+  idle_expires_at)` only, so a session's user, expiry and method cannot change after
+  insert; `login_attempt` `SELECT, INSERT, DELETE` (cleanup), no `UPDATE` and no `UPDATE`
+  policy.
+- Exceptions to `0005`, on purpose: `session` has no `updated_at`/`version` (it is never
+  edited through a form; `last_seen_at` is its update time), and its primary key is the
+  global `token_hash` rather than a per-tenant key (a random 32-byte digest; lookups still
+  pass through the tenant policy).
+- **Not yet:** `session.portal_account_id` (exactly one of `user_id` / `portal_account_id`).
+  It is added with the portal story, once `portal_account` exists; `user_id` becomes nullable
+  then with a CHECK. Until then every session belongs to a staff user.
+- Seed: every staff user of the two fake seed centers has the password `MatKhauMau#2026`
+  (`SEED_PASSWORD` in `scripts/db/seed-data.mts`), plus one unusable session and one failed
+  attempt per center so the isolation suite has rows in both tables.
+
 ## 3. Migrations
 
 - Drizzle ORM schema in `src/db/schema.ts`; SQL migrations in `drizzle/`. Table DDL is
@@ -214,7 +257,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), sessions/auth tables (#5), message queue and send log (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `session` and `login_attempt` (#5, written only by `src/lib/auth/`), message queue and send log (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
 | **A – Records & money** | `student`, `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise`, `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |

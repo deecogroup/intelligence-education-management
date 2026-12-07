@@ -7,9 +7,12 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
+  customType,
   foreignKey,
   index,
+  inet,
   jsonb,
   pgTable,
   primaryKey,
@@ -20,7 +23,7 @@ import {
 } from "drizzle-orm/pg-core";
 // Relative import: drizzle-kit loads this file without the `@/` path alias. actions.ts is
 // plain data (no server-only code), so the DB CHECK and the TS type share one list.
-import { AUDIT_ACTIONS } from "../lib/audit/actions";
+import { AUDIT_ACTIONS, SIGN_IN_FAILURE_REASONS, type SignInMethod } from "../lib/audit/actions";
 
 /** Staff roles (docs/specs/roles.md). Parents and students are portal accounts, not staff. */
 export const STAFF_ROLES = [
@@ -44,6 +47,21 @@ export const USER_STATUSES = ["invited", "active", "disabled"] as const;
 export const AUDIT_ACTOR_TYPES = ["user", "anonymous", "system", "platform"] as const;
 /** Longest stored user agent; the writer truncates to this. */
 export const AUDIT_USER_AGENT_MAX = 256;
+/** Longest stored session user agent (same cap as the audit log). */
+export const SESSION_USER_AGENT_MAX = AUDIT_USER_AGENT_MAX;
+/**
+ * How a session was created (0004-auth). Staff password only for now; the portal adds
+ * `one_time_code` and `portal_link` (values from SIGN_IN_METHODS) with a migration.
+ */
+export const SESSION_AUTH_METHODS = ["password"] as const satisfies readonly SignInMethod[];
+export type SessionAuthMethod = (typeof SESSION_AUTH_METHODS)[number];
+/** sha256(session token) and HMAC-SHA256(email) are both 32 bytes. */
+export const AUTH_DIGEST_BYTES = 32;
+
+/** bytea as a Node Buffer (Drizzle has no built-in bytea column). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+});
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -134,7 +152,11 @@ export const appUser = pgTable(
     fullName: text("full_name").notNull(),
     role: text("role").$type<StaffRole>().notNull(),
     status: text("status").notNull().default("active"),
+    /** argon2id PHC string; null until the user sets a password (0004-auth §3). */
     passwordHash: text("password_hash"),
+    passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
+    /** Set exactly when status = 'disabled' (CHECK app_user_disabled_at_check). */
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -147,6 +169,10 @@ export const appUser = pgTable(
     check("app_user_status_check", sql`${t.status} in (${inList(USER_STATUSES)})`),
     // Stored normalised so the per-tenant unique key is case-insensitive.
     check("app_user_email_lower_check", sql`${t.email} = lower(btrim(${t.email}))`),
+    check(
+      "app_user_disabled_at_check",
+      sql`(${t.status} = 'disabled') = (${t.disabledAt} is not null)`,
+    ),
   ],
 );
 
@@ -251,5 +277,94 @@ export const auditLog = pgTable(
       "audit_log_user_agent_check",
       sql`char_length(${t.userAgent}) <= ${sql.raw(String(AUDIT_USER_AGENT_MAX))}`,
     ),
+  ],
+);
+
+/**
+ * Server-side sessions (0004-auth §1–2). The cookie holds a random token; only sha256(token)
+ * is stored. Tenant-level RLS only: sign-in and the per-request lookup run in a pre-sign-in
+ * context (no user yet), so any context of the tenant can find a session by its hash.
+ * The app may UPDATE only last_seen_at and idle_expires_at (column grant).
+ * A session belongs to a staff user; portal sessions (portal_account_id) come with the portal.
+ */
+export const session = pgTable(
+  "session",
+  {
+    tokenHash: bytea("token_hash").primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    createdAt: createdAt(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    idleExpiresAt: timestamp("idle_expires_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ip: inet("ip"),
+    userAgent: text("user_agent"),
+    authMethod: text("auth_method").$type<SessionAuthMethod>().notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "session_user_fk",
+      columns: [t.tenantId, t.userId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("cascade"),
+    // "Sign out everywhere" on password change or deactivation.
+    index("session_tenant_user_idx").on(t.tenantId, t.userId),
+    // Cleanup of expired sessions (idle_expires_at <= expires_at, so this covers both).
+    index("session_tenant_idle_expires_idx").on(t.tenantId, t.idleExpiresAt),
+    check(
+      "session_token_hash_check",
+      sql`octet_length(${t.tokenHash}) = ${sql.raw(String(AUTH_DIGEST_BYTES))}`,
+    ),
+    check(
+      "session_auth_method_check",
+      sql`${t.authMethod} in (${inList(SESSION_AUTH_METHODS)})`,
+    ),
+    check(
+      "session_expiry_check",
+      sql`${t.expiresAt} > ${t.createdAt} and ${t.idleExpiresAt} <= ${t.expiresAt}`,
+    ),
+    check(
+      "session_user_agent_check",
+      sql`char_length(${t.userAgent}) <= ${sql.raw(String(SESSION_USER_AGENT_MAX))}`,
+    ),
+  ],
+);
+
+/**
+ * Every sign-in attempt, for rate limiting (0004-auth §4). No plain email: email_hmac is
+ * HMAC-SHA256 of the normalised email with a server key. Rows are deleted after 30 days.
+ * The app may SELECT, INSERT and DELETE (cleanup); never UPDATE.
+ */
+export const loginAttempt = pgTable(
+  "login_attempt",
+  {
+    id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    emailHmac: bytea("email_hmac").notNull(),
+    ip: inet("ip"),
+    success: boolean("success").notNull(),
+    /** Null on success; a SIGN_IN_FAILURE_REASONS value otherwise. */
+    reason: text("reason"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Failures per IP and per email in the last 15 minutes.
+    index("login_attempt_tenant_ip_created_idx").on(t.tenantId, t.ip, t.createdAt),
+    index("login_attempt_tenant_email_created_idx").on(t.tenantId, t.emailHmac, t.createdAt),
+    // 30-day cleanup.
+    index("login_attempt_tenant_created_idx").on(t.tenantId, t.createdAt),
+    check(
+      "login_attempt_email_hmac_check",
+      sql`octet_length(${t.emailHmac}) = ${sql.raw(String(AUTH_DIGEST_BYTES))}`,
+    ),
+    check(
+      "login_attempt_reason_check",
+      sql`${t.reason} in (${inList(SIGN_IN_FAILURE_REASONS)})`,
+    ),
+    check("login_attempt_success_reason_check", sql`${t.success} = (${t.reason} is null)`),
   ],
 );

@@ -1,11 +1,13 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { AuthShell } from "@/components/shells/auth-shell";
+import { Button } from "@/components/ui/button";
 import { getCurrentSite } from "@/lib/tenancy/current";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 
-// `<center>.<domain>/`: the center's branded page (staff login follows in #5).
+// `<center>.<domain>/`: the center's branded page with a link to the staff sign-in.
 // Root domain `/`: a neutral product page with no center data.
 // Both depend on the request's host, so they render inside <Suspense> (cacheComponents).
 export default function HomePage() {
@@ -25,6 +27,9 @@ async function Home() {
         <div className="flex flex-col gap-3">
           <h1 className="text-2xl font-semibold sm:text-3xl">{site.tenant.name}</h1>
           <p className="text-base text-muted-foreground">{t("placeholder")}</p>
+          <Button asChild size="lg" className="w-full sm:w-auto">
+            <Link href="/login">{t("signIn")}</Link>
+          </Button>
         </div>
       </AuthShell>
     );

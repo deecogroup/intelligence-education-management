@@ -1,9 +1,12 @@
+import { isSameOriginRequest } from "@/lib/auth/origin";
 import { demoStaffContext, importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { saveImportMapping } from "@/features/import/service";
 
 // Import wizard step 2: save the column mapping (JSON: { mapping: (field | null)[] }).
 export async function PUT(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/mapping">) {
   if (!importWizardEnabled()) return new Response(null, { status: 404 });
+  // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
+  if (!isSameOriginRequest(request.headers)) return Response.json({ error: "forbidden" }, { status: 403 });
   const ctx = demoStaffContext(request);
   const { jobId } = await params;
 

@@ -24,8 +24,8 @@ const tenant = {
   isActive: false,
 } as unknown as Extract<Site, { kind: "tenant" }>["tenant"];
 
-function request(host: string, path = "/") {
-  return new NextRequest(`http://${host}${path}`, { headers: { host } });
+function request(host: string, path = "/", cookie?: string) {
+  return new NextRequest(`http://${host}${path}`, { headers: cookie ? { host, cookie } : { host } });
 }
 
 describe("proxy()", () => {
@@ -83,6 +83,42 @@ describe("proxy()", () => {
     expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe(NOT_FOUND_PATH);
     expect(res.headers.get("x-middleware-next")).toBeNull();
   });
+});
+
+describe("proxy(): session cookie presence (0004 §6)", () => {
+  const TOKEN = "a".repeat(43);
+  beforeEach(() => {
+    vi.mocked(resolveSite).mockReset();
+    mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+  });
+
+  it.each(["/staff", "/staff/students", "/teacher", "/teacher/timetable", "/portal", "/portal/learning"])(
+    "redirects %s to /login without a session cookie",
+    async (path) => {
+      const res = await proxy(request("mau-a.localhost:3000", path));
+      expect(res.status).toBe(307);
+      expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
+      expect(new URL(res.headers.get("location")!).host).toBe("mau-a.localhost:3000");
+    },
+  );
+
+  it("lets a protected path through when the session cookie is present (validated later)", async () => {
+    const res = await proxy(request("mau-a.localhost:3000", "/staff", `__Host-iem_session=${TOKEN}`));
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("does not accept the development cookie name unless it is enabled", async () => {
+    const res = await proxy(request("mau-a.localhost:3000", "/staff", `iem_session=${TOKEN}`));
+    expect(res.status).toBe(307);
+  });
+
+  it.each(["/", "/login", "/staffroom", "/api/import/files", "/khong-co-trang-nay"])(
+    "does not require a session for %s",
+    async (path) => {
+      const res = await proxy(request("mau-a.localhost:3000", path));
+      expect(res.headers.get("x-middleware-next")).toBe("1");
+    },
+  );
 });
 
 describe("config.matcher", () => {

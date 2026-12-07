@@ -1,9 +1,11 @@
 import { Suspense, type ReactNode } from "react";
 import { MobileShell } from "@/components/shells/mobile-shell";
-import { UserMenu } from "@/components/shells/user-menu";
+import { SignedInUserMenu } from "@/components/shells/signed-in-user-menu";
+import { requireStaff } from "@/lib/auth";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 
-// Center branding comes from the request's host: render inside <Suspense> (see staff/layout.tsx).
+// Center branding and the session come from the request: render inside <Suspense> (see
+// staff/layout.tsx). Teachers are staff; role checks per screen come with #6.
 export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
   return (
     <Suspense>
@@ -13,9 +15,9 @@ export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
 }
 
 async function ThemedShell({ children }: { children: ReactNode }) {
-  const theme = await getTenantTheme();
+  const [theme, session] = await Promise.all([getTenantTheme(), requireStaff()]);
   return (
-    <MobileShell shell="teacher" theme={theme} headerEnd={<UserMenu />}>
+    <MobileShell shell="teacher" theme={theme} headerEnd={<SignedInUserMenu session={session} />}>
       {children}
     </MobileShell>
   );
