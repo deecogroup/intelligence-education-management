@@ -42,6 +42,49 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
+  db:
+    name: Migrations and tenant-isolation tests (Postgres 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Throwaway CI-only superuser, used only to bootstrap the roles below.
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://iem_app:ci_app_pw@localhost:5432/iem
+      DATABASE_OWNER_URL: postgres://iem_owner:ci_owner_pw@localhost:5432/iem
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Create roles and database
+        env:
+          PGPASSWORD: postgres
+        run: >-
+          psql -h localhost -U postgres -d postgres
+          -v owner_password=ci_owner_pw -v app_password=ci_app_pw -v db_name=iem
+          -f scripts/db/bootstrap.sql
+      - run: pnpm db:migrate
+      - name: Rollback all migrations and re-apply (reversibility)
+        run: |
+          pnpm db:rollback --all
+          pnpm db:migrate
+      - run: pnpm db:seed
+      - run: pnpm test:db
+
   e2e:
     name: Playwright smoke (375 px and 1280 px)
     needs: checks

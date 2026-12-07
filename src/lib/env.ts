@@ -4,7 +4,10 @@ import { z } from "zod";
 // Add each new variable here and in .env.example.
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  // App role (iem_app): row-level security applies. Used by the web app and tests.
   DATABASE_URL: z.string().url().optional(),
+  // Migration owner role (iem_owner): used only by db:migrate, db:rollback and db:seed.
+  DATABASE_OWNER_URL: z.string().url().optional(),
   APP_ROOT_DOMAIN: z.string().min(1).default("localhost:3000"),
   // Import wizard (#11). "demo" runs it with a fake tenant and in-memory storage, for
   // local work and end-to-end tests only, until sign-in (#5) and roles (#6) exist.

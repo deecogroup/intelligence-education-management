@@ -10,12 +10,19 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:db": "vitest run --config vitest.db.config.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file-if-exists=.env.local scripts/db/migrate.mts",
+    "db:rollback": "tsx --env-file-if-exists=.env.local scripts/db/rollback.mts",
+    "db:seed": "tsx --env-file-if-exists=.env.local scripts/db/seed.mts"
   },
   "dependencies": {
+    "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.4",
     "next": "16.5.1",
     "next-intl": "^4.16.4",
+    "postgres": "^3.4.10",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "^4.6.7"
@@ -27,9 +34,11 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.1",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
   },
