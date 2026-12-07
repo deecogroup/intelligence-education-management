@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { withTenant } from "@/db";
+import { IMPORT_KINDS } from "@/db/schema";
 import { MAX_FILE_BYTES } from "@/features/import/parse";
 import { parseErrorResponse } from "@/features/import/route-support";
 import { importDeps, importWizardEnabled } from "@/features/import/runtime";
@@ -8,7 +9,8 @@ import { isSameOriginRequest, requireStaffRoute } from "@/lib/auth";
 import { errorResponse } from "@/lib/errors";
 import { authorize, handleStaffRoute } from "@/lib/permissions";
 
-// Import wizard step 1: upload a file (multipart: "file", "branchId").
+// Import wizard step 1: upload a file (multipart: "file", "branchId", optional "kind":
+// "students" (default) or "enrolments", issue #30).
 // 0007 order: signed-in staff (401) → same origin → input → role × branch (403, audited) → work.
 // Never logs the file or its contents.
 export function POST(request: Request) {
@@ -36,7 +38,8 @@ export function POST(request: Request) {
     }
     const file = form.get("file");
     const branchId = z.uuid().safeParse(form.get("branchId"));
-    if (!(file instanceof File) || !branchId.success) {
+    const kind = z.enum(IMPORT_KINDS).default("students").safeParse(form.get("kind") ?? undefined);
+    if (!(file instanceof File) || !branchId.success || !kind.success) {
       return errorResponse("validation.invalid");
     }
     // The branch sent by the client must be one of the user's (403 even if the UI was bypassed).
@@ -49,6 +52,7 @@ export function POST(request: Request) {
     const result = await withTenant(ctx, (tx) =>
       uploadImportFile(importDeps(tx, request.headers), ctx, {
         branchId: branchId.data,
+        kind: kind.data,
         fileName: file.name,
         contentType: file.type || "application/octet-stream",
         bytes,

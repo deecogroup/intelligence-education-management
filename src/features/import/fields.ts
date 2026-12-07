@@ -1,3 +1,4 @@
+import type { ImportKind } from "@/db/schema";
 // Student fields that a spreadsheet column can be mapped to in the import wizard.
 //
 // GUESS (no real files from the pilot center yet): the field list and the header
@@ -5,7 +6,7 @@
 // common Vietnamese spreadsheet headings. Revisit when real samples arrive.
 // Synonyms are written already normalised (see normalize.ts): no accents, lower case.
 
-export const importFieldKeys = [
+export const studentFieldKeys = [
   "studentCode",
   "studentFullName",
   "dateOfBirth",
@@ -22,6 +23,19 @@ export const importFieldKeys = [
   "studentStatus",
   "notes",
 ] as const;
+
+/** Fields only an enrolment import has (issue #30); it also uses studentCode, studentFullName and parentPhone. */
+export const enrolmentOnlyFieldKeys = [
+  "courseName",
+  "startDate",
+  "endDate",
+  "sessionsPurchased",
+  "agreedPrice",
+  "enrolmentStatus",
+] as const;
+
+/** Every field of every import kind. */
+export const importFieldKeys = [...studentFieldKeys, ...enrolmentOnlyFieldKeys] as const;
 
 export type ImportFieldKey = (typeof importFieldKeys)[number];
 
@@ -70,6 +84,56 @@ export const importFields: readonly ImportField[] = [
 ];
 
 export const requiredFieldKeys: readonly ImportFieldKey[] = importFields.filter((f) => f.required).map((f) => f.key);
+
+const byKey = new Map(importFields.map((f) => [f.key, f]));
+const studentKey = (key: ImportFieldKey, required = false): ImportField => ({ ...byKey.get(key)!, required });
+
+// Enrolment history files (issue #30, defaults row 17). GUESS (no sample files yet): one row
+// per enrolment, headings below. The student is found by code, or by name + parent phone: none
+// of the three is required on its own (checkMapping asks for code, or both name and phone).
+// "Lớp" is left out again: it names a class, not a course.
+export const enrolmentFields: readonly ImportField[] = [
+  studentKey("studentCode"),
+  studentKey("studentFullName"),
+  studentKey("parentPhone"),
+  {
+    key: "courseName",
+    required: true,
+    synonyms: ["khoa hoc", "ten khoa hoc", "khoa hoc dang ky", "chuong trinh", "chuong trinh hoc", "goi hoc", "course", "course name"],
+    fallbackSynonyms: ["khoa"],
+  },
+  {
+    key: "startDate",
+    required: true,
+    synonyms: ["ngay bat dau", "ngay nhap hoc", "ngay vao hoc", "ngay ghi danh", "ngay dang ky", "bat dau", "tu ngay", "start date"],
+  },
+  { key: "endDate", required: false, synonyms: ["ngay ket thuc", "ngay hoan thanh", "ket thuc", "den ngay", "end date"] },
+  {
+    key: "sessionsPurchased",
+    required: false,
+    synonyms: ["so buoi", "so buoi mua", "so buoi dang ky", "tong so buoi", "so buoi hoc", "sessions"],
+  },
+  {
+    key: "agreedPrice",
+    required: false,
+    synonyms: ["hoc phi", "hoc phi thoa thuan", "hoc phi da chot", "hoc phi thuc thu", "gia", "gia khoa hoc", "thanh tien", "so tien", "price", "fee"],
+  },
+  { key: "enrolmentStatus", required: false, synonyms: ["trang thai", "tinh trang", "trang thai hoc", "status"] },
+];
+
+/** The fields offered for an import kind, in the order the mapping step lists them. */
+export function fieldsFor(kind: ImportKind): readonly ImportField[] {
+  return kind === "enrolments" ? enrolmentFields : importFields;
+}
+
+export function requiredFor(kind: ImportKind): readonly ImportFieldKey[] {
+  return fieldsFor(kind).filter((f) => f.required).map((f) => f.key);
+}
+
+/** A field that an import of this kind can map a column to. */
+export function isFieldOf(kind: ImportKind, value: unknown): value is ImportFieldKey {
+  return typeof value === "string" && fieldsFor(kind).some((f) => f.key === value);
+}
 
 export function isImportFieldKey(value: unknown): value is ImportFieldKey {
   return typeof value === "string" && (importFieldKeys as readonly string[]).includes(value);
