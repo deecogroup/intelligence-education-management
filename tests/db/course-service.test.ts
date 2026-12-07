@@ -190,4 +190,31 @@ describe("course catalogue service", () => {
     expect(out.renamed).toMatchObject({ ok: true });
     expect(out.after).toMatchObject({ name: "Khóa Mẫu Có Giá Mới", feeVnd: 2_000_000 });
   });
+
+  it("keeps offers at a closed branch on edit, refuses new ones there, and lets the owner retire a course offered only there", async () => {
+    const owner = ctx("owner");
+    const seen = await rolledBack(owner, async (tx) => {
+      const both = await createCourse({ tx }, owner, { ...base, name: "Khóa Mẫu Hai Chi Nhánh", branchIds: [B1, B2], feeVnd: "3000000" });
+      const onlyTwo = await createCourse({ tx }, owner, { ...base, name: "Khóa Mẫu Chi Nhánh Hai", branchIds: [B2] });
+      if (!both.ok || !onlyTwo.ok) throw new Error("create failed");
+      await tx.execute(sql`update branch set status = 'closed' where id = ${B2}`);
+      const list = await listCourses(tx, owner);
+      const a = list.find((c) => c.id === both.data.id)!;
+      const b = list.find((c) => c.id === onlyTwo.data.id)!;
+      // The form cannot send the closed branch (its checkbox is disabled).
+      const renamed = await updateCourse({ tx }, owner, { ...base, name: "Khóa Mẫu Đổi Tên", id: a.id, version: a.version, status: "active", branchIds: [B1], feeVnd: "3000000" });
+      const offers = await tx.execute(sql`select branch_id from course_branch where course_id = ${a.id} order by branch_id`);
+      const fees = await tx.execute(sql`select branch_id from course_fee where course_id = ${a.id} order by branch_id`);
+      const retired = await updateCourse({ tx }, owner, { ...base, name: "Khóa Mẫu Chi Nhánh Hai", id: b.id, version: b.version, status: "retired", branchIds: [] });
+      const fresh = (await listCourses(tx, owner)).find((c) => c.id === b.id)!;
+      const addClosed = await createCourse({ tx }, owner, { ...base, name: "Khóa Mẫu Chi Nhánh Đóng", branchIds: [B2] });
+      return { renamed, offers, fees, retired, fresh, addClosed };
+    });
+    expect(seen.renamed).toMatchObject({ ok: true });
+    expect(seen.offers).toEqual([{ branch_id: B1 }, { branch_id: B2 }].sort((x, y) => x.branch_id.localeCompare(y.branch_id)));
+    expect(seen.fees).toHaveLength(2);
+    expect(seen.retired).toMatchObject({ ok: true });
+    expect(seen.fresh).toMatchObject({ status: "retired", branchIds: [B2] });
+    expect(seen.addClosed).toMatchObject({ ok: false, error: { code: "validation.invalid", fields: { branchIds: "validation.invalid" } } });
+  });
 });

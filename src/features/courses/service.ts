@@ -72,6 +72,8 @@ export const courseInputSchema = z.strictObject({
 export type CourseInput = z.input<typeof courseInputSchema>;
 
 export const courseUpdateSchema = courseInputSchema.extend({
+  // May be empty when every offer is at a closed branch (those are kept; checked after merging).
+  branchIds: z.array(z.uuid()).max(100),
   id: z.uuid(),
   version: z.coerce.number().int().min(1),
   status: z.enum(["active", "retired"]),
@@ -245,6 +247,7 @@ export async function updateCourse(deps: CourseDeps, ctx: PermissionContext, raw
   const statuses = await branchStatuses(tx, ctx.tenantId);
   const keptClosed = currentBranches.filter((b) => statuses.get(b) !== "active");
   const branchIds = [...new Set([...input.branchIds, ...keptClosed])];
+  if (branchIds.length === 0) return fail("validation.invalid", { fields: { branchIds: "validation.invalid" } });
   // Owner: any course. Branch manager: the course's branches now and after must all be theirs.
   // A course offered nowhere is the owner's (row 30).
   if (ctx.role !== "owner" && currentBranches.length === 0) {

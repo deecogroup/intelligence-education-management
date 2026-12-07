@@ -87,10 +87,10 @@ export async function deleteCoursesNamed(t: SeedCenter, names: string[]): Promis
     const owner = seedUser(t, "owner");
     await withTenant({ tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) }, async (tx) => {
       for (const name of names) {
-        const ids = sql`(select id from course where name = ${name})`;
+        const ids = sql`(select id from course where tenant_id = ${t.id} and name = ${name})`;
         await tx.execute(sql`delete from course_fee where course_id in ${ids}`);
         await tx.execute(sql`delete from course_branch where course_id in ${ids}`);
-        await tx.execute(sql`delete from course where name = ${name}`);
+        await tx.execute(sql`delete from course where tenant_id = ${t.id} and name = ${name}`);
       }
     }, db);
   } finally {
