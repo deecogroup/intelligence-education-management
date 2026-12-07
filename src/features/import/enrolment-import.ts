@@ -68,7 +68,9 @@ function signature(r: { problems: CheckedEnrolmentRow["problems"]; data: Checked
     .sort()
     .join("|");
   const m = r.data.match;
-  return `${problems}#${m ? `${m.studentId}:${m.courseId}:${m.studentStatus}` : ""}`;
+  // Also what the commit derives (status from today's date, sessions and list price from the course).
+  const derived = m ? [m.studentId, m.courseId, m.studentStatus, m.sessionsPurchased, m.listPriceVnd].join(":") : "";
+  return `${problems}#${r.data.enrolmentStatus ?? ""}#${derived}`;
 }
 
 export type EnrolmentCommitResult =

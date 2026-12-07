@@ -253,6 +253,9 @@ export function checkEnrolmentRows(
       delete data.sessionsPurchased;
     }
 
+    // GUESS (defaults row 17): the course's current fee is the list price of a current enrolment
+    // only; for finished history it may have changed since, so it stays unknown.
+    const listPriceVnd = course && data.enrolmentStatus === "active" ? course.feeVnd : null;
     if (student && course && startDate) {
       data.match = {
         studentId: student.id,
@@ -260,6 +263,8 @@ export function checkEnrolmentRows(
         studentFullName: student.fullName,
         studentStatus: student.status,
         courseId: course.id,
+        sessionsPurchased,
+        listPriceVnd,
       };
       const key = `${student.id}|${course.id}|${startDate}`;
       const first = earlier.get(key);
@@ -285,7 +290,7 @@ export function checkEnrolmentRows(
             sessionsPurchased,
             status: data.enrolmentStatus ?? "active",
             agreedPriceVnd: priceVnd,
-            listPriceVnd: course.feeVnd,
+            listPriceVnd,
           }
         : null;
     return {

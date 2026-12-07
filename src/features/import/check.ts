@@ -79,6 +79,9 @@ export type EnrolmentMatch = {
   studentFullName: string;
   studentStatus: StudentStatusValue;
   courseId: string;
+  /** What the commit would save beyond the file's own values (compared again at commit). */
+  sessionsPurchased: number | null;
+  listPriceVnd: number | null;
 };
 
 export type RowData = Partial<Record<ImportFieldKey, string>> & {
