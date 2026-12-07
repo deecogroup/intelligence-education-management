@@ -11,9 +11,9 @@ const query = z.strictObject({
 // Checked rows of an import job, by row number (keyset paging: ?after=<rowNumber>).
 export async function GET(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/rows">) {
   const { jobId } = await params;
-  const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
-  if (!parsed.success) return errorResponse(400);
   return importRoute(request, jobId, { mutating: false }, async (deps, ctx) => {
+    const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+    if (!parsed.success) return errorResponse(400);
     const { after, limit, filter } = parsed.data;
     const result = await listImportRows(deps, ctx, { jobId, afterRow: after, limit, problemsOnly: filter === "problems" });
     return result.ok ? Response.json({ items: result.items, nextAfter: result.nextAfterRow }) : failure(result);

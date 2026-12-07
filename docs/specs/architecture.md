@@ -619,9 +619,12 @@ app_student_codes_taken(p_codes text[]) RETURNS SETOF text
   phones are not matched. The UI shows an other-branch match as a link-free "likely duplicate
   at branch X (code)", with skip as the only action: the record itself stays invisible to the
   user, so "update empty fields" (AC6) is offered for students in the user's branches only.
-  Slice A **must** write `import.checked` per run with `crossBranchMatches`.
+  Slice A **must** write `import.checked` per run with `crossBranchMatches`. Other-branch
+  student ids are stored with the check but stripped per viewer on every read (the user who
+  looks at a check later may have fewer branches than the one who ran it), and a job holds at
+  most 10,000 data rows, which bounds one request's lookups.
 - **Audit actions** (same migration): `import.uploaded` (`totalRows`), `import.checked`
-  (`ready`, `warning`, `error`, `duplicate`, `crossBranchMatches`) and
+  (`ready`, `warning`, `error`, `duplicate`, `crossBranchMatches`, `lookups`: distinct phones looked up) and
   `import.error_file_downloaded` (`rows`), entity `import_job`; counts only
   (`src/lib/audit/metadata.ts`). The rollback refuses to run while such entries exist.
 

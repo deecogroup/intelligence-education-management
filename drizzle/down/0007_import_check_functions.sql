@@ -11,7 +11,7 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "audit_log"
              WHERE "action" IN ('import.uploaded', 'import.checked', 'import.error_file_downloaded')) THEN
-    RAISE EXCEPTION 'audit_log has import.* entries; remove them by hand before rolling back 0006';
+    RAISE EXCEPTION 'audit_log has import.* entries; remove them by hand before rolling back 0007';
   END IF;
 END $$;
 ALTER TABLE "audit_log" FORCE ROW LEVEL SECURITY;

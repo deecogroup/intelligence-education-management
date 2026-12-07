@@ -38,6 +38,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     duplicate: COUNT,
     /** Rows matched to a student of a branch outside the user's branches (cross-branch read). */
     crossBranchMatches: COUNT,
+    /** Distinct contact numbers looked up across branches by that check (count only). */
+    lookups: COUNT,
   },
   "import.error_file_downloaded": { rows: COUNT },
 } as const satisfies Record<AuditAction, MetadataShape>;

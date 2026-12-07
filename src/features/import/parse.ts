@@ -6,7 +6,13 @@ export const PREVIEW_ROWS = 20;
 
 export type FileKind = "xlsx" | "csv";
 
-export type ParseErrorCode = "tooLarge" | "empty" | "unsupportedType" | "unreadable" | "noHeader";
+export type ParseErrorCode = "tooLarge" | "tooManyRows" | "empty" | "unsupportedType" | "unreadable" | "noHeader";
+
+/**
+ * Data rows per import job. Bounds the check's work and the number of phones one request can
+ * look up across branches (the check is not a search tool). GUESS: 2x the 5,000-row target.
+ */
+export const MAX_IMPORT_ROWS = 10_000;
 
 export class ParseError extends Error {
   constructor(public code: ParseErrorCode) {
@@ -78,7 +84,9 @@ function readTable(
   let headers: string[] | null = null;
   const pending: SheetRow[] = [];
 
+  let dataRows = 0;
   const addDataRow = ({ rowNumber, cells }: SheetRow) => {
+    if (++dataRows > MAX_IMPORT_ROWS) throw new ParseError("tooManyRows");
     const width = headers!.length;
     onDataRow({ rowNumber, cells: Array.from({ length: width }, (_, i) => (cells[i] ?? "").trim()) });
   };

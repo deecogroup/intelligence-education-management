@@ -22,10 +22,12 @@ export type ImportJob = {
   totalRows: number;
   /** Mapping chosen for this job, once saved. */
   mapping: ColumnMapping | null;
+  /** Counts of the last check (#27), while the job is "validated". */
+  summary: CheckSummary | null;
   createdAt: Date;
 };
 
-export type NewImportJob = Omit<ImportJob, "status" | "mapping">;
+export type NewImportJob = Omit<ImportJob, "status" | "mapping" | "summary">;
 
 export type SavedMapping = {
   tenantId: string;
@@ -80,7 +82,7 @@ export class MemoryImportRepository implements ImportRepository {
   private mappings = new Map<string, SavedMapping>();
 
   async createJob(job: NewImportJob) {
-    this.jobs.set(job.id, { ...job, status: "mapping", mapping: null });
+    this.jobs.set(job.id, { ...job, status: "mapping", mapping: null, summary: null });
   }
 
   async getJob(tenantId: string, id: string) {
@@ -92,7 +94,7 @@ export class MemoryImportRepository implements ImportRepository {
     const job = this.jobs.get(id);
     if (!job || job.tenantId !== tenantId || !EDITABLE.includes(job.status)) return false;
     // A new mapping invalidates an earlier check.
-    this.jobs.set(id, { ...job, mapping: [...mapping], status: "mapping" });
+    this.jobs.set(id, { ...job, mapping: [...mapping], status: "mapping", summary: null });
     this.rows.delete(id);
     return true;
   }
@@ -142,7 +144,7 @@ export class MemoryImportRepository implements ImportRepository {
   async setJobChecked(tenantId: string, jobId: string, summary: CheckSummary) {
     const job = this.jobs.get(jobId);
     if (!job || job.tenantId !== tenantId || !EDITABLE.includes(job.status)) return false;
-    this.jobs.set(jobId, { ...job, status: "validated" });
+    this.jobs.set(jobId, { ...job, status: "validated", summary });
     this.summaries.set(jobId, summary);
     return true;
   }
@@ -183,6 +185,7 @@ export class DbImportRepository implements ImportRepository {
       headers: row.headers,
       totalRows: row.totalRows,
       mapping: (row.mapping as ColumnMapping | null) ?? null,
+      summary: (row.summary as CheckSummary | null) ?? null,
       createdAt: row.createdAt,
     };
   }
@@ -277,6 +280,8 @@ export class DbImportRepository implements ImportRepository {
   }
 
   async replaceRows(job: Pick<ImportJob, "id" | "tenantId" | "branchId">, rows: StoredRow[]) {
+    // Two checks of one job at once would clash on the row key: the second waits here.
+    await this.tx.execute(sql`select 1 from import_job where tenant_id = ${job.tenantId} and id = ${job.id} for update`);
     await this.tx.delete(importRow).where(and(eq(importRow.tenantId, job.tenantId), eq(importRow.importJobId, job.id)));
     for (let i = 0; i < rows.length; i += 500) {
       await this.tx.insert(importRow).values(

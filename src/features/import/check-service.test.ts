@@ -68,7 +68,7 @@ describe("runImportCheck", () => {
       action: "import.checked",
       jobId,
       branchId: "b1",
-      metadata: { ready: 2, warning: 2, error: 2, duplicate: 2, crossBranchMatches: 1 },
+      metadata: { ready: 2, warning: 2, error: 2, duplicate: 2, crossBranchMatches: 1, lookups: 4 },
     });
     expect(audits[0]).toMatchObject({ action: "import.uploaded", metadata: { totalRows: 6 } });
 
@@ -110,6 +110,8 @@ describe("runImportCheck", () => {
     await saveImportMapping(deps, ctx(), { jobId, mapping: MAPPING });
     expect((await repo.getJob("t1", jobId))?.status).toBe("mapping");
     expect(await getImportSummary(deps, ctx(), { jobId })).toMatchObject({ status: 409 });
+    await runImportCheck(deps, ctx(), { jobId });
+    expect(await getImportSummary(deps, ctx(), { jobId })).toMatchObject({ ok: true, summary: { total: 6 } });
   });
 });
 
@@ -153,3 +155,50 @@ describe("dateIn", () => {
   });
 });
 
+
+describe("rows seen by a user with fewer branches than the one who ran the check", () => {
+  it("hides other-branch student ids and does not offer fill", async () => {
+    // The student lives in branch b2; the owner (b1 and b2) runs the check on a b1 job.
+    repo.existing = [
+      { guardianId: "g4", guardianPhone: "0100000004", studentId: "s4", studentBranchId: "b2", studentFullName: "Học Viên Bốn", studentCode: "HV4" },
+    ];
+    const owner = ctx("owner", ["b1", "b2"]);
+    const jobId = await mappedJob(owner);
+    await runImportCheck(deps, owner, { jobId });
+
+    const ownerView = await listImportRows(deps, owner, { jobId, afterRow: 6, limit: 5, problemsOnly: true });
+    if (!ownerView.ok) throw new Error();
+    expect(ownerView.items[0].problems[0].studentId).toBe("s4");
+    expect(ownerView.items[0].actions).toEqual(["skip", "fill"]);
+
+    const sales = ctx("sales", ["b1"]);
+    const salesView = await listImportRows(deps, sales, { jobId, afterRow: 6, limit: 5, problemsOnly: true });
+    if (!salesView.ok) throw new Error();
+    expect(salesView.items[0].problems[0].studentId).toBeUndefined();
+    expect(salesView.items[0].actions).toEqual(["skip"]);
+    expect(await chooseRowAction(deps, sales, { jobId, rowNumber: 7, action: "fill" })).toMatchObject({ status: 422 });
+    expect(await chooseRowAction(deps, owner, { jobId, rowNumber: 7, action: "fill" })).toMatchObject({ ok: true });
+  });
+
+  it("refuses a file over the row limit", async () => {
+    const big = ["Họ và tên,SĐT phụ huynh", ...Array.from({ length: 10_001 }, (_, i) => `HV ${i},0100000001`)].join("\n");
+    expect(await uploadImportFile(deps, ctx(), { branchId: "b1", fileName: "a.csv", contentType: "text/csv", bytes: strToU8(big) })).toEqual({
+      ok: false,
+      status: 400,
+      error: "tooManyRows",
+    });
+  });
+
+  it("prefers an exact name in the user's branch over a similar name elsewhere", async () => {
+    repo.existing = [
+      { guardianId: "g1", guardianPhone: "0100000001", studentId: "sx", studentBranchId: "b2", studentFullName: "Học Viên Một Hai", studentCode: "HV0001" },
+      { guardianId: "g1", guardianPhone: "0100000001", studentId: "sy", studentBranchId: "b1", studentFullName: "Học Viên Một", studentCode: "HV0002" },
+    ];
+    const jobId = await mappedJob();
+    await runImportCheck(deps, ctx(), { jobId });
+    const page = await listImportRows(deps, ctx(), { jobId, afterRow: 1, limit: 1, problemsOnly: false });
+    if (!page.ok) throw new Error();
+    expect(page.items[0].problems).toContainEqual({ code: "likelyDuplicateStudent", level: "warning", studentId: "sy", studentCode: "HV0002", branchId: "b1" });
+    expect(page.items[0].actions).toEqual(["skip", "fill"]);
+  });
+});

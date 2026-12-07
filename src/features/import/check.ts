@@ -328,21 +328,16 @@ export function checkRows(rows: readonly SheetRow[], mapping: ColumnMapping, ctx
     const name = r.data.studentFullName ? normalizeName(r.data.studentFullName) : null;
     if (!phone || !name) continue;
 
-    // Against earlier rows of the file with the same phone.
+    // Against earlier rows of the file with the same phone: an exact name beats a similar one.
     const earlier = earlierByPhone.get(phone) ?? [];
-    let duplicateRow = false;
-    for (const e of earlier) {
-      const cmp = compareNames(name, e.name);
-      if (cmp === "same") {
-        r.problems.push({ code: "likelyDuplicateRow", level: "warning", otherRow: e.rowNumber });
-        duplicateRow = true;
-        break;
-      }
-      if (cmp === "similar") {
-        r.problems.push({ code: "possibleDuplicateRow", level: "warning", otherRow: e.rowNumber });
-        duplicateRow = true;
-        break;
-      }
+    const rowHits = earlier
+      .map((e) => ({ e, cmp: compareNames(name, e.name) }))
+      .filter((x) => x.cmp !== "different")
+      .sort((a, b) => (a.cmp === b.cmp ? 0 : a.cmp === "same" ? -1 : 1));
+    const duplicateRow = rowHits.length > 0;
+    if (duplicateRow) {
+      const { e, cmp } = rowHits[0];
+      r.problems.push({ code: cmp === "same" ? "likelyDuplicateRow" : "possibleDuplicateRow", level: "warning", otherRow: e.rowNumber });
     }
     if (!duplicateRow && earlier.length > 0) {
       r.problems.push({ code: "siblingRow", level: "info", otherRow: earlier[0].rowNumber });
@@ -350,25 +345,27 @@ export function checkRows(rows: readonly SheetRow[], mapping: ColumnMapping, ctx
     earlierByPhone.set(phone, [...earlier, { rowNumber: r.rowNumber, name }]);
 
     // Against existing students linked to a guardian with this phone (any branch).
+    // Best candidate: an exact name before a similar one, then a student the user can see.
     const matches = existingByPhone.get(phone) ?? [];
-    let matched = false;
-    for (const m of matches) {
-      if (!m.studentId || !m.studentFullName) continue;
-      const cmp = compareNames(name, normalizeName(m.studentFullName));
-      if (cmp === "different") continue;
-      const visible = m.studentBranchId !== null && ownBranches.has(m.studentBranchId);
+    const hits = matches
+      .flatMap((m) => {
+        if (!m.studentId || !m.studentFullName) return [];
+        const cmp = compareNames(name, normalizeName(m.studentFullName));
+        const visible = m.studentBranchId !== null && ownBranches.has(m.studentBranchId);
+        return cmp === "different" ? [] : [{ m, cmp, visible }];
+      })
+      .sort((a, b) => (a.cmp !== b.cmp ? (a.cmp === "same" ? -1 : 1) : Number(b.visible) - Number(a.visible)));
+    if (hits.length > 0) {
+      const { m, cmp, visible } = hits[0];
       r.problems.push({
         code: cmp === "same" ? "likelyDuplicateStudent" : "possibleDuplicateStudent",
         level: "warning",
-        studentId: visible ? m.studentId : undefined,
+        studentId: visible ? m.studentId! : undefined,
         studentCode: m.studentCode ?? undefined,
         branchId: m.studentBranchId ?? undefined,
       });
-      if (visible && cmp === "same" && !fill.has(r.rowNumber)) fill.set(r.rowNumber, m.studentId);
-      matched = true;
-      break;
-    }
-    if (!matched && matches.length > 0) r.problems.push({ code: "existingGuardian", level: "info" });
+      if (visible && cmp === "same") fill.set(r.rowNumber, m.studentId!);
+    } else if (matches.length > 0) r.problems.push({ code: "existingGuardian", level: "info" });
   }
 
   return out.map((r) => {

@@ -22,7 +22,15 @@ export type ImportAuditEntry =
       action: "import.checked";
       jobId: string;
       branchId: string;
-      metadata: { ready: number; warning: number; error: number; duplicate: number; crossBranchMatches: number };
+      metadata: {
+        ready: number;
+        warning: number;
+        error: number;
+        duplicate: number;
+        crossBranchMatches: number;
+        /** Distinct parent phones looked up across branches (the cross-branch read's size). */
+        lookups: number;
+      };
     }
   | { action: "import.error_file_downloaded"; jobId: string; branchId: string; metadata: { rows: number } };
 
@@ -208,6 +216,7 @@ export async function runImportCheck(deps: ImportDeps, ctx: StaffContext, input:
       error: summary.error,
       duplicate: summary.duplicate,
       crossBranchMatches: summary.crossBranchMatches,
+      lookups: phones.length,
     },
   });
   return { ok: true, summary };
@@ -224,7 +233,10 @@ function toStoredRow(r: CheckedRow): StoredRow {
   };
 }
 
-/** A checked row for the screen: no other-branch student id, actions the user may pick. */
+/**
+ * A checked row for the screen, for the user asking now (who may not be the one who ran the
+ * check): student ids only for students in their branches, and "fill" only for those.
+ */
 export type RowView = {
   rowNumber: number;
   result: RowResult;
@@ -235,24 +247,35 @@ export type RowView = {
   action: RowAction | null;
 };
 
-export function rowView(r: StoredRow): RowView {
+export function rowView(r: StoredRow, viewerBranchIds: readonly string[]): RowView {
   const result: RowResult =
     r.status === "error" ? "error" : r.problems.some((p) => p.level === "warning") ? "warning" : "ready";
+  const own = new Set(viewerBranchIds);
+  const problems = r.problems.map((p) =>
+    p.studentId !== undefined && !(p.branchId && own.has(p.branchId)) ? { ...p, studentId: undefined } : p,
+  );
   return {
     rowNumber: r.rowNumber,
     result,
     studentFullName: r.data.studentFullName ?? null,
     parentPhone: r.data.parentPhone ?? null,
-    problems: r.problems,
-    actions: allowedActions(r, result),
+    problems,
+    actions: allowedActions(r, result, own),
     action: r.action,
   };
 }
 
-function allowedActions(r: StoredRow, result: RowResult): RowAction[] {
+/** The branch of the student a "fill" would update, from the stored match. */
+function fillBranch(r: StoredRow): string | null {
+  if (!r.fillStudentId) return null;
+  return r.problems.find((p) => p.studentId === r.fillStudentId)?.branchId ?? null;
+}
+
+function allowedActions(r: StoredRow, result: RowResult, own: ReadonlySet<string>): RowAction[] {
   const codes = new Set(r.problems.map((p) => p.code));
   if (result === "error") return ["skip"];
-  const fill: RowAction[] = r.fillStudentId ? ["fill"] : [];
+  const branch = fillBranch(r);
+  const fill: RowAction[] = branch && own.has(branch) ? ["fill"] : [];
   if (codes.has("likelyDuplicateStudent")) return ["skip", ...fill];
   if (codes.has("likelyDuplicateRow")) return ["skip", "create"];
   if (codes.has("possibleDuplicateStudent")) return ["create", "skip", ...fill];
@@ -274,7 +297,7 @@ export async function listImportRows(
   if (found.job.status === "mapping") return { ok: false, status: 409, reason: "checkFirst" };
   const limit = Math.min(Math.max(input.limit, 1), ROW_PAGE_MAX);
   const rows = await deps.repo.listRows(ctx.tenantId, input.jobId, { ...input, limit: limit + 1 });
-  const items = rows.slice(0, limit).map(rowView);
+  const items = rows.slice(0, limit).map((r) => rowView(r, ctx.branchIds));
   return { ok: true, items, nextAfterRow: rows.length > limit ? items[items.length - 1].rowNumber : null };
 }
 
@@ -294,9 +317,11 @@ export async function chooseRowAction(
   if (found.job.status !== "validated") return { ok: false, status: 409, reason: "checkFirst" };
   const row = await deps.repo.getRow(ctx.tenantId, input.jobId, input.rowNumber);
   if (!row) return { ok: false, status: 404 };
-  if (!rowView(row).actions.includes(input.action)) return { ok: false, status: 422, reason: "actionNotAllowed" };
+  if (!rowView(row, ctx.branchIds).actions.includes(input.action)) return { ok: false, status: 422, reason: "actionNotAllowed" };
   await deps.repo.setRowAction(ctx.tenantId, input.jobId, input.rowNumber, input.action);
-  return { ok: true, summary: await recomputeSummary(deps, ctx, found.job) };
+  const summary = await recomputeSummary(deps, ctx, found.job);
+  if (!summary) return { ok: false, status: 409, reason: "notEditable" };
+  return { ok: true, summary };
 }
 
 async function allRows(deps: ImportDeps, ctx: StaffContext, jobId: string): Promise<StoredRow[]> {
@@ -309,7 +334,8 @@ async function allRows(deps: ImportDeps, ctx: StaffContext, jobId: string): Prom
   }
 }
 
-async function recomputeSummary(deps: ImportDeps, ctx: StaffContext, job: ImportJob): Promise<CheckSummary> {
+/** Recounts after a choice and stores the summary; null when the job left the check step. */
+async function recomputeSummary(deps: ImportDeps, ctx: StaffContext, job: ImportJob): Promise<CheckSummary | null> {
   const rows = await allRows(deps, ctx, job.id);
   const phones = new Set<string>();
   for (const r of rows) {
@@ -318,11 +344,10 @@ async function recomputeSummary(deps: ImportDeps, ctx: StaffContext, job: Import
     }
   }
   const summary = summarize(
-    rows.map((r) => ({ data: r.data, result: rowView(r).result, problems: r.problems, action: r.action })),
+    rows.map((r) => ({ data: r.data, result: rowView(r, ctx.branchIds).result, problems: r.problems, action: r.action })),
     { userBranchIds: ctx.branchIds, existingGuardianPhones: phones },
   );
-  await deps.repo.setJobChecked(ctx.tenantId, job.id, summary);
-  return summary;
+  return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
 }
 
 /** The job's current summary (for the screen after a reload). */
@@ -333,8 +358,9 @@ export async function getImportSummary(
 ): Promise<{ ok: true; summary: CheckSummary } | CheckFailure> {
   const found = await jobForCheck(deps, ctx, input.jobId, { editable: false });
   if (!found.ok) return found;
-  if (found.job.status === "mapping") return { ok: false, status: 409, reason: "checkFirst" };
-  return { ok: true, summary: await recomputeSummary(deps, ctx, found.job) };
+  // Read only (GET): the stored summary of the last check or choice.
+  if (found.job.status !== "validated" || !found.job.summary) return { ok: false, status: 409, reason: "checkFirst" };
+  return { ok: true, summary: found.job.summary };
 }
 
 export type ErrorFileResult = { ok: true; headers: string[]; rows: { cells: string[]; problems: Problem[] }[] } | CheckFailure;

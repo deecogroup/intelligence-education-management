@@ -77,8 +77,8 @@ const csv = () =>
     ].join("\n"),
   );
 
-async function checkedJob(c: StaffContext) {
-  const up = await run(c, (d) => uploadImportFile(d, c, { branchId: B2, fileName: "a.csv", contentType: "text/csv", bytes: csv() }));
+async function checkedJob(c: StaffContext, branchId = B2) {
+  const up = await run(c, (d) => uploadImportFile(d, c, { branchId, fileName: "a.csv", contentType: "text/csv", bytes: csv() }));
   if (!up.ok) throw new Error("upload failed");
   await run(c, (d) => saveImportMapping(d, c, { jobId: up.jobId, mapping: ["studentCode", "studentFullName", "parentPhone"] }));
   const r = await run(c, (d) => runImportCheck(d, c, { jobId: up.jobId }));
@@ -142,8 +142,20 @@ describe("import check in the database", () => {
     });
     expect(entries.map((e) => e.action).sort()).toEqual(["import.checked", "import.uploaded"]);
     const checked = entries.find((e) => e.action === "import.checked")!;
-    expect(checked.data).toEqual({ ready: 1, warning: 2, error: 1, duplicate: 2, crossBranchMatches: 0 });
+    expect(checked.data).toEqual({ ready: 1, warning: 2, error: 1, duplicate: 2, crossBranchMatches: 0, lookups: 3 });
     expect(checked.branchId).toBe(B2);
+  });
+
+  it("strips other-branch records for a later viewer with fewer branches", async () => {
+    const owner = ctx("owner");
+    const { jobId } = await checkedJob(owner, B1);
+    const manager = ctx("branch_manager"); // branch 1 only
+    const page = await run(manager, (d) => listImportRows(d, manager, { jobId, afterRow: 0, limit: 50, problemsOnly: false }));
+    if (!page.ok) throw new Error();
+    const r3 = page.items.find((i) => i.rowNumber === 3)!; // the branch-2 student
+    expect(r3.problems).toContainEqual({ code: "likelyDuplicateStudent", level: "warning", studentCode: inB2.studentCode, branchId: B2 });
+    expect(r3.actions).toEqual(["skip"]);
+    expect(await run(manager, (d) => chooseRowAction(d, manager, { jobId, rowNumber: 3, action: "fill" }))).toMatchObject({ status: 422 });
   });
 
   it("refuses other roles and hides the job from other centers and branches", async () => {

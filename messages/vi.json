@@ -173,6 +173,7 @@
     },
     "errors": {
       "tooLarge": "File lớn hơn 10 MB. Vui lòng chia nhỏ file rồi tải lên lại.",
+      "tooManyRows": "File có hơn 10.000 dòng dữ liệu. Vui lòng chia nhỏ file rồi tải lên lại.",
       "empty": "File trống.",
       "unsupportedType": "Chỉ nhận file .xlsx hoặc .csv. Với file .xls cũ, hãy mở bằng Excel và lưu lại dưới dạng .xlsx.",
       "unreadable": "Không đọc được file. Hãy kiểm tra file có bị hỏng hoặc đặt mật khẩu không.",

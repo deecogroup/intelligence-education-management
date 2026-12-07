@@ -16,7 +16,7 @@ import { CheckStep } from "./check-step";
 type Branch = { id: string; name: string };
 type Uploaded = { jobId: string; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" };
 
-const uploadErrors = ["tooLarge", "empty", "unsupportedType", "unreadable", "noHeader", "forbidden"] as const;
+const uploadErrors = ["tooLarge", "tooManyRows", "empty", "unsupportedType", "unreadable", "noHeader", "forbidden"] as const;
 // Radix Select cannot use "" as a value.
 const IGNORE = "__ignore";
 
