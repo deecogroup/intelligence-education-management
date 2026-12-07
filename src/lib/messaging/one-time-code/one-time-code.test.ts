@@ -175,8 +175,10 @@ describe("sendOneTimeCode", () => {
   it("refuses a code that is not six digits, without echoing it", async () => {
     const { writeLog } = recorder();
     for (const code of ["12345", "1234567", "abcdef", " 123456"]) {
-      await expect(sendOneTimeCode(input({ code }), { channel: ok, writeLog })).rejects.toThrow(/six digits/);
-      await expect(sendOneTimeCode(input({ code }), { channel: ok, writeLog })).rejects.not.toThrow(code.trim() || "x");
+      const error = await sendOneTimeCode(input({ code }), { channel: ok, writeLog }).catch((e: Error) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(/six digits/);
+      expect((error as Error).message).not.toContain(code.trim());
     }
   });
 
