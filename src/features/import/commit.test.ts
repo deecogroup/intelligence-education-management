@@ -88,7 +88,7 @@ describe("commitImport", () => {
 
     const created = [...repo.students.values()].filter((s) => s.importJobId === jobId);
     expect(created.map((s) => [s.rowNumber, s.studentCode, s.status, s.leavingReason, s.branchId])).toEqual([
-      [2, "HV1", "enrolled", null, "b1"],
+      [2, "HV1", "lead", null, "b1"], // "đang học" stays a lead until an enrolment exists (defaults row 44)
       [3, "HV000001", "lead", null, "b1"],
       [7, "HV000002", "left", "other", "b1"],
     ]);
@@ -135,6 +135,22 @@ describe("commitImport", () => {
 
     // Committed once: a second commit is refused.
     expect(await commitImport(deps, ctx(), { jobId }, labels)).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("never generates a code that the same file keeps for another row", async () => {
+    const up = await uploadImportFile(deps, ctx(), {
+      branchId: "b1",
+      fileName: "b.csv",
+      contentType: "text/csv",
+      // Row 2 has no code; row 3 keeps HV000001, the counter's next code.
+      bytes: strToU8(["Mã HV,Họ và tên,SĐT phụ huynh", ",Không Có Mã,0100000011", "HV000001,Có Mã,0100000012"].join("\n")),
+    });
+    if (!up.ok) throw new Error("upload failed");
+    await saveImportMapping(deps, ctx(), { jobId: up.jobId, mapping: ["studentCode", "studentFullName", "parentPhone"] });
+    expect(await runImportCheck(deps, ctx(), { jobId: up.jobId })).toMatchObject({ ok: true });
+    expect(await commitImport(deps, ctx(), { jobId: up.jobId }, labels)).toMatchObject({ ok: true });
+    const codes = Object.fromEntries([...repo.students.values()].filter((s) => s.importJobId === up.jobId).map((s) => [s.fullName, s.studentCode]));
+    expect(codes).toEqual({ "Có Mã": "HV000001", "Không Có Mã": "HV000002" });
   });
 
   it("refuses with checkChanged when the center's records changed since the check", async () => {

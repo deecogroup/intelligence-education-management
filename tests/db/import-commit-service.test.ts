@@ -153,7 +153,7 @@ describe("import commit in the database", () => {
     expect(seen.job).toEqual({ status: "committed", committed_by: sales.userId });
     expect(seen.students.map((s) => [s.full_name, s.status, s.leaving_reason, s.branch_id])).toEqual([
       ["Anh Em Hai", "lead", null, B2],
-      ["Anh Em Một", "enrolled", null, B2],
+      ["Anh Em Một", "lead", null, B2], // "đang học" stays a lead until an enrolment exists (defaults row 44)
       ["Con Út Gia Đình Khác", "lead", null, B2],
       ["Đã Nghỉ Học", "left", "other", B2],
     ]);
@@ -187,6 +187,28 @@ describe("import commit in the database", () => {
     // Rolled back: nothing was saved and the job is still checked.
     const after = await withTenant(sales, (tx) => tx.execute(sql`select status from import_job where id = ${jobId}`), app.db);
     expect(after).toEqual([{ status: "validated" }]);
+  });
+
+  it("keeps a file code equal to the next generated code, and generates the one after it", async () => {
+    const sales = ctx("sales");
+    const seen = await rolledBack(sales, async (d, tx) => {
+      const [{ codes }] = (await tx.execute(sql`select app_next_student_codes(1) as codes`)) as unknown as { codes: string[] }[];
+      // Taking a code inside this transaction moves the counter; the file then uses that code.
+      const next = codes[0].replace(/\d+$/, (n) => String(Number(n) + 1).padStart(n.length, "0"));
+      const file = ["Mã HV,Họ và tên,SĐT phụ huynh", `,Không Có Mã,0100999011`, `${next},Có Mã,0100999012`].join("\n");
+      const up = await uploadImportFile(d, sales, { branchId: B2, fileName: "b.csv", contentType: "text/csv", bytes: strToU8(file) });
+      if (!up.ok) throw new Error("upload failed");
+      await saveImportMapping(d, sales, { jobId: up.jobId, mapping: ["studentCode", "studentFullName", "parentPhone"] });
+      await runImportCheck(d, sales, { jobId: up.jobId });
+      const r = await commitImport(d, sales, { jobId: up.jobId }, labels);
+      const rows = (await tx.execute(
+        sql`select full_name, student_code from student where import_job_id = ${up.jobId} order by full_name`,
+      )) as unknown as { full_name: string; student_code: string }[];
+      return { r, rows, next };
+    });
+    expect(seen.r).toMatchObject({ ok: true });
+    expect(seen.rows.find((x) => x.full_name === "Có Mã")?.student_code).toBe(seen.next);
+    expect(seen.rows.find((x) => x.full_name === "Không Có Mã")?.student_code).not.toBe(seen.next);
   });
 
   it("marks every row of a second import of the same file as a likely duplicate", async () => {

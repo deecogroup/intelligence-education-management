@@ -769,9 +769,12 @@ app_next_student_codes(p_count integer) RETURNS text[]
     `undone` only while the job is `undone` by the current transaction. `student_id` stays
     writable before the commit (the check stores the "update existing" target there);
   - rows of a committed or undone job are frozen (INSERT, UPDATE, DELETE) outside the
-    transaction that set that status, except an UPDATE that only clears `student_id`,
-    `guardian_id` or `enrolment_id` (`ON DELETE SET NULL`) and a DELETE by the owner or by a
-    cascade (job or tenant deleted);
+    transaction that set that status, for every role including the owner. Only foreign-key
+    actions pass, recognised by `pg_trigger_depth() > 1`: an UPDATE that only clears
+    `student_id`, `guardian_id` or `enrolment_id` (`ON DELETE SET NULL` when that record is
+    deleted) and a DELETE cascading from the job (owner only once committed) or the tenant. The
+    same statements sent directly are refused (`23514`), so the undo links cannot be wiped by
+    hand;
   - a row never moves to another job.
 - **Commit order** in the transaction: (1) `select ... from import_job ... for update`, check
   it is `validated`; (2) set `status = 'committed'` (the database stamps

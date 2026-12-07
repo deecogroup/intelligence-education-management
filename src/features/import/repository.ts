@@ -125,6 +125,8 @@ export interface ImportRepository {
   // Commit (#28): all in the request's one transaction, in this order.
   /** Locks the job for the commit (a second commit waits) and reads it again. */
   lockJob(tenantId: string, jobId: string): Promise<ImportJob | null>;
+  /** Serialises import commits of one tenant (held until the transaction ends). */
+  lockTenantImports(tenantId: string): Promise<void>;
   /** validated -> committed; the database stamps who and when. False when not validated. */
   setJobCommitted(tenantId: string, jobId: string): Promise<boolean>;
   /** Fresh student codes, unique in the tenant (at most 10,000). */
@@ -233,6 +235,7 @@ export class MemoryImportRepository implements ImportRepository {
   async lockJob(tenantId: string, jobId: string) {
     return this.getJob(tenantId, jobId);
   }
+  async lockTenantImports() {}
   async setJobCommitted(tenantId: string, jobId: string) {
     const job = this.jobs.get(jobId);
     if (!job || job.tenantId !== tenantId || job.status !== "validated") return false;
@@ -497,6 +500,11 @@ export class DbImportRepository implements ImportRepository {
   async lockJob(tenantId: string, jobId: string) {
     await this.tx.execute(sql`select 1 from import_job where tenant_id = ${tenantId} and id = ${jobId} for update`);
     return this.getJob(tenantId, jobId);
+  }
+
+  async lockTenantImports(tenantId: string) {
+    // Transaction-scoped advisory lock, keyed by tenant (no rows of other tenants involved).
+    await this.tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`import_commit:${tenantId}`}, 0))`);
   }
 
   async setJobCommitted(tenantId: string, jobId: string) {

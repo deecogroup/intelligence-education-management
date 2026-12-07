@@ -390,24 +390,112 @@ describe("import_row results are written only by the commit", () => {
     expect(ok).toHaveLength(1);
   });
 
-  it("rows of the seed job (committed earlier): frozen for staff; owner may delete; set-null on delete passes", async () => {
+  it("rows of the seed job (committed earlier): frozen for every role, the owner included", async () => {
     const seedRow = rec.importJob.rows[0];
-    const bm = ctx("branch_manager", [B1]);
-    expect(
-      (await failsIn(bm, sql`update import_row set status = 'skipped' where id = ${seedRow.id}`)).message,
-    ).toMatch(/rows of a committed or undone import job/);
-    expect((await failsIn(bm, sql`delete from import_row where id = ${seedRow.id}`)).message).toMatch(
-      /rows of a committed or undone import job/,
+    const frozen = /rows of a committed or undone import job/;
+    for (const c of [ctx("branch_manager", [B1]), ctx("owner")]) {
+      expect((await failsIn(c, sql`update import_row set status = 'skipped' where id = ${seedRow.id}`)).message).toMatch(
+        frozen,
+      );
+      // Clearing the undo links by hand (what ON DELETE SET NULL does) is refused too.
+      for (const set of [
+        sql`student_id = null, guardian_id = null`,
+        sql`student_id = null`,
+        sql`guardian_id = null`,
+        sql`enrolment_id = null`,
+      ]) {
+        expect((await failsIn(c, sql`update import_row set ${set} where id = ${seedRow.id}`)).message).toMatch(frozen);
+      }
+      expect(
+        (await failsIn(c, sql`update import_row set student_id = null, guardian_id = null where import_job_id = ${seedJobId}`))
+          .message,
+      ).toMatch(frozen);
+      // Deleting single rows of a committed job directly is refused.
+      expect((await failsIn(c, sql`delete from import_row where id = ${seedRow.id}`)).message).toMatch(frozen);
+      expect((await failsIn(c, sql`delete from import_row where import_job_id = ${seedJobId}`)).message).toMatch(frozen);
+      expect(
+        (await failsIn(c, sql`update import_row set import_job_id = ${jobId} where id = ${seedRow.id}`)).message,
+      ).toMatch(/an import row stays with its import job/);
+    }
+  });
+
+  it("foreign-key actions still pass: ON DELETE SET NULL of a student or guardian, and the cascade from the job", async () => {
+    // A job committed in its own transaction, with rows linked to records that nothing else
+    // references (seed guardians carry append-only consent records, so they cannot go).
+    const owner = ctx("owner");
+    const made = await withTenant(
+      owner,
+      async (tx) => {
+        const [j] = await rows<{ id: string }>(
+          tx,
+          sql`insert into import_job (tenant_id, branch_id, created_by, file_key, file_name, headers, total_rows, status)
+              values (${A.id}, ${B1}, ${userId("owner")}, 'imports/test-fk.xlsx', 'test-fk.xlsx', '{a}', 2, 'validated')
+              returning id`,
+        );
+        await tx.execute(sql`update import_job set status = 'committed' where id = ${j.id}`);
+        const [g] = await rows<{ id: string }>(
+          tx,
+          sql`insert into guardian (tenant_id, full_name, phone) values (${A.id}, 'Phụ huynh thử (mẫu)', ${fakePhone()}) returning id`,
+        );
+        const [st] = await rows<{ id: string }>(
+          tx,
+          sql`insert into student (tenant_id, branch_id, student_code, status, full_name, import_job_id)
+              values (${A.id}, ${B1}, ${"FK-" + j.id.slice(0, 8)}, 'lead', 'Học viên thử (mẫu)', ${j.id}) returning id`,
+        );
+        const [r] = await rows<{ id: string }>(
+          tx,
+          sql`insert into import_row (tenant_id, branch_id, import_job_id, row_number, data, status, action, student_id, guardian_id, undo_data)
+              values (${A.id}, ${B1}, ${j.id}, 2, '{}', 'imported', 'create', ${st.id}, ${g.id}, '{}'::jsonb) returning id`,
+        );
+        return { jobId: j.id, guardianId: g.id, studentId: st.id, rowId: r.id };
+      },
+      app.db,
     );
-    expect(
-      (await failsIn(bm, sql`update import_row set import_job_id = ${jobId} where id = ${seedRow.id}`)).message,
-    ).toMatch(/an import row stays with its import job/);
-    const r = await inRolledBack(ctx("owner"), async (tx) => ({
-      // Clearing a reference only (what ON DELETE SET NULL does).
-      cleared: await rows(tx, sql`update import_row set enrolment_id = null where id = ${seedRow.id} returning 1`),
-      deleted: await rows(tx, sql`delete from import_row where id = ${seedRow.id} returning 1`),
-    }));
-    expect(r).toEqual({ cleared: [{ "?column?": 1 }], deleted: [{ "?column?": 1 }] });
+    try {
+      const links = (tx: Tx) =>
+        rows(tx, sql`select student_id, guardian_id from import_row where id = ${made.rowId}`);
+      // Clearing by hand is still refused in a later transaction...
+      expect(
+        (await failsIn(owner, sql`update import_row set guardian_id = null where id = ${made.rowId}`)).message,
+      ).toMatch(/rows of a committed or undone import job/);
+      // ...but deleting the record clears the link through the foreign key.
+      const r = await inRolledBack(owner, async (tx) => {
+        const g = await rows(tx, sql`delete from guardian where id = ${made.guardianId} returning 1`);
+        const afterGuardian = await links(tx);
+        const st = await rows(tx, sql`delete from student where id = ${made.studentId} returning 1`);
+        const afterStudent = await links(tx);
+        return { deleted: g.length + st.length, afterGuardian, afterStudent };
+      });
+      expect(r).toEqual({
+        deleted: 2,
+        afterGuardian: [{ student_id: made.studentId, guardian_id: null }],
+        afterStudent: [{ student_id: null, guardian_id: null }],
+      });
+      // The owner deletes the committed job; its rows go with it (cascade).
+      const j = await inRolledBack(owner, async (tx) => {
+        const deleted = await rows(tx, sql`delete from import_job where id = ${made.jobId} returning 1`);
+        const left = await rows<{ n: number }>(tx, sql`select count(*)::int as n from import_row where import_job_id = ${made.jobId}`);
+        return { deleted: deleted.length, left: left[0].n };
+      });
+      expect(j).toEqual({ deleted: 1, left: 0 });
+      // So does the seed's committed job.
+      const seed = await inRolledBack(owner, async (tx) => {
+        const deleted = await rows(tx, sql`delete from import_job where id = ${seedJobId} returning 1`);
+        const left = await rows<{ n: number }>(tx, sql`select count(*)::int as n from import_row where import_job_id = ${seedJobId}`);
+        return { deleted: deleted.length, left: left[0].n };
+      });
+      expect(seed).toEqual({ deleted: 1, left: 0 });
+    } finally {
+      await withTenant(
+        owner,
+        async (tx) => {
+          await tx.execute(sql`delete from import_job where id = ${made.jobId}`);
+          await tx.execute(sql`delete from student where id = ${made.studentId}`);
+          await tx.execute(sql`delete from guardian where id = ${made.guardianId}`);
+        },
+        app.db,
+      );
+    }
   });
 });
 

@@ -25,9 +25,22 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
       if (isForbiddenError(e)) throw e;
       // A record changed under the commit (rolled back): check again, nothing to mark.
       if (e instanceof CommitConflict) return errorResponse(409, { reason: "checkChanged" });
+      // Lost a race (a code or a parent phone saved by someone else meanwhile, a serialization
+      // failure or deadlock): rolled back and safe to retry after checking again.
+      if (RETRYABLE.has(sqlState(e) ?? "")) return errorResponse(409, { reason: "checkChanged" });
       console.error("import commit failed; nothing was saved", e instanceof Error ? e.name : "unknown");
       await withTenant(session.ctx, (tx) => markImportFailed(importDeps(tx, request.headers), session.ctx, { jobId }));
       return Response.json({ error: "internal", reason: "commitFailed" }, { status: 500 });
     }
   });
+}
+
+/** unique_violation, serialization_failure, deadlock_detected. */
+const RETRYABLE = new Set(["23505", "40001", "40P01"]);
+
+/** SQLSTATE of a postgres error, also when wrapped by drizzle (`cause`). */
+function sqlState(e: unknown): string | undefined {
+  const err = e as { code?: unknown; cause?: { code?: unknown } } | null;
+  const code = err?.cause?.code ?? err?.code;
+  return typeof code === "string" ? code : undefined;
 }

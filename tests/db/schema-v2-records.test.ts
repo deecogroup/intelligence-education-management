@@ -539,7 +539,6 @@ describe("agreed price: append-only revisions, changes by the owner only (defaul
 
   it("deleting an enrolment (import undo) removes its price rows", async () => {
     const n = await inRolledBack(ctx("owner"), async (tx) => {
-      await tx.execute(sql`delete from import_row where enrolment_id = ${e().id}`);
       await tx.execute(sql`delete from enrolment where id = ${e().id}`);
       return count(tx, sql`select count(*)::int as n from enrolment_price where enrolment_id = ${e().id}`);
     });

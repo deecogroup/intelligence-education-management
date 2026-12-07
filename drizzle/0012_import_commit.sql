@@ -177,11 +177,13 @@ CREATE TRIGGER student_import_job_guard
 --   the job is 'undone' by the current transaction. student_id stays writable before the commit
 --   (the check stores the "update existing" target there).
 -- * Rows of a job that is committed or undone are frozen (INSERT, UPDATE, DELETE) outside the
---   transaction that set that status, except an UPDATE that only clears student_id,
---   guardian_id or enrolment_id (the foreign keys' ON DELETE SET NULL when the record goes)
---   and a DELETE by the owner (who alone deletes a committed job, import_job_keep_history) or
---   by a foreign-key cascade (pg_trigger_depth() > 1: deleting the job or the tenant, each
---   governed by its own policies; the app has no other trigger that deletes import rows).
+--   transaction that set that status, for every role including the owner. Only foreign-key
+--   actions get through, recognised by pg_trigger_depth() > 1 (the action runs inside the
+--   referential trigger; a statement sent by a client runs at depth 1): an UPDATE that only
+--   clears student_id, guardian_id or enrolment_id (ON DELETE SET NULL when that record is
+--   deleted, governed by its own policies), and a DELETE cascading from the job (which only
+--   the owner deletes once committed, import_job_keep_history) or from the tenant. The app has
+--   no other trigger that updates or deletes import rows, and app roles cannot create one.
 -- * A row never moves to another job.
 -- No job with the row's id and branch: the job is being deleted (cascade), or the row would
 -- sit under another branch's job or move branch, which import_row_job_fk and the row policy
@@ -219,11 +221,11 @@ BEGIN
   END IF;
 
   IF v_status IN ('committed', 'undone') AND NOT v_same_xact THEN
-    IF TG_OP = 'DELETE'
-       AND (public.app_current_role() = 'owner' OR pg_catalog.pg_trigger_depth() > 1) THEN
+    IF TG_OP = 'DELETE' AND pg_catalog.pg_trigger_depth() > 1 THEN
       RETURN OLD;
     END IF;
     IF TG_OP = 'UPDATE'
+       AND pg_catalog.pg_trigger_depth() > 1
        AND (to_jsonb(NEW) - 'student_id' - 'guardian_id' - 'enrolment_id' - 'updated_at')
            = (to_jsonb(OLD) - 'student_id' - 'guardian_id' - 'enrolment_id' - 'updated_at')
        AND (NEW.student_id IS NULL OR NEW.student_id = OLD.student_id)

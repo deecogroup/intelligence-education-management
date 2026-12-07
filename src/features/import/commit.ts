@@ -9,14 +9,14 @@
 // - Row 19: a code in the file is kept (the check already refused clashes); others are
 //   generated per tenant by app_next_student_codes().
 // - Row 27: importing never records consent and never creates a portal account.
-// - Status (AC2): the mapped status, else "lead"; a student who left gets leaving reason
-//   "other" (the file has no leaving reason or leaving date column yet). GUESS: AC2's "enrolled
-//   if the row has a current course" needs course columns, which come with the enrolment story.
+// - Status (AC2, defaults row 44): "left" when the file says so, with leaving reason "other"
+//   (no leaving reason or leaving date column yet); otherwise "lead", because "enrolled" needs
+//   a current course and enrolments are imported by a later story.
 import type { ImportFillableField } from "@/lib/audit/actions";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { checkRows, checkValues, type ExistingMatch, type Problem } from "./check";
 import type { ImportFieldKey } from "./fields";
-import type { CommitCounts, CommittedRow, FillValues, ImportJob, JobSummary, NewImportedStudent, RowOutcome } from "./repository";
+import type { CommitCounts, CommittedRow, FillValues, ImportJob, JobSummary, NewImportedStudent, RowOutcome, StoredRow } from "./repository";
 import {
   allRows,
   chunks,
@@ -87,6 +87,10 @@ export async function commitImport(
     if (!rowView(r, ctx.branchIds).actions.includes(r.action!)) return { ok: false, status: 409, reason: "checkChanged" };
   }
 
+  // One import commit per tenant at a time: a commit cannot see another's uncommitted students,
+  // so two overlapping files committed together would both pass the check below (AC9).
+  await deps.repo.lockTenantImports(ctx.tenantId);
+
   // Check again against the stored file and the records as they are now.
   const fresh = await recheck(deps, ctx, job);
   if (!fresh.ok) return fresh;
@@ -102,16 +106,41 @@ export async function commitImport(
 
   const creates = toImport.filter((r) => r.action === "create");
   const fills = toImport.filter((r) => r.action === "fill");
+  const outcomes: RowOutcome[] = [];
 
-  // Codes: kept from the file, else generated.
-  const generated = await deps.repo.nextStudentCodes(creates.filter((r) => !r.data.studentCode).length);
-  let g = 0;
-  const newStudents: NewImportedStudent[] = creates.map((r) => {
+  // Existing students first (empty fields only, one audit entry each, AC4), so the tenant's code
+  // counter, locked from the first generated code to the end, is held as briefly as possible.
+  let filledCount = 0;
+  for (const r of fills) {
+    const values: FillValues = {};
+    for (const [from, to] of FILL_FIELDS) if (r.data[from]) values[to] = r.data[from];
+    const filled = await deps.repo.fillStudent(ctx.tenantId, r.fillStudentId!, values);
+    // Not visible any more (moved branch, deleted) since the check: refuse the whole commit.
+    if (filled === null) throw new CommitConflict();
+    if (filled.length > 0) {
+      filledCount++;
+      await deps.audit({
+        action: "import.student_filled",
+        jobId: job.id,
+        studentId: r.fillStudentId!,
+        branchId: job.branchId,
+        metadata: { importJobId: job.id, fields: filled },
+      });
+    }
+    // Undo clears exactly these fields again (they were empty before).
+    outcomes.push({ rowNumber: r.rowNumber, status: "imported", studentId: r.fillStudentId, guardianId: null, undoData: { filled } });
+  }
+
+  // Students with a code from the file go in first: app_next_student_codes() skips codes this
+  // transaction has already saved, so a generated code never repeats one kept from the file.
+  const toNewStudent = (r: StoredRow, code: string): NewImportedStudent => {
     const d = r.data;
-    const status = d.studentStatus ?? "lead";
+    // Defaults row 44: "left" from the file is kept; every other student starts as a lead until
+    // an enrolment exists (enrolled = has a current course, AC2; enrolments are imported by a later story).
+    const status = d.studentStatus === "left" ? "left" : "lead";
     return {
       rowNumber: r.rowNumber,
-      studentCode: d.studentCode ?? generated[g++],
+      studentCode: code,
       fullName: d.studentFullName!,
       status,
       leavingReason: status === "left" ? "other" : null,
@@ -122,12 +151,21 @@ export async function commitImport(
       learningGoal: d.learningGoal ?? null,
       phone: d.studentPhone ?? null,
     };
-  });
-  const created = await deps.repo.insertStudents(job, newStudents);
-  const studentIdByRow = new Map(newStudents.map((s, i) => [s.rowNumber, created[i].id]));
+  };
+  const withCode = creates.filter((r) => r.data.studentCode);
+  const withoutCode = creates.filter((r) => !r.data.studentCode);
+  const studentIdByRow = new Map<number, string>();
+  const insert = async (students: NewImportedStudent[]) => {
+    const created = await deps.repo.insertStudents(job, students);
+    students.forEach((st, i) => studentIdByRow.set(st.rowNumber, created[i].id));
+  };
+  await insert(withCode.map((r) => toNewStudent(r, r.data.studentCode!)));
+  const generated = await deps.repo.nextStudentCodes(withoutCode.length);
+  await insert(withoutCode.map((r, i) => toNewStudent(r, generated[i])));
 
   // Parents: one per distinct phone. An existing guardian (any branch) is reused, so a new
   // sibling joins the family already on file; otherwise the first row with the phone names it.
+  // Guardian phones are unique per tenant, so each phone maps to one guardian.
   const existingGuardian = new Map(fresh.existing.map((m) => [m.guardianPhone, m.guardianId]));
   const newGuardians = new Map<string, { fullName: string; phone: string; email: string | null }>();
   for (const r of creates) {
@@ -150,35 +188,16 @@ export async function commitImport(
   });
   await deps.repo.linkGuardians(ctx.tenantId, links);
 
-  const outcomes: RowOutcome[] = creates.map((r, i) => ({
-    rowNumber: r.rowNumber,
-    status: "imported",
-    studentId: studentIdByRow.get(r.rowNumber)!,
-    guardianId: links[i].guardianId,
-    undoData: { createdStudent: true, createdGuardian: newGuardianIds.has(links[i].guardianId) },
-  }));
+  creates.forEach((r, i) =>
+    outcomes.push({
+      rowNumber: r.rowNumber,
+      status: "imported",
+      studentId: studentIdByRow.get(r.rowNumber)!,
+      guardianId: links[i].guardianId,
+      undoData: { createdStudent: true, createdGuardian: newGuardianIds.has(links[i].guardianId) },
+    }),
+  );
 
-  // Existing students: empty fields only, one audit entry each (AC4).
-  let filledCount = 0;
-  for (const r of fills) {
-    const values: FillValues = {};
-    for (const [from, to] of FILL_FIELDS) if (r.data[from]) values[to] = r.data[from];
-    const filled = await deps.repo.fillStudent(ctx.tenantId, r.fillStudentId!, values);
-    // Not visible any more (moved branch, deleted) since the check: refuse the whole commit.
-    if (filled === null) throw new CommitConflict();
-    if (filled.length > 0) {
-      filledCount++;
-      await deps.audit({
-        action: "import.student_filled",
-        jobId: job.id,
-        studentId: r.fillStudentId!,
-        branchId: job.branchId,
-        metadata: { importJobId: job.id, fields: filled },
-      });
-    }
-    // Undo clears exactly these fields again (they were empty before).
-    outcomes.push({ rowNumber: r.rowNumber, status: "imported", studentId: r.fillStudentId, guardianId: null, undoData: { filled } });
-  }
 
   for (const r of stored) {
     if (r.action === "skip") outcomes.push({ rowNumber: r.rowNumber, status: "skipped", studentId: null, guardianId: null, undoData: null });
