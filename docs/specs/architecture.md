@@ -168,8 +168,25 @@ const t = await resolveTenantBySubdomain(label); // ResolvedTenant | null
 `actor_user_id` has no foreign key so entries outlive accounts; `branch_id` has a composite
 foreign key to `branch` and is set to NULL if the branch is deleted (branches are normally
 closed, not deleted). `actor_type` distinguishes
-`user`, `system` and `platform` (support staff acting inside a center). Deleting audit rows
+`user`, `anonymous` (no one signed in: failed sign-in on an unknown account, pre-sign-in
+context), `system` and `platform` (support staff acting inside a center). Deleting audit rows
 (retention, offboarding) is an owner-role operation.
+
+Constraints (migration `0003_audit_log_actor_action_user_agent`):
+
+- `audit_log_actor_user_check`: `actor_user_id` is set if and only if `actor_type = 'user'`.
+  The writer stores a `user` actor without an id as `anonymous`.
+- `audit_log_action_check`: `action` must be one of `AUDIT_ACTIONS`
+  (`src/lib/audit/actions.ts`; `src/db/schema.ts` builds the CHECK from that list). Adding an
+  action therefore needs the TS change **and** a migration (architect);
+  `tests/db/audit-actions.test.ts` reads the constraint from `pg_constraint` and fails until
+  both lists agree (same for `actor_type`).
+- `user_agent text` (nullable, at most 256 characters; 0004-auth §5) holds the request's user
+  agent as a column, not in `data`.
+
+Data migrations on `audit_log` must lift `FORCE ROW LEVEL SECURITY` for their UPDATEs inside
+the migration transaction (`NO FORCE` ... `FORCE`): the owner role is subject to RLS too, and
+without a tenant context its UPDATEs silently match no rows.
 
 ## 3. Migrations
 

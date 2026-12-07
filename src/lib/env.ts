@@ -23,6 +23,11 @@ const schema = z
     // Never set it on staging or production; parseEnv refuses it unless the root domain
     // is localhost. Sign-in (#5) and roles (#6) remove the demo context.
     FEATURE_IMPORT_WIZARD: z.enum(["off", "demo"]).default("off"),
+    // Number of reverse proxies in front of the app that append to X-Forwarded-For (0004-auth).
+    // 0 = no trusted proxy: the client IP is unknown and recorded as null (local development).
+    // Expected 1 behind Azure Container Apps ingress (verify on staging). Set it exactly: too high lets clients choose
+    // their own IP (spoofing the audit log and rate limits), too low records a proxy's IP.
+    TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === "production" && !value.APP_ROOT_DOMAIN) {

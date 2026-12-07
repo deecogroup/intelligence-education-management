@@ -30,4 +30,12 @@ describe("parseEnv", () => {
   it("uses the configured root domain in production", () => {
     expect(parseEnv({ NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com" }).APP_ROOT_DOMAIN).toBe("yourapp.com");
   });
+
+  it("defaults TRUSTED_PROXY_HOPS to 0 and accepts small integers only", () => {
+    expect(parseEnv({}).TRUSTED_PROXY_HOPS).toBe(0);
+    expect(parseEnv({ TRUSTED_PROXY_HOPS: "1" }).TRUSTED_PROXY_HOPS).toBe(1);
+    for (const bad of ["-1", "1.5", "6", "abc"]) {
+      expect(() => parseEnv({ TRUSTED_PROXY_HOPS: bad }), bad).toThrow();
+    }
+  });
 });
