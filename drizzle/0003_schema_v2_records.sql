@@ -524,6 +524,22 @@ REVOKE ALL ON FUNCTION app_can_read_tuition(uuid), app_can_write_tuition(uuid),
 GRANT EXECUTE ON FUNCTION app_can_read_tuition(uuid), app_can_write_tuition(uuid),
   app_can_see_student_records() TO iem_app;
 --> statement-breakpoint
+-- "Written by this transaction" (architecture.md §4): true when a stored row version's xmin is
+-- the current top-level transaction, i.e. the row was inserted or last updated by it. Used
+-- where a right lasts only for the transaction that created something (a guardian before its
+-- first link, a course before its first offer, an import job while it is committed or undone).
+-- Fails closed: false when the transaction has written nothing yet, and false for rows written
+-- inside a savepoint (their xmin is the subtransaction's), so those flows must not be nested
+-- in tx.transaction(). Only meaningful on stored rows (USING clauses and queries); in a WITH
+-- CHECK clause the new row has no xmin yet. Parallel unsafe, like the function it calls.
+CREATE FUNCTION app_xact_wrote(p_xmin xid) RETURNS boolean
+  LANGUAGE sql STABLE
+  AS $$ SELECT coalesce(p_xmin = pg_current_xact_id_if_assigned()::xid, false) $$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_xact_wrote(xid) FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_xact_wrote(xid) TO iem_app;
+--> statement-breakpoint
 
 -- import_job: branch-scoped, student-records roles only.
 ALTER TABLE import_job ENABLE ROW LEVEL SECURITY;
@@ -538,7 +554,85 @@ CREATE POLICY restricted_student_records ON import_job AS RESTRICTIVE
   USING (app_can_see_student_records())
   WITH CHECK (app_can_see_student_records());
 --> statement-breakpoint
+-- A committed or undone job stays in the import history (issue #31); only the owner removes it.
+CREATE POLICY import_job_keep_history ON import_job AS RESTRICTIVE FOR DELETE
+  USING (status NOT IN ('committed', 'undone') OR app_current_role() = 'owner');
+--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON import_job TO iem_app;
+--> statement-breakpoint
+-- Import job life cycle (defaults rows 18 and 21, issue #31). The enrolment DELETE policy and
+-- enrolment_import_job_guard rely on it, so it is enforced here:
+-- * 'committed' is entered in the transaction that writes the job's records (set the status
+--   first, then insert the rows; the job may still be edited in that transaction). The
+--   database stamps committed_at and committed_by.
+-- * Afterwards a committed job changes only to 'undone', by the owner, a branch manager or
+--   sales (issue #31; the branch comes from the row policy), and nothing else on the row may
+--   change with it. The database stamps undone_at and undone_by.
+-- * 'undone' is final; the undo transaction may still edit the row (e.g. its summary).
+-- * A job cannot be created as 'undone', nor become 'undone' from any other status.
+-- BEFORE trigger, plain PL/pgSQL, SECURITY INVOKER: the stored row is read under the caller's
+-- policies (the caller is updating it, so it is visible).
+CREATE FUNCTION import_job_status_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+DECLARE
+  v_same_xact boolean;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status = 'undone' THEN
+      RAISE EXCEPTION 'only a committed import job can be undone'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.status = 'committed' THEN
+      NEW.committed_at := now();
+      NEW.committed_by := public.app_current_user_id();
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  SELECT public.app_xact_wrote(j.xmin) INTO v_same_xact
+    FROM public.import_job j WHERE j.tenant_id = OLD.tenant_id AND j.id = OLD.id;
+  v_same_xact := coalesce(v_same_xact, false);
+
+  IF OLD.status = 'undone' THEN
+    IF NEW.status <> 'undone' OR NOT v_same_xact THEN
+      RAISE EXCEPTION 'an undone import job cannot change'
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF OLD.status = 'committed' THEN
+    IF NEW.status = 'undone' THEN
+      IF public.app_current_role() IS NULL
+         OR public.app_current_role() NOT IN ('owner', 'branch_manager', 'sales') THEN
+        RAISE EXCEPTION 'only the owner, a branch manager or sales may undo an import'
+          USING ERRCODE = 'insufficient_privilege';
+      END IF;
+      IF (to_jsonb(NEW) - 'status' - 'undone_at' - 'undone_by' - 'updated_at')
+         IS DISTINCT FROM (to_jsonb(OLD) - 'status' - 'undone_at' - 'undone_by' - 'updated_at') THEN
+        RAISE EXCEPTION 'undoing an import changes only its status'
+          USING ERRCODE = 'check_violation';
+      END IF;
+      NEW.undone_at := now();
+      NEW.undone_by := public.app_current_user_id();
+    ELSIF NEW.status <> 'committed' OR NOT v_same_xact THEN
+      RAISE EXCEPTION 'a committed import job can only be undone'
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF NEW.status = 'undone' THEN
+    RAISE EXCEPTION 'only a committed import job can be undone'
+      USING ERRCODE = 'check_violation';
+  ELSIF NEW.status = 'committed' THEN
+    NEW.committed_at := now();
+    NEW.committed_by := public.app_current_user_id();
+  END IF;
+  RETURN NEW;
+END
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION import_job_status_guard() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER import_job_status_guard
+  BEFORE INSERT OR UPDATE ON import_job
+  FOR EACH ROW EXECUTE FUNCTION import_job_status_guard();
 --> statement-breakpoint
 -- import_mapping: branch-scoped, student-records roles only.
 ALTER TABLE import_mapping ENABLE ROW LEVEL SECURITY;
@@ -588,19 +682,36 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON student TO iem_app;
 -- Guardian scoping (issue #25 review, recorded in architecture.md §4 and defaults row 38).
 -- Guardians are tenant-level rows (siblings in different branches share one), but staff see a
 -- guardian only through a student they may see, so a branch-2 user does not get every parent's
--- phone in the center. Two SECURITY DEFINER helpers answer the questions the invoker cannot:
+-- phone in the center. Three SECURITY DEFINER helpers answer the questions the invoker cannot:
 -- they run as the migration owner, which is still bound by forced RLS and by the tenant and
 -- role policies, but not by the scoping policies below, which are declared `TO iem_app`.
--- Both read the context through the app_current_* helpers and return as little as possible.
+-- They read the context through the app_current_* helpers and return as little as possible.
 --
--- True when no student at all is linked to the guardian: a guardian created a moment before
--- its first link (same transaction) is visible to its creator's INSERT ... RETURNING.
+-- True when no student at all is linked to the guardian. Used directly by WITH CHECK (a new
+-- guardian has no link yet); reads go through app_can_see_unlinked_guardian().
 CREATE FUNCTION app_guardian_is_unlinked(p_guardian_id uuid) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = public, pg_temp
   AS $$ SELECT NOT EXISTS (
           SELECT 1 FROM public.student_guardian sg
           WHERE sg.tenant_id = public.app_current_tenant_id() AND sg.guardian_id = p_guardian_id) $$;
+--> statement-breakpoint
+-- Who reaches a guardian with no link (defaults row 38): the owner, and the transaction that
+-- wrote it (a guardian created a moment before its first link). Nobody else, so a guardian
+-- left without a student (unlink, student deleted) is not open to every branch's staff.
+-- "Wrote it" is read from the stored row (app_xact_wrote on its xmin) rather than from the
+-- row being checked: the SELECT check of INSERT ... RETURNING and UPDATE ... RETURNING runs
+-- on the new row before it is written, when it has no xmin. A row not stored yet is the new
+-- row of an INSERT, so it passes; an INSERT naming an existing id stops at the primary key.
+CREATE FUNCTION app_can_see_unlinked_guardian(p_guardian_id uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = public, pg_temp
+  AS $$ SELECT public.app_guardian_is_unlinked(p_guardian_id)
+          AND (public.app_current_role() = 'owner'
+               OR NOT EXISTS (SELECT 1 FROM public.guardian g
+                              WHERE g.tenant_id = public.app_current_tenant_id()
+                                AND g.id = p_guardian_id
+                                AND NOT public.app_xact_wrote(g.xmin))) $$;
 --> statement-breakpoint
 -- Exact match on a normalised phone (src/lib/phone.ts), student-records roles only. For
 -- duplicate matching (defaults row 16) and for linking a sibling whose guardian is already in
@@ -615,29 +726,40 @@ CREATE FUNCTION app_find_guardian_by_phone(p_phone text)
           AND public.app_can_see_student_records() $$;
 --> statement-breakpoint
 -- Course writes (defaults row 30): the owner edits any course; a branch manager edits a course
--- only while every branch it is offered at is one of theirs (a course with no branch yet
--- qualifies, so a branch manager can create one and then offer it at their branch). Everyone
--- else is denied. SECURITY INVOKER: course_branch is read under the caller's policies, which
--- show every offer in the tenant.
+-- offered at one or more branches, all of them theirs. A course with no offer is the owner's,
+-- except in the transaction that wrote it (app_xact_wrote), so a branch manager can create a
+-- course and offer it at their branch in one transaction but cannot claim a course whose last
+-- offer was removed. A course not stored yet (the INSERT check) counts as written by this
+-- transaction. Everyone else is denied. SECURITY INVOKER: course and course_branch are read
+-- under the caller's policies, which show every course and offer in the tenant.
 CREATE FUNCTION app_can_manage_course(p_course_id uuid) RETURNS boolean
   LANGUAGE sql STABLE
   AS $$ SELECT coalesce(
           public.app_current_role() = 'owner'
-          OR (public.app_current_role() = 'branch_manager' AND NOT EXISTS (
+          OR (public.app_current_role() = 'branch_manager'
+              AND NOT EXISTS (
                 SELECT 1 FROM public.course_branch cb
                 WHERE cb.tenant_id = public.app_current_tenant_id() AND cb.course_id = p_course_id
-                  AND NOT coalesce(public.app_branch_allowed(cb.branch_id), false))),
+                  AND NOT coalesce(public.app_branch_allowed(cb.branch_id), false))
+              AND (EXISTS (
+                     SELECT 1 FROM public.course_branch cb
+                     WHERE cb.tenant_id = public.app_current_tenant_id() AND cb.course_id = p_course_id)
+                   OR NOT EXISTS (
+                     SELECT 1 FROM public.course c
+                     WHERE c.tenant_id = public.app_current_tenant_id() AND c.id = p_course_id
+                       AND NOT public.app_xact_wrote(c.xmin)))),
           false) $$;
 --> statement-breakpoint
-REVOKE ALL ON FUNCTION app_guardian_is_unlinked(uuid), app_find_guardian_by_phone(text),
-  app_can_manage_course(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app_guardian_is_unlinked(uuid), app_can_see_unlinked_guardian(uuid),
+  app_find_guardian_by_phone(text), app_can_manage_course(uuid) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app_guardian_is_unlinked(uuid), app_find_guardian_by_phone(text),
-  app_can_manage_course(uuid) TO iem_app;
+GRANT EXECUTE ON FUNCTION app_guardian_is_unlinked(uuid), app_can_see_unlinked_guardian(uuid),
+  app_find_guardian_by_phone(text), app_can_manage_course(uuid) TO iem_app;
 --> statement-breakpoint
 
 -- guardian: tenant-level rows, student-records roles only, and only guardians linked to a
--- student the caller can see (or not linked to anyone yet).
+-- student the caller can see. A guardian with no link: see app_can_see_unlinked_guardian()
+-- for reads, updates and deletes; a new row (WITH CHECK) only needs to have no link.
 ALTER TABLE guardian ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE guardian FORCE ROW LEVEL SECURITY;
@@ -653,7 +775,7 @@ CREATE POLICY restricted_student_records ON guardian AS RESTRICTIVE
 CREATE POLICY guardian_via_visible_student ON guardian AS RESTRICTIVE TO iem_app
   USING (EXISTS (SELECT 1 FROM student_guardian sg
                  WHERE sg.tenant_id = guardian.tenant_id AND sg.guardian_id = guardian.id)
-         OR app_guardian_is_unlinked(id))
+         OR app_can_see_unlinked_guardian(id))
   WITH CHECK (EXISTS (SELECT 1 FROM student_guardian sg
                       WHERE sg.tenant_id = guardian.tenant_id AND sg.guardian_id = guardian.id)
               OR app_guardian_is_unlinked(id));
@@ -788,9 +910,13 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON course_fee TO iem_app;
 -- enrolment: branch-scoped and NOT restricted (it holds no money, ADR 0006 §2): every staff
 -- role lists the enrolments of its branches. Writes need the student-records roles. Amount-like
 -- and identity columns are not updatable (ADR 0005): only status, start date and bookkeeping.
--- DELETE (which takes the price rows with it) is for the owner, and for imported rows while
--- their import is undone (defaults row 18). Anyone else deleting and re-entering an enrolment
--- would reset its agreed price to a new revision 1 (defaults row 21).
+-- DELETE (which takes the price rows with it) is for the owner. The other student-records
+-- roles may delete an imported row only inside the transaction that undoes its import (the
+-- job turned 'undone' by this transaction, import_job_status_guard) and only while its price
+-- is still revision 1: a price changed by hand is a "used" record (defaults row 18), and
+-- deleting it would erase the owner's revision (defaults row 21). The price check fails
+-- closed: a caller who cannot read the prices gets NULL, not 1. Anyone else deleting and
+-- re-entering an enrolment would reset its agreed price to a new revision 1.
 ALTER TABLE enrolment ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE enrolment FORCE ROW LEVEL SECURITY;
@@ -808,7 +934,14 @@ CREATE POLICY restricted_student_records_update ON enrolment AS RESTRICTIVE FOR 
 --> statement-breakpoint
 CREATE POLICY restricted_student_records_delete ON enrolment AS RESTRICTIVE FOR DELETE
   USING (app_can_see_student_records()
-         AND (app_current_role() = 'owner' OR (source = 'import' AND import_job_id IS NOT NULL)));
+         AND (app_current_role() = 'owner'
+              OR (source = 'import'
+                  AND EXISTS (SELECT 1 FROM import_job j
+                              WHERE j.tenant_id = enrolment.tenant_id AND j.id = enrolment.import_job_id
+                                AND j.branch_id = enrolment.branch_id AND j.status = 'undone'
+                                AND app_xact_wrote(j.xmin))
+                  AND (SELECT max(p.revision) FROM enrolment_price p
+                       WHERE p.tenant_id = enrolment.tenant_id AND p.enrolment_id = enrolment.id) = 1)));
 --> statement-breakpoint
 GRANT SELECT, INSERT, DELETE ON enrolment TO iem_app;
 --> statement-breakpoint
@@ -839,6 +972,33 @@ REVOKE ALL ON FUNCTION enrolment_student_branch_guard() FROM PUBLIC;
 CREATE TRIGGER enrolment_student_branch_guard
   AFTER INSERT OR UPDATE OF student_id, branch_id ON enrolment
   FOR EACH ROW EXECUTE FUNCTION enrolment_student_branch_guard();
+--> statement-breakpoint
+-- An imported enrolment (source 'import') is written only by its import: the job is at the
+-- same branch and was committed by this transaction (import_job_status_guard). Otherwise any
+-- records role could label a row 'import' and later delete it through the undo exception.
+-- AFTER trigger, SECURITY INVOKER: the job is read under the caller's policies. Only INSERT:
+-- source and import_job_id are not updatable by the app.
+CREATE FUNCTION enrolment_import_job_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+BEGIN
+  IF NEW.source = 'import' AND NOT EXISTS (
+    SELECT 1 FROM public.import_job j
+    WHERE j.tenant_id = NEW.tenant_id AND j.id = NEW.import_job_id AND j.branch_id = NEW.branch_id
+      AND j.status = 'committed' AND public.app_xact_wrote(j.xmin)
+  ) THEN
+    RAISE EXCEPTION 'an imported enrolment must be written by its import job, committed in this transaction at the same branch'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION enrolment_import_job_guard() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER enrolment_import_job_guard
+  AFTER INSERT ON enrolment
+  FOR EACH ROW EXECUTE FUNCTION enrolment_import_job_guard();
 --> statement-breakpoint
 -- enrolment_price: restricted (tuition family) and strictly append-only (ADR 0005): SELECT and
 -- INSERT only. Rows go away only with their enrolment (cascade; owner or import undo).
@@ -958,14 +1118,19 @@ CREATE POLICY tenant_isolation ON portal_account_student
   WITH CHECK (tenant_id = app_current_tenant_id());
 --> statement-breakpoint
 -- Reads: no staff role, or a student-records role that can see the student. Writes (WITH
--- CHECK, and DELETE below): staff only. No UPDATE grant: the row has only key columns.
+-- CHECK, and DELETE below): staff only, and the account must be visible to them too. No
+-- UPDATE grant: the row has only key columns.
 CREATE POLICY restricted_portal_identity ON portal_account_student AS RESTRICTIVE
   USING (app_current_role() IS NULL OR (app_can_see_student_records() AND EXISTS (
            SELECT 1 FROM student s
            WHERE s.tenant_id = portal_account_student.tenant_id AND s.id = portal_account_student.student_id)))
-  WITH CHECK (app_can_see_student_records() AND EXISTS (
-           SELECT 1 FROM student s
-           WHERE s.tenant_id = portal_account_student.tenant_id AND s.id = portal_account_student.student_id));
+  WITH CHECK (app_can_see_student_records()
+           AND EXISTS (SELECT 1 FROM student s
+                       WHERE s.tenant_id = portal_account_student.tenant_id
+                         AND s.id = portal_account_student.student_id)
+           AND EXISTS (SELECT 1 FROM portal_account pa
+                       WHERE pa.tenant_id = portal_account_student.tenant_id
+                         AND pa.id = portal_account_student.portal_account_id));
 --> statement-breakpoint
 CREATE POLICY portal_account_student_staff_delete ON portal_account_student AS RESTRICTIVE FOR DELETE
   USING (app_current_role() IS NOT NULL);

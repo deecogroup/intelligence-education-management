@@ -138,8 +138,8 @@ async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
     totalRows: rows.length,
     mapping: job.mapping,
     summary: { created: rows.length },
-    committedAt: new Date("2026-11-30T03:00:00Z"),
-    committedBy: job.createdBy,
+    // committed_at and committed_by are stamped by import_job_status_guard; the job's
+    // enrolments below must be inserted in this same transaction (enrolment_import_job_guard).
   });
   await tx.insert(importMapping).values({
     tenantId,

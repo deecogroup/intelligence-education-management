@@ -50,6 +50,13 @@ role name `iem_app` in their `GRANT` statements.
 Grants are explicit per table in each migration (no `ALTER DEFAULT PRIVILEGES`), so a new
 table is unreachable by the app until its migration grants access on purpose.
 
+Some scoping policies are declared `TO iem_app` (guardian and student-link scoping, §4), so
+that `SECURITY DEFINER` helpers owned by `iem_owner` are not bound by them. A policy declared
+`TO iem_app` does not apply to any other role. **Any future login role for application code
+(a separate worker role, a read replica user) must be created `IN ROLE iem_app`** (member of
+`iem_app`, inheriting), never as a standalone role with its own grants, or those policies
+would silently not apply to it. `scripts/db/bootstrap.sql` is the place to add it.
+
 ## 2. Request context
 
 Every query from application code runs inside `withTenant(ctx, fn)` (`src/db/tenant.ts`,
@@ -223,17 +230,18 @@ Notes on the hub:
 
 | Table | Scope (RLS) | Extra restriction | App grants |
 |---|---|---|---|
-| `student`, `import_job`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()` | S I U D |
-| `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see, or not linked yet (`TO iem_app`) | S I U D |
+| `student`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()` | S I U D |
+| `import_job` | branch | `app_can_see_student_records()`; life cycle enforced by trigger `import_job_status_guard`; committed or undone jobs deleted by the owner only | S I U D |
+| `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner and the transaction that wrote it (`TO iem_app`) | S I U D |
 | `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`) | S I U D |
 | `consent_record` | tenant, append-only | `app_can_see_student_records()`; only students the caller can see; a named guardian must be linked to the student when the row is written | S I |
 | `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
-| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`; DELETE owner only, or imported rows (import undo); must be at the student's branch (trigger) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
+| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`; DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1; must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
 | `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only | S I |
 | `portal_account` | tenant | no staff role: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible | S I U D |
-| `portal_account_student` | tenant | no staff role: read only; staff: `app_can_see_student_records()` and the student visible | S I D |
+| `portal_account_student` | tenant | no staff role: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible | S I D |
 | `one_time_code` | tenant | no signed-in user only (`app_current_user_id() IS NULL`) | S I U D |
 | `session` | tenant | no signed-in user, or the user's own rows; the owner may also read and delete other staff sessions | S I U D |
 | `user_credential` (`0008`) | tenant | no user in context (sign-in) or own row only | S I U D |
@@ -253,23 +261,53 @@ Notes on the hub:
   guardian needs every link gone, including links the caller cannot see. New foreign keys
   cascade only into rows the same caller could delete directly.
 - **Course writes** (`defaults.md` #30): `app_can_manage_course(course_id)` is true for the
-  owner, and for a branch manager when every branch the course is offered at is one of theirs
-  (a course with no offer yet qualifies, so they can create one and offer it at their branch).
-  Everyone else is denied. Fees stay owner-only.
+  owner, and for a branch manager when the course is offered at one or more branches, all of
+  them theirs. A course with no offer belongs to the owner, except inside the transaction
+  that wrote it: a branch manager creates a course and offers it at their branch **in one
+  transaction**; a course whose last offer is removed cannot be claimed by any branch
+  manager. To delete their own course a branch manager, in one transaction, bumps its
+  `version` (the optimistic-lock update, which makes the row written by this transaction),
+  removes the offer and deletes the course; otherwise the owner does it. Everyone else is
+  denied. Fees stay owner-only.
+- **"Written by this transaction"** is `app_xact_wrote(xmin)`: true when a stored row's
+  `xmin` is the current top-level transaction id. It grants short-lived rights (a guardian
+  before its first link, a course before its first offer, an import job while it is being
+  committed or undone). It fails closed: rows written inside a savepoint carry the
+  subtransaction's id, so **these flows must not be wrapped in a nested `tx.transaction()`**
+  inside `withTenant`. It is evaluated on stored rows only; the new row of an `INSERT` or
+  `UPDATE` has no `xmin` when policies check it, so helpers look up the stored row instead.
 - An agreed price is changed by inserting the next `enrolment_price` revision; trigger
   `enrolment_price_revision_guard` allows revision > 1 only for the owner (`defaults.md` #21)
   and only consecutively. The reason goes to `audit_log`. Price rows are removed only with
   their enrolment (cascade).
-- **Deleting an enrolment** is allowed to the owner, and to the student-records roles for
-  imported rows (`source = 'import'` with its `import_job_id`) while an import is undone
-  (`defaults.md` #18). Otherwise deleting and re-entering an enrolment would reset its agreed
-  price to a fresh revision 1 and bypass #21.
+- **Deleting an enrolment** is allowed to the owner. Other student-records roles may delete
+  an imported row (`source = 'import'`) only while undoing its import (`defaults.md` #18,
+  issue #31): its job, at the same branch, was set to `undone` **by the current
+  transaction**, and its highest price revision is 1 (a price changed by hand is a used
+  record; the check reads `NULL`, i.e. refuses, for a caller who cannot read prices).
+  Otherwise deleting and re-entering an enrolment would reset its agreed price to a fresh
+  revision 1 and bypass #21, or erase the owner's revision.
+- **Import job life cycle** (trigger `import_job_status_guard`). Slice A's commit sets the job
+  to `committed` first and then writes its students, guardians and enrolments in the same
+  transaction; the database stamps `committed_at`/`committed_by`. An enrolment with
+  `source = 'import'` is accepted only from a job at the same branch committed by the current
+  transaction (trigger `enrolment_import_job_guard`), so no one can label a hand-entered row
+  as imported. Afterwards a committed job is frozen except for the move to `undone`, which
+  only the owner, a branch manager or sales may make (issue #31; accountant, HR and teachers
+  cannot), changes nothing else and is stamped `undone_at`/`undone_by`. Undo runs in one
+  transaction: set `undone`, then delete the job's rows. `undone` is final. A committed or
+  undone job stays in the history; only the owner deletes it.
 - **Revision 1 is not checked against the fee** (N4 of the #51 review). The database cannot
   tell a promotion (slice D, `applyPromotions`) or an imported price from a free-typed one, so
   slice A must default revision 1 to the course fee at the branch (`listCourses`) and accept
   another amount only from `quotePrice`/`applyPromotions`, an import row, or the owner. Until
   discount approval exists, a non-owner entering a price other than the fee is an
-  application-level rule, tested in slice A.
+  application-level rule, tested in slice A. **This rule is mandatory, not a nicety:** a
+  records role may cancel an enrolment (status) and enrol the student again, and undo an
+  import and enter its rows again, so revision 1 of the new enrolment is the only place where
+  a non-owner could set an arbitrary price. Slice A must enforce "revision 1 = course fee
+  unless a promotion, an import row or the owner says otherwise" in its server action and
+  cover cancel-and-re-enrol and undo-and-re-enter with tests.
 - **An enrolment is made at the student's own branch** (`00-overview`: each student belongs
   to one branch; moving branch is a transfer). Trigger `enrolment_student_branch_guard`
   checks it on insert, under the caller's policies, so a branch-1 user cannot enrol a branch-2
@@ -280,20 +318,26 @@ Notes on the hub:
   `(tenant_id, import_job_id, branch_id)`.
 - **Guardians are scoped through students** (`defaults.md` #38). A guardian row is
   tenant-level (siblings in different branches share one), but staff see, edit and delete a
-  guardian only while it is linked to a student they can see, or not linked to anyone yet (so
-  a guardian created just before its first link is visible to `INSERT ... RETURNING`).
-  `student_guardian` and `consent_record` follow the student's branch. Two
-  `SECURITY DEFINER` helpers answer what the invoker cannot: `app_guardian_is_unlinked(id)`
-  and `app_find_guardian_by_phone(phone)`, an exact match on a normalised phone for the
+  guardian only while it is linked to a student they can see. A guardian with no link at all
+  is reached only by the owner and by the transaction that wrote it
+  (`app_can_see_unlinked_guardian(id)`), so a guardian created just before its first link is
+  visible to `INSERT ... RETURNING`, but one left without a student by an unlink or a student
+  deletion is not visible to every branch's staff.
+  `student_guardian` and `consent_record` follow the student's branch. Three
+  `SECURITY DEFINER` helpers answer what the invoker cannot: `app_guardian_is_unlinked(id)`,
+  `app_can_see_unlinked_guardian(id)` and `app_find_guardian_by_phone(phone)`, the last an exact match on a normalised phone for the
   student-records roles that returns `(id, full_name)` of at most one guardian. Slice A uses
   it for duplicate matching (`defaults.md` #16) and before creating a guardian, then links the
   existing guardian to its own student (the foreign key check needs no visibility), after
-  which the guardian is visible. Slice A writes an `audit_log` entry when a lookup returns a
-  guardian the caller could not already see. The scoping policies are declared `TO iem_app`
+  which the guardian is visible. Slice A **must** write an `audit_log` entry for every call
+  of `app_find_guardian_by_phone` that returns a guardian (who looked up which phone, and
+  whether the guardian was already visible to them), and **should** rate-limit it per user
+  (it confirms whether a phone belongs to a parent of the center). The scoping policies are declared `TO iem_app`
   so the definer functions (owned by `iem_owner`) are not bound by them; the tenant and
   student-records policies still apply inside them. Unlinking a guardian's last student
-  should delete the guardian unless consent or a portal account refers to it; such a guardian
-  stays visible to the center's records staff as "not linked".
+  should delete the guardian in the same transaction unless consent or a portal account
+  refers to it; such a guardian is then visible to the owner only (it can still be found by
+  exact phone and linked again).
 - **Consent rows name a linked guardian.** Checked when the row is written, not with a foreign
   key to `student_guardian`, so unlinking a parent later does not need the consent history to
   be deleted or rewritten.

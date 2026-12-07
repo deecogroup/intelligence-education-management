@@ -43,6 +43,7 @@ DROP POLICY IF EXISTS tenant_branch_isolation ON enrolment_price;
 DROP POLICY IF EXISTS guardian_via_visible_student ON guardian;
 DROP POLICY IF EXISTS restricted_student_records ON guardian;
 DROP POLICY IF EXISTS tenant_isolation ON guardian;
+DROP POLICY IF EXISTS import_job_keep_history ON import_job;
 DROP POLICY IF EXISTS restricted_student_records ON import_job;
 DROP POLICY IF EXISTS tenant_branch_isolation ON import_job;
 DROP POLICY IF EXISTS restricted_student_records ON import_mapping;
@@ -72,6 +73,8 @@ DROP POLICY IF EXISTS restricted_credential ON user_credential;
 DROP POLICY IF EXISTS tenant_isolation ON user_credential;
 
 DROP TRIGGER IF EXISTS enrolment_student_branch_guard ON enrolment;
+DROP TRIGGER IF EXISTS enrolment_import_job_guard ON enrolment;
+DROP TRIGGER IF EXISTS import_job_status_guard ON import_job;
 DROP TRIGGER IF EXISTS enrolment_price_revision_guard ON enrolment_price;
 DROP TRIGGER IF EXISTS portal_account_pre_sign_in_guard ON portal_account;
 
@@ -94,11 +97,15 @@ DROP TABLE IF EXISTS import_job;
 DROP TABLE IF EXISTS user_credential;
 DROP FUNCTION IF EXISTS portal_account_pre_sign_in_guard();
 DROP FUNCTION IF EXISTS enrolment_student_branch_guard();
+DROP FUNCTION IF EXISTS enrolment_import_job_guard();
+DROP FUNCTION IF EXISTS import_job_status_guard();
 DROP FUNCTION IF EXISTS enrolment_price_revision_guard();
 DROP FUNCTION IF EXISTS app_can_manage_course(uuid);
 DROP FUNCTION IF EXISTS app_find_guardian_by_phone(text);
+DROP FUNCTION IF EXISTS app_can_see_unlinked_guardian(uuid);
 DROP FUNCTION IF EXISTS app_guardian_is_unlinked(uuid);
 DROP FUNCTION IF EXISTS app_can_see_student_records();
+DROP FUNCTION IF EXISTS app_xact_wrote(xid);
 DROP FUNCTION IF EXISTS app_can_write_tuition(uuid);
 DROP FUNCTION IF EXISTS app_can_read_tuition(uuid);
 

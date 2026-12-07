@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
-import type { RequestContext } from "@/db/context";
+import { contextSettings, type RequestContext } from "@/db/context";
 import { contextCanSeeTuition, listCourses, listStudentEnrolments } from "@/modules/records";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -71,6 +71,7 @@ const failsIn = (c: RequestContext, q: ReturnType<typeof sql>) =>
 // Seed rows used below (deterministic ids, see scripts/db/seed-data.mts).
 const rec = A.records;
 const studentIn = (branchId: string) => rec.students.find((s) => s.branchId === branchId)!;
+const studentBranch = (studentId: string) => rec.students.find((s) => s.id === studentId)!.branchId;
 const enrolmentIn = (branchId: string) => rec.enrolments.find((e) => e.branchId === branchId)!;
 const job = rec.importJob.job;
 const allBranchIds = () => A.branches.map((b) => b.id);
@@ -204,8 +205,23 @@ describe("branch-scoped tables (criterion 2): a branch-1 user and branch 2", () 
           branchOneOnly(),
           sql`update ${sql.identifier(t)} set branch_id = ${B2} where branch_id = ${B1}`,
         ),
-        // enrolment.branch_id is not updatable at all (column-level grant).
-      ).toMatch(t === "enrolment" ? /permission denied/ : /row-level security/);
+        // enrolment.branch_id is not updatable at all (column-level grant); the branch-1 import
+        // job is committed, so its guard answers before the row policy.
+      ).toMatch(
+        t === "enrolment"
+          ? /permission denied/
+          : t === "import_job"
+            ? /a committed import job can only be undone/
+            : /row-level security/,
+      );
+      if (t === "import_job") {
+        const moved = await firstErrorIn(
+          branchOneOnly(),
+          inserts.import_job(B1),
+          sql`update import_job set branch_id = ${B2} where status = 'mapping'`,
+        );
+        expect(moved).toMatch(/row-level security/);
+      }
       const touched = await inRolledBack(branchOneOnly(), async (tx) => {
         const u = await rows(
           tx,
@@ -729,6 +745,13 @@ const firstErrorIn = (c: RequestContext, ...qs: ReturnType<typeof sql>[]) =>
       for (const q of qs) await tx.execute(q);
     }),
   );
+/** Switch the request context inside one transaction (to play two users in one rollback). */
+async function switchTo(tx: Tx, c: RequestContext) {
+  const s = contextSettings(c);
+  await tx.execute(sql`select set_config('app.tenant_id', ${s["app.tenant_id"]}, true),
+      set_config('app.user_id', ${s["app.user_id"]}, true), set_config('app.role', ${s["app.role"]}, true),
+      set_config('app.branch_ids', ${s["app.branch_ids"]}, true)`);
+}
 const allBranches = (role: StaffRole) => ctx(role, { branchIds: allBranchIds() });
 const multiBranchCourse = () => rec.courses.find((c) => c.branchIds.length > 1)!;
 const branchOnlyCourse = (b: string) =>
@@ -831,11 +854,48 @@ describe("B1: course and course_branch writes follow defaults row 30", () => {
     });
     expect(r).toHaveLength(1);
   });
+
+  it("a course without offers is the owner's outside the transaction that created it", async () => {
+    let id: string | undefined;
+    try {
+      id = await withTenant(
+        ctx("owner"),
+        async (tx) => (await rows<{ id: string }>(tx, newCourse))[0].id,
+        app.db,
+      );
+      const r = await inRolledBack(branchOneOnly(), async (tx) => ({
+        updated: await rows(tx, sql`update course set level = 'X' where id = ${id} returning 1`),
+        deleted: await rows(tx, sql`delete from course where id = ${id} returning 1`),
+      }));
+      expect(r.updated).toHaveLength(0);
+      expect(r.deleted).toHaveLength(0);
+      expect(
+        await failsIn(
+          branchOneOnly(),
+          sql`insert into course_branch (tenant_id, course_id, branch_id) values (${A.id}, ${id}, ${B1})`,
+        ),
+      ).toMatch(/row-level security/);
+      const owner = await inRolledBack(ctx("owner"), (tx) =>
+        rows(tx, sql`insert into course_branch (tenant_id, course_id, branch_id) values (${A.id}, ${id}, ${B1}) returning 1`),
+      );
+      expect(owner).toHaveLength(1);
+    } finally {
+      if (id) await withTenant(ctx("owner"), (tx) => tx.execute(sql`delete from course where id = ${id}`), app.db);
+    }
+  });
 });
 
 describe("B2: only the owner deletes an enrolment, except while undoing an import (rows 18, 21)", () => {
   const manualIn = (b: string) => rec.enrolments.find((e) => e.branchId === b && e.source === "manual")!;
-  const imported = () => rec.enrolments.find((e) => e.source === "import")!;
+  const importedRows = () => rec.enrolments.filter((e) => e.source === "import");
+  const imported = () => importedRows()[0];
+  const undo = sql`update import_job set status = 'undone' where id = ${job.id} returning undone_by`;
+  const pricesOf = (id: string) => sql`select count(*)::int as n from enrolment_price where enrolment_id = ${id}`;
+  // The import job sits at branch 1; sales works at branch 2, so it gets branch 1 here.
+  const undoers = [
+    ["branch_manager", () => branchOneOnly()],
+    ["sales", () => ctx("sales", { branchIds: [B1] })],
+  ] as const;
 
   for (const [role, c] of [
     ["branch_manager", () => branchOneOnly()],
@@ -846,7 +906,7 @@ describe("B2: only the owner deletes an enrolment, except while undoing an impor
       const e = manualIn(c().branchIds[0]);
       const r = await inRolledBack(c(), async (tx) => ({
         deleted: await rows(tx, sql`delete from enrolment where id = ${e.id} returning 1`),
-        prices: await count(tx, sql`select count(*)::int as n from enrolment_price where enrolment_id = ${e.id}`),
+        prices: await count(tx, pricesOf(e.id)),
       }));
       expect(r.deleted).toHaveLength(0);
       expect(r.prices).toBe(1);
@@ -862,15 +922,166 @@ describe("B2: only the owner deletes an enrolment, except while undoing an impor
     });
   }
 
-  it("a branch manager can delete an imported enrolment (import undo), with its price rows", async () => {
+  it("an imported enrolment of a committed job cannot be deleted without undoing the job", async () => {
     const e = imported();
     expect(e.branchId).toBe(B1);
-    const r = await inRolledBack(branchOneOnly(), async (tx) => ({
-      deleted: await rows(tx, sql`delete from enrolment where id = ${e.id} returning 1`),
-      prices: await count(tx, sql`select count(*)::int as n from enrolment_price where enrolment_id = ${e.id}`),
-    }));
-    expect(r.deleted).toHaveLength(1);
-    expect(r.prices).toBe(0);
+    for (const c of [branchOneOnly(), ctx("sales", { branchIds: [B1] }), ctx("accountant")]) {
+      const r = await inRolledBack(c, async (tx) => ({
+        deleted: await rows(tx, sql`delete from enrolment where id = ${e.id} returning 1`),
+        prices: await count(tx, pricesOf(e.id)),
+      }));
+      expect(r.deleted, c.role!).toHaveLength(0);
+      expect(r.prices, c.role!).toBe(1);
+    }
+  });
+
+  it("only the owner, a branch manager or sales may undo an import (issue #31)", async () => {
+    expect(await failsIn(ctx("accountant"), undo)).toMatch(/only the owner, a branch manager or sales/);
+    // Teachers and HR do not see import jobs at all.
+    for (const role of ["teacher", "hr"] as const) {
+      const n = await inRolledBack(allBranches(role), async (tx) => (await rows(tx, undo)).length);
+      expect(n, role).toBe(0);
+    }
+    // A job that is not committed cannot be undone; undoing changes nothing but the status.
+    expect(
+      await failsIn(
+        branchOneOnly(),
+        sql`insert into import_job (tenant_id, branch_id, created_by, file_key, file_name, headers, status)
+            values (${A.id}, ${B1}, ${user("branch_manager").id}, 'k', 'f.xlsx', '{a}', 'undone')`,
+      ),
+    ).toMatch(/only a committed import job can be undone/);
+    expect(
+      await failsIn(
+        branchOneOnly(),
+        sql`update import_job set status = 'undone', summary = '{}'::jsonb where id = ${job.id}`,
+      ),
+    ).toMatch(/undoing an import changes only its status/);
+    // A committed job is otherwise frozen, and stays in the history.
+    expect(
+      await failsIn(branchOneOnly(), sql`update import_job set summary = '{}'::jsonb where id = ${job.id}`),
+    ).toMatch(/a committed import job can only be undone/);
+    const deleted = await inRolledBack(branchOneOnly(), (tx) =>
+      rows(tx, sql`delete from import_job where id = ${job.id} returning 1`),
+    );
+    expect(deleted).toHaveLength(0);
+  });
+
+  for (const [role, c] of undoers) {
+    it(`${role} undoes an import: the job turns undone and its enrolments go, with their prices`, async () => {
+      const ids = importedRows().map((e) => e.id);
+      const r = await inRolledBack(c(), async (tx) => {
+        const [j] = await rows<{ undone_by: string }>(tx, undo);
+        const deleted = await rows(tx, sql`delete from enrolment where import_job_id = ${job.id} returning 1`);
+        const prices = await count(
+          tx,
+          sql`select count(*)::int as n from enrolment_price where enrolment_id in ${sql.raw(`(${ids.map((i) => `'${i}'`).join(", ")})`)}`,
+        );
+        return { undoneBy: j.undone_by, deleted: deleted.length, prices };
+      });
+      expect(r).toEqual({ undoneBy: c().userId, deleted: ids.length, prices: 0 });
+    });
+  }
+
+  it("delete-and-re-enter: an undone row cannot come back as imported, nor be labelled imported by hand", async () => {
+    const e = imported();
+    const reenterImported = sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source, import_job_id)
+        values (${A.id}, ${e.branchId}, ${e.studentId}, ${e.courseId}, '2026-12-01', 'import', ${job.id})`;
+    expect(
+      await firstErrorIn(
+        branchOneOnly(),
+        undo,
+        sql`delete from enrolment where import_job_id = ${job.id}`,
+        reenterImported,
+      ),
+    ).toMatch(/must be written by its import job/);
+    // Outside its commit, the seed job (committed earlier) takes no new rows, for any role.
+    for (const c of [branchOneOnly(), ctx("accountant"), ctx("owner")]) {
+      expect(await failsIn(c, reenterImported), c.role!).toMatch(/must be written by its import job/);
+    }
+    expect(
+      await failsIn(
+        ctx("owner"),
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source)
+            values (${A.id}, ${e.branchId}, ${e.studentId}, ${e.courseId}, '2026-12-01', 'import')`,
+      ),
+    ).toMatch(/must be written by its import job/);
+  });
+
+  it("an owner's price change blocks the undo: the row is used and its revision 2 stays", async () => {
+    const e = imported();
+    const r = await inRolledBack(ctx("owner"), async (tx) => {
+      await tx.execute(
+        sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, agreed_price_vnd, created_by)
+            values (${A.id}, ${e.branchId}, ${e.id}, 2, 1000, ${user("owner").id})`,
+      );
+      await switchTo(tx, branchOneOnly());
+      await tx.execute(undo);
+      return {
+        deleted: await rows(tx, sql`delete from enrolment where id = ${e.id} returning 1`),
+        prices: await count(tx, pricesOf(e.id)),
+      };
+    });
+    expect(r.deleted).toHaveLength(0);
+    expect(r.prices).toBe(2);
+  });
+
+  it("an import undone in an earlier transaction no longer lets anyone but the owner delete", async () => {
+    const e = manualIn(B1);
+    const bm = branchOneOnly();
+    let jobId: string | undefined;
+    try {
+      // Commit a fresh job with one imported enrolment, then undo it without deleting the row.
+      jobId = await withTenant(
+        bm,
+        async (tx) => {
+          const [j] = await rows<{ id: string; committed_by: string }>(
+            tx,
+            sql`insert into import_job (tenant_id, branch_id, created_by, file_key, file_name, headers, status)
+                values (${A.id}, ${B1}, ${user("branch_manager").id}, 'imports/test.xlsx', 'test.xlsx', '{a}', 'committed')
+                returning id, committed_by`,
+          );
+          expect(j.committed_by).toBe(bm.userId);
+          const [n] = await rows<{ id: string }>(
+            tx,
+            sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source, import_job_id)
+                values (${A.id}, ${B1}, ${e.studentId}, ${e.courseId}, '2026-12-01', 'import', ${j.id}) returning id`,
+          );
+          await tx.execute(
+            sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, agreed_price_vnd)
+                values (${A.id}, ${B1}, ${n.id}, 1000)`,
+          );
+          return j.id;
+        },
+        app.db,
+      );
+      // Later: the committed job takes no more rows and cannot be edited.
+      expect(
+        await failsIn(
+          bm,
+          sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source, import_job_id)
+              values (${A.id}, ${B1}, ${e.studentId}, ${e.courseId}, '2026-12-01', 'import', ${jobId})`,
+        ),
+      ).toMatch(/must be written by its import job/);
+      await withTenant(bm, (tx) => tx.execute(sql`update import_job set status = 'undone' where id = ${jobId}`), app.db);
+      const r = await inRolledBack(bm, async (tx) => ({
+        deleted: await rows(tx, sql`delete from enrolment where import_job_id = ${jobId} returning 1`),
+      }));
+      expect(r.deleted).toHaveLength(0);
+      expect(
+        await failsIn(bm, sql`update import_job set status = 'committed' where id = ${jobId}`),
+      ).toMatch(/an undone import job cannot change/);
+    } finally {
+      if (jobId) {
+        await withTenant(
+          ctx("owner"),
+          async (tx) => {
+            await tx.execute(sql`delete from enrolment where import_job_id = ${jobId}`);
+            await tx.execute(sql`delete from import_job where id = ${jobId}`);
+          },
+          app.db,
+        );
+      }
+    }
   });
 
   it("the owner can delete a manual enrolment", async () => {
@@ -1007,6 +1218,76 @@ describe("B3: consent, guardian links and guardians follow the student's branch"
     });
     expect(touched).toBe(0);
   });
+
+  const touchGuardian = async (tx: Tx, id: string) => ({
+    seen: (await rows(tx, sql`select id from guardian where id = ${id}`)).length,
+    updated: (await rows(tx, sql`update guardian set full_name = full_name where id = ${id} returning 1`)).length,
+    deleted: (await rows(tx, sql`delete from guardian where id = ${id} returning 1`)).length,
+  });
+  const none = { seen: 0, updated: 0, deleted: 0 };
+
+  it("a guardian left without a student is the owner's: no branch's staff see or edit it (row 38)", async () => {
+    const byGuardian = new Map<string, string[]>();
+    for (const l of rec.studentGuardians) {
+      byGuardian.set(l.guardianId, [...(byGuardian.get(l.guardianId) ?? []), studentBranch(l.studentId)]);
+    }
+    const g = [...byGuardian].find(([, bs]) => bs.every((b) => b === B1))![0];
+    const r = await inRolledBack(branchOneOnly(), async (tx) => {
+      const unlinked = await rows(tx, sql`delete from student_guardian where guardian_id = ${g} returning 1`);
+      expect(unlinked.length).toBeGreaterThan(0);
+      const self = await rows(tx, sql`select id from guardian where id = ${g}`);
+      const others: Record<string, unknown> = {};
+      for (const c of [
+        ctx("branch_manager", { branchIds: [B2] }),
+        ctx("sales"),
+        ctx("accountant"),
+        ctx("sales", { branchIds: [B1] }),
+      ]) {
+        await switchTo(tx, c);
+        others[`${c.role}:${c.branchIds.join("+")}`] = await touchGuardian(tx, g);
+      }
+      await switchTo(tx, ctx("owner"));
+      const owner = await rows(tx, sql`select id from guardian where id = ${g}`);
+      return { self: self.length, others, owner: owner.length };
+    });
+    expect(r.self).toBe(0);
+    for (const [who, v] of Object.entries(r.others)) expect(v, who).toEqual(none);
+    expect(r.owner).toBe(1);
+  });
+
+  it("a guardian created without a link is visible to its creator only in that transaction", async () => {
+    const phone = "0100999980";
+    let id: string | undefined;
+    try {
+      id = await withTenant(
+        branchOneOnly(),
+        async (tx) => {
+          const [g] = await rows<{ id: string }>(
+            tx,
+            sql`insert into guardian (tenant_id, full_name, phone) values (${A.id}, 'Phụ huynh thử (Mẫu)', ${phone}) returning id`,
+          );
+          const seen = await rows(tx, sql`select id from guardian where id = ${g.id}`);
+          const updated = await rows(tx, sql`update guardian set email = null where id = ${g.id} returning 1`);
+          expect([seen.length, updated.length]).toEqual([1, 1]);
+          return g.id;
+        },
+        app.db,
+      );
+      for (const c of [branchOneOnly(), ctx("branch_manager", { branchIds: [B2] }), ctx("accountant")]) {
+        expect(await inRolledBack(c, (tx) => touchGuardian(tx, id!)), c.role!).toEqual(none);
+      }
+      // It can still be found by its exact phone and linked, as for any guardian.
+      const found = await withTenant(
+        ctx("branch_manager", { branchIds: [B2] }),
+        (tx) => rows<{ id: string }>(tx, sql`select id from app_find_guardian_by_phone(${phone})`),
+        app.db,
+      );
+      expect(found).toEqual([{ id }]);
+      expect(await inRolledBack(ctx("owner"), (tx) => touchGuardian(tx, id!))).toEqual({ seen: 1, updated: 1, deleted: 1 });
+    } finally {
+      if (id) await withTenant(ctx("owner"), (tx) => tx.execute(sql`delete from guardian where id = ${id}`), app.db);
+    }
+  });
 });
 
 describe("B4: sign-in tables", () => {
@@ -1129,6 +1410,15 @@ describe("B4: sign-in tables", () => {
       );
       expect(r.links.map((l) => l.student_id).sort(), c.role!).toEqual(visibleStudents.sort());
     }
+  });
+
+  it("staff cannot link a student they see to a portal account they cannot see", async () => {
+    // The sample portal account's guardian has children in branch 1 only; sales works at branch 2.
+    const link = sql`insert into portal_account_student (tenant_id, portal_account_id, student_id)
+        values (${A.id}, ${pa.id}, ${studentIn(B2).id})`;
+    expect(await failsIn(ctx("sales"), link)).toMatch(/row-level security/);
+    const owner = await inRolledBack(ctx("owner"), (tx) => tx.execute(link));
+    expect(owner).toBeDefined();
   });
 });
 
