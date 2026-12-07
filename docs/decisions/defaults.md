@@ -17,5 +17,7 @@ Maintained by the `analyst`. Builders use the default when a rule is not yet con
 | 11 | Refunds, transfers, pauses | Flows built; money and session rules configurable | Yes | Exact rules | open |
 | 12 | Travel buffer between branches | 30 minutes | Yes | Travel times | open |
 | 13 | Teacher payroll period | Monthly | Yes | Period and payday | open |
+| 14 | Required columns for a student import | Student full name and parent phone; everything else optional | Yes (once import tables exist) | Which columns do your student files always have? Send sample files | open |
+| 15 | How spreadsheet headings map to student fields | Built-in Vietnamese heading list (`src/features/import/fields.ts`); a bare "Lớp" is not guessed (center class vs school grade) | Saved per branch | Send sample files from each branch | open |
 
 Add new rows as questions come up. Never change a status to confirmed without the owner.

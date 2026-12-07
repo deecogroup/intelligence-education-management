@@ -28,5 +28,7 @@ export default defineConfig({
         url: `${baseURL}/api/health`,
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
+        // The import wizard runs against a fake tenant in tests (see src/lib/env.ts).
+        env: { FEATURE_IMPORT_WIZARD: "demo" },
       },
 });
