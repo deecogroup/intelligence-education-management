@@ -157,6 +157,7 @@ CREATE TABLE "import_job" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "import_job_tenant_id_id_key" UNIQUE("tenant_id","id"),
+	CONSTRAINT "import_job_tenant_id_id_branch_id_key" UNIQUE("tenant_id","id","branch_id"),
 	CONSTRAINT "import_job_status_check" CHECK ("import_job"."status" in ('mapping', 'validated', 'committed', 'undone', 'failed', 'cancelled')),
 	CONSTRAINT "import_job_total_rows_check" CHECK ("import_job"."total_rows" >= 0)
 );
@@ -310,10 +311,10 @@ ALTER TABLE "consent_record" ADD CONSTRAINT "consent_record_recorded_by_user_fk"
 ALTER TABLE "consent_record" ADD CONSTRAINT "consent_record_recorded_by_portal_account_fk" FOREIGN KEY ("tenant_id","recorded_by_portal_account_id") REFERENCES "public"."portal_account"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "course" ADD CONSTRAINT "course_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "course_branch" ADD CONSTRAINT "course_branch_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "course_branch" ADD CONSTRAINT "course_branch_course_fk" FOREIGN KEY ("tenant_id","course_id") REFERENCES "public"."course"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "course_branch" ADD CONSTRAINT "course_branch_course_fk" FOREIGN KEY ("tenant_id","course_id") REFERENCES "public"."course"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "course_branch" ADD CONSTRAINT "course_branch_branch_fk" FOREIGN KEY ("tenant_id","branch_id") REFERENCES "public"."branch"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "course_fee" ADD CONSTRAINT "course_fee_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "course_fee" ADD CONSTRAINT "course_fee_course_branch_fk" FOREIGN KEY ("tenant_id","course_id","branch_id") REFERENCES "public"."course_branch"("tenant_id","course_id","branch_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "course_fee" ADD CONSTRAINT "course_fee_course_branch_fk" FOREIGN KEY ("tenant_id","course_id","branch_id") REFERENCES "public"."course_branch"("tenant_id","course_id","branch_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "course_fee" ADD CONSTRAINT "course_fee_updated_by_fk" FOREIGN KEY ("tenant_id","updated_by") REFERENCES "public"."app_user"("tenant_id","id") ON DELETE SET NULL ("updated_by") ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "enrolment" ADD CONSTRAINT "enrolment_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "enrolment" ADD CONSTRAINT "enrolment_branch_fk" FOREIGN KEY ("tenant_id","branch_id") REFERENCES "public"."branch"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -335,7 +336,7 @@ ALTER TABLE "import_mapping" ADD CONSTRAINT "import_mapping_branch_fk" FOREIGN K
 ALTER TABLE "import_mapping" ADD CONSTRAINT "import_mapping_updated_by_fk" FOREIGN KEY ("tenant_id","updated_by") REFERENCES "public"."app_user"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "import_row" ADD CONSTRAINT "import_row_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "import_row" ADD CONSTRAINT "import_row_branch_fk" FOREIGN KEY ("tenant_id","branch_id") REFERENCES "public"."branch"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "import_row" ADD CONSTRAINT "import_row_job_fk" FOREIGN KEY ("tenant_id","import_job_id") REFERENCES "public"."import_job"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "import_row" ADD CONSTRAINT "import_row_job_fk" FOREIGN KEY ("tenant_id","import_job_id","branch_id") REFERENCES "public"."import_job"("tenant_id","id","branch_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "import_row" ADD CONSTRAINT "import_row_student_fk" FOREIGN KEY ("tenant_id","student_id") REFERENCES "public"."student"("tenant_id","id") ON DELETE SET NULL ("student_id") ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "import_row" ADD CONSTRAINT "import_row_guardian_fk" FOREIGN KEY ("tenant_id","guardian_id") REFERENCES "public"."guardian"("tenant_id","id") ON DELETE SET NULL ("guardian_id") ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "import_row" ADD CONSTRAINT "import_row_enrolment_fk" FOREIGN KEY ("tenant_id","enrolment_id") REFERENCES "public"."enrolment"("tenant_id","id") ON DELETE SET NULL ("enrolment_id") ON UPDATE no action;--> statement-breakpoint
@@ -351,7 +352,7 @@ ALTER TABLE "student" ADD CONSTRAINT "student_branch_fk" FOREIGN KEY ("tenant_id
 ALTER TABLE "student" ADD CONSTRAINT "student_import_job_fk" FOREIGN KEY ("tenant_id","import_job_id") REFERENCES "public"."import_job"("tenant_id","id") ON DELETE SET NULL ("import_job_id") ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "student_guardian" ADD CONSTRAINT "student_guardian_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "student_guardian" ADD CONSTRAINT "student_guardian_student_fk" FOREIGN KEY ("tenant_id","student_id") REFERENCES "public"."student"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "student_guardian" ADD CONSTRAINT "student_guardian_guardian_fk" FOREIGN KEY ("tenant_id","guardian_id") REFERENCES "public"."guardian"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "student_guardian" ADD CONSTRAINT "student_guardian_guardian_fk" FOREIGN KEY ("tenant_id","guardian_id") REFERENCES "public"."guardian"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_credential" ADD CONSTRAINT "user_credential_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_credential" ADD CONSTRAINT "user_credential_user_fk" FOREIGN KEY ("tenant_id","user_id") REFERENCES "public"."app_user"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "session_tenant_user_idx" ON "session" USING btree ("tenant_id","user_id") WHERE "session"."user_id" is not null;--> statement-breakpoint
@@ -584,7 +585,59 @@ CREATE POLICY restricted_student_records ON student AS RESTRICTIVE
 --> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON student TO iem_app;
 --> statement-breakpoint
--- guardian: tenant-level (siblings may be in different branches), student-records roles only.
+-- Guardian scoping (issue #25 review, recorded in architecture.md §4 and defaults row 37).
+-- Guardians are tenant-level rows (siblings in different branches share one), but staff see a
+-- guardian only through a student they may see, so a branch-2 user does not get every parent's
+-- phone in the center. Two SECURITY DEFINER helpers answer the questions the invoker cannot:
+-- they run as the migration owner, which is still bound by forced RLS and by the tenant and
+-- role policies, but not by the scoping policies below, which are declared `TO iem_app`.
+-- Both read the context through the app_current_* helpers and return as little as possible.
+--
+-- True when no student at all is linked to the guardian: a guardian created a moment before
+-- its first link (same transaction) is visible to its creator's INSERT ... RETURNING.
+CREATE FUNCTION app_guardian_is_unlinked(p_guardian_id uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = public, pg_temp
+  AS $$ SELECT NOT EXISTS (
+          SELECT 1 FROM public.student_guardian sg
+          WHERE sg.tenant_id = public.app_current_tenant_id() AND sg.guardian_id = p_guardian_id) $$;
+--> statement-breakpoint
+-- Exact match on a normalised phone (src/lib/phone.ts), student-records roles only. For
+-- duplicate matching (defaults row 16) and for linking a sibling whose guardian is already in
+-- the center under another branch. Returns the id and name, never a list; the caller links
+-- the guardian to a student it can see, after which the guardian is visible to it.
+CREATE FUNCTION app_find_guardian_by_phone(p_phone text)
+  RETURNS TABLE (id uuid, full_name text)
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = public, pg_temp
+  AS $$ SELECT g.id, g.full_name FROM public.guardian g
+        WHERE g.tenant_id = public.app_current_tenant_id() AND g.phone = p_phone
+          AND public.app_can_see_student_records() $$;
+--> statement-breakpoint
+-- Course writes (defaults row 30): the owner edits any course; a branch manager edits a course
+-- only while every branch it is offered at is one of theirs (a course with no branch yet
+-- qualifies, so a branch manager can create one and then offer it at their branch). Everyone
+-- else is denied. SECURITY INVOKER: course_branch is read under the caller's policies, which
+-- show every offer in the tenant.
+CREATE FUNCTION app_can_manage_course(p_course_id uuid) RETURNS boolean
+  LANGUAGE sql STABLE
+  AS $$ SELECT coalesce(
+          public.app_current_role() = 'owner'
+          OR (public.app_current_role() = 'branch_manager' AND NOT EXISTS (
+                SELECT 1 FROM public.course_branch cb
+                WHERE cb.tenant_id = public.app_current_tenant_id() AND cb.course_id = p_course_id
+                  AND NOT coalesce(public.app_branch_allowed(cb.branch_id), false))),
+          false) $$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_guardian_is_unlinked(uuid), app_find_guardian_by_phone(text),
+  app_can_manage_course(uuid) FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_guardian_is_unlinked(uuid), app_find_guardian_by_phone(text),
+  app_can_manage_course(uuid) TO iem_app;
+--> statement-breakpoint
+
+-- guardian: tenant-level rows, student-records roles only, and only guardians linked to a
+-- student the caller can see (or not linked to anyone yet).
 ALTER TABLE guardian ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE guardian FORCE ROW LEVEL SECURITY;
@@ -597,9 +650,20 @@ CREATE POLICY restricted_student_records ON guardian AS RESTRICTIVE
   USING (app_can_see_student_records())
   WITH CHECK (app_can_see_student_records());
 --> statement-breakpoint
+CREATE POLICY guardian_via_visible_student ON guardian AS RESTRICTIVE TO iem_app
+  USING (EXISTS (SELECT 1 FROM student_guardian sg
+                 WHERE sg.tenant_id = guardian.tenant_id AND sg.guardian_id = guardian.id)
+         OR app_guardian_is_unlinked(id))
+  WITH CHECK (EXISTS (SELECT 1 FROM student_guardian sg
+                      WHERE sg.tenant_id = guardian.tenant_id AND sg.guardian_id = guardian.id)
+              OR app_guardian_is_unlinked(id));
+--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON guardian TO iem_app;
 --> statement-breakpoint
--- student_guardian: tenant-level (siblings may be in different branches), student-records roles only.
+-- student_guardian: tenant-level rows, student-records roles only, and only links of students
+-- the caller can see (the student's branch policy decides). Linking a visible student to a
+-- guardian found with app_find_guardian_by_phone() needs no visibility of the guardian (the
+-- foreign key check does not apply RLS).
 ALTER TABLE student_guardian ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE student_guardian FORCE ROW LEVEL SECURITY;
@@ -612,10 +676,19 @@ CREATE POLICY restricted_student_records ON student_guardian AS RESTRICTIVE
   USING (app_can_see_student_records())
   WITH CHECK (app_can_see_student_records());
 --> statement-breakpoint
+CREATE POLICY student_guardian_visible_student ON student_guardian AS RESTRICTIVE TO iem_app
+  USING (EXISTS (SELECT 1 FROM student s
+                 WHERE s.tenant_id = student_guardian.tenant_id AND s.id = student_guardian.student_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM student s
+                      WHERE s.tenant_id = student_guardian.tenant_id AND s.id = student_guardian.student_id));
+--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON student_guardian TO iem_app;
 --> statement-breakpoint
 -- consent_record: append-only for the app (the audit_log pattern): SELECT and INSERT grants and
--- policies only, so an accidental future grant would match no rows.
+-- policies only, so an accidental future grant would match no rows. Only for students the
+-- caller can see; a guardian named on a new row must be linked to that student at the time
+-- (checked here rather than by a foreign key to student_guardian, so that unlinking a parent
+-- later does not have to delete or rewrite the consent history).
 ALTER TABLE consent_record ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE consent_record FORCE ROW LEVEL SECURITY;
@@ -630,9 +703,21 @@ CREATE POLICY restricted_student_records ON consent_record AS RESTRICTIVE
   USING (app_can_see_student_records())
   WITH CHECK (app_can_see_student_records());
 --> statement-breakpoint
+CREATE POLICY consent_record_visible_student ON consent_record AS RESTRICTIVE
+  USING (EXISTS (SELECT 1 FROM student s
+                 WHERE s.tenant_id = consent_record.tenant_id AND s.id = consent_record.student_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM student s
+                      WHERE s.tenant_id = consent_record.tenant_id AND s.id = consent_record.student_id)
+              AND (guardian_id IS NULL OR EXISTS (
+                     SELECT 1 FROM student_guardian sg
+                     WHERE sg.tenant_id = consent_record.tenant_id
+                       AND sg.student_id = consent_record.student_id
+                       AND sg.guardian_id = consent_record.guardian_id)));
+--> statement-breakpoint
 GRANT SELECT, INSERT ON consent_record TO iem_app;
 --> statement-breakpoint
 -- course: tenant-level catalogue, readable by all staff (teachers see course names, not fees).
+-- Writes: app_can_manage_course() (defaults row 30).
 ALTER TABLE course ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE course FORCE ROW LEVEL SECURITY;
@@ -641,10 +726,24 @@ CREATE POLICY tenant_isolation ON course
   USING (tenant_id = app_current_tenant_id())
   WITH CHECK (tenant_id = app_current_tenant_id());
 --> statement-breakpoint
+CREATE POLICY course_manage_insert ON course AS RESTRICTIVE FOR INSERT
+  WITH CHECK (app_can_manage_course(id));
+--> statement-breakpoint
+CREATE POLICY course_manage_update ON course AS RESTRICTIVE FOR UPDATE
+  USING (app_can_manage_course(id))
+  WITH CHECK (app_can_manage_course(id));
+--> statement-breakpoint
+CREATE POLICY course_manage_delete ON course AS RESTRICTIVE FOR DELETE
+  USING (app_can_manage_course(id));
+--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON course TO iem_app;
 --> statement-breakpoint
--- course_branch: all staff see where courses are offered; a branch's rows can only be written
--- by users with access to that branch.
+-- course_branch: all staff see where courses are offered. Offers are added or removed by the
+-- owner, or by a branch manager at their own branch for a course they may manage (so they
+-- cannot turn someone else's course, or a multi-branch one, into theirs). No UPDATE: the row
+-- has only key columns. Foreign keys do not cascade (course -> course_branch -> course_fee),
+-- because a cascaded delete bypasses RLS: an offer with a fee cannot be removed until the
+-- owner deletes the fee.
 ALTER TABLE course_branch ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE course_branch FORCE ROW LEVEL SECURITY;
@@ -653,17 +752,13 @@ CREATE POLICY tenant_isolation ON course_branch
   USING (tenant_id = app_current_tenant_id())
   WITH CHECK (tenant_id = app_current_tenant_id());
 --> statement-breakpoint
-CREATE POLICY course_branch_write_insert ON course_branch AS RESTRICTIVE FOR INSERT
-  WITH CHECK (app_branch_allowed(branch_id));
+CREATE POLICY course_branch_manage_insert ON course_branch AS RESTRICTIVE FOR INSERT
+  WITH CHECK (app_branch_allowed(branch_id) AND app_can_manage_course(course_id));
 --> statement-breakpoint
-CREATE POLICY course_branch_write_update ON course_branch AS RESTRICTIVE FOR UPDATE
-  USING (app_branch_allowed(branch_id))
-  WITH CHECK (app_branch_allowed(branch_id));
+CREATE POLICY course_branch_manage_delete ON course_branch AS RESTRICTIVE FOR DELETE
+  USING (app_branch_allowed(branch_id) AND app_can_manage_course(course_id));
 --> statement-breakpoint
-CREATE POLICY course_branch_write_delete ON course_branch AS RESTRICTIVE FOR DELETE
-  USING (app_branch_allowed(branch_id));
---> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON course_branch TO iem_app;
+GRANT SELECT, INSERT, DELETE ON course_branch TO iem_app;
 --> statement-breakpoint
 -- course_fee: restricted, branch-scoped (ADR 0006 §2, defaults row 36). Read with tuition
 -- rights; written by the owner only (defaults row 30), on top of the write helper.
@@ -693,8 +788,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON course_fee TO iem_app;
 -- enrolment: branch-scoped and NOT restricted (it holds no money, ADR 0006 §2): every staff
 -- role lists the enrolments of its branches. Writes need the student-records roles. Amount-like
 -- and identity columns are not updatable (ADR 0005): only status, start date and bookkeeping.
--- DELETE is for rows created by mistake or by an import being undone (defaults row 18); the
--- foreign keys refuse it once anything references the enrolment.
+-- DELETE (which takes the price rows with it) is for the owner, and for imported rows while
+-- their import is undone (defaults row 18). Anyone else deleting and re-entering an enrolment
+-- would reset its agreed price to a new revision 1 (defaults row 21).
 ALTER TABLE enrolment ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE enrolment FORCE ROW LEVEL SECURITY;
@@ -711,14 +807,41 @@ CREATE POLICY restricted_student_records_update ON enrolment AS RESTRICTIVE FOR 
   WITH CHECK (app_can_see_student_records());
 --> statement-breakpoint
 CREATE POLICY restricted_student_records_delete ON enrolment AS RESTRICTIVE FOR DELETE
-  USING (app_can_see_student_records());
+  USING (app_can_see_student_records()
+         AND (app_current_role() = 'owner' OR (source = 'import' AND import_job_id IS NOT NULL)));
 --> statement-breakpoint
 GRANT SELECT, INSERT, DELETE ON enrolment TO iem_app;
 --> statement-breakpoint
 GRANT UPDATE (status, start_date, version, updated_at) ON enrolment TO iem_app;
 --> statement-breakpoint
+-- An enrolment is made at the student's own branch (00-overview: each student belongs to one
+-- branch; moving branch is a transfer). Checked on insert only, not with a composite foreign
+-- key, so a transfer moves the student while past enrolments keep the branch where they were
+-- sold and paid (finance history per branch). AFTER trigger, so the row policy and the foreign
+-- keys answer first; SECURITY INVOKER, so a student the caller cannot see also fails.
+CREATE FUNCTION enrolment_student_branch_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.student s
+    WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.student_id AND s.branch_id = NEW.branch_id
+  ) THEN
+    RAISE EXCEPTION 'an enrolment must be at the student''s branch'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION enrolment_student_branch_guard() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER enrolment_student_branch_guard
+  AFTER INSERT OR UPDATE OF student_id, branch_id ON enrolment
+  FOR EACH ROW EXECUTE FUNCTION enrolment_student_branch_guard();
+--> statement-breakpoint
 -- enrolment_price: restricted (tuition family) and strictly append-only (ADR 0005): SELECT and
--- INSERT only. Rows go away only with their enrolment (cascade).
+-- INSERT only. Rows go away only with their enrolment (cascade; owner or import undo).
 ALTER TABLE enrolment_price ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE enrolment_price FORCE ROW LEVEL SECURITY;
@@ -738,7 +861,8 @@ GRANT SELECT, INSERT ON enrolment_price TO iem_app;
 -- Defaults row 21: until slice D's discount approval exists, only the owner may change an
 -- agreed price, i.e. add revision 2 or later; revisions are consecutive. Enforced here so no
 -- code path can skip it. Plain PL/pgSQL, SECURITY INVOKER: the previous revision is read under
--- the inserting user's own policies (same branch, tuition rights).
+-- the inserting user's own policies (same branch, tuition rights). The amount of revision 1 is
+-- not checked here: slice A defaults it to the course fee (architecture.md §4).
 CREATE FUNCTION enrolment_price_revision_guard() RETURNS trigger
   LANGUAGE plpgsql
   AS $$
@@ -767,9 +891,14 @@ CREATE TRIGGER enrolment_price_revision_guard
   BEFORE INSERT ON enrolment_price
   FOR EACH ROW EXECUTE FUNCTION enrolment_price_revision_guard();
 --> statement-breakpoint
--- portal_account, portal_account_student: tenant-level. Visible to the student-records roles,
--- and to contexts without a staff role, because portal sign-in looks the account up by phone
--- before anyone is signed in (ADR 0004 §8). Teachers and HR see nothing.
+-- portal_account, portal_account_student: tenant-level rows.
+-- * Contexts without a staff role (portal sign-in, ADR 0004 §8) may read them (lookup by
+--   phone, the account's students) and record a sign-in: UPDATE of last_sign_in_at only
+--   (trigger below). They cannot create, re-point or delete accounts or links.
+-- * Staff: the student-records roles, and only for accounts and links whose student or
+--   guardian they can see (the guardian and student policies decide). Teachers and HR see none.
+-- Until the portal request context exists (#43, #50), portal code must not reuse the
+-- `userId = null` shape (architecture.md §5).
 ALTER TABLE portal_account ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE portal_account FORCE ROW LEVEL SECURITY;
@@ -779,10 +908,46 @@ CREATE POLICY tenant_isolation ON portal_account
   WITH CHECK (tenant_id = app_current_tenant_id());
 --> statement-breakpoint
 CREATE POLICY restricted_portal_identity ON portal_account AS RESTRICTIVE
-  USING (app_current_role() IS NULL OR app_can_see_student_records())
-  WITH CHECK (app_current_role() IS NULL OR app_can_see_student_records());
+  USING (app_current_role() IS NULL OR (app_can_see_student_records() AND (
+           (student_id IS NOT NULL AND EXISTS (SELECT 1 FROM student s
+              WHERE s.tenant_id = portal_account.tenant_id AND s.id = portal_account.student_id))
+           OR (guardian_id IS NOT NULL AND EXISTS (SELECT 1 FROM guardian g
+              WHERE g.tenant_id = portal_account.tenant_id AND g.id = portal_account.guardian_id)))))
+  WITH CHECK (app_current_role() IS NULL OR (app_can_see_student_records() AND (
+           (student_id IS NOT NULL AND EXISTS (SELECT 1 FROM student s
+              WHERE s.tenant_id = portal_account.tenant_id AND s.id = portal_account.student_id))
+           OR (guardian_id IS NOT NULL AND EXISTS (SELECT 1 FROM guardian g
+              WHERE g.tenant_id = portal_account.tenant_id AND g.id = portal_account.guardian_id)))));
+--> statement-breakpoint
+CREATE POLICY portal_account_staff_insert ON portal_account AS RESTRICTIVE FOR INSERT
+  WITH CHECK (app_current_role() IS NOT NULL);
+--> statement-breakpoint
+CREATE POLICY portal_account_staff_delete ON portal_account AS RESTRICTIVE FOR DELETE
+  USING (app_current_role() IS NOT NULL);
 --> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON portal_account TO iem_app;
+--> statement-breakpoint
+-- Before sign-in, an UPDATE may only record the sign-in (last_sign_in_at; updated_at is set by
+-- its own trigger). Any other column, new ones included, is refused.
+CREATE FUNCTION portal_account_pre_sign_in_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+BEGIN
+  IF public.app_current_role() IS NULL
+     AND (to_jsonb(NEW) - 'last_sign_in_at' - 'updated_at')
+         IS DISTINCT FROM (to_jsonb(OLD) - 'last_sign_in_at' - 'updated_at') THEN
+    RAISE EXCEPTION 'before sign-in only the last sign-in time of a portal account may change'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION portal_account_pre_sign_in_guard() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER portal_account_pre_sign_in_guard
+  BEFORE UPDATE ON portal_account
+  FOR EACH ROW EXECUTE FUNCTION portal_account_pre_sign_in_guard();
 --> statement-breakpoint
 ALTER TABLE portal_account_student ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -792,14 +957,24 @@ CREATE POLICY tenant_isolation ON portal_account_student
   USING (tenant_id = app_current_tenant_id())
   WITH CHECK (tenant_id = app_current_tenant_id());
 --> statement-breakpoint
+-- Reads: no staff role, or a student-records role that can see the student. Writes (WITH
+-- CHECK, and DELETE below): staff only. No UPDATE grant: the row has only key columns.
 CREATE POLICY restricted_portal_identity ON portal_account_student AS RESTRICTIVE
-  USING (app_current_role() IS NULL OR app_can_see_student_records())
-  WITH CHECK (app_current_role() IS NULL OR app_can_see_student_records());
+  USING (app_current_role() IS NULL OR (app_can_see_student_records() AND EXISTS (
+           SELECT 1 FROM student s
+           WHERE s.tenant_id = portal_account_student.tenant_id AND s.id = portal_account_student.student_id)))
+  WITH CHECK (app_can_see_student_records() AND EXISTS (
+           SELECT 1 FROM student s
+           WHERE s.tenant_id = portal_account_student.tenant_id AND s.id = portal_account_student.student_id));
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON portal_account_student TO iem_app;
+CREATE POLICY portal_account_student_staff_delete ON portal_account_student AS RESTRICTIVE FOR DELETE
+  USING (app_current_role() IS NOT NULL);
 --> statement-breakpoint
--- one_time_code, session: sign-in tables; policies match on tenant alone (ADR 0004 "Tables").
--- Codes and session tokens are stored only as hashes.
+GRANT SELECT, INSERT, DELETE ON portal_account_student TO iem_app;
+--> statement-breakpoint
+-- one_time_code: sign-in only. Only contexts without a signed-in user (the portal sign-in
+-- flow) reach it; no staff role, the owner included, reads parents' phones or code hashes
+-- here. code_hash is HMAC-SHA256 with a server secret (schema.ts), never a plain hash.
 ALTER TABLE one_time_code ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE one_time_code FORCE ROW LEVEL SECURITY;
@@ -808,8 +983,16 @@ CREATE POLICY tenant_isolation ON one_time_code
   USING (tenant_id = app_current_tenant_id())
   WITH CHECK (tenant_id = app_current_tenant_id());
 --> statement-breakpoint
+CREATE POLICY one_time_code_pre_sign_in ON one_time_code AS RESTRICTIVE
+  USING (app_current_user_id() IS NULL)
+  WITH CHECK (app_current_user_id() IS NULL);
+--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON one_time_code TO iem_app;
 --> statement-breakpoint
+-- session (ADR 0004 §1): the sign-in lookup runs before anyone is known (no user in context);
+-- a signed-in user reaches only their own sessions (idle extension, sign-out, password
+-- change). The owner may also list and end other staff sessions (deactivating an account ends
+-- its sessions), but never create or alter one, so nobody can mint a session for someone else.
 ALTER TABLE session ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE session FORCE ROW LEVEL SECURITY;
@@ -817,5 +1000,20 @@ ALTER TABLE session FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON session
   USING (tenant_id = app_current_tenant_id())
   WITH CHECK (tenant_id = app_current_tenant_id());
+--> statement-breakpoint
+CREATE POLICY session_own_select ON session AS RESTRICTIVE FOR SELECT
+  USING (app_current_user_id() IS NULL OR user_id = app_current_user_id()
+         OR (app_current_role() = 'owner' AND user_id IS NOT NULL));
+--> statement-breakpoint
+CREATE POLICY session_own_delete ON session AS RESTRICTIVE FOR DELETE
+  USING (app_current_user_id() IS NULL OR user_id = app_current_user_id()
+         OR (app_current_role() = 'owner' AND user_id IS NOT NULL));
+--> statement-breakpoint
+CREATE POLICY session_own_insert ON session AS RESTRICTIVE FOR INSERT
+  WITH CHECK (app_current_user_id() IS NULL OR user_id = app_current_user_id());
+--> statement-breakpoint
+CREATE POLICY session_own_update ON session AS RESTRICTIVE FOR UPDATE
+  USING (app_current_user_id() IS NULL OR user_id = app_current_user_id())
+  WITH CHECK (app_current_user_id() IS NULL OR user_id = app_current_user_id());
 --> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON session TO iem_app;

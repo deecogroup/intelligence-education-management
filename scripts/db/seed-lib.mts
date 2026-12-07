@@ -85,6 +85,13 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
       (tx) => seedRecords(tx, t),
       db,
     );
+    // Sign-in rows are written as the sign-in flow writes them: before anyone is signed in
+    // (one_time_code is closed to signed-in contexts, session to other users' contexts).
+    await withTenant(
+      { tenantId: t.id, userId: null, role: null, branchIds: [] },
+      (tx) => seedSignIn(tx, t),
+      db,
+    );
   }
 }
 
@@ -198,8 +205,13 @@ async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
   await tx
     .insert(portalAccountStudent)
     .values(pa.studentIds.map((studentId) => ({ tenantId, portalAccountId: pa.id, studentId })));
+}
 
-  // Expired sign-in rows so every table has data; their secrets were never kept.
+/** Expired sign-in rows so every table has data; their secrets were never kept. */
+async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const owner = t.users.find((u) => u.role === "owner")!.id;
+  const pa = t.records.portalAccount;
   const past = new Date(Date.now() - 24 * 3600 * 1000);
   await tx.insert(authSession).values([
     { tokenHash: unusableHash(), tenantId, userId: owner, authMethod: "password", idleExpiresAt: past, expiresAt: past },

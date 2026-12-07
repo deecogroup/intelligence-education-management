@@ -377,6 +377,8 @@ export const importJob = pgTable(
   },
   (t) => [
     unique("import_job_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for import_row, so a row always carries its job's branch.
+    unique("import_job_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
     foreignKey({
       name: "import_job_branch_fk",
       columns: [t.tenantId, t.branchId],
@@ -513,7 +515,11 @@ export const student = pgTable(
   ],
 );
 
-/** A parent or other guardian. Tenant-level: siblings in different branches share one row. */
+/**
+ * A parent or other guardian. Tenant-level: siblings in different branches share one row.
+ * Staff see a guardian only through a linked student they can see (or before its first link);
+ * app_find_guardian_by_phone() finds one by exact phone (architecture.md §4).
+ */
 export const guardian = pgTable(
   "guardian",
   {
@@ -556,11 +562,13 @@ export const studentGuardian = pgTable(
       columns: [t.tenantId, t.studentId],
       foreignColumns: [student.tenantId, student.id],
     }).onDelete("cascade"),
+    // No cascade from guardian: a branch-1 user may delete a guardian it sees, and a cascade
+    // would silently remove the links to siblings in other branches (cascades bypass RLS).
     foreignKey({
       name: "student_guardian_guardian_fk",
       columns: [t.tenantId, t.guardianId],
       foreignColumns: [guardian.tenantId, guardian.id],
-    }).onDelete("cascade"),
+    }),
     index("student_guardian_tenant_guardian_idx").on(t.tenantId, t.guardianId),
     // At most one primary contact per student.
     uniqueIndex("student_guardian_tenant_student_primary_key")
@@ -653,7 +661,8 @@ export const portalAccountStudent = pgTable(
 
 /**
  * Consent per student and scope. Append-only for the app (SELECT, INSERT): the latest row per
- * (student, scope) is the current state; no row means "consent not yet recorded".
+ * (student, scope) is the current state; no row means "consent not yet recorded". Follows the
+ * student's branch; a named guardian must be linked to the student when the row is written.
  */
 export const consentRecord = pgTable(
   "consent_record",
@@ -752,7 +761,12 @@ export const course = pgTable(
   ],
 );
 
-/** Branches where a course is offered. Readable by all staff; written per allowed branch. */
+/**
+ * Branches where a course is offered. Readable by all staff. Written by the owner, or by a
+ * branch manager for a course offered only at their branches (defaults row 30; policies in the
+ * migration). Foreign keys do not cascade (course -> course_branch -> course_fee), so removing
+ * an offer or a course never silently deletes an owner-only fee: the fee goes first.
+ */
 export const courseBranch = pgTable(
   "course_branch",
   {
@@ -769,7 +783,7 @@ export const courseBranch = pgTable(
       name: "course_branch_course_fk",
       columns: [t.tenantId, t.courseId],
       foreignColumns: [course.tenantId, course.id],
-    }).onDelete("cascade"),
+    }),
     foreignKey({
       name: "course_branch_branch_fk",
       columns: [t.tenantId, t.branchId],
@@ -802,12 +816,13 @@ export const courseFee = pgTable(
   },
   (t) => [
     primaryKey({ name: "course_fee_pkey", columns: [t.tenantId, t.courseId, t.branchId] }),
-    // A fee exists only where the course is offered; removing the offer removes the fee.
+    // A fee exists only where the course is offered. No cascade: a cascaded delete would bypass
+    // the owner-only policy below, so the offer cannot be removed while its fee exists.
     foreignKey({
       name: "course_fee_course_branch_fk",
       columns: [t.tenantId, t.courseId, t.branchId],
       foreignColumns: [courseBranch.tenantId, courseBranch.courseId, courseBranch.branchId],
-    }).onDelete("cascade"),
+    }),
     // Migration: ON DELETE SET NULL (updated_by).
     foreignKey({
       name: "course_fee_updated_by_fk",
@@ -826,7 +841,8 @@ export const courseFee = pgTable(
  * A student's purchase of a course at a branch. Not restricted: it holds no money, so teachers
  * and HR may list enrolments of their branches (ADR 0006 §2). The agreed price is in
  * enrolment_price. Only status, start date and the bookkeeping columns can be updated
- * (column-level grant, ADR 0005 "Money and quantities").
+ * (column-level grant, ADR 0005 "Money and quantities"). Made at the student's own branch
+ * (trigger); deleted only by the owner, or while undoing its import (policy).
  */
 export const enrolment = pgTable(
   "enrolment",
@@ -984,10 +1000,11 @@ export const importRow = pgTable(
       columns: [t.tenantId, t.branchId],
       foreignColumns: [branch.tenantId, branch.id],
     }),
+    // Includes the branch, so a row cannot sit under another branch's job.
     foreignKey({
       name: "import_row_job_fk",
-      columns: [t.tenantId, t.importJobId],
-      foreignColumns: [importJob.tenantId, importJob.id],
+      columns: [t.tenantId, t.importJobId, t.branchId],
+      foreignColumns: [importJob.tenantId, importJob.id, importJob.branchId],
     }).onDelete("cascade"),
     // Migration: ON DELETE SET NULL (<col>) for the three result references.
     foreignKey({
@@ -1025,7 +1042,12 @@ export const importRow = pgTable(
   ],
 );
 
-/** Phone one-time codes for portal sign-in (ADR 0004 §8). Only a hash of the code is stored. */
+/**
+ * Phone one-time codes for portal sign-in (ADR 0004 §8). Only a keyed hash of the code is
+ * stored: HMAC-SHA256 with a server secret from the environment over tenant id, phone and code
+ * (a plain hash of a 6-digit code is reversed by trying all million values). Visible only to
+ * contexts without a signed-in user (policy in the migration).
+ */
 export const oneTimeCode = pgTable(
   "one_time_code",
   {

@@ -11,6 +11,9 @@ const [A, B] = SEED_TENANTS;
 /** Platform tables that carry tenant_id but deliberately have no RLS (architecture.md). */
 const NO_RLS_ALLOWLIST = ["tenant_domain"];
 
+/** Sign-in tables that no signed-in context reads (drizzle/0002: one_time_code). */
+const PRE_SIGN_IN_ONLY = ["one_time_code"];
+
 const ctxFor = (t: typeof A): RequestContext => {
   const owner = t.users.find((u) => u.role === "owner")!;
   return {
@@ -306,19 +309,32 @@ describe("cross-tenant isolation", () => {
     [B, A],
   ] as const) {
     it(`${me.subdomain} sees its own rows and none of ${other.subdomain}'s in every table`, async () => {
+      // Tables closed to signed-in users (sign-in data) are checked in a pre-sign-in context.
+      const checks: [RequestContext, string[]][] = [
+        [ctxFor(me), tenantTables.filter((t) => !PRE_SIGN_IN_ONLY.includes(t))],
+        [{ tenantId: me.id, userId: null, role: null, branchIds: [] }, PRE_SIGN_IN_ONLY],
+      ];
+      for (const [c, tables] of checks) {
+        await withTenant(
+          c,
+          async (tx) => {
+            for (const table of tables) {
+              const [r] = await rows<{ mine: number; others: number }>(
+                tx,
+                sql`select count(*) filter (where ${tenantCol(table)} = ${me.id})::int as mine,
+                           count(*) filter (where ${tenantCol(table)} <> ${me.id})::int as others
+                    from ${sql.identifier(table)}`,
+              );
+              expect(r.others, table).toBe(0);
+              expect(r.mine, `${table} should have seed rows`).toBeGreaterThan(0);
+            }
+          },
+          app.db,
+        );
+      }
       await withTenant(
         ctxFor(me),
         async (tx) => {
-          for (const table of tenantTables) {
-            const [r] = await rows<{ mine: number; others: number }>(
-              tx,
-              sql`select count(*) filter (where ${tenantCol(table)} = ${me.id})::int as mine,
-                         count(*) filter (where ${tenantCol(table)} <> ${me.id})::int as others
-                  from ${sql.identifier(table)}`,
-            );
-            expect(r.others, table).toBe(0);
-            expect(r.mine, `${table} should have seed rows`).toBeGreaterThan(0);
-          }
           // Lookups by the other tenant's primary keys find nothing.
           const [byId] = await rows<{ n: number }>(
             tx,

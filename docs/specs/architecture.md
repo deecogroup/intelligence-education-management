@@ -103,7 +103,9 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
   must be visible across branches (e.g. teacher clash checks over the whole center) comes from
   a narrow tenant-level projection table kept by the owning slice and read through its
   documented function, not by widening the policy. A `SECURITY DEFINER` function does not
-  help: RLS is forced and `iem_owner` has no `BYPASSRLS` (`0006` §3).
+  help: RLS is forced and `iem_owner` has no `BYPASSRLS` (`0006` §3). The one exception is a
+  scoping policy declared `TO iem_app`: it does not bind the function owner, so a definer
+  function can answer one narrow question past it (guardian lookup by phone, §4).
 - **Restricted columns and figures** (tuition and payments, teacher pay, commission; see
   `roles.md`) live in tables whose every row is restricted. Every restricted table is
   branch-scoped (`branch_id NOT NULL`, per-branch rows for pay and commission) and has
@@ -172,15 +174,18 @@ Notes on the hub:
 | Table | Scope (RLS) | Extra restriction | App grants |
 |---|---|---|---|
 | `student`, `import_job`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()` | S I U D |
-| `guardian`, `student_guardian` | tenant | `app_can_see_student_records()` | S I U D |
-| `consent_record` | tenant, append-only | `app_can_see_student_records()` | S I |
-| `course` | tenant | none (all staff see the catalogue) | S I U D |
-| `course_branch` | tenant read | writes need `app_branch_allowed(branch_id)` | S I U D |
+| `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see, or not linked yet (`TO iem_app`) | S I U D |
+| `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`) | S I U D |
+| `consent_record` | tenant, append-only | `app_can_see_student_records()`; only students the caller can see; a named guardian must be linked to the student when the row is written | S I |
+| `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
+| `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
-| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()` | S I D, U on `status`, `start_date`, `version`, `updated_at` |
+| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`; DELETE owner only, or imported rows (import undo); must be at the student's branch (trigger) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
 | `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only | S I |
-| `portal_account`, `portal_account_student` | tenant | no staff role (sign-in) or `app_can_see_student_records()` | S I U D |
-| `one_time_code`, `session` | tenant | none (`0004`) | S I U D |
+| `portal_account` | tenant | no staff role: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible | S I U D |
+| `portal_account_student` | tenant | no staff role: read only; staff: `app_can_see_student_records()` and the student visible | S I D |
+| `one_time_code` | tenant | no signed-in user only (`app_current_user_id() IS NULL`) | S I U D |
+| `session` | tenant | no signed-in user, or the user's own rows; the owner may also read and delete other staff sessions | S I U D |
 | `user_credential` (`0008`) | tenant | no user in context (sign-in) or own row only | S I U D |
 
 - Tuition helpers follow `0006` §2: `app_can_read_tuition(branch_id)` and
@@ -191,11 +196,68 @@ Notes on the hub:
 - `course_fee` is branch-scoped because every restricted table is (`0006` §2). While there is
   one fee per course (`defaults.md` #30), setting a fee writes the same amount to every branch
   where the course is offered; a fee row cannot exist where the course is not offered (FK to
-  `course_branch`, cascade).
+  `course_branch`).
+- **No cascades across a permission boundary.** A cascaded delete runs without RLS, so the
+  keys `course -> course_branch -> course_fee` and `guardian -> student_guardian` are
+  `NO ACTION`: removing an offer needs the owner to delete its fee first, and deleting a
+  guardian needs every link gone, including links the caller cannot see. New foreign keys
+  cascade only into rows the same caller could delete directly.
+- **Course writes** (`defaults.md` #30): `app_can_manage_course(course_id)` is true for the
+  owner, and for a branch manager when every branch the course is offered at is one of theirs
+  (a course with no offer yet qualifies, so they can create one and offer it at their branch).
+  Everyone else is denied. Fees stay owner-only.
 - An agreed price is changed by inserting the next `enrolment_price` revision; trigger
   `enrolment_price_revision_guard` allows revision > 1 only for the owner (`defaults.md` #21)
   and only consecutively. The reason goes to `audit_log`. Price rows are removed only with
-  their enrolment (cascade), e.g. when an import is undone.
+  their enrolment (cascade).
+- **Deleting an enrolment** is allowed to the owner, and to the student-records roles for
+  imported rows (`source = 'import'` with its `import_job_id`) while an import is undone
+  (`defaults.md` #18). Otherwise deleting and re-entering an enrolment would reset its agreed
+  price to a fresh revision 1 and bypass #21.
+- **Revision 1 is not checked against the fee** (N4 of the #51 review). The database cannot
+  tell a promotion (slice D, `applyPromotions`) or an imported price from a free-typed one, so
+  slice A must default revision 1 to the course fee at the branch (`listCourses`) and accept
+  another amount only from `quotePrice`/`applyPromotions`, an import row, or the owner. Until
+  discount approval exists, a non-owner entering a price other than the fee is an
+  application-level rule, tested in slice A.
+- **An enrolment is made at the student's own branch** (`00-overview`: each student belongs
+  to one branch; moving branch is a transfer). Trigger `enrolment_student_branch_guard`
+  checks it on insert, under the caller's policies, so a branch-1 user cannot enrol a branch-2
+  student either. It is not a composite foreign key on `(tenant_id, student_id, branch_id)`:
+  a transfer moves the student, and past enrolments keep the branch where they were sold and
+  paid, so finance per branch does not change after the fact (`defaults.md` #38).
+- **Import rows** carry their job's branch: `import_row_job_fk` is on
+  `(tenant_id, import_job_id, branch_id)`.
+- **Guardians are scoped through students** (`defaults.md` #37). A guardian row is
+  tenant-level (siblings in different branches share one), but staff see, edit and delete a
+  guardian only while it is linked to a student they can see, or not linked to anyone yet (so
+  a guardian created just before its first link is visible to `INSERT ... RETURNING`).
+  `student_guardian` and `consent_record` follow the student's branch. Two
+  `SECURITY DEFINER` helpers answer what the invoker cannot: `app_guardian_is_unlinked(id)`
+  and `app_find_guardian_by_phone(phone)`, an exact match on a normalised phone for the
+  student-records roles that returns `(id, full_name)` of at most one guardian. Slice A uses
+  it for duplicate matching (`defaults.md` #16) and before creating a guardian, then links the
+  existing guardian to its own student (the foreign key check needs no visibility), after
+  which the guardian is visible. Slice A writes an `audit_log` entry when a lookup returns a
+  guardian the caller could not already see. The scoping policies are declared `TO iem_app`
+  so the definer functions (owned by `iem_owner`) are not bound by them; the tenant and
+  student-records policies still apply inside them. Unlinking a guardian's last student
+  should delete the guardian unless consent or a portal account refers to it; such a guardian
+  stays visible to the center's records staff as "not linked".
+- **Consent rows name a linked guardian.** Checked when the row is written, not with a foreign
+  key to `student_guardian`, so unlinking a parent later does not need the consent history to
+  be deleted or rewritten.
+- **Sign-in tables** (`0004`). `one_time_code` is reachable only without a signed-in user, so
+  no staff role reads parents' phones or code hashes there. `code_hash` must be a keyed hash,
+  HMAC-SHA256 with a server secret from the environment over tenant id, phone and code: a
+  plain hash of a 6-digit code is reversed by trying a million values (requirement for #42 and
+  #43). `session` rows are reachable without a user (the cookie lookup at sign-in and on each
+  request) or by their own user; the owner may also read and delete other staff sessions
+  (ending them when an account is disabled, `0004` §1) but never insert or update one, so no
+  signed-in user can mint a session for someone else. Portal accounts and their student links
+  are read before sign-in, and the only write allowed then is `last_sign_in_at` (trigger
+  `portal_account_pre_sign_in_guard`); creating or linking accounts is staff work, limited to
+  accounts whose student or guardian the staff member can see.
 - Every table with `updated_at` has the trigger `<table>_touch_updated_at` calling the shared
   `app_touch_updated_at()` (`0005`); new tables add it in their migration and the DB suite
   fails if one is missing. Form-edited tables carry `version` (v1: `tenant`, `branch`,
@@ -222,11 +284,17 @@ Notes on the hub:
 - **v1 schema gaps** (`0005`, issue #49): closed in `0002_schema_v2_records` (updated_at
   trigger, `version`, `tenant_setting.created_at` and its `updated_by` index).
 - **`system` actor in `RequestContext`** (architect, before the first pg-boss job merges;
-  `0006` §4): jobs currently reuse the pre-sign-in shape (`userId: null, role: null`). Add an
+  `0006` §4; issue #50): jobs currently reuse the pre-sign-in shape (`userId: null, role: null`). Add an
   actor type (`user`/`system`/`platform`/`anonymous`), `app.actor_type` and its helper, and
   the `system` grants in the write helpers (commission accrual). The same change narrows the
-  "no user in context" clauses of `user_credential` and `portal_account` to the `anonymous`
-  actor (`0008`).
+  "no user in context" clauses of `user_credential`, `session`, `one_time_code`,
+  `portal_account` and `portal_account_student` to the `anonymous` actor (`0008`).
+- **Portal code must not reuse the `userId = null` shape.** That shape is the sign-in context:
+  it reads every credential, session, one-time code and portal account of the center. A
+  signed-in parent or student running with it would see other families' rows. Until
+  `app.actor_type` and the portal context exist (#50, #43), portal pages after sign-in wait
+  for that context instead of running with `userId: null`; the sign-in flow itself is the only
+  portal code that uses the pre-sign-in context.
 - **Portal context** (with the portal story, slice B; `0006` §2): parents and students are not
   staff. They need a context with `portal_account_id` and allowed student ids, and portal
   variants of the tuition read helper ("own children only"; students "own, unless the center

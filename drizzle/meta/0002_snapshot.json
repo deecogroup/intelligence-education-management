@@ -1220,7 +1220,7 @@
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "course_branch_branch_fk": {
@@ -1383,7 +1383,7 @@
             "course_id",
             "branch_id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "course_fee_updated_by_fk": {
@@ -2371,6 +2371,15 @@
             "tenant_id",
             "id"
           ]
+        },
+        "import_job_tenant_id_id_branch_id_key": {
+          "name": "import_job_tenant_id_id_branch_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ]
         }
       },
       "policies": {},
@@ -2775,11 +2784,13 @@
           "tableTo": "import_job",
           "columnsFrom": [
             "tenant_id",
-            "import_job_id"
+            "import_job_id",
+            "branch_id"
           ],
           "columnsTo": [
             "tenant_id",
-            "id"
+            "id",
+            "branch_id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -3825,7 +3836,7 @@
             "tenant_id",
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },

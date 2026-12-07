@@ -56,4 +56,9 @@ Option 2.
 - Until the `system` actor exists (`0006` §4), background jobs run with no user and could read
   credential rows of their tenant. No job may touch `user_credential`; when `app.actor_type`
   lands, the "no user" clause becomes "anonymous actor only".
+- The "no user in context" clause also opens `session`, `one_time_code` and the portal
+  account tables to that context (`0002`). **Portal contexts must not reuse the `userId = null`
+  shape** after sign-in: a parent or student running with it would reach every credential,
+  session and portal account of the center. Portal code waits for `app.actor_type` and the
+  portal context (#50, #43; `architecture.md` §5).
 - `0004` "Tables" should point here; that edit waits for open PR #23, which also changes `0004`.
