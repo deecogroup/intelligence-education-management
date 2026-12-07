@@ -20,3 +20,9 @@ export function readJournal(): JournalEntry[] {
   const raw = readFileSync(path.join(MIGRATIONS_DIR, "meta/_journal.json"), "utf8");
   return (JSON.parse(raw) as { entries: JournalEntry[] }).entries;
 }
+
+/** The seed value from `--seed=<value>` or the SEED environment variable. */
+export function seedArg(): string | undefined {
+  const flag = process.argv.find((a) => a.startsWith("--seed="));
+  return flag ? flag.slice("--seed=".length) : process.env.SEED;
+}

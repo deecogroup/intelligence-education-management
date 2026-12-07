@@ -13,10 +13,10 @@ import {
   userBranch,
 } from "../../src/db/schema";
 import { withTenant } from "../../src/db/tenant";
-import { SEED_SETTINGS, SEED_TENANTS } from "./seed-data.mts";
+import { SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
-export async function seedTenants(db: Db): Promise<void> {
-  for (const t of SEED_TENANTS) {
+export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_TENANTS): Promise<void> {
+  for (const t of tenants) {
     // Row-level security is forced for the owner role too, so provisioning runs inside the
     // new tenant's own context.
     await withTenant(
