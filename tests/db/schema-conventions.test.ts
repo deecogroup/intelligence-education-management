@@ -16,7 +16,7 @@ function ctx(role: StaffRole, t = A): RequestContext {
   const u = user(role, t);
   return { tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds };
 }
-const preSignIn = (t = A): RequestContext => ({ tenantId: t.id, userId: null, role: null, branchIds: [] });
+const preSignIn = (t = A): RequestContext => ({ actorType: "anonymous", tenantId: t.id, userId: null, role: null, branchIds: [] });
 
 let app: { db: Db; close: () => Promise<void> };
 let owner: { db: Db; close: () => Promise<void> };

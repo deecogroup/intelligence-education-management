@@ -2,6 +2,18 @@
 
 **Status:** Accepted by the architect on 2026-12-07, under the owner's delegation of technical decisions.
 
+**Amendments:** 2026-12-07, `drizzle/0008_job_context_and_schedule_hardening.sql` (issues #50
+and #56; details in `architecture.md` §2 and §4). §3: projection tables are no longer written
+by the app; `teacher_busy_slot` has a `SELECT` grant only and is written by a `SECURITY
+DEFINER` sync trigger with a pinned `search_path` (the planner write policies in the §3
+example are dropped). §4: the actor type exists (`app.actor_type`,
+`app_current_actor_type()`, `withSystemActor`); sign-in tables are reachable before sign-in
+by the `anonymous` actor only, not by "no user in context" (`message_send_log`: `anonymous` and
+`system` only); fan-out uses
+`app_active_tenant_ids()` (system actor, no tenant context, ids only). §5: `platform` is a
+placeholder that `withTenant` refuses. Commission helpers (§2) still name `system` when they
+are created.
+
 ## Context
 
 `0003` decided the mechanism (forced RLS, `iem_owner`/`iem_app`, `withTenant`, composite
@@ -149,7 +161,7 @@ and RLS is forced. When a slice needs center-wide facts, it keeps a **tenant-lev
 table** with only the columns needed and no personal data, written in the same transaction as
 the source rows. Branch policies are never widened.
 
-One recorded exception (issue #27, migration `0008_import_check_functions`): the import
+One recorded exception (issue #27, migration `0009_import_check_functions`): the import
 check's duplicate and student-code lookups widen `app.branch_ids` to the tenant's branches for
 one fixed query inside two `SECURITY DEFINER` functions, restricted to importing roles and
 returning names and codes only, because a projection would have to copy names and phones.

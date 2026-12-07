@@ -1,4 +1,4 @@
-// Import check functions (issue #27, drizzle/0008_import_check_functions.sql): cross-branch
+// Import check functions (issue #27, drizzle/0009_import_check_functions.sql): cross-branch
 // duplicate/sibling matching by guardian phone and the student code clash check. Runs as the
 // APP role against the seed (scripts/db/seed-data.mts): tenant A, branch 1 has the even
 // students, branch 2 the odd ones; the seed sales user works at branch 2 only.
@@ -136,7 +136,7 @@ describe("app_import_match_students", () => {
       const err = await pgError(withTenant(ctx(role), (tx) => match(tx, [branchOnePhone]), app.db));
       expect(err.code, role).toBe("42501");
     }
-    const preSignIn: RequestContext = { tenantId: A.id, userId: null, role: null, branchIds: [] };
+    const preSignIn: RequestContext = { tenantId: A.id, actorType: "anonymous", userId: null, role: null, branchIds: [] };
     expect((await pgError(withTenant(preSignIn, (tx) => match(tx, [branchOnePhone]), app.db))).code).toBe("42501");
   });
 

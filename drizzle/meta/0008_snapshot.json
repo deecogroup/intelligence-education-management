@@ -1,5 +1,5 @@
 {
-  "id": "684e48d9-95ef-497f-8d7f-6373bf2d12ef",
+  "id": "35e7c9ef-b4bd-4828-b527-ce963c915ca5",
   "prevId": "fbd6300b-95a9-4d4a-a200-7773d3934f8e",
   "version": "7",
   "dialect": "postgresql",
@@ -706,7 +706,7 @@
         },
         "audit_log_action_check": {
           "name": "audit_log_action_check",
-          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded')"
+          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created')"
         },
         "audit_log_user_agent_check": {
           "name": "audit_log_user_agent_check",
@@ -1805,6 +1805,10 @@
         "class_session_taught_check": {
           "name": "class_session_taught_check",
           "value": "(\"class_session\".\"status\" = 'taught') = (\"class_session\".\"taught_at\" is not null)"
+        },
+        "class_session_taught_at_check": {
+          "name": "class_session_taught_at_check",
+          "value": "\"class_session\".\"taught_at\" is null or \"class_session\".\"taught_at\" >= \"class_session\".\"starts_at\""
         }
       },
       "isRLSEnabled": false
