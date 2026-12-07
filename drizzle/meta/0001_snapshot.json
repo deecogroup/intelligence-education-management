@@ -354,6 +354,21 @@
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
+        },
+        "audit_log_branch_fk": {
+          "name": "audit_log_branch_fk",
+          "tableFrom": "audit_log",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -667,6 +682,21 @@
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
+        },
+        "tenant_setting_updated_by_fk": {
+          "name": "tenant_setting_updated_by_fk",
+          "tableFrom": "tenant_setting",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "updated_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {

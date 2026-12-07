@@ -28,7 +28,7 @@ CREATE FUNCTION app_current_branch_ids() RETURNS uuid[]
 -- For branch-scoped module tables: USING (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id)).
 CREATE FUNCTION app_branch_allowed(p_branch_id uuid) RETURNS boolean
   LANGUAGE sql STABLE PARALLEL SAFE
-  AS $$ SELECT p_branch_id = ANY (app_current_branch_ids()) $$;
+  AS $$ SELECT p_branch_id = ANY (public.app_current_branch_ids()) $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION app_current_tenant_id(), app_current_user_id(), app_current_role(),
   app_current_branch_ids(), app_branch_allowed(uuid) FROM PUBLIC;
@@ -38,7 +38,7 @@ GRANT EXECUTE ON FUNCTION app_current_tenant_id(), app_current_user_id(), app_cu
 --> statement-breakpoint
 
 -- tenant: a center sees only its own row. New tenants are provisioned by the owner role,
--- which must set app.tenant_id to the new id first (see scripts/db/seed.ts).
+-- which must set app.tenant_id to the new id first (see scripts/db/seed-lib.mts).
 ALTER TABLE tenant ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE tenant FORCE ROW LEVEL SECURITY;
@@ -47,7 +47,11 @@ CREATE POLICY tenant_isolation ON tenant
   USING (id = app_current_tenant_id())
   WITH CHECK (id = app_current_tenant_id());
 --> statement-breakpoint
-GRANT SELECT, UPDATE ON tenant TO iem_app;
+-- The app may edit only the center's own profile and branding. id, status and created_at are
+-- platform-controlled (suspending or closing a center is an owner-role operation).
+GRANT SELECT ON tenant TO iem_app;
+--> statement-breakpoint
+GRANT UPDATE (name, time_zone, locale, logo_url, primary_color, updated_at) ON tenant TO iem_app;
 --> statement-breakpoint
 
 -- tenant_domain: platform directory, no RLS by design (public DNS labels only). Read-only for the app.

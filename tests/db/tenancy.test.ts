@@ -51,6 +51,25 @@ async function pgError(p: Promise<unknown>): Promise<string> {
   throw new Error("expected the query to fail");
 }
 
+/** Run `fn` inside withTenant and roll the transaction back, so tests leave the seed intact. */
+class Rollback extends Error {}
+async function inRolledBackTenant<T>(ctx: RequestContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  let result: T | undefined;
+  try {
+    await withTenant(
+      ctx,
+      async (tx) => {
+        result = await fn(tx);
+        throw new Rollback();
+      },
+      app.db,
+    );
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
+  }
+  return result as T;
+}
+
 const tenantCol = (table: string) => sql.identifier(table === "tenant" ? "id" : "tenant_id");
 
 beforeAll(async () => {
@@ -88,6 +107,18 @@ describe("schema", () => {
       const row = r.find((x) => x.relname === table);
       expect(row, table).toMatchObject({ relrowsecurity: true, relforcerowsecurity: true });
     }
+  });
+
+  it("enables AND forces row-level security on EVERY ordinary table in public (allowlist aside)", async () => {
+    // Catches a new table that forgot its tenant_id column and so escaped the discovery above.
+    const r = await rows<{ relname: string }>(
+      owner.db,
+      sql`select relname from pg_class
+          where relnamespace = 'public'::regnamespace and relkind = 'r'
+            and not (relrowsecurity and relforcerowsecurity)
+          order by relname`,
+    );
+    expect(r.map((x) => x.relname)).toEqual(NO_RLS_ALLOWLIST);
   });
 
   it("has tenant_id NOT NULL everywhere and an index led by tenant_id on every tenant table", async () => {
@@ -205,6 +236,70 @@ describe("withTenant sets the request context for the transaction only", () => {
   });
 });
 
+describe("app_branch_allowed()", () => {
+  const allowed = (tx: Tx, branchId: string) =>
+    rows<{ ok: boolean | null }>(tx, sql`select app_branch_allowed(${branchId}::uuid) as ok`).then(
+      (r) => r[0].ok,
+    );
+
+  it("is true only for branches in the context's branch_ids", async () => {
+    const ctx = { ...ctxFor(A), branchIds: [A.branches[0].id] };
+    const r = await withTenant(
+      ctx,
+      async (tx) => ({
+        mine: await allowed(tx, A.branches[0].id),
+        sibling: await allowed(tx, A.branches[1].id),
+        otherTenant: await allowed(tx, B.branches[0].id),
+      }),
+      app.db,
+    );
+    expect(r).toEqual({ mine: true, sibling: false, otherTenant: false });
+  });
+
+  it("allows nothing when branch_ids is empty", async () => {
+    const ctx = { ...ctxFor(A), branchIds: [] };
+    const r = await withTenant(ctx, (tx) => allowed(tx, A.branches[0].id), app.db);
+    expect(r === false || r === null).toBe(true);
+  });
+
+  it("allows nothing without any context", async () => {
+    const [r] = await rows<{ ok: boolean | null }>(
+      app.db,
+      sql`select app_branch_allowed(${A.branches[0].id}::uuid) as ok`,
+    );
+    expect(r.ok === false || r.ok === null).toBe(true);
+  });
+});
+
+describe("tenant row: the app may edit profile and branding only", () => {
+  it("denies updating status or id", async () => {
+    for (const q of [
+      sql`update tenant set status = 'suspended'`,
+      sql`update tenant set id = gen_random_uuid()`,
+      sql`update tenant set created_at = now()`,
+    ]) {
+      const message = await pgError(inRolledBackTenant(ctxFor(A), (tx) => tx.execute(q)));
+      expect(message).toMatch(/permission denied/);
+    }
+  });
+
+  it("allows updating the profile columns of its own row only", async () => {
+    const r = await inRolledBackTenant(ctxFor(A), async (tx) => ({
+      mine: await rows<{ id: string }>(
+        tx,
+        sql`update tenant set name = 'Trung tâm đổi tên', primary_color = '#123456',
+              updated_at = now() returning id`,
+      ),
+      other: await rows<{ id: string }>(
+        tx,
+        sql`update tenant set name = 'x' where id = ${B.id} returning id`,
+      ),
+    }));
+    expect(r.mine).toEqual([{ id: A.id }]);
+    expect(r.other).toEqual([]);
+  });
+});
+
 describe("cross-tenant isolation", () => {
   for (const [me, other] of [
     [A, B],
@@ -288,6 +383,71 @@ describe("cross-tenant isolation", () => {
       ),
     );
     expect(message).toMatch(/foreign key/);
+  });
+});
+
+describe("optional references are tenant-safe composite foreign keys", () => {
+  it("tenant_setting.updated_by cannot point at another tenant's user", async () => {
+    const message = await pgError(
+      inRolledBackTenant(ctxFor(A), (tx) =>
+        tx.execute(
+          sql`insert into tenant_setting (tenant_id, key, value, updated_by)
+              values (${A.id}, 'test.fk_check', '1'::jsonb, ${B.users[0].id})`,
+        ),
+      ),
+    );
+    expect(message).toMatch(/foreign key/);
+  });
+
+  it("tenant_setting.updated_by is set to NULL when the user is deleted", async () => {
+    const userId = A.users.find((u) => u.role !== "owner")!.id;
+    const after = await inRolledBackTenant(ctxFor(A), async (tx) => {
+      await tx.execute(
+        sql`insert into tenant_setting (tenant_id, key, value, updated_by)
+            values (${A.id}, 'test.fk_check', '1'::jsonb, ${userId})`,
+      );
+      await tx.execute(sql`delete from app_user where id = ${userId}`);
+      return rows<{ updated_by: string | null }>(
+        tx,
+        sql`select updated_by from tenant_setting where key = 'test.fk_check'`,
+      );
+    });
+    expect(after).toEqual([{ updated_by: null }]);
+  });
+
+  it("audit_log.branch_id cannot point at another tenant's branch", async () => {
+    const message = await pgError(
+      inRolledBackTenant(ctxFor(A), (tx) =>
+        tx.insert(auditLog).values({
+          tenantId: A.id,
+          branchId: B.branches[0].id,
+          action: "test.fk_check",
+          entityType: "test",
+        }),
+      ),
+    );
+    expect(message).toMatch(/foreign key/);
+  });
+
+  it("audit_log.branch_id is set to NULL (row kept) when the branch is deleted", async () => {
+    const after = await inRolledBackTenant(ctxFor(A), async (tx) => {
+      const [b] = await tx
+        .insert(branch)
+        .values({ tenantId: A.id, code: "TMP1", name: "Chi nhánh tạm" })
+        .returning({ id: branch.id });
+      await tx.insert(auditLog).values({
+        tenantId: A.id,
+        branchId: b.id,
+        action: "test.branch_deleted",
+        entityType: "test",
+      });
+      await tx.execute(sql`delete from branch where id = ${b.id}`);
+      return rows<{ branch_id: string | null }>(
+        tx,
+        sql`select branch_id from audit_log where action = 'test.branch_deleted'`,
+      );
+    });
+    expect(after).toEqual([{ branch_id: null }]);
   });
 });
 

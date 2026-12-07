@@ -16,6 +16,9 @@ Decision record: `docs/decisions/0003-tenancy-and-database-access.md`.
 - **Cross-tenant integrity**: parents expose `UNIQUE (tenant_id, id)` and children use composite
   foreign keys `(tenant_id, x_id) → parent(tenant_id, id)`, so a row can never point at
   another center's row even if application code passes a wrong id. New tables must follow this.
+  Optional references use `ON DELETE SET NULL (<ref column>)` (column list, PostgreSQL 15+),
+  never a bare `SET NULL`, which would also try to null `tenant_id`. The only reference
+  without a foreign key is `audit_log.actor_user_id` (see Audit log).
 - Ids are `uuid` (`gen_random_uuid()`), except append-only logs (`bigint` identity).
 - Money is `bigint` VND (no floats, no `numeric` with decimals). Times are `timestamptz` (UTC).
 - Enumerations are `text` with a `CHECK` constraint (not Postgres enums) so values can be
@@ -27,6 +30,10 @@ Decision record: `docs/decisions/0003-tenancy-and-database-access.md`.
 |---|---|---|
 | `iem_owner` | `pnpm db:migrate`, `db:rollback`, `db:seed`, platform provisioning | Owns the schema and all objects. **Not** superuser, **no** `BYPASSRLS`. Because RLS is *forced*, it also sees no tenant rows without context. |
 | `iem_app` | The web app, workers, `pnpm test:db` | Only the DML grants listed in each migration. No DDL, no `BYPASSRLS`, cannot `SET ROLE iem_owner`. |
+
+On `tenant` the app has `SELECT` and a column-level `UPDATE` on the center's profile and
+branding only (`name`, `time_zone`, `locale`, `logo_url`, `primary_color`, `updated_at`).
+`id`, `status` and `created_at` are platform-controlled.
 
 Roles and the database are created once by an administrator with `scripts/db/bootstrap.sql`
 (roles are cluster-level, so they are not created by migrations). Migrations refer to the
@@ -97,7 +104,9 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 
 `audit_log` is append-only for the app: `iem_app` has `SELECT, INSERT` only, and RLS has only
 `SELECT` and `INSERT` policies, so even an accidental future grant would match no rows.
-`actor_user_id` has no foreign key so entries outlive accounts. `actor_type` distinguishes
+`actor_user_id` has no foreign key so entries outlive accounts; `branch_id` has a composite
+foreign key to `branch` and is set to NULL if the branch is deleted (branches are normally
+closed, not deleted). `actor_type` distinguishes
 `user`, `system` and `platform` (support staff acting inside a center). Deleting audit rows
 (retention, offboarding) is an owner-role operation.
 
@@ -112,7 +121,8 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 - Every new tenant-owned table, in the same PR: `tenant_id NOT NULL` + composite FKs, an index
   led by `tenant_id` for each lookup path, `ENABLE` + `FORCE ROW LEVEL SECURITY`, a policy,
   explicit grants to `iem_app`, and a down script. `tests/db/tenancy.test.ts` discovers
-  tables by their `tenant_id` column and fails if any of this is missing.
+  tables by their `tenant_id` column and fails if any of this is missing. It also fails if any
+  ordinary table in `public` lacks enabled and forced RLS, except the allowlist (`tenant_domain`).
 
 ## 4. Table ownership map
 
@@ -138,3 +148,10 @@ Notes on the hub:
   rewrite existing enrolments.
 - **Sessions** (C) are generated from a class's weekly pattern and linked to `syllabus_lesson`
   (B) by id; B reads sessions through C's functions.
+
+## 5. Open items
+
+- **`tenant_domain` enumeration** (issue #4, subdomain routing): the app role currently has
+  table-level `SELECT` on `tenant_domain`, so it can list every center's subdomain. Replace it
+  with a `SECURITY DEFINER` function `resolve_tenant(subdomain)` that returns one tenant id,
+  and revoke the table grant.

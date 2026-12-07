@@ -183,6 +183,13 @@ export const tenantSetting = pgTable(
   },
   (t) => [
     primaryKey({ name: "tenant_setting_pkey", columns: [t.tenantId, t.key] }),
+    // The migration narrows this to `ON DELETE SET NULL (updated_by)` (PostgreSQL 15+), which
+    // Drizzle cannot express; a plain SET NULL would also null tenant_id and fail NOT NULL.
+    foreignKey({
+      name: "tenant_setting_updated_by_fk",
+      columns: [t.tenantId, t.updatedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("set null"),
     check("tenant_setting_key_check", sql`${t.key} ~ '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$'`),
   ],
 );
@@ -190,6 +197,7 @@ export const tenantSetting = pgTable(
 /**
  * Append-only audit trail. The app role may INSERT and SELECT only (grants and RLS).
  * actor_user_id has no foreign key on purpose: the record must outlive the account.
+ * branch_id has a composite foreign key that is set to NULL if the branch is deleted.
  */
 export const auditLog = pgTable(
   "audit_log",
@@ -210,6 +218,12 @@ export const auditLog = pgTable(
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    // Migration uses `ON DELETE SET NULL (branch_id)`; see tenant_setting_updated_by_fk.
+    foreignKey({
+      name: "audit_log_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }).onDelete("set null"),
     index("audit_log_tenant_time_idx").on(t.tenantId, t.occurredAt.desc()),
     index("audit_log_tenant_entity_idx").on(t.tenantId, t.entityType, t.entityId),
     index("audit_log_tenant_actor_idx").on(t.tenantId, t.actorUserId, t.occurredAt.desc()),
