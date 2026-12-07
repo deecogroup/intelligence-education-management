@@ -556,9 +556,15 @@ export const student = pgTable(
     /**
      * Written-by transaction (trigger student_stamp_write_xact, 0019). Import undo (#31) treats
      * a stamp other than the job's committed_xact as a later edit ("used", defaults row 18),
-     * unless it is the commit or undo of another, undone job that touched the student.
+     * unless it is the commit or undo of another, undone job whose recorded previous stamp leads
+     * back to the job's commit (import_row.commit_previous_student_xact, 0019).
      */
     lastWriteXact: lastWriteXact(),
+    /**
+     * The stamp the student had before the transaction in last_write_xact first wrote it. Set by
+     * the same trigger, never by the app; copied onto import_row by an import's commit and undo.
+     */
+    previousWriteXact: xid8("previous_write_xact"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1128,6 +1134,14 @@ export const importRow = pgTable(
     enrolmentId: uuid("enrolment_id"),
     /** What undo must restore: created ids and previous values of filled fields. */
     undoData: jsonb("undo_data"),
+    /**
+     * The student's stamp before the job's commit wrote it (student.previous_write_xact), and
+     * before the job's undo wrote it. Set by trigger import_row_stamp_student_previous (0019) in
+     * the commit and undo transactions only, never by the app; NULL when that transaction did
+     * not write the student. Read by app_import_used_records() (import undo, #31).
+     */
+    commitPreviousStudentXact: xid8("commit_previous_student_xact"),
+    undoPreviousStudentXact: xid8("undo_previous_student_xact"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

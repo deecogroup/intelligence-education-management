@@ -4162,6 +4162,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "commit_previous_student_xact": {
+          "name": "commit_previous_student_xact",
+          "type": "xid8",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "undo_previous_student_xact": {
+          "name": "undo_previous_student_xact",
+          "type": "xid8",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5839,6 +5851,12 @@
         },
         "last_write_xact": {
           "name": "last_write_xact",
+          "type": "xid8",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_write_xact": {
+          "name": "previous_write_xact",
           "type": "xid8",
           "primaryKey": false,
           "notNull": false

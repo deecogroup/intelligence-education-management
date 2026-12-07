@@ -976,14 +976,26 @@ by the owner, a branch manager or sales at the job's branch. Tested as `iem_app`
   read as edited (an older job is undone by the owner, by hand). **Writes of other, undone
   jobs are not edits:** `import_job.undone_xact` (`xid8`) is the undo transaction, stamped by
   `import_job_status_guard` at the move to `undone` (cleared on INSERT, kept on every other
-  UPDATE, no app UPDATE grant). A student, or one of its family links, last written by the
-  `committed_xact` or `undone_xact` of another job that is now `undone` and whose `import_row`
-  references the student (`import_row.student_id`) is not "edited": e.g. students job A, then
-  enrolments job E enrols the student, E undone (`restoreStudentStatus` re-stamps it), A can
-  still be undone; same for a later students job that filled empty fields and was undone
-  (`clearStudentFields`). A hand edit is made in a transaction that is no job's commit or undo,
-  so it still counts. Guardians and enrolments keep the strict rule (no import writes another
-  job's guardian or enrolment, and the DELETE exceptions require the job's own stamp). A **deleted** family link
+  UPDATE, no app UPDATE grant). Because `last_write_xact` keeps only the latest write, the
+  student also keeps `previous_write_xact` (the stamp before the current transaction's first
+  write; trigger `student_stamp_write_xact`), and an import's commit and undo copy it onto their
+  `import_row` (`commit_previous_student_xact`, `undo_previous_student_xact`; trigger
+  `import_row_stamp_student_previous`, only in the transaction that set the job `committed` or
+  `undone`, never writable by the app; the service writes import rows after the student).
+  A student is **not** "edited" for job A when its stamp chains back to A's commit
+  (`app_import_student_stamp_excused`): the stamp is A's `committed_xact`, or the
+  `committed_xact` / `undone_xact` of another job that is now `undone`, has an `import_row` for
+  the student, and recorded there a previous stamp that itself chains back. E.g. students job A,
+  enrolments job E enrols the student, E undone (`restoreStudentStatus`): A can still be undone;
+  same for a later students job that filled empty fields and was undone (`clearStudentFields`).
+  A hand edit **anywhere** since A's commit breaks the chain and counts, including one made
+  before such a later job (review B2: A, hand edit, E, undo E: A is refused with `edited`), a
+  hand correction of a filled field, and unlinking a parent. A previous stamp of NULL (not
+  recorded, or from before 0019) is never excused. Family links, guardians and enrolments keep
+  the strict rule (no import writes another job's links, guardians or enrolments, and the
+  DELETE exceptions require the job's own stamp). Limit: stamps are per transaction, so a hand
+  edit inside a job's own commit or undo transaction cannot be told apart; the service makes
+  none. A **deleted** family link
   leaves no row to carry a stamp, so the AFTER DELETE trigger `student_guardian_stamp_student`
   (SECURITY INVOKER) stamps its student instead: unlinking a parent on the edit screen (#33,
   `removeGuardian`) makes the student "edited". A link is never moved by UPDATE (`student_id`,

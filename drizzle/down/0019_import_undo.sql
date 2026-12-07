@@ -1,7 +1,9 @@
 -- Rollback of 0019_import_undo. Applied by `pnpm db:rollback` as the owner role.
--- Drops app_import_used_records, the guardian label (guardian.import_job_id, its guard, foreign
--- key and index) and the "written by" stamps of student, student_guardian and enrolment with
--- their triggers (bookkeeping only: nothing else reads them once the policies below are back),
+-- Drops app_import_used_records and app_import_student_stamp_excused, the guardian label
+-- (guardian.import_job_id, its guard, foreign key and index), the "written by" stamps of student
+-- (with previous_write_xact), student_guardian and enrolment with their triggers, and the
+-- import_row copies of the student's previous stamp with their trigger (bookkeeping only:
+-- nothing else reads them once the policies below are back),
 -- restores the 0005 app_can_see_unlinked_guardian (no undo exception), the 0016 enrolment DELETE
 -- policy (without the enrolment stamp), the 0016 import_job_status_guard (without undone_xact,
 -- which is dropped), the table-wide UPDATE grant on student_guardian (0004) and the 0018 list of
@@ -20,6 +22,7 @@ ALTER TABLE "audit_log" FORCE ROW LEVEL SECURITY;
 
 REVOKE ALL ON FUNCTION app_import_used_records(uuid) FROM iem_app;
 DROP FUNCTION IF EXISTS app_import_used_records(uuid);
+DROP FUNCTION IF EXISTS app_import_student_stamp_excused(uuid, uuid, uuid, xid8);
 
 DROP POLICY IF EXISTS restricted_student_records_delete ON enrolment;
 CREATE POLICY restricted_student_records_delete ON enrolment AS RESTRICTIVE FOR DELETE
@@ -126,12 +129,18 @@ DROP FUNCTION IF EXISTS student_guardian_stamp_student();
 DROP TRIGGER IF EXISTS enrolment_stamp_write_xact ON enrolment;
 DROP TRIGGER IF EXISTS student_guardian_stamp_write_xact ON student_guardian;
 DROP TRIGGER IF EXISTS student_stamp_write_xact ON student;
+DROP FUNCTION IF EXISTS student_stamp_write_xact();
+DROP TRIGGER IF EXISTS import_row_stamp_student_previous ON import_row;
+DROP FUNCTION IF EXISTS import_row_stamp_student_previous();
 
 DROP INDEX IF EXISTS "guardian_tenant_import_job_idx";
 ALTER TABLE "guardian" DROP CONSTRAINT IF EXISTS "guardian_import_job_fk";
 ALTER TABLE "guardian" DROP COLUMN IF EXISTS "import_job_id";
 ALTER TABLE "student_guardian" DROP COLUMN IF EXISTS "last_write_xact";
 ALTER TABLE "student" DROP COLUMN IF EXISTS "last_write_xact";
+ALTER TABLE "student" DROP COLUMN IF EXISTS "previous_write_xact";
+ALTER TABLE "import_row" DROP COLUMN IF EXISTS "commit_previous_student_xact";
+ALTER TABLE "import_row" DROP COLUMN IF EXISTS "undo_previous_student_xact";
 ALTER TABLE "enrolment" DROP COLUMN IF EXISTS "last_write_xact";
 ALTER TABLE "import_job" DROP COLUMN IF EXISTS "undone_xact";
 
