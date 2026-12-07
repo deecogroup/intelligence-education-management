@@ -41,6 +41,20 @@ describe("clientIpFromHeaders", () => {
 });
 
 describe("normalizeIp", () => {
+  it.each([
+    ["fe80::1%eth0", "fe80::1"],
+    ["FE80::1%25en0", "fe80::1"],
+    ["[fe80::1%eth0]:443", "fe80::1"],
+    ["fe80::1%0100123456", "fe80::1"],
+  ])("strips the IPv6 zone id from %j", (v, expected) => {
+    expect(normalizeIp(v)).toBe(expected);
+    expect(clientIpFromHeaders(h(v), 1)).toBe(expected);
+  });
+
+  it.each(["1.2.3.4%eth0", "%eth0", "x".repeat(200)])("rejects %j", (v) => {
+    expect(normalizeIp(v)).toBeNull();
+  });
+
   it.each([null, undefined, "", "999.1.1.1", "1.2.3", "abc", "[nope]:80"])("rejects %j", (v) => {
     expect(normalizeIp(v)).toBeNull();
   });

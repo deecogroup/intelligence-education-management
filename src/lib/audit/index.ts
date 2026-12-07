@@ -2,7 +2,14 @@
 import "server-only";
 
 export * from "./actions";
-export { sanitizeAuditMetadata, containsPersonalData, isForbiddenMetadataKey, type AuditMetadata } from "./sanitize";
+export {
+  sanitizeAuditMetadata,
+  containsPersonalData,
+  isForbiddenMetadataKey,
+  isForbiddenMetadataString,
+  type AuditMetadata,
+} from "./sanitize";
+export { AUDIT_METADATA_SCHEMAS, validateAuditMetadata } from "./metadata";
 export { audit, writeAudit, type AuditActor, type AuditEntry, type AuditRequest } from "./write";
 export {
   auditPermissionDenied,

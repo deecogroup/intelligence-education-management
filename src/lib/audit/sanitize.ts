@@ -1,36 +1,41 @@
-import { normalizeVnPhone } from "@/lib/phone";
-
 /**
  * Audit metadata sanitiser (issue #12, acceptance criterion 3).
  *
  * `audit_log.data` says *what happened* in ids and codes; it never holds secrets or
- * personal data. Who did it, to which record, from which IP, are columns. Every metadata
- * object goes through this function before it is written; offending entries are **dropped**
- * (never stored, never echoed back), so a mistake in a caller loses detail instead of leaking
- * data or losing the audit entry.
+ * personal data. Who did it, to which record, from which IP, are columns.
+ *
+ * This is the **second layer**. The writer first keeps only the keys each action allows
+ * (./metadata.ts); this function then runs over what is left. Offending entries are
+ * **dropped** (never stored, never echoed back).
  *
  * Rules, applied at every level of nesting:
  *
  * 1. **Shape.** Plain objects, arrays, strings, finite numbers, booleans and null only.
  *    `Date` becomes an ISO string, `bigint` a string. Anything else (functions, class
- *    instances, Map, NaN) is dropped. Objects and arrays nest at most 4 levels below the root, 32 keys per object, 20 items per
- *    array; strings are cut to 200 characters.
+ *    instances, Map, NaN) is dropped. Objects and arrays nest at most 4 levels below the
+ *    root, 32 keys per object, 20 items per array; strings are cut to 200 characters
+ *    *before* any pattern is checked, so checks run in bounded time.
  * 2. **Keys** must look like identifiers (`/^[A-Za-z][A-Za-z0-9_]{0,63}$/`), so a value cannot
  *    be smuggled in as a key.
- * 3. **Secret keys** are dropped. Keys are compared lowercased without `_`/`-`:
- *    containing `password`, `passwd`, `passphrase`, `secret`, `token`, `otp`, `apikey`,
- *    `privatekey`, `cookie`, `authorization`, `credential`, `signature`, `onetimecode`,
- *    `verificationcode`; or equal to `pass`, `pwd`, `pin`, `code`. Reason and error codes are
- *    kept when named `reason`, `reasonCode`, `errorCode`.
- * 4. **Personal-data keys** are dropped: containing `name` (any name: full, first, last,
- *    user, file names that may contain a student's name), `phone`, `mobile`, `email`, `mail`,
- *    `zalo`, `address`, `birth`, `passport`, `nationalid`, `idcard`, `cccd`, `cmnd`; or equal
- *    to `dob`, `ip` (the IP is a column). Free-text keys are dropped too: containing `note`,
- *    `comment`, `message`, `description`; or equal to `text`, `body`, `content`.
- * 5. **Values** that are strings (or bigints) are dropped when they contain an email address
- *    or a Vietnamese phone number, however written (spaces, dots, `+84`; see `@/lib/phone`).
- *    A string that is exactly a uuid is always kept. Numbers are not checked: amounts are
- *    numbers and phone numbers are always strings in this code base (`normalizeVnPhone`).
+ * 3. **Secret keys** are dropped. Keys are compared lowercased without `_`/`-`; any key
+ *    *containing* `code`, `pin`, `pass`, `pwd`, `secret`, `token`, `otp`, `key`, `cookie`,
+ *    `auth`, `credential`, `signature`, `session`, `hash` or `salt` is dropped (so `smsCode`,
+ *    `passcode`, `pincode`, `resetCode`, `apiKey` are). Exceptions, exact: `reasonCode`,
+ *    `errorCode`, `statusCode`.
+ * 4. **Personal-data keys** are dropped: containing `name`, `phone`, `mobile`, `email`,
+ *    `mail`, `zalo`, `address`, `birth`, `passport`, `nationalid`, `idcard`, `cccd`, `cmnd`,
+ *    `hoten`, `url`, `link`; or equal to `ten`, `dob`, `ip`, `uri`. Keys naming a person
+ *    (`student`, `guardian`, `parent`, `teacher`, `child`, `contact`, `customer`, `person`,
+ *    `lead`, `user`, `staff`) are dropped unless they end in `id`/`ids` (`studentId` is kept,
+ *    `student` is not). Free-text keys are dropped too: containing `note`, `comment`,
+ *    `message`, `description`, `body`, `content`, `remark`, `reply`; or equal to `text`.
+ * 5. **String values** (and bigints) must be codes: printable ASCII without whitespace. A
+ *    string with a space or a non-ASCII letter (e.g. a Vietnamese name) is dropped. Strings
+ *    that contain an email address or a Vietnamese phone number, however written (fullwidth
+ *    digits, zero-width characters, spaces, dots, dashes, slashes, underscores, `+84`,
+ *    `0084`), or a URL with a query string or fragment, are dropped. A string that is exactly
+ *    a uuid is always kept. Numbers are not checked: amounts are numbers and phone numbers
+ *    are always strings in this code base (`normalizeVnPhone`).
  *
  * The rule errs towards dropping. If a legitimate key is dropped, rename it (e.g. an id or a
  * code) rather than widening the rule.
@@ -49,45 +54,94 @@ export type SanitizeResult = {
 const MAX_DEPTH = 4;
 const MAX_KEYS = 32;
 const MAX_ITEMS = 20;
-const MAX_STRING = 200;
+export const MAX_STRING = 200;
+/** Personal data is looked for slightly past the cut, so a phone or email cut in half is still found. */
+const SCAN_WINDOW = MAX_STRING + 64;
 
 const KEY_SHAPE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
-const ALLOWED_CODE_KEYS = new Set(["reason", "reasoncode", "errorcode"]);
+const ALLOWED_KEYS = new Set(["reasoncode", "errorcode", "statuscode"]);
 const FORBIDDEN_KEY_PARTS = [
   // secrets
-  "password", "passwd", "passphrase", "secret", "token", "otp", "apikey", "privatekey", "cookie",
-  "authorization", "credential", "signature", "onetimecode", "verificationcode",
+  "code", "pin", "pass", "pwd", "secret", "token", "otp", "key", "cookie", "auth", "credential",
+  "signature", "session", "hash", "salt",
   // personal data
   "name", "phone", "mobile", "email", "mail", "zalo", "address", "birth", "passport", "nationalid",
-  "idcard", "cccd", "cmnd",
+  "idcard", "cccd", "cmnd", "hoten", "url", "link",
   // free text
-  "note", "comment", "message", "description",
+  "note", "comment", "message", "description", "body", "content", "remark", "reply",
 ];
-const FORBIDDEN_KEYS_EXACT = new Set(["pass", "pwd", "pin", "code", "dob", "ip", "text", "body", "content"]);
+const FORBIDDEN_KEYS_EXACT = new Set(["ten", "dob", "ip", "text", "uri"]);
+/** Keys naming a person are allowed only as ids (`studentId`, `parentIds`). */
+const PERSON_KEY_PARTS = [
+  "student", "guardian", "parent", "teacher", "child", "contact", "customer", "person", "lead", "user", "staff",
+];
+const ID_SUFFIX = /ids?$/;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const EMAIL = /[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}/i;
-// A run of 9-12 digits, optionally with `+` and single separators between digits, not glued
-// to other digits. Each candidate is confirmed with normalizeVnPhone.
-const PHONE_CANDIDATE = /(?<!\d)\+?\d(?:[\s.\-()]?\d){8,11}(?!\d)/g;
+const UUID_ANYWHERE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+// Bounded quantifiers: linear time on any input (RFC 5321 limits: 64 local, 255 domain).
+const EMAIL = /[^\s@<>"',;]{1,64}@[^\s@<>"',;]{1,255}\.[a-z]{2,24}/i;
+// Digits with at most three separator characters between them (whitespace already collapsed).
+const DIGIT_RUN = /\d(?:[ .\-()/_]{0,3}\d)*/g;
+/** Printable ASCII, no whitespace. */
+const CODE_LIKE = /^[\x21-\x7e]*$/;
+// A URL (scheme, `www.` or an absolute path) followed somewhere by a query string or fragment.
+const URL_WITH_QUERY = /(?:[a-z][a-z0-9+.-]{0,31}:\/\/|www\.|^\/)[^\s?#]{0,2048}[?#]/i;
 
-/** True for a key that must never be stored in audit metadata. */
+/** Lowercase, without `_`/`-`. */
+const normalizeKey = (key: string) => key.toLowerCase().replace(/[_-]/g, "");
+
+/** True for a key that must never be stored in audit metadata. Also used by the database tests. */
 export function isForbiddenMetadataKey(key: string): boolean {
   if (!KEY_SHAPE.test(key)) return true;
-  const k = key.toLowerCase().replace(/[_-]/g, "");
-  if (ALLOWED_CODE_KEYS.has(k)) return false;
+  const k = normalizeKey(key);
+  if (ALLOWED_KEYS.has(k)) return false;
   if (FORBIDDEN_KEYS_EXACT.has(k)) return true;
-  return FORBIDDEN_KEY_PARTS.some((part) => k.includes(part));
+  if (FORBIDDEN_KEY_PARTS.some((part) => k.includes(part))) return true;
+  return PERSON_KEY_PARTS.some((part) => k.includes(part)) && !ID_SUFFIX.test(k);
+}
+
+/**
+ * Folds the ways people disguise numbers and addresses: NFKC (fullwidth digits and `＠`),
+ * format characters removed (zero-width spaces, joiners, bidi marks), whitespace collapsed.
+ */
+function normalizeForScan(value: string): string {
+  return value.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ");
+}
+
+/**
+ * True if a run of digits contains a Vietnamese phone number at any position: ten digits
+ * starting with 0 (national form, also `0084…`), or `84` followed by nine digits (`+84…`),
+ * or exactly nine digits (a number that lost its leading 0).
+ */
+function digitsContainPhone(digits: string): boolean {
+  if (digits.length === 9) return true;
+  for (let i = 0; i + 10 <= digits.length; i++) {
+    if (digits[i] === "0") return true;
+    if (digits[i] === "8" && digits[i + 1] === "4" && i + 11 <= digits.length) return true;
+  }
+  return false;
 }
 
 /** True for a string that contains an email address or a Vietnamese phone number. */
 export function containsPersonalData(value: string): boolean {
   if (UUID.test(value)) return false;
-  if (EMAIL.test(value)) return true;
-  for (const m of value.matchAll(PHONE_CANDIDATE)) {
-    if (normalizeVnPhone(m[0]) !== null) return true;
+  // Uuids inside a longer string are ids, not phone numbers: take them out before scanning.
+  const v = normalizeForScan(value).replace(UUID_ANYWHERE, " ");
+  if (EMAIL.test(v)) return true;
+  for (const m of v.matchAll(DIGIT_RUN)) {
+    if (m[0].length >= 9 && digitsContainPhone(m[0].replace(/\D/g, ""))) return true;
   }
   return false;
+}
+
+/** True for a string value that may not be stored in audit metadata (rule 5). */
+export function isForbiddenMetadataString(value: string): boolean {
+  if (UUID.test(value)) return false;
+  const stored = value.slice(0, MAX_STRING);
+  if (!CODE_LIKE.test(stored)) return true;
+  if (URL_WITH_QUERY.test(stored)) return true;
+  return containsPersonalData(value.slice(0, SCAN_WINDOW));
 }
 
 const DROP = Symbol("drop");
@@ -99,7 +153,7 @@ function clean(value: unknown, path: string, depth: number, dropped: string[]): 
   if (typeof value === "bigint") value = value.toString();
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? DROP : value.toISOString();
   if (typeof value === "string") {
-    if (containsPersonalData(value)) return DROP;
+    if (isForbiddenMetadataString(value)) return DROP;
     return value.length > MAX_STRING ? value.slice(0, MAX_STRING) : value;
   }
   if (depth >= MAX_DEPTH) return DROP;

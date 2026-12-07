@@ -36,6 +36,7 @@ export default defineConfig({
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
         // The import wizard runs against a fake tenant in tests (see src/lib/env.ts).
-        env: { FEATURE_IMPORT_WIZARD: "demo" },
+        // `pnpm start` is a production build, which requires TRUSTED_PROXY_HOPS; no proxy here.
+        env: { FEATURE_IMPORT_WIZARD: "demo", TRUSTED_PROXY_HOPS: process.env.TRUSTED_PROXY_HOPS ?? "0" },
       },
 });

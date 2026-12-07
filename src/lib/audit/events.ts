@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { RequestContext, Tx } from "@/db";
 import { clientIpFromHeaders } from "@/lib/request/client-ip";
 import type { AuditEntityType, SignInFailureReason, SignInMethod } from "./actions";
+import { PERMISSION_KEY } from "./metadata";
 import { audit, type AuditRequest } from "./write";
 
 // Audit calls for sign-in, sign-out and permission denials. Sign-in and sign-out (#5) and the
@@ -58,13 +59,14 @@ export function auditSignInFailed(
   });
 }
 
-const PERMISSION_KEY = /^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/;
 const isUuid = (v: string | null | undefined): v is string => !!v && z.uuid().safeParse(v).success;
 
 /**
  * A request refused with 403 (`auth.forbidden`). `permission` is the `can()` key, e.g.
  * `import.upload`. `entityId` and `branchId` may come from the client: anything that is not a
- * uuid is ignored, and a branch outside this center is stored as null.
+ * uuid is ignored, and a branch outside this center is stored as null (the `branch_id`
+ * column, looked up under RLS by the writer). The requested branch is not copied into the
+ * metadata, so another center's branch id is never stored.
  *
  * Without `tx` the entry gets its own transaction, so it is kept even though the request
  * fails; that is the recommended use.
@@ -87,7 +89,7 @@ export function auditPermissionDenied(
     "permission.denied",
     input.entityType,
     isUuid(input.entityId) ? input.entityId : null,
-    { permission: input.permission, role: ctx.role, requestedBranchId: branchId },
+    { permission: input.permission, role: ctx.role },
     { tx, request: input.request, branchId },
   );
 }

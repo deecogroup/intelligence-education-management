@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { AUDIT_USER_AGENT_MAX, auditLog, withTenant, type RequestContext, type Tx } from "@/db";
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES, type AuditAction, type AuditEntityType } from "./actions";
-import { containsPersonalData, sanitizeAuditMetadata } from "./sanitize";
+import { validateAuditMetadata } from "./metadata";
+import { containsPersonalData, sanitizeAuditMetadata, type AuditMetadata } from "./sanitize";
 import { normalizeIp } from "@/lib/request/client-ip";
 
 /**
@@ -35,10 +36,13 @@ export type AuditEntry = {
   entityId?: string | null;
   /** Branch the record belongs to. Ignored (stored as null) if it is not a branch of this tenant. */
   branchId?: string | null;
-  /** Ids and codes only; sanitised before writing (see ./sanitize.ts). */
+  /** Only the keys the action allows (./metadata.ts), then sanitised (./sanitize.ts). */
   metadata?: Record<string, unknown>;
   request?: AuditRequest;
-  /** Default: the user of the transaction's context (`app.user_id`), or `anonymous` before sign-in. */
+  /**
+   * Default: the user of the transaction's context (`app.user_id`), or `anonymous` before
+   * sign-in. A user id that is not a user of this tenant is stored as `anonymous`.
+   */
   actor?: AuditActor;
 };
 
@@ -68,8 +72,10 @@ const entrySchema = z.object({
  * The entry commits or rolls back with the caller's work. For events that must be kept even
  * when the request fails (denials), use `audit()` without a transaction.
  *
- * Throws on a programming error (unknown action, malformed id); metadata is never a reason
- * to throw, offending keys are dropped.
+ * Throws on a programming error (unknown action, malformed id). Metadata that is not allowed
+ * for the action, or that the sanitiser drops, throws outside production (so tests catch the
+ * caller); in production the entries are dropped and only their number is stored, as
+ * `droppedCount`, so the audit entry is never lost.
  */
 export function writeAudit(tx: Tx, entry: AuditEntry): Promise<void> {
   return insertAudit(tx, entry, null);
@@ -83,16 +89,21 @@ async function insertAudit(tx: Tx, entry: AuditEntry, tenantId: string | null): 
     throw new Error("audit entityId must be a uuid or a short code, not personal data");
   }
 
-  const { data } = sanitizeAuditMetadata(entry.metadata);
+  const data = cleanMetadata(e.action, entry.metadata);
   const requestId = entry.request?.requestId;
   const actor = e.actor;
+  // The actor's user id is looked up under RLS, like the branch: a user of another tenant
+  // (or a deleted one) is not found and the entry is stored as anonymous.
   // audit_log_actor_user_check: only `user` has an actor_user_id; a user without one is anonymous.
+  const userId =
+    actor === undefined ? sql`app_current_user_id()` : actor.type === "user" ? actor.userId : null;
+  const resolvedUserId = userId === null ? null : sql`(select id from app_user where id = ${userId})`;
   const actorType =
-    actor === undefined
-      ? sql`case when app_current_user_id() is null then 'anonymous' else 'user' end`
-      : actor.type === "user" && actor.userId === null
+    actor !== undefined && actor.type !== "user"
+      ? actor.type
+      : resolvedUserId === null
         ? "anonymous"
-        : actor.type;
+        : sql`case when ${resolvedUserId} is null then 'anonymous' else 'user' end`;
 
   await tx.insert(auditLog).values({
     tenantId: tenantId ?? sql`app_current_tenant_id()`,
@@ -100,7 +111,7 @@ async function insertAudit(tx: Tx, entry: AuditEntry, tenantId: string | null): 
     // the caller's transaction; look it up under RLS instead and store null if not found.
     branchId: e.branchId ? sql`(select id from branch where id = ${e.branchId})` : null,
     actorType,
-    actorUserId: actor === undefined ? sql`app_current_user_id()` : actor.type === "user" ? actor.userId : null,
+    actorUserId: resolvedUserId,
     action: e.action,
     entityType: e.entityType,
     entityId,
@@ -109,6 +120,22 @@ async function insertAudit(tx: Tx, entry: AuditEntry, tenantId: string | null): 
     ipAddress: normalizeIp(entry.request?.ip),
     userAgent: cleanUserAgent(entry.request?.userAgent),
   });
+}
+
+/**
+ * Metadata through both layers: the action's allowlist, then the generic sanitiser.
+ * Dropped entries throw outside production and become `droppedCount` in production.
+ */
+function cleanMetadata(action: AuditAction, metadata: unknown): AuditMetadata {
+  const allowed = validateAuditMetadata(action, metadata);
+  const { data, dropped } = sanitizeAuditMetadata(allowed.data);
+  const all = [...allowed.dropped, ...dropped];
+  if (all.length === 0) return data;
+  if (process.env.NODE_ENV !== "production") {
+    // Key paths only (malformed keys are never echoed), never values.
+    throw new Error(`audit metadata for ${action} has entries that are not allowed: ${all.join(", ")}`);
+  }
+  return { ...data, droppedCount: all.length };
 }
 
 /**

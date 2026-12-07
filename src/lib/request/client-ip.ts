@@ -29,13 +29,22 @@ export function clientIpFromHeaders(
   return normalizeIp(entries[entries.length - hops]);
 }
 
-/** A bare IPv4 or IPv6 address, or null. Accepts "1.2.3.4:5678" and "[2001:db8::1]:443". */
+/**
+ * A bare IPv4 or IPv6 address, or null. Accepts "1.2.3.4:5678" and "[2001:db8::1]:443".
+ * An IPv6 zone id ("fe80::1%eth0", "[fe80::1%25eth0]:443") is removed: it names an interface
+ * on the proxy's host, is not part of the address and can hold arbitrary text.
+ */
 export function normalizeIp(value: string | null | undefined): string | null {
   if (!value) return null;
   let v = value.trim();
+  if (v.length > 128) return null;
   const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(v);
   if (bracketed) v = bracketed[1];
   else if (/^[\d.]+:\d+$/.test(v)) v = v.slice(0, v.lastIndexOf(":"));
+  if (v.includes(":")) {
+    const zone = v.indexOf("%");
+    if (zone !== -1) v = v.slice(0, zone);
+  }
   if (v.length > 45 || isIP(v) === 0) return null;
   return v.toLowerCase();
 }

@@ -27,7 +27,13 @@ const schema = z
     // 0 = no trusted proxy: the client IP is unknown and recorded as null (local development).
     // Expected 1 behind Azure Container Apps ingress (verify on staging). Set it exactly: too high lets clients choose
     // their own IP (spoofing the audit log and rate limits), too low records a proxy's IP.
-    TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+    // Required when NODE_ENV=production (no silent default there); 0 elsewhere.
+    TRUSTED_PROXY_HOPS: z
+      .string()
+      .trim()
+      .regex(/^[0-5]$/, "TRUSTED_PROXY_HOPS must be an integer from 0 to 5")
+      .transform(Number)
+      .optional(),
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === "production" && !value.APP_ROOT_DOMAIN) {
@@ -37,8 +43,19 @@ const schema = z
         message: "APP_ROOT_DOMAIN is required when NODE_ENV=production",
       });
     }
+    if (value.NODE_ENV === "production" && value.TRUSTED_PROXY_HOPS === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["TRUSTED_PROXY_HOPS"],
+        message: "TRUSTED_PROXY_HOPS is required when NODE_ENV=production (0 if no reverse proxy)",
+      });
+    }
   })
-  .transform((value) => ({ ...value, APP_ROOT_DOMAIN: value.APP_ROOT_DOMAIN ?? DEV_ROOT_DOMAIN }));
+  .transform((value) => ({
+    ...value,
+    APP_ROOT_DOMAIN: value.APP_ROOT_DOMAIN ?? DEV_ROOT_DOMAIN,
+    TRUSTED_PROXY_HOPS: value.TRUSTED_PROXY_HOPS ?? 0,
+  }));
 
 export type Env = z.infer<typeof schema>;
 

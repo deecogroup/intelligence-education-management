@@ -46,6 +46,8 @@ services:
       # App role: row-level security always applies.
       DATABASE_URL: postgres://iem_app:dev_app_pw@db:5432/iem
       APP_ROOT_DOMAIN: localhost:3000
+      # Required in production builds. No reverse proxy locally: the client IP is not recorded.
+      TRUSTED_PROXY_HOPS: "0"
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

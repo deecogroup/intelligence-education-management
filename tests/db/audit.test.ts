@@ -1,7 +1,7 @@
 // Audit log writer (issue #12), against a real database as the APP role.
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { withTenant } from "@/db/tenant";
 import type { RequestContext } from "@/db/context";
@@ -11,6 +11,8 @@ import {
   auditSignIn,
   auditSignInFailed,
   auditSignOut,
+  containsPersonalData,
+  isForbiddenMetadataKey,
   writeAudit,
   type AuditAction,
 } from "@/lib/audit";
@@ -18,6 +20,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
 const ownerA = A.users.find((u) => u.role === "owner")!;
+const ownerB = B.users.find((u) => u.role === "owner")!;
 const teacherA = A.users.find((u) => u.role === "teacher")!;
 
 const ownerCtx = (t: typeof A): RequestContext => ({
@@ -63,6 +66,9 @@ beforeAll(() => {
 });
 afterAll(async () => {
   await app.close();
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 async function rows<T>(db: Db | Tx, query: ReturnType<typeof sql>): Promise<T[]> {
@@ -182,6 +188,37 @@ describe("writeAudit inside the caller's transaction", () => {
 });
 
 describe("actor, action and user agent constraints", () => {
+  it("stores another tenant's user id as an anonymous actor", async () => {
+    const [explicit, fromCtx] = [randomUUID(), randomUUID()];
+    // Explicit actor: a user id of tenant B in tenant A's transaction.
+    await withTenant(
+      ownerCtx(A),
+      (tx) =>
+        writeAudit(tx, {
+          action: "permission.denied",
+          entityType: "tenant",
+          entityId: explicit,
+          actor: { type: "user", userId: ownerB.id },
+        }),
+      app.db,
+    );
+    // Default actor: a context that (wrongly) carries tenant B's user.
+    await audit({ ...ownerCtx(A), userId: ownerB.id }, "permission.denied", "tenant", fromCtx);
+    for (const entityId of [explicit, fromCtx]) {
+      const [r] = await entries(ownerCtx(A), "permission.denied", entityId);
+      expect(r).toMatchObject({ tenant_id: A.id, actor_type: "anonymous", actor_user_id: null });
+    }
+  });
+
+  it("stores an unknown user id as an anonymous actor", async () => {
+    const entityId = randomUUID();
+    await audit(ownerCtx(A), "permission.denied", "tenant", entityId, undefined, {
+      actor: { type: "user", userId: randomUUID() },
+    });
+    const [r] = await entries(ownerCtx(A), "permission.denied", entityId);
+    expect(r).toMatchObject({ actor_type: "anonymous", actor_user_id: null });
+  });
+
   it("defaults to an anonymous actor in the pre-sign-in context", async () => {
     const entityId = randomUUID();
     await withTenant(anonCtx(A), (tx) => writeAudit(tx, { action: "permission.denied", entityType: "tenant", entityId }), app.db);
@@ -294,8 +331,9 @@ describe("permission denials", () => {
       actor_user_id: teacherA.id,
       branch_id: A.branches[1].id,
       entity_type: "import_job",
-      data: { permission: "import.upload", role: "teacher", requestedBranchId: A.branches[1].id },
     });
+    // The branch is the column; it is not repeated in the metadata.
+    expect(r.data).toEqual({ permission: "import.upload", role: "teacher" });
   });
 
   it("stores another tenant's branch id as null instead of failing the request", async () => {
@@ -309,6 +347,9 @@ describe("permission denials", () => {
     });
     const [r] = await entries(ownerCtx(A), "permission.denied", entityId);
     expect(r.branch_id).toBeNull();
+    // Nor is it kept in the metadata, or anywhere else in the row.
+    expect(r.data).toEqual({ permission: "import.upload", role: "teacher" });
+    expect(JSON.stringify(r)).not.toContain(B.branches[0].id);
   });
 
   it("ignores client-supplied ids that are not uuids", async () => {
@@ -331,40 +372,76 @@ describe("permission denials", () => {
 });
 
 describe("metadata never holds secrets or personal data", () => {
-  it("drops passwords, one-time codes, tokens, names, phones and emails before writing", async () => {
+  const BAD = {
+    permission: "branch.update",
+    password: "hunter2hunter2",
+    otp: "123456",
+    smsCode: "654321",
+    sessionToken: "secret-token-value",
+    student: "Nguyễn Văn Mẫu",
+    phone: "0100 123 456",
+    email: "parent@example.com",
+    other: "gọi 0100.123.456",
+    nested: { guardianEmail: "x@example.com", list: ["+84 100 123 456"] },
+  };
+  const LEAKS = ["hunter2", "123456", "654321", "token", "Nguyễn", "0100", "example.com", "100 123"];
+
+  it("outside production, refuses metadata the action does not allow and writes nothing", async () => {
     const entityId = randomUUID();
-    await audit(ownerCtx(A), "permission.denied", "app_user", entityId, {
-      reason: "kept",
-      password: "hunter2hunter2",
-      otp: "123456",
-      code: "654321",
-      sessionToken: "secret-token-value",
-      fullName: "Nguyễn Văn Mẫu",
-      phone: "0100 123 456",
-      email: "parent@example.com",
-      other: "gọi 0100.123.456",
-      nested: { guardianEmail: "x@example.com", list: ["+84 100 123 456"] },
-    });
-    const [r] = await entries(ownerCtx(A), "permission.denied", entityId);
-    expect(r.data).toEqual({ reason: "kept", nested: { list: [] } });
-    const stored = JSON.stringify(r.data);
-    for (const leak of ["hunter2", "123456", "654321", "token", "Nguyễn", "0100", "example.com", "100 123"]) {
-      expect(stored).not.toContain(leak);
-    }
+    await expect(audit(ownerCtx(A), "permission.denied", "app_user", entityId, BAD)).rejects.toThrow(
+      /permission\.denied has entries that are not allowed/,
+    );
+    const message = await audit(ownerCtx(A), "permission.denied", "app_user", entityId, BAD).catch(
+      (e: Error) => e.message,
+    );
+    for (const leak of LEAKS) expect(message).not.toContain(leak);
+    expect(await entries(ownerCtx(A), "permission.denied", entityId)).toHaveLength(0);
   });
 
-  it("no stored entry has a forbidden top-level metadata key", async () => {
-    const forbidden = await withTenant(
-      ownerCtx(A),
-      (tx) =>
-        rows<{ n: number }>(
-          tx,
-          sql`select count(*)::int as n from audit_log, jsonb_object_keys(coalesce(data, '{}'::jsonb)) k
-              where k ~* '(password|passwd|secret|token|otp|phone|email|name|cookie)' or lower(k) in ('code', 'pin')`,
-        ),
+  it("in production, keeps only allowed keys and stores the number dropped, never their paths", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const entityId = randomUUID();
+    await audit(ownerCtx(A), "permission.denied", "app_user", entityId, BAD);
+    const [r] = await entries(ownerCtx(A), "permission.denied", entityId);
+    expect(r.data).toEqual({ permission: "branch.update", droppedCount: 9 });
+    const stored = JSON.stringify(r);
+    for (const leak of [...LEAKS, "smsCode", "student", "nested"]) expect(stored).not.toContain(leak);
+  });
+
+  /** Every key of a stored metadata value, at any depth. */
+  function allKeys(value: unknown, out: string[] = []): string[] {
+    if (Array.isArray(value)) value.forEach((v) => allKeys(v, out));
+    else if (value !== null && typeof value === "object") {
+      for (const [k, v] of Object.entries(value)) {
+        out.push(k);
+        allKeys(v, out);
+      }
+    }
+    return out;
+  }
+
+  /** Every string of a stored metadata value, at any depth. */
+  function allStrings(value: unknown, out: string[] = []): string[] {
+    if (typeof value === "string") out.push(value);
+    else if (Array.isArray(value)) value.forEach((v) => allStrings(v, out));
+    else if (value !== null && typeof value === "object") Object.values(value).forEach((v) => allStrings(v, out));
+    return out;
+  }
+
+  it.each([
+    ["A", A],
+    ["B", B],
+  ])("no stored entry of tenant %s has a forbidden metadata key or value, at any depth", async (_name, t) => {
+    await audit(ownerCtx(t), "permission.denied", "tenant", randomUUID(), { permission: "branch.update" });
+    const stored = await withTenant(
+      ownerCtx(t),
+      (tx) => rows<{ data: unknown }>(tx, sql`select data from audit_log where data is not null`),
       app.db,
     );
-    expect(forbidden[0].n).toBe(0);
+    expect(stored.length).toBeGreaterThan(0);
+    const keys = stored.flatMap((r) => allKeys(r.data));
+    expect(keys.filter(isForbiddenMetadataKey)).toEqual([]);
+    expect(stored.flatMap((r) => allStrings(r.data)).filter(containsPersonalData)).toEqual([]);
   });
 });
 

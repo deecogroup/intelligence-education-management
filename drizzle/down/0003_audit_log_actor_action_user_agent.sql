@@ -1,6 +1,7 @@
 -- Rollback of 0003_audit_log_actor_action_user_agent. Applied by `pnpm db:rollback` as the
 -- owner role. Restores the 0002 state without losing entries: anonymous actors become `user`
 -- with a null actor_user_id, and the user agent moves back into data.userAgent.
+-- Rows the up migration deleted (action 'test.%', test-suite leftovers) are not restored.
 ALTER TABLE "audit_log" DROP CONSTRAINT IF EXISTS "audit_log_actor_type_check";
 ALTER TABLE "audit_log" DROP CONSTRAINT IF EXISTS "audit_log_actor_user_check";
 ALTER TABLE "audit_log" DROP CONSTRAINT IF EXISTS "audit_log_action_check";
