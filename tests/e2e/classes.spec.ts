@@ -69,12 +69,12 @@ test("a branch manager creates a class: room smaller than the maximum warns, ove
   await dialog.getByLabel("Sĩ số tối đa").fill("14");
   await dialog.getByLabel("Sĩ số tối thiểu để mở lớp").fill("5");
   // AC2: warned, not blocked.
-  await expect(dialog.getByTestId("class-over-room")).toHaveText("Sĩ số tối đa lớn hơn sức chứa phòng (12 chỗ). Lớp chỉ nhận tối đa 12 học viên.");
+  await expect(dialog.getByTestId("class-over-room")).toHaveText("Sĩ số tối đa lớn hơn sức chứa phòng (12 chỗ). Lớp vẫn được lưu nhưng chỉ nhận tối đa 12 học viên.");
   await dialog.getByTestId("class-over-room").scrollIntoViewIfNeeded();
   await shot(page, info, "form-warning");
 
   await dialog.getByRole("button", { name: "Lưu" }).click();
-  const overlap = slot2.getByText("Khung giờ này trùng với một khung giờ khác của lớp trong cùng ngày.");
+  const overlap = slot2.getByText("Khung giờ này trùng với khung giờ 1 trong cùng ngày. Vui lòng đổi giờ hoặc xóa một khung giờ.");
   await expect(overlap).toBeVisible();
   await overlap.scrollIntoViewIfNeeded();
   await shot(page, info, "validation");
@@ -94,13 +94,13 @@ test("a branch manager creates a class: room smaller than the maximum warns, ove
   await expect(row).toContainText("T2, T4 18:00–19:30");
   await expect(row).toContainText("04/01/2027");
   await expect(row).toContainText("0/12");
-  await expect(row).toContainText("Dự kiến");
+  await expect(row).toContainText("Chờ mở lớp");
   await expect(page.getByText("₫")).toHaveCount(0);
   await shot(page, info, "list");
 
   // AC6: the user sets the class open.
   await row.getByRole("button", { name: `Sửa lớp học ${code}` }).click();
-  await expect(dialog.getByText("Có sau khi tạo các buổi học")).toBeVisible();
+  await expect(dialog.getByText("Sẽ có sau khi tạo các buổi học.")).toBeVisible();
   await pick(page, dialog, "Trạng thái", "Đã mở lớp");
   await dialog.getByRole("button", { name: "Lưu" }).click();
   await expect(dialog).toBeHidden();
@@ -135,7 +135,7 @@ test("the accountant reads the class list without add or edit buttons", async ({
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/classes"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lớp học");
-  await expect(page.getByTestId("classes-read-only")).toHaveText("Bạn chỉ xem được danh sách lớp học.");
+  await expect(page.getByTestId("classes-read-only")).toHaveText("Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên thêm hoặc sửa được lớp học.");
   await expect(page.getByRole("button", { name: "Thêm lớp học" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Sửa lớp học/ })).toHaveCount(0);
 });
@@ -148,7 +148,9 @@ test("a teacher sees only their own classes, read-only", async ({ page, baseURL 
   for (const c of classes) {
     await expect(rowOf(page, info, c.code), c.code).toHaveCount(c.teacherId === T1.id ? 1 : 0);
   }
-  await expect(page.getByTestId("classes-read-only")).toBeVisible();
+  // The intro says it; the note for other read-only staff is not shown to teachers.
+  await expect(page.getByTestId("classes-read-only")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Thêm lớp học" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Sửa lớp học/ })).toHaveCount(0);
   await shot(page, info, "teacher");
 });

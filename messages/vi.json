@@ -455,17 +455,17 @@
       "link_needs_all_branches": "Chỉ chủ trung tâm hoặc người quản lý tất cả chi nhánh dạy của giáo viên này mới đổi được người dùng liên kết."
     },
     "classes": {
-      "code_taken": "Chi nhánh đã có lớp học với mã lớp này.",
-      "slot_end_before_start": "Giờ kết thúc phải sau giờ bắt đầu.",
-      "slots_overlap": "Khung giờ này trùng với một khung giờ khác của lớp trong cùng ngày.",
-      "min_over_max": "Sĩ số tối thiểu để mở lớp không được lớn hơn sĩ số tối đa.",
-      "course_not_offered": "Khóa học này không mở tại chi nhánh đã chọn.",
-      "course_retired": "Khóa học này đã ngừng mở nên không tạo được lớp mới.",
-      "teacher_not_at_branch": "Giáo viên này không dạy tại chi nhánh của lớp.",
+      "code_taken": "Chi nhánh đã có lớp học với mã lớp này. Vui lòng nhập mã khác.",
+      "slot_end_before_start": "Giờ kết thúc phải sau giờ bắt đầu. Vui lòng sửa lại giờ.",
+      "slots_overlap": "Khung giờ này trùng với khung giờ {n} trong cùng ngày. Vui lòng đổi giờ hoặc xóa một khung giờ.",
+      "min_over_max": "Sĩ số tối thiểu để mở lớp không được lớn hơn sĩ số tối đa. Vui lòng sửa một trong hai số.",
+      "course_not_offered": "Khóa học này không mở tại chi nhánh đã chọn. Vui lòng chọn khóa học khác.",
+      "course_retired": "Khóa học này đã ngừng mở nên không tạo được lớp mới. Vui lòng chọn khóa học khác.",
+      "teacher_not_at_branch": "Giáo viên này không dạy tại chi nhánh của lớp. Vui lòng chọn giáo viên khác.",
       "teacher_inactive": "Giáo viên này đã ngừng dạy. Vui lòng chọn giáo viên khác.",
       "room_inactive": "Phòng học này đã ngừng sử dụng. Vui lòng chọn phòng khác.",
       "schedule_locked": "Lớp đã có buổi học đã dạy nên không đổi được ngày khai giảng và lịch học hằng tuần.",
-      "status_locked": "Lớp đã có buổi học đã dạy nên không chuyển về “Dự kiến” được."
+      "status_locked": "Lớp đã có buổi học đã dạy nên không chuyển về “Chờ mở lớp” được."
     }
   },
   "messageTemplates": {
@@ -961,7 +961,7 @@
     "intro": "Lớp học của từng chi nhánh: khóa học, giáo viên, phòng học, lịch học hằng tuần và sĩ số.",
     "introTeacher": "Các lớp bạn được phân công dạy.",
     "add": "Thêm lớp học",
-    "readOnly": "Bạn chỉ xem được danh sách lớp học.",
+    "readOnly": "Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên thêm hoặc sửa được lớp học.",
     "edit": "Sửa",
     "editLabel": "Sửa lớp học {code}",
     "empty": {
@@ -986,7 +986,7 @@
     },
     "sizeValue": "{count}/{max}",
     "status": {
-      "planned": "Dự kiến",
+      "planned": "Chờ mở lớp",
       "open": "Đã mở lớp",
       "finished": "Đã kết thúc",
       "cancelled": "Đã hủy"
@@ -1021,7 +1021,7 @@
       "choose": "Chọn",
       "chooseError": "Vui lòng chọn một mục trong danh sách.",
       "code": "Mã lớp",
-      "codeHint": "Không trùng với lớp khác cùng chi nhánh, ví dụ TN1-A.",
+      "codeHint": "Không trùng với lớp khác cùng chi nhánh, <example>ví dụ TN1-A</example>.",
       "codeError": "Vui lòng nhập mã lớp (tối đa 30 ký tự).",
       "name": "Tên lớp",
       "nameError": "Vui lòng nhập tên lớp (tối đa 120 ký tự).",
@@ -1049,11 +1049,11 @@
       "min": "Sĩ số tối thiểu để mở lớp",
       "minHint": "Không bắt buộc.",
       "minError": "Sĩ số tối thiểu phải là số nguyên lớn hơn 0 (tối đa 500), hoặc để trống.",
-      "overRoom": "Sĩ số tối đa lớn hơn sức chứa phòng ({count} chỗ). Lớp chỉ nhận tối đa {count} học viên.",
+      "overRoom": "Sĩ số tối đa lớn hơn sức chứa phòng ({count} chỗ). Lớp vẫn được lưu nhưng chỉ nhận tối đa {count} học viên.",
       "status": "Trạng thái",
-      "statusHint": "Lớp mới ở trạng thái “Dự kiến”. Chuyển sang “Đã mở lớp” khi lớp chính thức mở.",
+      "statusHint": "Lớp mới ở trạng thái “Chờ mở lớp”. Chuyển sang “Đã mở lớp” khi lớp chính thức mở.",
       "plannedEnd": "Ngày kết thúc dự kiến",
-      "plannedEndEmpty": "Có sau khi tạo các buổi học",
+      "plannedEndEmpty": "Sẽ có sau khi tạo các buổi học.",
       "futureSessions": "Giáo viên và phòng học mới áp dụng cho các buổi học từ hôm nay trở đi. Buổi học đã dạy giữ nguyên.",
       "save": "Lưu",
       "saving": "Đang lưu…",

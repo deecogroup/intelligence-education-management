@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toaster";
-import { formatPattern, MAX_SLOTS, type Slot } from "@/features/classes/pattern";
+import { formatPattern, MAX_SLOTS, slotProblems, type Slot } from "@/features/classes/pattern";
 import type { ClassFormOptions, ClassSaved, ClassView } from "@/features/classes/service";
 import type { ClassStatus } from "@/db/schema";
 import type { AppError, Result } from "@/lib/errors";
@@ -39,12 +39,15 @@ export function ClassesView({
   branches,
   options,
   showBranch,
+  showReadOnly = true,
 }: {
   classes: ClassView[];
   branches: BranchOption[];
   /** Choices per branch where the user may create or edit classes (empty: read-only). */
   options: ClassFormOptions[];
   showBranch: boolean;
+  /** The read-only note for staff who cannot plan classes (teachers have their own intro). */
+  showReadOnly?: boolean;
 }) {
   const t = useTranslations("classes");
   const [editing, setEditing] = useState<ClassView | "new" | null>(null);
@@ -52,6 +55,16 @@ export function ClassesView({
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
   const sorted = [...classes].sort((a, b) => (order.get(a.branchId) ?? 0) - (order.get(b.branchId) ?? 0) || a.code.localeCompare(b.code, "vi"));
   const pattern = (c: ClassView) => (c.slots.length ? formatPattern(c.slots, (d) => t(`weekdayShort.${d}` as never)) : "—");
+  // Desktop: one weekday group per unbreakable span, so a group never wraps inside itself.
+  const patternGroups = (c: ClassView) =>
+    pattern(c)
+      .split("; ")
+      .map((g, i, all) => (
+        <span key={i} className="whitespace-nowrap">
+          {g}
+          {i < all.length - 1 ? "; " : ""}
+        </span>
+      ));
   const size = (c: ClassView) => {
     const limit = c.roomCapacity !== null ? Math.min(c.maxStudents, c.roomCapacity) : c.maxStudents;
     return t("sizeValue", { count: c.studentCount, max: limit });
@@ -75,9 +88,11 @@ export function ClassesView({
       {addButton ? (
         sorted.length > 0 && <div className="flex justify-end">{addButton}</div>
       ) : (
-        <p className="text-sm text-muted-foreground" data-testid="classes-read-only">
-          {t("readOnly")}
-        </p>
+        showReadOnly && (
+          <p className="text-sm text-muted-foreground" data-testid="classes-read-only">
+            {t("readOnly")}
+          </p>
+        )
       )}
       {sorted.length === 0 ? (
         <EmptyState title={t("empty.title")} description={addButton ? t("empty.body") : undefined} action={addButton} />
@@ -106,14 +121,14 @@ export function ClassesView({
                 {sorted.map((c) => (
                   <TableRow key={c.id} data-class={c.code}>
                     <TableCell>
-                      <div className="font-medium">{c.code}</div>
+                      <div className="whitespace-nowrap font-medium">{c.code}</div>
                       <div className="text-xs text-muted-foreground">{c.name}</div>
                     </TableCell>
                     {showBranch && <TableCell>{branchName.get(c.branchId) ?? "—"}</TableCell>}
                     <TableCell>{c.courseName}</TableCell>
                     <TableCell>{c.teacherName ?? "—"}</TableCell>
                     <TableCell>{c.roomName ?? "—"}</TableCell>
-                    <TableCell className="tabular-nums">{pattern(c)}</TableCell>
+                    <TableCell className="tabular-nums">{patternGroups(c)}</TableCell>
                     <TableCell className="tabular-nums">{formatDate(c.startDate)}</TableCell>
                     <TableCell className="text-right tabular-nums">{size(c)}</TableCell>
                     <TableCell>{status(c)}</TableCell>
@@ -165,7 +180,7 @@ export function ClassesView({
 function useErrorText() {
   const t = useTranslations("classes");
   const te = useTranslations("errors");
-  return (field: string, code: string) => {
+  return (field: string, code: string, values?: Record<string, number>) => {
     // Field-specific wording for the generic validation code (copy guidelines: errors).
     if (code === "validation.invalid") {
       if (field === "code") return t("form.codeError");
@@ -176,7 +191,7 @@ function useErrorText() {
       if (field.startsWith("slots.")) return t("form.slotError");
       if (["branchId", "courseId", "teacherId", "roomId"].includes(field)) return t("form.chooseError");
     }
-    return te(code as never);
+    return te(code as never, values as never);
   };
 }
 
@@ -210,6 +225,8 @@ function ClassForm({
     cls?.slots.length ? cls.slots.map((s, i) => ({ ...s, key: -1 - i })) : [{ weekday: 1, startTime: "", endTime: "", key: 0 }],
   );
   const [error, setError] = useState<AppError | null>(null);
+  // The slots as last submitted: the server's slot errors index into these.
+  const [submittedSlots, setSubmittedSlots] = useState<Slot[]>([]);
   const locked = cls?.hasTaughtSessions ?? false;
 
   // An edited class keeps its teacher and room even when they are no longer offered (inactive).
@@ -222,6 +239,14 @@ function ClassForm({
   const overRoom = room && max !== null && max > room.capacity;
 
   const fieldError = (field: string) => error?.fields?.[field];
+  // "Overlaps slot {n}": the earlier slot (1-based) the refused slot overlaps.
+  const overlaps = slotProblems(submittedSlots).flatMap((p) => (p.code === "classes.slots_overlap" ? [p] : []));
+  const errorValues = (field: string, code: string) => {
+    if (code !== "classes.slots_overlap") return undefined;
+    const p = overlaps.find((x) => `slots.${x.index}` === field) ?? overlaps[0];
+    return { n: (p?.other ?? 0) + 1 };
+  };
+  const errorMessage = (field: string, code: string) => errorText(field, code, errorValues(field, code));
   const shown = new Set([
     "code",
     "name",
@@ -258,6 +283,7 @@ function ClassForm({
       minStudents: String(form.get("minStudents") ?? ""),
     };
     setError(null);
+    setSubmittedSlots(input.slots);
     startTransition(async () => {
       let result: Result<ClassSaved>;
       try {
@@ -274,14 +300,14 @@ function ClassForm({
     });
   }
 
-  const field = (name: string, label: string, input: React.ReactNode, hint?: string) => (
+  const field = (name: string, label: string, input: React.ReactNode, hint?: React.ReactNode) => (
     <div className="flex flex-col gap-2">
       <Label htmlFor={`${ids}-${name}`}>{label}</Label>
       {input}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       {fieldError(name) && (
         <p className="text-xs text-destructive" id={`${ids}-${name}-error`}>
-          {errorText(name, fieldError(name)!)}
+          {errorMessage(name, fieldError(name)!)}
         </p>
       )}
     </div>
@@ -334,7 +360,7 @@ function ClassForm({
             "code",
             t("form.code"),
             <Input id={`${ids}-code`} name="code" required maxLength={30} defaultValue={cls?.code} {...invalid("code")} />,
-            t("form.codeHint"),
+            t.rich("form.codeHint", { example: (chunks) => <span className="whitespace-nowrap">{chunks}</span> }),
           )}
           {field("name", t("form.name"), <Input id={`${ids}-name`} name="name" required maxLength={120} defaultValue={cls?.name} {...invalid("name")} />)}
           {field(
@@ -353,7 +379,15 @@ function ClassForm({
             const key = `slots.${i}`;
             const n = i + 1;
             return (
-              <div key={s.key} role="group" aria-label={t("form.slot", { n })} className="grid grid-cols-2 items-end gap-2 md:grid-cols-[1fr_1fr_1fr_auto]">
+              <div
+                key={s.key}
+                role="group"
+                aria-labelledby={`${ids}-${key}-heading`}
+                className={`grid grid-cols-2 items-end gap-2 md:grid-cols-[1fr_1fr_1fr_auto]${i > 0 ? " border-t pt-3 md:border-t-0 md:pt-0" : ""}`}
+              >
+                <p id={`${ids}-${key}-heading`} className="col-span-2 text-sm font-medium md:sr-only">
+                  {t("form.slot", { n })}
+                </p>
                 <div className="col-span-2 flex flex-col gap-1 md:col-span-1">
                   <Label htmlFor={`${ids}-${key}-weekday`}>{t("form.weekday")}</Label>
                   <Select value={String(s.weekday)} onValueChange={(v) => setSlot(s.key, { weekday: Number(v) })} disabled={locked}>
@@ -406,13 +440,13 @@ function ClassForm({
                 )}
                 {fieldError(key) && (
                   <p className="col-span-2 text-xs text-destructive md:col-span-4" id={`${ids}-${key}-error`}>
-                    {errorText(key, fieldError(key)!)}
+                    {errorMessage(key, fieldError(key)!)}
                   </p>
                 )}
               </div>
             );
           })}
-          {fieldError("slots") && <p className="text-xs text-destructive">{errorText("slots", fieldError("slots")!)}</p>}
+          {fieldError("slots") && <p className="text-xs text-destructive">{errorMessage("slots", fieldError("slots")!)}</p>}
           {!locked && slots.length < MAX_SLOTS && (
             <Button
               type="button"
@@ -509,10 +543,10 @@ function ClassForm({
             </div>
           </div>
         )}
-        {cls && (cls.teacherId || cls.roomId) && <p className="text-xs text-muted-foreground">{t("form.futureSessions")}</p>}
+        {cls && (teacherId !== (cls.teacherId ?? "") || roomId !== (cls.roomId ?? "")) && <p className="text-xs text-muted-foreground">{t("form.futureSessions")}</p>}
         {error && generalError && (
           <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-            {errorText("form", error.code)}
+            {errorMessage("form", error.code)}
           </p>
         )}
         <DialogFooter>

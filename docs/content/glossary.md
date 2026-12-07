@@ -167,7 +167,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 
 **Session status** (`sessionStatus`): `scheduled` Đã lên lịch · `moved` Đã dời · `cancelled` Đã hủy · `taught` Đã dạy
 
-**Class status** (`classStatus`, #37): `planned` Dự kiến · `open` Đã mở lớp · `finished` Đã kết thúc · `cancelled` Đã hủy
+**Class status** (`classStatus`, #37): `planned` Chờ mở lớp · `open` Đã mở lớp · `finished` Đã kết thúc · `cancelled` Đã hủy
 
 **Room status** (`roomStatus`, #35): `active` Hoạt động · `inactive` Ngừng sử dụng. A room used by a class shows "Đang xếp lớp".
 

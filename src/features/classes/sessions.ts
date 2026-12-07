@@ -5,6 +5,9 @@
 //   changed while no session is taught (#38 AC1-AC3, AC7: generate, or replace the future
 //   untaught sessions, and set planned_end_date). It is a no-op until #38: the class then has
 //   no sessions and its planned end date stays empty (#37 AC4).
+//   #38's implementation must lock the class's sessions (SELECT ... FOR UPDATE) and change or
+//   delete only rows with status <> 'taught': a teacher can mark a session taught between
+//   updateClass's taught-session count and this call, and that session must survive.
 // - `carryTeacherAndRoom` runs after the class teacher or room changed (#37 AC5): future
 //   scheduled sessions that still had the class's old teacher (or room) take the new one.
 //   Taught, cancelled and moved sessions keep theirs (a moved session may have its own room).
