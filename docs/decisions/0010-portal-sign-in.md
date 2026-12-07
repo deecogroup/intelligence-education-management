@@ -161,6 +161,13 @@ phone). Judged safe because:
 iem_owner`, no staff role) and only when the old phone is no longer the holder's phone of
 record; the app role still changes `last_sign_in_at` only. A staff portal-accounts screen
 (permissions #6) can list detached accounts as `phone IS NULL`; no extra view is needed.
+A disabled account is detached too (its status stays; the phone it held is in the
+`portal.account_detached` audit entry, so staff can still find it). Before the detach the
+function locks the stale account and the holder's own account in id order, so two holders
+whose phones staff swapped cannot deadlock by signing in at the same moment. Still answered
+`phone_conflict`, for the staff screen: the account's holder still has P on record (a
+guardian and an adult student sharing a phone, or a guardian whose record still has P after
+staff gave P to a student).
 
 **Age of majority:** 18, hard-coded in `app_portal_eligible_students` (an assumption recorded
 in `defaults.md` rows 25 and 27, still open).
@@ -275,7 +282,9 @@ checks insert none, so the table grows by at most the limit per bucket and windo
 (no trusted proxy): no row and no per-IP limit, as for staff sign-in. Only wrong codes count
 (not checks with no usable code, which guess nothing). Limit `OTP_MAX_CHECK_FAILURES_PER_IP`
 (default 20, two codes' worth of guesses from each of a few people behind one NAT) within
-`OTP_WINDOW_MINUTES`.
+`OTP_WINDOW_MINUTES`. Known limit: one client behind a shared IPv4 (carrier NAT, the center's
+Wi-Fi) can fill the bucket on purpose and block checks for everyone on it for the window, the
+same exposure the per-IP send limit already has.
 
 **Retention:** the anonymous cleanup that deletes expired sessions and login attempts
 (`deleteExpiredSessionsAndAttempts`) also deletes `one_time_code` rows 24 hours after

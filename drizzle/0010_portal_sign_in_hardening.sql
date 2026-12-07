@@ -224,6 +224,14 @@ BEGIN
     RETURN;
   END IF;
 
+  -- Lock the stale account and the holder's own account in id order first: two holders whose
+  -- phones staff swapped, signing in at once, would otherwise lock them in opposite orders
+  -- (review of PR 65).
+  PERFORM 1 FROM public.portal_account pa
+  WHERE pa.tenant_id = v_tenant AND pa.id IN (r.stale_account_id, r.portal_account_id)
+  ORDER BY pa.id
+  FOR UPDATE;
+
   -- Free the phone first (unique per tenant). The guard trigger re-checks that the account's
   -- holder no longer has this phone; a concurrent move of that account away from it makes
   -- the UPDATE match nothing.

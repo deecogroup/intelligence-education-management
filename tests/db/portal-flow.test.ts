@@ -375,4 +375,52 @@ describe("portal sessions", () => {
       expect(back.ok).toBe(true);
     }
   });
+
+  it("detach another holder's stale account when staff hand its phone over, and audit it (#64)", async () => {
+    const P = GUARDIAN;
+    const Q = GUARDIAN_2;
+    const g1Session = await verify(A, P, await codeFor(A, P));
+    if (!g1Session.ok) throw new Error(JSON.stringify(g1Session));
+    const holders = await withTenant(
+      ownerCtx(A),
+      (tx) => tx.select().from(guardian).where(sql`${guardian.phone} in (${P}, ${Q})`),
+      app.db,
+    );
+    const g1 = holders.find((h) => h.phone === P)!;
+    const g2 = holders.find((h) => h.phone === Q)!;
+    const setPhone = (id: string, phone: string) =>
+      withTenant(ownerCtx(A), (tx) => tx.update(guardian).set({ phone }).where(eq(guardian.id, id)), app.db);
+    const parked = unknownPhone();
+    await setPhone(g1.id, parked);
+    await setPhone(g2.id, P);
+    try {
+      const r = await verify(A, P, await codeFor(A, P));
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      expect(r.portalAccountId).not.toBe(g1Session.portalAccountId);
+      // G1's account lost the phone and its sessions, and kept everything else.
+      const [detached] = await withTenant(
+        ownerCtx(A),
+        (tx) => tx.select().from(portalAccount).where(eq(portalAccount.id, g1Session.portalAccountId)),
+        app.db,
+      );
+      expect(detached).toMatchObject({ phone: null, guardianId: g1.id, status: "active" });
+      expect(await anon(A, (tx) => validatePortalSessionToken(tx, A.id, g1Session.token))).toBeNull();
+      const [entry] = (await withTenant(
+        ownerCtx(A),
+        (tx) =>
+          tx.execute(sql`select actor_type, entity_id, data::text as data from audit_log
+                         where action = 'portal.account_detached' order by occurred_at desc limit 1`),
+        app.db,
+      )) as unknown as { actor_type: string; entity_id: string; data: string }[];
+      expect(entry).toMatchObject({ actor_type: "anonymous", entity_id: g1Session.portalAccountId });
+      expect(JSON.parse(entry.data)).toEqual({ previousMasked: `*******${P.slice(-3)}` });
+      expect(entry.data).not.toContain(P);
+    } finally {
+      // Restore: each holder signs in with their own phone again, which takes their account back.
+      await setPhone(g2.id, Q);
+      await setPhone(g1.id, P);
+      expect((await verify(A, P, await codeFor(A, P))).ok).toBe(true);
+      expect((await verify(A, Q, await codeFor(A, Q))).ok).toBe(true);
+    }
+  });
 });

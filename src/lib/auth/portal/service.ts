@@ -208,7 +208,13 @@ export async function verifyPortalCode(
         const [failures] = await tx
           .select({ n: count() })
           .from(codeCheckFailure)
-          .where(and(eq(codeCheckFailure.ip, sql`${ipBucket}::inet`), gt(codeCheckFailure.createdAt, windowStart)));
+          .where(
+            and(
+              eq(codeCheckFailure.tenantId, tenantId),
+              eq(codeCheckFailure.ip, sql`${ipBucket}::inet`),
+              gt(codeCheckFailure.createdAt, windowStart),
+            ),
+          );
         if (isOverCheckLimit(failures.n, limits)) return { ok: false as const, error: "rate_limited" as const };
       }
       const [row] = await tx
