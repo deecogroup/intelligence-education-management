@@ -79,7 +79,9 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   },
   // app_can_see_student_records(): owner, branch manager, accountant, sales. Teachers see
   // names on their rosters only through classes (defaults row 23); HR sees none.
-  students: { read: OFFICE, write: OFFICE },
+  // Writes (issue #33, app_can_write_student_records): owner, branch manager, sales. The
+  // accountant reads student records but never changes them.
+  students: { read: OFFICE, write: { owner: "all", branch_manager: "branch", sales: "branch" } },
   // Enrolments carry no money (0006 §2): every staff role may list them in its branches.
   enrolments: {
     read: { ...OFFICE, hr: "branch", teacher: "branch" },
@@ -236,7 +238,7 @@ export function allowedBranchIdsFor(
 
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
-  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "room" | "holiday";
+  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "room" | "holiday";
   id?: string | null;
 };
 

@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { tenant, withTenant } from "@/db";
@@ -60,10 +61,10 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     return { p, timeZone };
   });
   if (!profile) notFound();
-  return <Profile profile={profile.p} timeZone={profile.timeZone} t={t} />;
+  return <Profile profile={profile.p} timeZone={profile.timeZone} canEdit={can(session, "write", "students", profile.p.branchId)} t={t} />;
 }
 
-function Profile({ profile: p, timeZone, t }: { profile: StudentProfile; timeZone: string; t: T }) {
+function Profile({ profile: p, timeZone, canEdit, t }: { profile: StudentProfile; timeZone: string; canEdit: boolean; t: T }) {
   const showPrice = p.enrolments.some((e) => "agreedPriceVnd" in e);
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
@@ -75,6 +76,11 @@ function Profile({ profile: p, timeZone, t }: { profile: StudentProfile; timeZon
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-semibold lg:text-2xl">{p.fullName}</h1>
           <Badge variant={STATUS_BADGE[p.status]}>{t(`status.${p.status}`)}</Badge>
+          {canEdit ? (
+            <Button asChild variant="outline" className="ml-auto">
+              <Link href={`/staff/students/${p.id}/edit`}>{t("profile.edit")}</Link>
+            </Button>
+          ) : null}
         </div>
         <p className="text-sm text-muted-foreground tabular-nums">
           {p.studentCode} · {p.branchName}
@@ -89,6 +95,7 @@ function Profile({ profile: p, timeZone, t }: { profile: StudentProfile; timeZon
             <Field label={t("profile.fields.grade")} value={p.grade} t={t} />
             <Field label={t("profile.fields.level")} value={p.level} t={t} />
             <Field label={t("profile.fields.learningGoal")} value={p.learningGoal} t={t} />
+            <Field label={t("profile.fields.leadSource")} value={p.leadSource} t={t} />
             <Field label={t("profile.fields.phone")} value={p.phone ? formatVnPhone(p.phone) : null} t={t} />
             <Field label={t("profile.fields.messageRecipient")} value={t(`profile.messageRecipient.${p.messageRecipient}`)} t={t} />
             <Field label={t("profile.fields.branch")} value={p.branchName} t={t} />

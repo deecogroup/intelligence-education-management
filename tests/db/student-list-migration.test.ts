@@ -63,9 +63,11 @@ describe("rollback of 0014", () => {
     const fold = async (tx: postgres.TransactionSql) =>
       (await tx`select count(*)::int as n from pg_proc where proname = 'app_fold_text'`)[0].n;
     await ownerRolledBack(async (tx) => {
-      // Other tests may have written student.* entries; the down refuses while they exist.
+      // The down refuses while student.* entries exist, and its restored (0015) list cannot hold
+      // actions of later migrations (0016, 0018): clear every entry outside that list first.
+      const restored = [...downSql.matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((m) => m[1]).filter((a) => !a.startsWith("student."));
       await tx`alter table audit_log no force row level security`;
-      await tx`delete from audit_log where action in ('student.list_viewed', 'student.viewed')`;
+      await tx`delete from audit_log where action <> all(${restored})`;
       await tx`alter table audit_log force row level security`;
       await tx.unsafe(downSql);
       const d = await def(tx);

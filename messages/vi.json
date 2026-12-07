@@ -388,7 +388,9 @@
     },
     "not_found": "Không tìm thấy dữ liệu. Có thể dữ liệu đã bị xóa hoặc bạn không có quyền xem.",
     "validation": {
-      "invalid": "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại."
+      "invalid": "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại.",
+      "required": "Vui lòng nhập thông tin này.",
+      "too_long": "Nội dung quá dài."
     },
     "conflict": {
       "stale": "Dữ liệu vừa được người khác thay đổi. Vui lòng tải lại trang rồi thử lại."
@@ -431,7 +433,20 @@
     },
     "holidays": {
       "end_before_start": "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.",
-      "too_long": "Một đợt nghỉ dài tối đa 366 ngày. Vui lòng kiểm tra lại năm."
+      "too_long": "Một đợt nghỉ dài tối đa 366 ngày. Vui lòng kiểm tra lại năm.",
+    "students": {
+      "invalid_phone": "Số điện thoại không hợp lệ. Nhập số Việt Nam gồm 10 chữ số.",
+      "invalid_email": "Email không hợp lệ.",
+      "invalid_date": "Ngày không hợp lệ.",
+      "date_in_future": "Ngày không được ở tương lai.",
+      "likely_duplicate": "Trung tâm có thể đã có hồ sơ của học viên này (cùng tên và cùng số điện thoại phụ huynh).",
+      "guardian_already_linked": "Phụ huynh này đã được liên kết với học viên.",
+      "last_guardian": "Học viên chưa đủ 18 tuổi cần ít nhất một phụ huynh. Hãy thêm phụ huynh khác trước khi xóa.",
+      "guardian_phone_taken": "Số điện thoại này đã thuộc về một phụ huynh khác của trung tâm.",
+      "guardian_not_linked": "Phụ huynh này không còn liên kết với học viên. Vui lòng tải lại trang.",
+      "guardian_shared_other_branch": "Phụ huynh này có con học ở chi nhánh khác. Chỉ chủ trung tâm được sửa thông tin của phụ huynh này.",
+      "consent_guardian_required": "Với học viên chưa đủ 18 tuổi, chỉ phụ huynh mới xác nhận đồng ý. Hãy chọn phụ huynh.",
+      "consent_scope_required": "Hãy chọn ít nhất một nội dung."
     }
   },
   "messageTemplates": {
@@ -735,7 +750,8 @@
         "phone": "Số điện thoại học viên",
         "messageRecipient": "Người nhận tin nhắn",
         "branch": "Chi nhánh",
-        "status": "Trạng thái"
+        "status": "Trạng thái",
+        "leadSource": "Nguồn"
       },
       "messageRecipient": {
         "parent": "Phụ huynh",
@@ -786,7 +802,72 @@
       "payments": "Học phí",
       "attendance": "Điểm danh",
       "messages": "Tin nhắn",
-      "comingSoon": "Phần này sẽ có trong các bản cập nhật tới."
+      "comingSoon": "Phần này sẽ có trong các bản cập nhật tới.",
+      "edit": "Sửa hồ sơ"
+    },
+    "add": "Thêm học viên",
+    "form": {
+      "addTitle": "Thêm học viên",
+      "editTitle": "Sửa hồ sơ học viên",
+      "studentSection": "Thông tin học viên",
+      "parentSection": "Phụ huynh",
+      "fullName": "Họ tên học viên",
+      "dateOfBirth": "Ngày sinh",
+      "school": "Trường",
+      "grade": "Lớp ở trường",
+      "level": "Trình độ",
+      "learningGoal": "Mục tiêu học",
+      "leadSource": "Nguồn",
+      "leadSourceHint": "Ví dụ: Facebook, người quen giới thiệu, đi ngang qua.",
+      "branch": "Chi nhánh",
+      "messageRecipient": "Người nhận tin nhắn",
+      "phone": "Số điện thoại học viên (không bắt buộc)",
+      "status": "Trạng thái",
+      "parentName": "Họ tên phụ huynh",
+      "parentPhone": "Số điện thoại phụ huynh",
+      "relationship": "Quan hệ với học viên",
+      "existingParent": "Số điện thoại này thuộc phụ huynh {name} của trung tâm. Học viên sẽ được liên kết với phụ huynh này.",
+      "existingChildren": "Anh chị em đang có hồ sơ:",
+      "otherBranchChild": "{code} · {branch}",
+      "duplicateTitle": "Có thể đã có hồ sơ của học viên này",
+      "duplicateOpen": "Mở hồ sơ {code}",
+      "duplicateOther": "Hồ sơ {code} ở {branch}.",
+      "duplicateConfirm": "Đây là học viên khác, vẫn lưu hồ sơ mới",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu."
+    },
+    "guardians": {
+      "title": "Phụ huynh",
+      "add": "Thêm phụ huynh",
+      "primary": "Liên hệ chính",
+      "makePrimary": "Đặt làm liên hệ chính",
+      "remove": "Gỡ liên kết",
+      "removeConfirm": "Gỡ liên kết {name} khỏi học viên này? Hồ sơ phụ huynh vẫn được giữ.",
+      "editDetails": "Sửa thông tin",
+      "email": "Email (không bắt buộc)",
+      "siblingsNote": "Thay đổi họ tên hoặc số điện thoại áp dụng cho mọi học viên liên kết với phụ huynh này."
+    },
+    "consent": {
+      "title": "Xác nhận đồng ý",
+      "record": "Ghi nhận xác nhận",
+      "scopes": "Nội dung",
+      "decision": "Quyết định",
+      "granted": "Đồng ý",
+      "withdrawn": "Rút lại đồng ý",
+      "date": "Ngày",
+      "givenBy": "Người xác nhận",
+      "studentSelf": "Học viên (từ 18 tuổi)",
+      "history": "Lịch sử",
+      "noHistory": "Chưa có xác nhận đồng ý nào.",
+      "source": {
+        "staff": "Nhân viên ghi nhận",
+        "portal": "Qua cổng thông tin",
+        "zalo": "Qua Zalo"
+      },
+      "recordedBy": "Ghi nhận bởi {name}",
+      "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước."
     }
   }
 }

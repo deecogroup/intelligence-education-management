@@ -1,0 +1,69 @@
+"use server";
+
+// Student form, parents and consent (issue #33): Server Actions. 0007 order: requireStaff, then
+// the service (zod, authorize on the re-read row, one withTenant transaction, audit). A refusal
+// is `auth.forbidden` with a permission.denied audit entry (handleStaffAction).
+import { headers } from "next/headers";
+import { withTenant } from "@/db";
+import {
+  addGuardian,
+  createStudent,
+  lookupParentPhone,
+  recordConsent,
+  removeGuardian,
+  updateGuardian,
+  updateGuardianLink,
+  updateStudent,
+  type StudentDeps,
+} from "@/features/students/service";
+import { auditRequestFromHeaders } from "@/lib/audit";
+import { requireStaff } from "@/lib/auth";
+import { ok, type Result } from "@/lib/errors";
+import type { PermissionContext } from "@/lib/permissions";
+import { handleStaffAction } from "@/lib/permissions";
+import { normalizeVnPhone } from "@/lib/phone";
+
+type Command<T> = (deps: StudentDeps, ctx: PermissionContext, raw: unknown) => Promise<Result<T>>;
+
+async function run<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    const request = auditRequestFromHeaders(await headers());
+    return withTenant(session.ctx, (tx) => command({ tx, request }, session, input));
+  });
+}
+
+export async function createStudentAction(input: unknown) {
+  return run(createStudent, input);
+}
+export async function updateStudentAction(input: unknown) {
+  return run(updateStudent, input);
+}
+export async function addGuardianAction(input: unknown) {
+  return run(addGuardian, input);
+}
+export async function removeGuardianAction(input: unknown) {
+  return run(removeGuardian, input);
+}
+export async function updateGuardianLinkAction(input: unknown) {
+  return run(updateGuardianLink, input);
+}
+export async function updateGuardianAction(input: unknown) {
+  return run(updateGuardian, input);
+}
+export async function recordConsentAction(input: unknown) {
+  return run(recordConsent, input);
+}
+
+/**
+ * AC2: as staff type a parent phone, whether it belongs to a parent of the center and which
+ * children they have (names only for the user's branches). A Server Action rather than a GET
+ * route: it is a tenant-wide query by phone, not a read of a record by id.
+ */
+export async function lookupParentPhoneAction(phone: unknown) {
+  return run(async (deps, ctx, raw) => {
+    const normalized = typeof raw === "string" ? normalizeVnPhone(raw) : null;
+    if (!normalized) return ok({ guardian: null, children: [] });
+    return ok(await lookupParentPhone(deps, ctx, normalized));
+  }, phone);
+}
