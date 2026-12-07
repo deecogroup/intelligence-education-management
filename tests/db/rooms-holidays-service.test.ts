@@ -246,6 +246,8 @@ describe("holiday calendar", () => {
         deleteOther: await refusal(deleteHoliday({ tx }, bm, { id: b2Closure.id, version: 1 })),
         // Moving their own closure to the whole center is a center-wide write.
         toCenter: await refusal(updateHoliday({ tx }, bm, { ...closure, branchId: null, id: mine.id, version: mine.version })),
+        // Moving their own closure to a branch they do not manage is a write at that branch.
+        toOtherBranch: await refusal(updateHoliday({ tx }, bm, { ...closure, branchId: B2, id: mine.id, version: mine.version })),
         suggest: await refusal(addSuggestedHolidays({ tx }, bm, { year: 2027, keys: ["new_year"] }, NAMES)),
       };
     });
@@ -253,7 +255,7 @@ describe("holiday calendar", () => {
     for (const e of [seen.center, seen.editCenter, seen.deleteCenter, seen.toCenter, seen.suggest]) {
       expect(e).toMatchObject({ permission: "center_holidays.write", reason: "role" });
     }
-    for (const e of [seen.other, seen.editOther, seen.deleteOther]) expect(e).toMatchObject({ permission: "holidays.write", reason: "branch", branchId: B2 });
+    for (const e of [seen.other, seen.editOther, seen.deleteOther, seen.toOtherBranch]) expect(e).toMatchObject({ permission: "holidays.write", reason: "branch", branchId: B2 });
   });
 
   it.each(READ_ONLY)("%s reads the calendar but adding, editing and removing closures is refused with 403", async (role) => {

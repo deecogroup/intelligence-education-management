@@ -119,7 +119,7 @@ export async function deleteRoomsNamed(t: SeedCenter, names: string[]): Promise<
   });
 }
 
-/** Removes closures an end-to-end test created: by exact name, or every center-wide closure of `years`. */
+/** Removes closures an end-to-end test created: by exact name, or EVERY closure (center-wide and branch) starting in `years`; pass only far-future test years. */
 export async function deleteHolidays(t: SeedCenter, opts: { names?: string[]; years?: number[] }): Promise<void> {
   await asOwner(t, async (tx) => {
     for (const name of opts.names ?? []) await tx.execute(sql`delete from holiday where tenant_id = ${t.id} and name = ${name}`);
