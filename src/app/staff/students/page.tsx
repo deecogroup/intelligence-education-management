@@ -13,7 +13,7 @@ import { withTenant } from "@/db";
 import { requireStaff } from "@/lib/auth";
 import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
 import { formatDate } from "@/lib/format/date";
-import { checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { can, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { formatVnPhone } from "@/lib/phone";
 import { listCourseOptions, listStudents, type StudentListItem } from "@/modules/records/students";
 import { parseStudentListParams, studentListQuery } from "@/modules/records/student-list-params";
@@ -75,7 +75,14 @@ async function StudentsPageContent({ searchParams }: Pick<PageProps<"/staff/stud
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      {heading}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {heading}
+        {can(session, "write", "students") ? (
+          <Button asChild>
+            <Link href="/staff/students/new">{t("add")}</Link>
+          </Button>
+        ) : null}
+      </div>
       <form method="get" action="/staff/students" role="search" className="grid gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr_auto] lg:items-end">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="student-search">{t("search.label")}</Label>

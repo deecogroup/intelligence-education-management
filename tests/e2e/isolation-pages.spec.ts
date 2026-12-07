@@ -27,6 +27,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/courses": { action: "read", resource: "courses" },
   "/staff/students": { action: "read", resource: "students" },
   "/staff/students/[studentId]": { action: "read", resource: "students" },
+  "/staff/students/new": { action: "write", resource: "students" },
+  "/staff/students/[studentId]/edit": { action: "write", resource: "students" },
 };
 
 /**
@@ -35,6 +37,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
  */
 const DYNAMIC_FILLS: Record<string, string> = {
   "/staff/students/[studentId]": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
+  "/staff/students/[studentId]/edit": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
 };
 
 type StaffPage = { path: string; permission: SectionPermission; shell: ShellKind };

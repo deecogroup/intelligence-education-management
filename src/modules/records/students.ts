@@ -175,6 +175,7 @@ export type StudentProfile = {
   grade: string | null;
   level: string | null;
   learningGoal: string | null;
+  leadSource: string | null;
   phone: string | null;
   messageRecipient: MessageRecipient;
   branchId: string;
@@ -207,6 +208,7 @@ export async function getStudentProfile(
       grade: student.grade,
       level: student.level,
       learningGoal: student.learningGoal,
+      leadSource: student.leadSource,
       phone: student.phone,
       messageRecipient: student.messageRecipient,
       branchId: student.branchId,
