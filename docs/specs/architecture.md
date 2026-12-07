@@ -1059,9 +1059,9 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
     64 characters;
   - `42501`: not the anonymous actor of a tenant (a bug in the caller, not a user error).
 - Declining the portal scope (AC4) is a `'withdrawn'` portal row: the child drops out of
-  `app_portal_account_student_ids` at once; when no child is left the app ends the session
-  (`portal.sign_out` is for sign-outs by the holder; the session simply stops resolving
-  children). Declining messages only (AC5) leaves portal access as it is.
+  `app_portal_account_student_ids` at once; when no child is left the app deletes the session
+  and audits `portal.sign_out` (the holder's own choice), then shows the sign-in page with a
+  notice. With other children left, the parent stays signed in. Declining messages only (AC5) leaves portal access as it is.
 - Policy: `consent_record_owner_insert` (`TO iem_owner`, restrictive) now allows
   `app_can_write_student_records()` (narrowed from `app_can_see_student_records()`, as the 0018
   note asked: a definer called by the accountant cannot write consent) or the anonymous actor
