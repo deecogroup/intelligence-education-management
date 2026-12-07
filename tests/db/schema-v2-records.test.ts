@@ -1417,8 +1417,38 @@ describe("B4: sign-in tables", () => {
     const link = sql`insert into portal_account_student (tenant_id, portal_account_id, student_id)
         values (${A.id}, ${pa.id}, ${studentIn(B2).id})`;
     expect(await failsIn(ctx("sales"), link)).toMatch(/row-level security/);
-    const owner = await inRolledBack(ctx("owner"), (tx) => tx.execute(link));
+    // The owner sees both, but that student is another family's (0005): only once the account's
+    // guardian is linked to the student may the account hold it.
+    expect(await failsIn(ctx("owner"), link)).toMatch(/row-level security/);
+    const owner = await inRolledBack(ctx("owner"), async (tx) => {
+      await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship)
+          values (${A.id}, ${studentIn(B2).id}, ${pa.guardianId}, 'guardian')`);
+      return tx.execute(link);
+    });
     expect(owner).toBeDefined();
+  });
+
+  it("a portal account holds only its own family's students (#51 review, 0005)", async () => {
+    // A branch-1 student of another family: the branch-1 manager sees the student and the account.
+    const other = rec.students.find(
+      (s) =>
+        s.branchId === B1 &&
+        !rec.studentGuardians.some((l) => l.studentId === s.id && l.guardianId === pa.guardianId),
+    )!;
+    const linkOther = sql`insert into portal_account_student (tenant_id, portal_account_id, student_id)
+        values (${A.id}, ${pa.id}, ${other.id})`;
+    expect(await failsIn(branchOneOnly(), linkOther)).toMatch(/row-level security/);
+    // The family's own child can be linked again after removal.
+    const own = pa.studentIds[0];
+    const r = await inRolledBack(branchOneOnly(), async (tx) => {
+      await tx.execute(sql`delete from portal_account_student where portal_account_id = ${pa.id} and student_id = ${own}`);
+      return rows(
+        tx,
+        sql`insert into portal_account_student (tenant_id, portal_account_id, student_id)
+            values (${A.id}, ${pa.id}, ${own}) returning 1`,
+      );
+    });
+    expect(r).toHaveLength(1);
   });
 });
 
