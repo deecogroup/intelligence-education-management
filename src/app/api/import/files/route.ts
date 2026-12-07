@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { withTenant } from "@/db";
 import { MAX_FILE_BYTES } from "@/features/import/parse";
+import { parseErrorResponse } from "@/features/import/route-support";
 import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { uploadImportFile } from "@/features/import/service";
 import { isSameOriginRequest, requireStaffRoute } from "@/lib/auth";
@@ -23,22 +24,22 @@ export function POST(request: Request) {
     // that a chunked upload cannot stream an unbounded body into memory.
     const declared = Number(request.headers.get("content-length"));
     if (!request.headers.get("content-length") || !Number.isFinite(declared)) return new Response(null, { status: 411 });
-    if (declared > MAX_FILE_BYTES + 64 * 1024) return Response.json({ error: "tooLarge" }, { status: 413 });
+    if (declared > MAX_FILE_BYTES + 64 * 1024) return errorResponse("import.too_large");
 
     let form: FormData;
     try {
       form = await request.formData();
     } catch {
-      return Response.json({ error: "badRequest" }, { status: 400 });
+      return errorResponse("validation.invalid");
     }
     const file = form.get("file");
     const branchId = z.uuid().safeParse(form.get("branchId"));
     if (!(file instanceof File) || !branchId.success) {
-      return Response.json({ error: "badRequest" }, { status: 400 });
+      return errorResponse("validation.invalid");
     }
     // The branch sent by the client must be one of the user's (403 even if the UI was bypassed).
     authorize(session, "write", "import", branchId.data, { entity: { type: "import_job" } });
-    if (file.size > MAX_FILE_BYTES) return Response.json({ error: "tooLarge" }, { status: 413 });
+    if (file.size > MAX_FILE_BYTES) return errorResponse("import.too_large");
 
     const bytes = new Uint8Array(await file.arrayBuffer());
     const ctx = session.ctx;
@@ -51,7 +52,7 @@ export function POST(request: Request) {
         bytes,
       }),
     );
-    if (!result.ok) return Response.json({ error: result.error }, { status: result.error === "tooLarge" ? 413 : 400 });
+    if (!result.ok) return parseErrorResponse(result.error);
     return Response.json(result, { status: 201 });
   });
 }

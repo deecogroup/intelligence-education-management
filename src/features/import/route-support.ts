@@ -2,8 +2,10 @@ import "server-only";
 import { z } from "zod";
 import { withTenant, type Tx } from "@/db";
 import { isSameOriginRequest, type StaffContext, type StaffSession } from "@/lib/auth";
-import { errorResponse as appErrorResponse } from "@/lib/errors";
+import { errorResponse, type ErrorCode } from "@/lib/errors";
 import { authorize } from "@/lib/permissions";
+import type { MappingProblem } from "./mapping";
+import type { ParseErrorCode } from "./parse";
 import { importDeps } from "./runtime";
 import type { ImportDeps } from "./service";
 
@@ -13,15 +15,48 @@ import type { ImportDeps } from "./service";
 // audited), uuid job id, then one withTenant transaction. The service re-checks role × the
 // job's stored branch with authorize() (ForbiddenError, 403 and audited by handleStaffRoute).
 
-const STATUS_ERRORS: Record<number, string> = {
-  400: "badRequest",
-  404: "notFound",
-  409: "conflict",
-  422: "invalid",
-};
+// Every error answers the 0007 shape `{ error: { code, fields?, meta? } }` (errorResponse() in
+// src/lib/errors.ts); the client shows `t(`errors.${code}`, meta)`.
 
-export function errorResponse(status: number, extra: Record<string, unknown> = {}): Response {
-  return Response.json({ error: STATUS_ERRORS[status] ?? "internal", ...extra }, { status });
+/** Service reasons (camelCase, in the service results) → import domain codes. */
+const REASON_CODES = {
+  checkChanged: "import.check_changed",
+  checkFirst: "import.check_first",
+  notEditable: "import.not_editable",
+  noMapping: "import.no_mapping",
+  fileMissing: "import.file_missing",
+  fileChanged: "import.file_changed",
+  blocking: "import.blocking",
+  nothingToImport: "import.nothing_to_import",
+  actionNotAllowed: "import.action_not_allowed",
+} as const satisfies Record<string, ErrorCode>;
+
+export type ImportFailureReason = keyof typeof REASON_CODES;
+
+/** Upload parse failures → import domain codes. */
+const PARSE_CODES = {
+  tooLarge: "import.too_large",
+  tooManyRows: "import.too_many_rows",
+  empty: "import.empty",
+  unsupportedType: "import.unsupported_type",
+  unreadable: "import.unreadable",
+  noHeader: "import.no_header",
+} as const satisfies Record<ParseErrorCode, ErrorCode>;
+
+export function parseErrorResponse(code: ParseErrorCode): Response {
+  return errorResponse(PARSE_CODES[code]);
+}
+
+/** A rejected column mapping (422), with the fields concerned as comma-separated keys. */
+export function mappingErrorResponse(problem: MappingProblem): Response {
+  switch (problem.code) {
+    case "missingRequired":
+      return errorResponse("import.missing_required", { meta: { fields: problem.fields.join(",") } });
+    case "duplicateField":
+      return errorResponse("import.duplicate_field", { meta: { fields: problem.fields.join(",") } });
+    default:
+      return errorResponse("import.invalid_mapping", { meta: { problem: problem.code } });
+  }
 }
 
 export async function importJobRoute(
@@ -32,15 +67,19 @@ export async function importJobRoute(
   fn: (deps: ImportDeps, ctx: StaffContext, tx: Tx) => Promise<Response>,
 ): Promise<Response> {
   // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
-  if (opts.mutating && !isSameOriginRequest(request.headers)) return appErrorResponse("auth.forbidden");
+  if (opts.mutating && !isSameOriginRequest(request.headers)) return errorResponse("auth.forbidden");
   // Roles that never import get 403 before the lookup (row-level security would answer 404).
   authorize(session, opts.mutating ? "write" : "read", "import", undefined, { entity: { type: "import_job" } });
-  if (!z.uuid().safeParse(jobId).success) return errorResponse(404);
+  if (!z.uuid().safeParse(jobId).success) return errorResponse("not_found");
   const ctx = session.ctx;
   return withTenant(ctx, (tx) => fn(importDeps(tx, request.headers), ctx, tx));
 }
 
-/** Answers a failed service result with its status, and the reason when there is one. */
-export function failure(result: { status: number; reason?: string }): Response {
-  return errorResponse(result.status, result.reason ? { reason: result.reason } : {});
+/**
+ * Answers a failed service result: its reason's domain code when there is one, otherwise
+ * not_found (404, also for rows hidden by row-level security) or import.not_editable (409).
+ */
+export function failure(result: { status: 404 | 409 | 422; reason?: ImportFailureReason }): Response {
+  if (result.reason) return errorResponse(REASON_CODES[result.reason]);
+  return errorResponse(result.status === 404 ? "not_found" : result.status === 409 ? "import.not_editable" : "validation.invalid");
 }
