@@ -1,0 +1,247 @@
+# 0010 – Portal sign-in: eligibility, accounts and one-time codes
+
+**Status:** Accepted by the architect on 2026-12-07, under the owner's delegation of technical
+decisions (issue #43). Business questions it raises go to `defaults.md` rows 25, 26, 27 and 43.
+
+## Context
+
+Parents and students sign in to the portal with a phone number and a one-time code (`0004` §8,
+`defaults.md` rows 25–27). The sign-in runs before anyone is known, in the `anonymous` context
+of the center (`anonymousContext(tenantId)`, `0006` §4). That context reaches the sign-in tables
+(`one_time_code`, `session`, `portal_account`, `portal_account_student`) but, on purpose, no
+student, guardian, link or consent row, and it cannot create portal accounts or links (staff
+work, `0004_schema_v2_records`). Deciding who may sign in needs exactly those rows: the
+guardian or student with the phone, the students' status, and the latest portal consent.
+
+Requirements from #43 and the register:
+
+- A phone signs in as one holder: a guardian (sees their children) or a student (sees
+  themselves). Accounts are created on first sign-in, not by staff ahead of time.
+- The answer to "is this phone known here?" must never reach the visitor (no enumeration of
+  the center's parents).
+- Codes: 6 digits, 5 minutes, 5 guesses, send limits per phone and IP (`0004` §8, row 26);
+  only a keyed hash is stored.
+- Students who left, withdrawn consent and unlinked guardians must lose access without staff
+  disabling anything.
+
+## Options
+
+1. **Widen the anonymous context's policies** to read students, guardians, links and consent.
+   Simple, but the sign-in context would read every family of the center; any bug in the
+   portal flow becomes a data leak. Rejected.
+2. **Staff create accounts in advance**; sign-in only matches `portal_account.phone`. Keeps
+   today's policies but adds office work for every family and still needs a live eligibility
+   check (a child who left).
+3. **`SECURITY DEFINER` functions** that answer only the sign-in questions, with the anonymous
+   context's direct access unchanged. Chosen.
+
+## Decision
+
+### 1. Database (migration `0009_portal_sign_in`)
+
+**No new direct access for the app.** The app's anonymous context still reads no `student`,
+`guardian`, `student_guardian` or `consent_record` row and cannot insert portal accounts or
+links (tested). Staff rules are unchanged for `iem_app`.
+
+**Policies for the function owner.** The definer functions run as `iem_owner`, which has no
+`BYPASSRLS` and is bound by forced RLS. So that it can read and write what sign-in needs:
+
+- The student-records restrictions are narrowed `TO iem_app` on `guardian`,
+  `student_guardian`, `consent_record` (`restricted_student_records`), `portal_account`
+  (`portal_account_staff_insert`) and `portal_account_student` (`restricted_portal_identity`,
+  `portal_account_student_staff_delete`); for `iem_app` nothing changes.
+- New policies `TO iem_owner`: `student_portal_sign_in` on `student` (permissive, SELECT,
+  current tenant and the anonymous actor); on `guardian` and `student_guardian` restrictive
+  `_owner_select` (records role or anonymous) and `_owner_insert`/`_owner_update`/
+  `_owner_delete` (records role only); `consent_record_owner_select` (records role or
+  anonymous) and `consent_record_owner_insert` (records role); `portal_account_student_owner`
+  (restrictive, all commands: rows visible to the anonymous actor or to a records role that
+  sees the student; new rows must be the account's family and either anonymous or a records
+  role that sees the student).
+- `portal_account`: `tenant_isolation`, `restricted_portal_identity` (anonymous or staff with
+  the holder visible) and `portal_account_staff_delete` apply to the definer as they are, so
+  it can insert an account and stamp `last_sign_in_at`. The trigger
+  `portal_account_pre_sign_in_guard` (0004: before sign-in an UPDATE changes
+  `last_sign_in_at` only) is replaced: when `current_user` is `iem_owner` (inside the definer)
+  it also allows `phone` to change, and only to the holder's current phone of record. The app
+  role still changes `last_sign_in_at` only.
+- `one_time_code` gets the trigger `one_time_code_guard` (every role): a new row has
+  `created_at = now()`, `attempts = 0` and no `consumed_at`; an update may only raise
+  `attempts`, set `consumed_at` from NULL to `now()`, or bring `expires_at` forward.
+- The seed and provisioning (owner role with a staff `user` context) keep the rules they had.
+
+**Eligibility** (`app_portal_eligible_students(kind, holder)`, internal):
+
+- Only students with status `lead` or `enrolled` count (not `left`; `defaults.md` row 43).
+- A **guardian** is eligible when linked to at least one such student whose latest `portal`
+  consent (by `occurred_at`, then `id`) is not `withdrawn`; no consent row is fine (row 27:
+  the parent confirms on first sign-in). The guardian sees exactly those students.
+- A **student** is eligible when `portal_access` is on, they have a phone, and they are an
+  adult (18th birthday reached in the tenant's time zone; unknown date of birth = minor) or
+  their latest `portal` consent is `granted` by a guardian who is still linked to them
+  (row 25). The student sees only themselves.
+
+**Resolution of a phone** (`app_portal_resolve_phone(phone)`, internal): a malformed phone is
+`not_eligible`. An eligible guardian with the phone wins over a student with the same phone;
+otherwise exactly one eligible student with the phone (two or more share it and no guardian:
+`not_eligible`). Then the holder's account: `disabled` → `account_disabled`; another holder's
+account has the phone → `phone_conflict` (`portal_account.phone` is unique per tenant);
+otherwise `eligible`, with the holder's account if it has one, even when that account still
+has an older phone (see "Phone changes" below).
+
+**Functions for the app** (owned by `iem_owner`, `SECURITY DEFINER`, `search_path` pinned to
+`pg_catalog, public, pg_temp`, `EXECUTE` revoked from `PUBLIC` and granted to `iem_app`; each
+raises `insufficient_privilege` unless the context is the anonymous actor with a tenant). The
+two internal helpers are `SECURITY INVOKER` with no grant to `iem_app`.
+
+```sql
+app_portal_sign_in_eligible(p_phone text) RETURNS boolean            -- STABLE
+app_portal_open_account(p_one_time_code_id uuid)
+  RETURNS TABLE (outcome text, portal_account_id uuid, kind text, student_ids uuid[])  -- VOLATILE
+app_portal_account_student_ids(p_portal_account_id uuid) RETURNS uuid[]  -- STABLE
+-- internal:
+app_portal_eligible_students(p_kind text, p_holder_id uuid) RETURNS SETOF uuid
+app_portal_resolve_phone(p_phone text)
+  RETURNS TABLE (outcome text, kind text, guardian_id uuid, student_id uuid, portal_account_id uuid)
+```
+
+- `app_portal_open_account` needs a `portal_sign_in` row of `one_time_code`, not expired,
+  created by an earlier transaction (`created_at < now()`), with at least one guess counted
+  (`attempts >= 1`) and `consumed_at` equal to the transaction's `now()` (consumed by the
+  calling transaction); otherwise it raises. With `one_time_code_guard` this means the app
+  cannot open an account with a row it wrote pre-consumed, nor in the transaction that created
+  the code. It is not proof that the code was checked: the HMAC key lives only in the app, so
+  an attacker running arbitrary SQL as `iem_app` could still request a code in one transaction
+  and consume it in a second. The phone is read from that row, never passed by the caller. It
+  resolves the phone again; when eligible it creates the holder's account or reuses it,
+  stamps `last_sign_in_at`, and makes `portal_account_student` exactly the currently eligible
+  students (adds and removes links), and returns `outcome = 'signed_in'`. Otherwise it writes
+  nothing and returns the resolution outcome (`not_eligible`, `account_disabled`,
+  `phone_conflict`) with empty `student_ids` and the holder's account id when there is one.
+- `app_portal_account_student_ids` is the per-request check: the account's links that are
+  still eligible, sorted; empty (never NULL) for an unknown or disabled account and when the
+  holder's phone no longer equals the account's phone.
+
+**Phone changes.** When staff change a guardian's or student's phone, the account keeps the
+old phone: its sessions end on the next request (`app_portal_account_student_ids` is empty)
+and the old phone no longer signs in. When the holder signs in with the new phone,
+`app_portal_open_account` moves the account to it (same account id, same links) and deletes
+the account's sessions, which were opened with the old phone. If another holder's account
+already has the new phone, the outcome is `phone_conflict` and nothing changes. The reverse
+case (the old phone given to another holder before the first one signs in again: the new
+holder gets `phone_conflict`) is open in `architecture.md` §5; staff can disable or delete the
+old account.
+
+**Age of majority:** 18, hard-coded in `app_portal_eligible_students` (an assumption recorded
+in `defaults.md` rows 25 and 27, still open).
+
+**Other schema changes:** `audit_log_action_check` gains `portal.sign_in`,
+`portal.sign_in_failed`, `portal.sign_out`; `one_time_code_code_hash_check` requires
+`code_hash ~ '^[0-9a-f]{64}$'`. The rollback refuses while `portal.*` audit rows exist.
+
+**Audit code lists** (`src/lib/audit`): `portal_account` is an audit entity type;
+`SIGN_IN_METHODS` equals `AUTH_METHODS` (`password`, `otp_sms`, `otp_zalo`, `portal_link`;
+`schema.ts` re-exports it); `portal.sign_in` allows `method` and `recipientMasked`
+(`^[*]{7}[0-9]{3}$`, from `maskPhone()`); `portal.sign_in_failed` allows `reason`
+(`PORTAL_SIGN_IN_FAILURE_REASONS`: the staff reasons plus `not_eligible` and
+`phone_conflict`), `method` and `recipientMasked`; `portal.sign_out` allows nothing.
+`login_attempt` is not used by the portal; its reason CHECK is unchanged.
+
+### 2. Application rules (`src/lib/auth/portal`, builder)
+
+**Keys and limits** (environment variables, validated in `src/lib/env.ts`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OTP_HMAC_KEY` | none; required when `OTP_CHANNEL` is set | Server secret for code hashes, at least 32 bytes |
+| `OTP_MAX_PER_PHONE` | 3 | Codes per phone per window |
+| `OTP_MAX_PER_IP` | 10 | Codes per IP bucket per window |
+| `OTP_WINDOW_MINUTES` | 15 | Window of the two limits above |
+| `OTP_MAX_PER_PHONE_PER_DAY` | 10 | Codes per phone in 24 hours |
+
+`code_hash = hex(HMAC-SHA256(OTP_HMAC_KEY, "otp1|" + tenantId + "|" + phone + "|" + code))`,
+the phone normalised (`normalizeVnPhone()`), compared with `crypto.timingSafeEqual`. Codes are
+6 digits from `crypto.randomInt`, valid 5 minutes. The IP bucket is the one of staff sign-in
+(IPv4 address, IPv6 `/64`), stored as text in `one_time_code.ip`.
+
+**Request a code** (one `withTenant(anonymousContext(tenantId))` transaction):
+
+1. Normalise the phone; a malformed number is a form error (it reveals nothing).
+2. `pg_advisory_xact_lock` on the (center, phone) and (center, IP bucket) keys, in ascending
+   order, as staff sign-in does.
+3. Count `one_time_code` rows for the phone in the window and in 24 hours, and for the IP
+   bucket in the window. Over a limit: no row, audit `portal.sign_in_failed` with
+   `reason = 'rate_limited'`, answer "try again later".
+4. Otherwise **always** insert a `one_time_code` row: `channel` = the route of the channel
+   adapter (`0009`), `expires_at = now() + 5 minutes`, `ip` = the IP bucket. If
+   `app_portal_sign_in_eligible(phone)` is true, `code_hash` is the HMAC of a new code;
+   otherwise it is the hex of 32 random bytes, which no code matches. So unknown numbers count
+   against the same limits and look the same.
+5. Commit, answer the same "if this number is registered, a code was sent" page in every case,
+   and send the code with `sendOneTimeCode()` inside Next.js `after()` only for an eligible
+   phone, so response time does not depend on eligibility or on the provider.
+
+**Verify a code** (one anonymous transaction, holding the (center, phone) lock):
+
+1. Take the **newest** `one_time_code` row for the phone (a new request supersedes older
+   codes) `FOR UPDATE`. None, consumed or expired: fail with `code_expired`. `attempts >= 5`:
+   fail with `rate_limited`.
+2. `attempts = attempts + 1`, then compare. Wrong: commit the attempt, audit `invalid_code`.
+3. Right: set `consumed_at = now()` on the row and call `app_portal_open_account(row.id)` in
+   the same transaction (never inside a nested `tx.transaction()`).
+4. `signed_in`: insert a `session` row with `portal_account_id`, `auth_method` `otp_sms` or
+   `otp_zalo` from the row's `channel`, a new token; audit `portal.sign_in`. Any other
+   outcome: audit `portal.sign_in_failed` with that outcome as `reason`; the visitor sees "this
+   number cannot sign in, please contact the center" (they proved they hold the phone).
+
+**Audit mapping:** actor `anonymous` (portal accounts are not staff), `entity_type =
+'portal_account'`, `entity_id` = the account when known, else null; metadata `method` and
+`recipientMasked` only (never the phone or the code); IP and user agent as for staff.
+
+| Event | Action | `reason` |
+|---|---|---|
+| Request over a limit | `portal.sign_in_failed` | `rate_limited` |
+| Check with no usable code (none, consumed, expired, 5 guesses used): no audit row, so repeated checks cannot grow the log (review of PR 63); each code yields at most 5 `invalid_code` rows | – | – |
+| Wrong code | `portal.sign_in_failed` | `invalid_code` |
+| Right code, outcome not `signed_in` | `portal.sign_in_failed` | `not_eligible`, `account_disabled`, `phone_conflict` |
+| Signed in | `portal.sign_in` | – |
+| Signed out | `portal.sign_out` | – |
+
+**Portal sessions:** same table, token scheme and lifetimes as staff (`0004` §1–2), but their
+own cookie, `__Host-iem_portal_session`, so a staff and a portal session on one device do not
+replace each other. Each request: look the session up in the anonymous context (must have
+`portal_account_id`), then call `app_portal_account_student_ids(account)`; an empty result
+ends the session (delete the row) and sends the person to sign-in. Sign-out deletes the row.
+Portal pages never use a staff guard, and the anonymous context is never used to read family
+data: until the portal request context (`architecture.md` §5) exists, pages after sign-in get
+only what these functions return.
+
+**Retention:** the anonymous cleanup that deletes expired sessions and login attempts
+(`deleteExpiredSessionsAndAttempts`) also deletes `one_time_code` rows 24 hours after
+`expires_at` (the daily limit needs them that long).
+
+## Consequences
+
+- The anonymous context stays narrow; the only new reach is three functions with fixed
+  answers. A bug in portal code cannot list families.
+- `iem_owner` gets policies of its own on five tables. Any future definer function owned by
+  `iem_owner` that runs in the anonymous context now **can** read students, guardians, links
+  and consent of the tenant; definer functions are listed in a DB test
+  (`tests/db/portal-sign-in.test.ts`, inventory) so a new one needs a reviewed change there.
+  Side effect: `app_guardian_is_unlinked(id)`, called in the anonymous context, now sees links
+  (before it always answered "unlinked" there); it returns a boolean for a known id only.
+- Access follows the records: a child who leaves, a withdrawn consent or an unlinked guardian
+  takes effect on the next portal request; staff do not have to disable accounts.
+- Eligibility rules live in SQL. Changing them (e.g. a tenant setting for leads or a minimum
+  student age) is a migration.
+- Two concurrent verifies of one phone are serialised by the advisory lock; a staff member
+  creating the same account at the same moment makes the verify fail with a unique violation
+  (the visitor tries again).
+
+## Log
+
+- 2026-12-07: Accepted (architect, delegated). Migration `0009_portal_sign_in`.
+- 2026-12-07: Review of #43, before merge: the code row must come from an earlier transaction
+  with a guess counted, enforced with `one_time_code_guard`; an account follows its holder's
+  new phone on the next sign-in instead of locking them out (`phone_conflict`); age 18 recorded
+  as an assumption in `defaults.md`.

@@ -117,7 +117,7 @@ test("a failed sign-in keeps the browser's session; a successful one replaces it
   await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/login"));
 });
 
-for (const path of ["/staff", "/staff/students", "/teacher", "/portal"]) {
+for (const path of ["/staff", "/staff/students", "/teacher"]) {
   test(`without a session ${path} redirects to the login page`, async ({ page, baseURL }) => {
     const res = await page.goto(centerUrl(baseURL, CENTER_A.label, path));
     expect(res?.status()).toBe(200);
@@ -126,6 +126,11 @@ for (const path of ["/staff", "/staff/students", "/teacher", "/portal"]) {
     await expect(page.getByRole("heading", { level: 1, name: "Đăng nhập" })).toBeVisible();
   });
 }
+
+test("without a portal session /portal redirects to the portal sign-in page", async ({ page, baseURL }) => {
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/portal"));
+  await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/portal/sign-in"));
+});
 
 test("a forged session cookie is not accepted", async ({ page, baseURL, context }) => {
   const url = new URL(centerUrl(baseURL, CENTER_A.label));
