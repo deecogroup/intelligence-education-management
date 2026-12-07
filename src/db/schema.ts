@@ -81,7 +81,8 @@ export const tenant = pgTable(
 /**
  * Subdomain directory: maps `<subdomain>.<root domain>` to a tenant before anyone signs in.
  * Platform table, deliberately WITHOUT row-level security: it holds only public DNS labels
- * and tenant ids. The app role may only SELECT it.
+ * and tenant ids. The app role has NO privilege on it; it resolves one subdomain at a time
+ * through the SECURITY DEFINER function resolve_tenant() (resolveTenantBySubdomain in @/db).
  */
 export const tenantDomain = pgTable(
   "tenant_domain",
@@ -289,7 +290,7 @@ export const auditLog = pgTable(
 // Schema v2 part 1 (issue #25): records (slice A), portal identity (slice B) and auth sessions
 // (platform). Conventions: docs/decisions/0005-schema-conventions.md. Policies, the tuition and
 // student-records helpers, the agreed-price revision guard and the updated_at triggers are in
-// drizzle/0002_schema_v2_records.sql.
+// drizzle/0003_schema_v2_records.sql.
 // ---------------------------------------------------------------------------------------------
 
 export const STUDENT_STATUSES = ["lead", "enrolled", "left"] as const;

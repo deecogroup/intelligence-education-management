@@ -1,6 +1,6 @@
 # Design system
 
-Living reference: open `/design-system` in the running app. Owned by `ux-content`.
+Living reference: open `/design-system` on the root domain of the running app (locally `http://localhost:3000/design-system`). It is a product page, not a center page: it answers "not found" on every center subdomain and never shows tenant data. Owned by `ux-content`.
 
 ## Building screens
 
@@ -19,13 +19,15 @@ Living reference: open `/design-system` in the running app. Owned by `ux-content
 | Teacher | `/teacher/*` | `MobileShell shell="teacher"`: header, one column, bottom navigation (4 items) |
 | Portal | `/portal/*` | `MobileShell shell="portal"`: as teacher, plus child switcher when a parent has 2+ children |
 
+All shells are center pages: they exist only on a center subdomain (locally `http://mau-a.localhost:3000/login` after `pnpm db:seed`) and answer "not found" on the root domain.
+
 Navigation items are in `src/components/shells/nav-config.ts`. A section without a feature yet shows a "coming soon" placeholder. Replace it by adding a real `page.tsx` under the section's folder.
 
 ## Tenant theming
 
-- `resolveTheme(branding)` in `src/lib/theme/tenant-theme.ts` turns a tenant's logo, name, primary and secondary colors into theme tokens. Invalid colors fall back to the neutral default; logo URLs must be `https:` or same-origin paths.
+- `resolveTheme(branding)` in `src/lib/theme/tenant-theme.ts` turns a tenant's logo, name, primary and secondary colors into theme tokens. Invalid colors fall back to the neutral default; logo URLs must be `https:` or same-origin paths (`safeLogoUrl` in `src/lib/tenancy/brand.ts`, the one rule also used by the suspended-center page).
 - Foreground colors are computed so every text/background pair meets WCAG AA (4.5:1). A unit test checks this for the default theme and a spread of tenant colors.
-- `getTenantTheme()` is the single place that reads branding for a request. It returns the default until the tenant is resolved from the subdomain (#4) and settings are read from `tenant_setting` (#3).
+- `getTenantTheme()` is the single place that reads branding for a request: the center resolved from the subdomain (name, logo, primary color), or the default on the root domain. It reads the Host header, so render it inside `<Suspense>` (the shell layouts do). It is not cached across requests; never wrap it in `'use cache'` without keying by tenant id.
 - Shells apply the theme to the whole page with `TenantThemeStyle`, so dialogs and menus (portals) are themed too. `globals.css` holds the same default values; a unit test keeps them in sync.
 
 Out of scope for now: dark mode, per-tenant fonts.

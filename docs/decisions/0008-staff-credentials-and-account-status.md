@@ -1,7 +1,7 @@
 # 0008 – Staff credentials in their own table; one account-status column
 
 **Status:** Proposed by the architect on 2026-12-07 (issue #49). Implemented in
-`drizzle/0002_schema_v2_records.sql` because sign-in (#5) has not started; the owner may
+`drizzle/0003_schema_v2_records.sql` because sign-in (#5) has not started; the owner may
 accept or reject it before #5 merges.
 
 Amends the "Tables" section of `0004` for `app_user`; everything else in `0004` stands.

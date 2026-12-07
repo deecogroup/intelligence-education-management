@@ -19,8 +19,15 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1796663192959,
-      "tag": "0002_schema_v2_records",
+      "when": 1796660927953,
+      "tag": "0002_resolve_tenant",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796664590124,
+      "tag": "0003_schema_v2_records",
       "breakpoints": true
     }
   ]

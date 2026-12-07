@@ -16,8 +16,11 @@ Decision records:
 - **The `tenant` table itself has RLS**: a tenant context sees only its own row, so the app
   can never list other centers.
 - **`tenant_domain` is the single exception**: a platform directory (`subdomain → tenant_id`)
-  read before anyone signs in. It holds only public DNS labels, has no RLS, and is read-only
-  for the app role. Any other table without RLS needs a decision record.
+  read before anyone signs in. It holds only public DNS labels and has no RLS, but the app
+  role has **no privilege on it**: the app resolves one subdomain at a time through
+  `resolve_tenant()` (see §2, Subdomain resolution), so it cannot list other centers. Any
+  other table without RLS needs a decision record, and the DB suite fails if the app role has
+  any privilege on a table without RLS.
 - **Cross-tenant integrity**: parents expose `UNIQUE (tenant_id, id)` and children use composite
   foreign keys `(tenant_id, x_id) → parent(tenant_id, id)`, so a row can never point at
   another center's row even if application code passes a wrong id. New tables must follow this.
@@ -72,10 +75,12 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 - Settings are transaction-local, so when the transaction ends the pooled connection carries
   no context. A query outside `withTenant` sees **zero rows** and every write fails the
   policy's `WITH CHECK`.
-- **Building the context** (issue #5, platform): subdomain → `tenant_domain` → `tenantId`;
+- **Building the context** (issue #5, platform): subdomain → `resolveTenantBySubdomain()` →
+  `tenantId` (only if `isActive`);
   session → `userId`, `role`; `branchIds` = all branches of the tenant for `owner`, otherwise
-  the user's `user_branch` rows. The session and context are memoised per request
-  (`requireStaff()` with React `cache()`), built on the server, never from client input. Each
+  the user's `user_branch` rows. The context is built on the server from the `Host` header and
+  the session cookie (see "Where it is called" below), never from other client input. The
+  session and context are memoised per request (`requireStaff()` with React `cache()`). Each
   Server Component data load opens its own `withTenant`; each mutation uses exactly one
   (`0007`).
 - **Guard rail**: ESLint forbids importing `@/db/client`, `@/db/tenant`, `postgres` or
@@ -83,6 +88,50 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
   `@/db` only.
 - Platform/provisioning code that runs as `iem_owner` also uses `withTenant` (see
   `scripts/db/seed-lib.mts`); there is no "see everything" path.
+
+### Subdomain resolution (issue #4)
+
+Before sign-in there is no tenant context, and the app role can read neither `tenant` (RLS)
+nor `tenant_domain` (no grant). It calls one function instead:
+
+```sql
+resolve_tenant(p_subdomain text)
+  RETURNS TABLE (tenant_id uuid, is_active boolean, name text, logo_url text, primary_color text)
+  -- plpgsql, STABLE, SECURITY DEFINER, owned by iem_owner, SET search_path = pg_catalog, public
+  -- EXECUTE revoked from PUBLIC, granted to iem_app only (drizzle/0002_resolve_tenant.sql)
+```
+
+```ts
+import { resolveTenantBySubdomain, type ResolvedTenant } from "@/db";
+
+const t = await resolveTenantBySubdomain(label); // ResolvedTenant | null
+// { tenantId, isActive, name, logoUrl, primaryColor }
+```
+
+| Input | Result |
+|---|---|
+| Subdomain of an **active** center (after trimming whitespace and lowercasing) | One row, `is_active = true` |
+| Subdomain of a **suspended** center | One row, `is_active = false`: show a branded "temporarily unavailable" page; do not build a request context or allow sign-in |
+| **Closed** center, **unknown** label, **reserved** name (`www`, `app`, `admin`, `api`), anything that is not a single DNS label (`[a-z0-9]`, inner `-`, at most 63 characters), `NULL` | No row (`null`). All of these look the same to a visitor; respond as "not found" |
+
+- It returns only what the center's public login page already shows (name, logo, primary
+  color). Time zone, locale, settings and anything else are read after the context is built.
+- `iem_owner` has no `BYPASSRLS`, so the function reads the `tenant` row inside that tenant's
+  own context (`set_config('app.tenant_id', ..., true)`, as provisioning does) and restores
+  the caller's `app.tenant_id` before returning. Calling it inside `withTenant` does not
+  change the caller's context.
+- Reserved names are also rejected by the `tenant_domain` CHECK constraint; the function
+  checks them again so the list is enforced at the read path too. Adding a reserved name
+  means changing both, in one migration.
+- The root domain is stripped by the caller (platform, issue #4/#5); the function takes the
+  single label only.
+- **Where it is called** (issue #4): `src/proxy.ts` resolves the host on every request to
+  fix the status code (404 / 503) before anything streams, and server components resolve it
+  again with `getCurrentSite()` (`src/lib/tenancy/current.ts`, memoised per render with React
+  `cache()`). That is two cheap lookups per page request, never cached across requests, so a
+  suspended or closed center stops resolving on its next request. The proxy does not pass the
+  tenant to pages in a request header; if that is ever added, the proxy must first delete any
+  client-supplied copy of the header, or a visitor could choose their own tenant.
 
 ### Branch scoping
 
@@ -136,7 +185,8 @@ closed, not deleted). `actor_type` distinguishes
   led by `tenant_id` for each lookup path, `ENABLE` + `FORCE ROW LEVEL SECURITY`, a policy,
   explicit grants to `iem_app`, and a down script. `tests/db/tenancy.test.ts` discovers
   tables by their `tenant_id` column and fails if any of this is missing. It also fails if any
-  ordinary table in `public` lacks enabled and forced RLS, except the allowlist (`tenant_domain`).
+  ordinary table in `public` lacks enabled and forced RLS, except the allowlist (`tenant_domain`),
+  and fails if the app role has any table or column privilege on an allowlisted table.
 - The SQL block for each kind of table and the tests each new table must add are in `0006`
   §1 and §6; table shape rules are in `0005`.
 
@@ -169,7 +219,7 @@ Notes on the hub:
 - **Class sessions** (C, table `class_session`, so it does not clash with the auth `session` table in `0004`) are generated from a class's weekly pattern and linked to `syllabus_lesson`
   (B) by id; B reads sessions through C's functions.
 
-### Migrated: records, portal identity and auth sessions (issues #25 and #49, `drizzle/0002_schema_v2_records.sql`)
+### Migrated: records, portal identity and auth sessions (issues #25 and #49, `drizzle/0003_schema_v2_records.sql`)
 
 | Table | Scope (RLS) | Extra restriction | App grants |
 |---|---|---|---|
@@ -225,10 +275,10 @@ Notes on the hub:
   checks it on insert, under the caller's policies, so a branch-1 user cannot enrol a branch-2
   student either. It is not a composite foreign key on `(tenant_id, student_id, branch_id)`:
   a transfer moves the student, and past enrolments keep the branch where they were sold and
-  paid, so finance per branch does not change after the fact (`defaults.md` #38).
+  paid, so finance per branch does not change after the fact (`defaults.md` #39).
 - **Import rows** carry their job's branch: `import_row_job_fk` is on
   `(tenant_id, import_job_id, branch_id)`.
-- **Guardians are scoped through students** (`defaults.md` #37). A guardian row is
+- **Guardians are scoped through students** (`defaults.md` #38). A guardian row is
   tenant-level (siblings in different branches share one), but staff see, edit and delete a
   guardian only while it is linked to a student they can see, or not linked to anyone yet (so
   a guardian created just before its first link is visible to `INSERT ... RETURNING`).
@@ -277,11 +327,7 @@ Notes on the hub:
 
 ## 5. Open items
 
-- **`tenant_domain` enumeration** (issue #4, subdomain routing): the app role currently has
-  table-level `SELECT` on `tenant_domain`, so it can list every center's subdomain. Replace it
-  with a `SECURITY DEFINER` function `resolve_tenant(subdomain)` that returns one tenant id,
-  and revoke the table grant.
-- **v1 schema gaps** (`0005`, issue #49): closed in `0002_schema_v2_records` (updated_at
+- **v1 schema gaps** (`0005`, issue #49): closed in `0003_schema_v2_records` (updated_at
   trigger, `version`, `tenant_setting.created_at` and its `updated_by` index).
 - **`system` actor in `RequestContext`** (architect, before the first pg-boss job merges;
   `0006` §4; issue #50): jobs currently reuse the pre-sign-in shape (`userId: null, role: null`). Add an
@@ -305,3 +351,6 @@ Notes on the hub:
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.
+
+Closed: `tenant_domain` enumeration (issue #4): the app's table grant was revoked and replaced
+by `resolve_tenant()` in `drizzle/0002_resolve_tenant.sql`.

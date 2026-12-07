@@ -44,6 +44,35 @@ that sends SMS or Zalo messages must send only to `isVnMobile()` numbers and ref
 The passwords above are local-only and match `.env.example`. See `docs/specs/architecture.md`
 for the tenancy model and `withTenant()`.
 
+### Center subdomains
+
+Each center is served at `<subdomain>.<APP_ROOT_DOMAIN>`. Locally `APP_ROOT_DOMAIN=localhost:3000`,
+and browsers resolve `*.localhost` to your machine, so after `pnpm db:seed` open
+http://mau-a.localhost:3000 and http://mau-b.localhost:3000 (no hosts-file edits). For `curl`,
+send the host explicitly: `curl -H 'Host: mau-a.localhost:3000' http://127.0.0.1:3000/`.
+
+`src/proxy.ts` decides every response before a page renders (it must: with Cache Components a
+page's status is fixed at 200 once its shell is sent):
+
+| Host | Response |
+|---|---|
+| `localhost:3000` (root domain), path `/` | 200, neutral product page, no center data |
+| Root domain, any other path | 404 |
+| Active center | Request continues; server components call `getCurrentTenant()` (`src/lib/tenancy/current.ts`) |
+| Suspended center, any path | 503, branded "temporarily unavailable" page rendered by the proxy; no sign-in |
+| Unknown, closed, reserved (`www`, `app`, `admin`, `api`), invalid, multi-level (`a.b.<root>`), IP address, other domain or wrong port | 404, Vietnamese "not found" page (`src/app/not-found.tsx`), the same for every case |
+| `/api/health` on any host | 200 (excluded from the proxy) |
+
+The host is read from the `Host` header only (`X-Forwarded-Host` is not trusted), so a front
+proxy or ingress must pass the original `Host` through. The center is looked up with
+`resolve_tenant()` twice per page request: once in the proxy (to fix the status code) and once
+more in the page through `getCurrentSite()`, memoised for the rest of that render with React
+`cache()`. Both are cheap single-row lookups and neither is cached across requests. The proxy
+does not hand the resolved center to pages in a request header: a client can send any header,
+so a tenant header may only be introduced if the proxy first strips client-supplied copies.
+The standalone server
+(`pnpm start`) does not read `.env.local`; Playwright loads it for local runs.
+
 ### With Docker only (no Node or pnpm needed)
 
 ```bash

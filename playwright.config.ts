@@ -1,7 +1,14 @@
+import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+
+// Local runs read DATABASE_URL from .env.local (the standalone server does not load it).
+// Variables already set in the environment (CI) win.
+if (!process.env.CI && existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 const port = Number(process.env.PORT ?? 3000);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${port}`;
+// Centers are served at <slug>.localhost:<port>; Chromium resolves *.localhost to loopback.
+const rootDomain = `localhost:${port}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -24,7 +31,7 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: `PORT=${port} pnpm start`,
+        command: `PORT=${port} APP_ROOT_DOMAIN=${rootDomain} pnpm start`,
         url: `${baseURL}/api/health`,
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,

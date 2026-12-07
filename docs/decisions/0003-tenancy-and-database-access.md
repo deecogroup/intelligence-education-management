@@ -21,7 +21,9 @@ migrations and requires portability (plain Postgres, no provider-specific featur
 Option 3, with these specifics:
 
 - RLS **enabled and forced** on every tenant-owned table, including `tenant` itself. One
-  documented exception: `tenant_domain` (subdomain directory, public labels only).
+  documented exception: `tenant_domain` (subdomain directory, public labels only), which the
+  app role cannot read directly; it resolves one subdomain at a time through the
+  `SECURITY DEFINER` function `resolve_tenant()` (added in migration 0002, issue #4).
 - Two database roles: `iem_owner` (owns objects, runs migrations; no `BYPASSRLS`) and
   `iem_app` (runtime; DML grants only). Neither needs superuser, so this works on managed
   Postgres where `BYPASSRLS` cannot be granted.

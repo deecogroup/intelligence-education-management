@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
+import { CENTER_A, centerUrl } from "./center-url";
 
+// Staff pages live on a center subdomain (#4).
 // Runs with FEATURE_IMPORT_WIZARD=demo (see playwright.config.ts): fake tenant, in-memory storage.
 const sample = path.join(__dirname, "fixtures", "hoc-vien-mau.csv");
 
-test("upload a CSV, see the preview, fix the mapping and save it", async ({ page }) => {
-  await page.goto("/staff/students/import");
+test("upload a CSV, see the preview, fix the mapping and save it", async ({ page, baseURL }) => {
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nhập học viên từ Excel");
   await page.getByLabel("File Excel hoặc CSV").setInputFiles(sample);
   await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
@@ -41,26 +43,27 @@ test("upload a CSV, see the preview, fix the mapping and save it", async ({ page
   await expect(field(5)).toHaveText("Bỏ qua");
 });
 
-test("an unsupported file shows a Vietnamese error", async ({ page }) => {
-  await page.goto("/staff/students/import");
+test("an unsupported file shows a Vietnamese error", async ({ page, baseURL }) => {
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
   await page.getByLabel("File Excel hoặc CSV").setInputFiles({ name: "cu.xls", mimeType: "application/vnd.ms-excel", buffer: Buffer.from("x") });
   await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
   await expect(page.locator("main").getByRole("alert")).toContainText("Chỉ nhận file .xlsx hoặc .csv");
 });
 
 for (const role of ["teacher", "hr", "accountant"]) {
-  test(`${role} cannot upload (403)`, async ({ request }) => {
+  test(`${role} cannot upload (403)`, async ({ request, baseURL }) => {
     const res = await request.post("/api/import/files", {
-      headers: { "x-demo-role": role },
+      // Node does not resolve *.localhost, so send the center's Host header directly.
+      headers: { host: new URL(centerUrl(baseURL, CENTER_A.label)).host, "x-demo-role": role },
       multipart: { branchId: "demo-branch-1", file: { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("Họ tên\nA\n") } },
     });
     expect(res.status()).toBe(403);
   });
 }
 
-test("sales cannot upload for a branch they do not work in (403)", async ({ request }) => {
+test("sales cannot upload for a branch they do not work in (403)", async ({ request, baseURL }) => {
   const res = await request.post("/api/import/files", {
-    headers: { "x-demo-role": "sales" },
+    headers: { host: new URL(centerUrl(baseURL, CENTER_A.label)).host, "x-demo-role": "sales" },
     multipart: { branchId: "demo-branch-2", file: { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("Họ tên\nA\n") } },
   });
   expect(res.status()).toBe(403);

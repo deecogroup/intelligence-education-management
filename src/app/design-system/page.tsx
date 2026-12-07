@@ -9,7 +9,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Toaster } from "@/components/ui/toaster";
-import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 import { resolveTheme } from "@/lib/theme/tenant-theme";
 import { DialogDemo, FormDemo, RetryButton, ToastDemo } from "./demos";
 
@@ -27,13 +26,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Living reference of the shared components. Builders copy from here. */
+/**
+ * Living reference of the shared components. Builders copy from here.
+ * Served on the root domain only (APEX_ONLY_PATHS in src/lib/tenancy/routes.ts; "not found" on
+ * every center), so it never reads tenant data and uses the neutral default theme. Static.
+ */
 export default async function DesignSystemPage() {
-  const [theme, t, tu] = await Promise.all([
-    getTenantTheme(),
-    getTranslations("designSystem"),
-    getTranslations("ui"),
-  ]);
+  const [t, tu] = await Promise.all([getTranslations("designSystem"), getTranslations("ui")]);
+  const theme = resolveTheme(null);
   const s = (key: string) => t(`sample.${key}`);
   // Obviously fake sample tenant, to show how branding is applied.
   const sampleBranded = resolveTheme({
