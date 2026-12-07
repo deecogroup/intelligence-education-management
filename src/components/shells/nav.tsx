@@ -1,0 +1,71 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
+import { isActive, NAV, navHref, type ShellKind } from "./nav-config";
+
+/** Vertical navigation: staff sidebar on desktop and the menu sheet on phones. */
+export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const t = useTranslations("shell");
+  return (
+    <nav aria-label={t("mainNav")}>
+      <ul className="flex flex-col gap-0.5">
+        {NAV.staff.map(({ segment, labelKey, icon: Icon }) => {
+          const active = isActive(pathname, "staff", segment);
+          return (
+            <li key={labelKey}>
+              <Link
+                href={navHref("staff", segment)}
+                onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex min-h-touch items-center gap-3 rounded-md px-3 text-base font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground lg:min-h-10 lg:text-sm",
+                  active && "bg-accent text-accent-foreground",
+                )}
+              >
+                <Icon className="size-5 shrink-0 lg:size-4" aria-hidden />
+                {t(`staff.nav.${labelKey}`)}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** Phone-first bottom navigation for the teacher and portal shells. */
+export function BottomNav({ shell }: { shell: Exclude<ShellKind, "staff"> }) {
+  const pathname = usePathname();
+  const t = useTranslations("shell");
+  return (
+    <nav
+      aria-label={t("mainNav")}
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-[env(safe-area-inset-bottom)]"
+    >
+      <ul className="mx-auto grid max-w-2xl grid-cols-4">
+        {NAV[shell].map(({ segment, labelKey, icon: Icon }) => {
+          const active = isActive(pathname, shell, segment);
+          return (
+            <li key={labelKey}>
+              <Link
+                href={navHref(shell, segment)}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1 text-xs leading-tight font-medium text-muted-foreground",
+                  active && "text-primary-text",
+                )}
+              >
+                <Icon className="size-6" aria-hidden />
+                <span className="line-clamp-2 text-center">{t(`${shell}.nav.${labelKey}`)}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

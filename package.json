@@ -18,13 +18,19 @@
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/db/seed.mts"
   },
   "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.4",
+    "lucide-react": "^1.88.0",
     "next": "16.5.1",
     "next-intl": "^4.16.4",
     "postgres": "^3.4.10",
+    "radix-ui": "^1.8.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

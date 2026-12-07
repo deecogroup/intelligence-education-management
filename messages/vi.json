@@ -7,6 +7,132 @@
     "title": "Quản lý trung tâm ngoại ngữ",
     "status": "Hệ thống đang được xây dựng."
   },
+  "ui": {
+    "close": "Đóng",
+    "notifications": "Thông báo",
+    "select": "Chọn",
+    "loading": "Đang tải…",
+    "retry": "Thử lại",
+    "cancel": "Hủy",
+    "save": "Lưu",
+    "confirm": "Xác nhận",
+    "search": "Tìm kiếm",
+    "openMenu": "Mở menu",
+    "empty": {
+      "title": "Chưa có dữ liệu",
+      "description": "Khi có dữ liệu, thông tin sẽ hiển thị tại đây."
+    },
+    "error": {
+      "title": "Đã có lỗi xảy ra",
+      "description": "Không tải được dữ liệu. Vui lòng thử lại sau ít phút."
+    }
+  },
+  "shell": {
+    "logoAlt": "Logo {name}",
+    "skipToContent": "Bỏ qua, đến nội dung chính",
+    "mainNav": "Điều hướng chính",
+    "branch": {
+      "label": "Chi nhánh",
+      "all": "Tất cả chi nhánh"
+    },
+    "userMenu": {
+      "label": "Tài khoản",
+      "profile": "Thông tin cá nhân",
+      "signOut": "Đăng xuất"
+    },
+    "comingSoon": {
+      "title": "Tính năng đang được xây dựng",
+      "description": "Màn hình này sẽ có trong các bản cập nhật tới."
+    },
+    "staff": {
+      "title": "Tổng quan",
+      "nav": {
+        "dashboard": "Tổng quan",
+        "leads": "Học viên tiềm năng",
+        "students": "Học viên",
+        "enrolments": "Ghi danh",
+        "classes": "Lớp học",
+        "schedule": "Lịch học",
+        "teachers": "Giáo viên",
+        "tuition": "Học phí",
+        "promotions": "Ưu đãi",
+        "reports": "Báo cáo",
+        "settings": "Cài đặt"
+      }
+    },
+    "teacher": {
+      "title": "Hôm nay",
+      "nav": {
+        "today": "Hôm nay",
+        "timetable": "Thời khóa biểu",
+        "reports": "Báo cáo buổi học",
+        "me": "Cá nhân"
+      }
+    },
+    "portal": {
+      "title": "Trang chủ",
+      "child": {
+        "label": "Học viên"
+      },
+      "nav": {
+        "home": "Trang chủ",
+        "schedule": "Lịch học",
+        "learning": "Học tập",
+        "tuition": "Học phí"
+      }
+    }
+  },
+  "login": {
+    "title": "Đăng nhập",
+    "subtitle": "Dành cho nhân viên và giáo viên của trung tâm.",
+    "email": "Email",
+    "password": "Mật khẩu",
+    "submit": "Đăng nhập",
+    "notReady": "Chức năng đăng nhập đang được hoàn thiện."
+  },
+  "designSystem": {
+    "title": "Hệ thống thiết kế",
+    "description": "Các thành phần giao diện dùng chung và màu sắc theo từng trung tâm.",
+    "sections": {
+      "buttons": "Nút",
+      "form": "Biểu mẫu",
+      "table": "Bảng",
+      "dialog": "Hộp thoại",
+      "toast": "Thông báo nhanh",
+      "states": "Trạng thái trống và lỗi",
+      "badges": "Nhãn trạng thái",
+      "theme": "Màu theo trung tâm"
+    },
+    "sample": {
+      "tenantName": "Trung tâm Mẫu",
+      "defaultTheme": "Giao diện mặc định",
+      "brandedTheme": "Giao diện theo trung tâm",
+      "fullName": "Họ và tên",
+      "fullNamePlaceholder": "Nguyễn Văn A",
+      "course": "Khóa học",
+      "coursePlaceholder": "Chọn khóa học",
+      "courseA": "Tiếng Anh giao tiếp",
+      "courseB": "Tiếng Anh thiếu nhi",
+      "student": "Học viên",
+      "className": "Lớp",
+      "status": "Trạng thái",
+      "paid": "Đã đóng",
+      "overdue": "Quá hạn",
+      "present": "Có mặt",
+      "excused": "Vắng có phép",
+      "absent": "Vắng không phép",
+      "pending": "Chờ duyệt",
+      "dialogTrigger": "Mở hộp thoại",
+      "dialogTitle": "Xác nhận lưu thay đổi",
+      "dialogDescription": "Bạn có chắc muốn lưu các thay đổi này?",
+      "toastTrigger": "Hiện thông báo",
+      "toastMessage": "Đã lưu thay đổi.",
+      "studentA": "Trần Thị Mẫu",
+      "studentB": "Lê Văn Thử",
+      "classA": "Lớp mẫu 1",
+      "classB": "Lớp mẫu 2"
+    }
+  },
   "import": {
     "title": "Nhập học viên từ Excel",
     "steps": {
