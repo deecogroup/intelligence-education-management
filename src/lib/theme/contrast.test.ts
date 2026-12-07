@@ -3,8 +3,9 @@ import { contrastRatio, ensureContrast, isHexColor, meetsAA, normalizeHex, reada
 
 describe("contrast", () => {
   it("normalises hex colors", () => {
-    expect(normalizeHex("#ABC")).toBe("#aabbcc");
-    expect(normalizeHex("0f766e")).toBe("#0f766e");
+    expect(normalizeHex("#0F766E")).toBe("#0f766e");
+    expect(() => normalizeHex("0f766e")).toThrow();
+    expect(isHexColor("#abc")).toBe(false);
     expect(() => normalizeHex("red")).toThrow();
     expect(isHexColor("#12345")).toBe(false);
     expect(isHexColor("url(x)")).toBe(false);

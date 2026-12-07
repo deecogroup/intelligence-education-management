@@ -3,19 +3,18 @@
 export const AA_NORMAL_TEXT = 4.5;
 export const AA_LARGE_TEXT = 3;
 
-const HEX = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i;
+// Same rule as the database check on tenant colors: "#" plus six hex digits.
+const HEX = /^#([0-9a-f]{6})$/i;
 
 export function isHexColor(value: unknown): value is string {
   return typeof value === "string" && HEX.test(value.trim());
 }
 
-/** Normalise "#abc", "abc" or "#AABBCC" to "#aabbcc". Throws on anything else. */
+/** Normalise "#AABBCC" to "#aabbcc". Throws on anything else. */
 export function normalizeHex(value: string): string {
   const match = HEX.exec(value.trim());
   if (!match) throw new Error(`Not a hex color: ${value}`);
-  let hex = match[1].toLowerCase();
-  if (hex.length === 3) hex = [...hex].map((c) => c + c).join("");
-  return `#${hex}`;
+  return `#${match[1].toLowerCase()}`;
 }
 
 function toRgb(hex: string): [number, number, number] {

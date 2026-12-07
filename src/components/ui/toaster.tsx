@@ -10,9 +10,18 @@ function Toaster() {
     <Sonner
       position="top-center"
       closeButton
-      richColors
       containerAriaLabel={t("notifications")}
-      toastOptions={{ closeButtonAriaLabel: t("close") }}
+      toastOptions={{
+        closeButtonAriaLabel: t("close"),
+        // Theme tokens, so toasts follow tenant colors and the AA contrast checks.
+        classNames: {
+          toast: "!bg-popover !text-popover-foreground !border-border",
+          success: "[&_[data-icon]]:!text-success",
+          error: "[&_[data-icon]]:!text-destructive",
+          warning: "[&_[data-icon]]:!text-warning",
+          info: "[&_[data-icon]]:!text-primary-text",
+        },
+      }}
     />
   );
 }

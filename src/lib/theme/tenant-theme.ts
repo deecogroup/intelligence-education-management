@@ -1,8 +1,10 @@
 import { ensureContrast, isHexColor, lighten, normalizeHex, readableOn } from "./contrast";
 
 /**
- * Branding a tenant can set. Read from `tenant_setting` once schema v1 (#3)
- * and subdomain routing (#4) land; until then every page uses the default.
+ * Branding a tenant can set. Schema v1 (#3) stores `logo_url` and
+ * `primary_color` on the `tenant` row; a secondary color needs a column
+ * (ask the architect) and is optional here. Until the tenant is resolved from
+ * the subdomain (#4), every page uses the default.
  */
 export type TenantBranding = {
   /** Center name shown next to the logo. Falls back to the app name. */

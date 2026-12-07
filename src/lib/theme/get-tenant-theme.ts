@@ -1,11 +1,13 @@
-import { resolveTheme, type ResolvedTheme, type TenantBranding } from "./tenant-theme";
+import { resolveTheme, type ResolvedTheme } from "./tenant-theme";
 
 /**
- * Theme for the current request.
+ * Theme for the current request. The single place that reads tenant branding.
  *
- * TODO(#3, #4): look up the tenant from the subdomain and read its branding
- * from `tenant_setting`. Until then every page uses the neutral default.
+ * TODO(#3, #4): read the host outside the cache, then load the tenant's
+ * branding in a `'use cache'` function keyed by tenant id (with a cache tag),
+ * and wrap layouts that await this in <Suspense> as cacheComponents requires.
+ * Until then every page uses the neutral default.
  */
-export async function getTenantTheme(branding?: TenantBranding | null): Promise<ResolvedTheme> {
-  return resolveTheme(branding ?? null);
+export async function getTenantTheme(): Promise<ResolvedTheme> {
+  return resolveTheme(null);
 }
