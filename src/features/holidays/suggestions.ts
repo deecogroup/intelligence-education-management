@@ -1,4 +1,4 @@
-// Suggested Vietnamese public holidays (issue #35 AC4, defaults rows 20 and 45). Pure: no I/O.
+// Suggested Vietnamese public holidays (issue #35 AC4, defaults rows 20 and 82). Pure: no I/O.
 //
 // Only the holidays on fixed solar dates in the Labour Code (2019, Art. 112) are suggested:
 // 1/1, 30/4, 1/5 and 2/9 plus one day next to it (1/9 or 3/9, announced by the government
