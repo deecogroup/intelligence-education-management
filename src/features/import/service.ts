@@ -46,7 +46,6 @@ export async function uploadImportFile(
     tenantId: ctx.tenantId,
     branchId: input.branchId,
     createdBy: ctx.userId,
-    status: "mapping",
     fileKey,
     fileName: input.fileName,
     headers: preview.headers,
@@ -62,10 +61,13 @@ export async function uploadImportFile(
 
 export type SaveMappingResult =
   | { ok: true }
-  | { ok: false; status: 403 | 404 }
+  | { ok: false; status: 403 | 404 | 409 }
   | { ok: false; status: 422; problem: MappingProblem };
 
-/** Step 2: save the mapping for the job's tenant and branch, for files with the same headers. */
+/**
+ * Step 2: save the mapping on the job, and for the job's tenant and branch so that it is
+ * suggested for later files with the same headers.
+ */
 export async function saveImportMapping(
   deps: ImportDeps,
   ctx: StaffContext,
@@ -74,10 +76,16 @@ export async function saveImportMapping(
   const job = await deps.repo.getJob(ctx.tenantId, input.jobId);
   if (!job) return { ok: false, status: 404 };
   if (!canImport(ctx, job.branchId)) return { ok: false, status: 403 };
+  if (job.status !== "mapping" && job.status !== "validated") return { ok: false, status: 409 };
 
   const problem = checkMapping(job.headers, input.mapping);
   if (problem) return { ok: false, status: 422, problem };
 
+  // The job keeps the mapping it will be checked with (#27); a later file with the same
+  // headers in this branch gets it suggested. A job past the check step cannot be remapped.
+  if (!(await deps.repo.setJobMapping(ctx.tenantId, job.id, input.mapping as ColumnMapping))) {
+    return { ok: false, status: 409 };
+  }
   await deps.repo.saveMapping({
     tenantId: ctx.tenantId,
     branchId: job.branchId,

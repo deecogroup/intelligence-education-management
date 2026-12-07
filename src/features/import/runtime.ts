@@ -1,49 +1,71 @@
+import "server-only";
 import { randomUUID } from "node:crypto";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { appUser, branch, userBranch, withTenant, type Tx } from "@/db";
 import { env } from "@/lib/env";
-import { MemoryFileStorage } from "@/lib/storage";
-import type { StaffContext, StaffRole } from "./access";
-import { MemoryImportRepository } from "./repository";
+import { fileStorage } from "@/lib/storage";
+import { resolveSite } from "@/lib/tenancy/site";
+import { canUseImport, type StaffContext, type StaffRole } from "./access";
+import { DbImportRepository } from "./repository";
 import type { ImportDeps } from "./service";
 
-// Wiring for the import routes. TEMPORARY until schema v1 (#3), sign-in (#5) and roles
-// (#6): with FEATURE_IMPORT_WIZARD=demo the routes use a fake tenant and in-memory
-// storage; otherwise the wizard is switched off (404).
+// Wiring for the import routes and page.
+//
+// Who is asking: TEMPORARY until sign-in (#5) and role checks (#6) merge. Until then the
+// wizard runs only with FEATURE_IMPORT_WIZARD=demo (localhost only, see env.ts): the center
+// comes from the subdomain as usual, and the user is the seeded fake staff member of the role
+// named in the x-demo-role header (owner by default), with their real branches. Everything
+// else is real: the database under row-level security, and private file storage.
+// HOOK for #5/#6: replace importStaffContext() with `(await requireStaff()).ctx` and the
+// canImport() calls with can(session, "import.run", { branchId }); nothing else changes.
 
 export function importWizardEnabled(): boolean {
   return env().FEATURE_IMPORT_WIZARD === "demo";
 }
 
-// Fake data, obviously not a real center.
-export const DEMO_BRANCHES = [
-  { id: "demo-branch-1", name: "Chi nhánh Demo 1" },
-  { id: "demo-branch-2", name: "Chi nhánh Demo 2" },
-] as const;
+const STAFF_ROLES: readonly StaffRole[] = ["owner", "branch_manager", "accountant", "hr", "sales", "teacher"];
 
-const DEMO_ROLES: readonly StaffRole[] = ["owner", "branch_manager", "accountant", "hr", "sales", "teacher"];
+/** The staff context for an import request, or null (no center, no such user): answer 404. */
+export async function importStaffContext(headers: Pick<Headers, "get">): Promise<StaffContext | null> {
+  if (!importWizardEnabled()) return null;
+  const site = await resolveSite(headers.get("host"));
+  if (site.kind !== "tenant") return null;
+  const tenantId = site.tenant.tenantId;
+  const asked = headers.get("x-demo-role") as StaffRole | null;
+  const role = asked && STAFF_ROLES.includes(asked) ? asked : "owner";
 
-/**
- * Demo only: the role can be switched with the x-demo-role header so that tests can
- * check refusals. Non-owner demo roles work in branch 1 only.
- */
-export function demoStaffContext(request: Request): StaffContext {
-  const asked = request.headers.get("x-demo-role") as StaffRole | null;
-  const role = asked && DEMO_ROLES.includes(asked) ? asked : "owner";
-  return {
-    tenantId: "demo-tenant",
-    userId: `demo-${role}`,
-    role,
-    branchIds: role === "owner" ? DEMO_BRANCHES.map((b) => b.id) : [DEMO_BRANCHES[0].id],
-  };
+  return withTenant({ tenantId, userId: null, role: null, branchIds: [] }, async (tx) => {
+    const [user] = await tx
+      .select({ id: appUser.id })
+      .from(appUser)
+      .where(and(eq(appUser.tenantId, tenantId), eq(appUser.role, role), eq(appUser.status, "active")))
+      .orderBy(asc(appUser.email))
+      .limit(1);
+    if (!user) return null;
+    const branches =
+      role === "owner"
+        ? await tx.select({ id: branch.id }).from(branch).where(eq(branch.tenantId, tenantId))
+        : await tx
+            .select({ id: userBranch.branchId })
+            .from(userBranch)
+            .where(and(eq(userBranch.tenantId, tenantId), eq(userBranch.userId, user.id)));
+    return { tenantId, userId: user.id, role, branchIds: branches.map((b) => b.id) };
+  });
 }
 
-const globalForImport = globalThis as unknown as { importDeps?: ImportDeps };
+/** Branches the user may import into, for the branch picker (names only). */
+export async function importBranches(ctx: StaffContext): Promise<{ id: string; name: string }[]> {
+  if (!canUseImport(ctx) || ctx.branchIds.length === 0) return [];
+  return withTenant(ctx, (tx) =>
+    tx
+      .select({ id: branch.id, name: branch.name })
+      .from(branch)
+      .where(and(inArray(branch.id, [...ctx.branchIds]), eq(branch.status, "active")))
+      .orderBy(asc(branch.name)),
+  );
+}
 
-export function importDeps(): ImportDeps {
-  globalForImport.importDeps ??= {
-    storage: new MemoryFileStorage(),
-    repo: new MemoryImportRepository(),
-    newId: randomUUID,
-    now: () => new Date(),
-  };
-  return globalForImport.importDeps;
+/** Service dependencies for one request, bound to its transaction. */
+export function importDeps(tx: Tx): ImportDeps {
+  return { storage: fileStorage(), repo: new DbImportRepository(tx), newId: randomUUID, now: () => new Date() };
 }

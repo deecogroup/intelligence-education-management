@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { CENTER_A, centerUrl } from "./center-url";
+import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 
 // Staff pages live on a center subdomain (#4).
-// Runs with FEATURE_IMPORT_WIZARD=demo (see playwright.config.ts): fake tenant, in-memory storage.
+// Runs with FEATURE_IMPORT_WIZARD=demo (see playwright.config.ts): the seeded fake center from
+// the subdomain, a seeded user per role (x-demo-role), the database and a temporary file storage directory.
 const sample = path.join(__dirname, "fixtures", "hoc-vien-mau.csv");
 
 test("upload a CSV, see the preview, fix the mapping and save it", async ({ page, baseURL }) => {
@@ -55,7 +56,7 @@ for (const role of ["teacher", "hr", "accountant"]) {
     const res = await request.post("/api/import/files", {
       // Node does not resolve *.localhost, so send the center's Host header directly.
       headers: { host: new URL(centerUrl(baseURL, CENTER_A.label)).host, "x-demo-role": role },
-      multipart: { branchId: "demo-branch-1", file: { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("Họ tên\nA\n") } },
+      multipart: { branchId: CENTER_A.branch1, file: { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("Họ tên\nA\n") } },
     });
     expect(res.status()).toBe(403);
   });
@@ -64,7 +65,22 @@ for (const role of ["teacher", "hr", "accountant"]) {
 test("sales cannot upload for a branch they do not work in (403)", async ({ request, baseURL }) => {
   const res = await request.post("/api/import/files", {
     headers: { host: new URL(centerUrl(baseURL, CENTER_A.label)).host, "x-demo-role": "sales" },
-    multipart: { branchId: "demo-branch-2", file: { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("Họ tên\nA\n") } },
+    multipart: { branchId: CENTER_A.branch1, file: { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("Họ tên\nA\n") } },
   });
   expect(res.status()).toBe(403);
+});
+
+test("a job of another center is not found (404)", async ({ request, baseURL }) => {
+  const host = (label: string) => new URL(centerUrl(baseURL, label)).host;
+  const up = await request.post("/api/import/files", {
+    headers: { host: host(CENTER_A.label) },
+    multipart: { branchId: CENTER_A.branch1, file: { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("Họ tên,SĐT phụ huynh\nA,0100000001\n") } },
+  });
+  expect(up.status()).toBe(201);
+  const { jobId } = await up.json();
+  const res = await request.put(`/api/import/jobs/${jobId}/mapping`, {
+    headers: { host: host(CENTER_B.label), "content-type": "application/json" },
+    data: { mapping: ["studentFullName", "parentPhone"] },
+  });
+  expect(res.status()).toBe(404);
 });

@@ -1,12 +1,13 @@
+import { withTenant } from "@/db";
 import { MAX_FILE_BYTES } from "@/features/import/parse";
-import { demoStaffContext, importDeps, importWizardEnabled } from "@/features/import/runtime";
+import { importDeps, importStaffContext } from "@/features/import/runtime";
 import { uploadImportFile } from "@/features/import/service";
 
 // Import wizard step 1: upload a file (multipart: "file", "branchId").
 // Never logs the file or its contents.
 export async function POST(request: Request) {
-  if (!importWizardEnabled()) return new Response(null, { status: 404 });
-  const ctx = demoStaffContext(request);
+  const ctx = await importStaffContext(request.headers);
+  if (!ctx) return new Response(null, { status: 404 });
 
   // Room for the multipart envelope on top of the file itself. A length is required so
   // that a chunked upload cannot stream an unbounded body into memory.
@@ -27,12 +28,15 @@ export async function POST(request: Request) {
   }
   if (file.size > MAX_FILE_BYTES) return Response.json({ error: "tooLarge" }, { status: 413 });
 
-  const result = await uploadImportFile(importDeps(), ctx, {
-    branchId,
-    fileName: file.name,
-    contentType: file.type || "application/octet-stream",
-    bytes: new Uint8Array(await file.arrayBuffer()),
-  });
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const result = await withTenant(ctx, (tx) =>
+    uploadImportFile(importDeps(tx), ctx, {
+      branchId,
+      fileName: file.name,
+      contentType: file.type || "application/octet-stream",
+      bytes,
+    }),
+  );
   if (!result.ok) {
     return result.status === 403
       ? Response.json({ error: "forbidden" }, { status: 403 })

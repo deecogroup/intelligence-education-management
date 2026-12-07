@@ -88,4 +88,12 @@ describe("saveImportMapping", () => {
     expect(await saveImportMapping(deps, ctx("teacher"), { jobId: r.jobId, mapping })).toEqual({ ok: false, status: 403 });
     expect(await saveImportMapping(deps, ctx("sales", "t1", ["b2"]), { jobId: r.jobId, mapping })).toEqual({ ok: false, status: 403 });
   });
+
+  it("stores the mapping on the job itself", async () => {
+    const r = await upload(ctx());
+    if (!r.ok) throw new Error("expected ok");
+    const mapping = ["studentFullName", "parentPhone", null];
+    await saveImportMapping(deps, ctx(), { jobId: r.jobId, mapping });
+    expect((await deps.repo.getJob("t1", r.jobId))?.mapping).toEqual(mapping);
+  });
 });

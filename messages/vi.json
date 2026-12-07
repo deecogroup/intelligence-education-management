@@ -167,7 +167,8 @@
       "noFile": "Vui lòng chọn file.",
       "generic": "Có lỗi xảy ra. Vui lòng thử lại.",
       "missingRequired": "Chưa ghép cột cho trường bắt buộc: {fields}.",
-      "duplicateField": "Mỗi trường chỉ được ghép với một cột. Trường bị ghép nhiều lần: {fields}."
+      "duplicateField": "Mỗi trường chỉ được ghép với một cột. Trường bị ghép nhiều lần: {fields}.",
+      "conflict": "File này đã qua bước kiểm tra nên không đổi cách ghép cột được nữa. Hãy tải file lên lại."
     },
     "preview": {
       "summary": "Trang tính “{sheet}”: {total, plural, other {# dòng dữ liệu}}. Đang hiển thị {shown} dòng đầu.",

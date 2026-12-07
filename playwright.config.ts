@@ -1,4 +1,6 @@
 import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 // Local runs read DATABASE_URL from .env.local (the standalone server does not load it).
@@ -37,6 +39,11 @@ export default defineConfig({
         timeout: 120_000,
         // The import wizard runs against a fake tenant in tests (see src/lib/env.ts).
         // `pnpm start` is a production build, which requires TRUSTED_PROXY_HOPS; no proxy here.
-        env: { FEATURE_IMPORT_WIZARD: "demo", TRUSTED_PROXY_HOPS: process.env.TRUSTED_PROXY_HOPS ?? "0" },
+        // Uploaded files go to a temporary directory (production builds refuse memory storage).
+        env: {
+          FEATURE_IMPORT_WIZARD: "demo",
+          TRUSTED_PROXY_HOPS: process.env.TRUSTED_PROXY_HOPS ?? "0",
+          FILE_STORAGE_DIR: process.env.FILE_STORAGE_DIR ?? path.join(tmpdir(), "iem-e2e-files"),
+        },
       },
 });
