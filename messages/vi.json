@@ -1,0 +1,10 @@
+{
+  "app": {
+    "name": "Quản lý trung tâm",
+    "description": "Quản lý trung tâm ngoại ngữ: học viên, khóa học, học phí, lớp học, giáo viên và chăm sóc học viên."
+  },
+  "home": {
+    "title": "Quản lý trung tâm ngoại ngữ",
+    "status": "Hệ thống đang được xây dựng."
+  }
+}
