@@ -26,6 +26,9 @@ const signInSchema = z.object({
 });
 
 export async function signIn(_prev: SignInState, formData: FormData): Promise<SignInState> {
+  // Server Actions accept any serialisable payload from the client: anything but a form is
+  // answered like bad input, not with an error page.
+  if (!(formData instanceof FormData)) return { error: "invalid" };
   const site = await getCurrentSite();
   // proxy.ts answers every other host; never sign in without an active center.
   if (site.kind !== "tenant") return { error: "invalid" };
@@ -38,18 +41,25 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
 
   const request = auditRequestFromHeaders(await headers());
   const tenantId = site.tenant.tenantId;
-
-  // A new token at every sign-in: end the session this browser had before, if any.
-  const previous = await readSessionCookie();
-  if (isWellFormedToken(previous)) {
-    await withTenant(preSignInContext(tenantId), (tx) => deleteSessionByToken(tx, previous));
-  }
+  // The session this browser had before, if any; kept until the new sign-in succeeds, so a
+  // wrong password does not sign the browser out.
+  const previousToken = await readSessionCookie();
+  const previous = isWellFormedToken(previousToken) ? await getSession() : null;
 
   const result = await signInWithPassword({ tenantId, ...parsed.data, request });
   if (!result.ok) {
     return result.error === "rate_limited"
       ? { error: "rate_limited", retryMinutes: env().AUTH_FAILURE_WINDOW_MINUTES }
       : { error: "invalid" };
+  }
+
+  // A new token at every sign-in: end the browser's previous session, audited as a sign-out
+  // of its user (who may be someone else signing in on a shared computer).
+  if (isWellFormedToken(previousToken)) {
+    await withTenant(previous?.ctx ?? preSignInContext(tenantId), async (tx) => {
+      const userId = await deleteSessionByToken(tx, previousToken);
+      if (previous && userId === previous.userId) await auditSignOut(previous.ctx, { request }, { tx });
+    });
   }
   await setSessionCookie(result.token, result.expiresAt);
   redirect(STAFF_HOME);

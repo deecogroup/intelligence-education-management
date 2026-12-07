@@ -93,6 +93,30 @@ test("sign-out ends the session on the server", async ({ page, baseURL, context 
   await expect(page.getByRole("heading", { level: 1, name: "Đăng nhập" })).toBeVisible();
 });
 
+test("a failed sign-in keeps the browser's session; a successful one replaces it", async ({ page, baseURL, context }) => {
+  // A login form opened before signing in elsewhere in the same browser.
+  const stale = await context.newPage();
+  await stale.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
+  await stale.goto(centerUrl(baseURL, CENTER_A.label, "/login"));
+  await signIn(page, baseURL, CENTER_A.label, "teacher");
+  const first = (await context.cookies()).find((c) => c.name === SESSION_COOKIE)!;
+
+  await fillSignIn(stale, seedEmail(CENTER_A.label, "accountant"), "sai-mat-khau-123");
+  await expect(stale.getByTestId("login-error")).toHaveText(INVALID_MESSAGE);
+  expect((await context.cookies()).find((c) => c.name === SESSION_COOKIE)?.value).toBe(first.value);
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff"));
+  await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff"));
+
+  await fillSignIn(stale, seedEmail(CENTER_A.label, "accountant"), SEED_PASSWORD);
+  await expect(stale).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff"));
+  expect((await context.cookies()).find((c) => c.name === SESSION_COOKIE)?.value).not.toBe(first.value);
+  // The replaced session ended on the server.
+  await context.clearCookies();
+  await context.addCookies([first]);
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff"));
+  await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/login"));
+});
+
 for (const path of ["/staff", "/staff/students", "/teacher", "/portal"]) {
   test(`without a session ${path} redirects to the login page`, async ({ page, baseURL }) => {
     const res = await page.goto(centerUrl(baseURL, CENTER_A.label, path));

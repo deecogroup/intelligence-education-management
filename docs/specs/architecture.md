@@ -229,7 +229,36 @@ Migration `0004_auth_sessions` (design in `0004-auth`):
   then with a CHECK. Until then every session belongs to a staff user.
 - Seed: every staff user of the two fake seed centers has the password `MatKhauMau#2026`
   (`SEED_PASSWORD` in `scripts/db/seed-data.mts`), plus one unusable session and one failed
-  attempt per center so the isolation suite has rows in both tables.
+  attempt per center so the isolation suite has rows in both tables. Because that password is
+  public, `pnpm db:seed` and the `pnpm test:db` setup refuse any database host but
+  `localhost`, `127.0.0.1`, `::1`, the compose service `db` or a Unix socket, unless
+  `ALLOW_FAKE_SEED=1` (`scripts/db/seed-guard.mts`).
+- **How attempts are counted** (`src/lib/auth/sign-in.ts`): one transaction takes
+  `pg_advisory_xact_lock` on the (center, email digest) and (center, IP bucket) keys in
+  ascending order, counts recent failures and, when under the limit, inserts the attempt as a
+  provisional `wrong_password` failure before the password is checked; parallel requests
+  therefore cannot all get a password check. After the check, the provisional row is deleted and
+  the final row (real reason, or success) inserted in one transaction (no `UPDATE` needed). IP
+  bucket: the IPv4 address, or the IPv6 `/64` (IPv4-mapped addresses on their own). A success
+  clears earlier failures for its email (only failures after the last success count), never for
+  its IP bucket.
+
+#### Known limits (sign-in, accepted for the pilot)
+
+- **Anyone can keep an account rate-limited** by sending wrong passwords for its email (5 per
+  15 minutes per email). There is no permanent lockout by design, so the cost is a delay, and
+  the owner can see the attempts in the audit log. Revisit with per-account CAPTCHA or a
+  trusted-device exception if it is abused.
+- **Refused attempts write rows** (`login_attempt` and `audit_log`), so a flood of refused
+  requests grows both tables until the 30-day cleanup. Consider sampling or aggregating refused
+  attempts later, together with an edge rate limit at the front proxy.
+- **The app role can read every session's IP and user agent in its center** (tenant-only RLS on
+  `session`, see above). Application code never exposes them; tighter options for later are
+  column grants or a `SECURITY DEFINER` lookup by token hash.
+- **Without a trusted proxy (`TRUSTED_PROXY_HOPS=0`) the per-IP limit is off**; the server logs
+  a warning on the first sign-in in production.
+- **`invited` users** are recorded as `account_disabled`: the reason CHECK has no "not active
+  yet" value, and adding one needs a migration (architect).
 
 ## 3. Migrations
 

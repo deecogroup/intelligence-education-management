@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRateLimited } from "./rate-limit";
+import { ipRateLimitBucket, isRateLimited } from "./rate-limit";
 
 const LIMITS = { maxFailuresPerIp: 5, maxFailuresPerEmail: 5, windowMs: 15 * 60 * 1000 };
 
@@ -19,5 +19,29 @@ describe("isRateLimited (0004 §4)", () => {
     const officeIp = { ...LIMITS, maxFailuresPerIp: 20 };
     expect(isRateLimited({ ip: 10, email: 1 }, officeIp)).toBe(false);
     expect(isRateLimited({ ip: 20, email: 1 }, officeIp)).toBe(true);
+  });
+});
+
+describe("ipRateLimitBucket", () => {
+  it("keeps an IPv4 address on its own", () => {
+    expect(ipRateLimitBucket("203.0.113.9")).toBe("203.0.113.9/32");
+  });
+
+  it("groups IPv6 addresses by their /64", () => {
+    expect(ipRateLimitBucket("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe("2001:db8:1:2::/64");
+    expect(ipRateLimitBucket("2001:db8:1:2::1")).toBe("2001:db8:1:2::/64");
+    expect(ipRateLimitBucket("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(ipRateLimitBucket("::1")).toBe("0:0:0:0::/64");
+    expect(ipRateLimitBucket("2001:db8:1:2:3:4:192.0.2.1")).toBe("2001:db8:1:2::/64");
+  });
+
+  it("keeps IPv4-mapped IPv6 addresses on their own, not in one shared /64", () => {
+    expect(ipRateLimitBucket("::ffff:203.0.113.9")).toBe("::ffff:203.0.113.9/128");
+    expect(ipRateLimitBucket("::ffff:cb00:7109")).toBe("::ffff:cb00:7109/128");
+  });
+
+  it("returns null for an unknown or malformed IP", () => {
+    expect(ipRateLimitBucket(null)).toBeNull();
+    expect(ipRateLimitBucket("not-an-ip")).toBeNull();
   });
 });

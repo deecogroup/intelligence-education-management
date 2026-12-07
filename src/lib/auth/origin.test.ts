@@ -25,4 +25,24 @@ describe("isSameOriginRequest (0004 §7)", () => {
   it("lets requests without Origin through (not a browser page)", () => {
     expect(isSameOriginRequest(h({ host: "mau-a.yourapp.com" }))).toBe(true);
   });
+
+  it("ignores X-Forwarded-Host without a trusted proxy: Host decides", () => {
+    const headers = h({ host: "mau-a.yourapp.com", origin: "https://mau-a.yourapp.com", "x-forwarded-host": "mau-b.yourapp.com" });
+    expect(isSameOriginRequest(headers, 0)).toBe(true);
+    // A forged X-Forwarded-Host never makes another center's Origin acceptable.
+    expect(
+      isSameOriginRequest(h({ host: "mau-a.yourapp.com", origin: "https://mau-b.yourapp.com", "x-forwarded-host": "mau-b.yourapp.com" }), 0),
+    ).toBe(false);
+  });
+
+  it("behind a trusted proxy, the Origin must match both Host and X-Forwarded-Host (first entry)", () => {
+    const same = { host: "mau-a.yourapp.com", origin: "https://mau-a.yourapp.com" };
+    expect(isSameOriginRequest(h({ ...same, "x-forwarded-host": "mau-a.yourapp.com" }), 1)).toBe(true);
+    expect(isSameOriginRequest(h({ ...same, "x-forwarded-host": "MAU-A.yourapp.com, internal:8080" }), 1)).toBe(true);
+    expect(isSameOriginRequest(h(same), 1)).toBe(true);
+    expect(isSameOriginRequest(h({ ...same, "x-forwarded-host": "mau-b.yourapp.com" }), 1)).toBe(false);
+    expect(
+      isSameOriginRequest(h({ host: "mau-a.yourapp.com", origin: "https://mau-b.yourapp.com", "x-forwarded-host": "mau-b.yourapp.com" }), 2),
+    ).toBe(false);
+  });
 });

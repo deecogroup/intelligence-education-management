@@ -4,12 +4,16 @@
 import { createDb } from "../../src/db/client";
 import { DEFAULT_SEED, parseSeed } from "../../src/lib/fake/random";
 import { buildSeedTenants } from "./seed-data.mts";
+import { assertFakeSeedAllowed } from "./seed-guard.mts";
 import { seedTenants } from "./seed-lib.mts";
 import { ownerUrl, seedArg } from "./shared.mts";
 
+const url = ownerUrl();
+// Public seed password: local databases only unless ALLOW_FAKE_SEED=1 (seed-guard.mts).
+assertFakeSeedAllowed(url);
 const seed = parseSeed(seedArg(), DEFAULT_SEED);
 const tenants = buildSeedTenants(seed);
-const { db, close } = createDb(ownerUrl(), { max: 1 });
+const { db, close } = createDb(url, { max: 1 });
 try {
   await seedTenants(db, tenants);
   for (const t of tenants) console.log(`Seeded ${t.name} (${t.subdomain}), seed ${seed}`);

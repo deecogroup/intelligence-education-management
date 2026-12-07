@@ -21,7 +21,10 @@ export const SESSION_COOKIE = "__Host-iem_session";
 /** Development-only name (AUTH_INSECURE_DEV_COOKIE=1): no prefix, no Secure, http://*.localhost. */
 export const DEV_SESSION_COOKIE = "iem_session";
 
-/** Every session cookie name the app may have set; the proxy accepts either. */
+/**
+ * Every session cookie name the app may set. proxy.ts and the session lookup only read the one
+ * the current settings use (sessionCookieOptions); the other is ignored.
+ */
 export const SESSION_COOKIE_NAMES = [SESSION_COOKIE, DEV_SESSION_COOKIE] as const;
 
 export type SessionCookieOptions = {

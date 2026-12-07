@@ -1,7 +1,7 @@
 // Staff sign-in and sessions (issue #5, 0004-auth) against a real database, as the APP role:
 // session lifecycle, rate limits, same email in two centers, cross-center sessions, disabled
 // users, audit entries and cleanup.
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
@@ -51,8 +51,10 @@ async function rows<R>(db: Db | Tx, query: ReturnType<typeof sql>): Promise<R[]>
   return (await db.execute(query)) as unknown as R[];
 }
 
-/** A fresh IPv6 documentation address, so tests never share a rate-limit bucket. */
-const freshIp = () => `2001:db8:${randomBytes(2).toString("hex")}::${randomBytes(2).toString("hex")}`;
+/** A fresh IPv6 documentation address in its own /64, so tests never share a rate-limit bucket. */
+/** A non-zero 16-bit group without leading zeros (as Postgres prints it). */
+const hex4 = () => (1 + randomInt(0xffff)).toString(16);
+const freshIp = () => `2001:db8:${hex4()}:${hex4()}::${hex4()}`;
 const marker = () => `t-${randomUUID()}`;
 
 function signIn(
@@ -459,6 +461,112 @@ describe("rate limiting", () => {
         expect(await signIn(A, email, ua.password)).toMatchObject({ ok: true });
       }),
     );
+  });
+});
+
+describe("rate limiting under parallel requests", () => {
+  const N = 12;
+  let wide: { db: Db; close: () => Promise<void> };
+  beforeAll(() => {
+    // Enough connections that the requests really run at the same time.
+    wide = createDb(process.env.DATABASE_URL!, { max: N });
+  });
+  afterAll(async () => {
+    await wide?.close();
+  });
+
+  async function parallel(attempts: { t: T; email: string; password: string; ip: string | null }[]) {
+    let checks = 0;
+    const results = await Promise.all(
+      attempts.map((a) =>
+        signInWithPassword(
+          { tenantId: a.t.id, email: a.email, password: a.password, request: { ip: a.ip, userAgent: "vitest" } },
+          { ...opts, db: wide.db, onPasswordCheck: () => checks++ },
+        ),
+      ),
+    );
+    const errors = results.map((r) => (r.ok ? "ok" : r.error));
+    return { checks, invalid: errors.filter((e) => e === "invalid").length, limited: errors.filter((e) => e === "rate_limited").length };
+  }
+
+  const attemptsFromBucket = (t: T, bucket: string) =>
+    withTenant(
+      ownerCtx(t),
+      (tx) =>
+        rows<{ reason: string | null }>(tx, sql`select reason from login_attempt where ip <<= ${bucket}::inet order by id`),
+      app.db,
+    );
+
+  it(`${N} parallel attempts from one IP: at most ${LIMITS.maxFailuresPerIp} password checks, the rest refused`, async () => {
+    const ip = freshIp();
+    const r = await parallel(
+      Array.from({ length: N }, (_, i) => ({ t: B, email: `song-song-${i}-${randomUUID()}@mau-b.example`, password: "sai-mat-khau", ip })),
+    );
+    expect(r.checks).toBe(LIMITS.maxFailuresPerIp);
+    expect(r.invalid).toBe(LIMITS.maxFailuresPerIp);
+    expect(r.limited).toBe(N - LIMITS.maxFailuresPerIp);
+    const reasons = (await attemptsFromBucket(B, `${ip}/128`)).map((a) => a.reason).sort();
+    expect(reasons).toEqual([
+      ...Array(N - LIMITS.maxFailuresPerIp).fill("rate_limited"),
+      ...Array(LIMITS.maxFailuresPerIp).fill("unknown_account"),
+    ]);
+  });
+
+  it(`${N} parallel attempts for one email from many IPs: at most ${LIMITS.maxFailuresPerEmail} password checks`, async () => {
+    await withTestUser(B, {}, async (u) => {
+      const r = await parallel(Array.from({ length: N }, () => ({ t: B, email: u.email, password: "sai-mat-khau", ip: freshIp() })));
+      expect(r.checks).toBe(LIMITS.maxFailuresPerEmail);
+      expect(r.invalid).toBe(LIMITS.maxFailuresPerEmail);
+      expect(r.limited).toBe(N - LIMITS.maxFailuresPerEmail);
+      const reasons = (await attemptsFor(B, u.email)).map((a) => a.reason).sort();
+      expect(reasons).toEqual([
+        ...Array(N - LIMITS.maxFailuresPerEmail).fill("rate_limited"),
+        ...Array(LIMITS.maxFailuresPerEmail).fill("wrong_password"),
+      ]);
+    });
+  });
+
+  it("parallel attempts with the right password all succeed and leave no provisional failures", async () => {
+    await withTestUser(B, {}, async (u) => {
+      const ip = freshIp();
+      const r = await parallel(Array.from({ length: 4 }, () => ({ t: B, email: u.email, password: u.password, ip })));
+      expect(r).toMatchObject({ checks: 4, invalid: 0, limited: 0 });
+      expect(await attemptsFor(B, u.email)).toEqual(Array(4).fill({ success: true, reason: null }));
+    });
+  });
+});
+
+describe("rate limiting: IPv6 /64 and successes", () => {
+  it("counts every address of an IPv6 /64 together", async () => {
+    const site = hex4();
+    const subnet = hex4();
+    const prefix = `2001:db8:${site}:${subnet}`;
+    for (let i = 0; i < 5; i++) {
+      await signIn(B, `mang-${i}-${randomUUID()}@mau-b.example`, "sai-mat-khau", { ip: `${prefix}::${i + 1}` });
+    }
+    expect(await signIn(B, userOf(B, "owner").email, SEED_PASSWORD, { ip: `${prefix}:ffff:ffff:ffff:ffff` })).toEqual({
+      ok: false,
+      error: "rate_limited",
+    });
+    // The neighbouring /64 is a different bucket.
+    expect((await signIn(B, userOf(B, "owner").email, SEED_PASSWORD, { ip: `2001:db8:${site}:${(parseInt(subnet, 16) ^ 1).toString(16)}::1` })).ok).toBe(true);
+  });
+
+  it("a successful sign-in clears the email's earlier failures, not the IP's", async () => {
+    await withTestUser(B, {}, async (u) => {
+      for (let i = 0; i < 4; i++) await signIn(B, u.email, "sai-mat-khau");
+      expect((await signIn(B, u.email, u.password)).ok).toBe(true);
+      // Four more failures for the email: still allowed, because the success cleared the first four.
+      for (let i = 0; i < 4; i++) await signIn(B, u.email, "sai-mat-khau");
+      expect((await signIn(B, u.email, u.password)).ok).toBe(true);
+    });
+    await withTestUser(B, {}, async (u) => {
+      const ip = freshIp();
+      for (let i = 0; i < 4; i++) await signIn(B, `ip-${i}-${randomUUID()}@mau-b.example`, "sai-mat-khau", { ip });
+      expect((await signIn(B, u.email, u.password, { ip })).ok).toBe(true);
+      await signIn(B, `ip-x-${randomUUID()}@mau-b.example`, "sai-mat-khau", { ip });
+      expect(await signIn(B, u.email, u.password, { ip })).toEqual({ ok: false, error: "rate_limited" });
+    });
   });
 });
 
