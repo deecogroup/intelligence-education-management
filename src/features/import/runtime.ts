@@ -3,28 +3,30 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { branch, withTenant, type Tx } from "@/db";
 import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
+import type { StaffContext, StaffSession } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { allowedBranchIdsFor } from "@/lib/permissions";
 import { fileStorage } from "@/lib/storage";
-import { canUseImport, type StaffContext } from "./access";
 import { DbImportRepository } from "./repository";
 import type { ImportDeps } from "./service";
 
 // Wiring for the import routes and page. The wizard is an unfinished feature behind
-// FEATURE_IMPORT_WIZARD; who is asking comes from staff sign-in (#5). Role and branch rules
-// are canImport()/canUseImport() until the platform's can() (#6) exists.
+// FEATURE_IMPORT_WIZARD; who is asking comes from staff sign-in (#5) and role × branch from
+// the permission map (#6, src/lib/permissions/map.ts, resource "import").
 
 export function importWizardEnabled(): boolean {
-  return env().FEATURE_IMPORT_WIZARD === "demo";
+  return env().FEATURE_IMPORT_WIZARD === "on";
 }
 
-/** Branches the user may import into, for the branch picker (names only). */
-export async function importBranches(ctx: StaffContext): Promise<{ id: string; name: string }[]> {
-  if (!canUseImport(ctx) || ctx.branchIds.length === 0) return [];
-  return withTenant(ctx, (tx) =>
+/** Active branches the user may import into, for the branch picker (names only). */
+export async function importBranches(session: StaffSession): Promise<{ id: string; name: string }[]> {
+  const allowed = allowedBranchIdsFor(session, "write", "import");
+  if (allowed.length === 0) return [];
+  return withTenant(session.ctx, (tx) =>
     tx
       .select({ id: branch.id, name: branch.name })
       .from(branch)
-      .where(and(inArray(branch.id, [...ctx.branchIds]), eq(branch.status, "active")))
+      .where(and(inArray(branch.id, allowed), eq(branch.status, "active")))
       .orderBy(asc(branch.name)),
   );
 }

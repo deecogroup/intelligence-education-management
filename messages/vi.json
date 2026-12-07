@@ -45,7 +45,8 @@
     "mainNav": "Điều hướng chính",
     "branch": {
       "label": "Chi nhánh",
-      "all": "Tất cả chi nhánh"
+      "all": "Tất cả chi nhánh",
+      "changeFailed": "Không đổi được chi nhánh. Vui lòng thử lại."
     },
     "userMenu": {
       "label": "Tài khoản",
@@ -100,6 +101,9 @@
       "hr": "Nhân sự",
       "sales": "Tư vấn viên",
       "teacher": "Giáo viên"
+    },
+    "forbidden": {
+      "title": "Bạn không có quyền xem trang này"
     },
     "portalAccount": {
       "guardian": "Phụ huynh",
@@ -298,6 +302,24 @@
         "existingGuardian": "Phụ huynh đã có trong hệ thống; học viên sẽ được gắn với phụ huynh này."
       }
     }
+  },
+  "errors": {
+    "auth": {
+      "unauthenticated": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+      "forbidden": "Vai trò hoặc chi nhánh của bạn không được phép thực hiện thao tác này. Nếu cần, hãy liên hệ chủ trung tâm."
+    },
+    "not_found": "Không tìm thấy dữ liệu. Có thể dữ liệu đã bị xóa hoặc bạn không có quyền xem.",
+    "validation": {
+      "invalid": "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại."
+    },
+    "conflict": {
+      "stale": "Dữ liệu vừa được người khác thay đổi. Vui lòng tải lại trang rồi thử lại."
+    },
+    "idempotency": {
+      "mismatch": "Yêu cầu này đã được gửi với nội dung khác. Vui lòng tải lại trang rồi thử lại."
+    },
+    "rate_limited": "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.",
+    "internal": "Có lỗi xảy ra. Vui lòng thử lại."
   },
   "messageTemplates": {
     "oneTimeCode": {

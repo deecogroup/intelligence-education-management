@@ -6,9 +6,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
-import type { StaffContext } from "@/features/import/access";
 import { DbImportRepository } from "@/features/import/repository";
 import { saveImportMapping, uploadImportFile, type ImportDeps } from "@/features/import/service";
+import type { StaffContext } from "@/lib/auth/session";
+import { ForbiddenError } from "@/lib/permissions/map";
 import { MemoryFileStorage } from "@/lib/storage";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -18,7 +19,7 @@ const [B1, B2] = A.branches.map((b) => b.id);
 
 function ctx(role: StaffRole, t = A): StaffContext {
   const u = t.users.find((x) => x.role === role)!;
-  return { tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds };
+  return { actorType: "user", tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds };
 }
 
 // Invented sample data. A random header makes each run's signature new, so runs do not
@@ -106,20 +107,23 @@ describe("import jobs and mappings in the database", () => {
     const branchOne = ctx("branch_manager");
     expect(await run(branchOne, (d) => saveImportMapping(d, branchOne, { jobId: up.jobId, mapping }))).toEqual({ ok: false, status: 404 });
 
-    // Teachers and HR cannot see import jobs at all (RLS) and are refused first (403);
-    // the accountant can read records but not import.
+    // Teachers and HR cannot see import jobs at all (RLS) and are refused first (403: the
+    // permission map's ForbiddenError, which the route answers and audits); the accountant can
+    // read records but not import.
     for (const role of ["teacher", "hr"] as const) {
       const c = ctx(role);
       expect(await run(c, (d) => d.repo.getJob(A.id, up.jobId))).toBeNull();
-      expect(await run(c, (d) => saveImportMapping(d, c, { jobId: up.jobId, mapping }))).toEqual({ ok: false, status: 403 });
+      await expect(run(c, (d) => saveImportMapping(d, c, { jobId: up.jobId, mapping }))).rejects.toBeInstanceOf(ForbiddenError);
     }
     const accountant = ctx("accountant");
-    expect(await run(accountant, (d) => saveImportMapping(d, accountant, { jobId: up.jobId, mapping }))).toEqual({ ok: false, status: 403 });
+    await expect(
+      run(accountant, (d) => saveImportMapping(d, accountant, { jobId: up.jobId, mapping })),
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("refuses a teacher's upload before anything is written", async () => {
     const teacher = { ...ctx("teacher"), branchIds: [B1] };
-    expect(await upload(teacher, B1, csv("t"))).toEqual({ ok: false, status: 403 });
+    await expect(upload(teacher, B1, csv("t"))).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("is backstopped by row-level security if the role check were skipped", async () => {

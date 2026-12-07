@@ -1,13 +1,14 @@
 import { strToU8 } from "fflate";
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryFileStorage } from "@/lib/storage";
-import type { StaffContext, StaffRole } from "./access";
+import type { StaffRole } from "@/db/schema";
+import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { MemoryImportRepository } from "./repository";
 import { saveImportMapping, uploadImportFile, type ImportDeps } from "./service";
 
 // Invented sample data.
 const csv = strToU8("Họ và tên,SĐT phụ huynh,Ghi chú\nHọc viên Thử,0900000001,\n");
-const ctx = (role: StaffRole = "sales", tenantId = "t1", branchIds = ["b1"]): StaffContext => ({
+const ctx = (role: StaffRole = "sales", tenantId = "t1", branchIds = ["b1"]): PermissionContext => ({
   tenantId,
   userId: `u-${role}`,
   role,
@@ -22,7 +23,7 @@ beforeEach(() => {
   deps = { storage, repo: new MemoryImportRepository(), newId: () => `job-${++n}`, now: () => new Date(0), audit: async () => {} };
 });
 
-const upload = (c: StaffContext, branchId = "b1", bytes = csv) =>
+const upload = (c: PermissionContext, branchId = "b1", bytes = csv) =>
   uploadImportFile(deps, c, { branchId, fileName: "Danh sách Nguyễn.csv", contentType: "text/csv", bytes });
 
 describe("uploadImportFile", () => {
@@ -41,9 +42,15 @@ describe("uploadImportFile", () => {
 
   it("refuses roles that may not import, and other branches, without storing anything", async () => {
     for (const role of ["teacher", "hr", "accountant"] as const) {
-      expect(await upload(ctx(role))).toEqual({ ok: false, status: 403 });
+      await expect(upload(ctx(role))).rejects.toMatchObject({ permission: "import.write", reason: "role" });
     }
-    expect(await upload(ctx("sales"), "b2")).toEqual({ ok: false, status: 403 });
+    await expect(upload(ctx("sales"), "b2")).rejects.toMatchObject({
+      permission: "import.write",
+      reason: "branch",
+      branchId: "b2",
+      entity: { type: "import_job" },
+    });
+    await expect(upload(ctx("sales"), "b2")).rejects.toBeInstanceOf(ForbiddenError);
     expect(await storage.get("t1", "tenants/t1/branches/b1/imports/job-1")).toBeNull();
   });
 
@@ -85,8 +92,14 @@ describe("saveImportMapping", () => {
     if (!r.ok) throw new Error("expected ok");
     const mapping = ["studentFullName", "parentPhone", null];
     expect(await saveImportMapping(deps, ctx("sales", "t2"), { jobId: r.jobId, mapping })).toEqual({ ok: false, status: 404 });
-    expect(await saveImportMapping(deps, ctx("teacher"), { jobId: r.jobId, mapping })).toEqual({ ok: false, status: 403 });
-    expect(await saveImportMapping(deps, ctx("sales", "t1", ["b2"]), { jobId: r.jobId, mapping })).toEqual({ ok: false, status: 403 });
+    await expect(saveImportMapping(deps, ctx("teacher"), { jobId: r.jobId, mapping })).rejects.toMatchObject({
+      reason: "role",
+      entity: { type: "import_job", id: r.jobId },
+    });
+    await expect(saveImportMapping(deps, ctx("sales", "t1", ["b2"]), { jobId: r.jobId, mapping })).rejects.toMatchObject({
+      reason: "branch",
+      branchId: "b1",
+    });
   });
 
   it("stores the mapping on the job itself", async () => {

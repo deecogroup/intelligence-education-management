@@ -1,29 +1,45 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "@/components/ui/toaster";
+import { selectBranch } from "@/lib/permissions/actions";
 
 export type BranchOption = { id: string; name: string };
 
 export const ALL_BRANCHES = "all";
 
 /**
- * Branch switcher slot. Shows "All branches" plus the branches the user may see.
- * TODO(#6): load the user's allowed branches and keep the choice in the session.
+ * Branch switcher for staff with two or more branches (issue #6): "Tất cả chi nhánh" plus
+ * each allowed branch. The staff layout renders it only for such users; with one branch
+ * there is no switcher. The choice is stored by the selectBranch Server Action, which
+ * checks it against the user's branches on the server, then the page is refreshed.
  */
-export function BranchSwitcher({
-  branches = [],
-  value,
-  onValueChange,
-}: {
-  branches?: BranchOption[];
-  value?: string;
-  onValueChange?: (value: string) => void;
-}) {
+export function BranchSwitcher({ branches, value }: { branches: BranchOption[]; value: string }) {
   const t = useTranslations("shell.branch");
+  const router = useRouter();
+  const [current, setCurrent] = useState(value);
+  const [pending, startTransition] = useTransition();
+
+  function change(next: string) {
+    const previous = current;
+    setCurrent(next);
+    startTransition(async () => {
+      const result = await selectBranch(next);
+      if (!result.ok) {
+        setCurrent(previous);
+        toast.error(t("changeFailed"));
+        return;
+      }
+      router.refresh();
+    });
+  }
+
   return (
-    <Select defaultValue={value ?? ALL_BRANCHES} onValueChange={onValueChange}>
-      <SelectTrigger aria-label={t("label")} className="bg-background text-foreground">
+    <Select value={current} onValueChange={change} disabled={pending}>
+      <SelectTrigger aria-label={t("label")} className="bg-background text-foreground" data-testid="branch-switcher-trigger">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

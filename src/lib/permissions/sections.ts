@@ -1,0 +1,24 @@
+// Which permission each staff navigation section needs (issue #6). A section missing here, or
+// mapped to null, is open to every signed-in staff member (its feature adds a check when it
+// ships). Pages check it with authorize(); the database checks the data again.
+import type { PermissionAction, PermissionResource } from "./map";
+
+export type SectionPermission = { action: PermissionAction; resource: PermissionResource } | null;
+
+export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
+  "": null,
+  leads: null,
+  students: { action: "read", resource: "students" },
+  enrolments: { action: "read", resource: "enrolments" },
+  classes: { action: "read", resource: "classes" },
+  schedule: { action: "read", resource: "classes" },
+  teachers: null,
+  tuition: { action: "read", resource: "tuition" },
+  promotions: null,
+  reports: null,
+  settings: { action: "read", resource: "settings" },
+};
+
+export function staffSectionPermission(segment: string): SectionPermission {
+  return Object.hasOwn(STAFF_SECTION_PERMISSIONS, segment) ? STAFF_SECTION_PERMISSIONS[segment] : null;
+}
