@@ -19,6 +19,8 @@ const RATE_LIMITED = "Bạn đã đăng nhập sai quá nhiều lần. Vui lòng
 test("signing in on center A with the seed password lands on the staff home", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await expect(page.getByRole("button", { name: "Tài khoản" })).toBeVisible();
+  // The avatar shows a letter of the user's name, never the "(" of the "(Mẫu)" sample marker.
+  await expect(page.getByRole("button", { name: "Tài khoản" })).toHaveText(/^\p{Lu}$/u);
   await page.getByRole("button", { name: "Tài khoản" }).click();
   const label = page.getByTestId("user-menu-label");
   await expect(label).toContainText("(Mẫu)");

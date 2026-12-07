@@ -20,6 +20,16 @@ export const APEX_ONLY_PATHS: ReadonlySet<string> = new Set(["/design-system"]);
 export const APEX_PATHS: ReadonlySet<string> = new Set(["/", ...APEX_ONLY_PATHS]);
 
 /**
+ * Static files in `public/` that root-domain pages use (the design system's fake sample logo).
+ * Served on the root domain as well; on a center they are served like any other path.
+ */
+export const APEX_ASSET_PREFIXES: readonly string[] = ["/sample/"];
+
+export function isApexPath(pathname: string): boolean {
+  return APEX_PATHS.has(pathname) || APEX_ASSET_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+/**
  * Development-only pages (the fake outbox, ADR 0009 §4): answered "not found" on every host
  * unless DEPLOY_ENV is development or test. The pages check again.
  */
