@@ -52,8 +52,13 @@ describe("listStudents", () => {
     const page = await list(ctx(A, "owner"));
     const seedIds = A.records.students.map((s) => s.id).sort();
     expect(page.items.map((s) => s.id).sort()).toEqual(seedIds);
-    const names = page.items.map((s) => s.fullName.toLowerCase());
-    expect(names).toEqual([...names].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)));
+    // The database's own order of the sort key (collation-dependent, so not compared in JS).
+    const ordered = (await withTenant(
+      ctx(A, "owner"),
+      (tx) => tx.execute(sql`select id from student order by lower(full_name), id`),
+      app.db,
+    )) as unknown as { id: string }[];
+    expect(page.items.map((s) => s.id)).toEqual(ordered.map((r) => r.id));
     expect(page.nextCursor).toBeNull();
     // Parent phone of the primary contact.
     const first = A.records.students[0];

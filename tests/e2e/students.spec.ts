@@ -19,7 +19,8 @@ test("owner searches without accents and opens a profile, which is audited", asy
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students"));
   await expect(page.getByRole("heading", { level: 1, name: "Học viên" })).toBeVisible();
-  await expect(listLinks(page, info)).toHaveCount(A.records.students.length);
+  // Seeded students are all on one page (other e2e tests may add a few more, e.g. the import).
+  for (const s of A.records.students.slice(0, 3)) await expect(listLinks(page, info).filter({ hasText: s.fullName })).toHaveCount(1);
 
   const words = target.fullName.split(" ");
   await page.getByLabel("Tìm học viên").fill(plain(words.slice(-3, -1).join(" ")).toLowerCase());
@@ -52,7 +53,11 @@ test("filters are kept in the URL and on reload", async ({ page, baseURL }, info
   if (expected.length === 0) {
     await expect(page.getByText("Không tìm thấy học viên")).toBeVisible();
   } else {
-    await expect(listLinks(page, info)).toHaveCount(expected.length);
+    // Seed leads of branch 2 are listed; other seed students are not (imports may add leads).
+    for (const s of expected) await expect(listLinks(page, info).filter({ hasText: s.fullName })).toHaveCount(1);
+    for (const s of A.records.students.filter((x) => !expected.includes(x))) {
+      await expect(listLinks(page, info).filter({ hasText: s.fullName })).toHaveCount(0);
+    }
   }
 });
 
