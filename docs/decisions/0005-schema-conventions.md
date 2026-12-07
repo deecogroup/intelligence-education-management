@@ -84,6 +84,8 @@ Portability rule: plain PostgreSQL 15+, nothing provider-specific.
   holds milliseconds, so a round-tripped value never matches exactly.
 - The follow-up migration adds `version` to the v1 tables that have edit screens (`tenant`,
   `branch`, `app_user`, `tenant_setting`); new form-edited tables include it from the start.
+  `tenant` has a column-level `UPDATE` grant (`0001_rls_and_grants.sql`), so that migration
+  also grants `UPDATE (version)` on it.
 
 ### Money and quantities
 

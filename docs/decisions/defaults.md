@@ -21,5 +21,6 @@ Maintained by the `analyst`. Builders use the default when a rule is not yet con
 | 15 | Rounding of VND amounts (prices, discounts, pay, commission) | Round to whole đồng in one shared function per calculation | Yes | Round to whole đồng or to the nearest 1,000 đ? Round up, down or nearest? | open |
 | 16 | Accountant's commission visibility ("All" in `roles.md`) | Commission in the branches the accountant is assigned to | Yes | Does "All" mean every branch of the center, or only assigned branches? | open |
 | 17 | Teacher leave visible to other branches | Other branches see only that the teacher is busy, not that it is leave | Yes | May staff at other branches see that a teacher is on leave (without the reason)? | open |
+| 18 | Who sees list prices, discount requests and commission rules | Restricted like tuition (`course_fee`, `discount_request`) and commission (`commission_rule`): teachers and HR do not see them; sales see list prices and their own discount requests | Yes | May teachers or HR see course list prices? May sales see the commission rules? | open |
 
 Add new rows as questions come up. Never change a status to confirmed without the owner.

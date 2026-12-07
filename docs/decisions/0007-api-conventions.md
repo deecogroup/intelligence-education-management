@@ -77,7 +77,7 @@ Every entry point, read or write, in this order:
    bodies. Unknown keys are rejected (`z.strictObject`). Never accept `tenantId`, `role`, actor
    ids, branch lists, computed prices or totals from the client; send references (ids) plus
    the user's change and re-read the rest.
-3. Permission check: `can(session, "<slice>.<action>", { branchId })` from the platform's
+3. Permission check (for an existing row, steps 3 and 4 swap order, see below): `can(session, "<slice>.<action>", { branchId })` from the platform's
    permission module, encoding `roles.md`. `branchId` comes from the session (the branch
    being listed must be one of `session.ctx.branchIds`) or from the target row as re-read on
    the server inside the transaction, **never** from the client. For an existing row the order

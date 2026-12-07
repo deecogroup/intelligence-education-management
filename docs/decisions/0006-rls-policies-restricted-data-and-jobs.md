@@ -72,6 +72,13 @@ Rules:
   be listed by teachers and HR; the agreed price lives in `enrolment_price` and discounts in
   `enrolment_discount`, which are restricted. `payment`, `receipt`, `refund` and
   `payment_schedule` are restricted as whole tables.
+- **Pay rates and sales targets are restricted too:** `pay_rate` is in the pay family
+  (per branch, `teacher_user_id`, `app_can_read_pay` / `app_can_write_pay`) and
+  `sales_target` is in the commission family (per branch, `sales_user_id`,
+  `app_can_read_commission` / `app_can_write_commission`). A center-wide rate is stored as one
+  row per branch. Unclassified tables that hold prices or rates (`course_fee`,
+  `discount_request`, `commission_rule`) are classified when they are migrated, following
+  `defaults.md` #18; until then they default to restricted.
 - **Every restricted table carries `branch_id NOT NULL`** and uses the branch-scoped
   `tenant_branch_isolation` policy (§1). Figures that span branches are split into per-branch
   rows: a teacher's pay for a period is `pay_statement` + `pay_statement_line` rows **per
@@ -90,7 +97,7 @@ Rules:
   | `app_can_write_tuition(p_branch_id uuid)` | `owner`, `branch_manager`, `accountant`, `sales` (finer rules, e.g. who approves a refund, are in `can()`) |
   | `app_can_read_pay(p_branch_id uuid, p_teacher_user_id uuid)` | `owner`, `branch_manager`, `accountant`, `hr`; `teacher` only when `p_teacher_user_id = app_current_user_id()` |
   | `app_can_write_pay(p_branch_id uuid)` | `owner`, `accountant`, `hr` |
-  | `app_can_read_commission(p_branch_id uuid, p_sales_user_id uuid)` | `owner`, `branch_manager`, `accountant`; `sales` only when `p_sales_user_id = app_current_user_id()` |
+  | `app_can_read_commission(p_branch_id uuid, p_sales_user_id uuid)` | `owner`, `branch_manager`, `accountant`, the `system` actor (§4; needed because `INSERT ... RETURNING` and `UPDATE ... WHERE` also apply SELECT policies); `sales` only when `p_sales_user_id = app_current_user_id()` |
   | `app_can_write_commission(p_branch_id uuid)` | `owner`, `accountant`, and the `system` actor (§4) |
 
   Teachers never write pay rows and sales never write commission rows. Commission accrual on a
