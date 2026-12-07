@@ -1,7 +1,7 @@
 // Migration 0015_schedule_chain (issues #35-#41 and #44): teacher-branch writers, what a new
-// class may use, one session per class and start, one open roster row per enrolment, the
-// teacher's attendance window, HR attendance reads, app_class_roster, the portal timetable
-// functions, and the rollback. Runs as the APP role; fixtures are written inside rolled-back
+// class may use, one session per class and start, one open roster row per enrolment and no
+// overlapping roster rows, owner-only tenant settings, the teacher's attendance window, HR
+// attendance reads, app_class_roster, the portal timetable functions, and the rollback. Runs as the APP role; fixtures are written inside rolled-back
 // transactions, so the seed stays intact. Older schedule rules: schema-v2-schedule.test.ts.
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -214,6 +214,36 @@ describe("session generation (#38)", () => {
     expect(await failsIn(ctx("owner"), dup)).toMatch(/class_session_tenant_class_starts_key/);
   });
 
+  it("a session gets only an active teacher, substitute and room; existing sessions keep them", async () => {
+    const r = await inRolledBack(ctx("owner"), async (tx) => {
+      await tx.execute(sql`update teacher set is_active = false where id = ${T2.id}`);
+      await tx.execute(sql`update room set is_active = false where id = ${C2.roomId}`);
+      const insert = (teacherId: string | null, roomId: string | null) =>
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, teacher_id, room_id)
+            values (${A.id}, ${B1}, ${C2.id}, 99, '2027-05-01T01:00Z', '2027-05-01T03:00Z', ${teacherId}, ${roomId})`;
+      const teacher = await failsHere(tx, insert(T2.id, null));
+      const room = await failsHere(tx, insert(null, C2.roomId));
+      const s1 = futureOf(C1);
+      const substitute = await failsHere(tx, sql`update class_session set substitute_teacher_id = ${T2.id} where id = ${s1.id}`);
+      const swapTeacher = await failsHere(tx, sql`update class_session set teacher_id = ${T2.id} where id = ${s1.id}`);
+      const swapRoom = await failsHere(tx, sql`update class_session set room_id = ${C2.roomId} where id = ${s1.id}`);
+      // C2's sessions already have teacher 2 and the room: moving one still works.
+      const s2 = futureOf(C2);
+      const kept = await rows(
+        tx,
+        sql`update class_session set starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour'
+            where id = ${s2.id} returning 1`,
+      );
+      return { teacher, room, substitute, swapTeacher, swapRoom, kept: kept.length };
+    });
+    expect(r.teacher).toMatch(/teacher is not active/);
+    expect(r.room).toMatch(/room is not active/);
+    expect(r.substitute).toMatch(/substitute is not active/);
+    expect(r.swapTeacher).toMatch(/teacher is not active/);
+    expect(r.swapRoom).toMatch(/room is not active/);
+    expect(r.kept).toBe(1);
+  });
+
   it("local pattern times convert to UTC as documented (18:00 in Asia/Ho_Chi_Minh is 11:00 UTC)", async () => {
     const [r] = await read<{ utc: string }>(
       ctx("owner"),
@@ -273,6 +303,64 @@ describe("rosters (#39)", () => {
       }),
     );
     expect(finished).toMatch(/only an active enrolment/);
+  });
+
+  it("one enrolment's roster rows never overlap, open or closed; a transfer the next day works", async () => {
+    const closedRow = (classId: string, joined: string, left: string) =>
+      sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, left_on)
+          values (${A.id}, ${waitingB1.branchId}, ${classId}, ${waitingB1.id}, ${waitingB1.studentId}, ${joined}, ${left})
+          returning id`;
+    const r = await inRolledBack(ctx("owner"), async (tx) => {
+      const [first] = await rows<{ id: string }>(tx, addToClass(C2.id, waitingB1));
+      await tx.execute(sql`update class_enrolment set left_on = '2027-01-10' where id = ${first.id}`);
+      const [other] = await rows<{ id: string }>(tx, insertClass({ courseId: C2.courseId, teacherId: T2.id, roomId: C2.roomId }));
+      // Same day as the left date: overlaps (both dates inclusive).
+      const sameDay = await failsHere(tx, addToClass(other.id, waitingB1, "2027-01-10"));
+      // A closed row inside the first row's dates: the open-row unique index does not see it.
+      const closedInside = await failsHere(tx, closedRow(other.id, "2027-01-05", "2027-01-08"));
+      const closedAcross = await failsHere(tx, closedRow(other.id, "2026-12-20", "2027-01-04"));
+      // Before the first row: fine; then extending the first row back over it is refused.
+      const before = (await rows(tx, closedRow(other.id, "2026-12-20", "2027-01-03"))).length;
+      const earlier = await failsHere(tx, sql`update class_enrolment set joined_on = '2027-01-02' where id = ${first.id}`);
+      // Reopening the first row while a later row exists is refused too.
+      await tx.execute(sql`delete from class_enrolment where class_id = ${other.id}`);
+      const [later] = await rows<{ id: string }>(tx, addToClass(other.id, waitingB1, "2027-01-11"));
+      const reopen = await failsHere(tx, sql`update class_enrolment set left_on = '2027-01-11' where id = ${first.id}`);
+      const shorten = (await rows(tx, sql`update class_enrolment set left_on = '2027-01-09' where id = ${first.id} returning 1`)).length;
+      return { sameDay, closedInside, closedAcross, before, earlier, later: later.id, reopen, shorten };
+    });
+    for (const e of [r.sameDay, r.closedInside, r.closedAcross, r.earlier, r.reopen]) {
+      expect(e).toMatch(/one class roster at a time/);
+    }
+    expect(r.before).toBe(1);
+    expect(r.later).toBeTruthy();
+    expect(r.shorten).toBe(1);
+  });
+
+  it("a closed roster row of a cancelled or finished enrolment cannot be reopened or extended", async () => {
+    const r = await inRolledBack(ctx("owner"), async (tx) => {
+      const [row] = await rows<{ id: string }>(tx, addToClass(C2.id, waitingB1));
+      await tx.execute(sql`update class_enrolment set left_on = '2027-01-10' where id = ${row.id}`);
+      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${waitingB1.id}`);
+      const reopen = await failsHere(tx, sql`update class_enrolment set left_on = null where id = ${row.id}`);
+      const extend = await failsHere(tx, sql`update class_enrolment set left_on = '2027-02-10' where id = ${row.id}`);
+      // Correcting a closed row inside its dates is still allowed.
+      const shorten = (await rows(tx, sql`update class_enrolment set left_on = '2027-01-08' where id = ${row.id} returning 1`)).length;
+      await tx.execute(sql`update enrolment set status = 'finished' where id = ${waitingB1.id}`);
+      const reopenFinished = await failsHere(tx, sql`update class_enrolment set left_on = null where id = ${row.id}`);
+      return { reopen, extend, shorten, reopenFinished };
+    });
+    expect(r.reopen).toMatch(/only an active enrolment/);
+    expect(r.extend).toMatch(/only an active enrolment/);
+    expect(r.reopenFinished).toMatch(/only an active enrolment/);
+    expect(r.shorten).toBe(1);
+    // An active enrolment may be reopened (a removal undone).
+    const undo = await inRolledBack(ctx("owner"), async (tx) => {
+      const [row] = await rows<{ id: string }>(tx, addToClass(C2.id, waitingB1));
+      await tx.execute(sql`update class_enrolment set left_on = '2027-01-10' where id = ${row.id}`);
+      return rows(tx, sql`update class_enrolment set left_on = null where id = ${row.id} returning 1`);
+    });
+    expect(undo).toHaveLength(1);
   });
 
   it("planners of the branch add and remove; accountant, HR, teachers and other branches cannot", async () => {
@@ -381,6 +469,46 @@ describe("attendance window (#41, defaults row 22)", () => {
       app.db,
     );
     expect(none).toEqual([]);
+  });
+
+  it("a JSON 1.0 is a whole number", async () => {
+    const [w] = await inRolledBack(ctx("owner"), async (tx) => {
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value)
+                           values (${A.id}, 'attendance.teacher_edit_days_after', '1.0'::jsonb)`);
+      return rows<{ n: number }>(tx, sql`select app_setting_int('attendance.teacher_edit_days_after', 5, 0, 31) as n`);
+    });
+    expect(w.n).toBe(1);
+  });
+
+  it("only the owner (or a system or platform actor) writes tenant settings", async () => {
+    const write = {
+      insert: sql`insert into tenant_setting (tenant_id, key, value)
+                  values (${A.id}, 'attendance.teacher_edit_days_after', '31'::jsonb) returning 1`,
+      update: sql`update tenant_setting set value = value where key = 'care.quiet_hours' returning 1`,
+      upsert: sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'care.quiet_hours', '1'::jsonb)
+                  on conflict (tenant_id, key) do update set value = excluded.value returning 1`,
+      delete: sql`delete from tenant_setting where key = 'care.quiet_hours' returning 1`,
+    };
+    const denied: [string, RequestContext][] = [
+      ...(["teacher", "sales", "hr", "branch_manager", "accountant"] as const).map(
+        (role) => [role, ctx(role)] as [string, RequestContext],
+      ),
+      ["anonymous", anonymousContext(A.id)],
+    ];
+    for (const [name, c] of denied) {
+      expect(await failsIn(c, write.insert), name).toMatch(/row-level security/);
+      expect(await failsIn(c, write.upsert), name).toMatch(/row-level security/);
+      expect(await inRolledBack(c, (tx) => rows(tx, write.update)), name).toHaveLength(0);
+      expect(await inRolledBack(c, (tx) => rows(tx, write.delete)), name).toHaveLength(0);
+      // Still readable: the attendance window and the import code prefix need it.
+      expect((await read(c, sql`select 1 from tenant_setting where key = 'care.quiet_hours'`)).length, name).toBe(1);
+    }
+    const system: RequestContext = { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [] };
+    for (const c of [ctx("owner"), system]) {
+      for (const q of Object.values(write)) {
+        expect(await inRolledBack(c, (tx) => rows(tx, q))).toHaveLength(1);
+      }
+    }
   });
 
   it("the effective teacher records inside the window only; owner and branch manager at any time", async () => {
@@ -512,6 +640,31 @@ describe("portal timetable (#44)", () => {
     expect(r.sessions.every((s) => s.teacher_display_name === "Cô Mẫu")).toBe(true);
   });
 
+  it("a finished or cancelled class, or a roster row already left, shows no upcoming sessions", async () => {
+    const count = (tx: Tx) => rows(tx, sql`select 1 from app_portal_student_sessions(${portal.id}, ${child}, 50)`);
+    const r = await inRolledBack(ctx("owner"), async (tx) => {
+      await fixture(tx);
+      const open = (await count(tx)).length;
+      const out: Record<string, number> = { open };
+      for (const status of ["finished", "cancelled"]) {
+        await setRequestContext(tx, ctx("owner"));
+        await tx.execute(sql`update class set status = ${status} where id = ${C1.id}`);
+        await setRequestContext(tx, anon());
+        out[status] = (await count(tx)).length;
+      }
+      await setRequestContext(tx, ctx("owner"));
+      await tx.execute(sql`update class set status = 'open' where id = ${C1.id}`);
+      await tx.execute(sql`update class_enrolment set left_on = (now() at time zone 'Asia/Ho_Chi_Minh')::date - 1
+                           where enrolment_id = ${childEnrolment.id}`);
+      await setRequestContext(tx, anon());
+      out.left = (await count(tx)).length;
+      out.leftClasses = (await rows(tx, sql`select 1 from app_portal_student_classes(${portal.id}, ${child})`)).length;
+      return out;
+    });
+    expect(r.open).toBeGreaterThan(0);
+    expect(r).toMatchObject({ finished: 0, cancelled: 0, left: 0, leftClasses: 0 });
+  });
+
   it("an unlinked child (same or other tenant) gets nothing; limits are enforced", async () => {
     const r = await inRolledBack(ctx("owner"), async (tx) => {
       await fixture(tx);
@@ -588,10 +741,31 @@ describe("rollback of 0015", () => {
       const [d] = await tx`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'audit_log_action_check'`;
       seen.downHasRoom = String(d.def).includes("room.created");
       seen.downRoster = (await tx`select count(*)::int as n from pg_proc where proname = 'app_class_roster'`)[0].n;
+      const state = async () => ({
+        settingPolicies: (await tx`select count(*)::int as n from pg_policies where tablename = 'tenant_setting'`)[0].n,
+        helpers: (await tx`select count(*)::int as n from pg_proc
+                          where proname in ('app_setting_int', 'app_attendance_window', 'app_attendance_teacher_may_write',
+                                            'app_portal_children', 'app_portal_student_classes', 'app_portal_student_sessions')`)[0].n,
+        // Bit 4 of tgtype = UPDATE: the roster guard fires on updates only after 0015.
+        rosterGuardOnUpdate: (await tx`select (tgtype & 16) <> 0 as u from pg_trigger
+                                      where tgname = 'class_enrolment_course_guard'`)[0].u,
+        displayName: (await tx`select count(*)::int as n from information_schema.columns
+                              where table_name = 'teacher' and column_name = 'display_name'`)[0].n,
+        portalPolicies: (await tx`select count(*)::int as n from pg_policies where policyname like '%_portal_read'
+                                  and tablename in ('class', 'class_session', 'class_enrolment', 'room')`)[0].n,
+      });
+      seen.down = await state();
       await tx.unsafe(upSql);
       const [u] = await tx`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'audit_log_action_check'`;
       seen.upHasRoom = String(u.def).includes("room.created");
+      seen.up = await state();
     });
-    expect(seen).toEqual({ downHasRoom: false, downRoster: 0, upHasRoom: true });
+    expect(seen).toEqual({
+      downHasRoom: false,
+      downRoster: 0,
+      upHasRoom: true,
+      down: { settingPolicies: 1, helpers: 0, rosterGuardOnUpdate: false, displayName: 0, portalPolicies: 0 },
+      up: { settingPolicies: 4, helpers: 6, rosterGuardOnUpdate: true, displayName: 1, portalPolicies: 4 },
+    });
   });
 });

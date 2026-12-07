@@ -1,7 +1,8 @@
 -- Rollback of 0015_schedule_chain. Applied by `pnpm db:rollback` as the owner role.
 -- Restores the 0005/0008 policies, guards and roster function, drops the attendance window
--- helpers, app_class_roster, the portal timetable functions and their read policies, the two
--- unique keys and teacher.display_name (display names are lost; everything else is
+-- helpers, the owner-only tenant_setting write policies, app_class_roster, the portal timetable
+-- functions and their read policies, the roster overlap and reopen checks, the two unique keys
+-- and teacher.display_name (display names are lost; everything else is
 -- reconstructible), and restores the 0012 list of audit actions. Refuses to run while
 -- audit_log holds entries with an action added by 0015: audit history is never deleted or
 -- rewritten, so such entries must be exported and removed by hand (an owner decision) first.
@@ -44,6 +45,11 @@ CREATE OR REPLACE FUNCTION app_session_roster(p_class_session_id uuid)
         WHERE s.tenant_id = public.app_current_tenant_id() AND s.id = p_class_session_id
           AND (public.app_can_see_student_records() OR public.app_current_role() = 'teacher')
         ORDER BY st.full_name, st.student_code $$;
+
+-- #41 tenant settings: writable by every actor of the tenant again (0001)
+DROP POLICY IF EXISTS tenant_setting_owner_delete ON tenant_setting;
+DROP POLICY IF EXISTS tenant_setting_owner_update ON tenant_setting;
+DROP POLICY IF EXISTS tenant_setting_owner_insert ON tenant_setting;
 
 -- #41 attendance window (policies first: they call the helpers)
 CREATE OR REPLACE FUNCTION class_session_guard() RETURNS trigger
@@ -140,7 +146,8 @@ DROP FUNCTION IF EXISTS app_attendance_teacher_may_write(uuid);
 DROP FUNCTION IF EXISTS app_attendance_window(timestamptz);
 DROP FUNCTION IF EXISTS app_setting_int(text, integer, integer, integer);
 
--- #39 roster guard
+-- #39 roster guard (back to AFTER INSERT, course check only)
+DROP TRIGGER class_enrolment_course_guard ON class_enrolment;
 CREATE OR REPLACE FUNCTION class_enrolment_course_guard() RETURNS trigger
   LANGUAGE plpgsql
   AS $$
@@ -156,6 +163,9 @@ BEGIN
   RETURN NULL;
 END
 $$;
+CREATE TRIGGER class_enrolment_course_guard
+  AFTER INSERT ON class_enrolment
+  FOR EACH ROW EXECUTE FUNCTION class_enrolment_course_guard();
 
 -- #36/#37 class guard
 DROP TRIGGER class_guard ON class;

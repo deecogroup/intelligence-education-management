@@ -704,10 +704,19 @@ Rollback refuses while `audit_log` holds any of its actions; teacher display nam
   per class and start: a repeated or concurrent generation fails with `23505`);
   `class_enrolment_tenant_enrolment_open_key` (an enrolment has at most one roster row without
   `left_on`).
-- **Guards:** `class_guard` also refuses a retired course, an inactive teacher or an inactive
-  room when it is set or changed (existing classes keep them, #36 AC4);
-  `class_enrolment_course_guard` also requires an `active` enrolment; `teacher_branch` writes
-  need the caller to manage both the link's branch and the teacher's home branch (#36 AC3).
+- **Guards:** `class_guard` and `class_session_guard` refuse a retired course (classes), an
+  inactive teacher, substitute or room when it is set or changed (existing classes and
+  sessions keep them, #36 AC4); `class_enrolment_course_guard` (insert and updates of
+  `joined_on`/`left_on`) requires an `active` enrolment to place a student or to reopen or
+  extend a closed row, and refuses overlapping roster rows of one enrolment across classes
+  (`23P01`; dates inclusive, so a transfer leaves on X and joins on X+1). The overlap check is
+  in the trigger under a transaction advisory lock per enrolment, not an exclusion
+  constraint (needs `btree_gist`, ADR 0005), so roster writes must run at READ COMMITTED;
+  `teacher_branch` writes need the caller to manage both the link's branch and the teacher's
+  home branch (#36 AC3).
+- **Tenant settings:** `tenant_setting` is written by the app role only as the owner (a
+  signed-in user with role `owner`) or a system or platform actor (restrictive
+  `tenant_setting_owner_insert|update|delete`); every actor of the tenant still reads it.
 - **Attendance window** (defaults row 22), enforced for teachers in the database: tenant
   settings `attendance.opens_minutes_before` (default 30) and
   `attendance.teacher_edit_days_after` (default 1), JSON integers, constants in
@@ -732,6 +741,7 @@ app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)
   RETURNS TABLE (class_id uuid, class_name text, course_name text, branch_name text, room_name text,
                  teacher_display_name text, class_status text, joined_on date, left_on date)
 app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)  -- 1-50
+  -- planned or open classes only, roster row not left before today, like the classes function
   RETURNS TABLE (class_session_id uuid, class_id uuid, class_name text, starts_at timestamptz,
                  ends_at timestamptz, status text, branch_name text, room_name text,
                  teacher_display_name text)
