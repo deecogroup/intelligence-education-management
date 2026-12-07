@@ -40,10 +40,12 @@ async function HolidaysPageContent({ searchParams }: Pick<PageProps<"/staff/holi
   const requested = yearSchema.safeParse((await searchParams).year);
   const data = await withTenant(session.ctx, async (tx) => {
     const [center] = await tx.select({ timeZone: tenant.timeZone }).from(tenant).where(eq(tenant.id, session.ctx.tenantId));
-    const year = requested.success ? requested.data : Number(todayIn(center?.timeZone ?? defaultTimeZone).slice(0, 4));
+    const today = todayIn(center?.timeZone ?? defaultTimeZone);
+    const year = requested.success ? requested.data : Number(today.slice(0, 4));
     const canSuggest = can(session, "write", "center_holidays");
     return {
       year,
+      today,
       holidays: await listHolidays(tx, session, { year, branchIds: scope.branchIds }),
       // Which suggestions a center-wide closure already covers (owner only: the dialog).
       covered: canSuggest ? await centerClosuresOf(tx, session, year) : [],
@@ -68,6 +70,7 @@ async function HolidaysPageContent({ searchParams }: Pick<PageProps<"/staff/holi
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       <HolidaysView
         year={data.year}
+        today={data.today}
         holidays={data.holidays}
         branches={data.branches.map((b) => ({ id: b.id, name: b.name }))}
         // Branches a new closure may be added to: the user's active branches in the current scope.

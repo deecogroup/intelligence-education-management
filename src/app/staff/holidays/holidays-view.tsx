@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toaster";
 import type { HolidayView } from "@/features/holidays/service";
-import type { PublicHolidaySuggestion } from "@/features/holidays/suggestions";
+import { MAX_YEAR, MIN_YEAR, type PublicHolidaySuggestion } from "@/features/holidays/suggestions";
 import type { AppError, Result } from "@/lib/errors";
 import { daysInclusive, formatDate, formatDateRange } from "@/lib/format/date";
 import { addSuggestedHolidaysAction, createHolidayAction, deleteHolidayAction, updateHolidayAction } from "./actions";
@@ -23,12 +23,17 @@ import { addSuggestedHolidaysAction, createHolidayAction, deleteHolidayAction, u
 type BranchOption = { id: string; name: string };
 type Suggestion = PublicHolidaySuggestion & { added: boolean };
 const CENTER = "center";
+/** Row buttons: at least 44 x 44 px on phones (cards), compact in the desktop table. */
+const ROW_BUTTON = "min-h-touch min-w-touch md:min-h-0 md:min-w-0";
+/** Page actions: large below md (phones), default size on desktop. */
+const PAGE_BUTTON = "md:h-10 md:px-4 md:text-sm";
 
 // Holiday calendar (issue #35). Desktop: a table; below the md breakpoint each closure is a
 // card. Edit and delete exist only for closures the server says the user may write. After a
 // closure is added, changed or removed, the toast repeats that sessions are not moved yet (AC5).
 export function HolidaysView({
   year,
+  today,
   holidays,
   branches,
   addBranches,
@@ -36,6 +41,8 @@ export function HolidaysView({
   suggestions,
 }: {
   year: number;
+  /** Today `YYYY-MM-DD` in the center's time zone. */
+  today: string;
   holidays: HolidayView[];
   branches: BranchOption[];
   addBranches: BranchOption[];
@@ -50,27 +57,30 @@ export function HolidaysView({
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
   const scopeText = (h: HolidayView) => (h.branchId === null ? t("scope.center") : (branchName.get(h.branchId) ?? "—"));
   const canAdd = canWriteCenter || addBranches.length > 0;
-  const buttons = (
+  const hasButtons = canAdd || suggestions.length > 0;
+  const buttons = hasButtons ? (
     <div className="flex flex-wrap gap-2">
       {suggestions.length > 0 && (
-        <Button type="button" variant="outline" onClick={() => setSuggesting(true)}>
+        <Button type="button" variant="outline" size="lg" className={PAGE_BUTTON} onClick={() => setSuggesting(true)}>
           {t("suggest")}
         </Button>
       )}
       {canAdd && (
-        <Button type="button" onClick={() => setEditing("new")}>
+        <Button type="button" size="lg" className={PAGE_BUTTON} onClick={() => setEditing("new")}>
           {t("add")}
         </Button>
       )}
     </div>
-  );
+  ) : null;
+  // A branch manager sees center-wide closures without edit buttons: say who manages them.
+  const centerReadOnly = canAdd && !canWriteCenter && holidays.some((h) => h.branchId === null);
   const actions = (h: HolidayView, className?: string) =>
     h.canEdit && (
       <div className={className}>
-        <Button type="button" variant="outline" size="sm" aria-label={t("editLabel", { name: h.name })} onClick={() => setEditing(h)}>
+        <Button type="button" variant="outline" size="sm" className={ROW_BUTTON} aria-label={t("editLabel", { name: h.name })} onClick={() => setEditing(h)}>
           {t("edit")}
         </Button>
-        <Button type="button" variant="ghost" size="sm" aria-label={t("deleteLabel", { name: h.name })} onClick={() => setDeleting(h)}>
+        <Button type="button" variant="ghost" size="sm" className={ROW_BUTTON} aria-label={t("deleteLabel", { name: h.name })} onClick={() => setDeleting(h)}>
           {t("delete")}
         </Button>
       </div>
@@ -84,53 +94,68 @@ export function HolidaysView({
       </p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav className="flex items-center gap-1" aria-label={t("year", { year })}>
-          <Button asChild variant="ghost" size="icon">
-            <Link href={`?year=${year - 1}`} aria-label={t("prevYear")}>
-              <ChevronLeftIcon aria-hidden />
-            </Link>
-          </Button>
+          {year > MIN_YEAR ? (
+            <Button asChild variant="ghost" size="icon-touch">
+              <Link href={`?year=${year - 1}`} aria-label={t("prevYear")}>
+                <ChevronLeftIcon aria-hidden />
+              </Link>
+            </Button>
+          ) : (
+            <span className="size-touch" aria-hidden />
+          )}
           <h2 className="min-w-24 text-center text-lg font-semibold" aria-live="polite">
             {t("year", { year })}
           </h2>
-          <Button asChild variant="ghost" size="icon">
-            <Link href={`?year=${year + 1}`} aria-label={t("nextYear")}>
-              <ChevronRightIcon aria-hidden />
-            </Link>
-          </Button>
+          {year < MAX_YEAR ? (
+            <Button asChild variant="ghost" size="icon-touch">
+              <Link href={`?year=${year + 1}`} aria-label={t("nextYear")}>
+                <ChevronRightIcon aria-hidden />
+              </Link>
+            </Button>
+          ) : (
+            <span className="size-touch" aria-hidden />
+          )}
         </nav>
         {holidays.length > 0 && buttons}
       </div>
+      {centerReadOnly && (
+        <p className="text-sm text-muted-foreground" data-testid="holidays-center-read-only">
+          {t("centerReadOnly")}
+        </p>
+      )}
       {holidays.length === 0 ? (
-        <EmptyState title={t("empty.title", { year })} description={canAdd ? t("empty.body") : undefined} action={canAdd || suggestions.length ? buttons : null} />
+        <EmptyState title={t("empty.title", { year })} description={canAdd ? t("empty.body") : undefined} action={buttons} />
       ) : (
         <>
-          <Table className="hidden md:table">
-            <TableCaption className="sr-only">{t("table.caption", { year })}</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("table.name")}</TableHead>
-                <TableHead>{t("table.dates")}</TableHead>
-                <TableHead className="text-right">{t("table.days")}</TableHead>
-                <TableHead>{t("table.scope")}</TableHead>
-                <TableHead>
-                  <span className="sr-only">{t("edit")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {holidays.map((h) => (
-                <TableRow key={h.id} data-holiday={h.name}>
-                  <TableCell className="font-medium">{h.name}</TableCell>
-                  <TableCell className="tabular-nums">{formatDateRange(h.startDate, h.endDate)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{t("daysValue", { count: daysInclusive(h.startDate, h.endDate) })}</TableCell>
-                  <TableCell>
-                    <Badge variant={h.branchId === null ? "default" : "outline"}>{scopeText(h)}</Badge>
-                  </TableCell>
-                  <TableCell className="text-right">{actions(h, "flex justify-end gap-1")}</TableCell>
+          <div className="hidden md:block">
+            <Table>
+              <TableCaption className="sr-only">{t("table.caption", { year })}</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("table.name")}</TableHead>
+                  <TableHead>{t("table.dates")}</TableHead>
+                  <TableHead className="text-right">{t("table.days")}</TableHead>
+                  <TableHead>{t("table.scope")}</TableHead>
+                  <TableHead>
+                    <span className="sr-only">{t("edit")}</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {holidays.map((h) => (
+                  <TableRow key={h.id} data-holiday={h.name}>
+                    <TableCell className="font-medium">{h.name}</TableCell>
+                    <TableCell className="tabular-nums">{formatDateRange(h.startDate, h.endDate)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{t("daysValue", { count: daysInclusive(h.startDate, h.endDate) })}</TableCell>
+                    <TableCell>
+                      <Badge variant={h.branchId === null ? "default" : "outline"}>{scopeText(h)}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right">{actions(h, "flex justify-end gap-1")}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
           <ul className="flex flex-col gap-3 md:hidden" aria-label={t("table.caption", { year })}>
             {holidays.map((h) => (
               <li key={h.id} className="flex flex-col gap-1 rounded-md border p-3 text-sm" data-holiday-card={h.name}>
@@ -153,6 +178,7 @@ export function HolidaysView({
             key={editing === "new" ? "new" : editing.id}
             holiday={editing === "new" ? null : editing}
             year={year}
+            today={today}
             canWriteCenter={canWriteCenter}
             branches={addBranches}
             branchName={branchName}
@@ -191,6 +217,7 @@ function ErrorBox({ text }: { text: string }) {
 function HolidayForm({
   holiday,
   year,
+  today,
   canWriteCenter,
   branches,
   branchName,
@@ -198,6 +225,7 @@ function HolidayForm({
 }: {
   holiday: HolidayView | null;
   year: number;
+  today: string;
   canWriteCenter: boolean;
   branches: BranchOption[];
   branchName: Map<string, string>;
@@ -220,7 +248,11 @@ function HolidayForm({
   const [scope, setScope] = useState(holiday ? (holiday.branchId ?? CENTER) : (options[0]?.id ?? CENTER));
   const [error, setError] = useState<AppError | null>(null);
   const fieldError = (field: string) => error?.fields?.[field];
-  const firstDay = `${year}-01-01`;
+  // Fields this form shows; an error on any other field (or none) goes to the general box.
+  const shown = new Set(["name", "startDate", "endDate", "branchId"]);
+  const generalError = error && (!error.fields || Object.keys(error.fields).some((f) => !shown.has(f)));
+  // A new closure starts today when viewing this year; other years start empty.
+  const defaultDay = today.startsWith(`${year}-`) ? today : "";
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -279,12 +311,12 @@ function HolidayForm({
           {field(
             "startDate",
             t("form.startDate"),
-            <Input id={`${ids}-startDate`} name="startDate" type="date" required defaultValue={holiday?.startDate ?? firstDay} {...invalid("startDate")} />,
+            <Input id={`${ids}-startDate`} name="startDate" type="date" required defaultValue={holiday?.startDate ?? defaultDay} {...invalid("startDate")} />,
           )}
           {field(
             "endDate",
             t("form.endDate"),
-            <Input id={`${ids}-endDate`} name="endDate" type="date" required defaultValue={holiday?.endDate ?? firstDay} {...invalid("endDate")} />,
+            <Input id={`${ids}-endDate`} name="endDate" type="date" required defaultValue={holiday?.endDate ?? defaultDay} {...invalid("endDate")} />,
             t("form.endHint"),
           )}
         </div>
@@ -305,7 +337,7 @@ function HolidayForm({
           </Select>,
           canWriteCenter ? undefined : t("form.centerOwnerOnly"),
         )}
-        {error && !error.fields && <ErrorBox text={errorText("form", error.code)} />}
+        {error && generalError && <ErrorBox text={errorText("form", error.code)} />}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
             {t("form.cancel")}
@@ -398,7 +430,7 @@ function SuggestionsForm({ year, suggestions, onDone }: { year: number; suggesti
       <fieldset className="flex flex-col gap-3">
         <legend className="sr-only">{t("suggestions.title", { year })}</legend>
         {suggestions.map((s) => (
-          <label key={s.key} className="flex items-center gap-3 text-sm" data-suggestion={s.key}>
+          <label key={s.key} className="flex min-h-touch items-center gap-3 text-sm" data-suggestion={s.key}>
             <input
               type="checkbox"
               className="size-4"

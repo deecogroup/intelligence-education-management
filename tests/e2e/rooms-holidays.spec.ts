@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
+import { todayIn } from "../../src/lib/format/date";
 import { deleteHolidays, deleteRoomsNamed, SEED } from "./db";
 import { signIn } from "./sign-in";
 
@@ -67,7 +68,7 @@ test("the owner adds, edits, deactivates and deletes a room; a room used by a cl
 
   // Delete the unused room after confirming.
   await row.getByRole("button", { name: `Xóa phòng học ${name}` }).click();
-  await expect(dialog.getByRole("heading", { name: `Xóa phòng ${name}?` })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: `Xóa phòng học “${name}”?` })).toBeVisible();
   await dialog.getByRole("button", { name: "Xóa phòng" }).click();
   await expect(dialog).toBeHidden();
   await expect(row).toHaveCount(0);
@@ -76,7 +77,8 @@ test("the owner adds, edits, deactivates and deletes a room; a room used by a cl
   const used = item(page, info, "room", usedRoom.name);
   await expect(used).toContainText("Đang xếp lớp");
   await used.getByRole("button", { name: `Xóa phòng học ${usedRoom.name}` }).click();
-  await expect(dialog.getByText("có thể chuyển sang “Ngừng sử dụng” nhưng không xóa được")).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: `Không xóa được phòng học “${usedRoom.name}”` })).toBeVisible();
+  await expect(dialog.getByText("Phòng đang được dùng cho lớp học nên không xóa được.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Xóa phòng" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Đóng" }).first().click();
   await expect(dialog).toBeHidden();
@@ -97,6 +99,8 @@ test("a branch manager adds a closure for their own branch only and is told sess
   await page.getByRole("button", { name: "Thêm ngày nghỉ" }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Ngày nghỉ toàn trung tâm do chủ trung tâm thêm.")).toBeVisible();
+  // Another year than this one: the dates start empty.
+  await expect(dialog.getByLabel("Từ ngày")).toHaveValue("");
   await dialog.getByRole("combobox", { name: "Áp dụng cho" }).click();
   await expect(page.getByRole("option")).toHaveText([branch1.name]);
   await page.keyboard.press("Escape");
@@ -116,9 +120,28 @@ test("a branch manager adds a closure for their own branch only and is told sess
   await expect(row).toContainText(branch1.name);
 
   await row.getByRole("button", { name: `Xóa ngày nghỉ ${name}` }).click();
+  await expect(dialog.getByRole("heading", { name: `Xóa ngày nghỉ “${name}”?` })).toBeVisible();
   await dialog.getByRole("button", { name: "Xóa ngày nghỉ" }).click();
   await expect(dialog).toBeHidden();
   await expect(row).toHaveCount(0);
+});
+
+test("a branch manager is told who manages center-wide closures; a new closure this year starts today", async ({ page, baseURL }, info) => {
+  const centerClosure = SEED.A.records.schedule.holidays.find((h) => h.branchId === null)!;
+  const year = centerClosure.startDate.slice(0, 4);
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/holidays?year=${year}`));
+  const row = item(page, info, "holiday", centerClosure.name);
+  await expect(row).toContainText("Toàn trung tâm");
+  await expect(row.getByRole("button")).toHaveCount(0);
+  await expect(page.getByText("Ngày nghỉ toàn trung tâm do chủ trung tâm quản lý.")).toBeVisible();
+
+  const today = todayIn("Asia/Ho_Chi_Minh");
+  test.skip(!today.startsWith(`${year}-`), "the seed's center-wide closure is not in this year");
+  await page.getByRole("button", { name: "Thêm ngày nghỉ" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Từ ngày")).toHaveValue(today);
+  await expect(dialog.getByLabel("Đến ngày")).toHaveValue(today);
 });
 
 test("the owner adds suggested public holidays only after confirming; lunar holidays are not offered", async ({ page, baseURL }, info) => {
@@ -128,21 +151,22 @@ test("the owner adds suggested public holidays only after confirming; lunar holi
   await page.getByRole("button", { name: "Thêm ngày lễ" }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: `Thêm ngày lễ năm ${year}` })).toBeVisible();
-  await expect(dialog.getByText("Tết Nguyên đán, Giỗ Tổ Hùng Vương (âm lịch)")).toBeVisible();
+  await expect(dialog.getByText("Tết Nguyên đán, Giỗ Tổ Hùng Vương (theo âm lịch)")).toBeVisible();
   await expect(dialog.getByRole("checkbox")).toHaveCount(6);
   // Closing without confirming adds nothing.
   await dialog.getByRole("button", { name: "Hủy" }).click();
   await expect(page.getByText(`Chưa có ngày nghỉ nào trong năm ${year}`)).toBeVisible();
 
   await page.getByRole("button", { name: "Thêm ngày lễ" }).first().click();
-  await dialog.getByRole("checkbox", { name: /Nghỉ liền kề Quốc khánh \(3\/9\)/ }).check();
+  await dialog.locator('[data-suggestion="national_day_after"]').getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Thêm ngày lễ đã chọn" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Đã thêm 5 ngày lễ.")).toBeVisible();
   await expect(item(page, info, "holiday", "Tết Dương lịch")).toContainText(`01/01/${year}`);
-  await expect(item(page, info, "holiday", "Quốc khánh (2/9)")).toContainText("Toàn trung tâm");
-  await expect(item(page, info, "holiday", "Nghỉ liền kề Quốc khánh (3/9)")).toBeVisible();
-  await expect(item(page, info, "holiday", "Nghỉ liền kề Quốc khánh (1/9)")).toHaveCount(0);
+  await expect(item(page, info, "holiday", "Quốc khánh")).toContainText("Toàn trung tâm");
+  // Only the 3/9 adjacent day was ticked, not 1/9.
+  await expect(item(page, info, "holiday", "Nghỉ liền kề Quốc khánh")).toHaveCount(1);
+  await expect(item(page, info, "holiday", "Nghỉ liền kề Quốc khánh")).toContainText(`03/09/${year}`);
 
   // Added ones show as already in the calendar.
   await page.getByRole("button", { name: "Thêm ngày lễ" }).first().click();
@@ -157,6 +181,7 @@ test("sales read rooms and closures of their branch without any way to change th
   await expect(page.getByText(branch2Room.name).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText(usedRoom.name)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Thêm phòng học|Sửa|Xóa/ })).toHaveCount(0);
+  await expect(page.getByText("Bạn chỉ xem được danh sách phòng học.")).toBeVisible();
 
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/holidays?year=2026"));
   const b2Closure = SEED.A.records.schedule.holidays.find((h) => h.branchId === branch2.id)!;

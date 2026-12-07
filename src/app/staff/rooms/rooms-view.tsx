@@ -18,6 +18,9 @@ import { createRoomAction, deleteRoomAction, updateRoomAction } from "./actions"
 
 type BranchOption = { id: string; name: string };
 
+/** Row buttons: at least 44 x 44 px on phones (cards), compact in the desktop table. */
+const ROW_BUTTON = "min-h-touch min-w-touch md:min-h-0 md:min-w-0";
+
 // Room list and form (issue #35). Desktop: a table; below the md breakpoint each room is a
 // card. Edit and delete buttons exist only for rooms the server says the user may manage.
 export function RoomsView({
@@ -40,7 +43,7 @@ export function RoomsView({
   const sorted = [...rooms].sort((a, b) => (order.get(a.branchId) ?? 0) - (order.get(b.branchId) ?? 0) || a.name.localeCompare(b.name, "vi"));
   const addButton =
     addBranches.length > 0 ? (
-      <Button type="button" onClick={() => setEditing("new")}>
+      <Button type="button" size="lg" className="md:h-10 md:px-4 md:text-sm" onClick={() => setEditing("new")}>
         {t("add")}
       </Button>
     ) : null;
@@ -50,10 +53,10 @@ export function RoomsView({
   const actions = (r: RoomView, className?: string) =>
     r.canEdit && (
       <div className={className}>
-        <Button type="button" variant="outline" size="sm" aria-label={t("editLabel", { name: r.name })} onClick={() => setEditing(r)}>
+        <Button type="button" variant="outline" size="sm" className={ROW_BUTTON} aria-label={t("editLabel", { name: r.name })} onClick={() => setEditing(r)}>
           {t("edit")}
         </Button>
-        <Button type="button" variant="ghost" size="sm" aria-label={t("deleteLabel", { name: r.name })} onClick={() => setDeleting(r)}>
+        <Button type="button" variant="ghost" size="sm" className={ROW_BUTTON} aria-label={t("deleteLabel", { name: r.name })} onClick={() => setDeleting(r)}>
           {t("delete")}
         </Button>
       </div>
@@ -61,43 +64,51 @@ export function RoomsView({
 
   return (
     <div className="flex flex-col gap-4">
-      {sorted.length > 0 && addButton && <div className="flex justify-end">{addButton}</div>}
+      {addButton ? (
+        sorted.length > 0 && <div className="flex justify-end">{addButton}</div>
+      ) : (
+        <p className="text-sm text-muted-foreground" data-testid="rooms-read-only">
+          {t("readOnly")}
+        </p>
+      )}
       {sorted.length === 0 ? (
-        <EmptyState title={t("empty.title")} description={t("empty.body")} action={addButton} />
+        <EmptyState title={t("empty.title")} description={addButton ? t("empty.body") : undefined} action={addButton} />
       ) : (
         <>
-          <Table className="hidden md:table">
-            <TableCaption className="sr-only">{t("table.caption")}</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("table.name")}</TableHead>
-                {showBranch && <TableHead>{t("table.branch")}</TableHead>}
-                <TableHead className="text-right">{t("table.capacity")}</TableHead>
-                <TableHead>{t("table.equipment")}</TableHead>
-                <TableHead>{t("table.status")}</TableHead>
-                <TableHead>
-                  <span className="sr-only">{t("edit")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sorted.map((r) => (
-                <TableRow key={r.id} data-room={r.name}>
-                  <TableCell className="font-medium">{r.name}</TableCell>
-                  {showBranch && <TableCell>{branchName.get(r.branchId) ?? "—"}</TableCell>}
-                  <TableCell className="text-right tabular-nums">{t("capacityValue", { count: r.capacity })}</TableCell>
-                  <TableCell>{r.equipmentNote ?? "—"}</TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-1">
-                      {status(r)}
-                      {r.inUse && <Badge variant="secondary">{t("inUse")}</Badge>}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right">{actions(r, "flex justify-end gap-1")}</TableCell>
+          <div className="hidden md:block">
+            <Table>
+              <TableCaption className="sr-only">{t("table.caption")}</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("table.name")}</TableHead>
+                  {showBranch && <TableHead>{t("table.branch")}</TableHead>}
+                  <TableHead className="text-right">{t("table.capacity")}</TableHead>
+                  <TableHead>{t("table.equipment")}</TableHead>
+                  <TableHead>{t("table.status")}</TableHead>
+                  <TableHead>
+                    <span className="sr-only">{t("edit")}</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {sorted.map((r) => (
+                  <TableRow key={r.id} data-room={r.name}>
+                    <TableCell className="font-medium">{r.name}</TableCell>
+                    {showBranch && <TableCell>{branchName.get(r.branchId) ?? "—"}</TableCell>}
+                    <TableCell className="text-right tabular-nums">{t("capacityValue", { count: r.capacity })}</TableCell>
+                    <TableCell>{r.equipmentNote ?? "—"}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        {status(r)}
+                        {r.inUse && <Badge variant="secondary">{t("inUse")}</Badge>}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">{actions(r, "flex justify-end gap-1")}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
           <ul className="flex flex-col gap-3 md:hidden" aria-label={t("table.caption")}>
             {sorted.map((r) => (
               <li key={r.id} className="flex flex-col gap-1 rounded-md border p-3 text-sm" data-room-card={r.name}>
@@ -167,6 +178,9 @@ function RoomForm({
   const [active, setActive] = useState<"active" | "inactive">(room?.isActive === false ? "inactive" : "active");
   const [error, setError] = useState<AppError | null>(null);
   const fieldError = (field: string) => error?.fields?.[field];
+  // Fields this form shows; an error on any other field (or none) goes to the general box.
+  const shown = new Set(["name", "capacity", "equipmentNote", ...(room ? ["isActive"] : addBranches.length > 1 ? ["branchId"] : [])]);
+  const generalError = error && (!error.fields || Object.keys(error.fields).some((f) => !shown.has(f)));
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -278,7 +292,7 @@ function RoomForm({
             t("form.statusHint"),
           )}
         {room?.inUse && <p className="text-sm text-muted-foreground">{t("form.inUseHint")}</p>}
-        {error && !error.fields && (
+        {error && generalError && (
           <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
             {errorText("form", error.code)}
           </p>
@@ -323,7 +337,7 @@ function DeleteRoom({ room, onDone }: { room: RoomView; onDone: () => void }) {
     <DialogContent className="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{room.inUse ? t("deleteDialog.inUseTitle", { name: room.name }) : t("deleteDialog.title", { name: room.name })}</DialogTitle>
-        <DialogDescription>{room.inUse ? t("form.inUseHint") : t("deleteDialog.body")}</DialogDescription>
+        <DialogDescription>{room.inUse ? t("deleteDialog.inUseBody") : t("deleteDialog.body")}</DialogDescription>
       </DialogHeader>
       {error && (
         <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
