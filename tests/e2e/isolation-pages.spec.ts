@@ -25,6 +25,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/[section]": "per-section",
   "/staff/students/import": { action: "write", resource: "import" },
   "/staff/courses": { action: "read", resource: "courses" },
+  "/staff/teachers": { action: "read", resource: "teachers" },
 };
 
 type StaffPage = { path: string; permission: SectionPermission; shell: ShellKind };

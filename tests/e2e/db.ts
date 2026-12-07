@@ -97,3 +97,40 @@ export async function deleteCoursesNamed(t: SeedCenter, names: string[]): Promis
     await close();
   }
 }
+
+/** Runs `fn` as the owner of a seed center (APP role, RLS applies), for test fixtures and clean-up. */
+async function asSeedOwner(t: SeedCenter, fn: (tx: Parameters<Parameters<typeof withTenant>[1]>[0]) => Promise<void>): Promise<void> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for fixtures and clean-up (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const owner = seedUser(t, "owner");
+    await withTenant({ tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) }, fn, db);
+  } finally {
+    await close();
+  }
+}
+
+/** Adds a teacher profile without a login (fixture for an end-to-end test; remove with deleteTeachersNamed). */
+export async function insertTeacher(t: SeedCenter, input: { fullName: string; homeBranchId: string; branchIds: string[] }): Promise<void> {
+  await asSeedOwner(t, async (tx) => {
+    const [row] = (await tx.execute(
+      sql`insert into teacher (tenant_id, full_name, home_branch_id, employment_type) values (${t.id}, ${input.fullName}, ${input.homeBranchId}, 'part_time') returning id`,
+    )) as unknown as { id: string }[];
+    for (const b of new Set([input.homeBranchId, ...input.branchIds])) {
+      await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${row.id}, ${b})`);
+    }
+  });
+}
+
+/** Removes teacher profiles an end-to-end test created (exact names; profiles without classes). */
+export async function deleteTeachersNamed(t: SeedCenter, names: string[]): Promise<void> {
+  if (names.length === 0) return;
+  await asSeedOwner(t, async (tx) => {
+    for (const name of names) {
+      const ids = sql`(select id from teacher where tenant_id = ${t.id} and full_name = ${name})`;
+      await tx.execute(sql`delete from teacher_branch where teacher_id in ${ids}`);
+      await tx.execute(sql`delete from teacher where tenant_id = ${t.id} and full_name = ${name}`);
+    }
+  });
+}

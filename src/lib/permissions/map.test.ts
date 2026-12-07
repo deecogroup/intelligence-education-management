@@ -147,6 +147,17 @@ describe("other resources", () => {
     expect(can(ctx("sales"), "write", "import", Y)).toBe(false);
   });
 
+  it("teachers (#36): owner, HR and branch managers in their branches; sales, accountant and teachers refused", () => {
+    for (const action of PERMISSION_ACTIONS) expect(allowed("teachers", action)).toEqual(["owner", "branch_manager", "hr"]);
+    for (const role of ["sales", "accountant", "teacher"] as const) {
+      expect(can(ctx(role), "read", "teachers")).toBe(false);
+      expect(can(ctx(role), "write", "teachers", X)).toBe(false);
+    }
+    expect(can(ctx("hr"), "write", "teachers", Y)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "teachers", Y)).toBe(false);
+    expect(can(ctx("owner"), "write", "teachers", Y)).toBe(true);
+  });
+
   it("settings and users: owner only", () => {
     for (const resource of ["settings", "users"] as const) {
       for (const action of PERMISSION_ACTIONS) expect(allowed(resource, action)).toEqual(["owner"]);
