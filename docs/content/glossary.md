@@ -77,6 +77,9 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `syllabusLesson` | Bài học | Bài | Planned lesson in the syllabus. |
 | `progress` | Tiến độ | | "Đã học / Bài tiếp theo". |
 | `learningGoal` | Mục tiêu học | | |
+| `schoolGrade` | Lớp ở trường | Lớp | The class a student attends at school ("Lớp 5"), never "Lớp" alone, which means a class at the center. |
+| `primaryContact` | Liên hệ chính | | The parent the center contacts first. |
+| `messageRecipient` | Người nhận tin nhắn | | Parent, student or both. |
 | `enrolment` | Ghi danh ⚠️ | Đăng ký, đăng ký học | Noun and verb. Q5. |
 | `registrationForm` | Phiếu ghi danh | Phiếu đăng ký | |
 | `contract` | Hợp đồng | | |
@@ -116,6 +119,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `completed` | Đã hoàn thành |
 | `transferred` | Đã chuyển |
 | `refunded` | Đã hoàn học phí |
+| `finished` | Đã hoàn thành |
+| `cancelled` | Đã hủy |
 
 **Leaving reason** (`leavingReason`). Default list; the reasons are a tenant setting.
 
@@ -147,6 +152,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `roomBooking` | Đặt phòng | | |
 | `holiday` | Ngày nghỉ | Ngày lễ | Covers public holidays and closures. |
 | `holidayCalendar` | Lịch nghỉ | | |
+| `holidayScope` | Áp dụng cho: Toàn trung tâm / (tên chi nhánh) | | A closure for the whole center or one branch (#35). |
+| `publicHoliday` | Ngày lễ | | Suggested public holidays ("Thêm ngày lễ"); a closure in general is `holiday` (Ngày nghỉ). |
 | `clash` | Trùng lịch | Xung đột | |
 | `travelBuffer` | Thời gian di chuyển | | |
 | `scheduleChange` | Thay đổi lịch học | | |
@@ -154,6 +161,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `cancelSession` | Hủy buổi học | | |
 
 **Session status** (`sessionStatus`): `scheduled` Đã lên lịch · `moved` Đã dời · `cancelled` Đã hủy · `taught` Đã dạy
+
+**Room status** (`roomStatus`, #35): `active` Hoạt động · `inactive` Ngừng sử dụng. A room used by a class shows "Đang xếp lớp".
 
 **Roster tag** (`rosterTag`): `regular` Chính thức · `make_up` Học bù · `trial` Học thử
 

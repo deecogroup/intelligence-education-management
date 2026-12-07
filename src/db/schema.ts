@@ -370,6 +370,13 @@ export const IMPORT_JOB_STATUSES = [
   "cancelled",
 ] as const;
 export type ImportJobStatus = (typeof IMPORT_JOB_STATUSES)[number];
+/**
+ * What an import job writes (issue #30): `students` (with guardians and links, #28) or
+ * `enrolments` of existing students (#30). Fixed when the job is created: the app has no
+ * UPDATE grant on import_job.kind (0016).
+ */
+export const IMPORT_KINDS = ["students", "enrolments"] as const;
+export type ImportKind = (typeof IMPORT_KINDS)[number];
 export const IMPORT_ROW_STATUSES = ["pending", "valid", "error", "skipped", "imported", "undone"] as const;
 export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];
 export const IMPORT_ROW_ACTIONS = ["create", "fill", "link", "skip"] as const;
@@ -402,6 +409,8 @@ export const importJob = pgTable(
     branchId: uuid("branch_id").notNull(),
     createdBy: uuid("created_by").notNull(),
     status: text("status").$type<ImportJobStatus>().notNull().default("mapping"),
+    /** What the job imports; set on INSERT only (no UPDATE grant on this column, 0016). */
+    kind: text("kind").$type<ImportKind>().notNull().default("students"),
     /** Storage adapter key of the uploaded file; the file itself is never in the database. */
     fileKey: text("file_key").notNull(),
     fileName: text("file_name").notNull(),
@@ -416,6 +425,13 @@ export const importJob = pgTable(
     committedBy: uuid("committed_by"),
     undoneAt: timestamp("undone_at", { withTimezone: true }),
     undoneBy: uuid("undone_by"),
+    /**
+     * The transaction that saved the job (pg_current_xact_id() at the move to `committed`),
+     * stamped by import_job_status_guard, never by the app (0016). Undo deletes an imported
+     * enrolment only if every price row it has carries this transaction (enrolment_price
+     * .last_write_xact). Unlike last_write_xact it does not change when the job is undone.
+     */
+    committedXact: xid8("committed_xact"),
     lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -453,11 +469,15 @@ export const importJob = pgTable(
       .on(t.tenantId, t.undoneBy)
       .where(sql`${t.undoneBy} is not null`),
     check("import_job_status_check", sql`${t.status} in (${inList(IMPORT_JOB_STATUSES)})`),
+    check("import_job_kind_check", sql`${t.kind} in (${inList(IMPORT_KINDS)})`),
     check("import_job_total_rows_check", sql`${t.totalRows} >= 0`),
   ],
 );
 
-/** Saved column mapping, reused when a branch uploads a file with the same headers. */
+/**
+ * Saved column mapping, reused when a branch uploads a file of the same kind with the same
+ * headers (the same headings may be saved once per kind, 0016).
+ */
 export const importMapping = pgTable(
   "import_mapping",
   {
@@ -465,6 +485,7 @@ export const importMapping = pgTable(
       .notNull()
       .references(() => tenant.id, { onDelete: "cascade" }),
     branchId: uuid("branch_id").notNull(),
+    kind: text("kind").$type<ImportKind>().notNull().default("students"),
     headerSignature: text("header_signature").notNull(),
     headers: text("headers").array().notNull(),
     mapping: jsonb("mapping").notNull(),
@@ -475,7 +496,7 @@ export const importMapping = pgTable(
   (t) => [
     primaryKey({
       name: "import_mapping_pkey",
-      columns: [t.tenantId, t.branchId, t.headerSignature],
+      columns: [t.tenantId, t.branchId, t.kind, t.headerSignature],
     }),
     foreignKey({
       name: "import_mapping_branch_fk",
@@ -488,6 +509,7 @@ export const importMapping = pgTable(
       foreignColumns: [appUser.tenantId, appUser.id],
     }),
     index("import_mapping_tenant_updated_by_idx").on(t.tenantId, t.updatedBy),
+    check("import_mapping_kind_check", sql`${t.kind} in (${inList(IMPORT_KINDS)})`),
   ],
 );
 
@@ -514,6 +536,8 @@ export const student = pgTable(
     grade: text("grade"),
     level: text("level"),
     learningGoal: text("learning_goal"),
+    /** Where the student came from, free text until the lead pipeline (slice D) replaces it. */
+    leadSource: text("lead_source"),
     /** The student's own phone, normalised (src/lib/phone.ts). */
     phone: text("phone"),
     portalAccess: boolean("portal_access").notNull().default(false),
@@ -540,7 +564,8 @@ export const student = pgTable(
       foreignColumns: [importJob.tenantId, importJob.id],
     }).onDelete("set null"),
     index("student_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
-    index("student_tenant_name_idx").on(t.tenantId, sql`lower(${t.fullName})`),
+    // Keyset for the student list (ADR 0007): (lower(full_name), id).
+    index("student_tenant_name_idx").on(t.tenantId, sql`lower(${t.fullName})`, t.id),
     index("student_tenant_phone_idx").on(t.tenantId, t.phone).where(sql`${t.phone} is not null`),
     index("student_tenant_import_job_idx")
       .on(t.tenantId, t.importJobId)
@@ -911,7 +936,7 @@ export const courseFee = pgTable(
 /**
  * A student's purchase of a course at a branch. Not restricted: it holds no money, so teachers
  * and HR may list enrolments of their branches (ADR 0006 §2). The agreed price is in
- * enrolment_price. Only status, start date and the bookkeeping columns can be updated
+ * enrolment_price. Only status, start and end dates and the bookkeeping columns can be updated
  * (column-level grant, ADR 0005 "Money and quantities"). Made at the student's own branch
  * (trigger); deleted only by the owner, or while undoing its import (policy).
  */
@@ -926,6 +951,8 @@ export const enrolment = pgTable(
     studentId: uuid("student_id").notNull(),
     courseId: uuid("course_id").notNull(),
     startDate: date("start_date").notNull(),
+    /** Last day of the enrolment when known (imported history, issue #30); NULL = open. */
+    endDate: date("end_date"),
     /** Courses sold by sessions only; NULL for courses sold by months (defaults row 29). */
     sessionsPurchased: smallint("sessions_purchased"),
     status: text("status").$type<EnrolmentStatus>().notNull().default("active"),
@@ -981,6 +1008,7 @@ export const enrolment = pgTable(
     check("enrolment_status_check", sql`${t.status} in (${inList(ENROLMENT_STATUSES)})`),
     check("enrolment_source_check", sql`${t.source} in (${inList(ENROLMENT_SOURCES)})`),
     check("enrolment_import_job_check", sql`${t.importJobId} is null or ${t.source} = 'import'`),
+    check("enrolment_end_date_check", sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
     check(
       "enrolment_sessions_purchased_check",
       sql`${t.sessionsPurchased} is null or ${t.sessionsPurchased} > 0`,
@@ -993,7 +1021,8 @@ export const enrolment = pgTable(
  * append-only (SELECT, INSERT): revision 1 is written with the enrolment; a later change is a
  * new revision, allowed only for the owner until discount approval exists (defaults row 21,
  * trigger in the migration), with the reason in audit_log. The current price is the highest
- * revision. Fee changes never touch these rows.
+ * revision. Fee changes never touch these rows. An enrolment with no row has an unknown price
+ * (imported without one, issue #30 AC4), never 0; its first price, added later, is revision 1.
  */
 export const enrolmentPrice = pgTable(
   "enrolment_price",
@@ -1009,7 +1038,10 @@ export const enrolmentPrice = pgTable(
     listPriceVnd: bigint("list_price_vnd", { mode: "number" }),
     agreedPriceVnd: bigint("agreed_price_vnd", { mode: "number" }).notNull(),
     createdBy: uuid("created_by"),
+    /** Set to now() on INSERT by enrolment_price_stamp (0016); a value from the app is ignored. */
     createdAt: createdAt(),
+    /** The inserting transaction, stamped by enrolment_price_stamp (0016); never set by the app. */
+    lastWriteXact: lastWriteXact(),
   },
   (t) => [
     unique("enrolment_price_tenant_enrolment_revision_key").on(t.tenantId, t.enrolmentId, t.revision),

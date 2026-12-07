@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { deniedEntriesOf, SEED, seedUser } from "./db";
+import { deleteEnrolmentsOf, deniedEntriesOf, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
 
 // Staff pages live on a center subdomain (#4), behind sign-in (#5), with role × branch checks
@@ -194,7 +194,7 @@ test("save a checked file: confirm, then see the students created", async ({ pag
   await expect(counts).toContainText("1 phụ huynh mới");
   await expect(counts).toContainText("1 dòng bỏ qua");
   await expect(page.getByText("Các cột sau chưa được lưu vào hồ sơ học viên trong phiên bản này: Giới tính.")).toBeVisible();
-  await expect(page.getByText("chưa ghi nhận đồng ý")).toBeVisible();
+  await expect(page.getByText("Chưa có xác nhận đồng ý")).toBeVisible();
 
   await page.getByRole("button", { name: "Xác nhận nhập" }).click();
   await expect(page.getByRole("heading", { name: "Bước 5: Kết quả" })).toBeVisible();
@@ -207,6 +207,56 @@ test("save a checked file: confirm, then see the students created", async ({ pag
 
   await page.getByRole("button", { name: "Nhập file khác" }).click();
   await expect(page.getByRole("heading", { name: "Bước 1: Tải file lên" })).toBeVisible();
+});
+
+test("import enrolments: unknown courses are listed, then the enrolment is saved", async ({ page, baseURL }, testInfo) => {
+  const student = SEED.A.records.students.find((s) => s.branchId === BRANCH_1.id && s.status === "enrolled")!;
+  const course = SEED.A.records.courses.find((c) => c.branchIds.includes(BRANCH_1.id))!;
+  // A start date no seed enrolment has, unique per run and project, removed again at the end.
+  const day = new Date(Date.UTC(2015, 0, 1) + ((Date.now() / 1000 + Number(testInfo.project.name.length)) % 1800) * 86_400_000);
+  const startDate = day.toISOString().slice(0, 10);
+  const [y, m, d] = startDate.split("-");
+  const tag = Date.now().toString(36).slice(-5).toUpperCase();
+  try {
+    await signIn(page, baseURL, CENTER_A.label);
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
+    const step = page.getByRole("region", { name: "Bước 1: Tải file lên" });
+    await step.getByLabel("Chi nhánh").click();
+    await page.getByRole("option", { name: BRANCH_1.name, exact: true }).click();
+    await step.getByLabel("Loại dữ liệu").click();
+    await page.getByRole("option", { name: "Ghi danh (khóa học đang học và đã học)" }).click();
+    await expect(page.getByText("học viên phải có sẵn trong hệ thống")).toBeVisible();
+    const rows = [
+      "Mã HV,Khóa học,Ngày bắt đầu,Học phí,Trạng thái",
+      `${student.studentCode},${course.name},${d}/${m}/${y},"4.500.000",đã hoàn thành`,
+      `${student.studentCode},Khóa Chưa Có ${tag},${d}/${m}/${y},1000000,`,
+    ];
+    await page.getByLabel("File Excel hoặc CSV").setInputFiles({ name: "ghi-danh.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
+    await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
+    await expect(page.locator('[data-column="1"]')).toHaveText("Khóa học (bắt buộc)");
+    await expect(page.locator('[data-column="3"]')).toHaveText("Học phí áp dụng");
+    await page.getByRole("button", { name: "Lưu và kiểm tra dữ liệu" }).click();
+
+    await expect(page.getByRole("heading", { name: "Bước 3: Kiểm tra dữ liệu" })).toBeVisible();
+    await expect(page.locator('[data-summary="enrolmentsToCreate"] dd')).toHaveText("1");
+    await expect(page.locator('[data-summary="errors"] dd')).toHaveText("1");
+    await expect(page.locator("[data-unknown-courses]")).toContainText(`Khóa Chưa Có ${tag}: 1 dòng`);
+    await expect(page.locator('[data-row="3"]')).toContainText(`Khóa học “Khóa Chưa Có ${tag}” chưa có trong danh mục`);
+    await page.getByRole("combobox", { name: "Xử lý dòng 3" }).click();
+    await page.getByRole("option", { name: "Bỏ qua", exact: true }).click();
+    await expect(page.locator('[data-summary="errors"] dd')).toHaveText("0");
+
+    await page.getByRole("button", { name: "Nhập vào hệ thống" }).click();
+    await expect(page.locator("[data-confirm-counts]")).toContainText("1 ghi danh mới (0 đang học, 1 đã hoàn thành)");
+    await expect(page.getByText("Ghi danh đã hoàn thành chỉ được lưu làm lịch sử")).toBeVisible();
+    await page.getByRole("button", { name: "Xác nhận nhập" }).click();
+    await expect(page.getByRole("heading", { name: "Bước 5: Kết quả" })).toBeVisible();
+    await expect(page.locator('[data-result="enrolmentsCreated"] dd')).toHaveText("1");
+    await expect(page.locator('[data-result="pricesUnknown"] dd')).toHaveText("0");
+    await expect(page.locator('[data-result-row="2"]')).toContainText(student.studentCode);
+  } finally {
+    await deleteEnrolmentsOf(SEED.A, student.id, startDate);
+  }
 });
 
 /** Uploads a one-row CSV through the wizard, saves the mapping and waits for step 3; returns the job id and the mapping sent. */

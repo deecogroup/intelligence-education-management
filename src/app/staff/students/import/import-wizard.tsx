@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toaster";
-import { importFields, type ImportFieldKey } from "@/features/import/fields";
+import type { ImportKind } from "@/db/schema";
+import { fieldsFor, type ImportFieldKey } from "@/features/import/fields";
 import type { ColumnMapping } from "@/features/import/mapping";
 import type { Preview } from "@/features/import/parse";
 import { appErrorOf } from "@/lib/errors";
@@ -16,7 +17,8 @@ import { CheckStep } from "./check-step";
 import { useImportErrorText } from "./use-error-text";
 
 type Branch = { id: string; name: string };
-type Uploaded = { jobId: string; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" };
+type Uploaded = { jobId: string; kind: ImportKind; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" };
+const KINDS: readonly ImportKind[] = ["students", "enrolments"];
 
 // Radix Select cannot use "" as a value.
 const IGNORE = "__ignore";
@@ -48,6 +50,7 @@ export function ImportWizard({
   const errorText = useImportErrorText();
   const ids = useId();
   const [branchId, setBranchId] = useState(defaultBranchId ?? branches[0]?.id ?? "");
+  const [kind, setKind] = useState<ImportKind>("students");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
@@ -58,6 +61,7 @@ export function ImportWizard({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     form.set("branchId", branchId);
+    form.set("kind", kind);
     const file = form.get("file");
     if (!(file instanceof File) || file.size === 0) return setError(t("errors.noFile"));
     setBusy(true);
@@ -122,6 +126,22 @@ export function ImportWizard({
             </Select>
           </div>
           <div className="flex flex-col gap-2">
+            <Label htmlFor={`${ids}-kind`}>{t("upload.kind")}</Label>
+            <Select value={kind} onValueChange={(v) => setKind(v as ImportKind)}>
+              <SelectTrigger id={`${ids}-kind`} aria-describedby={kind === "enrolments" ? `${ids}-kind-hint` : undefined}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {KINDS.map((k) => (
+                  <SelectItem key={k} value={k}>{t(`upload.kinds.${k}`)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {kind === "enrolments" && (
+              <p id={`${ids}-kind-hint`} className="text-sm text-muted-foreground">{t("upload.kindHint")}</p>
+            )}
+          </div>
+          <div className="flex flex-col gap-2">
             <Label htmlFor={`${ids}-file`}>{t("upload.file")}</Label>
             <Input
               id={`${ids}-file`}
@@ -146,6 +166,7 @@ export function ImportWizard({
     return (
       <CheckStep
         jobId={uploaded.jobId}
+        kind={uploaded.kind}
         totalRows={uploaded.preview.totalRows}
         branchNames={branchNames}
         branchName={branches.find((b) => b.id === branchId)?.name ?? branchNames[branchId] ?? "—"}
@@ -172,6 +193,7 @@ export function ImportWizard({
       <p className="text-sm text-muted-foreground">
         {t("map.intro")} {uploaded.mappingSource === "saved" ? t("map.saved") : t("map.suggested")}
       </p>
+      {uploaded.kind === "enrolments" && <p className="text-sm text-muted-foreground">{t("map.studentKeyHint")}</p>}
 
       <ul className="flex flex-col divide-y rounded-md border">
         {preview.headers.map((header, i) => (
@@ -197,7 +219,7 @@ export function ImportWizard({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={IGNORE}>{t("map.ignore")}</SelectItem>
-                {importFields.map((f) => (
+                {fieldsFor(uploaded.kind).map((f) => (
                   <SelectItem key={f.key} value={f.key}>
                     {t(`fields.${f.key}`)}{f.required ? ` (${t("map.required")})` : ""}
                   </SelectItem>

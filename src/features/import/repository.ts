@@ -1,7 +1,23 @@
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
-import { guardian, importJob, importMapping, importRow, student, studentGuardian, tenant, type Tx } from "@/db";
+import {
+  course,
+  courseBranch,
+  courseFee,
+  enrolment,
+  enrolmentPrice,
+  guardian,
+  importJob,
+  importMapping,
+  importRow,
+  student,
+  studentGuardian,
+  tenant,
+  type Tx,
+} from "@/db";
+import type { ImportKind, LeavingReason } from "@/db/schema";
 import type { ImportFillableField } from "@/lib/audit/actions";
-import type { CheckSummary, ExistingMatch, Problem, RowAction, RowData, StudentStatusValue } from "./check";
+import type { CheckSummary, EnrolmentStatusValue, ExistingMatch, Problem, RowAction, RowData, StudentStatusValue } from "./check";
+import type { ActiveCourse, BranchStudent } from "./enrolment-check";
 import type { ColumnMapping } from "./mapping";
 
 // Persistence for import jobs and saved column mappings (tables import_job and
@@ -15,6 +31,8 @@ export type ImportJob = {
   tenantId: string;
   branchId: string;
   createdBy: string;
+  /** What the job imports (#30): students with their parents, or enrolments of existing students. */
+  kind: ImportKind;
   /** "mapping" until the check (#27) runs; later statuses come with the check and commit stories. */
   status: "mapping" | "validated" | "committed" | "undone" | "failed" | "cancelled";
   fileKey: string;
@@ -35,7 +53,27 @@ export type CommitCounts = {
   skipped: number;
   familiesCreated: number;
   familiesReused: number;
+  /** Enrolment imports (#30): enrolments created (also in `created`). */
+  enrolmentsCreated?: number;
+  /** Enrolment imports: students set to enrolled. */
+  enrolledCount?: number;
+  /** Enrolment imports: enrolments saved without an agreed price. */
+  pricesUnknown?: number;
 };
+
+/** An enrolment to create from an import row (#30). */
+export type NewImportedEnrolment = {
+  rowNumber: number;
+  studentId: string;
+  courseId: string;
+  startDate: string;
+  endDate: string | null;
+  sessionsPurchased: number | null;
+  status: EnrolmentStatusValue;
+};
+
+/** A student's status before an enrolment import set it to enrolled (kept for undo, #31). */
+export type PreviousStudentStatus = { status: StudentStatusValue; leavingReason: LeavingReason | null; leavingNote: string | null };
 
 export type JobSummary = CheckSummary & { committed?: CommitCounts };
 
@@ -63,6 +101,8 @@ export type RowOutcome = {
   status: "imported" | "skipped";
   studentId: string | null;
   guardianId: string | null;
+  /** Enrolment imports: the enrolment created. */
+  enrolmentId?: string | null;
   undoData: Record<string, unknown> | null;
 };
 
@@ -80,6 +120,7 @@ export type NewImportJob = Omit<ImportJob, "status" | "mapping" | "summary">;
 export type SavedMapping = {
   tenantId: string;
   branchId: string;
+  kind: ImportKind;
   headerSignature: string;
   headers: string[];
   mapping: ColumnMapping;
@@ -104,7 +145,7 @@ export interface ImportRepository {
   getJob(tenantId: string, id: string): Promise<ImportJob | null>;
   /** Stores the mapping on the job; false when the job is not in the "mapping" or "validated" step. */
   setJobMapping(tenantId: string, id: string, mapping: ColumnMapping): Promise<boolean>;
-  findMapping(tenantId: string, branchId: string, headerSignature: string): Promise<SavedMapping | null>;
+  findMapping(tenantId: string, branchId: string, kind: ImportKind, headerSignature: string): Promise<SavedMapping | null>;
   saveMapping(mapping: SavedMapping): Promise<void>;
 
   // Check (#27)
@@ -145,6 +186,26 @@ export interface ImportRepository {
   /** In its own transaction after a failed commit: validated -> failed. */
   setJobFailed(tenantId: string, jobId: string): Promise<void>;
   listCommittedRows(tenantId: string, jobId: string, opts: { afterRow: number; limit: number }): Promise<CommittedRow[]>;
+
+  // Enrolment imports (#30), under the caller's row-level security.
+  /** Students of the branch with one of these codes, or linked to a guardian with one of these phones. */
+  branchStudents(tenantId: string, branchId: string, codes: string[], phones: string[]): Promise<BranchStudent[]>;
+  /** The tenant's active courses, whether each is offered at the branch, and its fee there when readable. */
+  activeCourses(tenantId: string, branchId: string): Promise<ActiveCourse[]>;
+  /** Enrolments these students already have. */
+  enrolmentsOf(tenantId: string, studentIds: string[]): Promise<{ studentId: string; courseId: string; startDate: string }[]>;
+  insertEnrolments(job: Pick<ImportJob, "id" | "tenantId" | "branchId">, enrolments: NewImportedEnrolment[]): Promise<{ id: string }[]>;
+  /** Revision 1 of each agreed price (only for rows with a price). */
+  insertEnrolmentPrices(
+    job: Pick<ImportJob, "tenantId" | "branchId">,
+    prices: { enrolmentId: string; agreedPriceVnd: number; listPriceVnd: number | null }[],
+    createdBy: string,
+  ): Promise<void>;
+  /**
+   * Sets a student of the branch to enrolled, clearing the leaving reason. Returns the previous
+   * status (unchanged when already enrolled), or null when the student is not visible.
+   */
+  enrolStudent(tenantId: string, studentId: string): Promise<PreviousStudentStatus | null>;
 }
 
 const EDITABLE: readonly ImportJob["status"][] = ["mapping", "validated"];
@@ -171,12 +232,12 @@ export class MemoryImportRepository implements ImportRepository {
     return true;
   }
 
-  async findMapping(tenantId: string, branchId: string, headerSignature: string) {
-    return this.mappings.get(`${tenantId}\n${branchId}\n${headerSignature}`) ?? null;
+  async findMapping(tenantId: string, branchId: string, kind: ImportKind, headerSignature: string) {
+    return this.mappings.get(`${tenantId}\n${branchId}\n${kind}\n${headerSignature}`) ?? null;
   }
 
   async saveMapping(m: SavedMapping) {
-    this.mappings.set(`${m.tenantId}\n${m.branchId}\n${m.headerSignature}`, m);
+    this.mappings.set(`${m.tenantId}\n${m.branchId}\n${m.kind}\n${m.headerSignature}`, m);
   }
 
   // Test double for the check: existing students and codes are set by the test.
@@ -303,6 +364,48 @@ export class MemoryImportRepository implements ImportRepository {
         };
       });
   }
+
+  // Enrolment import test doubles: set by the test.
+  branchStudentList: (BranchStudent & { branchId: string })[] = [];
+  courses: ActiveCourse[] = [];
+  enrolments = new Map<string, NewImportedEnrolment & { id: string; importJobId: string }>();
+  prices: { enrolmentId: string; agreedPriceVnd: number; listPriceVnd: number | null }[] = [];
+
+  async branchStudents(_t: string, branchId: string, codes: string[], phones: string[]) {
+    return this.branchStudentList
+      .filter((s) => s.branchId === branchId && (codes.includes(s.studentCode) || s.guardianPhones.some((p) => phones.includes(p))))
+      .map((s) => ({
+        id: s.id,
+        studentCode: s.studentCode,
+        fullName: s.fullName,
+        status: s.status,
+        guardianPhones: s.guardianPhones.filter((p) => phones.includes(p)),
+      }));
+  }
+  async activeCourses() {
+    return this.courses;
+  }
+  async enrolmentsOf(_t: string, studentIds: string[]) {
+    return [...this.enrolments.values()].filter((e) => studentIds.includes(e.studentId)).map(({ studentId, courseId, startDate }) => ({ studentId, courseId, startDate }));
+  }
+  async insertEnrolments(job: Pick<ImportJob, "id">, es: NewImportedEnrolment[]) {
+    if (this.failInsert) throw new Error("insert failed");
+    return es.map((e) => {
+      const id = crypto.randomUUID();
+      this.enrolments.set(id, { ...e, id, importJobId: job.id });
+      return { id };
+    });
+  }
+  async insertEnrolmentPrices(_j: unknown, prices: { enrolmentId: string; agreedPriceVnd: number; listPriceVnd: number | null }[]) {
+    this.prices.push(...prices);
+  }
+  async enrolStudent(_t: string, studentId: string): Promise<PreviousStudentStatus | null> {
+    const st = this.branchStudentList.find((s) => s.id === studentId);
+    if (!st) return null;
+    const previous: PreviousStudentStatus = { status: st.status, leavingReason: st.status === "left" ? "other" : null, leavingNote: null };
+    st.status = "enrolled";
+    return previous;
+  }
 }
 
 export class DbImportRepository implements ImportRepository {
@@ -314,6 +417,7 @@ export class DbImportRepository implements ImportRepository {
       tenantId: job.tenantId,
       branchId: job.branchId,
       createdBy: job.createdBy,
+      kind: job.kind,
       status: "mapping",
       fileKey: job.fileKey,
       fileName: job.fileName,
@@ -334,6 +438,7 @@ export class DbImportRepository implements ImportRepository {
       tenantId: row.tenantId,
       branchId: row.branchId,
       createdBy: row.createdBy,
+      kind: row.kind,
       status: row.status,
       fileKey: row.fileKey,
       fileName: row.fileName,
@@ -358,7 +463,7 @@ export class DbImportRepository implements ImportRepository {
     return true;
   }
 
-  async findMapping(tenantId: string, branchId: string, headerSignature: string): Promise<SavedMapping | null> {
+  async findMapping(tenantId: string, branchId: string, kind: ImportKind, headerSignature: string): Promise<SavedMapping | null> {
     const [row] = await this.tx
       .select()
       .from(importMapping)
@@ -366,6 +471,7 @@ export class DbImportRepository implements ImportRepository {
         and(
           eq(importMapping.tenantId, tenantId),
           eq(importMapping.branchId, branchId),
+          eq(importMapping.kind, kind),
           eq(importMapping.headerSignature, headerSignature),
         ),
       );
@@ -373,6 +479,7 @@ export class DbImportRepository implements ImportRepository {
     return {
       tenantId: row.tenantId,
       branchId: row.branchId,
+      kind: row.kind,
       headerSignature: row.headerSignature,
       headers: row.headers,
       mapping: row.mapping as ColumnMapping,
@@ -387,13 +494,14 @@ export class DbImportRepository implements ImportRepository {
       .values({
         tenantId: m.tenantId,
         branchId: m.branchId,
+        kind: m.kind,
         headerSignature: m.headerSignature,
         headers: m.headers,
         mapping: m.mapping,
         updatedBy: m.updatedBy,
       })
       .onConflictDoUpdate({
-        target: [importMapping.tenantId, importMapping.branchId, importMapping.headerSignature],
+        target: [importMapping.tenantId, importMapping.branchId, importMapping.kind, importMapping.headerSignature],
         set: { headers: m.headers, mapping: m.mapping, updatedBy: m.updatedBy },
       });
   }
@@ -606,13 +714,15 @@ export class DbImportRepository implements ImportRepository {
         status: o.status,
         student_id: o.studentId,
         guardian_id: o.guardianId,
+        enrolment_id: o.enrolmentId ?? null,
         undo_data: o.undoData,
       }));
       await this.tx.execute(sql`
         update import_row r
-           set status = x.status, student_id = x.student_id, guardian_id = x.guardian_id, undo_data = x.undo_data
+           set status = x.status, student_id = x.student_id, guardian_id = x.guardian_id,
+               enrolment_id = x.enrolment_id, undo_data = x.undo_data
           from jsonb_to_recordset(${JSON.stringify(batch)}::jsonb)
-               as x(row_number int, status text, student_id uuid, guardian_id uuid, undo_data jsonb)
+               as x(row_number int, status text, student_id uuid, guardian_id uuid, enrolment_id uuid, undo_data jsonb)
          where r.tenant_id = ${tenantId} and r.import_job_id = ${jobId} and r.row_number = x.row_number`);
     }
   }
@@ -658,6 +768,121 @@ export class DbImportRepository implements ImportRepository {
         studentCode: skipped ? null : r.studentCode,
       };
     });
+  }
+
+  async branchStudents(tenantId: string, branchId: string, codes: string[], phones: string[]): Promise<BranchStudent[]> {
+    if (codes.length === 0 && phones.length === 0) return [];
+    // Row-level security limits this to the caller's branches; the job's branch is one of them.
+    const rows = (await this.tx.execute(sql`
+      select s.id, s.student_code, s.full_name, s.status,
+             coalesce(array_agg(distinct g.phone) filter (where g.phone = any(${textArray(phones)}::text[])), '{}') as phones
+        from student s
+        left join student_guardian sg on sg.tenant_id = s.tenant_id and sg.student_id = s.id
+        left join guardian g on g.tenant_id = sg.tenant_id and g.id = sg.guardian_id
+       where s.tenant_id = ${tenantId} and s.branch_id = ${branchId}
+         and (s.student_code = any(${textArray(codes)}::text[]) or g.phone = any(${textArray(phones)}::text[]))
+       group by s.id, s.student_code, s.full_name, s.status`)) as unknown as {
+      id: string;
+      student_code: string;
+      full_name: string;
+      status: StudentStatusValue;
+      phones: string[];
+    }[];
+    return rows.map((r) => ({ id: r.id, studentCode: r.student_code, fullName: r.full_name, status: r.status, guardianPhones: r.phones }));
+  }
+
+  async activeCourses(tenantId: string, branchId: string): Promise<ActiveCourse[]> {
+    const rows = await this.tx
+      .select({
+        id: course.id,
+        name: course.name,
+        billingUnit: course.billingUnit,
+        sessionCount: course.sessionCount,
+        offeredHere: sql<boolean>`${courseBranch.courseId} is not null`,
+        // course_fee rows are hidden from roles that may not read tuition: null then.
+        feeVnd: courseFee.feeVnd,
+      })
+      .from(course)
+      .leftJoin(
+        courseBranch,
+        and(eq(courseBranch.tenantId, course.tenantId), eq(courseBranch.courseId, course.id), eq(courseBranch.branchId, branchId)),
+      )
+      .leftJoin(courseFee, and(eq(courseFee.tenantId, course.tenantId), eq(courseFee.courseId, course.id), eq(courseFee.branchId, branchId)))
+      .where(and(eq(course.tenantId, tenantId), eq(course.status, "active")));
+    return rows.map((r) => ({ ...r, feeVnd: r.feeVnd ?? null }));
+  }
+
+  async enrolmentsOf(tenantId: string, studentIds: string[]) {
+    if (studentIds.length === 0) return [];
+    return this.tx
+      .select({ studentId: enrolment.studentId, courseId: enrolment.courseId, startDate: enrolment.startDate })
+      .from(enrolment)
+      .where(and(eq(enrolment.tenantId, tenantId), inArray(enrolment.studentId, studentIds)));
+  }
+
+  async insertEnrolments(job: Pick<ImportJob, "id" | "tenantId" | "branchId">, es: NewImportedEnrolment[]) {
+    const out: { id: string }[] = [];
+    for (let i = 0; i < es.length; i += 500) {
+      out.push(
+        ...(await this.tx
+          .insert(enrolment)
+          .values(
+            es.slice(i, i + 500).map((e) => ({
+              tenantId: job.tenantId,
+              branchId: job.branchId,
+              studentId: e.studentId,
+              courseId: e.courseId,
+              startDate: e.startDate,
+              endDate: e.endDate,
+              sessionsPurchased: e.sessionsPurchased,
+              status: e.status,
+              source: "import",
+              importJobId: job.id,
+            })),
+          )
+          .returning({ id: enrolment.id })),
+      );
+    }
+    return out;
+  }
+
+  async insertEnrolmentPrices(
+    job: Pick<ImportJob, "tenantId" | "branchId">,
+    prices: { enrolmentId: string; agreedPriceVnd: number; listPriceVnd: number | null }[],
+    createdBy: string,
+  ) {
+    for (let i = 0; i < prices.length; i += 500) {
+      await this.tx.insert(enrolmentPrice).values(
+        prices.slice(i, i + 500).map((p) => ({
+          tenantId: job.tenantId,
+          branchId: job.branchId,
+          enrolmentId: p.enrolmentId,
+          revision: 1,
+          agreedPriceVnd: p.agreedPriceVnd,
+          listPriceVnd: p.listPriceVnd,
+          createdBy,
+        })),
+      );
+    }
+  }
+
+  async enrolStudent(tenantId: string, studentId: string): Promise<PreviousStudentStatus | null> {
+    const [current] = await this.tx
+      .select({ status: student.status, leavingReason: student.leavingReason, leavingNote: student.leavingNote })
+      .from(student)
+      .where(and(eq(student.tenantId, tenantId), eq(student.id, studentId)))
+      .for("update");
+    if (!current) return null;
+    if (current.status !== "enrolled") {
+      const updated = await this.tx
+        .update(student)
+        .set({ status: "enrolled", leavingReason: null, leavingNote: null, version: sql`${student.version} + 1` })
+        .where(and(eq(student.tenantId, tenantId), eq(student.id, studentId)))
+        .returning({ id: student.id });
+      // Refused by row-level security (0 rows): treat as not visible.
+      if (updated.length !== 1) return null;
+    }
+    return current;
   }
 }
 

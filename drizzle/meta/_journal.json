@@ -106,6 +106,27 @@
       "when": 1796678746888,
       "tag": "0015_schedule_chain",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796681944853,
+      "tag": "0014_student_list_and_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796682676002,
+      "tag": "0016_enrolment_import",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796683179638,
+      "tag": "0018_student_form_and_consent",
+      "breakpoints": true
     }
   ]
 }

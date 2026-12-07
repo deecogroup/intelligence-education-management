@@ -76,8 +76,8 @@ test("staff shell: sidebar on desktop, menu on phone", async ({ page, baseURL },
     const sheet = page.getByRole("dialog");
     await expect(sheet.getByRole("combobox", { name: "Chi nhánh" })).toHaveText("Tất cả chi nhánh");
     await attachScreenshot(page, info, "staff-menu");
-    await sheet.getByRole("link", { name: "Học viên", exact: true }).click();
-    await expect(page).toHaveURL(/\/staff\/students$/);
+    await sheet.getByRole("link", { name: "Lớp học", exact: true }).click();
+    await expect(page).toHaveURL(/\/staff\/classes$/);
     await expect(page.getByRole("dialog")).toBeHidden();
   } else {
     const sidebar = page.getByTestId("staff-sidebar");
@@ -86,10 +86,10 @@ test("staff shell: sidebar on desktop, menu on phone", async ({ page, baseURL },
     await expect(sidebar.getByRole("combobox", { name: "Chi nhánh" })).toHaveText("Tất cả chi nhánh");
     await expect(sidebar.getByRole("link", { name: "Tổng quan" })).toHaveAttribute("aria-current", "page");
     await attachScreenshot(page, info, "staff");
-    await sidebar.getByRole("link", { name: "Học viên", exact: true }).click();
-    await expect(page).toHaveURL(/\/staff\/students$/);
+    await sidebar.getByRole("link", { name: "Lớp học", exact: true }).click();
+    await expect(page).toHaveURL(/\/staff\/classes$/);
   }
-  await expect(page.getByRole("heading", { level: 1, name: "Học viên" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Lớp học" })).toBeVisible();
   // Previous routes stay mounted but hidden (cacheComponents), so match the visible one.
   await expect(page.getByText("Tính năng đang được xây dựng").filter({ visible: true })).toBeVisible();
 
@@ -135,7 +135,10 @@ test("design system (root domain): default theme, sample branding, dialog and to
   // The root domain has no center, so the page itself uses the neutral default theme.
   await expect(page.locator("style[data-tenant-theme]")).toHaveAttribute("data-tenant-theme", "default");
   const branded = page.getByTestId("theme-branded");
-  await expect(branded.getByTestId("tenant-logo")).toBeVisible();
+  const logo = branded.getByTestId("tenant-logo");
+  await expect(logo).toBeVisible();
+  // The sample logo actually loads (it is a public/ file served on the root domain).
+  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(branded.getByText("Trung tâm Mẫu")).toBeVisible();
   await expect(branded.locator(".bg-primary").first()).toHaveCSS("background-color", "rgb(15, 118, 110)");
   await expect(page.getByTestId("theme-default").locator(".bg-primary").first()).toHaveCSS(

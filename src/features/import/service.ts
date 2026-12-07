@@ -1,3 +1,4 @@
+import type { ImportKind } from "@/db/schema";
 import type { ImportFillableField } from "@/lib/audit/actions";
 import type { FileStorage } from "@/lib/storage";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
@@ -12,9 +13,11 @@ import {
   type RowAction,
   type RowResult,
 } from "./check";
+import { summarizeEnrolments } from "./enrolment-check";
 import { NOT_SAVED_FIELDS, type ImportFieldKey } from "./fields";
 import { checkMapping, headerSignature, suggestMapping, type ColumnMapping, type MappingProblem } from "./mapping";
 import { parseAllRows, parsePreview, ParseError, type ParseErrorCode, type Preview } from "./parse";
+import { runEnrolmentCheck } from "./enrolment-import";
 import type { ImportJob, ImportRepository, StoredRow } from "./repository";
 
 /** An audit entry for the request's transaction (entry points pass writeAudit, tests a spy). */
@@ -39,7 +42,26 @@ export type ImportAuditEntry =
       action: "import.committed";
       jobId: string;
       branchId: string;
-      metadata: { created: number; filled: number; skipped: number; familiesCreated: number; familiesReused: number; lookups: number };
+      metadata: {
+        created: number;
+        filled: number;
+        skipped: number;
+        familiesCreated: number;
+        familiesReused: number;
+        lookups: number;
+        kind?: ImportKind;
+        enrolmentsCreated?: number;
+        enrolledCount?: number;
+        pricesUnknown?: number;
+      };
+    }
+  | {
+      /** Entity: the existing student set to enrolled by an enrolment import (#30). */
+      action: "import.student_enrolled";
+      jobId: string;
+      studentId: string;
+      branchId: string;
+      metadata: { importJobId: string; previousStatus: "lead" | "left" };
     }
   | {
       /** Entity: the existing student (not the job). */
@@ -62,15 +84,16 @@ export type ImportDeps = {
 // or the branch is not one of the user's; the Route Handler answers 403 and audits it.
 
 export type UploadResult =
-  | { ok: true; jobId: string; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" }
+  | { ok: true; jobId: string; kind: ImportKind; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" }
   | { ok: false; status: 400; error: ParseErrorCode };
 
 /** Step 1: store the file privately, read the preview, and suggest a mapping. */
 export async function uploadImportFile(
   deps: ImportDeps,
   ctx: PermissionContext,
-  input: { branchId: string; fileName: string; contentType: string; bytes: Uint8Array },
+  input: { branchId: string; kind?: ImportKind; fileName: string; contentType: string; bytes: Uint8Array },
 ): Promise<UploadResult> {
+  const kind = input.kind ?? "students";
   authorize(ctx, "write", "import", input.branchId, { entity: { type: "import_job" } });
 
   let preview: Preview;
@@ -89,6 +112,7 @@ export async function uploadImportFile(
     tenantId: ctx.tenantId,
     branchId: input.branchId,
     createdBy: ctx.userId,
+    kind,
     fileKey,
     fileName: input.fileName,
     headers: preview.headers,
@@ -96,7 +120,7 @@ export async function uploadImportFile(
     createdAt: deps.now(),
   });
 
-  const saved = await deps.repo.findMapping(ctx.tenantId, input.branchId, headerSignature(preview.headers));
+  const saved = await deps.repo.findMapping(ctx.tenantId, input.branchId, kind, headerSignature(preview.headers));
   // The file is written last, so a failed database write leaves no file without a job.
   await deps.storage.put(fileKey, input.bytes, {
     tenantId: ctx.tenantId,
@@ -106,8 +130,8 @@ export async function uploadImportFile(
   });
   await deps.audit({ action: "import.uploaded", jobId, branchId: input.branchId, metadata: { totalRows: preview.totalRows } });
   return saved
-    ? { ok: true, jobId, preview, mapping: saved.mapping, mappingSource: "saved" }
-    : { ok: true, jobId, preview, mapping: suggestMapping(preview.headers), mappingSource: "suggested" };
+    ? { ok: true, jobId, kind, preview, mapping: saved.mapping, mappingSource: "saved" }
+    : { ok: true, jobId, kind, preview, mapping: suggestMapping(preview.headers, kind), mappingSource: "suggested" };
 }
 
 export type SaveMappingResult =
@@ -133,7 +157,7 @@ export async function saveImportMapping(
   authorize(ctx, "write", "import", job.branchId, { entity: { type: "import_job", id: job.id } });
   if (job.status !== "mapping" && job.status !== "validated") return { ok: false, status: 409 };
 
-  const problem = checkMapping(job.headers, input.mapping);
+  const problem = checkMapping(job.headers, input.mapping, job.kind);
   if (problem) return { ok: false, status: 422, problem };
 
   // The job keeps the mapping it will be checked with (#27); a later file with the same
@@ -144,6 +168,7 @@ export async function saveImportMapping(
   await deps.repo.saveMapping({
     tenantId: ctx.tenantId,
     branchId: job.branchId,
+    kind: job.kind,
     headerSignature: headerSignature(job.headers),
     headers: job.headers,
     mapping: input.mapping as ColumnMapping,
@@ -206,7 +231,8 @@ function existingGuardianPhones(existing: readonly ExistingMatch[]): Set<string>
 export type CheckResult = { ok: true; summary: CheckSummary; notSaved: ImportFieldKey[] } | CheckFailure;
 
 /** Mapped fields the commit will not save on the student record (shown before the commit). */
-export function notSavedFields(mapping: ColumnMapping | null): ImportFieldKey[] {
+export function notSavedFields(mapping: ColumnMapping | null, kind: ImportKind = "students"): ImportFieldKey[] {
+  if (kind !== "students") return [];
   return NOT_SAVED_FIELDS.filter((f) => mapping?.includes(f));
 }
 
@@ -223,6 +249,7 @@ export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, i
 
   const file = await readJobFile(deps, job);
   if (!file.ok) return { ok: false, status: 409, reason: file.reason };
+  if (job.kind === "enrolments") return runEnrolmentCheck(deps, ctx, job, file.rows);
 
   // Values first, to know which phones and codes to look up.
   const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
@@ -254,7 +281,7 @@ export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, i
   return { ok: true, summary, notSaved: notSavedFields(job.mapping) };
 }
 
-function toStoredRow(r: CheckedRow): StoredRow {
+export function toStoredRow(r: CheckedRow): StoredRow {
   return {
     rowNumber: r.rowNumber,
     data: r.data,
@@ -274,14 +301,33 @@ export type RowView = {
   result: RowResult;
   studentFullName: string | null;
   parentPhone: string | null;
+  /** Enrolment imports: the matched student's code and the course name as written. */
+  studentCode?: string | null;
+  courseName?: string | null;
   problems: Problem[];
   actions: RowAction[];
   action: RowAction | null;
 };
 
-export function rowView(r: StoredRow, viewerBranchIds: readonly string[]): RowView {
+export function rowView(r: StoredRow, viewerBranchIds: readonly string[], kind: ImportKind = "students"): RowView {
   const result: RowResult =
     r.status === "error" ? "error" : r.problems.some((p) => p.level === "warning") ? "warning" : "ready";
+  if (kind === "enrolments") {
+    // Never the agreed price: only the fields staff need to find the row in their file.
+    const codes = new Set(r.problems.map((p) => p.code));
+    const duplicate = codes.has("existingEnrolment") || codes.has("likelyDuplicateRow");
+    return {
+      rowNumber: r.rowNumber,
+      result,
+      studentFullName: r.data.match?.studentFullName ?? r.data.studentFullName ?? null,
+      parentPhone: r.data.parentPhone ?? null,
+      studentCode: r.data.match?.studentCode ?? r.data.studentCode ?? null,
+      courseName: r.data.courseName ?? null,
+      problems: r.problems,
+      actions: result === "error" ? ["skip"] : duplicate ? ["skip", "create"] : ["create", "skip"],
+      action: r.action,
+    };
+  }
   const own = new Set(viewerBranchIds);
   const problems = r.problems.map((p) =>
     p.studentId !== undefined && !(p.branchId && own.has(p.branchId)) ? { ...p, studentId: undefined } : p,
@@ -329,7 +375,7 @@ export async function listImportRows(
   if (found.job.status === "mapping") return { ok: false, status: 409, reason: "checkFirst" };
   const limit = Math.min(Math.max(input.limit, 1), ROW_PAGE_MAX);
   const rows = await deps.repo.listRows(ctx.tenantId, input.jobId, { ...input, limit: limit + 1 });
-  const items = rows.slice(0, limit).map((r) => rowView(r, ctx.branchIds));
+  const items = rows.slice(0, limit).map((r) => rowView(r, ctx.branchIds, found.job.kind));
   return { ok: true, items, nextAfterRow: rows.length > limit ? items[items.length - 1].rowNumber : null };
 }
 
@@ -349,7 +395,7 @@ export async function chooseRowAction(
   if (found.job.status !== "validated") return { ok: false, status: 409, reason: "checkFirst" };
   const row = await deps.repo.getRow(ctx.tenantId, input.jobId, input.rowNumber);
   if (!row) return { ok: false, status: 404 };
-  if (!rowView(row, ctx.branchIds).actions.includes(input.action)) return { ok: false, status: 422, reason: "actionNotAllowed" };
+  if (!rowView(row, ctx.branchIds, found.job.kind).actions.includes(input.action)) return { ok: false, status: 422, reason: "actionNotAllowed" };
   await deps.repo.setRowAction(ctx.tenantId, input.jobId, input.rowNumber, input.action);
   const summary = await recomputeSummary(deps, ctx, found.job);
   if (!summary) return { ok: false, status: 409, reason: "notEditable" };
@@ -369,6 +415,12 @@ export async function allRows(deps: ImportDeps, ctx: PermissionContext, jobId: s
 /** Recounts after a choice and stores the summary; null when the job left the check step. */
 async function recomputeSummary(deps: ImportDeps, ctx: PermissionContext, job: ImportJob): Promise<CheckSummary | null> {
   const rows = await allRows(deps, ctx, job.id);
+  if (job.kind === "enrolments") {
+    const summary = summarizeEnrolments(
+      rows.map((r) => ({ data: r.data, result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })),
+    );
+    return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
+  }
   const phones = new Set<string>();
   for (const r of rows) {
     if (r.data.parentPhone && r.problems.some((p) => p.code === "existingGuardian" || p.code.endsWith("DuplicateStudent"))) {
@@ -392,7 +444,7 @@ export async function getImportSummary(
   if (!found.ok) return found;
   // Read only (GET): the stored summary of the last check or choice.
   if (found.job.status !== "validated" || !found.job.summary) return { ok: false, status: 409, reason: "checkFirst" };
-  return { ok: true, summary: found.job.summary, notSaved: notSavedFields(found.job.mapping) };
+  return { ok: true, summary: found.job.summary, notSaved: notSavedFields(found.job.mapping, found.job.kind) };
 }
 
 export type ErrorFileResult = { ok: true; headers: string[]; rows: { cells: string[]; problems: Problem[] }[] } | CheckFailure;

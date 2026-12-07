@@ -67,6 +67,8 @@
         "courses": "Khóa học",
         "classes": "Lớp học",
         "schedule": "Lịch học",
+        "rooms": "Phòng học",
+        "holidays": "Lịch nghỉ",
         "teachers": "Giáo viên",
         "tuition": "Học phí",
         "promotions": "Ưu đãi",
@@ -181,7 +183,13 @@
       "file": "File Excel hoặc CSV",
       "fileHint": "File .xlsx hoặc .csv, tối đa 10 MB. Hệ thống đọc trang tính đầu tiên; dòng đầu tiên có dữ liệu là dòng tiêu đề.",
       "submit": "Tải lên và xem trước",
-      "uploading": "Đang đọc file…"
+      "uploading": "Đang đọc file…",
+      "kind": "Loại dữ liệu",
+      "kinds": {
+        "students": "Học viên và phụ huynh",
+        "enrolments": "Ghi danh (khóa học đang học và đã học)"
+      },
+      "kindHint": "Với ghi danh, học viên phải có sẵn trong hệ thống (nhập học viên trước) và khóa học phải có trong danh mục Khóa học."
     },
     "errors": {
       "forbidden": "Bạn không có quyền nhập dữ liệu cho chi nhánh này.",
@@ -207,7 +215,8 @@
       "saving": "Đang lưu…",
       "savedOk": "Đã lưu cách ghép cột. Lần sau tải file có cùng tiêu đề, hệ thống sẽ tự áp dụng.",
       "startOver": "Tải file khác",
-      "saveAndCheck": "Lưu và kiểm tra dữ liệu"
+      "saveAndCheck": "Lưu và kiểm tra dữ liệu",
+      "studentKeyHint": "Để tìm học viên, cần ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh."
     },
     "fields": {
       "studentCode": "Mã học viên",
@@ -224,7 +233,13 @@
       "learningGoal": "Mục tiêu học",
       "leadSource": "Nguồn",
       "studentStatus": "Trạng thái học viên",
-      "notes": "Ghi chú"
+      "notes": "Ghi chú",
+      "courseName": "Khóa học",
+      "startDate": "Ngày bắt đầu",
+      "endDate": "Ngày kết thúc khóa",
+      "sessionsPurchased": "Số buổi đã mua",
+      "agreedPrice": "Học phí áp dụng",
+      "enrolmentStatus": "Trạng thái ghi danh"
     },
     "check": {
       "intro": "Hệ thống đã kiểm tra từng dòng trước khi nhập. Chưa có dữ liệu nào được lưu.",
@@ -238,7 +253,15 @@
         "guardiansToCreate": "Phụ huynh sẽ tạo mới",
         "siblingsLinked": "Anh chị em được gắn chung phụ huynh",
         "skipped": "Dòng bỏ qua",
-        "errors": "Dòng lỗi chưa xử lý"
+        "errors": "Dòng lỗi chưa xử lý",
+        "enrolmentsToCreate": "Ghi danh sẽ tạo",
+        "current": "Đang học",
+        "finished": "Đã hoàn thành",
+        "pricesUnknown": "Chưa rõ học phí áp dụng",
+        "studentsToEnrol": "Học viên chuyển sang “Đang học”",
+        "unknownCourses": "Khóa học chưa có trong danh mục",
+        "unknownCoursesHint": "Thêm các khóa học này vào danh mục Khóa học (hoặc sửa tên trong file), rồi bấm “Kiểm tra lại”.",
+        "unknownCourseRows": "{name}: {rows, plural, other {# dòng}}"
       },
       "result": {
         "ready": "Sẵn sàng",
@@ -260,7 +283,8 @@
         "problems": "Vấn đề",
         "action": "Xử lý",
         "empty": "Không có dòng nào cần xem lại.",
-        "more": "Xem thêm"
+        "more": "Xem thêm",
+        "course": "Khóa học"
       },
       "action": {
         "label": "Xử lý dòng {row}",
@@ -292,7 +316,18 @@
         "likelyDuplicateStudent": "Có thể là hồ sơ trùng với học viên {code} ở {branch}.",
         "possibleDuplicateStudent": "Tên gần giống học viên {code} ở {branch}, cùng số điện thoại phụ huynh.",
         "siblingRow": "Anh chị em với dòng {row}: dùng chung một phụ huynh.",
-        "existingGuardian": "Phụ huynh đã có trong hệ thống; học viên sẽ được gắn với phụ huynh này."
+        "existingGuardian": "Phụ huynh đã có trong hệ thống; học viên sẽ được gắn với phụ huynh này.",
+        "studentNotFound": "Không tìm thấy học viên này ở chi nhánh (theo mã học viên, hoặc họ tên và số điện thoại phụ huynh). Hãy nhập học viên trước.",
+        "studentAmbiguous": "Có nhiều học viên cùng họ tên và số điện thoại phụ huynh. Hãy ghi mã học viên vào file.",
+        "courseNotFound": "Khóa học “{value}” chưa có trong danh mục, hoặc đã ngừng mở.",
+        "courseAmbiguous": "Có nhiều khóa học tên “{value}”. Hãy đổi tên cho khác nhau trong danh mục Khóa học.",
+        "courseNotOffered": "Khóa học “{value}” chưa mở ở chi nhánh này.",
+        "endBeforeStart": "{field} trước ngày bắt đầu.",
+        "invalidPrice": "{field} không đọc được. Ghi số tiền nguyên, ví dụ 4.500.000.",
+        "priceMissing": "Chưa có {field}; ghi danh được lưu với học phí chưa rõ (không phải 0 ₫).",
+        "invalidSessions": "{field} không đọc được, sẽ dùng số buổi của khóa học.",
+        "sessionsIgnored": "Khóa học tính theo tháng nên {field} không được lưu.",
+        "existingEnrolment": "Học viên {code} đã có ghi danh khóa học này với cùng ngày bắt đầu."
       },
       "commitReady": "Kiểm tra xong. Bấm “Nhập vào hệ thống” để xem lại lần cuối trước khi lưu.",
       "nothingToImport": "Không có dòng nào để nhập: mọi dòng đều đang bỏ qua."
@@ -303,13 +338,18 @@
       "willFill": "{count, plural, other {# học viên đã có được bổ sung ô trống}}",
       "willCreateFamilies": "{count, plural, other {# phụ huynh mới}}",
       "willSkip": "{count, plural, other {# dòng bỏ qua}}",
-      "consentNote": "Học viên được nhập sẽ ở trạng thái “chưa ghi nhận đồng ý” và chưa có tài khoản cổng thông tin. Phụ huynh xác nhận khi đăng nhập lần đầu.",
+      "consentNote": "Học viên được nhập sẽ ở trạng thái “Chưa có xác nhận đồng ý” và chưa có tài khoản cổng thông tin. Phụ huynh xác nhận khi đăng nhập lần đầu.",
       "notSaved": "Các cột sau chưa được lưu vào hồ sơ học viên trong phiên bản này: {fields}.",
       "confirm": "Xác nhận nhập",
       "back": "Quay lại kiểm tra",
       "saving": "Đang lưu dữ liệu…",
       "guardianFallbackName": "Phụ huynh của {name}",
-      "statusNote": "Học viên được lưu ở trạng thái “Tiềm năng” cho đến khi có khóa học đang học; học viên đã nghỉ được lưu là “Đã nghỉ”. Trạng thái ghi trong file vẫn được giữ trong lần nhập này."
+      "statusNote": "Học viên được lưu ở trạng thái “Tiềm năng” cho đến khi có khóa học đang học; học viên đã nghỉ được lưu là “Đã nghỉ”. Trạng thái ghi trong file vẫn được giữ trong lần nhập này.",
+      "introEnrolments": "Hệ thống sẽ lưu cùng lúc các ghi danh dưới đây vào {branch}. Nếu có lỗi khi lưu, sẽ không có dữ liệu nào được lưu.",
+      "willCreateEnrolments": "{count, plural, other {# ghi danh mới}} ({current} đang học, {finished} đã hoàn thành)",
+      "willEnrol": "{count, plural, other {# học viên}} chuyển sang trạng thái “Đang học”",
+      "willPriceUnknown": "{count, plural, other {# ghi danh}} chưa rõ học phí áp dụng",
+      "enrolmentNote": "Ghi danh đã hoàn thành chỉ được lưu làm lịch sử, không được xếp vào lớp."
     },
     "result": {
       "done": "Đã nhập xong. Các học viên dưới đây đã được lưu vào {branch}.",
@@ -334,7 +374,11 @@
         "skipped": "Bỏ qua"
       },
       "downloadErrors": "Tải file lỗi (.xlsx)",
-      "another": "Nhập file khác"
+      "another": "Nhập file khác",
+      "doneEnrolments": "Đã nhập xong. Các ghi danh dưới đây đã được lưu vào {branch}.",
+      "enrolmentsCreated": "Ghi danh đã tạo",
+      "enrolledCount": "Học viên chuyển sang “Đang học”",
+      "pricesUnknown": "Chưa rõ học phí áp dụng"
     }
   },
   "errors": {
@@ -344,7 +388,9 @@
     },
     "not_found": "Không tìm thấy dữ liệu. Có thể dữ liệu đã bị xóa hoặc bạn không có quyền xem.",
     "validation": {
-      "invalid": "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại."
+      "invalid": "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại.",
+      "required": "Vui lòng nhập thông tin này.",
+      "too_long": "Nội dung quá dài."
     },
     "conflict": {
       "stale": "Dữ liệu vừa được người khác thay đổi. Vui lòng tải lại trang rồi thử lại."
@@ -378,7 +424,30 @@
       "nothing_to_import": "Không có dòng nào để nhập: mọi dòng đều đang bỏ qua. Vui lòng chọn cách xử lý khác cho các dòng cần nhập.",
       "action_not_allowed": "Cách xử lý này không dùng được cho dòng đã chọn. Vui lòng tải lại trang rồi chọn lại.",
       "commit_failed": "Không lưu được dữ liệu, chưa có gì được lưu. Vui lòng tải file lên lại để thử lần nữa.",
-      "length_required": "Không nhận được đầy đủ file. Vui lòng tải file lên lại."
+      "length_required": "Không nhận được đầy đủ file. Vui lòng tải file lên lại.",
+      "missing_student_key": "Để tìm học viên, vui lòng ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh."
+    },
+    "rooms": {
+      "name_taken": "Chi nhánh đã có phòng học với tên này.",
+      "in_use": "Phòng học đang được dùng cho lớp học nên không xóa được. Vui lòng chuyển phòng sang “Ngừng sử dụng”."
+    },
+    "holidays": {
+      "end_before_start": "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.",
+      "too_long": "Một đợt nghỉ dài tối đa 366 ngày. Vui lòng kiểm tra lại năm."
+    },
+    "students": {
+      "invalid_phone": "Số điện thoại không hợp lệ. Nhập số Việt Nam gồm 10 chữ số.",
+      "invalid_email": "Email không hợp lệ.",
+      "invalid_date": "Ngày không hợp lệ.",
+      "date_in_future": "Ngày không được ở tương lai.",
+      "likely_duplicate": "Trung tâm có thể đã có hồ sơ của học viên này (cùng tên và cùng số điện thoại phụ huynh).",
+      "guardian_already_linked": "Phụ huynh này đã được liên kết với học viên.",
+      "last_guardian": "Học viên chưa đủ 18 tuổi cần ít nhất một phụ huynh. Hãy thêm phụ huynh khác trước khi xóa.",
+      "guardian_phone_taken": "Số điện thoại này đã thuộc về một phụ huynh khác của trung tâm.",
+      "guardian_not_linked": "Phụ huynh này không còn liên kết với học viên. Vui lòng tải lại trang.",
+      "guardian_shared_other_branch": "Phụ huynh này có con học ở chi nhánh khác. Chỉ chủ trung tâm được sửa thông tin của phụ huynh này.",
+      "consent_guardian_required": "Với học viên chưa đủ 18 tuổi, chỉ phụ huynh mới xác nhận đồng ý. Hãy chọn phụ huynh.",
+      "consent_scope_required": "Hãy chọn ít nhất một nội dung."
     },
     "teachers": {
       "user_taken": "Người dùng này đã được liên kết với hồ sơ giáo viên khác. Vui lòng chọn người dùng khác hoặc để trống.",
@@ -499,6 +568,312 @@
       "saving": "Đang lưu…",
       "cancel": "Hủy",
       "saved": "Đã lưu khóa học."
+    }
+  },
+  "rooms": {
+    "title": "Phòng học",
+    "intro": "Phòng học của từng chi nhánh và sức chứa. Lớp học và buổi học mới chỉ xếp được vào phòng đang hoạt động.",
+    "add": "Thêm phòng học",
+    "readOnly": "Bạn chỉ xem được danh sách phòng học.",
+    "edit": "Sửa",
+    "editLabel": "Sửa phòng học {name}",
+    "delete": "Xóa",
+    "deleteLabel": "Xóa phòng học {name}",
+    "empty": {
+      "title": "Chưa có phòng học nào",
+      "body": "Thêm phòng học để xếp lớp và buổi học."
+    },
+    "table": {
+      "caption": "Danh sách phòng học",
+      "name": "Tên phòng",
+      "branch": "Chi nhánh",
+      "capacity": "Sức chứa phòng",
+      "equipment": "Thiết bị",
+      "status": "Trạng thái"
+    },
+    "capacityValue": "{count} chỗ",
+    "status": {
+      "active": "Hoạt động",
+      "inactive": "Ngừng sử dụng"
+    },
+    "inUse": "Đang xếp lớp",
+    "form": {
+      "addTitle": "Thêm phòng học",
+      "editTitle": "Sửa phòng học",
+      "branch": "Chi nhánh",
+      "branchValue": "Chi nhánh: {name}",
+      "name": "Tên phòng",
+      "nameHint": "Không trùng với phòng khác cùng chi nhánh.",
+      "nameError": "Vui lòng nhập tên phòng (tối đa 60 ký tự).",
+      "capacity": "Sức chứa phòng",
+      "capacityHint": "Số học viên tối đa trong phòng.",
+      "capacityError": "Sức chứa phòng phải là số nguyên lớn hơn 0 (tối đa 500).",
+      "equipment": "Thiết bị",
+      "equipmentHint": "Không bắt buộc, ví dụ máy chiếu, bảng tương tác.",
+      "status": "Trạng thái",
+      "statusHint": "Phòng ngừng sử dụng không chọn được cho lớp học hoặc buổi học mới. Lớp đang dùng phòng vẫn giữ phòng.",
+      "inUseHint": "Phòng đang được dùng cho lớp học: có thể chuyển sang “Ngừng sử dụng” nhưng không xóa được.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu phòng học."
+    },
+    "deleteDialog": {
+      "title": "Xóa phòng học “{name}”?",
+      "body": "Phòng học sẽ bị xóa khỏi chi nhánh. Thao tác này không thể hoàn tác.",
+      "confirm": "Xóa phòng",
+      "deleting": "Đang xóa…",
+      "cancel": "Hủy",
+      "done": "Đã xóa phòng học.",
+      "close": "Đóng",
+      "inUseTitle": "Không xóa được phòng học “{name}”",
+      "inUseBody": "Phòng đang được dùng cho lớp học nên không xóa được. Bạn có thể bấm “Sửa” và chuyển trạng thái sang “Ngừng sử dụng”."
+    }
+  },
+  "holidays": {
+    "title": "Lịch nghỉ",
+    "intro": "Ngày nghỉ của toàn trung tâm và của từng chi nhánh.",
+    "centerReadOnly": "Ngày nghỉ toàn trung tâm do chủ trung tâm quản lý.",
+    "notMoved": "Các buổi học đã xếp chưa được tự động dời theo lịch nghỉ. Vui lòng kiểm tra và dời buổi học nếu cần.",
+    "year": "Năm {year}",
+    "prevYear": "Năm trước",
+    "nextYear": "Năm sau",
+    "add": "Thêm ngày nghỉ",
+    "suggest": "Thêm ngày lễ",
+    "edit": "Sửa",
+    "editLabel": "Sửa ngày nghỉ {name}",
+    "delete": "Xóa",
+    "deleteLabel": "Xóa ngày nghỉ {name}",
+    "empty": {
+      "title": "Chưa có ngày nghỉ nào trong năm {year}",
+      "body": "Thêm ngày nghỉ hoặc chọn từ danh sách ngày lễ."
+    },
+    "table": {
+      "caption": "Danh sách ngày nghỉ năm {year}",
+      "name": "Tên ngày nghỉ",
+      "dates": "Thời gian",
+      "days": "Số ngày",
+      "scope": "Áp dụng cho"
+    },
+    "daysValue": "{count} ngày",
+    "scope": {
+      "center": "Toàn trung tâm"
+    },
+    "form": {
+      "addTitle": "Thêm ngày nghỉ",
+      "editTitle": "Sửa ngày nghỉ",
+      "name": "Tên ngày nghỉ",
+      "nameHint": "Ví dụ: Nghỉ Tết Nguyên đán.",
+      "nameError": "Vui lòng nhập tên ngày nghỉ (tối đa 120 ký tự).",
+      "startDate": "Từ ngày",
+      "endDate": "Đến ngày",
+      "dateError": "Vui lòng chọn ngày.",
+      "endHint": "Nghỉ một ngày: chọn cùng một ngày.",
+      "scope": "Áp dụng cho",
+      "centerOwnerOnly": "Ngày nghỉ toàn trung tâm do chủ trung tâm thêm.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu ngày nghỉ."
+    },
+    "deleteDialog": {
+      "title": "Xóa ngày nghỉ “{name}”?",
+      "body": "Ngày nghỉ sẽ bị xóa khỏi lịch nghỉ. Thao tác này không thể hoàn tác.",
+      "confirm": "Xóa ngày nghỉ",
+      "deleting": "Đang xóa…",
+      "cancel": "Hủy",
+      "done": "Đã xóa ngày nghỉ."
+    },
+    "suggestions": {
+      "title": "Thêm ngày lễ năm {year}",
+      "description": "Chọn các ngày lễ dương lịch cần thêm cho toàn trung tâm. Tết Nguyên đán, Giỗ Tổ Hùng Vương (theo âm lịch) và ngày nghỉ bù: vui lòng thêm bằng nút “Thêm ngày nghỉ”.",
+      "nationalDayHint": "Ngày nghỉ liền kề Quốc khánh (01/09 hoặc 03/09) do Chính phủ công bố hằng năm.",
+      "already": "Đã có",
+      "confirm": "Thêm ngày lễ đã chọn",
+      "adding": "Đang thêm…",
+      "cancel": "Hủy",
+      "noneSelected": "Chưa chọn ngày lễ nào.",
+      "done": "Đã thêm {added} ngày lễ.",
+      "doneSkipped": "Đã thêm {added} ngày lễ, bỏ qua {skipped} ngày đã có.",
+      "names": {
+        "new_year": "Tết Dương lịch",
+        "reunification": "Ngày Giải phóng miền Nam",
+        "labour_day": "Ngày Quốc tế Lao động",
+        "national_day": "Quốc khánh",
+        "national_day_before": "Nghỉ liền kề Quốc khánh",
+        "national_day_after": "Nghỉ liền kề Quốc khánh"
+      }
+    }
+  },
+  "students": {
+    "title": "Học viên",
+    "search": {
+      "label": "Tìm học viên",
+      "placeholder": "Tên, mã học viên hoặc số điện thoại phụ huynh",
+      "submit": "Tìm",
+      "clear": "Xóa bộ lọc"
+    },
+    "filters": {
+      "status": "Trạng thái",
+      "course": "Khóa học",
+      "branch": "Chi nhánh",
+      "any": "Tất cả"
+    },
+    "columns": {
+      "name": "Họ tên",
+      "code": "Mã học viên",
+      "dateOfBirth": "Ngày sinh",
+      "parentPhone": "Số điện thoại phụ huynh",
+      "status": "Trạng thái",
+      "branch": "Chi nhánh"
+    },
+    "status": {
+      "lead": "Tiềm năng",
+      "enrolled": "Đang học",
+      "left": "Đã nghỉ"
+    },
+    "empty": {
+      "title": "Chưa có học viên",
+      "description": "Học viên sẽ hiện ở đây sau khi được nhập từ Excel hoặc thêm mới."
+    },
+    "noResults": {
+      "title": "Không tìm thấy học viên",
+      "description": "Hãy thử từ khóa khác hoặc bỏ bớt bộ lọc."
+    },
+    "nextPage": "Trang sau",
+    "firstPage": "Về trang đầu",
+    "notSet": "Chưa có",
+    "profile": {
+      "back": "Danh sách học viên",
+      "details": "Thông tin học viên",
+      "fields": {
+        "code": "Mã học viên",
+        "dateOfBirth": "Ngày sinh",
+        "school": "Trường",
+        "grade": "Lớp ở trường",
+        "level": "Trình độ",
+        "learningGoal": "Mục tiêu học",
+        "phone": "Số điện thoại học viên",
+        "messageRecipient": "Người nhận tin nhắn",
+        "branch": "Chi nhánh",
+        "status": "Trạng thái",
+        "leadSource": "Nguồn"
+      },
+      "messageRecipient": {
+        "parent": "Phụ huynh",
+        "student": "Học viên",
+        "both": "Phụ huynh và học viên"
+      },
+      "guardians": "Phụ huynh",
+      "noGuardians": "Chưa có phụ huynh nào được liên kết.",
+      "primary": "Liên hệ chính",
+      "relationship": {
+        "mother": "Mẹ",
+        "father": "Bố",
+        "grandmother": "Bà",
+        "grandfather": "Ông",
+        "guardian": "Người giám hộ",
+        "other": "Khác"
+      },
+      "siblings": "Anh chị em",
+      "noSiblings": "Không có anh chị em nào đang học tại chi nhánh của bạn.",
+      "enrolments": "Ghi danh",
+      "noEnrolments": "Chưa có ghi danh.",
+      "enrolmentColumns": {
+        "course": "Khóa học",
+        "branch": "Chi nhánh",
+        "startDate": "Ngày bắt đầu",
+        "sessions": "Số buổi",
+        "status": "Trạng thái",
+        "agreedPrice": "Học phí thỏa thuận"
+      },
+      "enrolmentStatus": {
+        "active": "Đang học",
+        "finished": "Đã hoàn thành",
+        "cancelled": "Đã hủy"
+      },
+      "sessionsCount": "{count} buổi",
+      "consent": "Xác nhận đồng ý",
+      "consentScope": {
+        "messages": "Nhận tin nhắn",
+        "portal": "Cổng thông tin",
+        "data_use": "Sử dụng dữ liệu"
+      },
+      "consentDecision": {
+        "granted": "Đã đồng ý",
+        "withdrawn": "Đã rút lại",
+        "none": "Chưa có xác nhận đồng ý"
+      },
+      "consentAt": "ngày {date}",
+      "payments": "Học phí",
+      "attendance": "Điểm danh",
+      "messages": "Tin nhắn",
+      "comingSoon": "Phần này sẽ có trong các bản cập nhật tới.",
+      "edit": "Sửa hồ sơ"
+    },
+    "add": "Thêm học viên",
+    "form": {
+      "addTitle": "Thêm học viên",
+      "editTitle": "Sửa hồ sơ học viên",
+      "studentSection": "Thông tin học viên",
+      "parentSection": "Phụ huynh",
+      "fullName": "Họ tên học viên",
+      "dateOfBirth": "Ngày sinh",
+      "school": "Trường",
+      "grade": "Lớp ở trường",
+      "level": "Trình độ",
+      "learningGoal": "Mục tiêu học",
+      "leadSource": "Nguồn",
+      "leadSourceHint": "Ví dụ: Facebook, người quen giới thiệu, đi ngang qua.",
+      "branch": "Chi nhánh",
+      "messageRecipient": "Người nhận tin nhắn",
+      "phone": "Số điện thoại học viên (không bắt buộc)",
+      "status": "Trạng thái",
+      "parentName": "Họ tên phụ huynh",
+      "parentPhone": "Số điện thoại phụ huynh",
+      "relationship": "Quan hệ với học viên",
+      "existingParent": "Số điện thoại này thuộc phụ huynh {name} của trung tâm. Học viên sẽ được liên kết với phụ huynh này.",
+      "existingChildren": "Anh chị em đang có hồ sơ:",
+      "otherBranchChild": "{code} · {branch}",
+      "duplicateTitle": "Có thể đã có hồ sơ của học viên này",
+      "duplicateOpen": "Mở hồ sơ {code}",
+      "duplicateOther": "Hồ sơ {code} ở {branch}.",
+      "duplicateConfirm": "Đây là học viên khác, vẫn lưu hồ sơ mới",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu."
+    },
+    "guardians": {
+      "title": "Phụ huynh",
+      "add": "Thêm phụ huynh",
+      "primary": "Liên hệ chính",
+      "makePrimary": "Đặt làm liên hệ chính",
+      "remove": "Gỡ liên kết",
+      "removeConfirm": "Gỡ liên kết {name} khỏi học viên này? Hồ sơ phụ huynh vẫn được giữ.",
+      "editDetails": "Sửa thông tin",
+      "email": "Email (không bắt buộc)",
+      "siblingsNote": "Thay đổi họ tên hoặc số điện thoại áp dụng cho mọi học viên liên kết với phụ huynh này."
+    },
+    "consent": {
+      "title": "Xác nhận đồng ý",
+      "record": "Ghi nhận xác nhận",
+      "scopes": "Nội dung",
+      "decision": "Quyết định",
+      "granted": "Đồng ý",
+      "withdrawn": "Rút lại đồng ý",
+      "date": "Ngày",
+      "givenBy": "Người xác nhận",
+      "studentSelf": "Học viên (từ 18 tuổi)",
+      "history": "Lịch sử",
+      "noHistory": "Chưa có xác nhận đồng ý nào.",
+      "source": {
+        "staff": "Nhân viên ghi nhận",
+        "portal": "Qua cổng thông tin",
+        "zalo": "Qua Zalo"
+      },
+      "recordedBy": "Ghi nhận bởi {name}",
+      "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước."
     }
   },
   "teachers": {

@@ -112,7 +112,7 @@ describe("commitImport", () => {
       action: "import.committed",
       jobId,
       branchId: "b1",
-      metadata: { created: 3, filled: 1, skipped: 2, familiesCreated: 1, familiesReused: 1, lookups: 4 },
+      metadata: { created: 3, filled: 1, skipped: 2, familiesCreated: 1, familiesReused: 1, lookups: 4, kind: "students" },
     });
 
     // The undo trail: every row has an outcome.

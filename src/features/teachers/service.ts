@@ -18,7 +18,7 @@
 //   a branch is added to a linked teacher, or a login is linked, the login gets the matching
 //   `user_branch` rows in the same transaction, so the teacher sees their sessions there; when
 //   a branch is removed, the login's row for that branch is removed too (even when the owner had
-//   granted it separately: defaults row 83, open). Unlinking a login, or linking another one,
+//   granted it separately: defaults row 85, open). Unlinking a login, or linking another one,
 //   leaves the old login's branches alone (user administration).
 // - Who may link (review of #36): linking gives a login branch access, and user_branch has no
 //   write guard beyond tenant isolation. So a change of the linked login (link, relink or

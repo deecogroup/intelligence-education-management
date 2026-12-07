@@ -124,9 +124,9 @@ describe("other resources", () => {
   const allowed = (resource: PermissionResource, action: PermissionAction) =>
     STAFF_ROLES.filter((role) => can(ctx(role), action, resource, X));
 
-  it("students: office roles only", () => {
+  it("students: office roles read; the accountant does not write (issue #33)", () => {
     expect(allowed("students", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
-    expect(allowed("students", "write")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("students", "write")).toEqual(["owner", "branch_manager", "sales"]);
   });
 
   it("enrolments (no prices): every role reads, office roles write", () => {
@@ -145,6 +145,23 @@ describe("other resources", () => {
       expect(can(ctx(role), "write", "import")).toBe(false);
     }
     expect(can(ctx("sales"), "write", "import", Y)).toBe(false);
+  });
+
+  it("rooms (#35): every role reads its branches' rooms; owner and branch managers manage them", () => {
+    expect(allowed("rooms", "read")).toEqual([...STAFF_ROLES]);
+    expect(allowed("rooms", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of ["sales", "accountant", "hr", "teacher"] as const) expect(can(ctx(role), "write", "rooms")).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "rooms", Y)).toBe(false);
+    expect(can(ctx("owner"), "write", "rooms", Y)).toBe(true);
+  });
+
+  it("holidays (#35, defaults row 20): all staff read; center-wide closures owner only, branch closures also their branch manager", () => {
+    expect(allowed("holidays", "read")).toEqual([...STAFF_ROLES]);
+    expect(allowed("center_holidays", "read")).toEqual([...STAFF_ROLES]);
+    expect(allowed("holidays", "write")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("center_holidays", "write")).toEqual(["owner"]);
+    expect(can(ctx("branch_manager"), "write", "holidays", Y)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "center_holidays")).toBe(false);
   });
 
   it("teachers (#36): owner, HR and branch managers in their branches; sales, accountant and teachers refused", () => {

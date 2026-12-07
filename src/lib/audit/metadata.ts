@@ -1,7 +1,21 @@
 import { z } from "zod";
-import { ATTENDANCE_STATUSES, CLASS_STATUSES, EMPLOYMENT_TYPES, STAFF_ROLES } from "@/db/schema";
+import {
+  ATTENDANCE_STATUSES,
+  CLASS_STATUSES,
+  EMPLOYMENT_TYPES,
+  CONSENT_DECISIONS,
+  CONSENT_SCOPES,
+  CONSENT_SOURCES,
+  GUARDIAN_RELATIONSHIPS,
+  IMPORT_KINDS,
+  MESSAGE_RECIPIENTS,
+  STAFF_ROLES,
+  STUDENT_STATUSES,
+} from "@/db/schema";
 import {
   COURSE_AUDIT_FIELDS,
+  GUARDIAN_AUDIT_FIELDS,
+  STUDENT_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
   OVERRIDE_REASON_CODES,
   PORTAL_SIGN_IN_FAILURE_REASONS,
@@ -79,6 +93,17 @@ export const AUDIT_METADATA_SCHEMAS = {
     familiesReused: COUNT,
     /** Distinct parent contact numbers looked up across branches at commit (as in import.checked). */
     lookups: COUNT,
+    /** What the job imported (issue #30); absent on student imports committed before it. */
+    kind: z.enum(IMPORT_KINDS),
+    /** Enrolment imports: enrolments created (also in `created`). */
+    enrolmentsCreated: COUNT,
+    /**
+     * Enrolment imports: students set to enrolled (one import.student_enrolled each). Not
+     * `students…`: person keys must be ids.
+     */
+    enrolledCount: COUNT,
+    /** Enrolment imports: enrolments saved without an agreed price (unknown, not 0). */
+    pricesUnknown: COUNT,
   },
   "import.student_filled": {
     importJobId: z.uuid(),
@@ -88,6 +113,11 @@ export const AUDIT_METADATA_SCHEMAS = {
       .min(1)
       .max(IMPORT_FILLABLE_FIELDS.length)
       .refine((xs) => new Set(xs).size === xs.length, "duplicate field"),
+  },
+  "import.student_enrolled": {
+    importJobId: z.uuid(),
+    /** Status before the import; `enrolled` students are not changed and not logged. */
+    previousStatus: z.enum(["lead", "left"]),
   },
   "course.created": { branchCount: COUNT },
   "course.updated": {
@@ -243,6 +273,55 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Changed after the teacher's edit window (owner or branch manager only, defaults row 22). */
     afterWindow: z.boolean(),
     reasonCode: z.enum(OVERRIDE_REASON_CODES),
+  },
+  "student.list_viewed": {
+    /** Rows shown on the page. */
+    rows: COUNT,
+    /** Whether a search term was given (the term itself is never stored). */
+    searched: z.boolean(),
+  },
+  "student.created": {
+    /** The parent was an existing one of the center (the student was linked as a sibling). */
+    familyReused: z.boolean(),
+    /** Staff saved although a likely duplicate was shown (defaults row 16). */
+    duplicateOverridden: z.boolean(),
+  },
+  "student.parent_looked_up": { matched: z.boolean(), matchCount: COUNT, hiddenCount: COUNT },
+  "student.updated": {
+    fields: fieldList(STUDENT_AUDIT_FIELDS),
+    previousMasked: z.string().regex(MASKED_PHONE).nullable(),
+    currentMasked: z.string().regex(MASKED_PHONE).nullable(),
+    statusFrom: z.enum(STUDENT_STATUSES),
+    statusTo: z.enum(STUDENT_STATUSES),
+    recipientFrom: z.enum(MESSAGE_RECIPIENTS),
+    recipientTo: z.enum(MESSAGE_RECIPIENTS),
+  },
+  "student.guardian_linked": {
+    guardianId: z.uuid(),
+    relationship: z.enum(GUARDIAN_RELATIONSHIPS),
+    primary: z.boolean(),
+    /** An existing parent of the center (sibling), not one created with this link. */
+    existing: z.boolean(),
+  },
+  "student.guardian_unlinked": { guardianId: z.uuid() },
+  "student.guardian_changed": {
+    guardianId: z.uuid(),
+    fields: fieldList(["relationship", "primary"] as const),
+  },
+  "guardian.updated": {
+    fields: fieldList(GUARDIAN_AUDIT_FIELDS),
+    previousMasked: z.string().regex(MASKED_PHONE).nullable(),
+    currentMasked: z.string().regex(MASKED_PHONE).nullable(),
+  },
+  "consent.recorded": {
+    scope: z.enum(CONSENT_SCOPES),
+    decision: z.enum(CONSENT_DECISIONS),
+    source: z.enum(CONSENT_SOURCES),
+    guardianId: z.uuid().nullable(),
+  },
+  "student.viewed": {
+    /** Whether agreed prices (restricted tuition figures) were in the response (ADR 0007 step 5). */
+    tuitionShown: z.boolean(),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
