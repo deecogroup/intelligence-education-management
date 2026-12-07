@@ -1,8 +1,9 @@
 // Portal sign-in (issue #43, ADR 0010, drizzle/0009_portal_sign_in.sql): eligibility by phone,
 // app_portal_open_account() after a consumed code, the account's current students, who may call
 // the functions, no new direct access for the app's anonymous context, staff policies unchanged,
-// the keyed code-hash CHECK, the one_time_code guard, accounts following the holder's phone and
-// the SECURITY DEFINER inventory. Runs as the APP role; fixtures are written as the seed owner
+// the keyed code-hash CHECK, the one_time_code guard, accounts following the holder's phone,
+// moves reported and stale accounts detached, code_check_failure (0010, issue #64) and the
+// SECURITY DEFINER inventory. Runs as the APP role; fixtures are written as the seed owner
 // (a `user` context) and every test rolls back, except the code rows of earlier "request
 // steps" (committed on purpose, deleted in afterAll).
 import { randomUUID } from "node:crypto";
@@ -246,14 +247,24 @@ async function guessAndConsume(tx: Tx, codeId: string, o: { guess?: boolean; con
 }
 
 type Opened = { outcome: string; portal_account_id: string | null; kind: string | null; student_ids: string[] };
+type OpenedFull = Opened & {
+  phone_moved: boolean;
+  previous_phone_masked: string | null;
+  detached_account_id: string | null;
+};
 /** The full sign-in of `phone`: a code from an earlier request, guessed and consumed here. */
-async function open(tx: Tx, phone: string): Promise<Opened> {
+async function openFull(tx: Tx, phone: string): Promise<OpenedFull> {
   const codeId = await requestCode(phone);
   await asAnon(tx);
   await guessAndConsume(tx, codeId);
-  const r = await one<Opened>(tx, sql`select * from app_portal_open_account(${codeId})`);
+  const r = await one<OpenedFull>(tx, sql`select * from app_portal_open_account(${codeId})`);
   await asOwner(tx);
   return r;
+}
+/** openFull without the audit columns of 0010. */
+async function open(tx: Tx, phone: string): Promise<Opened> {
+  const { outcome, portal_account_id, kind, student_ids } = await openFull(tx, phone);
+  return { outcome, portal_account_id, kind, student_ids };
 }
 async function studentIds(tx: Tx, accountId: string): Promise<string[]> {
   await asAnon(tx);
@@ -517,13 +528,15 @@ describe("app_portal_open_account", () => {
     expect(r.acc.phone).toBe(r.p);
   });
 
-  it("phone conflicts: another holder's account has this phone (whether or not the holder has an account)", async () => {
+  it("phone conflicts: another holder who still has this phone has its account (whether or not the holder has one)", async () => {
     const r = await inRolledBack(ownerCtx(), async (tx) => {
-      // The holder has an account with an older phone, but another account holds the new one.
+      // The holder has an account with an older phone, but another account holds the new one,
+      // and that account's holder (a student sharing the guardian's phone) still has it on
+      // record. (An account whose holder no longer has the phone is detached instead, 0010.)
       const f = await family(tx);
       const oldPhone = newPhone();
       const accountId = await addAccount(tx, { guardianId: f.guardianId }, oldPhone);
-      const s1 = await addStudent(tx, { phone: newPhone(), portalAccess: true, dob: sql`'2000-01-01'::date` });
+      const s1 = await addStudent(tx, { phone: f.phone, portalAccess: true, dob: sql`'2000-01-01'::date` });
       await addAccount(tx, { studentId: s1 }, f.phone);
       const own = await open(tx, f.phone);
       const kept = await one<{ phone: string; last: string | null }>(
@@ -533,8 +546,8 @@ describe("app_portal_open_account", () => {
 
       // The holder has no account and another holder's account has the phone.
       const g = await family(tx);
-      const s2 = await addStudent(tx, { phone: newPhone(), portalAccess: true, dob: sql`'2000-01-01'::date` });
-      await addAccount(tx, { studentId: s2 }, g.phone); // a student's account holds the guardian's phone
+      const s2 = await addStudent(tx, { phone: g.phone, portalAccess: true, dob: sql`'2000-01-01'::date` });
+      await addAccount(tx, { studentId: s2 }, g.phone); // a student's account holds the shared phone
       const other = await open(tx, g.phone);
       const n = await one<{ n: number }>(tx, sql`select count(*)::int as n from portal_account where guardian_id = ${g.guardianId}`);
       return { own, accountId, kept, oldPhone, other, n: n.n };
@@ -637,6 +650,269 @@ describe("app_portal_open_account", () => {
       return failsInSavepoint(tx, sql`select * from app_portal_open_account(${other})`);
     });
     expect(r).toMatch(/guessed and consumed by this transaction/);
+  });
+});
+
+// ---- 0010 (issue #64): phone moves reported, stale accounts detached --------------------------
+
+async function addPortalSession(tx: Tx, accountId: string): Promise<void> {
+  await asAnon(tx);
+  await tx.execute(sql`insert into session (token_hash, tenant_id, portal_account_id, auth_method, idle_expires_at, expires_at)
+    values (${randomUUID().replace(/-/g, "").repeat(2)}, ${A.id}, ${accountId}, 'otp_sms',
+      now() + interval '1 day', now() + interval '30 days')`);
+  await asOwner(tx);
+}
+async function sessionCount(tx: Tx, accountId: string): Promise<number> {
+  await asAnon(tx);
+  const r = await one<{ n: number }>(tx, sql`select count(*)::int as n from session where portal_account_id = ${accountId}`);
+  await asOwner(tx);
+  return r.n;
+}
+async function account(tx: Tx, id: string) {
+  return one<{ phone: string | null; status: string; guardian_id: string | null }>(
+    tx,
+    sql`select phone, status, guardian_id from portal_account where id = ${id}`,
+  );
+}
+const masked = (phone: string) => `*******${phone.slice(-3)}`;
+
+describe("app_portal_open_account reports phone moves (0010)", () => {
+  it("a new account and a sign-in with the same phone: not moved", async () => {
+    const r = await inRolledBack(ownerCtx(), async (tx) => {
+      const f = await family(tx);
+      return [await openFull(tx, f.phone), await openFull(tx, f.phone)];
+    });
+    for (const o of r) {
+      expect(o).toMatchObject({ outcome: "signed_in", phone_moved: false, previous_phone_masked: null, detached_account_id: null });
+    }
+  });
+
+  it("a move returns the old phone masked like maskPhone()", async () => {
+    const r = await inRolledBack(ownerCtx(), async (tx) => {
+      const f = await family(tx);
+      const oldPhone = newPhone();
+      const accountId = await addAccount(tx, { guardianId: f.guardianId }, oldPhone);
+      return { o: await openFull(tx, f.phone), accountId, oldPhone };
+    });
+    expect(r.o).toMatchObject({
+      outcome: "signed_in",
+      portal_account_id: r.accountId,
+      phone_moved: true,
+      previous_phone_masked: masked(r.oldPhone),
+      detached_account_id: null,
+    });
+    expect(r.o.previous_phone_masked).toMatch(/^[*]{7}[0-9]{3}$/);
+  });
+
+  it("refused outcomes report nothing", async () => {
+    const r = await inRolledBack(ownerCtx(), async (tx) => {
+      const f = await family(tx);
+      await addAccount(tx, { guardianId: f.guardianId }, newPhone(), "disabled");
+      return [await openFull(tx, f.phone), await openFull(tx, newPhone())];
+    });
+    expect(r[0]).toMatchObject({ outcome: "account_disabled", phone_moved: false, previous_phone_masked: null, detached_account_id: null });
+    expect(r[1]).toMatchObject({ outcome: "not_eligible", phone_moved: false, previous_phone_masked: null, detached_account_id: null });
+  });
+});
+
+describe("a phone given to another holder: the stale account is detached (0010)", () => {
+  it("staff move phone P from G1 to G2: G2 signs in, G1's account is detached, G1 gets it back with the new phone", async () => {
+    const r = await inRolledBack(ownerCtx(), async (tx) => {
+      const g1 = await family(tx);
+      const P = g1.phone;
+      const g1Account = await addAccount(tx, { guardianId: g1.guardianId }, P);
+      await tx.execute(sql`insert into portal_account_student (tenant_id, portal_account_id, student_id)
+        values (${A.id}, ${g1Account}, ${g1.studentId})`);
+      await addPortalSession(tx, g1Account);
+      const Q = newPhone();
+      await tx.execute(sql`update guardian set phone = ${Q} where id = ${g1.guardianId}`);
+      const g2 = await family(tx, P);
+
+      const eligibleBefore = await eligible(tx, P);
+      const o2 = await openFull(tx, P);
+      const detached = await account(tx, g1Account);
+      const g1Sessions = await sessionCount(tx, g1Account);
+      const g1Ids = await studentIds(tx, g1Account);
+      const g1Links = await links(tx, g1Account);
+      const o1 = await openFull(tx, Q);
+      return { g1, g2, g1Account, P, Q, eligibleBefore, o2, detached, g1Sessions, g1Ids, g1Links, o1, back: await account(tx, g1Account) };
+    });
+    expect(r.eligibleBefore).toBe(true);
+    expect(r.o2).toMatchObject({
+      outcome: "signed_in",
+      kind: "guardian",
+      student_ids: [r.g2.studentId],
+      phone_moved: false,
+      previous_phone_masked: null,
+      detached_account_id: r.g1Account,
+    });
+    expect(r.o2.portal_account_id).not.toBe(r.g1Account);
+    expect(r.detached).toEqual({ phone: null, status: "active", guardian_id: r.g1.guardianId });
+    expect(r.g1Sessions).toBe(0);
+    expect(r.g1Ids).toEqual([]);
+    expect(r.g1Links).toEqual([r.g1.studentId]); // links stay; resynced at G1's next sign-in
+    // G1 signs in with the new phone: the same account, moved from no phone.
+    expect(r.o1).toMatchObject({
+      outcome: "signed_in",
+      portal_account_id: r.g1Account,
+      student_ids: [r.g1.studentId],
+      phone_moved: true,
+      previous_phone_masked: null,
+      detached_account_id: null,
+    });
+    expect(r.back.phone).toBe(r.Q);
+  });
+
+  it("works when the old holder has no phone any more, and keeps a disabled account disabled", async () => {
+    const r = await inRolledBack(ownerCtx(), async (tx) => {
+      // guardian.phone is required; a student's phone may be removed.
+      const P = newPhone();
+      const s1 = await addStudent(tx, { phone: P, portalAccess: true, dob: sql`'2000-01-01'::date` });
+      const s1Account = await addAccount(tx, { studentId: s1 }, P, "disabled");
+      await tx.execute(sql`update student set phone = null where id = ${s1}`);
+      await family(tx, P);
+      const o2 = await openFull(tx, P);
+      const detached = await account(tx, s1Account);
+      const Q = newPhone();
+      await tx.execute(sql`update student set phone = ${Q} where id = ${s1}`);
+      const o1 = await openFull(tx, Q);
+      return { s1Account, o2, detached, o1, after: await account(tx, s1Account) };
+    });
+    expect(r.o2).toMatchObject({ outcome: "signed_in", kind: "guardian", detached_account_id: r.s1Account });
+    expect(r.detached).toMatchObject({ phone: null, status: "disabled" });
+    expect(r.o1).toMatchObject({ outcome: "account_disabled", portal_account_id: r.s1Account, phone_moved: false });
+    expect(r.after.phone).toBeNull();
+  });
+
+  it("a stale student account is detached too, and the holder's own move is reported in the same call", async () => {
+    const r = await inRolledBack(ownerCtx(), async (tx) => {
+      const P = newPhone();
+      const s1 = await addStudent(tx, { phone: P, portalAccess: true, dob: sql`'2000-01-01'::date` });
+      const s1Account = await addAccount(tx, { studentId: s1 }, P);
+      await tx.execute(sql`update student set phone = ${newPhone()} where id = ${s1}`);
+      // G2 had an account with an older phone R; staff give G2 phone P.
+      const g2 = await family(tx);
+      const R = g2.phone;
+      const g2Account = await addAccount(tx, { guardianId: g2.guardianId }, R);
+      await tx.execute(sql`update guardian set phone = ${P} where id = ${g2.guardianId}`);
+      return { o: await openFull(tx, P), s1Account, g2Account, R, s1: await account(tx, s1Account) };
+    });
+    expect(r.o).toMatchObject({
+      outcome: "signed_in",
+      portal_account_id: r.g2Account,
+      phone_moved: true,
+      previous_phone_masked: masked(r.R),
+      detached_account_id: r.s1Account,
+    });
+    expect(r.s1.phone).toBeNull();
+  });
+
+  it("only the definer detaches, and only an account whose holder no longer has the phone", async () => {
+    const r = await inRolledBack(ownerCtx(), async (tx) => {
+      const g1 = await family(tx);
+      const acc = await addAccount(tx, { guardianId: g1.guardianId }, g1.phone);
+      await asAnon(tx);
+      const holderStillHasIt = await failsInSavepoint(tx, sql`update portal_account set phone = null where id = ${acc}`);
+      await asOwner(tx);
+      await tx.execute(sql`update guardian set phone = ${newPhone()} where id = ${g1.guardianId}`);
+      await asAnon(tx);
+      // The app role in the anonymous context: never, stale or not.
+      const stale = await failsInSavepoint(tx, sql`update portal_account set phone = null where id = ${acc}`);
+      return { holderStillHasIt, stale };
+    });
+    expect(r.holderStillHasIt).toMatch(/only the last sign-in time/);
+    expect(r.stale).toMatch(/only the last sign-in time/);
+
+    // The owner role (as inside the definer) in the anonymous context.
+    const owner = createDb(process.env.DATABASE_OWNER_URL!, { max: 1 });
+    try {
+      let out: { notStale: string; stale: number } | undefined;
+      try {
+        await withTenant(
+          ownerCtx(),
+          async (tx) => {
+            const g1 = await family(tx);
+            const holds = await addAccount(tx, { guardianId: g1.guardianId }, g1.phone);
+            const g3 = await family(tx);
+            const staleAcc = await addAccount(tx, { guardianId: g3.guardianId }, g3.phone);
+            await tx.execute(sql`update guardian set phone = ${newPhone()} where id = ${g3.guardianId}`);
+            await asAnon(tx);
+            const notStale = await failsInSavepoint(tx, sql`update portal_account set phone = null where id = ${holds}`);
+            const stale = await rows(tx, sql`update portal_account set phone = null where id = ${staleAcc} returning 1`);
+            out = { notStale, stale: stale.length };
+            throw new Rollback();
+          },
+          owner.db,
+        );
+      } catch (e) {
+        if (!(e instanceof Rollback)) throw e;
+      }
+      expect(out!.notStale).toMatch(/only the last sign-in time/);
+      expect(out!.stale).toBe(1);
+    } finally {
+      await owner.close();
+    }
+  });
+});
+
+describe("code_check_failure: failed code checks per IP bucket (0010)", () => {
+  const insert = (t: Tenant, ip: string) =>
+    sql`insert into code_check_failure (tenant_id, ip) values (${t.id}, ${ip}::inet)`;
+
+  it("the anonymous actor inserts, counts by bucket and deletes rows of its own center only", async () => {
+    const r = await inRolledBack(anon(), async (tx) => {
+      await tx.execute(insert(A, "198.51.100.7/32"));
+      await tx.execute(insert(A, "198.51.100.7"));
+      await tx.execute(insert(A, "2001:db8:1:2::/64"));
+      const count = (bucket: string) =>
+        one<{ n: number }>(
+          tx,
+          sql`select count(*)::int as n from code_check_failure
+              where ip = ${bucket}::inet and created_at > now() - interval '15 minutes'`,
+        );
+      const v4 = (await count("198.51.100.7/32")).n;
+      const v6 = (await count("2001:db8:1:2::/64")).n;
+      const crossInsert = await failsInSavepoint(tx, insert(B, "198.51.100.7/32"));
+      await setRequestContext(tx, anon(B));
+      const fromB = (await one<{ n: number }>(tx, sql`select count(*)::int as n from code_check_failure where ip = '198.51.100.7/32'::inet`)).n;
+      const deletedByB = (await rows(tx, sql`delete from code_check_failure where ip = '198.51.100.7/32'::inet returning 1`)).length;
+      await asAnon(tx);
+      const update = await failsInSavepoint(tx, sql`update code_check_failure set created_at = now() - interval '1 day'`);
+      const deleted = (await rows(tx, sql`delete from code_check_failure where ip = '198.51.100.7/32'::inet returning 1`)).length;
+      return { v4, v6, crossInsert, fromB, deletedByB, update, deleted };
+    });
+    expect(r).toMatchObject({ v4: 2, v6: 1, fromB: 0, deletedByB: 0, deleted: 2 });
+    expect(r.crossInsert).toMatch(/row-level security/);
+    expect(r.update).toMatch(/permission denied/);
+  });
+
+  it("staff users and system jobs neither read nor write it", async () => {
+    for (const c of [ownerCtx(), userCtx("branch_manager"), systemCtx()]) {
+      const r = await inRolledBack(c, async (tx) => ({
+        insert: await failsInSavepoint(tx, insert(A, "198.51.100.8/32")),
+        read: (await one<{ n: number }>(tx, sql`select count(*)::int as n from code_check_failure`)).n,
+        deleted: (await rows(tx, sql`delete from code_check_failure returning 1`)).length,
+      }));
+      expect(r.insert).toMatch(/row-level security/);
+      expect(r).toMatchObject({ read: 0, deleted: 0 });
+    }
+  });
+
+  it("stores IP buckets only, never a full IPv6 address", async () => {
+    const r = await inRolledBack(anon(), async (tx) => {
+      const ok: string[] = [];
+      for (const ip of ["198.51.100.9", "2001:db8::/64", "::ffff:198.51.100.9"]) {
+        await tx.execute(insert(A, ip));
+        ok.push(ip);
+      }
+      const refused: string[] = [];
+      for (const ip of ["198.51.100.0/24", "2001:db8::1", "2001:db8::1/64", "2001:db8::/48"]) {
+        refused.push(await failsInSavepoint(tx, insert(A, ip)));
+      }
+      return { ok, refused };
+    });
+    expect(r.ok).toHaveLength(3);
+    for (const m of r.refused) expect(m).toMatch(/code_check_failure_ip_bucket_check/);
   });
 });
 

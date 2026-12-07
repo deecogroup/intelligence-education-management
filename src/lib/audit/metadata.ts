@@ -42,6 +42,12 @@ export const AUDIT_METADATA_SCHEMAS = {
     recipientMasked: z.string().regex(MASKED_PHONE),
   },
   "portal.sign_out": {},
+  "portal.phone_moved": {
+    method: z.enum(SIGN_IN_METHODS),
+    previousMasked: z.string().regex(MASKED_PHONE),
+    recipientMasked: z.string().regex(MASKED_PHONE),
+  },
+  "portal.account_detached": { previousMasked: z.string().regex(MASKED_PHONE) },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

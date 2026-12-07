@@ -87,7 +87,9 @@ otherwise exactly one eligible student with the phone (two or more share it and 
 `not_eligible`). Then the holder's account: `disabled` → `account_disabled`; another holder's
 account has the phone → `phone_conflict` (`portal_account.phone` is unique per tenant);
 otherwise `eligible`, with the holder's account if it has one, even when that account still
-has an older phone (see "Phone changes" below).
+has an older phone (see "Phone changes" below). Since `0010` "another holder's account" means
+one whose holder still has the phone on record; an account whose holder no longer has it is
+stale and returned as `stale_account_id` with `eligible` ("Phone handed to another holder").
 
 **Functions for the app** (owned by `iem_owner`, `SECURITY DEFINER`, `search_path` pinned to
 `pg_catalog, public, pg_temp`, `EXECUTE` revoked from `PUBLIC` and granted to `iem_app`; each
@@ -97,12 +99,15 @@ two internal helpers are `SECURITY INVOKER` with no grant to `iem_app`.
 ```sql
 app_portal_sign_in_eligible(p_phone text) RETURNS boolean            -- STABLE
 app_portal_open_account(p_one_time_code_id uuid)
-  RETURNS TABLE (outcome text, portal_account_id uuid, kind text, student_ids uuid[])  -- VOLATILE
+  RETURNS TABLE (outcome text, portal_account_id uuid, kind text, student_ids uuid[],
+                 phone_moved boolean, previous_phone_masked text,
+                 detached_account_id uuid)                          -- VOLATILE; last three: 0010
 app_portal_account_student_ids(p_portal_account_id uuid) RETURNS uuid[]  -- STABLE
 -- internal:
 app_portal_eligible_students(p_kind text, p_holder_id uuid) RETURNS SETOF uuid
 app_portal_resolve_phone(p_phone text)
-  RETURNS TABLE (outcome text, kind text, guardian_id uuid, student_id uuid, portal_account_id uuid)
+  RETURNS TABLE (outcome text, kind text, guardian_id uuid, student_id uuid, portal_account_id uuid,
+                 stale_account_id uuid)                             -- stale_account_id: 0010
 ```
 
 - `app_portal_open_account` needs a `portal_sign_in` row of `one_time_code`, not expired,
@@ -126,17 +131,55 @@ app_portal_resolve_phone(p_phone text)
 old phone: its sessions end on the next request (`app_portal_account_student_ids` is empty)
 and the old phone no longer signs in. When the holder signs in with the new phone,
 `app_portal_open_account` moves the account to it (same account id, same links) and deletes
-the account's sessions, which were opened with the old phone. If another holder's account
-already has the new phone, the outcome is `phone_conflict` and nothing changes. The reverse
-case (the old phone given to another holder before the first one signs in again: the new
-holder gets `phone_conflict`) is open in `architecture.md` §5; staff can disable or delete the
-old account.
+the account's sessions, which were opened with the old phone; it returns `phone_moved = true`
+and `previous_phone_masked` (the old phone as `maskPhone()` shows it, `*******` and the last
+three digits; NULL when the account was detached) so the app can audit the move (`0010`).
+If another holder's account has the new phone and that holder still has it on record (a
+guardian and a student sharing a phone), the outcome is `phone_conflict` and nothing changes.
+
+**Phone handed to another holder** (`0010`, issue #64). Staff give phone P to G2 while G1's
+account still holds P (G1 now has another phone, or none). Before `0010`, G2 got
+`phone_conflict` until G1 signed in again or staff removed G1's account. Now, when G2 signs in
+with P, `app_portal_open_account` first **detaches** G1's account (sets its `phone` to NULL;
+`portal_account.phone` is nullable since `0010`) and deletes its sessions, then opens G2's
+account as usual, returning `detached_account_id`. G1's account keeps its id, status, links
+and history; G1 gets it back by signing in with their current phone (the move above, from no
+phone). Judged safe because:
+
+- G2 proved P with a code, and P is G2's phone of record, which staff set; the database
+  already treats the phone of record as the truth (that is what moves accounts).
+- The detached account had no working session anyway: `app_portal_account_student_ids`
+  returns nothing while the account's phone differs from its holder's. Deleting its sessions
+  also ends any session opened by whoever held P when it was G1's (the wrong-number case).
+- Nothing is given to anyone: the detached account is reachable only by its own holder with
+  a code to that holder's current phone. A disabled account stays disabled, so detaching
+  never undoes a staff decision.
+- The account is not moved to G1's new phone (G1 has not proved it), nor deleted (that would
+  lose a `disabled` status and the account's history).
+
+`portal_account_pre_sign_in_guard` allows the detach to the definer only (`current_user =
+iem_owner`, no staff role) and only when the old phone is no longer the holder's phone of
+record; the app role still changes `last_sign_in_at` only. A staff portal-accounts screen
+(permissions #6) can list detached accounts as `phone IS NULL`; no extra view is needed.
 
 **Age of majority:** 18, hard-coded in `app_portal_eligible_students` (an assumption recorded
 in `defaults.md` rows 25 and 27, still open).
 
+**Failed checks per IP** (`0010`, issue #64): table `code_check_failure` (`id bigint`
+identity, `tenant_id`, `ip inet NOT NULL`, `created_at`), one row per failed code check from
+a known IP. `ip` holds the bucket of `ipRateLimitBucket()` itself, not the address: CHECK
+`code_check_failure_ip_bucket_check` allows IPv4 `/32`, IPv6 `/64` with zero host bits, or an
+IPv4-mapped `/128`, so no full IPv6 address is stored. RLS forced, tenant policies for SELECT,
+INSERT and DELETE plus the restrictive `code_check_failure_anonymous_only` (as
+`login_attempt`); grants `SELECT, INSERT, DELETE` to `iem_app`, no `UPDATE`. Indexes
+`(tenant_id, ip, created_at)` (count) and `(tenant_id, created_at)` (cleanup). A new table, not
+`login_attempt` with a kind: that table is keyed by an email digest (NOT NULL, 32 bytes) and
+a staff reason list, and its counts would then need a kind filter on every staff query; the
+portal needs neither the digest nor the reason.
+
 **Other schema changes:** `audit_log_action_check` gains `portal.sign_in`,
-`portal.sign_in_failed`, `portal.sign_out`; `one_time_code_code_hash_check` requires
+`portal.sign_in_failed`, `portal.sign_out` (`0009`), `portal.phone_moved` and
+`portal.account_detached` (`0010`); `one_time_code_code_hash_check` requires
 `code_hash ~ '^[0-9a-f]{64}$'`. The rollback refuses while `portal.*` audit rows exist.
 
 **Audit code lists** (`src/lib/audit`): `portal_account` is an audit entity type;
@@ -144,7 +187,10 @@ in `defaults.md` rows 25 and 27, still open).
 `schema.ts` re-exports it); `portal.sign_in` allows `method` and `recipientMasked`
 (`^[*]{7}[0-9]{3}$`, from `maskPhone()`); `portal.sign_in_failed` allows `reason`
 (`PORTAL_SIGN_IN_FAILURE_REASONS`: the staff reasons plus `not_eligible` and
-`phone_conflict`), `method` and `recipientMasked`; `portal.sign_out` allows nothing.
+`phone_conflict`), `method` and `recipientMasked`; `portal.sign_out` allows nothing;
+`portal.phone_moved` allows `method`, `previousMasked` and `recipientMasked` (omit
+`previousMasked` when `previous_phone_masked` is NULL); `portal.account_detached` allows
+`previousMasked` (the phone the detached account lost, i.e. the visitor's phone masked).
 `login_attempt` is not used by the portal; its reason CHECK is unchanged.
 
 ### 2. Application rules (`src/lib/auth/portal`, builder)
@@ -156,7 +202,8 @@ in `defaults.md` rows 25 and 27, still open).
 | `OTP_HMAC_KEY` | none; required when `OTP_CHANNEL` is set | Server secret for code hashes, at least 32 bytes |
 | `OTP_MAX_PER_PHONE` | 3 | Codes per phone per window |
 | `OTP_MAX_PER_IP` | 10 | Codes per IP bucket per window |
-| `OTP_WINDOW_MINUTES` | 15 | Window of the two limits above |
+| `OTP_WINDOW_MINUTES` | 15 | Window of the per-phone, per-IP and check limits |
+| `OTP_MAX_CHECK_FAILURES_PER_IP` | 20 | Wrong codes per IP bucket per window (`0010`, #64) |
 | `OTP_MAX_PER_PHONE_PER_DAY` | 10 | Codes per phone in 24 hours |
 
 `code_hash = hex(HMAC-SHA256(OTP_HMAC_KEY, "otp1|" + tenantId + "|" + phone + "|" + code))`,
@@ -190,7 +237,9 @@ the phone normalised (`normalizeVnPhone()`), compared with `crypto.timingSafeEqu
 3. Right: set `consumed_at = now()` on the row and call `app_portal_open_account(row.id)` in
    the same transaction (never inside a nested `tx.transaction()`).
 4. `signed_in`: insert a `session` row with `portal_account_id`, `auth_method` `otp_sms` or
-   `otp_zalo` from the row's `channel`, a new token; audit `portal.sign_in`. Any other
+   `otp_zalo` from the row's `channel`, a new token; audit `portal.sign_in`; when
+   `detached_account_id` is set, audit `portal.account_detached` (entity that account); when
+   `phone_moved`, audit `portal.phone_moved` (entity the signed-in account). Any other
    outcome: audit `portal.sign_in_failed` with that outcome as `reason`; the visitor sees "this
    number cannot sign in, please contact the center" (they proved they hold the phone).
 
@@ -205,6 +254,8 @@ the phone normalised (`normalizeVnPhone()`), compared with `crypto.timingSafeEqu
 | Wrong code | `portal.sign_in_failed` | `invalid_code` |
 | Right code, outcome not `signed_in` | `portal.sign_in_failed` | `not_eligible`, `account_disabled`, `phone_conflict` |
 | Signed in | `portal.sign_in` | – |
+| Signed in, account moved to this phone (`0010`) | `portal.phone_moved` | – (`previousMasked`, `recipientMasked`) |
+| Signed in, another holder's stale account detached (`0010`) | `portal.account_detached` | – (`previousMasked`) |
 | Signed out | `portal.sign_out` | – |
 
 **Portal sessions:** same table, token scheme and lifetimes as staff (`0004` §1–2), but their
@@ -216,9 +267,20 @@ Portal pages never use a staff guard, and the anonymous context is never used to
 data: until the portal request context (`architecture.md` §5) exists, pages after sign-in get
 only what these functions return.
 
+**Checks per IP** (`0010`, issue #64; wiring in `src/lib/auth/portal`): the verify step also
+takes the (center, IP bucket) lock, counts `code_check_failure` rows with `ip = bucket::inet`
+in the window and, at or over the limit, refuses with `rate_limited` before reading the code
+row (no row, no guess counted). Each failed check from a known IP inserts one row; refused
+checks insert none, so the table grows by at most the limit per bucket and window. Unknown IP
+(no trusted proxy): no row and no per-IP limit, as for staff sign-in. Only wrong codes count
+(not checks with no usable code, which guess nothing). Limit `OTP_MAX_CHECK_FAILURES_PER_IP`
+(default 20, two codes' worth of guesses from each of a few people behind one NAT) within
+`OTP_WINDOW_MINUTES`.
+
 **Retention:** the anonymous cleanup that deletes expired sessions and login attempts
 (`deleteExpiredSessionsAndAttempts`) also deletes `one_time_code` rows 24 hours after
-`expires_at` (the daily limit needs them that long).
+`expires_at` (the daily limit needs them that long) and `code_check_failure` rows older than
+24 hours (`0010`).
 
 ## Consequences
 
@@ -245,3 +307,9 @@ only what these functions return.
   with a guess counted, enforced with `one_time_code_guard`; an account follows its holder's
   new phone on the next sign-in instead of locking them out (`phone_conflict`); age 18 recorded
   as an assumption in `defaults.md`.
+- 2026-12-07: Issue #64 (follow-ups of PR 63), migration `0010_portal_sign_in_hardening`:
+  `app_portal_open_account` reports phone moves (audit `portal.phone_moved`); a stale account
+  holding a phone given to another holder is detached at that holder's sign-in instead of
+  answering `phone_conflict` (audit `portal.account_detached`; `portal_account.phone`
+  nullable); `code_check_failure` stores failed code checks per IP bucket for a per-IP limit
+  on the verify step.

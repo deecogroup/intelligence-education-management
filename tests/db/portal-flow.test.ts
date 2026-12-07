@@ -7,7 +7,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db } from "@/db/client";
 import { anonymousContext, type RequestContext } from "@/db/context";
-import { authSession as session, oneTimeCode, portalAccount } from "@/db/schema";
+import { authSession as session, codeCheckFailure, guardian, oneTimeCode, portalAccount } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { validateSessionToken } from "@/lib/auth/session";
 import {
@@ -30,7 +30,13 @@ const ownerCtx = (t: T): RequestContext => ({
 });
 
 const KEY = "db-test-only-otp-hmac-key-0123456789abcdef";
-const BIG = { maxPerPhone: 1000, maxPerIp: 1000, windowMs: 15 * 60 * 1000, maxPerPhonePerDay: 1000 };
+const BIG = {
+  maxPerPhone: 1000,
+  maxPerIp: 1000,
+  windowMs: 15 * 60 * 1000,
+  maxPerPhonePerDay: 1000,
+  maxCheckFailuresPerIp: 1000,
+};
 
 let app: { db: Db; close: () => Promise<void> };
 let opts: PortalOptions;
@@ -58,8 +64,8 @@ const req = (ip: string | null = freshIp()) => ({ ip, userAgent: "vitest" });
 
 const request = (t: T, phone: string, o: Partial<PortalOptions> = {}, ip?: string | null) =>
   requestPortalCode({ tenantId: t.id, phone, request: req(ip) }, { ...opts, ...o });
-const verify = (t: T, phone: string, code: string) =>
-  verifyPortalCode({ tenantId: t.id, phone, code, request: req() }, opts);
+const verify = (t: T, phone: string, code: string, o: Partial<PortalOptions> = {}, ip?: string | null) =>
+  verifyPortalCode({ tenantId: t.id, phone, code, request: req(ip) }, { ...opts, ...o });
 
 async function codeFor(t: T, phone: string): Promise<string> {
   const r = await request(t, phone);
@@ -69,15 +75,17 @@ async function codeFor(t: T, phone: string): Promise<string> {
 
 const anon = <R>(t: T, fn: Parameters<typeof withTenant<R>>[1]) => withTenant(anonymousContext(t.id), fn, app.db);
 const latestRow = (t: T, phone: string) =>
-  anon(t, async (tx) =>
-    (
-      await tx
-        .select()
-        .from(oneTimeCode)
-        .where(eq(oneTimeCode.phone, phone))
-        .orderBy(sql`${oneTimeCode.createdAt} desc, ${oneTimeCode.id} desc`)
-        .limit(1)
-    )[0],
+  anon(
+    t,
+    async (tx) =>
+      (
+        await tx
+          .select()
+          .from(oneTimeCode)
+          .where(eq(oneTimeCode.phone, phone))
+          .orderBy(sql`${oneTimeCode.createdAt} desc, ${oneTimeCode.id} desc`)
+          .limit(1)
+      )[0],
   );
 
 describe("requesting a code", () => {
@@ -154,7 +162,10 @@ describe("checking a code", () => {
     expect(s).toMatchObject({ tenantId: A.id, portalAccountId: r.portalAccountId, kind: "guardian" });
     expect(s!.studentIds.length).toBeGreaterThan(0);
     const [stored] = await anon(A, (tx) =>
-      tx.select().from(session).where(eq(session.tokenHash, hashSessionToken(r.token))),
+      tx
+        .select()
+        .from(session)
+        .where(eq(session.tokenHash, hashSessionToken(r.token))),
     );
     expect(stored).toMatchObject({ portalAccountId: r.portalAccountId, userId: null, authMethod: "otp_sms" });
 
@@ -201,13 +212,48 @@ describe("checking a code", () => {
     expect((await verify(A, GUARDIAN_2, code)).ok).toBe(true);
   });
 
+  it("limits wrong codes per IP bucket, before a guess is used, and records no failure row without an IP", async () => {
+    const ip = freshIp();
+    const limits = { ...BIG, maxCheckFailuresPerIp: 2 };
+    const phone = unknownPhone();
+    await request(A, phone);
+    expect(await verify(A, phone, "123456", { limits }, ip)).toEqual({ ok: false, error: "invalid_code" });
+    expect(await verify(A, phone, "123457", { limits }, ip)).toEqual({ ok: false, error: "invalid_code" });
+    // Refused before the code row is read: the guess is not counted against the code.
+    const code = await codeFor(A, GUARDIAN_2);
+    const before = (await latestRow(A, GUARDIAN_2)).attempts;
+    const sameNet = `${ip.split("::")[0]}::2`;
+    expect(await verify(A, GUARDIAN_2, code, { limits }, sameNet)).toEqual({ ok: false, error: "rate_limited" });
+    expect((await latestRow(A, GUARDIAN_2)).attempts).toBe(before);
+    const bucket = `${ip.split("::")[0]}::/64`;
+    const rows = await anon(A, (tx) =>
+      tx
+        .select()
+        .from(codeCheckFailure)
+        .where(sql`${codeCheckFailure.ip} = ${bucket}::inet`),
+    );
+    expect(rows).toHaveLength(2);
+    // Per center: the same IP is not limited at center B.
+    expect(await verify(B, unknownPhone(), "123456", { limits }, ip)).not.toEqual({ ok: false, error: "rate_limited" });
+    // Another IP still signs in; an unknown IP is not limited and leaves no row.
+    expect((await verify(A, GUARDIAN_2, code, { limits })).ok).toBe(true);
+    const p2 = unknownPhone();
+    await request(A, p2);
+    const total = async () => (await anon(A, (tx) => tx.select().from(codeCheckFailure))).length;
+    const n = await total();
+    expect(await verify(A, p2, "123456", { limits }, null)).toEqual({ ok: false, error: "invalid_code" });
+    expect(await total()).toBe(n);
+  });
+
   it("answers not_allowed for a disabled account, even with the right code", async () => {
     const code = await codeFor(A, GUARDIAN_2);
     const first = await verify(A, GUARDIAN_2, code);
     if (!first.ok) throw new Error(JSON.stringify(first));
-    await withTenant(ownerCtx(A), (tx) =>
-      tx.update(portalAccount).set({ status: "disabled" }).where(eq(portalAccount.id, first.portalAccountId)),
-    app.db);
+    await withTenant(
+      ownerCtx(A),
+      (tx) => tx.update(portalAccount).set({ status: "disabled" }).where(eq(portalAccount.id, first.portalAccountId)),
+      app.db,
+    );
     try {
       // Existing sessions end on their next request.
       expect(await anon(A, (tx) => validatePortalSessionToken(tx, A.id, first.token))).toBeNull();
@@ -218,9 +264,11 @@ describe("checking a code", () => {
       // No code is sent to a disabled account.
       expect(await request(A, GUARDIAN_2)).toEqual({ ok: true, send: null });
     } finally {
-      await withTenant(ownerCtx(A), (tx) =>
-        tx.update(portalAccount).set({ status: "active" }).where(eq(portalAccount.id, first.portalAccountId)),
-      app.db);
+      await withTenant(
+        ownerCtx(A),
+        (tx) => tx.update(portalAccount).set({ status: "active" }).where(eq(portalAccount.id, first.portalAccountId)),
+        app.db,
+      );
     }
   });
 });
@@ -229,7 +277,9 @@ describe("portal sessions", () => {
   it("are not accepted on another center, nor as staff sessions; staff sessions are not portal sessions", async () => {
     const r = await verify(A, GUARDIAN, await codeFor(A, GUARDIAN));
     if (!r.ok) throw new Error(JSON.stringify(r));
-    expect(await withTenant(anonymousContext(B.id), (tx) => validatePortalSessionToken(tx, B.id, r.token), app.db)).toBeNull();
+    expect(
+      await withTenant(anonymousContext(B.id), (tx) => validatePortalSessionToken(tx, B.id, r.token), app.db),
+    ).toBeNull();
     expect(await anon(A, (tx) => validatePortalSessionToken(tx, B.id, r.token))).toBeNull();
     expect(await anon(A, (tx) => validateSessionToken(tx, A.id, r.token))).toBeNull();
     // Still valid at A afterwards.
@@ -251,7 +301,12 @@ describe("portal sessions", () => {
         .where(and(eq(session.tokenHash, hashSessionToken(r2.token)))),
     );
     expect(await anon(A, (tx) => validatePortalSessionToken(tx, A.id, r2.token))).toBeNull();
-    const gone = await anon(A, (tx) => tx.select().from(session).where(eq(session.tokenHash, hashSessionToken(r2.token))));
+    const gone = await anon(A, (tx) =>
+      tx
+        .select()
+        .from(session)
+        .where(eq(session.tokenHash, hashSessionToken(r2.token))),
+    );
     expect(gone).toEqual([]);
   });
 
@@ -260,10 +315,19 @@ describe("portal sessions", () => {
     await verify(A, GUARDIAN, code === "000000" ? "111111" : "000000");
     const r = await verify(A, GUARDIAN, code);
     if (!r.ok) throw new Error(JSON.stringify(r));
-    const entries = (await withTenant(ownerCtx(A), (tx) =>
-      tx.execute(sql`select action, actor_type, entity_type, entity_id, data::text as data from audit_log
+    const entries = (await withTenant(
+      ownerCtx(A),
+      (tx) =>
+        tx.execute(sql`select action, actor_type, entity_type, entity_id, data::text as data from audit_log
                      where action like 'portal.%' order by occurred_at desc limit 5`),
-    app.db)) as unknown as { action: string; actor_type: string; entity_type: string; entity_id: string | null; data: string }[];
+      app.db,
+    )) as unknown as {
+      action: string;
+      actor_type: string;
+      entity_type: string;
+      entity_id: string | null;
+      data: string;
+    }[];
     const signIn = entries.find((e) => e.action === "portal.sign_in" && e.entity_id === r.portalAccountId);
     expect(signIn).toMatchObject({ actor_type: "anonymous", entity_type: "portal_account" });
     expect(signIn!.data).toContain(`*******${GUARDIAN.slice(-3)}`);
@@ -271,6 +335,44 @@ describe("portal sessions", () => {
     for (const e of entries) {
       expect(e.data).not.toContain(GUARDIAN);
       expect(e.data).not.toContain(code);
+    }
+  });
+
+  it("audit a phone move with both phones masked (#64)", async () => {
+    const first = await verify(A, GUARDIAN, await codeFor(A, GUARDIAN));
+    if (!first.ok) throw new Error(JSON.stringify(first));
+    const [holder] = await withTenant(
+      ownerCtx(A),
+      (tx) => tx.select().from(guardian).where(eq(guardian.phone, GUARDIAN)),
+      app.db,
+    );
+    const moved = unknownPhone();
+    const setPhone = (phone: string) =>
+      withTenant(ownerCtx(A), (tx) => tx.update(guardian).set({ phone }).where(eq(guardian.id, holder.id)), app.db);
+    await setPhone(moved);
+    try {
+      const r = await verify(A, moved, await codeFor(A, moved));
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      expect(r.portalAccountId).toBe(first.portalAccountId);
+      const [entry] = (await withTenant(
+        ownerCtx(A),
+        (tx) =>
+          tx.execute(sql`select actor_type, entity_id, data::text as data from audit_log
+                       where action = 'portal.phone_moved' order by occurred_at desc limit 1`),
+        app.db,
+      )) as unknown as { actor_type: string; entity_id: string; data: string }[];
+      expect(entry).toMatchObject({ actor_type: "anonymous", entity_id: r.portalAccountId });
+      expect(JSON.parse(entry.data)).toMatchObject({
+        previousMasked: `*******${GUARDIAN.slice(-3)}`,
+        recipientMasked: `*******${moved.slice(-3)}`,
+      });
+      expect(entry.data).not.toContain(GUARDIAN);
+      expect(entry.data).not.toContain(moved);
+    } finally {
+      // Move the account back so the other tests (and re-runs) find it on its seeded phone.
+      await setPhone(GUARDIAN);
+      const back = await verify(A, GUARDIAN, await codeFor(A, GUARDIAN));
+      expect(back.ok).toBe(true);
     }
   });
 });

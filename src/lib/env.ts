@@ -97,6 +97,7 @@ const schema = z
     OTP_MAX_PER_PHONE: positiveInt(3),
     OTP_MAX_PER_IP: positiveInt(10),
     OTP_WINDOW_MINUTES: positiveInt(15),
+    OTP_MAX_CHECK_FAILURES_PER_IP: positiveInt(20),
     OTP_MAX_PER_PHONE_PER_DAY: positiveInt(10),
   })
   .superRefine((value, ctx) => {

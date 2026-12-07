@@ -86,3 +86,26 @@ describe("portal sign-in metadata (issue #43)", () => {
     expect(validateAuditMetadata("portal.sign_out", { recipientMasked: "*******123" }).dropped).toEqual(["recipientMasked"]);
   });
 });
+
+describe("portal phone move and detach metadata (issue #64)", () => {
+  it("keeps masked old and new phones only", () => {
+    expect(
+      validateAuditMetadata("portal.phone_moved", {
+        method: "otp_sms",
+        previousMasked: "*******456",
+        recipientMasked: "*******123",
+      }),
+    ).toEqual({ data: { method: "otp_sms", previousMasked: "*******456", recipientMasked: "*******123" }, dropped: [] });
+    expect(validateAuditMetadata("portal.account_detached", { previousMasked: "*******123" })).toEqual({
+      data: { previousMasked: "*******123" },
+      dropped: [],
+    });
+  });
+
+  it("drops unmasked phones and keys the action does not list", () => {
+    const moved = validateAuditMetadata("portal.phone_moved", { previousMasked: "0100456456", recipientMasked: "*******123" });
+    expect(moved).toEqual({ data: { recipientMasked: "*******123" }, dropped: ["previousMasked"] });
+    const detached = validateAuditMetadata("portal.account_detached", { previousMasked: "*******123", recipientMasked: "*******123" });
+    expect(detached.dropped).toEqual(["recipientMasked"]);
+  });
+});

@@ -638,8 +638,12 @@ export const portalAccount = pgTable(
     kind: text("kind").notNull(),
     guardianId: uuid("guardian_id"),
     studentId: uuid("student_id"),
-    /** Sign-in phone, normalised; unique per tenant. */
-    phone: text("phone").notNull(),
+    /**
+     * Sign-in phone, normalised; unique per tenant. Null = detached (0010): another holder
+     * signed in with the phone this account held after staff gave it to them; the account's
+     * holder gets it back by signing in with their own current phone.
+     */
+    phone: text("phone"),
     status: text("status").notNull().default("active"),
     lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
     version: version(),
@@ -1222,6 +1226,38 @@ export const loginAttempt = pgTable(
       sql`${t.reason} in (${inList(SIGN_IN_FAILURE_REASONS)})`,
     ),
     check("login_attempt_success_reason_check", sql`${t.success} = (${t.reason} is null)`),
+  ],
+);
+
+/**
+ * Failed portal code checks per IP bucket (issue #64, migration 0010, ADR 0010 "Checks per
+ * IP"): the verify step counts recent rows of its bucket to throttle guessing across many
+ * phones from one client. Stores only the bucket from ipRateLimitBucket() (IPv4 address, IPv6
+ * /64, IPv4-mapped /128), never the full IPv6 address, the phone or the code; no row when the
+ * IP is unknown. Anonymous actor only (like login_attempt); SELECT, INSERT, DELETE, no UPDATE.
+ */
+export const codeCheckFailure = pgTable(
+  "code_check_failure",
+  {
+    id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    /** The IP bucket as a network: count with `ip = $bucket::inet`. */
+    ip: inet("ip").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Failures per bucket in the window.
+    index("code_check_failure_tenant_ip_created_idx").on(t.tenantId, t.ip, t.createdAt),
+    // Cleanup.
+    index("code_check_failure_tenant_created_idx").on(t.tenantId, t.createdAt),
+    // A bucket, not an address: IPv4 /32, IPv6 /64 with the host bits zero, or an IPv4-mapped
+    // IPv6 address (/128), exactly as ipRateLimitBucket() returns them.
+    check(
+      "code_check_failure_ip_bucket_check",
+      sql`case family(${t.ip}) when 4 then masklen(${t.ip}) = 32 else (masklen(${t.ip}) = 64 and ${t.ip} = network(${t.ip})) or (masklen(${t.ip}) = 128 and ${t.ip} <<= '::ffff:0:0/96'::inet) end`,
+    ),
   ],
 );
 
