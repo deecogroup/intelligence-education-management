@@ -48,14 +48,14 @@
       "title": "Tổng quan",
       "nav": {
         "dashboard": "Tổng quan",
-        "leads": "Khách hàng tiềm năng",
+        "leads": "Học viên tiềm năng",
         "students": "Học viên",
         "enrolments": "Ghi danh",
         "classes": "Lớp học",
         "schedule": "Lịch học",
         "teachers": "Giáo viên",
         "tuition": "Học phí",
-        "promotions": "Khuyến mãi",
+        "promotions": "Ưu đãi",
         "reports": "Báo cáo",
         "settings": "Cài đặt"
       }
@@ -64,8 +64,8 @@
       "title": "Hôm nay",
       "nav": {
         "today": "Hôm nay",
-        "timetable": "Lịch dạy",
-        "reports": "Báo cáo",
+        "timetable": "Thời khóa biểu",
+        "reports": "Báo cáo buổi học",
         "me": "Cá nhân"
       }
     },

@@ -53,7 +53,7 @@ test("staff shell: sidebar on desktop, menu on phone", async ({ page }, info) =>
     const sheet = page.getByRole("dialog");
     await expect(sheet.getByRole("combobox", { name: "Chi nhánh" })).toHaveText("Tất cả chi nhánh");
     await attachScreenshot(page, info, "staff-menu");
-    await sheet.getByRole("link", { name: "Học viên" }).click();
+    await sheet.getByRole("link", { name: "Học viên", exact: true }).click();
     await expect(page).toHaveURL(/\/staff\/students$/);
     await expect(page.getByRole("dialog")).toBeHidden();
   } else {
@@ -63,7 +63,7 @@ test("staff shell: sidebar on desktop, menu on phone", async ({ page }, info) =>
     await expect(sidebar.getByRole("combobox", { name: "Chi nhánh" })).toHaveText("Tất cả chi nhánh");
     await expect(sidebar.getByRole("link", { name: "Tổng quan" })).toHaveAttribute("aria-current", "page");
     await attachScreenshot(page, info, "staff");
-    await sidebar.getByRole("link", { name: "Học viên" }).click();
+    await sidebar.getByRole("link", { name: "Học viên", exact: true }).click();
     await expect(page).toHaveURL(/\/staff\/students$/);
   }
   await expect(page.getByRole("heading", { level: 1, name: "Học viên" })).toBeVisible();
@@ -75,7 +75,7 @@ test("staff shell: sidebar on desktop, menu on phone", async ({ page }, info) =>
 });
 
 for (const shell of [
-  { path: "/teacher", name: "teacher", links: ["Hôm nay", "Lịch dạy", "Báo cáo", "Cá nhân"] },
+  { path: "/teacher", name: "teacher", links: ["Hôm nay", "Thời khóa biểu", "Báo cáo buổi học", "Cá nhân"] },
   { path: "/portal", name: "portal", links: ["Trang chủ", "Lịch học", "Học tập", "Học phí"] },
 ]) {
   test(`${shell.name} shell: bottom navigation with 44 px touch targets`, async ({ page }, info) => {

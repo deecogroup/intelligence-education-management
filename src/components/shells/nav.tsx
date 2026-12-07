@@ -55,12 +55,12 @@ export function BottomNav({ shell }: { shell: Exclude<ShellKind, "staff"> }) {
                 href={navHref(shell, segment)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-medium text-muted-foreground",
+                  "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1 text-xs leading-tight font-medium text-muted-foreground",
                   active && "text-primary-text",
                 )}
               >
                 <Icon className="size-6" aria-hidden />
-                <span className="line-clamp-1 text-center">{t(`${shell}.nav.${labelKey}`)}</span>
+                <span className="line-clamp-2 text-center">{t(`${shell}.nav.${labelKey}`)}</span>
               </Link>
             </li>
           );
