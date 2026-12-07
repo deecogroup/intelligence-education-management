@@ -433,7 +433,8 @@
     },
     "holidays": {
       "end_before_start": "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.",
-      "too_long": "Một đợt nghỉ dài tối đa 366 ngày. Vui lòng kiểm tra lại năm.",
+      "too_long": "Một đợt nghỉ dài tối đa 366 ngày. Vui lòng kiểm tra lại năm."
+    },
     "students": {
       "invalid_phone": "Số điện thoại không hợp lệ. Nhập số Việt Nam gồm 10 chữ số.",
       "invalid_email": "Email không hợp lệ.",
