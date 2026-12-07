@@ -11,6 +11,9 @@ export const ERROR_CODES = [
   "idempotency.mismatch",
   "rate_limited",
   "internal",
+  // Course catalogue (#29)
+  "courses.name_taken",
+  "courses.offer_has_fee",
   // Import from Excel (#26-#28): upload, column mapping, check and commit.
   "import.too_large",
   "import.too_many_rows",
@@ -46,6 +49,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "idempotency.mismatch": 409,
   rate_limited: 429,
   internal: 500,
+  "courses.name_taken": 409,
+  "courses.offer_has_fee": 422,
   "import.too_large": 413,
   "import.too_many_rows": 400,
   "import.empty": 400,

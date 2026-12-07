@@ -92,6 +92,13 @@
       "when": 1796676073867,
       "tag": "0012_import_commit",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796678180013,
+      "tag": "0013_course_catalogue",
+      "breakpoints": true
     }
   ]
 }
