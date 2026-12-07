@@ -1234,13 +1234,17 @@ describe("SECURITY DEFINER inventory", () => {
     expect(r.map((f) => f.name)).toEqual([
       "app_active_tenant_ids()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",
+      "app_class_roster(p_class_id uuid, p_on date)",
       "app_find_guardian_by_phone(p_phone text)",
       "app_guardian_is_unlinked(p_guardian_id uuid)",
       "app_import_match_students(p_phones text[])",
       "app_next_student_codes(p_count integer)",
       "app_portal_account_student_ids(p_portal_account_id uuid)",
+      "app_portal_children(p_portal_account_id uuid)",
       "app_portal_open_account(p_one_time_code_id uuid)",
       "app_portal_sign_in_eligible(p_phone text)",
+      "app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)",
+      "app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)",
       "app_session_roster(p_class_session_id uuid)",
       "app_student_codes_taken(p_codes text[])",
       "attendance_guard()",
@@ -1255,9 +1259,16 @@ describe("SECURITY DEFINER inventory", () => {
     const portal = r.filter((f) => f.name.startsWith("app_portal_"));
     expect(portal.map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
       ["app_portal_account_student_ids", pinned, true, "s"],
+      ["app_portal_children", pinned, true, "s"],
       ["app_portal_open_account", pinned, true, "v"],
       ["app_portal_sign_in_eligible", pinned, true, "s"],
+      ["app_portal_student_classes", pinned, true, "s"],
+      ["app_portal_student_sessions", pinned, true, "s"],
     ]);
+    // Added by 0015_schedule_chain: pinned, callable by the app, read-only.
+    for (const f of r.filter((x) => x.name.startsWith("app_class_roster") || x.name.startsWith("app_session_roster"))) {
+      expect([f.config, f.app, f.volatility], f.name).toEqual([pinned, true, "s"]);
+    }
     // Trigger functions are not callable by the app.
     for (const f of r.filter((x) => x.name.endsWith("_guard()") || x.name.endsWith("_sync()"))) {
       expect(f.app, f.name).toBe(false);

@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { STAFF_ROLES } from "@/db/schema";
+import { ATTENDANCE_STATUSES, CLASS_STATUSES, EMPLOYMENT_TYPES, STAFF_ROLES } from "@/db/schema";
 import {
   COURSE_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
+  OVERRIDE_REASON_CODES,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   SIGN_IN_FAILURE_REASONS,
   SIGN_IN_METHODS,
@@ -31,6 +32,18 @@ const VND = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const MASKED_PHONE = /^[*]{7}[0-9]{3}$/;
 
 type MetadataShape = Record<string, z.ZodType>;
+
+/** A calendar date `YYYY-MM-DD` (tenant time zone, ADR 0007). */
+const DATE = z.iso.date();
+/** Names of changed fields, each at most once (never their values). */
+const fieldList = <T extends readonly [string, ...string[]]>(fields: T) =>
+  z
+    .array(z.enum(fields))
+    .min(1)
+    .max(fields.length)
+    .refine((xs) => new Set(xs).size === xs.length, "duplicate field");
+/** Whether a closure applies to the whole center or to one branch (the branch is the entry's branch_id). */
+const HOLIDAY_SCOPE = z.enum(["center", "branch"]);
 
 export const AUDIT_METADATA_SCHEMAS = {
   "auth.sign_in": { method: z.enum(SIGN_IN_METHODS) },
@@ -99,6 +112,129 @@ export const AUDIT_METADATA_SCHEMAS = {
     recipientMasked: z.string().regex(MASKED_PHONE),
   },
   "portal.account_detached": { previousMasked: z.string().regex(MASKED_PHONE) },
+  // Schedule chain (0015_schedule_chain). Keys avoid the sanitiser's person words unless they
+  // are ids (`maxSize`, not `maxStudents`), and nothing carries a name, note or free text.
+  "room.created": { capacity: COUNT, isActive: z.boolean() },
+  "room.updated": {
+    fields: fieldList(["name", "capacity", "equipmentNote", "isActive"] as const),
+    capacity: COUNT,
+    isActive: z.boolean(),
+  },
+  "room.deleted": {},
+  "holiday.created": {
+    startDate: DATE,
+    endDate: DATE,
+    scope: HOLIDAY_SCOPE,
+    /** Added from the suggested public-holiday list (issue #35 AC4), not typed by hand. */
+    fromSuggestions: z.boolean(),
+  },
+  "holiday.updated": {
+    fields: fieldList(["name", "startDate", "endDate", "scope"] as const),
+    startDate: DATE,
+    endDate: DATE,
+    scope: HOLIDAY_SCOPE,
+  },
+  "holiday.deleted": { startDate: DATE, endDate: DATE, scope: HOLIDAY_SCOPE },
+  "teacher.created": {
+    homeBranchId: z.uuid(),
+    branchIds: z.array(z.uuid()).min(1).max(20),
+    employmentType: z.enum(EMPLOYMENT_TYPES).nullable(),
+    /** The linked staff login, if any. */
+    appUserId: z.uuid().nullable(),
+  },
+  "teacher.updated": {
+    fields: fieldList([
+      "fullName",
+      "displayName",
+      "homeBranchId",
+      "branchIds",
+      "levels",
+      "employmentType",
+      "isActive",
+      "appUserId",
+    ] as const),
+    homeBranchId: z.uuid(),
+    branchIds: z.array(z.uuid()).min(1).max(20),
+    isActive: z.boolean(),
+    appUserId: z.uuid().nullable(),
+  },
+  "class.created": {
+    courseId: z.uuid(),
+    teacherId: z.uuid().nullable(),
+    roomId: z.uuid().nullable(),
+    startDate: DATE,
+    /** class.max_students / min_students (not `maxStudents`: person words are ids only). */
+    maxSize: COUNT,
+    minToOpen: COUNT.nullable(),
+    /** Number of weekly slots in the pattern. */
+    slots: COUNT,
+  },
+  "class.updated": {
+    fields: fieldList([
+      "name",
+      "code",
+      "teacherId",
+      "roomId",
+      "startDate",
+      "maxSize",
+      "minToOpen",
+      "status",
+      "pattern",
+    ] as const),
+    status: z.enum(CLASS_STATUSES),
+    teacherId: z.uuid().nullable(),
+    roomId: z.uuid().nullable(),
+    /** First local date from which future sessions took the new teacher or room. */
+    appliedFrom: DATE,
+  },
+  "class.sessions_generated": {
+    /** Sessions inserted. */
+    created: COUNT,
+    /** Future untaught sessions deleted and replaced (0 on first generation). */
+    removed: COUNT,
+    /** Taught sessions left as they were. */
+    kept: COUNT,
+    /** Pattern days skipped because of a closure (pushed to the end). */
+    closedDaysSkipped: COUNT,
+    firstDate: DATE,
+    plannedEndDate: DATE,
+  },
+  "class.student_added": {
+    classId: z.uuid(),
+    enrolmentId: z.uuid(),
+    studentId: z.uuid(),
+    joinedOn: DATE,
+    /** The roster went past the class maximum (owner or branch manager override, defaults row 24). */
+    overMaximum: z.boolean(),
+    reasonCode: z.enum(OVERRIDE_REASON_CODES),
+  },
+  "class.student_updated": {
+    classId: z.uuid(),
+    studentId: z.uuid(),
+    fields: fieldList(["joinedOn", "leftOn"] as const),
+    joinedOn: DATE,
+    leftOn: DATE.nullable(),
+  },
+  "class.student_removed": { classId: z.uuid(), enrolmentId: z.uuid(), studentId: z.uuid(), leftOn: DATE },
+  "attendance.recorded": {
+    classId: z.uuid(),
+    present: COUNT,
+    absent: COUNT,
+    late: COUNT,
+    excused: COUNT,
+    /** The save also set the session to taught (defaults row 8; only once it has started). */
+    markedTaught: z.boolean(),
+  },
+  "attendance.corrected": {
+    classId: z.uuid(),
+    studentId: z.uuid(),
+    /** Which parts changed; the note's text is never logged. */
+    fields: fieldList(["status", "note"] as const),
+    previousStatus: z.enum(ATTENDANCE_STATUSES),
+    status: z.enum(ATTENDANCE_STATUSES),
+    /** Changed after the teacher's edit window (owner or branch manager only, defaults row 22). */
+    afterWindow: z.boolean(),
+    reasonCode: z.enum(OVERRIDE_REASON_CODES),
   "student.list_viewed": {
     /** Rows shown on the page. */
     rows: COUNT,
