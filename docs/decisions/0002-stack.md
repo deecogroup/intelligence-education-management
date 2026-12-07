@@ -21,3 +21,9 @@
 ## Consequences
 
 Builders and agents assume this stack once Accepted. Changes after week 1 are expensive.
+
+## Small libraries added since
+
+| Library | Used for | Added in |
+|---|---|---|
+| fflate | Reading `.xlsx` files (zip) in the import wizard; no dependencies, MIT | #11 |

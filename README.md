@@ -73,14 +73,36 @@ so a tenant header may only be introduced if the proxy first strips client-suppl
 The standalone server
 (`pnpm start`) does not read `.env.local`; Playwright loads it for local runs.
 
-With Docker (app + Postgres):
+### With Docker only (no Node or pnpm needed)
 
 ```bash
-docker compose up --build
+docker compose up --build      # db -> migrate (migrations + seed) -> app on http://localhost:3000
+docker compose down            # stop; keeps the database volume
+docker compose down -v         # reset: deletes the database volume (roles, data, seed)
+docker compose run --rm migrate   # re-apply pending migrations and re-seed without restarting
 ```
 
-The compose database creates the same roles on first start. If you have a volume from before
+What happens on `up`:
+
+1. `db` (Postgres 16) creates the `iem_owner` and `iem_app` roles and the `iem` database on first
+   start of a fresh volume (`scripts/db/docker-init.sh`). It listens on `127.0.0.1:5432` only.
+2. `migrate` is a one-shot container (Dockerfile stage `tools`) that runs as `iem_owner`: it
+   applies pending migrations and replaces the two fake seed centers `mau-a` and `mau-b`, then
+   exits. Re-running it is safe: applied migrations are skipped and only the seed tenants are
+   replaced.
+   Note: this runs on every `up`, so anything you entered in `mau-a` or `mau-b` is wiped.
+   Create your own test center if you want data to survive restarts.
+3. `app` starts only after `migrate` exits successfully, and connects as `iem_app`, so row-level
+   security always applies.
+
+The passwords in `docker-compose.yml` are local-only and match `.env.example`, so host commands
+such as `pnpm test:db` work against the compose database too. If you have a volume from before
 the roles existed, reset it with `docker compose down -v`.
+
+Center subdomains: browsers resolve `*.localhost` to your machine, so the seed centers are at
+`http://mau-a.localhost:3000` and `http://mau-b.localhost:3000` without editing `/etc/hosts`
+(for `curl`, add `--resolve mau-a.localhost:3000:127.0.0.1`). Tenant resolution from the
+subdomain is built in issue #4; until then every subdomain shows the same app.
 
 ## Checks
 

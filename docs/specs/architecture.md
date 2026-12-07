@@ -1,7 +1,12 @@
 # Architecture: tenancy, request context and module boundaries
 
 Owner: `architect`. Changes to this file, `src/db/schema.ts` and `drizzle/` go through the architect.
-Decision record: `docs/decisions/0003-tenancy-and-database-access.md`.
+Decision records:
+- `docs/decisions/0003-tenancy-and-database-access.md` – tenancy enforcement, roles, `withTenant`, driver, migrations
+- `docs/decisions/0004-auth.md` – sessions and authentication
+- `docs/decisions/0005-schema-conventions.md` – ids, naming, time, money, enumerations, archival, indexes, custom fields
+- `docs/decisions/0006-rls-policies-restricted-data-and-jobs.md` – policy templates, restricted figures, cross-branch projections, jobs, platform access, isolation-test obligations
+- `docs/decisions/0007-api-conventions.md` – Server Actions vs Route Handlers, errors, pagination, wire formats, idempotency
 
 ## 1. Tenancy model
 
@@ -74,7 +79,10 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
   `tenantId` (only if `isActive`);
   session → `userId`, `role`; `branchIds` = all branches of the tenant for `owner`, otherwise
   the user's `user_branch` rows. The context is built on the server from the `Host` header and
-  the session cookie (see "Where it is called" below), never from other client input.
+  the session cookie (see "Where it is called" below), never from other client input. The
+  session and context are memoised per request (`requireStaff()` with React `cache()`). Each
+  Server Component data load opens its own `withTenant`; each mutation uses exactly one
+  (`0007`).
 - **Guard rail**: ESLint forbids importing `@/db/client`, `@/db/tenant`, `postgres` or
   `drizzle-orm/postgres-js` anywhere in `src/` outside `src/db/`. Application code imports
   `@/db` only.
@@ -141,12 +149,17 @@ const t = await resolveTenantBySubdomain(label); // ResolvedTenant | null
   ```
 
   Owners get every branch id in `app.branch_ids`, so one policy serves all roles. Data that
-  must be visible across branches (e.g. teacher clash checks over the whole center) is read
-  through a documented function owned by the slice, not by widening the policy.
+  must be visible across branches (e.g. teacher clash checks over the whole center) comes from
+  a narrow tenant-level projection table kept by the owning slice and read through its
+  documented function, not by widening the policy. A `SECURITY DEFINER` function does not
+  help: RLS is forced and `iem_owner` has no `BYPASSRLS` (`0006` §3).
 - **Restricted columns and figures** (tuition and payments, teacher pay, commission; see
-  `roles.md`) are enforced in queries: the owning slice exposes functions that filter by
-  `app_current_role()` / `app_current_user_id()`, and, where needed, an extra RLS policy on
-  the restricted table. The UI hiding a figure is never the only control.
+  `roles.md`) live in tables whose every row is restricted. Every restricted table is
+  branch-scoped (`branch_id NOT NULL`, per-branch rows for pay and commission) and has
+  restrictive policies per command: `FOR SELECT` with `app_can_read_tuition|pay|commission()`,
+  `FOR INSERT`/`UPDATE` with `app_can_write_tuition|pay|commission()`; every helper also
+  checks the branch (`0006` §2). The owning slice's read functions shape the DTOs per role on
+  top. The UI hiding a figure is never the only control.
 
 ### Audit log
 
@@ -172,6 +185,8 @@ closed, not deleted). `actor_type` distinguishes
   tables by their `tenant_id` column and fails if any of this is missing. It also fails if any
   ordinary table in `public` lacks enabled and forced RLS, except the allowlist (`tenant_domain`),
   and fails if the app role has any table or column privilege on an allowlisted table.
+- The SQL block for each kind of table and the tests each new table must add are in `0006`
+  §1 and §6; table shape rules are in `0005`.
 
 ## 4. Table ownership map
 
@@ -183,22 +198,43 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), sessions/auth tables (#5), message queue and send log (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
-| **A – Records & money** | `student`, `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee`, `enrolment`, `enrolment_discount`, `payment_schedule`, `payment`, `receipt`, `refund`, `transfer`, `pause` | `getStudent`, `listActiveEnrolments`, `getTuitionStatus` (restricted), `recordPayment` |
+| **A – Records & money** | `student`, `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise`, `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` |
-| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `pay_rate`, `payroll_period`, `pay_statement` | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request`, `sales_target`, `commission_rule`, `commission_statement` | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
+| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
   pipeline data (`lead`, stage events, source) keyed by `student_id`, so history is kept
   when the lead enrols.
-- **Enrolment stores its own agreed price and applied discounts** (A). D computes prices and
-  discounts through `quotePrice`/`applyPromotions`; A persists the result. Fee changes never
-  rewrite existing enrolments.
-- **Sessions** (C) are generated from a class's weekly pattern and linked to `syllabus_lesson`
+- **Enrolment stores its own agreed price and applied discounts** (A), in the restricted
+  side tables `enrolment_price` (1:1) and `enrolment_discount`, so `enrolment` itself stays
+  readable by teachers and HR. D computes prices and discounts through
+  `quotePrice`/`applyPromotions`; A persists the result. Fee changes never rewrite existing
+  enrolments. The architect confirms this split when migrating slice A's first enrolment story.
+- **Class sessions** (C, table `class_session`, so it does not clash with the auth `session` table in `0004`) are generated from a class's weekly pattern and linked to `syllabus_lesson`
   (B) by id; B reads sessions through C's functions.
 
 ## 5. Open items
 
-None. (Closed: `tenant_domain` enumeration, issue #4: the app's table grant was revoked and
-replaced by `resolve_tenant()` in `drizzle/0002_resolve_tenant.sql`.)
+- **v1 schema gaps** (follow-up migration, architect, before the first slice edit screen
+  merges; `0005`): shared `BEFORE UPDATE` trigger for `updated_at` (nothing sets it on update
+  today), `version integer` on form-edited tables for optimistic locking,
+  `tenant_setting.created_at`, and an index on `tenant_setting (tenant_id, updated_by)`.
+- **`system` actor in `RequestContext`** (architect, before the first pg-boss job merges;
+  `0006` §4): jobs currently reuse the pre-sign-in shape (`userId: null, role: null`). Add an
+  actor type (`user`/`system`/`platform`/`anonymous`), `app.actor_type` and its helper, and
+  the `system` grants in the write helpers (commission accrual).
+- **Portal context** (with the portal story, slice B; `0006` §2): parents and students are not
+  staff. They need a context with `portal_account_id` and allowed student ids, and portal
+  variants of the tuition read helper ("own children only"; students "own, unless the center
+  hides it" as a tenant setting). No portal code reads restricted tables until this lands.
+- **Own statements from former branches** (`0006` §2): teachers and sales see their own pay or
+  commission rows only for branches currently in their list. Decide with the first pay story
+  whether to add an own-rows clause to the select policy.
+- **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
+  centers need their own roles, roles become rows with permission keys and the RLS helpers
+  check keys instead of role names.
+
+Closed: `tenant_domain` enumeration (issue #4): the app's table grant was revoked and replaced
+by `resolve_tenant()` in `drizzle/0002_resolve_tenant.sql`.

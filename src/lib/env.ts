@@ -18,6 +18,11 @@ const schema = z
     DATABASE_OWNER_URL: z.string().url().optional(),
     // Root domain that center subdomains hang off, e.g. `yourapp.com`. Required in production.
     APP_ROOT_DOMAIN: z.string().trim().min(1).optional(),
+    // Import wizard (#11). "demo" runs it with a fake tenant and in-memory storage, for
+    // local work and end-to-end tests only, until sign-in (#5) and roles (#6) exist.
+    // Never set it on staging or production; parseEnv refuses it unless the root domain
+    // is localhost. Sign-in (#5) and roles (#6) remove the demo context.
+    FEATURE_IMPORT_WIZARD: z.enum(["off", "demo"]).default("off"),
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === "production" && !value.APP_ROOT_DOMAIN) {
@@ -32,8 +37,15 @@ const schema = z
 
 export type Env = z.infer<typeof schema>;
 
+const LOCAL_HOSTS = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
+
 export function parseEnv(source: Record<string, string | undefined>): Env {
-  return schema.parse(source);
+  const parsed = schema.parse(source);
+  // The demo import context has no sign-in: refuse it anywhere but a local machine.
+  if (parsed.FEATURE_IMPORT_WIZARD === "demo" && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
+    throw new Error("FEATURE_IMPORT_WIZARD=demo is only allowed when APP_ROOT_DOMAIN is localhost");
+  }
+  return parsed;
 }
 
 let cached: Env | undefined;
