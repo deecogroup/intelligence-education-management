@@ -381,8 +381,9 @@
       "length_required": "Không nhận được đầy đủ file. Vui lòng tải file lên lại."
     },
     "teachers": {
-      "user_taken": "Người dùng này đã được liên kết với hồ sơ giáo viên khác. Mỗi giáo viên chỉ có một hồ sơ.",
-      "branch_in_use": "Giáo viên còn lớp hoặc buổi học sắp tới tại chi nhánh này. Vui lòng đổi giáo viên của các lớp đó trước khi bỏ chi nhánh."
+      "user_taken": "Người dùng này đã được liên kết với hồ sơ giáo viên khác. Vui lòng chọn người dùng khác hoặc để trống.",
+      "branch_in_use": "Giáo viên còn lớp hoặc buổi học sắp tới tại chi nhánh này. Vui lòng đổi giáo viên của các lớp đó trước khi bỏ chi nhánh.",
+      "link_needs_all_branches": "Chỉ chủ trung tâm hoặc người quản lý tất cả chi nhánh dạy của giáo viên này mới đổi được người dùng liên kết."
     }
   },
   "messageTemplates": {
@@ -502,13 +503,14 @@
   },
   "teachers": {
     "title": "Giáo viên",
-    "intro": "Hồ sơ giáo viên của các chi nhánh: chi nhánh chính, chi nhánh dạy, trình độ và người dùng liên kết.",
+    "intro": "Thông tin giáo viên dùng để xếp lớp và cho giáo viên xem lịch dạy.",
     "add": "Thêm giáo viên",
     "edit": "Sửa",
     "editLabel": "Sửa hồ sơ giáo viên {name}",
     "empty": {
       "title": "Chưa có giáo viên nào",
-      "body": "Thêm giáo viên để xếp lớp và để giáo viên xem lịch dạy của mình."
+      "body": "Thêm giáo viên để xếp lớp và để giáo viên xem lịch dạy của mình.",
+      "bodyReadOnly": "Chưa có giáo viên nào tại chi nhánh đang chọn. Chủ trung tâm hoặc quản lý chi nhánh thêm giáo viên tại đây."
     },
     "table": {
       "caption": "Danh sách giáo viên",
@@ -525,7 +527,7 @@
       "branches": "Chi nhánh dạy: {branches}",
       "user": "Người dùng liên kết: {user}"
     },
-    "shownAs": "Phụ huynh thấy: {name}",
+    "shownAs": "Tên hiển thị: {name}",
     "otherBranch": "Chi nhánh khác",
     "otherBranches": "{count} chi nhánh khác",
     "noUser": "Chưa liên kết",
@@ -540,13 +542,15 @@
     "form": {
       "addTitle": "Thêm giáo viên",
       "editTitle": "Sửa hồ sơ giáo viên",
+      "description": "Điền thông tin giáo viên. Mục có dấu * là bắt buộc.",
       "fullName": "Họ và tên *",
       "displayName": "Tên hiển thị với phụ huynh",
       "displayNameHint": "Phụ huynh và học viên thấy tên này trong cổng thông tin. Để trống thì hiện họ và tên.",
       "homeBranch": "Chi nhánh chính *",
-      "choose": "Chọn",
+      "chooseBranch": "Chọn chi nhánh",
+      "chooseEmployment": "Chọn hình thức",
       "branches": "Chi nhánh dạy *",
-      "branchesHint": "Luôn gồm chi nhánh chính. Chỉ thay đổi được các chi nhánh trong phạm vi quản lý.",
+      "branchesHint": "Luôn gồm chi nhánh chính. Chỉ đổi được chi nhánh mà người dùng hiện tại quản lý.",
       "otherBranchesKept": "Giáo viên còn dạy tại {count} chi nhánh khác. Các chi nhánh đó được giữ nguyên.",
       "levels": "Trình độ",
       "levelsHint": "Các trình độ giáo viên dạy được, ngăn cách bằng dấu phẩy, ví dụ: Starters, B1.",
@@ -560,6 +564,8 @@
       "saving": "Đang lưu…",
       "cancel": "Hủy",
       "saved": "Đã lưu hồ sơ giáo viên."
-    }
+    },
+    "readOnly": "Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.",
+    "notSet": "—"
   }
 }

@@ -39,6 +39,7 @@ test("the owner adds a teacher at two branches, then deactivates them", async ({
 
   await page.getByRole("button", { name: "Thêm giáo viên" }).first().click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Điền thông tin giáo viên. Mục có dấu * là bắt buộc.");
   await dialog.getByLabel("Họ và tên *").fill(name);
   await dialog.getByLabel("Tên hiển thị với phụ huynh").fill("Cô Kiểm Thử");
   await dialog.getByLabel("Chi nhánh chính *").click();
@@ -57,7 +58,7 @@ test("the owner adds a teacher at two branches, then deactivates them", async ({
   await expect(row).toContainText(`${B1.name}, ${B2.name}`);
   await expect(row).toContainText("Starters, B1");
   await expect(row).toContainText("Bán thời gian");
-  await expect(row).toContainText("Phụ huynh thấy: Cô Kiểm Thử");
+  await expect(row).toContainText("Tên hiển thị: Cô Kiểm Thử");
   await expect(row).toContainText("Đang dạy");
 
   await row.getByRole("button", { name: `Sửa hồ sơ giáo viên ${name}` }).click();
@@ -81,8 +82,12 @@ test("a branch manager sees a teacher of another home branch read-only", async (
   await expect(other).toBeVisible();
   await expect(other).toContainText("Chi nhánh khác");
   await expect(other.getByRole("button", { name: /Sửa/ })).toHaveCount(0);
+  await expect(other).toContainText("Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.");
   // A teacher whose home is branch 1 (the manager's) can be edited.
-  await expect(rowOf(page, info, T1.fullName).getByRole("button", { name: `Sửa hồ sơ giáo viên ${T1.fullName}` })).toBeVisible();
+  const editT1 = rowOf(page, info, T1.fullName).getByRole("button", { name: `Sửa hồ sơ giáo viên ${T1.fullName}` });
+  await expect(editT1).toBeVisible();
+  // Phone: tap targets of at least 44 px.
+  if (info.project.name === "phone") expect((await editT1.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await shot(page, info, "read-only");
 });
 

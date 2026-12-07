@@ -20,6 +20,8 @@ import { createTeacherAction, updateTeacherAction } from "./actions";
 type BranchOption = { id: string; name: string; writable: boolean };
 type EmploymentType = "full_time" | "part_time";
 const NO_USER = "none";
+/** Row buttons: 44 px tap targets on phones, compact in the desktop table. */
+const ROW_BUTTON = "min-h-touch min-w-touch md:min-h-0 md:min-w-0";
 
 // Teacher list and form (issue #36). Desktop: a table; below the md breakpoint each teacher is
 // a card. Branches outside the user's own are counted, not named. No pay data (AC7).
@@ -37,19 +39,19 @@ export function TeachersView({
   const t = useTranslations("teachers");
   const [editing, setEditing] = useState<TeacherView | "new" | null>(null);
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
-  const names = (ids: string[]) => {
-    const own = ids.flatMap((id) => (branchName.has(id) ? [branchName.get(id)!] : []));
-    const others = ids.length - own.length;
-    return [...own, ...(others > 0 ? [t("otherBranches", { count: others })] : [])].join(", ") || "—";
+  const names = (x: TeacherView) => {
+    const own = x.branchIds.flatMap((id) => (branchName.has(id) ? [branchName.get(id)!] : []));
+    const others = x.otherBranchCount + x.branchIds.length - own.length;
+    return [...own, ...(others > 0 ? [t("otherBranches", { count: others })] : [])].join(", ") || t("notSet");
   };
   const home = (x: TeacherView) => branchName.get(x.homeBranchId) ?? t("otherBranch");
-  const employment = (x: TeacherView) => (x.employmentType ? t(`employment.${x.employmentType}`) : "—");
+  const employment = (x: TeacherView) => (x.employmentType ? t(`employment.${x.employmentType}`) : t("notSet"));
   const login = (x: TeacherView) => (x.linkedUser ? x.linkedUser.email : t("noUser"));
   const status = (x: TeacherView) => (
     <Badge variant={x.isActive ? "success" : "outline"}>{t(x.isActive ? "status.active" : "status.inactive")}</Badge>
   );
   const addButton = canCreate ? (
-    <Button type="button" onClick={() => setEditing("new")}>
+    <Button type="button" size="lg" className="md:h-10 md:px-4 md:text-sm" onClick={() => setEditing("new")}>
       {t("add")}
     </Button>
   ) : null;
@@ -58,19 +60,20 @@ export function TeachersView({
     <div className="flex flex-col gap-4">
       {teachers.length > 0 && addButton && <div className="flex justify-end">{addButton}</div>}
       {teachers.length === 0 ? (
-        <EmptyState title={t("empty.title")} description={canCreate ? t("empty.body") : undefined} action={addButton} />
+        <EmptyState title={t("empty.title")} description={canCreate ? t("empty.body") : t("empty.bodyReadOnly")} action={addButton} />
       ) : (
         <>
+          {/* Long headers wrap, so the table fits next to the side menu at 1280 px. */}
           <Table className="hidden md:table">
             <TableCaption className="sr-only">{t("table.caption")}</TableCaption>
             <TableHeader>
               <TableRow>
                 <TableHead>{t("table.name")}</TableHead>
-                <TableHead>{t("table.homeBranch")}</TableHead>
+                <TableHead className="whitespace-normal">{t("table.homeBranch")}</TableHead>
                 <TableHead>{t("table.branches")}</TableHead>
                 <TableHead>{t("table.levels")}</TableHead>
-                <TableHead>{t("table.employment")}</TableHead>
-                <TableHead>{t("table.user")}</TableHead>
+                <TableHead className="whitespace-normal">{t("table.employment")}</TableHead>
+                <TableHead className="whitespace-normal">{t("table.user")}</TableHead>
                 <TableHead>{t("table.status")}</TableHead>
                 <TableHead>
                   <span className="sr-only">{t("edit")}</span>
@@ -80,21 +83,25 @@ export function TeachersView({
             <TableBody>
               {teachers.map((x) => (
                 <TableRow key={x.id} data-teacher={x.fullName}>
-                  <TableCell>
+                  <TableCell className="min-w-44">
                     <div className="font-medium">{x.fullName}</div>
                     {x.displayName && <div className="text-xs text-muted-foreground">{t("shownAs", { name: x.displayName })}</div>}
                   </TableCell>
                   <TableCell>{home(x)}</TableCell>
-                  <TableCell>{names(x.branchIds)}</TableCell>
-                  <TableCell>{x.levels.join(", ") || "—"}</TableCell>
+                  <TableCell>{names(x)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{x.levels.join(", ") || t("notSet")}</TableCell>
                   <TableCell>{employment(x)}</TableCell>
-                  <TableCell className="max-w-48 truncate">{login(x)}</TableCell>
-                  <TableCell>{status(x)}</TableCell>
+                  <TableCell className="max-w-40 truncate" title={x.linkedUser?.email}>
+                    {login(x)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">{status(x)}</TableCell>
                   <TableCell className="text-right">
-                    {x.canEdit && (
+                    {x.canEdit ? (
                       <Button type="button" variant="outline" size="sm" aria-label={t("editLabel", { name: x.fullName })} onClick={() => setEditing(x)}>
                         {t("edit")}
                       </Button>
+                    ) : (
+                      <span className="block w-32 text-left text-xs text-muted-foreground">{t("readOnly")}</span>
                     )}
                   </TableCell>
                 </TableRow>
@@ -110,13 +117,22 @@ export function TeachersView({
                 </div>
                 {x.displayName && <span className="text-xs text-muted-foreground">{t("shownAs", { name: x.displayName })}</span>}
                 <span>{t("card.home", { branch: home(x) })}</span>
-                <span className="text-muted-foreground">{t("card.branches", { branches: names(x.branchIds) })}</span>
+                <span className="text-muted-foreground">{t("card.branches", { branches: names(x) })}</span>
                 <span className="text-muted-foreground">{[x.levels.join(", "), employment(x)].filter(Boolean).join(" · ")}</span>
                 <span className="truncate text-muted-foreground">{t("card.user", { user: login(x) })}</span>
-                {x.canEdit && (
-                  <Button type="button" variant="outline" size="sm" className="self-start" aria-label={t("editLabel", { name: x.fullName })} onClick={() => setEditing(x)}>
+                {x.canEdit ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className={`self-start ${ROW_BUTTON}`}
+                    aria-label={t("editLabel", { name: x.fullName })}
+                    onClick={() => setEditing(x)}
+                  >
                     {t("edit")}
                   </Button>
+                ) : (
+                  <span className="text-xs text-muted-foreground">{t("readOnly")}</span>
                 )}
               </li>
             ))}
@@ -166,7 +182,7 @@ function TeacherForm({
   // only those they manage can be changed; others of the teacher are kept and counted.
   const homeOptions = branches.filter((b) => b.writable || b.id === teacher?.homeBranchId);
   const branchOptions = branches.filter((b) => b.writable || taught.has(b.id));
-  const otherCount = teacher ? teacher.branchIds.filter((id) => !branches.some((b) => b.id === id)).length : 0;
+  const otherCount = teacher ? teacher.otherBranchCount + teacher.branchIds.filter((id) => !branches.some((b) => b.id === id)).length : 0;
   const users = teacher?.linkedUser && !linkableUsers.some((u) => u.id === teacher.linkedUser!.id) ? [teacher.linkedUser, ...linkableUsers] : linkableUsers;
 
   const message = (code: string) => te(code as never);
@@ -226,7 +242,7 @@ function TeacherForm({
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{teacher ? t("form.editTitle") : t("form.addTitle")}</DialogTitle>
-        <DialogDescription className="sr-only">{t("intro")}</DialogDescription>
+        <DialogDescription>{t("form.description")}</DialogDescription>
       </DialogHeader>
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {field("fullName", t("form.fullName"), <Input id={`${ids}-fullName`} name="fullName" required maxLength={120} autoComplete="off" defaultValue={teacher?.fullName} {...invalid("fullName")} />)}
@@ -247,7 +263,7 @@ function TeacherForm({
             }}
           >
             <SelectTrigger id={`${ids}-homeBranchId`} {...invalid("homeBranchId")}>
-              <SelectValue placeholder={t("form.choose")} />
+              <SelectValue placeholder={t("form.chooseBranch")} />
             </SelectTrigger>
             <SelectContent>
               {homeOptions.map((b) => (
@@ -258,13 +274,14 @@ function TeacherForm({
             </SelectContent>
           </Select>,
         )}
-        <fieldset className="flex flex-col gap-2" {...invalid("branchIds")}>
+        <fieldset className="flex flex-col gap-2" aria-describedby={fieldError("branchIds") ? `${ids}-branchIds-error` : undefined}>
           <legend className="text-sm font-medium">{t("form.branches")}</legend>
           {branchOptions.map((b) => (
-            <label key={b.id} className="flex items-center gap-2 text-sm">
+            <label key={b.id} className="flex min-h-touch items-center gap-3 text-sm">
               <input
                 type="checkbox"
-                className="size-4"
+                className="size-5"
+                aria-invalid={fieldError("branchIds") ? true : undefined}
                 checked={taught.has(b.id) || b.id === homeBranchId}
                 disabled={!b.writable || b.id === homeBranchId}
                 onChange={(e) => toggle(b.id, e.currentTarget.checked)}
@@ -291,7 +308,7 @@ function TeacherForm({
           t("form.employment"),
           <Select value={employmentType} onValueChange={(v) => setEmploymentType(v as EmploymentType)}>
             <SelectTrigger id={`${ids}-employmentType`} {...invalid("employmentType")}>
-              <SelectValue placeholder={t("form.choose")} />
+              <SelectValue placeholder={t("form.chooseEmployment")} />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="full_time">{t("employment.full_time")}</SelectItem>
@@ -338,10 +355,10 @@ function TeacherForm({
           </p>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
+          <Button type="button" variant="outline" className="min-h-touch md:min-h-0" onClick={onDone} disabled={pending}>
             {t("form.cancel")}
           </Button>
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" className="min-h-touch md:min-h-0" disabled={pending}>
             {pending ? t("form.saving") : t("form.save")}
           </Button>
         </DialogFooter>
