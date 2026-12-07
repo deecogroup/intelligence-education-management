@@ -10,24 +10,24 @@
   "import": {
     "title": "Nhập học viên từ Excel",
     "steps": {
-      "upload": "Bước 1: Tải tệp lên",
+      "upload": "Bước 1: Tải file lên",
       "map": "Bước 2: Ghép cột"
     },
     "upload": {
       "branch": "Chi nhánh",
-      "file": "Tệp Excel hoặc CSV",
-      "fileHint": "Tệp .xlsx hoặc .csv, tối đa 10 MB. Hệ thống đọc trang tính đầu tiên; dòng đầu tiên có dữ liệu là dòng tiêu đề.",
+      "file": "File Excel hoặc CSV",
+      "fileHint": "File .xlsx hoặc .csv, tối đa 10 MB. Hệ thống đọc trang tính đầu tiên; dòng đầu tiên có dữ liệu là dòng tiêu đề.",
       "submit": "Tải lên và xem trước",
-      "uploading": "Đang đọc tệp…"
+      "uploading": "Đang đọc file…"
     },
     "errors": {
-      "tooLarge": "Tệp lớn hơn 10 MB. Vui lòng chia nhỏ tệp rồi tải lên lại.",
-      "empty": "Tệp trống.",
-      "unsupportedType": "Chỉ nhận tệp .xlsx hoặc .csv. Với tệp .xls cũ, hãy mở bằng Excel và lưu lại dưới dạng .xlsx.",
-      "unreadable": "Không đọc được tệp. Hãy kiểm tra tệp có bị hỏng hoặc đặt mật khẩu không.",
+      "tooLarge": "File lớn hơn 10 MB. Vui lòng chia nhỏ file rồi tải lên lại.",
+      "empty": "File trống.",
+      "unsupportedType": "Chỉ nhận file .xlsx hoặc .csv. Với file .xls cũ, hãy mở bằng Excel và lưu lại dưới dạng .xlsx.",
+      "unreadable": "Không đọc được file. Hãy kiểm tra file có bị hỏng hoặc đặt mật khẩu không.",
       "noHeader": "Không tìm thấy dòng tiêu đề trong trang tính đầu tiên.",
       "forbidden": "Bạn không có quyền nhập dữ liệu cho chi nhánh này.",
-      "noFile": "Vui lòng chọn tệp.",
+      "noFile": "Vui lòng chọn file.",
       "generic": "Có lỗi xảy ra. Vui lòng thử lại.",
       "missingRequired": "Chưa ghép cột cho trường bắt buộc: {fields}.",
       "duplicateField": "Mỗi trường chỉ được ghép với một cột. Trường bị ghép nhiều lần: {fields}."
@@ -40,16 +40,16 @@
     "map": {
       "intro": "Chọn trường tương ứng cho mỗi cột. Cột không cần nhập thì chọn “Bỏ qua”.",
       "suggested": "Hệ thống đã gợi ý cách ghép theo tên cột. Vui lòng kiểm tra lại.",
-      "saved": "Đã dùng cách ghép cột đã lưu cho tệp có cùng tiêu đề ở chi nhánh này.",
-      "column": "Cột trong tệp",
+      "saved": "Đã dùng cách ghép cột đã lưu cho file có cùng tiêu đề ở chi nhánh này.",
+      "column": "Cột trong file",
       "sample": "Ví dụ",
       "field": "Trường trong hệ thống",
       "ignore": "Bỏ qua",
       "required": "bắt buộc",
       "save": "Lưu cách ghép cột",
       "saving": "Đang lưu…",
-      "savedOk": "Đã lưu cách ghép cột. Lần sau tải tệp có cùng tiêu đề, hệ thống sẽ tự áp dụng.",
-      "startOver": "Tải tệp khác"
+      "savedOk": "Đã lưu cách ghép cột. Lần sau tải file có cùng tiêu đề, hệ thống sẽ tự áp dụng.",
+      "startOver": "Tải file khác"
     },
     "fields": {
       "studentCode": "Mã học viên",
@@ -64,7 +64,7 @@
       "schoolGrade": "Lớp ở trường",
       "level": "Trình độ",
       "learningGoal": "Mục tiêu học",
-      "leadSource": "Nguồn khách hàng",
+      "leadSource": "Nguồn",
       "studentStatus": "Trạng thái học viên",
       "notes": "Ghi chú"
     }

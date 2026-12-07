@@ -3,12 +3,16 @@ import type { ColumnMapping } from "./mapping";
 // Persistence for import jobs and saved column mappings.
 // TEMPORARY: in-memory until the architect adds the import_job and import_mapping
 // tables (requested in #11, after schema v1 #3). Callers only see these interfaces.
+// Under row-level security the real implementation is built per request from a database
+// handle that already carries the tenant; the tenantId arguments then become an extra filter.
 
 export type ImportJob = {
   id: string;
   tenantId: string;
   branchId: string;
   createdBy: string;
+  /** "mapping" until validation and the import itself exist (week 2). */
+  status: "mapping";
   fileKey: string;
   fileName: string;
   headers: string[];

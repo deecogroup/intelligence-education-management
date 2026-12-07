@@ -6,7 +6,7 @@ import { unzipSync, type UnzipFileInfo } from "fflate";
 export class XlsxError extends Error {}
 
 // Protects against "zip bombs": a small file that expands to a huge one.
-const MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
+const MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
 
 const decoder = new TextDecoder("utf-8");
 
@@ -20,23 +20,88 @@ function decodeEntities(s: string): string {
   });
 }
 
+// Every scan below moves forward with indexOf, so reading a crafted file stays linear in
+// its size (no regex backtracking over unclosed tags).
+const MAX_TAG_LENGTH = 4096;
+// Excel's last column is XFD.
+export const MAX_COLUMNS = 16384;
+
 function attr(tag: string, name: string): string | undefined {
-  const m = tag.match(new RegExp(`\\s${name}="([^"]*)"`));
-  return m ? decodeEntities(m[1]) : undefined;
+  const flat = tag.replace(/\s/g, " ");
+  const needle = ` ${name}="`;
+  const i = flat.indexOf(needle);
+  if (i < 0) return undefined;
+  const from = i + needle.length;
+  const to = flat.indexOf('"', from);
+  return to < 0 ? undefined : decodeEntities(flat.slice(from, to));
+}
+
+const isNameEnd = (ch: string | undefined) => ch === " " || ch === ">" || ch === "/" || ch === "\t" || ch === "\n" || ch === "\r";
+
+/**
+ * Calls fn for each <name> element in xml: the opening tag and its inner text (null for
+ * a self-closing element). Nested elements of the same name are not supported (not used
+ * by the parts read here). Throws on an unclosed element.
+ */
+function eachElement(xml: string, name: string, fn: (tag: string, inner: string | null) => boolean | void): void {
+  const open = `<${name}`;
+  const close = `</${name}>`;
+  let pos = 0;
+  for (;;) {
+    const start = xml.indexOf(open, pos);
+    if (start < 0) return;
+    if (!isNameEnd(xml[start + open.length])) {
+      pos = start + open.length;
+      continue;
+    }
+    const tagEnd = xml.indexOf(">", start);
+    if (tagEnd < 0 || tagEnd - start > MAX_TAG_LENGTH) throw new XlsxError("unreadable");
+    const tag = xml.slice(start, tagEnd + 1);
+    if (xml[tagEnd - 1] === "/") {
+      pos = tagEnd + 1;
+      if (fn(tag, null) === false) return;
+      continue;
+    }
+    const end = xml.indexOf(close, tagEnd + 1);
+    if (end < 0) throw new XlsxError("unreadable");
+    pos = end + close.length;
+    if (fn(tag, xml.slice(tagEnd + 1, end)) === false) return;
+  }
+}
+
+function firstElement(xml: string, name: string): { tag: string; inner: string | null } | null {
+  let found: { tag: string; inner: string | null } | null = null;
+  eachElement(xml, name, (tag, inner) => {
+    found = { tag, inner };
+    return false;
+  });
+  return found;
 }
 
 /** Text of all <t> elements, skipping phonetic runs (<rPh>). */
 function textOf(xml: string): string {
-  const withoutPhonetic = xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, "");
   let out = "";
-  for (const m of withoutPhonetic.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)) out += m[1];
+  let pos = 0;
+  for (;;) {
+    const phonetic = xml.indexOf("<rPh", pos);
+    const chunkEnd = phonetic < 0 ? xml.length : phonetic;
+    eachElement(xml.slice(pos, chunkEnd), "t", (_, inner) => {
+      out += inner ?? "";
+    });
+    if (phonetic < 0) break;
+    const after = xml.indexOf("</rPh>", phonetic);
+    if (after < 0) throw new XlsxError("unreadable");
+    pos = after + 6;
+  }
   return decodeEntities(out);
 }
 
 function columnIndex(ref: string): number {
   const letters = ref.match(/^[A-Z]+/)?.[0] ?? "";
   let n = 0;
+  if (letters.length > 3) throw new XlsxError("unreadable");
   for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
+  if (n > MAX_COLUMNS) throw new XlsxError("unreadable");
   return n - 1;
 }
 
@@ -46,18 +111,19 @@ function dateStyleIndexes(stylesXml: string | undefined): Set<number> {
   const dates = new Set<number>();
   if (!stylesXml) return dates;
   const customDate = new Set<number>();
-  for (const m of stylesXml.matchAll(/<numFmt\b[^>]*>/g)) {
-    const id = Number(attr(m[0], "numFmtId"));
-    const code = (attr(m[0], "formatCode") ?? "").replace(/"[^"]*"|\[[^\]]*\]/g, "").toLowerCase();
-    if (/[dy]/.test(code) || /m{1,4}.*[dy]|[dy].*m/.test(code)) customDate.add(id);
-  }
-  const cellXfs = stylesXml.match(/<cellXfs\b[\s\S]*?<\/cellXfs>/)?.[0] ?? "";
+  eachElement(stylesXml, "numFmt", (tag) => {
+    const id = Number(attr(tag, "numFmtId"));
+    // Drop quoted literals and [colour]/[locale] parts, then look for day or year codes.
+    const code = (attr(tag, "formatCode") ?? "").replace(/"[^"]*"|\[[^\]]*\]/g, "").toLowerCase();
+    if (/[dy]/.test(code)) customDate.add(id);
+  });
+  const cellXfs = firstElement(stylesXml, "cellXfs")?.inner ?? "";
   let index = 0;
-  for (const m of cellXfs.matchAll(/<xf\b[^>]*>/g)) {
-    const id = Number(attr(m[0], "numFmtId") ?? 0);
+  eachElement(cellXfs, "xf", (tag) => {
+    const id = Number(attr(tag, "numFmtId") ?? 0);
     if (BUILT_IN_DATE_FORMATS.has(id) || customDate.has(id)) dates.add(index);
     index++;
-  }
+  });
   return dates;
 }
 
@@ -99,7 +165,7 @@ export function readXlsx(bytes: Uint8Array, onRow: (cells: string[]) => boolean 
 
   const workbook = read("xl/workbook.xml");
   if (!workbook) throw new XlsxError("unreadable");
-  const firstSheet = workbook.match(/<sheet\b[^>]*>/)?.[0];
+  const firstSheet = firstElement(workbook, "sheet")?.tag;
   if (!firstSheet) throw new XlsxError("noSheet");
   const sheetName = attr(firstSheet, "name") ?? "";
   const relId = attr(firstSheet, "r:id");
@@ -107,31 +173,32 @@ export function readXlsx(bytes: Uint8Array, onRow: (cells: string[]) => boolean 
   let sheetPath = "xl/worksheets/sheet1.xml";
   const rels = read("xl/_rels/workbook.xml.rels");
   if (rels && relId) {
-    for (const m of rels.matchAll(/<Relationship\b[^>]*>/g)) {
-      if (attr(m[0], "Id") === relId) sheetPath = resolvePath("xl/workbook.xml", attr(m[0], "Target") ?? "");
-    }
+    eachElement(rels, "Relationship", (tag) => {
+      if (attr(tag, "Id") === relId) sheetPath = resolvePath("xl/workbook.xml", attr(tag, "Target") ?? "");
+    });
   }
   const sheet = read(sheetPath);
   if (!sheet) throw new XlsxError("noSheet");
 
   const sharedXml = read("xl/sharedStrings.xml");
-  const shared = sharedXml ? [...sharedXml.matchAll(/<si>([\s\S]*?)<\/si>|<si\/>/g)].map((m) => textOf(m[1] ?? "")) : [];
+  const shared: string[] = [];
+  if (sharedXml) eachElement(sharedXml, "si", (_, inner) => void shared.push(textOf(inner ?? "")));
   const dateStyles = dateStyleIndexes(read("xl/styles.xml"));
 
-  for (const rowMatch of sheet.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+  eachElement(sheet, "row", (_, rowXml) => {
     const cells: string[] = [];
     let next = 0;
-    for (const c of (rowMatch[1] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const tag = `<c${c[1]}>`;
+    eachElement(rowXml ?? "", "c", (tag, body) => {
       const ref = attr(tag, "r");
       const col = ref ? columnIndex(ref) : next;
+      if (col >= MAX_COLUMNS) throw new XlsxError("unreadable");
       next = col + 1;
-      const body = c[2] ?? "";
       const type = attr(tag, "t");
-      const raw = body.match(/<v>([\s\S]*?)<\/v>/)?.[1];
+      const v = body ? firstElement(body, "v") : null;
+      const raw = v?.inner ?? undefined;
       let value = "";
       if (type === "s") value = shared[Number(raw)] ?? "";
-      else if (type === "inlineStr") value = textOf(body);
+      else if (type === "inlineStr") value = textOf(body ?? "");
       else if (type === "b") value = raw === "1" ? "TRUE" : raw === "0" ? "FALSE" : "";
       else if (raw !== undefined) {
         const text = decodeEntities(raw);
@@ -141,8 +208,8 @@ export function readXlsx(bytes: Uint8Array, onRow: (cells: string[]) => boolean 
       }
       while (cells.length < col) cells.push("");
       cells[col] = value;
-    }
-    if (onRow(cells) === false) break;
-  }
+    });
+    return onRow(cells);
+  });
   return { sheetName };
 }

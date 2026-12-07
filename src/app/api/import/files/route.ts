@@ -8,8 +8,10 @@ export async function POST(request: Request) {
   if (!importWizardEnabled()) return new Response(null, { status: 404 });
   const ctx = demoStaffContext(request);
 
-  // Room for the multipart envelope on top of the file itself.
-  const declared = Number(request.headers.get("content-length") ?? 0);
+  // Room for the multipart envelope on top of the file itself. A length is required so
+  // that a chunked upload cannot stream an unbounded body into memory.
+  const declared = Number(request.headers.get("content-length"));
+  if (!request.headers.get("content-length") || !Number.isFinite(declared)) return new Response(null, { status: 411 });
   if (declared > MAX_FILE_BYTES + 64 * 1024) return Response.json({ error: "tooLarge" }, { status: 413 });
 
   let form: FormData;

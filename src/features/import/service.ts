@@ -37,6 +37,7 @@ export async function uploadImportFile(
   const fileKey = `tenants/${ctx.tenantId}/branches/${input.branchId}/imports/${jobId}`;
   await deps.storage.put(fileKey, input.bytes, {
     tenantId: ctx.tenantId,
+    branchId: input.branchId,
     contentType: input.contentType,
     byteLength: input.bytes.byteLength,
   });
@@ -45,6 +46,7 @@ export async function uploadImportFile(
     tenantId: ctx.tenantId,
     branchId: input.branchId,
     createdBy: ctx.userId,
+    status: "mapping",
     fileKey,
     fileName: input.fileName,
     headers: preview.headers,

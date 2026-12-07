@@ -111,3 +111,31 @@ describe("parsePreview – refusals", () => {
     expect(code(() => parsePreview("bomb.xlsx", bomb))).toBe("tooLarge");
   });
 });
+
+describe("parsePreview – crafted workbooks", () => {
+  const workbookWith = (sheetXml: string) =>
+    zipSync({
+      "xl/workbook.xml": strToU8('<workbook><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+      "xl/_rels/workbook.xml.rels": strToU8('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'),
+      "xl/worksheets/sheet1.xml": strToU8(sheetXml),
+    });
+
+  it("reads many unclosed tags in linear time", () => {
+    const bytes = workbookWith(`<worksheet><sheetData>${"<row r=\"1\">".repeat(200_000)}</sheetData></worksheet>`);
+    const started = performance.now();
+    expect(code(() => parsePreview("x.xlsx", bytes))).toBe("unreadable");
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it("refuses a cell past the last Excel column", () => {
+    const bytes = workbookWith('<worksheet><sheetData><row r="1"><c r="ZZZZZZZ1" t="inlineStr"><is><t>A</t></is></c></row></sheetData></worksheet>');
+    expect(code(() => parsePreview("x.xlsx", bytes))).toBe("unreadable");
+  });
+
+  it("reads inline strings, skips phonetic runs and decodes entities", () => {
+    const bytes = workbookWith(
+      '<worksheet><sheetData><row r="1"><c r="B1" t="inlineStr"><is><r><t>Họ &amp; </t></r><rPh><t>x</t></rPh><r><t xml:space="preserve">tên</t></r></is></c></row></sheetData></worksheet>',
+    );
+    expect(parsePreview("x.xlsx", bytes).headers).toEqual(["", "Họ & tên"]);
+  });
+});

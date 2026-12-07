@@ -7,7 +7,7 @@ const sample = path.join(__dirname, "fixtures", "hoc-vien-mau.csv");
 test("upload a CSV, see the preview, fix the mapping and save it", async ({ page }) => {
   await page.goto("/import");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nhập học viên từ Excel");
-  await page.getByLabel("Tệp Excel hoặc CSV").setInputFiles(sample);
+  await page.getByLabel("File Excel hoặc CSV").setInputFiles(sample);
   await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
 
   await expect(page.getByRole("heading", { name: "Bước 2: Ghép cột" })).toBeVisible();
@@ -30,8 +30,8 @@ test("upload a CSV, see the preview, fix the mapping and save it", async ({ page
   await expect(page.getByRole("status")).toContainText("Đã lưu cách ghép cột");
 
   // The same headers again: the saved mapping is offered.
-  await page.getByRole("button", { name: "Tải tệp khác" }).click();
-  await page.getByLabel("Tệp Excel hoặc CSV").setInputFiles(sample);
+  await page.getByRole("button", { name: "Tải file khác" }).click();
+  await page.getByLabel("File Excel hoặc CSV").setInputFiles(sample);
   await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
   await expect(page.getByText("Đã dùng cách ghép cột đã lưu")).toBeVisible();
   await expect(field(5)).toHaveValue("");
@@ -39,9 +39,9 @@ test("upload a CSV, see the preview, fix the mapping and save it", async ({ page
 
 test("an unsupported file shows a Vietnamese error", async ({ page }) => {
   await page.goto("/import");
-  await page.getByLabel("Tệp Excel hoặc CSV").setInputFiles({ name: "cu.xls", mimeType: "application/vnd.ms-excel", buffer: Buffer.from("x") });
+  await page.getByLabel("File Excel hoặc CSV").setInputFiles({ name: "cu.xls", mimeType: "application/vnd.ms-excel", buffer: Buffer.from("x") });
   await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
-  await expect(page.locator("main").getByRole("alert")).toContainText("Chỉ nhận tệp .xlsx hoặc .csv");
+  await expect(page.locator("main").getByRole("alert")).toContainText("Chỉ nhận file .xlsx hoặc .csv");
 });
 
 for (const role of ["teacher", "hr", "accountant"]) {

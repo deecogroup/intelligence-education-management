@@ -32,7 +32,8 @@ describe("uploadImportFile", () => {
     expect(r.mappingSource).toBe("suggested");
     expect(r.mapping).toEqual(["studentFullName", "parentPhone", "notes"]);
     const key = `tenants/t1/branches/b1/imports/${r.jobId}`;
-    const stored = await storage.get(key);
+    const stored = await storage.get("t1", key);
+    expect(await storage.get("t2", key)).toBeNull();
     expect(stored?.bytes).toEqual(csv);
     expect(stored?.meta.tenantId).toBe("t1");
     expect(key).not.toContain("Nguyễn");
@@ -43,7 +44,7 @@ describe("uploadImportFile", () => {
       expect(await upload(ctx(role))).toEqual({ ok: false, status: 403 });
     }
     expect(await upload(ctx("sales"), "b2")).toEqual({ ok: false, status: 403 });
-    expect(await storage.get("tenants/t1/branches/b1/imports/job-1")).toBeNull();
+    expect(await storage.get("t1", "tenants/t1/branches/b1/imports/job-1")).toBeNull();
   });
 
   it("reports unreadable files", async () => {
