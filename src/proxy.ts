@@ -6,11 +6,15 @@
 //   root domain, any other path        -> 404 (center pages like /login exist only on a center)
 //   active center, APEX_ONLY_PATHS     -> 404 (product pages are not center pages)
 //   any host, /dev/*, not dev or test  -> 404 (dev-only pages, ADR 0009 §4)
+//   active center, /staff /teacher
+//     /portal without a session cookie -> 307 to /login (cookie presence only, no DB lookup;
+//                                         requireStaff() does the real check, 0004 §6)
 //   active center, any other path      -> request continues; pages read getCurrentTenant()
 //   suspended center (any path)        -> 503, branded "temporarily unavailable" page, no sign-in
 //   unknown / closed / reserved /
 //   invalid / multi-level / other host -> 404, Vietnamese "not found" page (app/not-found.tsx)
 import { NextResponse, type NextRequest } from "next/server";
+import { isProtectedPath, LOGIN_PATH, sessionCookieOptions } from "@/lib/auth/config";
 import { env, isDevLike } from "@/lib/env";
 import { APEX_ONLY_PATHS, APEX_PATHS, isDevOnlyPath, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
 import { resolveSite } from "@/lib/tenancy/site";
@@ -36,10 +40,15 @@ export async function proxy(request: NextRequest) {
           "Cache-Control": "no-store",
         },
       });
-    case "tenant":
-      if (APEX_ONLY_PATHS.has(request.nextUrl.pathname)) return notFound(request);
-      if (isDevOnlyPath(request.nextUrl.pathname) && !isDevLike(env())) return notFound(request);
+    case "tenant": {
+      const path = request.nextUrl.pathname;
+      if (APEX_ONLY_PATHS.has(path)) return notFound(request);
+      if (isDevOnlyPath(path) && !isDevLike(env())) return notFound(request);
+      if (isProtectedPath(path) && !request.cookies.get(sessionCookieOptions(env().AUTH_INSECURE_DEV_COOKIE).name)?.value) {
+        return NextResponse.redirect(new URL(LOGIN_PATH, request.url));
+      }
       return NextResponse.next();
+    }
   }
 }
 

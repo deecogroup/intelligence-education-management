@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AuthShell } from "@/components/shells/auth-shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getSession } from "@/lib/auth";
+import { STAFF_HOME } from "@/lib/auth/config";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 import { LoginForm } from "./login-form";
 
@@ -21,6 +24,8 @@ export default function LoginPage() {
 }
 
 async function Login() {
+  // Already signed in on this center: go straight to the staff home.
+  if (await getSession()) redirect(STAFF_HOME);
   const [theme, t] = await Promise.all([getTenantTheme(), getTranslations("login")]);
   return (
     <AuthShell theme={theme}>

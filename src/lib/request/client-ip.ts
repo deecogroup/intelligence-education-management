@@ -48,3 +48,28 @@ export function normalizeIp(value: string | null | undefined): string | null {
   if (v.length > 45 || isIP(v) === 0) return null;
   return v.toLowerCase();
 }
+
+let warnedIpUnknown = false;
+
+/**
+ * Logs once per process when a production server records no client IP (TRUSTED_PROXY_HOPS=0):
+ * the per-IP sign-in limit is then off and only the per-email limit applies. Called on the
+ * first sign-in. Returns whether it warned (tests).
+ */
+export function warnOnceIfClientIpUnknown(
+  e: { NODE_ENV?: string; TRUSTED_PROXY_HOPS: number },
+  log: (message: string) => void = console.warn,
+): boolean {
+  if (warnedIpUnknown || e.NODE_ENV !== "production" || e.TRUSTED_PROXY_HOPS > 0) return false;
+  warnedIpUnknown = true;
+  log(
+    "TRUSTED_PROXY_HOPS=0: client IP addresses are not recorded, so the per-IP sign-in rate limit is off " +
+      "(the per-email limit still applies). Set it to the number of reverse proxies in front of the app.",
+  );
+  return true;
+}
+
+/** Tests only: forget that the warning was logged. */
+export function resetClientIpWarningForTests(): void {
+  warnedIpUnknown = false;
+}

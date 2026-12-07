@@ -4,6 +4,7 @@
 // Runs as the migration owner role. Re-running replaces the seed tenants (and only them).
 // Used by scripts/db/seed.mts and the DB test suite setup.
 import { createHash, randomBytes } from "node:crypto";
+import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
 import { maskPhone } from "../../src/lib/phone";
@@ -27,6 +28,7 @@ import {
   importJob,
   importMapping,
   importRow,
+  loginAttempt,
   messageSendLog,
   oneTimeCode,
   portalAccount,
@@ -45,9 +47,17 @@ import {
 } from "../../src/db/schema";
 import type { Tx } from "../../src/db/client";
 import { withTenant } from "../../src/db/tenant";
-import { SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
+import { SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
+
+/** argon2id with the 0004-auth parameters (19 MiB, 2 passes, parallelism 1). */
+export const SEED_ARGON2_OPTIONS = { memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
+
+/** Random 32 bytes hashed with sha256; the input is thrown away, so nobody can use the row. */
+const unusableDigest = () => createHash("sha256").update(randomBytes(32)).digest();
 
 export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_TENANTS): Promise<void> {
+  // One hash for all seeded users (fake centers only); argon2id defaults to a random salt.
+  const passwordHash = await hash(SEED_PASSWORD, SEED_ARGON2_OPTIONS);
   for (const t of tenants) {
     // Row-level security is forced for the owner role too, so provisioning runs inside the
     // new tenant's own context.
@@ -67,11 +77,11 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
             role: u.role,
           })),
         );
-        // Credentials with a hash of random bytes nobody knows: seed users cannot sign in with
-        // a password until the auth flow (issue #5) sets one.
+        // Every seed user signs in with SEED_PASSWORD (fake centers only; seed-guard.mts keeps
+        // this seed off any non-local database).
         await tx
           .insert(userCredential)
-          .values(t.users.map((u) => ({ tenantId: t.id, userId: u.id, passwordHash: unusableHash() })));
+          .values(t.users.map((u) => ({ tenantId: t.id, userId: u.id, passwordHash })));
         const links = t.users.flatMap((u) =>
           u.branchIds.map((branchId) => ({ tenantId: t.id, userId: u.id, branchId })),
         );
@@ -248,6 +258,15 @@ async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
     recipientMasked: maskPhone(pa.phone)!,
     status: "sent",
     occurredAt: past,
+  });
+  // One failed attempt from a documentation IP (192.0.2.0/24) with a random email digest, so it
+  // never counts towards a real rate limit.
+  await tx.insert(loginAttempt).values({
+    tenantId,
+    emailHmac: unusableDigest(),
+    ip: "192.0.2.10",
+    success: false,
+    reason: "wrong_password",
   });
 }
 

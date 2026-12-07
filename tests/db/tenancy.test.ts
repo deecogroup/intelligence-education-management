@@ -101,6 +101,8 @@ describe("schema", () => {
         "user_branch",
         "audit_log",
         "tenant_setting",
+        "session",
+        "login_attempt",
       ]),
     );
   });

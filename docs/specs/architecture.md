@@ -200,6 +200,73 @@ Data migrations on `audit_log` must lift `FORCE ROW LEVEL SECURITY` for their UP
 the migration transaction (`NO FORCE` ... `FORCE`): the owner role is subject to RLS too, and
 without a tenant context its UPDATEs silently match no rows.
 
+### Sign-in tables (issue #5)
+
+Staff sign-in uses tables from two migrations: `0004_schema_v2_records` (`session`,
+`user_credential`, `one_time_code`; design in `0004-auth` and `0008`) and
+`0006_auth_sessions` (`login_attempt`, plus two checks and a narrower grant on `session`).
+
+- **Credentials** live in `user_credential` (`0008`): `password_hash` (argon2id PHC string)
+  and `password_changed_at`; a user without a row cannot sign in with a password.
+  `app_user.status` is the single account-status column (no `disabled_at`); when and by whom
+  an account was disabled is an audit entry. Sign-in reads `app_user` and `user_credential`
+  in the same pre-sign-in `withTenant` transaction.
+- **`session`** (TypeScript `authSession`, table from `0004`): `token_hash text` PK is
+  `sha256(token)` as 64 lowercase hex characters (CHECK `session_token_hash_check`, `0006`);
+  the token itself is never stored. `user_agent` at most 256 characters (CHECK
+  `session_user_agent_check`, `0006`), `ip text`. Exactly one of `user_id` /
+  `portal_account_id`; staff sign-in writes `user_id` with `auth_method = 'password'`.
+  RLS from `0004` (see the table in §4). `0006` narrows the app's `UPDATE` to
+  `(last_seen_at, idle_expires_at)`, so a session's subject, expiry and method cannot change
+  after insert; a new token means a new row.
+- **`login_attempt`** (`0006`): `bigint` identity id, `tenant_id`, `email_hmac bytea`
+  (HMAC-SHA256 of the normalised email, 32 bytes; no plain email), `ip inet`, `success`,
+  `reason` (null on success, otherwise one of `SIGN_IN_FAILURE_REASONS` in
+  `src/lib/audit/actions.ts`; adding a reason needs a migration), `created_at`. Indexes:
+  `(tenant_id, ip, created_at)`, `(tenant_id, email_hmac, created_at)` for the 15-minute
+  counts, `(tenant_id, created_at)` for the 30-day cleanup. RLS is tenant-only and forced
+  (attempts are written before anyone is known). Grants: `SELECT, INSERT, DELETE`
+  (cleanup), no `UPDATE` and no `UPDATE` policy.
+- Exceptions to `0005` (conventions), on purpose: `session` and `login_attempt` have no
+  `updated_at`/`version` (never edited through a form), and `session`'s primary key is the
+  global `token_hash` rather than a per-tenant key (lookups still pass the tenant policy).
+- Seed: every staff user of the two fake seed centers has the password `MatKhauMau#2026`
+  (`SEED_PASSWORD` in `scripts/db/seed-data.mts`, stored in `user_credential`), plus expired
+  sessions and one failed attempt per center so the isolation suite has rows in every table.
+  Because that password is public, `pnpm db:seed` and the `pnpm test:db` setup refuse any
+  database host but `localhost`, `127.0.0.1`, `::1`, the compose service `db` or a Unix
+  socket, unless `ALLOW_FAKE_SEED=1` (`scripts/db/seed-guard.mts`).
+- **How attempts are counted** (`src/lib/auth/sign-in.ts`): one transaction takes
+  `pg_advisory_xact_lock` on the (center, email digest) and (center, IP bucket) keys in
+  ascending order, counts recent failures and, when under the limit, inserts the attempt as a
+  provisional `wrong_password` failure before the password is checked; parallel requests
+  therefore cannot all get a password check. After the check, the provisional row is deleted and
+  the final row (real reason, or success) inserted in one transaction (no `UPDATE` needed). IP
+  bucket: the IPv4 address, or the IPv6 `/64` (IPv4-mapped addresses on their own). A success
+  clears earlier failures for its email (only failures after the last success count), never for
+  its IP bucket.
+- **Portal sessions** (`portal_account_id`, methods `otp_sms`, `otp_zalo`, `portal_link`)
+  are allowed by the table already; the audit metadata list `SIGN_IN_METHODS`
+  (`one_time_code`, `portal_link`) should be aligned with `AUTH_METHODS` when the portal
+  sign-in story (#42/#43) lands.
+
+#### Known limits (sign-in, accepted for the pilot)
+
+- **Anyone can keep an account rate-limited** by sending wrong passwords for its email (5 per
+  15 minutes per email). There is no permanent lockout by design, so the cost is a delay, and
+  the owner can see the attempts in the audit log. Revisit with per-account CAPTCHA or a
+  trusted-device exception if it is abused.
+- **Refused attempts write rows** (`login_attempt` and `audit_log`), so a flood of refused
+  requests grows both tables until the 30-day cleanup. Consider sampling or aggregating refused
+  attempts later, together with an edge rate limit at the front proxy.
+- **The pre-sign-in context can read every session's IP and user agent in its center**
+  (`session` policies, `0004`). Application code never exposes them; a tighter option for
+  later is a `SECURITY DEFINER` lookup by token hash.
+- **Without a trusted proxy (`TRUSTED_PROXY_HOPS=0`) the per-IP limit is off**; the server logs
+  a warning on the first sign-in in production.
+- **`invited` users** are recorded as `account_disabled`: the reason CHECK has no "not active
+  yet" value, and adding one needs a migration (architect).
+
 ## 3. Migrations
 
 - Drizzle ORM schema in `src/db/schema.ts`; SQL migrations in `drizzle/`. Table DDL is
@@ -226,7 +293,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5), `message_send_log` (#42, `0009`), message queue (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`), message queue (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
 | **A – Records & money** | `student`, `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise`, `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
@@ -267,7 +334,7 @@ Notes on the hub:
 | `portal_account` | tenant | no staff role: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible | S I U D |
 | `portal_account_student` | tenant | no staff role: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible | S I D |
 | `one_time_code` | tenant | no signed-in user only (`app_current_user_id() IS NULL`) | S I U D |
-| `session` | tenant | no signed-in user, or the user's own rows; the owner may also read and delete other staff sessions | S I U D |
+| `session` | tenant | no signed-in user, or the user's own rows; the owner may also read and delete other staff sessions | S I D, U on `last_seen_at`, `idle_expires_at` (`0006_auth_sessions`) |
 | `user_credential` (`0008`) | tenant | no user in context (sign-in) or own row only | S I U D |
 
 - Tuition helpers follow `0006` §2: `app_can_read_tuition(branch_id)` and
