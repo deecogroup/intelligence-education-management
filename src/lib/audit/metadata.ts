@@ -16,6 +16,9 @@ import { SIGN_IN_FAILURE_REASONS, SIGN_IN_METHODS, type AuditAction } from "./ac
 /** A permission key of `can()`, e.g. `import.upload`. */
 export const PERMISSION_KEY = /^[a-z][a-z_]{0,31}(\.[a-z][a-z_]{0,31}){1,3}$/;
 
+/** A non-negative row count. */
+const COUNT = z.number().int().nonnegative().max(1_000_000);
+
 type MetadataShape = Record<string, z.ZodType>;
 
 export const AUDIT_METADATA_SCHEMAS = {
@@ -27,6 +30,16 @@ export const AUDIT_METADATA_SCHEMAS = {
     role: z.enum(STAFF_ROLES).nullable(),
   },
   "seed.created": {},
+  "import.uploaded": { totalRows: COUNT },
+  "import.checked": {
+    ready: COUNT,
+    warning: COUNT,
+    error: COUNT,
+    duplicate: COUNT,
+    /** Rows matched to a student of a branch outside the user's branches (cross-branch read). */
+    crossBranchMatches: COUNT,
+  },
+  "import.error_file_downloaded": { rows: COUNT },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

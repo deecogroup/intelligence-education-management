@@ -32,18 +32,27 @@ export function detectDelimiter(text: string): string {
   return counts[0][1] > 0 ? counts[0][0] : ",";
 }
 
-/** Calls onRow for each record; stops when onRow returns false. Throws CsvTooWideError past maxFields. */
-export function readCsv(text: string, onRow: (cells: string[]) => boolean | void, maxFields = Infinity): void {
+/**
+ * Calls onRow for each record with its 1-based record number (the row number a spreadsheet
+ * shows when it opens the file); stops when onRow returns false. Throws CsvTooWideError past
+ * maxFields.
+ */
+export function readCsv(
+  text: string,
+  onRow: (cells: string[], rowNumber: number) => boolean | void,
+  maxFields = Infinity,
+): void {
   const delimiter = detectDelimiter(text);
   let row: string[] = [];
   let field = "";
   let inQuotes = false;
   let i = 0;
+  let records = 0;
 
   const endRow = () => {
     row.push(field);
     field = "";
-    const keepGoing = onRow(row);
+    const keepGoing = onRow(row, ++records);
     row = [];
     return keepGoing !== false;
   };

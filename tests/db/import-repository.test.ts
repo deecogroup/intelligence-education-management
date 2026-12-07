@@ -42,7 +42,7 @@ async function rolledBack<T>(c: StaffContext, fn: (tx: Tx) => Promise<T>): Promi
   return out as T;
 }
 const run = <T>(c: StaffContext, fn: (deps: ImportDeps) => Promise<T>) =>
-  withTenant(c, (tx) => fn({ storage, repo: new DbImportRepository(tx), newId: randomUUID, now: () => new Date() }), app.db);
+  withTenant(c, (tx) => fn({ storage, repo: new DbImportRepository(tx), newId: randomUUID, now: () => new Date(), audit: async () => {} }), app.db);
 
 const upload = (c: StaffContext, branchId: string, bytes: Uint8Array) =>
   run(c, (d) => uploadImportFile(d, c, { branchId, fileName: "hoc-vien.csv", contentType: "text/csv", bytes }));

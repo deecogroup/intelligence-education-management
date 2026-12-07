@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const result = await withTenant(ctx, (tx) =>
-    uploadImportFile(importDeps(tx), ctx, {
+    uploadImportFile(importDeps(tx, request.headers), ctx, {
       branchId,
       fileName: file.name,
       contentType: file.type || "application/octet-stream",

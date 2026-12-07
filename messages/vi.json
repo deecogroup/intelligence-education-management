@@ -161,7 +161,8 @@
     "title": "Nhập học viên từ Excel",
     "steps": {
       "upload": "Bước 1: Tải file lên",
-      "map": "Bước 2: Ghép cột"
+      "map": "Bước 2: Ghép cột",
+      "check": "Bước 3: Kiểm tra dữ liệu"
     },
     "upload": {
       "branch": "Chi nhánh",
@@ -181,7 +182,8 @@
       "generic": "Có lỗi xảy ra. Vui lòng thử lại.",
       "missingRequired": "Chưa ghép cột cho trường bắt buộc: {fields}.",
       "duplicateField": "Mỗi trường chỉ được ghép với một cột. Trường bị ghép nhiều lần: {fields}.",
-      "conflict": "File này đã qua bước kiểm tra nên không đổi cách ghép cột được nữa. Hãy tải file lên lại."
+      "conflict": "File này đã qua bước kiểm tra nên không đổi cách ghép cột được nữa. Hãy tải file lên lại.",
+      "checkFailed": "Không kiểm tra được file. Hãy tải file lên lại."
     },
     "preview": {
       "summary": "Trang tính “{sheet}”: {total, plural, other {# dòng dữ liệu}}. Đang hiển thị {shown} dòng đầu.",
@@ -200,7 +202,8 @@
       "save": "Lưu cách ghép cột",
       "saving": "Đang lưu…",
       "savedOk": "Đã lưu cách ghép cột. Lần sau tải file có cùng tiêu đề, hệ thống sẽ tự áp dụng.",
-      "startOver": "Tải file khác"
+      "startOver": "Tải file khác",
+      "saveAndCheck": "Lưu và kiểm tra dữ liệu"
     },
     "fields": {
       "studentCode": "Mã học viên",
@@ -218,6 +221,76 @@
       "leadSource": "Nguồn",
       "studentStatus": "Trạng thái học viên",
       "notes": "Ghi chú"
+    },
+    "check": {
+      "intro": "Hệ thống đã kiểm tra từng dòng trước khi nhập. Chưa có dữ liệu nào được lưu.",
+      "running": "Đang kiểm tra {total, plural, other {# dòng}}…",
+      "rerun": "Kiểm tra lại",
+      "backToMap": "Sửa cách ghép cột",
+      "summary": {
+        "title": "Tóm tắt",
+        "studentsToCreate": "Học viên sẽ tạo mới",
+        "studentsToFill": "Học viên đã có, sẽ bổ sung ô trống",
+        "guardiansToCreate": "Phụ huynh sẽ tạo mới",
+        "siblingsLinked": "Anh chị em được gắn chung phụ huynh",
+        "skipped": "Dòng bỏ qua",
+        "errors": "Dòng lỗi chưa xử lý"
+      },
+      "result": {
+        "ready": "Sẵn sàng",
+        "warning": "Cần xem lại",
+        "error": "Lỗi"
+      },
+      "counts": "{ready} sẵn sàng · {warning} cần xem lại · {error} lỗi · {duplicate} có thể trùng",
+      "filter": {
+        "label": "Hiển thị",
+        "problems": "Dòng cần xem lại",
+        "all": "Tất cả các dòng"
+      },
+      "table": {
+        "caption": "Kết quả kiểm tra từng dòng",
+        "row": "Dòng",
+        "student": "Học viên",
+        "parentPhone": "SĐT phụ huynh",
+        "result": "Kết quả",
+        "problems": "Vấn đề",
+        "action": "Xử lý",
+        "empty": "Không có dòng nào cần xem lại.",
+        "more": "Xem thêm"
+      },
+      "action": {
+        "label": "Xử lý dòng {row}",
+        "create": "Tạo mới",
+        "skip": "Bỏ qua",
+        "fill": "Bổ sung ô trống cho hồ sơ đã có",
+        "none": "Cần sửa file hoặc bỏ qua"
+      },
+      "downloadErrors": "Tải file lỗi (.xlsx)",
+      "commit": "Nhập vào hệ thống",
+      "commitBlocked": "Hãy sửa file hoặc chọn “Bỏ qua” cho {count, plural, other {# dòng lỗi}} trước khi nhập.",
+      "commitSoon": "Bước nhập dữ liệu sẽ có trong bản cập nhật tới.",
+      "errorFile": {
+        "sheet": "Dòng cần sửa",
+        "row": "Dòng trong file gốc",
+        "problem": "Vấn đề"
+      },
+      "problems": {
+        "required": "Thiếu {field}.",
+        "invalidDate": "{field} không đọc được, sẽ để trống.",
+        "futureDate": "{field} là ngày trong tương lai, sẽ để trống.",
+        "dateMonthFirst": "{field} có vẻ được ghi theo thứ tự tháng/ngày/năm. Vui lòng kiểm tra lại.",
+        "invalidPhone": "{field} không phải số điện thoại Việt Nam hợp lệ.",
+        "invalidEmail": "{field} không hợp lệ, sẽ để trống.",
+        "unknownStatus": "Không nhận ra {field}, sẽ để trống.",
+        "codeTaken": "Mã học viên đã được dùng cho một học viên khác của trung tâm.",
+        "codeRepeated": "Mã học viên trùng với dòng {row}.",
+        "likelyDuplicateRow": "Có thể là hồ sơ trùng với dòng {row} (cùng tên và số điện thoại phụ huynh).",
+        "possibleDuplicateRow": "Có thể trùng với dòng {row} (tên gần giống, cùng số điện thoại phụ huynh).",
+        "likelyDuplicateStudent": "Có thể là hồ sơ trùng với học viên {code} ở {branch}.",
+        "possibleDuplicateStudent": "Tên gần giống học viên {code} ở {branch}, cùng số điện thoại phụ huynh.",
+        "siblingRow": "Anh chị em với dòng {row}: dùng chung một phụ huynh.",
+        "existingGuardian": "Phụ huynh đã có trong hệ thống; học viên sẽ được gắn với phụ huynh này."
+      }
     }
   }
 }

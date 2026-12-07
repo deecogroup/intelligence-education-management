@@ -15,6 +15,15 @@ export const AUDIT_ACTIONS = [
   "permission.denied",
   /** Development/demo seed created a sample tenant (scripts/db/seed-lib.mts). Actor = system. */
   "seed.created",
+  /** An import file was uploaded and its job created (issue #27). Entity = the import job. */
+  "import.uploaded",
+  /**
+   * The import check ran (issue #27): rows validated and matched against existing students
+   * and guardians across the tenant (app_import_match_students). Entity = the import job.
+   */
+  "import.checked",
+  /** The import error file (.xlsx of error and warning rows) was downloaded. Entity = the import job. */
+  "import.error_file_downloaded",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
