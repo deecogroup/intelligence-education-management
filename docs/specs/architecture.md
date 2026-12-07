@@ -851,7 +851,7 @@ are tested as `iem_app` in `tests/db/course-catalogue.test.ts`.
   matters only once it backs an index (rebuild such indexes after a major upgrade).
 - Student list keyset: `(lower(full_name), id)` on `student_tenant_name_idx`
   (`tenant_id, lower(full_name), id`). Byte order for accented letters; the Vietnamese sort
-  order is an owner question (defaults row 45).
+  order is an owner question (defaults row 82).
 - Audit: `student.list_viewed` (one per list load, counts and whether a search term was
   given) and `student.viewed` (one per profile open, `tuitionShown` when agreed prices were
   in the response).
