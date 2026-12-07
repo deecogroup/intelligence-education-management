@@ -750,7 +750,7 @@ describe("portal identity and sessions (criterion 7)", () => {
       await failsIn(
         preSignIn(),
         sql`insert into one_time_code (tenant_id, phone, code_hash, channel, expires_at)
-            values (${A.id}, '100123456', 'h', 'sms', now() + interval '5 minutes')`,
+            values (${A.id}, '100123456', ${"0".repeat(64)}, 'sms', now() + interval '5 minutes')`,
       ),
     ).toMatch(/one_time_code_phone_check/);
   });

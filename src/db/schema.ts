@@ -29,7 +29,7 @@ import {
 } from "drizzle-orm/pg-core";
 // Relative import: drizzle-kit loads this file without the `@/` path alias. actions.ts is
 // plain data (no server-only code), so the DB CHECK and the TS type share one list.
-import { AUDIT_ACTIONS, SIGN_IN_FAILURE_REASONS } from "../lib/audit/actions";
+import { AUDIT_ACTIONS, SIGN_IN_FAILURE_REASONS, SIGN_IN_METHODS } from "../lib/audit/actions";
 
 /** Staff roles (docs/specs/roles.md). Parents and students are portal accounts, not staff. */
 export const STAFF_ROLES = [
@@ -377,7 +377,8 @@ export const PORTAL_ACCOUNT_KINDS = ["guardian", "student"] as const;
 export const PORTAL_ACCOUNT_STATUSES = ["active", "disabled"] as const;
 export const ONE_TIME_CODE_PURPOSES = ["portal_sign_in"] as const;
 export const ONE_TIME_CODE_CHANNELS = ["sms", "zalo"] as const;
-export const AUTH_METHODS = ["password", "otp_sms", "otp_zalo", "portal_link"] as const;
+/** Same list as the audit metadata's SIGN_IN_METHODS (src/lib/audit/actions.ts, issue #43). */
+export const AUTH_METHODS = SIGN_IN_METHODS;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
 
 /** Stored phone form, the output of normalizeVnPhone() in src/lib/phone.ts. */
@@ -1123,6 +1124,8 @@ export const oneTimeCode = pgTable(
     check("one_time_code_purpose_check", sql`${t.purpose} in (${inList(ONE_TIME_CODE_PURPOSES)})`),
     check("one_time_code_channel_check", sql`${t.channel} in (${inList(ONE_TIME_CODE_CHANNELS)})`),
     check("one_time_code_attempts_check", sql`${t.attempts} >= 0`),
+    // HMAC-SHA256 as 64 lowercase hex characters (issue #43, ADR 0010); never the code itself.
+    check("one_time_code_code_hash_check", sql`${t.codeHash} ~ '^[0-9a-f]{64}$'`),
     phoneCheck("one_time_code_phone_check", t.phone),
   ],
 );

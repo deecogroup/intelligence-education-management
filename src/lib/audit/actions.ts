@@ -15,6 +15,18 @@ export const AUDIT_ACTIONS = [
   "permission.denied",
   /** Development/demo seed created a sample tenant (scripts/db/seed-lib.mts). Actor = system. */
   "seed.created",
+  /**
+   * A parent or student signed in to the portal (issue #43, ADR 0010). Actor = `anonymous`
+   * (portal accounts are not staff); entity = the `portal_account`.
+   */
+  "portal.sign_in",
+  /**
+   * A portal sign-in failed (wrong or expired code, too many tries, not eligible, account
+   * disabled, phone conflict). Actor = `anonymous`; entity = the `portal_account` when known.
+   */
+  "portal.sign_in_failed",
+  /** A portal session was ended by its holder. Actor = `anonymous`; entity = the `portal_account`. */
+  "portal.sign_out",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -31,6 +43,7 @@ export const AUDIT_ENTITY_TYPES = [
   "tenant_setting",
   "session",
   "import_job",
+  "portal_account",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -47,7 +60,23 @@ export const SIGN_IN_FAILURE_REASONS = [
 
 export type SignInFailureReason = (typeof SIGN_IN_FAILURE_REASONS)[number];
 
-/** How a person signed in (0004-auth). */
-export const SIGN_IN_METHODS = ["password", "one_time_code", "portal_link"] as const;
+/**
+ * Portal sign-in failures (`portal.sign_in_failed` metadata.reason): the staff reasons plus the
+ * portal outcomes of app_portal_open_account() (ADR 0010). Metadata only: login_attempt.reason
+ * keeps SIGN_IN_FAILURE_REASONS (its CHECK), portal sign-in does not write login_attempt.
+ */
+export const PORTAL_SIGN_IN_FAILURE_REASONS = [
+  ...SIGN_IN_FAILURE_REASONS,
+  "not_eligible",
+  "phone_conflict",
+] as const;
+
+export type PortalSignInFailureReason = (typeof PORTAL_SIGN_IN_FAILURE_REASONS)[number];
+
+/**
+ * How a person signed in (0004-auth): the same values as `session.auth_method`
+ * (`AUTH_METHODS` in src/db/schema.ts is this list), so audit metadata and sessions agree.
+ */
+export const SIGN_IN_METHODS = ["password", "otp_sms", "otp_zalo", "portal_link"] as const;
 
 export type SignInMethod = (typeof SIGN_IN_METHODS)[number];

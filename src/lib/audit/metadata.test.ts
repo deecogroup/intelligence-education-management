@@ -63,3 +63,26 @@ describe("validateAuditMetadata", () => {
     expect(validateAuditMetadata("auth.sign_in", input).data).toEqual({});
   });
 });
+
+describe("portal sign-in metadata (issue #43)", () => {
+  it("keeps the method, the reason and a masked recipient", () => {
+    expect(
+      validateAuditMetadata("portal.sign_in_failed", {
+        reason: "phone_conflict",
+        method: "otp_sms",
+        recipientMasked: "*******123",
+      }),
+    ).toEqual({ data: { reason: "phone_conflict", method: "otp_sms", recipientMasked: "*******123" }, dropped: [] });
+    expect(validateAuditMetadata("portal.sign_in", { method: "otp_zalo", recipientMasked: "*******001" }).dropped).toEqual([]);
+  });
+
+  it("drops an unmasked phone, a staff-only method value and anything on sign-out", () => {
+    const { data, dropped } = validateAuditMetadata("portal.sign_in", {
+      method: "one_time_code",
+      recipientMasked: "0100123456",
+    });
+    expect(data).toEqual({});
+    expect(dropped.sort()).toEqual(["method", "recipientMasked"]);
+    expect(validateAuditMetadata("portal.sign_out", { recipientMasked: "*******123" }).dropped).toEqual(["recipientMasked"]);
+  });
+});
