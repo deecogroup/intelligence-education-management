@@ -1,5 +1,6 @@
 // Deterministic seed: two obviously fake tenants, two branches each, one user per role, and
-// fake students, guardians, courses, enrolments, an import and a portal account per tenant.
+// fake students, guardians, courses, enrolments, an import and a portal account per tenant, plus
+// rooms, holidays, teachers, classes with generated sessions, rosters and attendance (#26).
 // Runs as the migration owner role. Re-running replaces the seed tenants (and only them).
 // Used by scripts/db/seed.mts and the DB test suite setup.
 import { createHash, randomBytes } from "node:crypto";
@@ -7,9 +8,13 @@ import { eq } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
 import {
   appUser,
+  attendance,
   auditLog,
   authSession,
   branch,
+  classEnrolment,
+  classPattern,
+  classSession,
   consentRecord,
   course,
   courseBranch,
@@ -17,14 +22,19 @@ import {
   enrolment,
   enrolmentPrice,
   guardian,
+  holiday,
   importJob,
   importMapping,
   importRow,
   oneTimeCode,
   portalAccount,
   portalAccountStudent,
+  room,
+  schoolClass,
   student,
   studentGuardian,
+  teacher,
+  teacherBranch,
   tenant,
   tenantDomain,
   tenantSetting,
@@ -82,7 +92,10 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
     const owner = t.users.find((u) => u.role === "owner")!;
     await withTenant(
       { tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) },
-      (tx) => seedRecords(tx, t),
+      async (tx) => {
+        await seedRecords(tx, t);
+        await seedSchedule(tx, t);
+      },
       db,
     );
     // Sign-in rows are written as the sign-in flow writes them: before anyone is signed in
@@ -225,4 +238,63 @@ async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
     expiresAt: past,
     attempts: 5,
   });
+}
+
+/**
+ * Rooms, holidays, teachers, classes, sessions, rosters and attendance, entered as the owner
+ * (a planner; attendance rows are therefore recorded by the owner). Busy slots are written by
+ * the class_session trigger.
+ */
+async function seedSchedule(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const sc = t.records.schedule;
+  await tx.insert(room).values(sc.rooms.map((r) => ({ ...r, tenantId })));
+  await tx.insert(holiday).values(sc.holidays.map((h) => ({ ...h, tenantId })));
+  await tx.insert(teacher).values(
+    sc.teachers.map((x) => ({
+      id: x.id,
+      tenantId,
+      fullName: x.fullName,
+      appUserId: x.appUserId,
+      homeBranchId: x.homeBranchId,
+      levels: x.levels,
+      employmentType: x.employmentType,
+    })),
+  );
+  await tx
+    .insert(teacherBranch)
+    .values(sc.teachers.flatMap((x) => x.branchIds.map((branchId) => ({ tenantId, teacherId: x.id, branchId }))));
+  await tx.insert(schoolClass).values(
+    sc.classes.map((c) => ({
+      id: c.id,
+      tenantId,
+      branchId: c.branchId,
+      courseId: c.courseId,
+      code: c.code,
+      name: c.name,
+      teacherId: c.teacherId,
+      roomId: c.roomId,
+      startDate: c.startDate,
+      plannedEndDate: c.plannedEndDate,
+      maxStudents: c.maxStudents,
+      minStudents: c.minStudents,
+      status: "open" as const,
+    })),
+  );
+  await tx.insert(classPattern).values(
+    sc.classes.flatMap((c) =>
+      c.patterns.map((p) => ({ tenantId, branchId: c.branchId, classId: c.id, ...p, timeZone: "Asia/Ho_Chi_Minh" })),
+    ),
+  );
+  await tx.insert(classSession).values(
+    sc.sessions.map((s) => ({
+      ...s,
+      tenantId,
+      startsAt: new Date(s.startsAt),
+      endsAt: new Date(s.endsAt),
+      taughtAt: s.taughtAt === null ? null : new Date(s.taughtAt),
+    })),
+  );
+  await tx.insert(classEnrolment).values(sc.classEnrolments.map((ce) => ({ ...ce, tenantId })));
+  await tx.insert(attendance).values(sc.attendance.map((a) => ({ ...a, tenantId })));
 }

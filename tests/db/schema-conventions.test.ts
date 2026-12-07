@@ -116,6 +116,13 @@ describe("optimistic locking with version (ADR 0005, 0007, #49)", () => {
       "course_fee",
       "enrolment",
       "portal_account",
+      "room",
+      "holiday",
+      "teacher",
+      "class",
+      "class_session",
+      "class_enrolment",
+      "attendance",
     ];
     const r = await rows<{ table_name: string; data_type: string; is_nullable: string; column_default: string }>(
       owner.db,
