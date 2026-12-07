@@ -1,5 +1,5 @@
 {
-  "id": "6e35f63c-5679-4c29-b90e-78037b499e90",
+  "id": "50a34fde-d537-4a7f-b5cb-2e382f4b64dd",
   "prevId": "8ae79dff-7efd-4860-9f29-a276c8a05d8f",
   "version": "7",
   "dialect": "postgresql",
@@ -5755,6 +5755,12 @@
               "expression": "lower(\"full_name\")",
               "asc": true,
               "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
               "nulls": "last"
             }
           ],

@@ -807,6 +807,21 @@ app_next_student_codes(p_count integer) RETURNS text[]
   and later the message queue (under `withSystemActor`); no `INSERT ... RETURNING` (the
   owner-only SELECT policy would refuse it).
 
+### Migrated: student list and profile (issue #32, `drizzle/0014_student_list_and_profile.sql`)
+
+- `app_fold_text(text)`: the shared database helper for accent- and case-insensitive search
+  (NFC, ASCII lower-case, Vietnamese marks removed, đ to d). Other slices (leads in D,
+  teachers in C) reuse it rather than writing their own. It folds letters only: unlike
+  `normalizeName()` in `src/features/import/check.ts` it keeps spacing and punctuation.
+  Its IMMUTABLE label relies on the Unicode tables of the Postgres major version, which
+  matters only once it backs an index (rebuild such indexes after a major upgrade).
+- Student list keyset: `(lower(full_name), id)` on `student_tenant_name_idx`
+  (`tenant_id, lower(full_name), id`). Byte order for accented letters; the Vietnamese sort
+  order is an owner question (defaults row 45).
+- Audit: `student.list_viewed` (one per list load, counts and whether a search term was
+  given) and `student.viewed` (one per profile open, `tuitionShown` when agreed prices were
+  in the response).
+
 ## 5. Open items
 
 - **v1 schema gaps** (`0005`, issue #49): closed in `0004_schema_v2_records` (updated_at

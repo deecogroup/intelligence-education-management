@@ -44,7 +44,14 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     const p = await getStudentProfile(tx, id.data.toLowerCase(), (branchId) => can(session, "read", "tuition", branchId));
     // Re-read row, then the branch check (0007 step 3); RLS already limits it to the branches.
     if (!p || !can(session, "read", "students", p.branchId)) return null;
-    await writeAudit(tx, { action: "student.viewed", entityType: "student", entityId: p.id, branchId: p.branchId, request });
+    await writeAudit(tx, {
+      action: "student.viewed",
+      entityType: "student",
+      entityId: p.id,
+      branchId: p.branchId,
+      metadata: { tuitionShown: p.enrolments.some((e) => "agreedPriceVnd" in e) },
+      request,
+    });
     const [{ timeZone }] = await tx
       .select({ timeZone: tenant.timeZone })
       .from(tenant)
