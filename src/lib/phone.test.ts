@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFakePhone, isVnMobile, normalizeVnPhone } from "./phone";
+import { isFakePhone, isVnMobile, maskPhone, normalizeVnPhone } from "./phone";
 
 describe("normalizeVnPhone", () => {
   it.each([
@@ -38,5 +38,17 @@ describe("isVnMobile", () => {
   it("accepts mobile prefixes only, never the fake range", () => {
     for (const v of ["0312345678", "0512345678", "0712345678", "0812345678", "+84 912 345 678"]) expect(isVnMobile(v), v).toBe(true);
     for (const v of ["0100012345", "0281234567", "0612345678", "0412345678"]) expect(isVnMobile(v), v).toBe(false);
+  });
+});
+
+describe("maskPhone", () => {
+  it("keeps only the last three digits of the normalised number", () => {
+    expect(maskPhone("0912345678")).toBe("*******678");
+    expect(maskPhone("+84 912 345 678")).toBe("*******678");
+    expect(maskPhone("0100 012 345")).toBe("*******345");
+  });
+
+  it("returns null for values that are not Vietnamese numbers", () => {
+    for (const v of ["", "09123", "+1 202 555 0100", "not a phone"]) expect(maskPhone(v), v).toBeNull();
   });
 });

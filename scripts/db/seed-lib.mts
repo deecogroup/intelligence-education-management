@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
+import { maskPhone } from "../../src/lib/phone";
 import {
   appUser,
   attendance,
@@ -28,6 +29,7 @@ import {
   importMapping,
   importRow,
   loginAttempt,
+  messageSendLog,
   oneTimeCode,
   portalAccount,
   portalAccountStudent,
@@ -247,6 +249,15 @@ async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
     channel: "sms",
     expiresAt: past,
     attempts: 5,
+  });
+  // The fake channel's log entry for that code (issue #42): masked phone, never the code.
+  await tx.insert(messageSendLog).values({
+    tenantId,
+    channel: "fake",
+    purpose: "portal_sign_in",
+    recipientMasked: maskPhone(pa.phone)!,
+    status: "sent",
+    occurredAt: past,
   });
   // One failed attempt from a documentation IP (192.0.2.0/24) with a random email digest, so it
   // never counts towards a real rate limit.

@@ -1727,3 +1727,66 @@ export const teacherBusySlot = pgTable(
     check("teacher_busy_slot_times_check", sql`${t.endsAt} > ${t.startsAt}`),
   ],
 );
+
+// ---------------------------------------------------------------------------------------------
+// Messaging (issue #42, drizzle/0007_message_send_log.sql, ADR 0009)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Delivery adapters (ADR 0009). `fake` never leaves the process (development, test, staging);
+ * `sms` and `zalo` are the real channels. Distinct from ONE_TIME_CODE_CHANNELS, which records
+ * the route the person was told about (`sms` while the fake channel stands in for SMS).
+ */
+export const MESSAGE_CHANNELS = ["fake", "sms", "zalo"] as const;
+/** Why a message was sent. Week 3's message queue adds its template purposes here. */
+export const MESSAGE_PURPOSES = ["portal_sign_in"] as const;
+/** sent = handed to the channel; refused = the channel guard refused the number; failed = error. */
+export const MESSAGE_SEND_STATUSES = ["sent", "refused", "failed"] as const;
+/** Error codes stored for refused or failed sends (never provider text, which may echo data). */
+export const MESSAGE_SEND_ERRORS = ["invalid_phone", "fake_phone_refused", "send_failed"] as const;
+/** A masked phone: seven asterisks and the last three digits (`*******123`), never more. */
+export const MASKED_PHONE_PATTERN = "^[*]{7}[0-9]{3}$";
+
+/**
+ * One row per attempt to hand a message to a channel (AC5 of #42). Append-only: the app may
+ * INSERT (contexts without a signed-in user only: the portal sign-in flow and system jobs) and
+ * SELECT (owner only); no UPDATE or DELETE. Never stores the message text, the code or a full
+ * phone number. Writers must not use INSERT ... RETURNING (the SELECT policy would refuse it).
+ */
+export const messageSendLog = pgTable(
+  "message_send_log",
+  {
+    id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    channel: text("channel").notNull(),
+    purpose: text("purpose").notNull(),
+    recipientMasked: text("recipient_masked").notNull(),
+    status: text("status").notNull(),
+    /** Null when sent; a MESSAGE_SEND_ERRORS value otherwise. */
+    errorCode: text("error_code"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("message_send_log_tenant_time_idx").on(t.tenantId, t.occurredAt.desc()),
+    check("message_send_log_channel_check", sql`${t.channel} in (${inList(MESSAGE_CHANNELS)})`),
+    check("message_send_log_purpose_check", sql`${t.purpose} in (${inList(MESSAGE_PURPOSES)})`),
+    check(
+      "message_send_log_status_check",
+      sql`${t.status} in (${inList(MESSAGE_SEND_STATUSES)})`,
+    ),
+    check(
+      "message_send_log_error_code_check",
+      sql`${t.errorCode} in (${inList(MESSAGE_SEND_ERRORS)})`,
+    ),
+    check(
+      "message_send_log_status_error_check",
+      sql`(${t.status} = 'sent') = (${t.errorCode} is null)`,
+    ),
+    check(
+      "message_send_log_recipient_masked_check",
+      sql`${t.recipientMasked} ~ '${sql.raw(MASKED_PHONE_PATTERN)}'`,
+    ),
+  ],
+);

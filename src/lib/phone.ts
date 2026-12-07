@@ -37,3 +37,13 @@ export function isFakePhone(value: string): boolean {
 export function isVnMobile(value: string): boolean {
   return /^0[35789]\d{8}$/.test(normalizeVnPhone(value) ?? "");
 }
+
+/**
+ * Masks a phone for logs and screens that must not show it: seven asterisks and the last three
+ * digits of the normalised number ("*******678"). Returns null when the value is not a
+ * Vietnamese number. message_send_log.recipient_masked accepts only this form (ADR 0009).
+ */
+export function maskPhone(value: string): string | null {
+  const n = normalizeVnPhone(value);
+  return n ? "*".repeat(7) + n.slice(-3) : null;
+}
