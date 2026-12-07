@@ -44,7 +44,7 @@ export function POST(request: Request) {
     const ctx = session.ctx;
     // Row-level security (withTenant) backstops tenant, branch and role on the job row.
     const result = await withTenant(ctx, (tx) =>
-      uploadImportFile(importDeps(tx), ctx, {
+      uploadImportFile(importDeps(tx, request.headers), ctx, {
         branchId: branchId.data,
         fileName: file.name,
         contentType: file.type || "application/octet-stream",

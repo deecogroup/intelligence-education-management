@@ -34,7 +34,7 @@ export function PUT(request: Request, { params }: RouteContext<"/api/import/jobs
 
     const ctx = session.ctx;
     const result = await withTenant(ctx, (tx) =>
-      saveImportMapping(importDeps(tx), ctx, { jobId: jobId.data, mapping: parsed.data.mapping }),
+      saveImportMapping(importDeps(tx, request.headers), ctx, { jobId: jobId.data, mapping: parsed.data.mapping }),
     );
     if (result.ok) return Response.json({ ok: true });
     if (result.status === 422) return Response.json({ error: "invalidMapping", problem: result.problem }, { status: 422 });

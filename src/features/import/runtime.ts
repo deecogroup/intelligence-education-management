@@ -2,7 +2,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { branch, withTenant, type Tx } from "@/db";
-import type { StaffSession } from "@/lib/auth";
+import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
+import type { StaffContext, StaffSession } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { allowedBranchIdsFor } from "@/lib/permissions";
 import { fileStorage } from "@/lib/storage";
@@ -30,7 +31,30 @@ export async function importBranches(session: StaffSession): Promise<{ id: strin
   );
 }
 
-/** Service dependencies for one request, bound to its transaction. */
-export function importDeps(tx: Tx): ImportDeps {
-  return { storage: fileStorage(), repo: new DbImportRepository(tx), newId: randomUUID, now: () => new Date() };
+/** Names of every branch of the center (problems name the branch of an existing student). */
+export async function branchNames(ctx: StaffContext): Promise<Record<string, string>> {
+  const rows = await withTenant(ctx, (tx) =>
+    tx.select({ id: branch.id, name: branch.name }).from(branch).where(eq(branch.tenantId, ctx.tenantId)),
+  );
+  return Object.fromEntries(rows.map((b) => [b.id, b.name]));
+}
+
+/** Service dependencies for one request, bound to its transaction (audit entries included). */
+export function importDeps(tx: Tx, headers: Pick<Headers, "get">): ImportDeps {
+  const request = auditRequestFromHeaders(headers);
+  return {
+    storage: fileStorage(),
+    repo: new DbImportRepository(tx),
+    newId: randomUUID,
+    now: () => new Date(),
+    audit: (e) =>
+      writeAudit(tx, {
+        action: e.action,
+        entityType: "import_job",
+        entityId: e.jobId,
+        branchId: e.branchId,
+        metadata: e.metadata,
+        request,
+      }),
+  };
 }

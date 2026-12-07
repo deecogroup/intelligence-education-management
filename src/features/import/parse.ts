@@ -6,7 +6,13 @@ export const PREVIEW_ROWS = 20;
 
 export type FileKind = "xlsx" | "csv";
 
-export type ParseErrorCode = "tooLarge" | "empty" | "unsupportedType" | "unreadable" | "noHeader";
+export type ParseErrorCode = "tooLarge" | "tooManyRows" | "empty" | "unsupportedType" | "unreadable" | "noHeader";
+
+/**
+ * Data rows per import job. Bounds the check's work and the number of phones one request can
+ * look up across branches (the check is not a search tool). GUESS: 2x the 5,000-row target.
+ */
+export const MAX_IMPORT_ROWS = 10_000;
 
 export class ParseError extends Error {
   constructor(public code: ParseErrorCode) {
@@ -59,38 +65,42 @@ function findHeader(candidates: string[][]): { headers: string[]; dataStart: num
   return { headers: row, dataStart: index + 1 };
 }
 
+/** A data row with its row number in the original file (1-based, as the spreadsheet shows it). */
+export type SheetRow = { rowNumber: number; cells: string[] };
+
 /**
- * Reads the first sheet: finds the header row (see findHeader); the next PREVIEW_ROWS
- * non-blank rows are the preview. Blank trailing header cells are dropped.
+ * Reads the first sheet: finds the header row (see findHeader), then calls onDataRow for each
+ * non-blank row after it, cells trimmed and padded or cut to the header's width.
  */
-export function parsePreview(fileName: string, bytes: Uint8Array): Preview {
+function readTable(
+  fileName: string,
+  bytes: Uint8Array,
+  onDataRow: (row: SheetRow) => void,
+): { sheetName: string | null; headers: string[] } {
   if (bytes.byteLength > MAX_FILE_BYTES) throw new ParseError("tooLarge");
   if (bytes.byteLength === 0) throw new ParseError("empty");
   const kind = detectFileKind(fileName, bytes);
 
   let headers: string[] | null = null;
-  const rows: string[][] = [];
-  let totalRows = 0;
-  const pending: string[][] = [];
+  const pending: SheetRow[] = [];
 
-  const addDataRow = (cells: string[]) => {
-    totalRows++;
-    if (rows.length < PREVIEW_ROWS) {
-      const width = headers!.length;
-      rows.push(Array.from({ length: width }, (_, i) => (cells[i] ?? "").trim()));
-    }
+  let dataRows = 0;
+  const addDataRow = ({ rowNumber, cells }: SheetRow) => {
+    if (++dataRows > MAX_IMPORT_ROWS) throw new ParseError("tooManyRows");
+    const width = headers!.length;
+    onDataRow({ rowNumber, cells: Array.from({ length: width }, (_, i) => (cells[i] ?? "").trim()) });
   };
   const settle = () => {
-    const found = findHeader(pending);
+    const found = findHeader(pending.map((r) => r.cells));
     if (!found) return;
     if (found.headers.length > MAX_COLUMNS) throw new ParseError("unreadable");
     headers = found.headers;
     pending.slice(found.dataStart).forEach(addDataRow);
   };
-  const onRow = (cells: string[]) => {
+  const onRow = (cells: string[], rowNumber: number) => {
     if (isBlank(cells)) return;
-    if (headers) return addDataRow(cells);
-    pending.push(cells);
+    if (headers) return addDataRow({ rowNumber, cells });
+    pending.push({ rowNumber, cells });
     if (pending.length === HEADER_SEARCH_ROWS) settle();
   };
 
@@ -107,5 +117,23 @@ export function parsePreview(fileName: string, bytes: Uint8Array): Preview {
   if (!headers) settle();
   if (!headers || (headers as string[]).length === 0) throw new ParseError("noHeader");
   if ((headers as string[]).length > MAX_COLUMNS) throw new ParseError("unreadable");
+  return { sheetName, headers };
+}
+
+/** The header row, the first PREVIEW_ROWS data rows, and the number of data rows. */
+export function parsePreview(fileName: string, bytes: Uint8Array): Preview {
+  const rows: string[][] = [];
+  let totalRows = 0;
+  const { sheetName, headers } = readTable(fileName, bytes, ({ cells }) => {
+    totalRows++;
+    if (rows.length < PREVIEW_ROWS) rows.push(cells);
+  });
   return { sheetName, headers, rows, totalRows };
+}
+
+/** Every data row, for the check (#27) and the error file. */
+export function parseAllRows(fileName: string, bytes: Uint8Array): { headers: string[]; rows: SheetRow[] } {
+  const rows: SheetRow[] = [];
+  const { headers } = readTable(fileName, bytes, (row) => void rows.push(row));
+  return { headers, rows };
 }

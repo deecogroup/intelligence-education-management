@@ -20,7 +20,7 @@ let storage: MemoryFileStorage;
 let n = 0;
 beforeEach(() => {
   storage = new MemoryFileStorage();
-  deps = { storage, repo: new MemoryImportRepository(), newId: () => `job-${++n}`, now: () => new Date(0) };
+  deps = { storage, repo: new MemoryImportRepository(), newId: () => `job-${++n}`, now: () => new Date(0), audit: async () => {} };
 });
 
 const upload = (c: PermissionContext, branchId = "b1", bytes = csv) =>

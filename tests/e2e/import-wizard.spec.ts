@@ -55,20 +55,62 @@ test("upload a CSV, see the preview, fix the mapping and save it", async ({ page
 
   // A required field left unmapped blocks saving, naming the field.
   await choose(3, "Bỏ qua");
-  await page.getByRole("button", { name: "Lưu cách ghép cột" }).click();
+  await page.getByRole("button", { name: "Lưu và kiểm tra dữ liệu" }).click();
   await expect(page.locator("main").getByRole("alert")).toHaveText("Chưa ghép cột cho trường bắt buộc: Số điện thoại phụ huynh.");
 
   await choose(3, "Số điện thoại phụ huynh (bắt buộc)");
   await choose(5, "Bỏ qua");
-  await page.getByRole("button", { name: "Lưu cách ghép cột" }).click();
+  await page.getByRole("button", { name: "Lưu và kiểm tra dữ liệu" }).click();
   await expect(page.getByText("Đã lưu cách ghép cột.", { exact: false })).toBeVisible();
 
+  // Step 3 runs the check at once; three clean rows.
+  await expect(page.getByRole("heading", { name: "Bước 3: Kiểm tra dữ liệu" })).toBeVisible();
+  await expect(page.locator('[data-summary="studentsToCreate"] dd')).toHaveText("3");
+  await expect(page.getByText("Không có dòng nào cần xem lại.")).toBeVisible();
+
   // The same headers again: the saved mapping is offered.
+  await page.getByRole("button", { name: "Sửa cách ghép cột" }).click();
   await page.getByRole("button", { name: "Tải file khác" }).click();
   await page.getByLabel("File Excel hoặc CSV").setInputFiles(sample);
   await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
   await expect(page.getByText("Đã dùng cách ghép cột đã lưu")).toBeVisible();
   await expect(field(5)).toHaveText("Bỏ qua");
+});
+
+test("check a file with repeats and errors, choose what to do, download the error file", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label);
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
+  const rows = [
+    "Họ và tên,SĐT phụ huynh,Ngày sinh",
+    "Học Viên Lặp,0100000201,01/02/2015",
+    "HỌC VIÊN LẶP,0100 000 201,",
+    ",0100000202,",
+    "Học Viên Em,0100000201,32/13/2015",
+  ];
+  await page.getByLabel("File Excel hoặc CSV").setInputFiles({ name: "kiem-tra.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
+  await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
+  await page.getByRole("button", { name: "Lưu và kiểm tra dữ liệu" }).click();
+
+  await expect(page.getByRole("heading", { name: "Bước 3: Kiểm tra dữ liệu" })).toBeVisible();
+  await expect(page.getByText("1 sẵn sàng · 2 cần xem lại · 1 lỗi · 1 có thể trùng")).toBeVisible();
+  const row = (n: number) => page.locator(`[data-row="${n}"]`);
+  await expect(row(3)).toContainText("Có thể là hồ sơ trùng với dòng 2");
+  await expect(row(4)).toContainText("Thiếu Họ và tên học viên.");
+  await expect(row(5)).toContainText("Ngày sinh không đọc được, sẽ để trống.");
+
+  // An error row blocks the commit until it is skipped.
+  const commit = page.getByRole("button", { name: "Nhập vào hệ thống" });
+  await expect(commit).toBeDisabled();
+  await expect(page.getByText("Hãy sửa file hoặc chọn “Bỏ qua” cho 1 dòng lỗi")).toBeVisible();
+  await page.getByRole("combobox", { name: "Xử lý dòng 4" }).click();
+  await page.getByRole("option", { name: "Bỏ qua", exact: true }).click();
+  await expect(page.locator('[data-summary="errors"] dd')).toHaveText("0");
+  await expect(page.locator('[data-summary="skipped"] dd')).toHaveText("2");
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Tải file lỗi (.xlsx)" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^loi-nhap-[0-9a-f]{8}\.xlsx$/);
 });
 
 test("an unsupported file shows a Vietnamese error", async ({ page, baseURL }) => {

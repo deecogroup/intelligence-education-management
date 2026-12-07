@@ -21,6 +21,8 @@ import {
 /** A permission key of `can()`, e.g. `import.upload`. */
 export const PERMISSION_KEY = /^[a-z][a-z_]{0,31}(\.[a-z][a-z_]{0,31}){1,3}$/;
 
+/** A non-negative row count. */
+const COUNT = z.number().int().nonnegative().max(1_000_000);
 /** A phone masked by maskPhone() (src/lib/messaging): seven `*` and the last three digits. */
 export const MASKED_PHONE = /^[*]{7}[0-9]{3}$/;
 
@@ -35,6 +37,18 @@ export const AUDIT_METADATA_SCHEMAS = {
     role: z.enum(STAFF_ROLES).nullable(),
   },
   "seed.created": {},
+  "import.uploaded": { totalRows: COUNT },
+  "import.checked": {
+    ready: COUNT,
+    warning: COUNT,
+    error: COUNT,
+    duplicate: COUNT,
+    /** Rows matched to a student of a branch outside the user's branches (cross-branch read). */
+    crossBranchMatches: COUNT,
+    /** Distinct contact numbers looked up across branches by that check (count only). */
+    lookups: COUNT,
+  },
+  "import.error_file_downloaded": { rows: COUNT },
   "portal.sign_in": { method: z.enum(SIGN_IN_METHODS), recipientMasked: z.string().regex(MASKED_PHONE) },
   "portal.sign_in_failed": {
     reason: z.enum(PORTAL_SIGN_IN_FAILURE_REASONS),

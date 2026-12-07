@@ -159,8 +159,14 @@ function resolvePath(base: string, target: string): string {
   return parts.join("/");
 }
 
-/** Reads rows of the first sheet. Calls onRow for each row; stops when it returns false. */
-export function readXlsx(bytes: Uint8Array, onRow: (cells: string[]) => boolean | void): { sheetName: string } {
+/**
+ * Reads rows of the first sheet. Calls onRow for each row with its 1-based row number in the
+ * sheet (as Excel shows it); stops when it returns false.
+ */
+export function readXlsx(
+  bytes: Uint8Array,
+  onRow: (cells: string[], rowNumber: number) => boolean | void,
+): { sheetName: string } {
   let total = 0;
   let files: Record<string, Uint8Array>;
   try {
@@ -200,7 +206,10 @@ export function readXlsx(bytes: Uint8Array, onRow: (cells: string[]) => boolean 
   const dateStyles = dateStyleIndexes(read("xl/styles.xml"));
 
   let cellBudget = MAX_CELLS;
-  eachElement(sheet, "row", (_, rowXml) => {
+  let lastRow = 0;
+  eachElement(sheet, "row", (rowTag, rowXml) => {
+    const declared = Number(attr(rowTag, "r"));
+    lastRow = Number.isInteger(declared) && declared > lastRow ? declared : lastRow + 1;
     const cells: string[] = [];
     let next = 0;
     eachElement(rowXml ?? "", "c", (tag, body) => {
@@ -228,7 +237,7 @@ export function readXlsx(bytes: Uint8Array, onRow: (cells: string[]) => boolean 
       while (cells.length < col) cells.push("");
       cells[col] = value;
     });
-    return onRow(cells);
+    return onRow(cells, lastRow);
   });
   return { sheetName };
 }

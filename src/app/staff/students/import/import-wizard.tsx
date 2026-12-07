@@ -11,11 +11,12 @@ import { toast } from "@/components/ui/toaster";
 import { importFields, type ImportFieldKey } from "@/features/import/fields";
 import type { ColumnMapping, MappingProblem } from "@/features/import/mapping";
 import type { Preview } from "@/features/import/parse";
+import { CheckStep } from "./check-step";
 
 type Branch = { id: string; name: string };
 type Uploaded = { jobId: string; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" };
 
-const uploadErrors = ["tooLarge", "empty", "unsupportedType", "unreadable", "noHeader"] as const;
+const uploadErrors = ["tooLarge", "tooManyRows", "empty", "unsupportedType", "unreadable", "noHeader"] as const;
 // Radix Select cannot use "" as a value.
 const IGNORE = "__ignore";
 
@@ -31,8 +32,17 @@ function InlineError({ message }: { message: string | null }) {
 /**
  * `branches`: only the branches where the user may import (checked on the server, and again
  * by the API for the branch sent). `defaultBranchId`: the branch chosen in the switcher, if any.
+ * `branchNames`: every branch of the center, to name the branch of an existing student.
  */
-export function ImportWizard({ branches, defaultBranchId }: { branches: Branch[]; defaultBranchId?: string }) {
+export function ImportWizard({
+  branches,
+  defaultBranchId,
+  branchNames,
+}: {
+  branches: Branch[];
+  defaultBranchId?: string;
+  branchNames: Record<string, string>;
+}) {
   const t = useTranslations("import");
   const ids = useId();
   const [branchId, setBranchId] = useState(defaultBranchId ?? branches[0]?.id ?? "");
@@ -40,6 +50,7 @@ export function ImportWizard({ branches, defaultBranchId }: { branches: Branch[]
   const [error, setError] = useState<string | null>(null);
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>([]);
+  const [checking, setChecking] = useState(false);
 
   const fieldList = (keys: ImportFieldKey[]) => keys.map((k) => t(`fields.${k}`)).join(", ");
 
@@ -80,7 +91,10 @@ export function ImportWizard({ branches, defaultBranchId }: { branches: Branch[]
         body: JSON.stringify({ mapping }),
       });
       const body = await res.json().catch(() => ({}));
-      if (res.ok) return void toast.success(t("map.savedOk"));
+      if (res.ok) {
+        toast.success(t("map.savedOk"));
+        return setChecking(true);
+      }
       const problem = body.problem as MappingProblem | undefined;
       if (problem?.code === "missingRequired" || problem?.code === "duplicateField") {
         return setError(t(`errors.${problem.code}`, { fields: fieldList(problem.fields) }));
@@ -129,6 +143,17 @@ export function ImportWizard({ branches, defaultBranchId }: { branches: Branch[]
           </Button>
         </form>
       </section>
+    );
+  }
+
+  if (checking) {
+    return (
+      <CheckStep
+        jobId={uploaded.jobId}
+        totalRows={uploaded.preview.totalRows}
+        branchNames={branchNames}
+        onBack={() => setChecking(false)}
+      />
     );
   }
 
@@ -184,7 +209,7 @@ export function ImportWizard({ branches, defaultBranchId }: { branches: Branch[]
       <InlineError message={error} />
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button type="button" size="lg" onClick={saveMapping} disabled={busy}>
-          {busy ? t("map.saving") : t("map.save")}
+          {busy ? t("map.saving") : t("map.saveAndCheck")}
         </Button>
         <Button
           type="button"
@@ -192,6 +217,7 @@ export function ImportWizard({ branches, defaultBranchId }: { branches: Branch[]
           variant="outline"
           onClick={() => {
             setUploaded(null);
+            setChecking(false);
             setError(null);
           }}
         >
