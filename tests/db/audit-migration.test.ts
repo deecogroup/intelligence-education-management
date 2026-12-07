@@ -1,7 +1,9 @@
 // Data conversion of migration 0003 (audit_log user_agent / anonymous actor / action list), up
 // and down. Everything runs in ONE owner transaction that is always rolled back: the down SQL
 // puts audit_log back in its 0002 shape, 0002-shaped rows are inserted, then the up and down
-// SQL are applied and checked. The database is left migrated and seeded as it was.
+// SQL are applied and checked. The database is left migrated and seeded as it was. Rows of
+// actions added by later migrations are removed first, inside that transaction (they cannot
+// exist before 0003).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
@@ -38,8 +40,33 @@ async function inRolledBackTx(fn: (tx: postgres.TransactionSql) => Promise<void>
   }
 }
 
+/** The actions of the 0003 list, read from its audit_log_action_check. */
+const ACTIONS_0003 = [
+  ...(/ADD CONSTRAINT "audit_log_action_check" CHECK \([^)]* in \(([^)]*)\)\)/.exec(upSql)?.[1] ?? "").matchAll(/'([^']+)'/g),
+].map((m) => m[1]);
+
+/**
+ * Rows whose action a LATER migration added (allowed by the current CHECK, not by 0003's) could
+ * not exist at 0002; other DB tests commit some (e.g. portal.* from tests/db/portal-flow). They
+ * are removed in this rolled-back transaction so the replay sees a real 0002 database. Actions
+ * that no migration allows are kept, so 0003 still has to refuse them.
+ */
+async function dropRowsOfLaterActions(tx: postgres.TransactionSql): Promise<void> {
+  const [{ def }] = await tx<{ def: string }[]>`
+    select pg_get_constraintdef(oid) as def from pg_constraint
+     where conrelid = 'audit_log'::regclass and conname = 'audit_log_action_check'`;
+  const allowed = [...def.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  for (const a of ACTIONS_0003) expect(allowed, "the current CHECK keeps the 0003 actions").toContain(a);
+  const later = allowed.filter((a) => !ACTIONS_0003.includes(a));
+  if (later.length === 0) return;
+  await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
+  await tx`delete from audit_log where action = any(${later}::text[])`;
+  await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
+}
+
 /** Back to the 0002 shape and insert pre-0003 rows tagged with a request id prefix. */
 async function seed0002(tx: postgres.TransactionSql, prefix: string, extraActions: string[] = []) {
+  await dropRowsOfLaterActions(tx);
   await tx.unsafe(downSql);
   // Owner role is subject to FORCE RLS too; lifted only inside this rolled-back transaction.
   await tx.unsafe(`ALTER TABLE tenant NO FORCE ROW LEVEL SECURITY`);
@@ -76,6 +103,10 @@ async function read(tx: postgres.TransactionSql, prefix: string, withUa: boolean
   await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
   return Object.fromEntries(rows.map((r) => [r.request_id.slice(prefix.length), r]));
 }
+
+it("reads the 0003 action list from the migration", () => {
+  expect(ACTIONS_0003).toEqual(["auth.sign_in", "auth.sign_out", "auth.sign_in_failed", "permission.denied", "seed.created"]);
+});
 
 it("0003 up converts 0002-shaped rows and down restores them", async () => {
   const p = `mig0003-${Date.now()}-`;

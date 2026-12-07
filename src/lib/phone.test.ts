@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFakePhone, isVnMobile, maskPhone, normalizeVnPhone } from "./phone";
+import { formatVnPhone, isFakePhone, isVnMobile, maskPhone, normalizeVnPhone } from "./phone";
 
 describe("normalizeVnPhone", () => {
   it.each([
@@ -51,4 +51,12 @@ describe("maskPhone", () => {
   it("returns null for values that are not Vietnamese numbers", () => {
     for (const v of ["", "09123", "+1 202 555 0100", "not a phone"]) expect(maskPhone(v), v).toBeNull();
   });
+});
+
+describe("formatVnPhone", () => {
+  it("shows a mobile number in 4-3-3 groups however it was typed", () => {
+    expect(formatVnPhone("+84 100 000 009")).toBe("0100 000 009");
+    expect(formatVnPhone("0100000009")).toBe("0100 000 009");
+  });
+  it("leaves anything else as typed", () => expect(formatVnPhone(" 12 ")).toBe("12"));
 });

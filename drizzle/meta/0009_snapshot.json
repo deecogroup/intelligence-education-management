@@ -1,5 +1,5 @@
 {
-  "id": "2edc021d-8d12-4bc8-9957-816473183bc2",
+  "id": "cc02dd5c-595d-47f1-b3f1-798576e7e8f0",
   "prevId": "35e7c9ef-b4bd-4828-b527-ce963c915ca5",
   "version": "7",
   "dialect": "postgresql",
@@ -706,7 +706,7 @@
         },
         "audit_log_action_check": {
           "name": "audit_log_action_check",
-          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded')"
+          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out')"
         },
         "audit_log_user_agent_check": {
           "name": "audit_log_user_agent_check",
@@ -4652,6 +4652,10 @@
         "one_time_code_attempts_check": {
           "name": "one_time_code_attempts_check",
           "value": "\"one_time_code\".\"attempts\" >= 0"
+        },
+        "one_time_code_code_hash_check": {
+          "name": "one_time_code_code_hash_check",
+          "value": "\"one_time_code\".\"code_hash\" ~ '^[0-9a-f]{64}$'"
         },
         "one_time_code_phone_check": {
           "name": "one_time_code_phone_check",

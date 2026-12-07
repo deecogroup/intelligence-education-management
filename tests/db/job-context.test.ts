@@ -83,6 +83,7 @@ const SIGN_IN_TABLES = [
   "portal_account",
   "portal_account_student",
   "login_attempt",
+  "code_check_failure",
 ];
 
 describe("app.actor_type and app_current_actor_type()", () => {

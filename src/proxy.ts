@@ -7,17 +7,31 @@
 //   active center, APEX_ONLY_PATHS     -> 404 (product pages are not center pages)
 //   any host, /dev/*, not dev or test  -> 404 (dev-only pages, ADR 0009 §4)
 //   active center, /staff /teacher
-//     /portal without a session cookie -> 307 to /login (cookie presence only, no DB lookup;
-//                                         requireStaff() does the real check, 0004 §6)
+//     without a staff session cookie    -> 307 to /login, or 403 if only a portal cookie is set
+//                                         (cookie presence only, no DB lookup; requireStaff()
+//                                         does the real check, 0004 §6)
+//   active center, /portal (not
+//     /portal/sign-in) without a portal
+//     session cookie                    -> 307 to /portal/sign-in (requirePortal(), ADR 0010)
 //   active center, any other path      -> request continues; pages read getCurrentTenant()
 //   suspended center (any path)        -> 503, branded "temporarily unavailable" page, no sign-in
 //   unknown / closed / reserved /
 //   invalid / multi-level / other host -> 404, Vietnamese "not found" page (app/not-found.tsx)
 import { NextResponse, type NextRequest } from "next/server";
-import { isProtectedPath, LOGIN_PATH, sessionCookieOptions } from "@/lib/auth/config";
+import {
+  isPortalPath,
+  isStaffApiPath,
+  isStaffPath,
+  LOGIN_PATH,
+  PORTAL_HOME,
+  PORTAL_SIGN_IN_PATH,
+  portalCookieOptions,
+  sessionCookieOptions,
+} from "@/lib/auth/config";
 import { env, isDevLike } from "@/lib/env";
 import { APEX_ONLY_PATHS, APEX_PATHS, isDevOnlyPath, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
 import { resolveSite } from "@/lib/tenancy/site";
+import { FORBIDDEN_STATUS, renderPortalForbiddenPage } from "@/lib/tenancy/forbidden-page";
 import { renderUnavailablePage, UNAVAILABLE_STATUS } from "@/lib/tenancy/unavailable-page";
 
 function notFound(request: NextRequest) {
@@ -44,8 +58,24 @@ export async function proxy(request: NextRequest) {
       const path = request.nextUrl.pathname;
       if (APEX_ONLY_PATHS.has(path)) return notFound(request);
       if (isDevOnlyPath(path) && !isDevLike(env())) return notFound(request);
-      if (isProtectedPath(path) && !request.cookies.get(sessionCookieOptions(env().AUTH_INSECURE_DEV_COOKIE).name)?.value) {
+      const insecure = env().AUTH_INSECURE_DEV_COOKIE;
+      const has = (name: string) => !!request.cookies.get(name)?.value;
+      if (isStaffPath(path) && !has(sessionCookieOptions(insecure).name)) {
+        // Signed in to the portal only: staff pages are not theirs (403, #43 AC6). Cookie
+        // presence only; requireStaff() still refuses anyone without a staff session.
+        if (has(portalCookieOptions(insecure).name)) {
+          return new NextResponse(renderPortalForbiddenPage(PORTAL_HOME, LOGIN_PATH), {
+            status: FORBIDDEN_STATUS,
+            headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+          });
+        }
         return NextResponse.redirect(new URL(LOGIN_PATH, request.url));
+      }
+      if (isStaffApiPath(path) && !has(sessionCookieOptions(insecure).name) && has(portalCookieOptions(insecure).name)) {
+        return NextResponse.json({ error: "forbidden" }, { status: FORBIDDEN_STATUS, headers: { "Cache-Control": "no-store" } });
+      }
+      if (isPortalPath(path) && !has(portalCookieOptions(insecure).name)) {
+        return NextResponse.redirect(new URL(PORTAL_SIGN_IN_PATH, request.url));
       }
       return NextResponse.next();
     }

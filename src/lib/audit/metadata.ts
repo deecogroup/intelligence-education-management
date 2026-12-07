@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { STAFF_ROLES } from "@/db/schema";
-import { SIGN_IN_FAILURE_REASONS, SIGN_IN_METHODS, type AuditAction } from "./actions";
+import {
+  PORTAL_SIGN_IN_FAILURE_REASONS,
+  SIGN_IN_FAILURE_REASONS,
+  SIGN_IN_METHODS,
+  type AuditAction,
+} from "./actions";
 
 /**
  * Per-action metadata allowlist (issue #12, first layer).
@@ -18,6 +23,8 @@ export const PERMISSION_KEY = /^[a-z][a-z_]{0,31}(\.[a-z][a-z_]{0,31}){1,3}$/;
 
 /** A non-negative row count. */
 const COUNT = z.number().int().nonnegative().max(1_000_000);
+/** A phone masked by maskPhone() (src/lib/messaging): seven `*` and the last three digits. */
+export const MASKED_PHONE = /^[*]{7}[0-9]{3}$/;
 
 type MetadataShape = Record<string, z.ZodType>;
 
@@ -42,6 +49,19 @@ export const AUDIT_METADATA_SCHEMAS = {
     lookups: COUNT,
   },
   "import.error_file_downloaded": { rows: COUNT },
+  "portal.sign_in": { method: z.enum(SIGN_IN_METHODS), recipientMasked: z.string().regex(MASKED_PHONE) },
+  "portal.sign_in_failed": {
+    reason: z.enum(PORTAL_SIGN_IN_FAILURE_REASONS),
+    method: z.enum(SIGN_IN_METHODS),
+    recipientMasked: z.string().regex(MASKED_PHONE),
+  },
+  "portal.sign_out": {},
+  "portal.phone_moved": {
+    method: z.enum(SIGN_IN_METHODS),
+    previousMasked: z.string().regex(MASKED_PHONE),
+    recipientMasked: z.string().regex(MASKED_PHONE),
+  },
+  "portal.account_detached": { previousMasked: z.string().regex(MASKED_PHONE) },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {
