@@ -4,12 +4,16 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
-import type { RequestContext } from "@/db/context";
+import { anonymousContext, type RequestContext } from "@/db/context";
 import { withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import {
+  BRANCHLESS_PERMISSIVE_POLICIES,
+  branchCheckedWriteGaps,
   branchScopedTables,
   branchTablesWithoutBranchPolicy,
+  leakyBranchPolicies,
+  staleBranchlessAllowlist,
   tablesWithBranchColumn,
   TENANT_WIDE_BRANCH_TABLES,
 } from "./catalog";
@@ -54,6 +58,25 @@ async function countByBranch(ctx: RequestContext, tables: string[]): Promise<Rec
   );
 }
 
+/** Distinct branches (sorted ids) with rows in each table, as seen in `ctx`. */
+async function branchesWithRows(ctx: RequestContext, tables: string[]): Promise<Record<string, string[]>> {
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const out: Record<string, string[]> = {};
+      for (const table of tables) {
+        const r = await rows<{ branch_id: string }>(
+          tx,
+          sql`select distinct branch_id::text from ${sql.identifier(table)} where branch_id is not null order by 1`,
+        );
+        out[table] = r.map((x) => x.branch_id).sort();
+      }
+      return out;
+    },
+    app.db,
+  );
+}
+
 class Rollback extends Error {}
 
 beforeAll(async () => {
@@ -84,32 +107,115 @@ describe("catalog: every table with branch_id is branch-scoped or knowingly tena
     }
   });
 
-  it("a new table with branch_id but only the tenant policy makes the check fail", async () => {
-    let missing: string[] = [];
+  it("every permissive policy on a branch-scoped table carries the branch predicate (documented exceptions aside)", async () => {
+    expect(await leakyBranchPolicies(owner.db)).toEqual([]);
+    expect(await staleBranchlessAllowlist(owner.db)).toEqual([]);
+    for (const [key, entry] of Object.entries(BRANCHLESS_PERMISSIVE_POLICIES)) {
+      expect(entry.roles, `${key} must never apply to the app role`).not.toContain("iem_app");
+      expect(entry.roles, key).not.toContain("public");
+      expect(entry.reason.length, key).toBeGreaterThan(20);
+    }
+  });
+
+  it("tenant-wide tables whose reason says 'writes are branch-checked' have a branch-checking write policy", async () => {
+    expect(await branchCheckedWriteGaps(owner.db)).toEqual([]);
+    for (const [table, entry] of Object.entries(TENANT_WIDE_BRANCH_TABLES)) {
+      expect(entry.branchCheckedWrites, `${table}: the reason claims branch-checked writes`).toBe(/branch-checked/.test(entry.reason));
+    }
+  });
+
+  it("the portal sign-in policy gives the app role nothing: an anonymous app context reads no student", async () => {
+    const count = (db: Db) =>
+      withTenant(anonymousContext(A.id), async (tx) => (await rows<{ n: number }>(tx, sql`select count(*)::int as n from student`))[0].n, db);
+    expect(await count(app.db)).toBe(0);
+    // Control: the definer role (iem_owner) does read the tenant's students in that context.
+    expect(await count(owner.db)).toBe(A.records.students.length);
+  });
+
+  /** Runs `setup` on a throwaway probe table in a rolled-back transaction and returns the checks' results. */
+  async function probe(setup: string[]): Promise<{ missing: string[]; leaky: string[]; gaps: string[] }> {
+    let out = { missing: [] as string[], leaky: [] as string[], gaps: [] as string[] };
     try {
       await owner.db.transaction(async (tx) => {
         await tx.execute(sql`create table iso_branch_probe (id uuid primary key, tenant_id uuid not null, branch_id uuid not null)`);
         await tx.execute(sql`alter table iso_branch_probe enable row level security`);
         await tx.execute(sql`alter table iso_branch_probe force row level security`);
-        await tx.execute(sql`create policy tenant_isolation on iso_branch_probe using (tenant_id = app_current_tenant_id())`);
-        missing = await branchTablesWithoutBranchPolicy(tx);
+        for (const statement of setup) await tx.execute(sql.raw(statement));
+        out = { missing: await branchTablesWithoutBranchPolicy(tx), leaky: await leakyBranchPolicies(tx), gaps: await branchCheckedWriteGaps(tx) };
         throw new Rollback();
       });
     } catch (e) {
       if (!(e instanceof Rollback)) throw e;
     }
-    expect(missing).toEqual(["iso_branch_probe"]);
+    return out;
+  }
+
+  const BRANCH_POLICY =
+    "create policy tenant_branch_isolation on iso_branch_probe using (tenant_id = app_current_tenant_id() and app_branch_allowed(branch_id)) with check (tenant_id = app_current_tenant_id() and app_branch_allowed(branch_id))";
+
+  it("probe: a branch-scoped table passes the check (control)", async () => {
+    const r = await probe([BRANCH_POLICY]);
+    expect(r.missing).toEqual([]);
+    expect(r.leaky).toEqual([]);
+  });
+
+  it("probe: a new table with branch_id but only the tenant policy makes the check fail", async () => {
+    const r = await probe(["create policy tenant_isolation on iso_branch_probe using (tenant_id = app_current_tenant_id())"]);
+    expect(r.missing).toEqual(["iso_branch_probe"]);
+    expect(r.leaky).toEqual(["iso_branch_probe.tenant_isolation"]);
+  });
+
+  it("probe: an extra tenant-only permissive SELECT policy next to the branch policy makes the check fail", async () => {
+    const r = await probe([
+      BRANCH_POLICY,
+      "create policy probe_tenant_read on iso_branch_probe for select using (tenant_id = app_current_tenant_id())",
+    ]);
+    expect(r.missing).toEqual(["iso_branch_probe"]);
+    expect(r.leaky).toEqual(["iso_branch_probe.probe_tenant_read"]);
+  });
+
+  it("probe: an extra permissive INSERT policy whose WITH CHECK lacks the branch makes the check fail", async () => {
+    const r = await probe([
+      BRANCH_POLICY,
+      "create policy probe_tenant_insert on iso_branch_probe for insert with check (tenant_id = app_current_tenant_id())",
+    ]);
+    expect(r.missing).toEqual(["iso_branch_probe"]);
+    expect(r.leaky).toEqual(["iso_branch_probe.probe_tenant_insert"]);
+  });
+
+  it("probe: a policy named like an allowlisted one but on another table, or for the app role, is not excused", async () => {
+    const r = await probe([
+      BRANCH_POLICY,
+      "create policy student_portal_sign_in on iso_branch_probe for select to iem_app using (tenant_id = app_current_tenant_id() and app_current_actor_type() = 'anonymous')",
+    ]);
+    expect(r.missing).toEqual(["iso_branch_probe"]);
+  });
+
+  it("probe: dropping the branch check from a tenant-wide table's write policy is reported", async () => {
+    let gaps: string[] = [];
+    try {
+      await owner.db.transaction(async (tx) => {
+        await tx.execute(sql`alter policy holiday_write_insert on holiday with check (app_current_role() = 'owner')`);
+        gaps = await branchCheckedWriteGaps(tx);
+        throw new Rollback();
+      });
+    } catch (e) {
+      if (!(e instanceof Rollback)) throw e;
+    }
+    expect(gaps).toEqual(["holiday.INSERT"]);
   });
 });
 
 describe("a user restricted to some branches reads no row of another branch", () => {
   it("an owner context narrowed to one branch sees none of the other branch's rows, in every branch-scoped table", async () => {
     for (const t of [A, B]) {
-      const all = await countByBranch(userCtx(t, "owner"), scoped);
+      // Every table has seed rows in at least two branches, so each narrowed context below
+      // has rows of another branch to hide (otherwise "others = 0" would prove nothing).
+      const spread = await branchesWithRows(userCtx(t, "owner"), scoped);
       for (const table of scoped) {
-        // Every table has seed rows, so one of the two narrowed contexts below excludes some.
-        expect(all[table].mine, `${t.subdomain} ${table} needs seed rows`).toBeGreaterThan(0);
+        expect(spread[table], `${t.subdomain} ${table} needs seed rows in every branch`).toEqual(t.branches.map((b) => b.id).sort());
       }
+      expect(t.branches.length).toBeGreaterThanOrEqual(2);
       for (const b of t.branches) {
         // Owner role with one branch: only the branch policy filters (no role restriction).
         const narrowed = await countByBranch({ ...userCtx(t, "owner"), branchIds: [b.id] }, scoped);
@@ -151,17 +257,152 @@ describe("a user restricted to some branches reads no row of another branch", ()
   it("cannot write a row into a branch outside the list", async () => {
     const bm = userCtx(A, "branch_manager");
     const otherBranch = A.branches.find((b) => !bm.branchIds.includes(b.id))!.id;
-    let message = "";
-    try {
-      await withTenant(
-        bm,
-        (tx) => tx.execute(sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${otherBranch}, 'Phòng thử', 10)`),
-        app.db,
-      );
-    } catch (e) {
-      const err = e as { message: string; cause?: { message?: string } };
-      message = err.cause?.message ?? err.message;
-    }
-    expect(message).toMatch(/row-level security/);
+    const r = await attempt(bm, sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${otherBranch}, 'Phòng thử', 10)`);
+    expect(r.message).toMatch(/row-level security/);
   });
+});
+
+type Attempt = { ok: boolean; rows: number; code?: string; message?: string };
+
+/** Runs one statement in `ctx` and always rolls it back; reports success (rows) or the error. */
+async function attempt(ctx: RequestContext, statement: ReturnType<typeof sql>): Promise<Attempt> {
+  let out: Attempt = { ok: false, rows: 0 };
+  try {
+    await withTenant(
+      ctx,
+      async (tx) => {
+        const r = await rows<unknown>(tx, statement);
+        out = { ok: true, rows: r.length };
+        throw new Rollback();
+      },
+      app.db,
+    );
+  } catch (e) {
+    if (!(e instanceof Rollback)) {
+      const err = e as { message: string; cause?: { message?: string; code?: string } };
+      out = { ok: false, rows: 0, code: err.cause?.code, message: err.cause?.message ?? err.message };
+    }
+  }
+  return out;
+}
+
+const RLS_ERROR = /row-level security/;
+/**
+ * The statement got past the BEFORE triggers and the RLS WITH CHECK (Postgres checks RLS
+ * before constraints): it succeeded, or failed later on a unique key or a foreign key.
+ */
+const passedRls = (a: Attempt) => a.ok || a.code === "23505" || a.code === "23503";
+
+/** Columns an INSERT may name (generated columns excluded). */
+async function insertableColumns(table: string): Promise<string[]> {
+  const r = await rows<{ column_name: string }>(
+    owner.db,
+    sql`select column_name::text from information_schema.columns
+        where table_schema = 'public' and table_name = ${table} and is_generated = 'NEVER'
+          and (identity_generation is null or identity_generation = 'BY DEFAULT')
+        order by ordinal_position`,
+  );
+  return r.map((x) => x.column_name);
+}
+
+type Privileges = { insert: boolean; delete: boolean; updatable: string[] };
+
+/** What the app role (the DATABASE_URL user) may do on `table`: some tables are append-only. */
+async function appPrivileges(table: string): Promise<Privileges> {
+  const [p] = await rows<{ insert: boolean; delete: boolean; updatable: string[] }>(
+    app.db,
+    sql`select has_table_privilege(${table}, 'INSERT') as insert, has_table_privilege(${table}, 'DELETE') as delete,
+               coalesce(array_agg(column_name::text order by ordinal_position)
+                 filter (where has_column_privilege(${table}, column_name, 'UPDATE') and is_generated = 'NEVER'), '{}') as updatable
+        from information_schema.columns where table_schema = 'public' and table_name = ${table}`,
+  );
+  return p;
+}
+
+const PRIVILEGE_ERROR = "42501";
+
+/** INSERT ... SELECT copying the row at `ctid` with its branch_id replaced by `branchId`. */
+function copyInto(table: string, columns: string[], ctid: string, branchId: string) {
+  const list = sql.join(columns.map((c) => sql.identifier(c)), sql`, `);
+  const values = sql.join(
+    columns.map((c) => (c === "branch_id" ? sql`${branchId}::uuid` : sql.identifier(c))),
+    sql`, `,
+  );
+  return sql`insert into ${sql.identifier(table)} (${list}) select ${values} from ${sql.identifier(table)} where ctid = ${ctid}::tid returning 1`;
+}
+
+const moveTo = (table: string, ctid: string, branchId: string) =>
+  sql`update ${sql.identifier(table)} set branch_id = ${branchId}::uuid where ctid = ${ctid}::tid returning 1`;
+
+// ADR 0006 §6.2: in every branch-scoped table, a user limited to one branch can neither
+// insert a row into another branch, move one of its rows into another branch, nor update or
+// delete another branch's rows. Each refusal is paired with a control (same statement in the
+// user's own branch) that gets past RLS, so the refusal is the branch policy's doing.
+describe("a user restricted to one branch cannot write into another branch, in any branch-scoped table", () => {
+  for (const t of [A, B]) {
+    it(`${t.subdomain}: insert, move into, update and delete across branches are refused`, async () => {
+      const proven = { insert: new Set<string>(), move: new Set<string>() };
+      const failures: string[] = [];
+      for (const table of scoped) {
+        const columns = await insertableColumns(table);
+        const may = await appPrivileges(table);
+        for (const own of t.branches) {
+          const other = t.branches.find((b) => b.id !== own.id)!;
+          const ctx = { ...userCtx(t, "owner"), branchIds: [own.id] };
+          const label = `${table} (${own.code} -> ${other.code})`;
+          const refusedByGrant = (a: Attempt, what: string) => {
+            if (a.ok || a.code !== PRIVILEGE_ERROR) failures.push(`${label}: ${what} should be refused by the grants ${JSON.stringify(a)}`);
+          };
+
+          // Rows of the other branch can be neither updated nor deleted (they are invisible).
+          const anyColumn = may.updatable[0] ?? "branch_id";
+          const upd = await attempt(
+            ctx,
+            sql`update ${sql.identifier(table)} set ${sql.identifier(anyColumn)} = ${sql.identifier(anyColumn)} where branch_id = ${other.id}::uuid returning 1`,
+          );
+          if (may.updatable.length === 0) refusedByGrant(upd, "update (append-only table)");
+          else if (!upd.ok || upd.rows !== 0) failures.push(`${label}: update of the other branch's rows ${JSON.stringify(upd)}`);
+          const del = await attempt(ctx, sql`delete from ${sql.identifier(table)} where branch_id = ${other.id}::uuid returning 1`);
+          if (!may.delete) refusedByGrant(del, "delete");
+          else if (!del.ok || del.rows !== 0) failures.push(`${label}: delete of the other branch's rows ${JSON.stringify(del)}`);
+
+          const candidates = await withTenant(
+            ctx,
+            (tx) => rows<{ ctid: string }>(tx, sql`select ctid::text from ${sql.identifier(table)} where branch_id = ${own.id}::uuid limit 5`),
+            app.db,
+          );
+          for (const { ctid } of candidates) {
+            if (!proven.insert.has(table)) {
+              if (!may.insert) {
+                refusedByGrant(await attempt(ctx, copyInto(table, columns, ctid, other.id)), "insert");
+                proven.insert.add(table);
+              } else if (passedRls(await attempt(ctx, copyInto(table, columns, ctid, own.id)))) {
+                const denied = await attempt(ctx, copyInto(table, columns, ctid, other.id));
+                if (denied.ok || !RLS_ERROR.test(denied.message ?? "")) failures.push(`${label}: insert into the other branch ${JSON.stringify(denied)}`);
+                proven.insert.add(table);
+              }
+            }
+            if (!proven.move.has(table)) {
+              if (!may.updatable.includes("branch_id")) {
+                // branch_id cannot be changed at all by the app role (column grants).
+                refusedByGrant(await attempt(ctx, moveTo(table, ctid, other.id)), "moving a row (branch_id not updatable)");
+                proven.move.add(table);
+              } else {
+                const control = await attempt(ctx, moveTo(table, ctid, own.id));
+                if (passedRls(control) && control.rows <= 1) {
+                  const denied = await attempt(ctx, moveTo(table, ctid, other.id));
+                  if (denied.ok || !RLS_ERROR.test(denied.message ?? "")) failures.push(`${label}: move into the other branch ${JSON.stringify(denied)}`);
+                  proven.move.add(table);
+                }
+              }
+            }
+          }
+        }
+      }
+      expect(failures).toEqual([]);
+      // Every table had a row whose control got past RLS, so each refusal above was meaningful.
+      expect(scoped.filter((x) => !proven.insert.has(x)), "tables without an insert check").toEqual([]);
+      expect(scoped.filter((x) => !proven.move.has(x)), "tables without a move check").toEqual([]);
+    });
+  }
 });

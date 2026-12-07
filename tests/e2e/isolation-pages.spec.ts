@@ -1,17 +1,19 @@
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { STAFF_ROLES } from "../../src/db/schema";
 import { sectionSegments, type ShellKind } from "../../src/components/shells/nav-config";
 import { can, type PermissionContext } from "../../src/lib/permissions/map";
 import { staffSectionPermission, type SectionPermission } from "../../src/lib/permissions/sections";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { deniedEntriesOf, SEED, seedUser } from "./db";
+import { auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
 
 // Tenant-isolation and permission suite for staff and teacher pages (issue #7 AC3, AC4).
-// Pages are discovered from src/app/staff and src/app/teacher; `[section]` is expanded from the
-// navigation config. A new static staff page must declare its permission in PAGE_PERMISSIONS
-// (null = open to all staff), otherwise the discovery test fails.
+// Pages are discovered from src/app/staff and src/app/teacher; `/<shell>/[section]` is expanded
+// from the navigation config. A new static staff page must declare its permission in
+// PAGE_PERMISSIONS (null = open to all staff), and any other dynamic segment, in either shell,
+// fails the discovery test until this file learns how to fill it: no page is skipped silently.
 
 const APP_DIR = path.join(__dirname, "..", "..", "src", "app");
 const FORBIDDEN_TEXT = "Bạn không có quyền xem trang này";
@@ -25,6 +27,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
 };
 
 type StaffPage = { path: string; permission: SectionPermission; shell: ShellKind };
+type Discovery = { patterns: string[]; pages: StaffPage[]; unhandled: string[] };
 
 function pagePatterns(dir: string, segments: string[]): string[] {
   const found: string[] = [];
@@ -40,24 +43,30 @@ function pagePatterns(dir: string, segments: string[]): string[] {
   return found.sort();
 }
 
-/** Every concrete page URL of a shell, with the permission it needs. */
-function discoverPages(shell: "staff" | "teacher"): { patterns: string[]; pages: StaffPage[] } {
+/**
+ * Every concrete page URL of a shell, with the permission it needs. Patterns with a dynamic
+ * segment other than the shell's own `/<shell>/[section]` are returned in `unhandled`.
+ */
+function discoverPages(shell: "staff" | "teacher"): Discovery {
   const patterns = pagePatterns(path.join(APP_DIR, shell), [shell]);
   const pages: StaffPage[] = [];
+  const unhandled: string[] = [];
   for (const pattern of patterns) {
     const declared = shell === "staff" ? PAGE_PERMISSIONS[pattern] : null;
-    if (pattern.endsWith("/[section]")) {
+    if (pattern === `/${shell}/[section]`) {
       for (const section of sectionSegments(shell)) {
         const p = pattern.replace("[section]", section);
         // A static page with the same path wins over the dynamic one.
         if (patterns.includes(p)) continue;
         pages.push({ path: p, permission: shell === "staff" ? staffSectionPermission(section) : null, shell });
       }
-    } else if (!pattern.includes("[")) {
+    } else if (pattern.includes("[")) {
+      unhandled.push(pattern);
+    } else {
       pages.push({ path: pattern, permission: declared === "per-section" || declared === undefined ? null : declared, shell });
     }
   }
-  return { patterns, pages };
+  return { patterns, pages, unhandled };
 }
 
 const STAFF = discoverPages("staff");
@@ -79,17 +88,19 @@ async function settled(page: Page) {
   await expect(page.locator("main").getByRole("heading", { level: 1 }).or(page.getByText(FORBIDDEN_TEXT)).first()).toBeVisible();
 }
 
-test("discovery: every staff page declares its permission, and the dynamic sections expand", ({}, info) => {
+test("discovery: every staff page declares its permission, the dynamic sections expand, and no dynamic page is left out", ({}, info) => {
   desktopOnly(info);
+  // Any dynamic segment other than /<shell>/[section], staff or teacher, must be taught here.
+  expect(STAFF.unhandled, "teach isolation-pages.spec.ts how to fill these staff segments").toEqual([]);
+  expect(TEACHER.unhandled, "teach isolation-pages.spec.ts how to fill these teacher segments").toEqual([]);
   for (const pattern of STAFF.patterns) {
-    if (pattern.includes("[") && !pattern.endsWith("/[section]")) {
-      throw new Error(`${pattern}: teach isolation-pages.spec.ts how to fill this segment`);
-    }
     expect(Object.hasOwn(PAGE_PERMISSIONS, pattern), `${pattern}: add it to PAGE_PERMISSIONS`).toBe(true);
   }
   for (const pattern of Object.keys(PAGE_PERMISSIONS)) expect(STAFF.patterns, "stale PAGE_PERMISSIONS entry").toContain(pattern);
   expect(STAFF.pages.map((p) => p.path)).toEqual(expect.arrayContaining(["/staff", "/staff/tuition", "/staff/students/import"]));
   expect(TEACHER.pages.length).toBeGreaterThan(1);
+  // Every staff role of the schema has a seed user, so the matrix below covers all roles.
+  for (const role of STAFF_ROLES) expect(seedUser(SEED.A, role), `seed user for ${role}`).toBeDefined();
 });
 
 test("center A's session replayed on center B's subdomain opens no staff or teacher page", async ({ page, baseURL, context }, info) => {
@@ -104,28 +115,41 @@ test("center A's session replayed on center B's subdomain opens no staff or teac
   }
 });
 
-// Permission matrix for pages: each seeded role of center A against every staff page that
-// checks a permission. The refusal is shown in the page and audited (`permission.denied`).
-for (const role of ["owner", "branch_manager", "accountant", "hr", "sales", "teacher"]) {
-  test(`${role}: staff pages open or refuse exactly as the permission map says, and refusals are audited`, async ({ page, baseURL }) => {
-    const since = new Date(Date.now() - 1000);
-    const ctx = ctxOf(role);
-    await signIn(page, baseURL, CENTER_A.label, role);
-    const denied: string[] = [];
-    for (const p of STAFF.pages) {
-      const allowed = p.permission === null || can(ctx, p.permission.action, p.permission.resource);
-      await page.goto(centerUrl(baseURL, CENTER_A.label, p.path));
-      await settled(page);
-      await expect(page.getByText(FORBIDDEN_TEXT), `${role} ${p.path}`).toHaveCount(allowed ? 0 : 1);
-      if (!allowed && p.permission) denied.push(`${p.permission.resource}.${p.permission.action}`);
+// Permission matrix for pages: every staff role (STAFF_ROLES) of center A against every staff
+// page that checks a permission. The refusal is shown in the page and audited
+// (`permission.denied`) exactly for the refused pages; the entries are those written with this
+// test's own user agent, so the phone and desktop runs cannot satisfy each other's checks.
+for (const role of STAFF_ROLES) {
+  test(`${role}: staff pages open or refuse exactly as the permission map says, and refusals are audited`, async ({ browser, baseURL }) => {
+    const ua = auditMarker();
+    const context = await browser.newContext({ userAgent: ua });
+    try {
+      const page = await context.newPage();
+      const ctx = ctxOf(role);
+      const before = await deniedEntriesTagged(SEED.A, ctx.userId, ua);
+      expect(before).toEqual([]);
+      await signIn(page, baseURL, CENTER_A.label, role);
+      const denied: string[] = [];
+      for (const p of STAFF.pages) {
+        const allowed = p.permission === null || can(ctx, p.permission.action, p.permission.resource);
+        await page.goto(centerUrl(baseURL, CENTER_A.label, p.path));
+        await settled(page);
+        await expect(page.getByText(FORBIDDEN_TEXT), `${role} ${p.path}`).toHaveCount(allowed ? 0 : 1);
+        if (!allowed && p.permission) denied.push(`${p.permission.resource}.${p.permission.action}`);
+      }
+      // Not vacuous: settings is owner-only, so every other role meets at least one refusal.
+      if (role === "owner") expect(denied).toEqual([]);
+      else expect(denied.length, `${role} should be refused somewhere`).toBeGreaterThan(0);
+      const fresh = newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua));
+      // Entries for exactly the refused permissions: each refusal is audited, and no page the
+      // role may open writes one. (A refused page visit currently writes its entry twice, see
+      // the PR notes; the check is on the set of permissions, not on the count.)
+      const keys = [...new Set(fresh.map((e) => e.data?.permission))].sort();
+      expect(keys, `${role}: permission.denied entries`).toEqual([...new Set(denied)].sort());
+      for (const e of fresh) expect(e.data?.role).toBe(role);
+    } finally {
+      await context.close();
     }
-    // Not vacuous: settings is owner-only, so every other role meets at least one refusal.
-    if (role === "owner") expect(denied).toEqual([]);
-    else expect(denied.length, `${role} should be refused somewhere`).toBeGreaterThan(0);
-    const entries = await deniedEntriesOf(SEED.A, ctx.userId, since);
-    const keys = entries.map((e) => e.data?.permission);
-    for (const key of denied) expect(keys, `${role}: audit entry for ${key}`).toContain(key);
-    for (const e of entries) expect(e.data?.role).toBe(role);
   });
 }
 

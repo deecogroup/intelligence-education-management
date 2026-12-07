@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type TestInfo } from "@playwright/test";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { deniedEntriesOf, SEED, seedUser } from "./db";
+import { auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser, type SeedCenter } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
 
 // Tenant-isolation and branch suite for Route Handlers (issue #7 AC3, AC4). Every route file
@@ -93,20 +93,28 @@ type Caller = { api: APIRequestContext; host: string; cookie: string; close: () 
 
 /** Signs in through the login page and returns a request context with that session. */
 async function callerFor(browser: Browser, baseURL: string | undefined, center: string, role: string): Promise<Caller> {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ userAgent: auditMarker() });
   const page = await context.newPage();
   await signIn(page, baseURL, center, role);
   const cookie = (await context.cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
   return { api: context.request, host: hostOf(baseURL, center), cookie, close: () => context.close() };
 }
 
-/** Calls one route; `host` and `cookie` may be swapped to replay a session on another center. */
-async function call(c: Pick<Caller, "api" | "host" | "cookie">, route: ApiRoute, method: Method, t: Target) {
+/**
+ * Calls one route; `host` and `cookie` may be swapped to replay a session on another center.
+ * `userAgent` (auditMarker()) tags the audit entries this one request writes.
+ */
+async function call(c: Pick<Caller, "api" | "host" | "cookie">, route: ApiRoute, method: Method, t: Target, userAgent = auditMarker()) {
   const body = method === "GET" || method === "HEAD" ? {} : (BODIES[`${method} ${route.pattern}`]?.(t) ?? { data: {} });
   const res = await c.api.fetch(urlFor(route, t), {
     method,
     // Node cannot resolve *.localhost: send the center's Host header to baseURL instead.
-    headers: { host: c.host, cookie: c.cookie, ...(body.data !== undefined ? { "content-type": "application/json" } : {}) },
+    headers: {
+      host: c.host,
+      cookie: c.cookie,
+      "user-agent": userAgent,
+      ...(body.data !== undefined ? { "content-type": "application/json" } : {}),
+    },
     data: body.data,
     multipart: body.multipart,
     maxRedirects: 0,
@@ -141,7 +149,46 @@ function namesBranch(route: ApiRoute, method: Method): boolean {
   return body !== undefined && JSON.stringify(body).includes(sentinel);
 }
 
-const ownTargetDenied = (status: number) => status === 401 || status === 403 || status === 404;
+/** The positive controls must reach the handler: no refusal and no server error. */
+const ownTargetRefused = (status: number) => status === 401 || status === 403 || status === 404 || status >= 500;
+
+/**
+ * Calls a route aimed at a record the caller may not see and checks the answer ADR 0007
+ * prescribes (docs/decisions/0007-api-conventions.md, entry point step 4): a row hidden by RLS
+ * is `not_found` (404, body { error: { code: "not_found" } }) and writes no
+ * `permission.denied` entry; only a request that itself names a branch the user does not
+ * have is refused with 403 `auth.forbidden`, audited once with that branch (`auditBranch`).
+ * The audit entries are those tagged with this request's own user agent, compared before
+ * and after the call.
+ */
+async function expectRefused(
+  c: Caller,
+  center: SeedCenter,
+  user: { id: string; role: string },
+  route: ApiRoute,
+  method: Method,
+  target: Target,
+  auditBranch: string | null,
+): Promise<{ status: number; text: string }> {
+  const ua = auditMarker();
+  const before = await deniedEntriesTagged(center, user.id, ua);
+  const res = await call(c, route, method, target, ua);
+  const fresh = newEntries(before, await deniedEntriesTagged(center, user.id, ua));
+  const label = `${method} ${route.pattern} -> ${res.status} ${res.text}`;
+  const json = method === "HEAD" ? undefined : JSON.parse(res.text || "null");
+  if (namesBranch(route, method)) {
+    expect(res.status, `${label}: the request names a branch, 403 expected`).toBe(403);
+    if (method !== "HEAD") expect(json, label).toEqual({ error: { code: "auth.forbidden" } });
+    expect(fresh.length, `${label}: exactly one permission.denied entry`).toBe(1);
+    expect(fresh[0].data, label).toMatchObject({ role: user.role });
+    if (auditBranch) expect(fresh[0].branch_id, `${label}: the entry names the refused branch`).toBe(auditBranch);
+  } else {
+    expect(res.status, `${label}: a record hidden by RLS is not_found (ADR 0007), never forbidden`).toBe(404);
+    if (method !== "HEAD") expect(json, label).toEqual({ error: { code: "not_found" } });
+    expect(fresh, `${label}: a hidden record is not a permission refusal, so no permission.denied entry`).toEqual([]);
+  }
+  return res;
+}
 
 // The API checks do not depend on the viewport: run them once, in the desktop project.
 const apiOnly = (info: TestInfo) => test.skip(info.project.name !== "desktop", "API checks run once (desktop project)");
@@ -188,19 +235,20 @@ test.describe("API route discovery", () => {
   });
 });
 
+// Not serial: each test stands alone, so one failure does not hide the others.
 test.describe("tenant isolation: center A's session against center B's ids", () => {
-  test.describe.configure({ mode: "serial" });
 
-  test("every tenant-scoped route answers 403 or 404 and never B's data", async ({ browser, baseURL }, info) => {
+  test("every tenant-scoped route answers 404 not_found for B's ids (403 only where the request names a branch) and never B's data", async ({ browser, baseURL }, info) => {
     apiOnly(info);
     const ownerA = await callerFor(browser, baseURL, CENTER_A.label, "owner");
+    const userA = seedUser(SEED.A, "owner");
     try {
       // Positive control: the same calls with A's own ids reach the handler, so the refusals
       // below come from the tenant check, not from a malformed request.
       const own = await preparedJob(ownerA, CENTER_A.branch1);
       for (const { route, method } of CALLS) {
         const res = await call(ownerA, route, method, own);
-        expect(ownTargetDenied(res.status), `${method} ${route.pattern} with A's own ids: ${res.status} ${res.text}`).toBe(false);
+        expect(ownTargetRefused(res.status), `${method} ${route.pattern} with A's own ids: ${res.status} ${res.text}`).toBe(false);
       }
 
       // B's seeded job, and a job B creates now (so a newly written row is also hidden).
@@ -209,8 +257,8 @@ test.describe("tenant isolation: center A's session against center B's ids", () 
       await ownerB.close();
       for (const target of [B_SEEDED, fresh]) {
         for (const { route, method } of CALLS) {
-          const res = await call(ownerA, route, method, target);
-          expect([403, 404], `${method} ${route.pattern} with B's ids: ${res.status} ${res.text}`).toContain(res.status);
+          // B's branch cannot be stored on A's audit entry (it is not A's branch): no branch check.
+          const res = await expectRefused(ownerA, SEED.A, userA, route, method, target, null);
           expect(res.text).not.toContain(SEED.B.name);
           for (const s of SEED.B.records.students) expect(res.text).not.toContain(s.fullName);
         }
@@ -246,7 +294,7 @@ test.describe("branch restriction: a user of branch 1 against branch 2", () => {
     expect(BM.branchIds).toEqual([CENTER_A.branch1]);
   });
 
-  test("every route refuses branch 2's records: 403 and audited where the branch is named, 404 where RLS hides the row", async ({ browser, baseURL }, info) => {
+  test("every route refuses branch 2's records: 404 not_found where RLS hides the row, 403 and audited only where the request names the branch", async ({ browser, baseURL }, info) => {
     apiOnly(info);
     const owner = await callerFor(browser, baseURL, CENTER_A.label, "owner");
     const inBranch1 = await preparedJob(owner, CENTER_A.branch1);
@@ -258,23 +306,10 @@ test.describe("branch restriction: a user of branch 1 against branch 2", () => {
       // Positive control: branch 1 works for them.
       for (const { route, method } of CALLS) {
         const res = await call(bm, route, method, inBranch1);
-        expect(ownTargetDenied(res.status), `${method} ${route.pattern} in branch 1: ${res.status} ${res.text}`).toBe(false);
+        expect(ownTargetRefused(res.status), `${method} ${route.pattern} in branch 1: ${res.status} ${res.text}`).toBe(false);
       }
       for (const { route, method } of CALLS) {
-        const since = new Date(Date.now() - 1000);
-        const res = await call(bm, route, method, inBranch2);
-        const label = `${method} ${route.pattern} in branch 2: ${res.status} ${res.text}`;
-        expect([403, 404], label).toContain(res.status);
-        if (namesBranch(route, method)) {
-          // The client names the branch (form field): refused with 403 (roles.md).
-          expect(res.status, label).toBe(403);
-          expect(JSON.parse(res.text)).toEqual({ error: { code: "auth.forbidden" } });
-        }
-        if (res.status === 403) {
-          const entries = await deniedEntriesOf(SEED.A, BM.id, since);
-          expect(entries.map((e) => e.branch_id), `${label}: permission.denied audit entry`).toContain(CENTER_A.branch2);
-          for (const e of entries) expect(e.data).toMatchObject({ role: "branch_manager" });
-        }
+        await expectRefused(bm, SEED.A, BM, route, method, inBranch2, CENTER_A.branch2);
       }
     } finally {
       await bm.close();
