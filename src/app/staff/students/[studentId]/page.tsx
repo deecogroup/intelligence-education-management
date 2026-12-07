@@ -13,7 +13,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { tenant, withTenant } from "@/db";
 import { requireStaff } from "@/lib/auth";
 import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
-import { formatDate, formatDateTime, formatVnd } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format/date";
+import { formatVnd } from "@/lib/format/money";
 import { can, checkPageAccess } from "@/lib/permissions";
 import { formatVnPhone } from "@/lib/phone";
 import { getStudentProfile, type StudentProfile } from "@/modules/records/students";

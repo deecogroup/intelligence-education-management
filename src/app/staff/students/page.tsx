@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { withTenant } from "@/db";
 import { requireStaff } from "@/lib/auth";
 import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
-import { formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/format/date";
 import { checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { formatVnPhone } from "@/lib/phone";
 import { listCourseOptions, listStudents, type StudentListItem } from "@/modules/records/students";

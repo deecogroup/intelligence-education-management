@@ -1,5 +1,5 @@
-// Shared display formatters (glossary "Formatting rules"). Components call these instead of
-// formatting by hand.
+// Dates and times for display (glossary "Dates"). Components call these instead of formatting
+// by hand. Money: ./money.ts.
 
 /** A calendar date `YYYY-MM-DD` as `dd/MM/yyyy`; never converted between time zones. */
 export function formatDate(value: string | null | undefined): string {
@@ -26,7 +26,3 @@ export function formatDateTime(value: Date, timeZone: string): string {
   return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 }
 
-/** Whole đồng as `1.500.000 ₫`. */
-export function formatVnd(amount: number): string {
-  return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(amount);
-}
