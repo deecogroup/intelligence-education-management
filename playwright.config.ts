@@ -46,6 +46,10 @@ export default defineConfig({
           FEATURE_IMPORT_WIZARD: "on",
           TRUSTED_PROXY_HOPS: "1",
           AUTH_EMAIL_HMAC_KEY: process.env.AUTH_EMAIL_HMAC_KEY ?? "e2e-test-only-email-hmac-key-not-secret",
+          // DEPLOY_ENV=test: dev-only pages and the fake one-time code outbox (ADR 0009); the
+          // production build would otherwise count as production.
+          DEPLOY_ENV: "test",
+          OTP_CHANNEL: "fake",
           // Uploaded files go to a temporary directory (production builds refuse memory storage).
           FILE_STORAGE_DIR: process.env.FILE_STORAGE_DIR ?? path.join(tmpdir(), "iem-e2e-files"),
         },

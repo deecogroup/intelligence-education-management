@@ -9,6 +9,13 @@ import { z } from "zod";
 /** Local development default. Never used in production: there it must be set explicitly. */
 export const DEV_ROOT_DOMAIN = "localhost:3000";
 
+export const DEPLOY_ENVS = ["development", "test", "staging", "production"] as const;
+export type DeployEnv = (typeof DEPLOY_ENVS)[number];
+
+/** Values of OTP_CHANNEL. Only `fake` is implemented (#42); see ADR 0009 §2. */
+export const OTP_CHANNELS = ["fake", "sms", "zalo"] as const;
+const IMPLEMENTED_OTP_CHANNELS: ReadonlySet<string> = new Set(["fake"]);
+
 /**
  * Public development key for the email HMAC. Never used in production (parseEnv requires
  * AUTH_EMAIL_HMAC_KEY there). Rate-limit rows made with it reveal nothing a guess could not.
@@ -67,6 +74,15 @@ const schema = z
       .regex(/^[0-5]$/, "TRUSTED_PROXY_HOPS must be an integer from 0 to 5")
       .transform(Number)
       .optional(),
+    // Which deployment this is (ADR 0009 §1). NODE_ENV cannot tell: Playwright and staging both
+    // run a production build. Default: production when NODE_ENV=production (fail-safe), else
+    // development. development and test are refused unless the root domain is localhost.
+    // Code that asks "is this a real deployment?" reads DEPLOY_ENV, never NODE_ENV.
+    DEPLOY_ENV: z.enum(DEPLOY_ENVS).optional(),
+    // Channel for portal one-time codes (ADR 0009 §2, #42): fake | sms | zalo. Unset means fake
+    // in development and test, and codes disabled on staging and production. fake is refused
+    // in production; sms and zalo are not implemented yet.
+    OTP_CHANNEL: z.enum(OTP_CHANNELS).optional(),
     // Sign-in (#5, 0004-auth §4). Key for HMAC-SHA256 of the normalised email in login_attempt
     // (rate limiting without storing emails). At least 32 characters, random, from the secret
     // store. Required when NODE_ENV=production; elsewhere a fixed, public development key is used.
@@ -113,13 +129,20 @@ const schema = z
       });
     }
   })
-  .transform((value) => ({
-    ...value,
-    APP_ROOT_DOMAIN: value.APP_ROOT_DOMAIN ?? DEV_ROOT_DOMAIN,
-    TRUSTED_PROXY_HOPS: value.TRUSTED_PROXY_HOPS ?? 0,
-    AUTH_EMAIL_HMAC_KEY: value.AUTH_EMAIL_HMAC_KEY ?? DEV_EMAIL_HMAC_KEY,
-    AUTH_INSECURE_DEV_COOKIE: value.AUTH_INSECURE_DEV_COOKIE === "1",
-  }));
+  .transform((value) => {
+    const DEPLOY_ENV = value.DEPLOY_ENV ?? (value.NODE_ENV === "production" ? "production" : "development");
+    const devLike = DEPLOY_ENV === "development" || DEPLOY_ENV === "test";
+    return {
+      ...value,
+      DEPLOY_ENV,
+      /** null = one-time codes disabled (sending returns channel_not_configured). */
+      OTP_CHANNEL: value.OTP_CHANNEL ?? (devLike ? ("fake" as const) : null),
+      APP_ROOT_DOMAIN: value.APP_ROOT_DOMAIN ?? DEV_ROOT_DOMAIN,
+      TRUSTED_PROXY_HOPS: value.TRUSTED_PROXY_HOPS ?? 0,
+      AUTH_EMAIL_HMAC_KEY: value.AUTH_EMAIL_HMAC_KEY ?? DEV_EMAIL_HMAC_KEY,
+      AUTH_INSECURE_DEV_COOKIE: value.AUTH_INSECURE_DEV_COOKIE === "1",
+    };
+  });
 
 export type Env = z.infer<typeof schema>;
 
@@ -135,7 +158,25 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   if (parsed.AUTH_INSECURE_DEV_COOKIE && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
     throw new Error("AUTH_INSECURE_DEV_COOKIE=1 is only allowed when APP_ROOT_DOMAIN is localhost");
   }
+  // Dev-only pages (the fake outbox) open in development and test: never on a real host.
+  if (isDevLike(parsed) && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
+    throw new Error(`DEPLOY_ENV=${parsed.DEPLOY_ENV} is only allowed when APP_ROOT_DOMAIN is localhost`);
+  }
+  if (parsed.OTP_CHANNEL === "fake" && parsed.DEPLOY_ENV === "production") {
+    throw new Error(
+      "OTP_CHANNEL=fake is not allowed when DEPLOY_ENV=production: one-time codes would never reach anyone. " +
+        "Set OTP_CHANNEL to a real channel, or leave it unset to disable one-time codes.",
+    );
+  }
+  if (parsed.OTP_CHANNEL !== null && !IMPLEMENTED_OTP_CHANNELS.has(parsed.OTP_CHANNEL)) {
+    throw new Error(`OTP_CHANNEL=${parsed.OTP_CHANNEL} is not implemented yet; use fake or leave it unset`);
+  }
   return parsed;
+}
+
+/** True in development and test deployments, where dev-only pages and the fake outbox exist. */
+export function isDevLike(value: Pick<Env, "DEPLOY_ENV">): boolean {
+  return value.DEPLOY_ENV === "development" || value.DEPLOY_ENV === "test";
 }
 
 let cached: Env | undefined;
