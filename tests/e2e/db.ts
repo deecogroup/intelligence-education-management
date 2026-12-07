@@ -37,3 +37,25 @@ export async function deniedEntriesOf(t: SeedCenter, userId: string, since: Date
     await close();
   }
 }
+
+export type AuditEntry = { action: string; entity_type: string; entity_id: string | null; branch_id: string | null; data: Record<string, unknown> | null };
+
+/** Audit entries with `action` written by a user since `since`, newest first. */
+export async function auditEntriesOf(t: SeedCenter, userId: string, action: string, since: Date): Promise<AuditEntry[]> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for audit checks (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const owner = seedUser(t, "owner");
+    return await withTenant(
+      { tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) },
+      async (tx) =>
+        (await tx.execute(sql`select action, entity_type, entity_id, branch_id, data from audit_log
+          where action = ${action} and actor_user_id = ${userId} and occurred_at >= ${since.toISOString()}::timestamptz
+          order by occurred_at desc`)) as unknown as AuditEntry[],
+      db,
+    );
+  } finally {
+    await close();
+  }
+}

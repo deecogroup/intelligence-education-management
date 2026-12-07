@@ -77,6 +77,9 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `syllabusLesson` | Bài học | Bài | Planned lesson in the syllabus. |
 | `progress` | Tiến độ | | "Đã học / Bài tiếp theo". |
 | `learningGoal` | Mục tiêu học | | |
+| `schoolGrade` | Lớp ở trường | Lớp | The class a student attends at school ("Lớp 5"), never "Lớp" alone, which means a class at the center. |
+| `primaryContact` | Liên hệ chính | | The parent the center contacts first. |
+| `messageRecipient` | Người nhận tin nhắn | | Parent, student or both. |
 | `enrolment` | Ghi danh ⚠️ | Đăng ký, đăng ký học | Noun and verb. Q5. |
 | `registrationForm` | Phiếu ghi danh | Phiếu đăng ký | |
 | `contract` | Hợp đồng | | |
@@ -114,6 +117,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `completed` | Đã hoàn thành |
 | `transferred` | Đã chuyển |
 | `refunded` | Đã hoàn học phí |
+| `finished` | Đã hoàn thành |
+| `cancelled` | Đã hủy |
 
 **Leaving reason** (`leavingReason`). Default list; the reasons are a tenant setting.
 

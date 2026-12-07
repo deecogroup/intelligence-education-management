@@ -86,6 +86,13 @@ export const AUDIT_METADATA_SCHEMAS = {
     recipientMasked: z.string().regex(MASKED_PHONE),
   },
   "portal.account_detached": { previousMasked: z.string().regex(MASKED_PHONE) },
+  "student.list_viewed": {
+    /** Rows shown on the page. */
+    rows: COUNT,
+    /** Whether a search term was given (the term itself is never stored). */
+    searched: z.boolean(),
+  },
+  "student.viewed": {},
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

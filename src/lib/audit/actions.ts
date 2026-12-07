@@ -59,6 +59,14 @@ export const AUDIT_ACTIONS = [
    * `portal_account`; masked phone it lost.
    */
   "portal.account_detached",
+  /**
+   * Office staff loaded the student list (issue #32): names, dates of birth and parent phones
+   * of minors. One entry per list load, not per row (ADR 0007 step 5). Entity = the branch
+   * listed, or the tenant for several branches. Counts only, never the search text.
+   */
+  "student.list_viewed",
+  /** Office staff opened a student's profile (issue #32 AC8). Entity = the `student`. */
+  "student.viewed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

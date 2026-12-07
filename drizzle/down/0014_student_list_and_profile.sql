@@ -1,0 +1,18 @@
+-- Rollback of 0014_student_list_and_profile. Applied by `pnpm db:rollback` as the owner role.
+-- Drops app_fold_text() and restores the 0012 list of audit actions. Refuses to run while
+-- audit_log holds student.list_viewed or student.viewed entries: audit history is never
+-- deleted or rewritten, so such entries must be exported and removed by hand (an owner
+-- decision) before rolling back.
+-- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
+ALTER TABLE "audit_log" NO FORCE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "audit_log" WHERE "action" IN ('student.list_viewed', 'student.viewed')) THEN
+    RAISE EXCEPTION 'audit_log has student.list_viewed or student.viewed entries; remove them by hand before rolling back 0014';
+  END IF;
+END $$;
+ALTER TABLE "audit_log" FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON FUNCTION app_fold_text(text) FROM iem_app;
+DROP FUNCTION IF EXISTS app_fold_text(text);
+ALTER TABLE "audit_log" DROP CONSTRAINT IF EXISTS "audit_log_action_check";
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached'));
