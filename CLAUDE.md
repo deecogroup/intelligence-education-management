@@ -1,0 +1,84 @@
+# Intelligence Education Management – project rules
+
+Every agent and every session reads this file first. Keep it short and current; details live in `docs/`.
+
+## What we are building
+
+A multi-tenant SaaS web app that runs language centers end to end: students and families, leads, courses, enrolments, tuition and payments, classes, rooms and schedules, teachers (calendar, leave, pay), student care (attendance, lesson reports, homework, renewals), promotions, sales and commission, and an owner dashboard. Parents and students use a portal and receive messages through Zalo Official Account.
+
+- **Web app only.** No native apps. Responsive: phone-first for teacher and parent/student screens, desktop-first for office staff screens. Optionally installable as a PWA.
+- **Multi-tenant:** one center = one tenant = one subdomain (`<center>.<domain>`), with its own logo and colors. Centers have branches.
+- **Production software**, not a prototype. Target: pilot go-live with the first tenant 6 weeks after kickoff.
+- **Vietnamese first:** all user-facing text is Vietnamese, from the glossary in `docs/content/glossary.md`. Code, comments and docs are in English.
+
+## This repository is PUBLIC
+
+- **Never commit** real customer names, real personal data (students, parents, teachers, phone numbers), customer files (Excel, syllabi), pricing or commercial terms, secrets, keys, connection strings, or `.env` files.
+- Refer to customers as "tenant" or "the pilot center". Sample data is generated and obviously fake.
+- Business-sensitive analysis stays in the team's private workspace, not here.
+- If you notice anything sensitive in a diff, stop and tell the owner instead of committing it.
+
+## Team of agents (`.claude/agents/`)
+
+| Agent | Owns |
+|---|---|
+| `analyst` | Stories, acceptance criteria, backlog (GitHub Issues), decisions-and-defaults register |
+| `architect` | Schema and migrations (sole owner), tenancy and RLS design, API contracts, decision records |
+| `platform-engineer` | Infra, CI/CD, environments, subdomains, auth, permissions plumbing, audit log, backups, monitoring |
+| `ux-content` | Design system, theming, Vietnamese copy and glossary, message templates, UI review |
+| `fullstack-builder` | One vertical slice per session: API + screens + unit tests |
+| `integrations-ai` | Zalo, SMS one-time codes, email, AI features, message queue |
+| `qa` | Test plans, Playwright end-to-end tests, tenant-isolation and permission tests |
+| `reviewer` | Independent read-only review of every PR |
+
+The owner (a human) is the Product Owner and makes all business decisions. The main session acts as orchestrator.
+
+## Slices (each builder owns one)
+
+- **A – Records & money:** Excel import, students and families, merge, courses, enrolments, payments, receipts, overdue, refunds/transfers/pauses, finance reports
+- **B – Student care & portal:** syllabus, attendance, absences, lesson reports and exercises, make-up credits, renewals, parent/student portal
+- **C – Schedule & teachers:** rooms, classes, sessions, holidays, clash checks, waiting lists, availability, leave, substitutes, teacher pay
+- **D – Growth & owner:** leads, promotions, price calculator, vouchers, referrals, discount approval, targets, commission, owner dashboard
+
+## Workflow
+
+```
+analyst story → architect (schema/contract OK) → fullstack-builder → ux-content review → qa tests → reviewer → owner merges
+```
+
+1. Work only from a GitHub Issue with acceptance criteria. No issue, no code.
+2. One issue per branch and per PR. Branch name: `<slice>/<issue-number>-<short-name>`, e.g. `a/42-excel-import-mapping`.
+3. Small PRs. Unfinished features merge behind a feature flag, so `main` always deploys.
+4. Never change the database schema yourself unless you are the `architect`. Ask for a schema change in the issue.
+5. Never deploy by hand. Deployment happens only through GitHub Actions.
+6. When a business rule is unclear, do not invent one silently. Use the default in `docs/decisions/defaults.md` if one exists; otherwise add a question to that file, implement the most reversible option as a tenant setting, and mention it in the PR.
+
+## Engineering rules
+
+- **Stack:** see `docs/decisions/0002-stack.md` (status: Proposed until the owner accepts).
+- **Tenancy:** every tenant-owned table has `tenant_id`, and Postgres row-level security enforces it. Every request is checked against tenant **and** allowed branches. Never query without tenant context.
+- **Permissions:** role × branch. Tuition and payments, teacher pay, and sales commission each have restricted visibility (see `docs/specs/roles.md`). Test the restriction, not just the happy path.
+- **Anything that differs between centers is a tenant setting**, not hard-coded: commission and promotion rules, message templates and timing, lead stages, overdue rules, holidays, pay rates, custom fields, roles.
+- **Money:** store VND as integer amounts. Never floats.
+- **Dates and times:** store UTC, display in the tenant's time zone (default `Asia/Ho_Chi_Minh`).
+- **Minors' data:** collect only what the spec requires, record parental consent, log access to sensitive records in the audit log.
+- **Portability:** Docker images, plain Postgres, storage/email/SMS behind adapters, config only through environment variables. Hosting is not decided (`docs/decisions/0001-hosting.md`).
+- **Tests:** unit tests with every change; Playwright tests for every user-visible story; the tenant-isolation suite must pass on every PR.
+
+## Definition of done (every PR)
+
+- [ ] Meets the issue's acceptance criteria
+- [ ] Unit tests and relevant Playwright tests added and passing
+- [ ] Tenant-isolation and permission tests pass
+- [ ] Works at 375 px (phone) and 1280 px (desktop); UX review done for user-facing changes
+- [ ] All user-facing text in Vietnamese from the glossary; no hard-coded strings outside the i18n files
+- [ ] No secrets, real data or customer names in the diff
+- [ ] Reviewer approved
+
+## Where things live
+
+- `docs/specs/` – product spec per module, roles and permissions
+- `docs/decisions/` – decision records (`NNNN-title.md`) and `defaults.md`
+- `docs/content/` – glossary, message templates, copy guidelines
+- `docs/runbooks/` – deploy, restore, incident
+- `infra/` – infrastructure as code
