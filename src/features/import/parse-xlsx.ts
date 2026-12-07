@@ -23,8 +23,11 @@ function decodeEntities(s: string): string {
 // Every scan below moves forward with indexOf, so reading a crafted file stays linear in
 // its size (no regex backtracking over unclosed tags).
 const MAX_TAG_LENGTH = 4096;
-// Excel's last column is XFD.
-export const MAX_COLUMNS = 16384;
+// Student files have a few dozen columns; anything far wider is refused rather than
+// padded (a tiny row can name a far-right cell).
+export const MAX_COLUMNS = 256;
+// File-wide budget of cells (including padding), so many wide rows stay cheap.
+const MAX_CELLS = 2_000_000;
 
 function attr(tag: string, name: string): string | undefined {
   const flat = tag.replace(/\s/g, " ");
@@ -99,7 +102,7 @@ function textOf(xml: string): string {
 function columnIndex(ref: string): number {
   const letters = ref.match(/^[A-Z]+/)?.[0] ?? "";
   let n = 0;
-  if (letters.length > 3) throw new XlsxError("unreadable");
+  if (letters.length > 2) throw new XlsxError("unreadable");
   for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
   if (n > MAX_COLUMNS) throw new XlsxError("unreadable");
   return n - 1;
@@ -185,6 +188,7 @@ export function readXlsx(bytes: Uint8Array, onRow: (cells: string[]) => boolean 
   if (sharedXml) eachElement(sharedXml, "si", (_, inner) => void shared.push(textOf(inner ?? "")));
   const dateStyles = dateStyleIndexes(read("xl/styles.xml"));
 
+  let cellBudget = MAX_CELLS;
   eachElement(sheet, "row", (_, rowXml) => {
     const cells: string[] = [];
     let next = 0;
@@ -206,6 +210,8 @@ export function readXlsx(bytes: Uint8Array, onRow: (cells: string[]) => boolean 
         const num = Number(text);
         value = type !== "str" && type !== "e" && dateStyles.has(style) && Number.isFinite(num) ? serialToDate(num) : text;
       }
+      cellBudget -= col + 1 - cells.length;
+      if (cellBudget < 0) throw new XlsxError("tooLarge");
       while (cells.length < col) cells.push("");
       cells[col] = value;
     });

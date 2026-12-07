@@ -1,5 +1,5 @@
 import { decodeCsv, readCsv } from "./parse-csv";
-import { readXlsx, XlsxError } from "./parse-xlsx";
+import { MAX_COLUMNS, readXlsx, XlsxError } from "./parse-xlsx";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const PREVIEW_ROWS = 20;
@@ -70,5 +70,6 @@ export function parsePreview(fileName: string, bytes: Uint8Array): Preview {
   }
 
   if (!headers || (headers as string[]).length === 0) throw new ParseError("noHeader");
+  if ((headers as string[]).length > MAX_COLUMNS) throw new ParseError("unreadable");
   return { sheetName, headers, rows, totalRows };
 }

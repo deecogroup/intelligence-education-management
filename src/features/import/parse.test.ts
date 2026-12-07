@@ -121,10 +121,24 @@ describe("parsePreview – crafted workbooks", () => {
     });
 
   it("reads many unclosed tags in linear time", () => {
-    const bytes = workbookWith(`<worksheet><sheetData>${"<row r=\"1\">".repeat(200_000)}</sheetData></worksheet>`);
+    const bytes = workbookWith(`<worksheet><sheetData>${"<row r=\"1\">".repeat(1_000_000)}</sheetData></worksheet>`);
     const started = performance.now();
     expect(code(() => parsePreview("x.xlsx", bytes))).toBe("unreadable");
-    expect(performance.now() - started).toBeLessThan(2000);
+    // Quadratic scanning of a million tags would take hours; linear takes milliseconds.
+    expect(performance.now() - started).toBeLessThan(10_000);
+  });
+
+  it("refuses a sheet wider than 256 columns", () => {
+    const bytes = workbookWith('<worksheet><sheetData><row r="1"><c r="IW1"><v>1</v></c></row></sheetData></worksheet>');
+    expect(code(() => parsePreview("x.xlsx", bytes))).toBe("unreadable");
+  });
+
+  it("stops many wide rows once the cell budget runs out", () => {
+    const row = '<row><c r="IV1"><v>1</v></c></row>';
+    const bytes = workbookWith(`<worksheet><sheetData>${row.repeat(20_000)}</sheetData></worksheet>`);
+    const started = performance.now();
+    expect(code(() => parsePreview("x.xlsx", bytes))).toBe("tooLarge");
+    expect(performance.now() - started).toBeLessThan(10_000);
   });
 
   it("refuses a cell past the last Excel column", () => {
