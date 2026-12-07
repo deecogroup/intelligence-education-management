@@ -99,6 +99,13 @@
       "when": 1796678180013,
       "tag": "0013_course_catalogue",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796678746888,
+      "tag": "0015_schedule_chain",
+      "breakpoints": true
     }
   ]
 }

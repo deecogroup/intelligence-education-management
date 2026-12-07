@@ -51,6 +51,46 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "app_current_actor_type() accepts only with no user, no role and an empty branch list, so no " +
       "staff session can ever match it",
   },
+  "class.class_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheck: null,
+    reason:
+      "portal timetable (0015): same shape as student_portal_sign_in; read only by the definer " +
+      "functions app_portal_student_classes / app_portal_student_sessions, which filter to the " +
+      "account's linked students; never applies to iem_app or any staff context",
+  },
+  "class_session.class_session_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheck: null,
+    reason:
+      "portal timetable (0015): same shape as student_portal_sign_in; read only by the definer " +
+      "functions app_portal_student_classes / app_portal_student_sessions, which filter to the " +
+      "account's linked students; never applies to iem_app or any staff context",
+  },
+  "class_enrolment.class_enrolment_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheck: null,
+    reason:
+      "portal timetable (0015): same shape as student_portal_sign_in; read only by the definer " +
+      "functions app_portal_student_classes / app_portal_student_sessions, which filter to the " +
+      "account's linked students; never applies to iem_app or any staff context",
+  },
+  "room.room_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheck: null,
+    reason:
+      "portal timetable (0015): same shape as student_portal_sign_in; read only by the definer " +
+      "functions app_portal_student_classes / app_portal_student_sessions, which filter to the " +
+      "account's linked students; never applies to iem_app or any staff context",
+  },
 };
 
 type Conn = Db | Tx;
