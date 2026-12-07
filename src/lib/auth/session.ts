@@ -6,9 +6,9 @@ import {
   branch,
   SESSION_USER_AGENT_MAX,
   userBranch,
-  type RequestContext,
   type StaffRole,
   type Tx,
+  type UserContext,
 } from "@/db";
 import { normalizeIp } from "@/lib/request/client-ip";
 import { SESSION_ABSOLUTE_MS, SESSION_EXTEND_INTERVAL_MS, SESSION_IDLE_MS } from "./config";
@@ -16,17 +16,14 @@ import { generateSessionToken, hashSessionToken } from "./token";
 
 // Server-side sessions (0004 §1-2). Every function takes the caller's transaction, which runs
 // in the center's context (withTenant). RLS on `session` lets the pre-sign-in context of the
-// center from the host (no user) reach the center's sessions; a session of another center is
-// never found. Only staff sessions (user_id set) are handled here; portal sessions come later.
+// center from the host (`anonymousContext(tenantId)` from @/db) reach the center's sessions; a
+// session of another center is never found, and a `system` job reaches none. Only staff sessions (user_id set) are handled here; portal sessions come later.
 
-/** A signed-in staff member's request context: what withTenant() needs, with both ids set. */
-export type StaffContext = {
-  tenantId: string;
-  userId: string;
-  role: StaffRole;
-  /** Branches the user may access: every branch of the center for an owner. */
-  branchIds: string[];
-};
+/**
+ * A signed-in staff member's request context: what withTenant() needs, a `user` actor with
+ * both ids set. `branchIds`: every branch of the center for an owner, else user_branch rows.
+ */
+export type StaffContext = UserContext & { actorType: "user" };
 
 /**
  * What getSession() / requireStaff() return. The fields of StaffContext are on the object
@@ -38,11 +35,6 @@ export type StaffSession = StaffContext & {
   /** Absolute end of the session (the cookie's expiry). */
   expiresAt: Date;
 };
-
-/** The context sign-in and the session lookup run in: the center from the host, no user yet. */
-export function preSignInContext(tenantId: string): RequestContext {
-  return { tenantId, userId: null, role: null, branchIds: [] };
-}
 
 function cleanUserAgent(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -141,7 +133,13 @@ export async function validateSessionToken(
   }
 
   const branchIds = await allowedBranchIds(tx, row.userId, row.role);
-  const ctx: StaffContext = { tenantId: row.tenantId, userId: row.userId, role: row.role, branchIds };
+  const ctx: StaffContext = {
+    actorType: "user",
+    tenantId: row.tenantId,
+    userId: row.userId,
+    role: row.role,
+    branchIds,
+  };
   return { ...ctx, ctx: { ...ctx, branchIds: [...branchIds] }, fullName: row.fullName, expiresAt: row.expiresAt };
 }
 
