@@ -361,7 +361,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`), message queue (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
-| **A – Records & money** | `student`, `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise`, `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
@@ -732,6 +732,67 @@ app_student_codes_taken(p_codes text[]) RETURNS SETOF text
   (`ready`, `warning`, `error`, `duplicate`, `crossBranchMatches`, `lookups`: distinct phones looked up) and
   `import.error_file_downloaded` (`rows`), entity `import_job`; counts only
   (`src/lib/audit/metadata.ts`). The rollback refuses to run while such entries exist.
+
+### Migrated: import commit (issue #28, `drizzle/0012_import_commit.sql`)
+
+Slice A saves a checked job in **one** `withTenant` transaction (AC5, all-or-nothing). The
+existing policies already allow every write of the commit for the owner, a branch manager and
+sales at the job's branch (tested as branch-2 sales in `tests/db/import-commit.test.ts`);
+0012 adds code generation, two audit actions and two guards.
+
+```sql
+app_next_student_codes(p_count integer) RETURNS text[]
+  -- p_count codes '<prefix><number>' unused in the tenant, ascending; number zero-padded to
+  -- 6 digits (wider past 999999). SECURITY DEFINER, pinned search_path, EXECUTE to iem_app.
+```
+
+- **Prefix:** tenant setting `students.code_prefix` (`STUDENT_CODE_PREFIX_SETTING` in
+  `src/db/schema.ts`), a JSON string of 1-10 `[A-Za-z0-9._-]` starting with a letter or digit;
+  default `HV`. A malformed value raises `22023`, never a silent fallback.
+- **Numbers** come from `student_code_counter` (one row per tenant; the app may read it, only
+  the function writes it). The row is locked until the caller's transaction ends: concurrent
+  callers in a tenant get distinct numbers and wait for each other; a rolled-back caller gives
+  its numbers back. Numbers whose code a student of the tenant already uses, at any branch, are
+  skipped (same branch widening as `0011`, context restored before returning). A code inserted
+  by another, uncommitted transaction is not seen; the later insert then fails on
+  `student_tenant_code_key` (`23505`) and the commit rolls back (rare; retry).
+- **Roles:** owner, branch_manager, sales (`user` actor). Accountant, HR, teacher, anonymous,
+  system: `42501`. No tenant context, NULL or `p_count < 1`: empty array. `p_count > 10000`:
+  `54000`.
+- **`student.import_job_id`** (trigger `student_import_job_guard`): set on INSERT only to a
+  job at the student's branch committed by the current transaction (like
+  `enrolment_import_job_guard`); never changed to another job later (clearing it is allowed).
+  A filled ("update existing") student keeps its own value.
+- **Undo trail** (trigger `import_row_result_guard`):
+  - result fields (`status = 'imported'`, `guardian_id`, `enrolment_id`, `undo_data`) are
+    written only while the row's job is `committed` by the current transaction; row status
+    `undone` only while the job is `undone` by the current transaction. `student_id` stays
+    writable before the commit (the check stores the "update existing" target there);
+  - rows of a committed or undone job are frozen (INSERT, UPDATE, DELETE) outside the
+    transaction that set that status, except an UPDATE that only clears `student_id`,
+    `guardian_id` or `enrolment_id` (`ON DELETE SET NULL`) and a DELETE by the owner or by a
+    cascade (job or tenant deleted);
+  - a row never moves to another job.
+- **Commit order** in the transaction: (1) `select ... from import_job ... for update`, check
+  it is `validated`; (2) set `status = 'committed'` (the database stamps
+  `committed_at`/`committed_by`); (3) `app_import_match_students` again for the parent phones
+  (fresh guardian ids; counts as `lookups`); (4) insert students that keep their file code,
+  then call `app_next_student_codes(n)` once for the rest and insert them, each with
+  `import_job_id`; (5) insert new guardians (`INSERT ... RETURNING id, phone`; visible to the
+  transaction that wrote them before their first link) and the `student_guardian` links
+  (`is_primary = true`, `relationship = 'other'`: the file does not say who the parent is;
+  staff correct it later). A new student is linked to an existing guardian of another branch
+  by id alone; afterwards the guardian is visible to the caller through that student; (6) fill
+  empty fields of existing students (`version = version + 1`, only where still empty) and write
+  one `import.student_filled` each; (7) write the `import_row` results; (8) update the job's
+  `summary` (allowed while committed in the same transaction) and write `import.committed`.
+  Steps 3-7 may be reordered, but all come after step 2.
+- **Audit actions:** `import.committed` (entity `import_job`; `created`, `filled`, `skipped`,
+  `familiesCreated`, `familiesReused`, `lookups`, counts only; "guardians…" keys would be
+  dropped by the sanitiser, which allows person words only in ids) and
+  `import.student_filled` (entity `student`, the existing student; `importJobId` uuid,
+  `fields`: names from `IMPORT_FILLABLE_FIELDS` in `src/lib/audit/actions.ts`, each once,
+  never values). The rollback refuses while such entries exist.
 
 ### Migrated: message send log (issue #42, `drizzle/0007_message_send_log.sql`, `0009`; policies narrowed in `drizzle/0008_job_context_and_schedule_hardening.sql`)
 

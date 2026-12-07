@@ -37,6 +37,7 @@ import {
   room,
   schoolClass,
   student,
+  studentCodeCounter,
   studentGuardian,
   teacher,
   teacherBranch,
@@ -180,6 +181,8 @@ async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
 
   await tx.insert(guardian).values(r.guardians.map((g) => ({ ...g, tenantId })));
   await tx.insert(student).values(r.students.map((s) => ({ ...s, tenantId })));
+  // Generated codes (app_next_student_codes, 0012) start at 1; seed codes use another form.
+  await tx.insert(studentCodeCounter).values({ tenantId, nextNumber: 1 });
   await tx.insert(studentGuardian).values(r.studentGuardians.map((l) => ({ ...l, tenantId })));
   await tx.insert(enrolment).values(
     r.enrolments.map((e) => ({
