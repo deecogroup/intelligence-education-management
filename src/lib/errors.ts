@@ -11,6 +11,9 @@ export const ERROR_CODES = [
   "idempotency.mismatch",
   "rate_limited",
   "internal",
+  // Course catalogue (#29)
+  "courses.name_taken",
+  "courses.offer_has_fee",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -25,6 +28,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "idempotency.mismatch": 409,
   rate_limited: 429,
   internal: 500,
+  "courses.name_taken": 409,
+  "courses.offer_has_fee": 422,
 };
 
 export type AppError = {

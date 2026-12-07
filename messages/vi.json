@@ -64,6 +64,7 @@
         "leads": "Học viên tiềm năng",
         "students": "Học viên",
         "enrolments": "Ghi danh",
+        "courses": "Khóa học",
         "classes": "Lớp học",
         "schedule": "Lịch học",
         "teachers": "Giáo viên",
@@ -364,7 +365,11 @@
       "mismatch": "Yêu cầu này đã được gửi với nội dung khác. Vui lòng tải lại trang rồi thử lại."
     },
     "rate_limited": "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.",
-    "internal": "Có lỗi xảy ra. Vui lòng thử lại."
+    "internal": "Có lỗi xảy ra. Vui lòng thử lại.",
+    "courses": {
+      "name_taken": "Trung tâm đã có khóa học với tên này.",
+      "offer_has_fee": "Khóa học đã có học phí niêm yết nên chỉ chủ trung tâm mới bỏ được chi nhánh."
+    }
   },
   "messageTemplates": {
     "oneTimeCode": {
@@ -424,5 +429,60 @@
     "staffLink": "Nhân viên, giáo viên: đăng nhập bằng email",
     "subtitle": "Cổng thông tin dành cho phụ huynh và học viên.",
     "metaTitle": "Đăng nhập cổng thông tin"
+  },
+  "courses": {
+    "title": "Khóa học",
+    "intro": "Danh sách khóa học của trung tâm: cách tính học phí, thời lượng và các chi nhánh mở khóa.",
+    "add": "Thêm khóa học",
+    "edit": "Sửa",
+    "editLabel": "Sửa khóa học {name}",
+    "empty": {
+      "title": "Chưa có khóa học nào",
+      "body": "Thêm khóa học đầu tiên để ghi danh và xếp lớp."
+    },
+    "table": {
+      "caption": "Danh sách khóa học",
+      "name": "Tên khóa học",
+      "level": "Trình độ",
+      "billing": "Cách tính học phí",
+      "sessionMinutes": "Thời lượng buổi",
+      "branches": "Chi nhánh",
+      "fee": "Học phí niêm yết",
+      "status": "Trạng thái"
+    },
+    "billing": {
+      "sessions": "Theo buổi · {count} buổi",
+      "months": "Theo tháng · {count} tháng"
+    },
+    "minutes": "{count} phút",
+    "status": {
+      "active": "Đang mở",
+      "retired": "Ngừng mở"
+    },
+    "noFee": "Chưa có",
+    "form": {
+      "addTitle": "Thêm khóa học",
+      "editTitle": "Sửa khóa học",
+      "name": "Tên khóa học",
+      "level": "Trình độ",
+      "levelHint": "Không bắt buộc.",
+      "billingUnit": "Cách tính học phí",
+      "sessions": "Theo buổi",
+      "months": "Theo tháng",
+      "lengthSessions": "Số buổi",
+      "lengthMonths": "Số tháng",
+      "sessionMinutes": "Thời lượng mỗi buổi (phút)",
+      "branches": "Chi nhánh mở khóa",
+      "branchesHint": "Chọn ít nhất một chi nhánh.",
+      "fee": "Học phí niêm yết (₫)",
+      "feeHint": "Nhập số tiền, ví dụ 4.500.000. Đổi học phí không ảnh hưởng các ghi danh đã có.",
+      "feeOwnerOnly": "Chỉ chủ trung tâm đặt học phí niêm yết. Khóa học mới chưa có học phí cho đến khi chủ trung tâm đặt.",
+      "status": "Trạng thái",
+      "retireHint": "Khóa ngừng mở không hiện khi ghi danh hoặc xếp lớp mới.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu khóa học."
+    }
   }
 }
