@@ -33,10 +33,35 @@ export function detectFileKind(fileName: string, bytes: Uint8Array): FileKind {
 }
 
 const isBlank = (cells: string[]) => cells.every((c) => c.trim() === "");
+const filled = (cells: string[]) => cells.reduce((n, c) => (c.trim() ? n + 1 : n), 0);
+
+// How many non-blank rows at the top are searched for the header row.
+const HEADER_SEARCH_ROWS = 30;
 
 /**
- * Reads the first sheet: the first non-blank row is the header row; the next
- * PREVIEW_ROWS non-blank rows are the preview. Blank trailing header cells are dropped.
+ * Finds the header row among the first non-blank rows. Title lines above the table
+ * ("DANH SÁCH HỌC VIÊN", "Cập nhật: …") fill one or two cells, so the header is the first
+ * row filling at least 60% as many cells as the fullest row. When the row above it is a
+ * group heading with merged cells (e.g. "Phụ huynh" over three columns), its text fills
+ * header cells that are blank, such as "STT" merged down two rows.
+ * GUESS: based on generated messy files; check against real files when they arrive.
+ */
+function findHeader(candidates: string[][]): { headers: string[]; dataStart: number } | null {
+  if (!candidates.length) return null;
+  const most = Math.max(...candidates.map(filled));
+  const index = candidates.findIndex((r) => filled(r) >= Math.max(Math.min(2, most), Math.ceil(most * 0.6)));
+  const row = candidates[index].map((c) => c.trim());
+  const above = index > 0 ? candidates[index - 1].map((c) => c.trim()) : null;
+  if (above && filled(above) >= 2) {
+    for (let i = 0; i < above.length; i++) if (!row[i] && above[i]) row[i] = above[i];
+  }
+  while (row.length && row[row.length - 1] === "") row.pop();
+  return { headers: row, dataStart: index + 1 };
+}
+
+/**
+ * Reads the first sheet: finds the header row (see findHeader); the next PREVIEW_ROWS
+ * non-blank rows are the preview. Blank trailing header cells are dropped.
  */
 export function parsePreview(fileName: string, bytes: Uint8Array): Preview {
   if (bytes.byteLength > MAX_FILE_BYTES) throw new ParseError("tooLarge");
@@ -46,18 +71,26 @@ export function parsePreview(fileName: string, bytes: Uint8Array): Preview {
   let headers: string[] | null = null;
   const rows: string[][] = [];
   let totalRows = 0;
-  const onRow = (cells: string[]) => {
-    if (isBlank(cells)) return;
-    if (!headers) {
-      headers = cells.map((c) => c.trim());
-      while (headers.length && headers[headers.length - 1] === "") headers.pop();
-      return;
-    }
+  const pending: string[][] = [];
+
+  const addDataRow = (cells: string[]) => {
     totalRows++;
     if (rows.length < PREVIEW_ROWS) {
-      const width = headers.length;
+      const width = headers!.length;
       rows.push(Array.from({ length: width }, (_, i) => (cells[i] ?? "").trim()));
     }
+  };
+  const settle = () => {
+    const found = findHeader(pending);
+    if (!found) return;
+    headers = found.headers;
+    pending.slice(found.dataStart).forEach(addDataRow);
+  };
+  const onRow = (cells: string[]) => {
+    if (isBlank(cells)) return;
+    if (headers) return addDataRow(cells);
+    pending.push(cells);
+    if (pending.length === HEADER_SEARCH_ROWS) settle();
   };
 
   let sheetName: string | null = null;
@@ -69,6 +102,7 @@ export function parsePreview(fileName: string, bytes: Uint8Array): Preview {
     throw e;
   }
 
+  if (!headers) settle();
   if (!headers || (headers as string[]).length === 0) throw new ParseError("noHeader");
   if ((headers as string[]).length > MAX_COLUMNS) throw new ParseError("unreadable");
   return { sheetName, headers, rows, totalRows };
