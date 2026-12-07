@@ -1,0 +1,378 @@
+# Glossary and formatting rules
+
+Owner: `ux-content`. Every user-facing string uses the term listed here for its concept, and only that term. If a concept is missing, add it here in the same PR that first needs it.
+
+- **Code key** is the English name used in code, types and i18n keys (`camelCase`). Enum values stored in the database are the same words in `snake_case` (e.g. `make_up`); the `architect` decides final column and enum names.
+- **Vietnamese** is the term shown on screen. Use it exactly, in sentence case (capitalise only the first word and proper names).
+- **Avoid** lists words people will be tempted to use for the same concept. Do not use them in the UI.
+- ⚠️ marks a term that needs the pilot center's confirmation. Build with the listed term; the open questions are collected at the end.
+
+## 1. Center, branches and people
+
+| Code key | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `tenant` | Trung tâm | Công ty, khách hàng | One center = one tenant. Never show "tenant" to users. |
+| `branch` | Chi nhánh | Cơ sở ⚠️ | Some centers say "cơ sở"; see open question Q1. |
+| `allBranches` | Tất cả chi nhánh | Toàn hệ thống | Branch switcher option. |
+| `homeBranch` | Chi nhánh chính | | For teachers. |
+| `room` | Phòng học | Phòng | "Phòng" alone is fine in tight table columns. |
+| `user` | Người dùng | Tài khoản | A staff login. "Tài khoản" only on sign-in screens. |
+| `staff` | Nhân viên | | |
+| `role` | Vai trò | Quyền, chức vụ | "Quyền" is reserved for `permission`. |
+| `permission` | Quyền | | |
+| `owner` | Chủ trung tâm ⚠️ | Admin, giám đốc | Q2. |
+| `branchManager` | Quản lý chi nhánh | Trưởng cơ sở | |
+| `accountant` | Kế toán | | |
+| `hr` | Nhân sự | HR | |
+| `sales` (role) / `salesperson` | Tư vấn viên ⚠️ | Sale, nhân viên kinh doanh | Includes front desk. Q3. |
+| `teacher` | Giáo viên | GV, thầy/cô | Never abbreviate to "GV" in the UI. |
+| `substituteTeacher` | Giáo viên dạy thay | GV thay | |
+| `student` | Học viên | Học sinh, HS, bé | "Học sinh" means a school pupil; many students are adults. |
+| `parent` | Phụ huynh | PH, ba mẹ | |
+| `family` | Gia đình | Hộ | |
+| `sibling` | Anh chị em | | |
+| `platformSupport` | Bộ phận hỗ trợ | Admin hệ thống | Platform staff, shown in the audit log. |
+
+## 2. Leads and sales
+
+| Code key | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `lead` | Học viên tiềm năng ⚠️ | Lead, data, khách hàng tiềm năng | Q4. Short form in tables: "Tiềm năng". |
+| `leadSource` | Nguồn | Kênh | |
+| `leadStage` | Giai đoạn | Trạng thái | See the value table below. |
+| `lostReason` | Lý do không ghi danh | | Reason list is a tenant setting. |
+| `assignee` | Người phụ trách | | |
+| `pipeline` | Quy trình tư vấn | Phễu, pipeline | |
+| `referral` | Giới thiệu | | |
+| `referrer` | Người giới thiệu | | The referring parent. |
+| `target` | Chỉ tiêu | KPI, mục tiêu | |
+| `salesFigures` | Doanh số | | |
+| `commission` | Hoa hồng | | |
+| `commissionRule` | Cách tính hoa hồng | Công thức | |
+| `commissionStatement` | Bảng hoa hồng | | Monthly, per salesperson. |
+| `tier` | Bậc | | Commission tiers. |
+| `leaderboard` | Bảng xếp hạng | | |
+| `conversionRate` | Tỷ lệ chuyển đổi | | |
+| `creditedTo` | Tư vấn viên ghi nhận | | Who gets credit for an enrolment. |
+
+**Lead stage** (`leadStage`, defaults #6). The stage list is a tenant setting; these are the default system values and labels. It is a separate enum from `studentStatus`.
+
+| Value | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `enquiry` | Mới liên hệ | | |
+| `placement_test` | Kiểm tra đầu vào | Test đầu vào | Also the assessment type. |
+| `trial` | Học thử | | Also the roster tag. |
+| `trial_done` | Đã học thử | | |
+| `enrolled` | Đã ghi danh | | |
+| `lost` | Không ghi danh | Mất, fail, không đăng ký | |
+
+## 3. Courses, enrolments and student status
+
+| Code key | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `course` | Khóa học | Khoá học, chương trình | Short form: "Khóa". |
+| `level` | Trình độ | Cấp độ, level | |
+| `nextLevel` | Lên trình độ | Lên lớp | |
+| `syllabus` | Chương trình học | Giáo trình, syllabus | "Giáo trình" means the textbook. |
+| `syllabusLesson` | Bài học | Bài | Planned lesson in the syllabus. |
+| `progress` | Tiến độ | | "Đã học / Bài tiếp theo". |
+| `learningGoal` | Mục tiêu học | | |
+| `enrolment` | Ghi danh ⚠️ | Đăng ký, đăng ký học | Noun and verb. Q5. |
+| `registrationForm` | Phiếu ghi danh | Phiếu đăng ký | |
+| `contract` | Hợp đồng | | |
+| `soldBySessions` | Theo buổi | | Course pricing basis. |
+| `soldByMonths` | Theo tháng | | |
+| `sessionsLeft` | Số buổi còn lại | | |
+| `courseEndDate` | Ngày kết thúc khóa | | |
+| `renewal` | Gia hạn ⚠️ | Tái tục, tái đăng ký | Q6. |
+| `pause` | Bảo lưu | Tạm dừng, tạm nghỉ | |
+| `courseTransfer` | Chuyển khóa học | | |
+| `classTransfer` | Chuyển lớp | | |
+| `branchTransfer` | Chuyển chi nhánh | | |
+| `refund` | Hoàn học phí | Hoàn tiền, trả lại tiền | |
+| `customField` | Trường tùy chỉnh | | |
+| `consent` | Xác nhận đồng ý | Chấp thuận | Parental consent. |
+| `consentNotRecorded` | Chưa có xác nhận đồng ý | | |
+| `merge` | Gộp hồ sơ | Hợp nhất | |
+| `duplicate` | Hồ sơ trùng | | |
+| `profile` | Hồ sơ | | Student or teacher record. |
+
+**Student status** (`studentStatus`), per `00-overview.md`. Pause belongs to an enrolment, not to the student.
+
+| Value | Vietnamese |
+|---|---|
+| `lead` | Tiềm năng |
+| `enrolled` | Đang học |
+| `left` | Đã nghỉ |
+
+**Enrolment status** (`enrolmentStatus`)
+
+| Value | Vietnamese |
+|---|---|
+| `active` | Đang học |
+| `paused` | Bảo lưu |
+| `completed` | Đã hoàn thành |
+| `transferred` | Đã chuyển |
+| `refunded` | Đã hoàn học phí |
+
+**Leaving reason** (`leavingReason`). Default list; the reasons are a tenant setting.
+
+| Value | Vietnamese |
+|---|---|
+| `finished` | Học xong |
+| `moved` | Chuyển nơi ở |
+| `unhappy` | Không hài lòng |
+| `price` | Học phí |
+| `schedule` | Lịch học không phù hợp |
+| `other` | Khác |
+
+## 4. Classes, sessions and rooms
+
+| Code key | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `class` | Lớp học | | Short form: "Lớp". `class` is a reserved word: fine as an i18n key; identifiers use `classId` / `ClassGroup`, table `classes`. |
+| `session` | Buổi học | Tiết, ca | Short form: "Buổi". One meeting of a class. |
+| `weeklyPattern` | Lịch học hằng tuần | Lịch cố định | |
+| `schedule` | Lịch học | | |
+| `timetable` | Thời khóa biểu | TKB | Teacher's or student's own view. |
+| `today` | Hôm nay | | Teacher home tab. |
+| `roster` | Danh sách lớp | Sĩ số | Students in a class or session. |
+| `classSize` | Sĩ số | | A number. |
+| `capacity` | Sĩ số tối đa | | |
+| `minimumToOpen` | Sĩ số tối thiểu để mở lớp | | |
+| `roomCapacity` | Sức chứa phòng | | |
+| `waitingList` | Danh sách chờ | | |
+| `roomBooking` | Đặt phòng | | |
+| `holiday` | Ngày nghỉ | Ngày lễ | Covers public holidays and closures. |
+| `holidayCalendar` | Lịch nghỉ | | |
+| `clash` | Trùng lịch | Xung đột | |
+| `travelBuffer` | Thời gian di chuyển | | |
+| `scheduleChange` | Thay đổi lịch học | | |
+| `moveSession` | Dời buổi học | Đổi lịch | |
+| `cancelSession` | Hủy buổi học | | |
+
+**Session status** (`sessionStatus`): `scheduled` Đã lên lịch · `moved` Đã dời · `cancelled` Đã hủy · `taught` Đã dạy
+
+**Roster tag** (`rosterTag`): `regular` Chính thức · `make_up` Học bù · `trial` Học thử
+
+## 5. Attendance, absences and make-up
+
+| Code key | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `attendance` | Điểm danh | | Noun and verb. |
+| `absenceReport` | Báo vắng | Xin phép, đơn nghỉ | A parent reporting an absence in advance. |
+| `reviewQueue` | Cần xử lý | Hàng đợi | Fallback queue for unclear reports. |
+| `makeUpCredit` | Lượt học bù | Credit, buổi bù | |
+| `makeUpSession` | Buổi học bù | | |
+
+**Attendance status** (`attendanceStatus`, defaults #1)
+
+| Value | Vietnamese | Avoid |
+|---|---|---|
+| `present` | Có mặt | Đi học |
+| `absent` | Vắng không phép | Vắng, nghỉ |
+| `late` | Đi trễ ⚠️ | Đi muộn (Q7) |
+| `excused` | Vắng có phép | Nghỉ có phép |
+
+**Make-up credit status** (`makeUpCreditStatus`): `available` Chưa dùng · `scheduled` Đã xếp lịch · `used` Đã học bù · `expired` Hết hạn
+
+## 6. Lesson reports, homework and assessments
+
+| Code key | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `lessonReport` | Báo cáo buổi học | Nhận xét buổi học | |
+| `lessonTopic` | Chủ đề bài học | | |
+| `covered` | Nội dung đã học | | Vocabulary, grammar, skills. |
+| `vocabulary` / `grammar` / `skills` | Từ vựng / Ngữ pháp / Kỹ năng | | |
+| `materials` | Tài liệu | Học liệu | |
+| `partlyCovered` | Học chưa hết bài | | Rest carries over. |
+| `teacherNote` | Nhận xét của giáo viên | Ghi chú | |
+| `homework` | Bài tập về nhà | BTVN, bài tập (as a separate key) | Short form: "Bài tập". The spec's "exercises" are the same concept. |
+| `homeworkDueDate` | Hạn nộp | Deadline | |
+| `assessment` | Bài kiểm tra | Test | |
+| `midCourseTest` | Kiểm tra giữa khóa | | |
+| `endOfCourseTest` | Kiểm tra cuối khóa | | |
+| `score` | Điểm | | |
+
+## 7. Tuition, payments and finance
+
+| Code key | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `tuition` | Học phí | Phí, tiền học | |
+| `courseFee` | Học phí niêm yết | Giá gốc | Price list amount. |
+| `agreedPrice` | Học phí áp dụng | Giá chốt | Stored on the enrolment after promotions and discounts. |
+| `amountDue` | Số tiền phải đóng | | |
+| `balance` | Còn phải đóng | Còn nợ, dư nợ | |
+| `payment` | Khoản thanh toán | Khoản thu | Verb: "Ghi nhận thanh toán". |
+| `paymentMethod` | Hình thức thanh toán | | |
+| `cash` / `bankTransfer` / `card` | Tiền mặt / Chuyển khoản / Thẻ | | |
+| `receipt` | Phiếu thu | Biên lai, hóa đơn | "Hóa đơn" is the tax invoice. |
+| `eInvoice` | Hóa đơn điện tử | | Later release. |
+| `paymentSchedule` | Lịch đóng học phí | | |
+| `instalment` | Đợt đóng | Kỳ, trả góp | "Đợt 1/3". |
+| `paymentDueDate` | Hạn đóng | | |
+| `gracePeriod` | Thời gian ân hạn ⚠️ | Gia hạn | Q8. Never "gia hạn", which means renewal. |
+| `overdueList` | Danh sách quá hạn | | |
+| `followUpTask` | Việc cần làm | Task | |
+| `outstanding` | Công nợ | | |
+| `cashCollected` | Tiền đã thu | | |
+| `earnedRevenue` | Doanh thu đã ghi nhận ⚠️ | | Q9. Always labelled, never just "Doanh thu". |
+| `unearnedTuition` | Học phí thu trước ⚠️ | | Received but not yet earned. Q9. |
+| `teachingMargin` | Lãi gộp giảng dạy ⚠️ | Lợi nhuận | Must not read as profit. Q9. |
+
+**Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn. `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
+
+## 8. Promotions and discounts
+
+| Code key | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `promotion` | Ưu đãi | Khuyến mãi, KM | |
+| `policy` | Chính sách | | |
+| `percentOff` | Giảm theo phần trăm | | |
+| `amountOff` | Giảm số tiền | | |
+| `siblingDiscount` | Ưu đãi anh chị em | | |
+| `earlyRenewalDiscount` | Ưu đãi gia hạn sớm | | |
+| `combinable` | Được cộng dồn | Kết hợp | |
+| `manualDiscount` | Giảm giá ngoài chính sách | Giảm tay | Proposed by a branch manager, decided by the owner. |
+| `discountRequest` | Đề xuất giảm giá | | |
+| `voucher` | Mã ưu đãi | Voucher, coupon | |
+| `gift` | Quà tặng | | |
+| `referralReward` | Quà giới thiệu | Thưởng giới thiệu | Can be a discount or a gift. |
+| `priceCalculator` | Tính học phí | | Screen name. |
+| `usageLimit` | Giới hạn lượt dùng | | |
+
+## 9. Teachers, leave and pay
+
+| Code key | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `availability` | Lịch rảnh | Thời gian trống | |
+| `leaveRequest` | Đơn xin nghỉ | Đơn nghỉ phép | Teacher leave. Not used for students. |
+| `busy` | Bận | | What other branches see. |
+| `payRate` | Đơn giá dạy | Lương | |
+| `perSession` / `hourly` | Theo buổi / Theo giờ | | |
+| `effectiveFrom` | Áp dụng từ | | |
+| `payrollPeriod` | Kỳ lương | | |
+| `payStatement` | Phiếu lương | Bảng lương | One per teacher per month. "Bảng lương" is the payroll list. |
+| `payroll` | Bảng lương | | |
+| `adjustment` | Điều chỉnh | | |
+| `bonus` / `deduction` | Thưởng / Khấu trừ | Phạt | |
+| `fullTime` / `partTime` | Toàn thời gian / Bán thời gian | | |
+
+## 10. Portal, messages and system
+
+| Code key | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `portal` | Cổng thông tin | Portal | Parent and student portal. |
+| `childSwitcher` | Chọn con | | Portal header. |
+| `studentName` / `teacherName` / `centerName` / `branchName` / `className` | (variables) | | Full names in messages; see `copy-guidelines.md`. |
+| `sessionDate` / `amount` | (variables) | | Formatted with the rules below. |
+| `oneTimeCode` | Mã xác nhận | OTP, mã xác thực | |
+| `signIn` / `signOut` | Đăng nhập / Đăng xuất | Login | |
+| `zaloOa` | Zalo OA | | Brand name, keep as is. |
+| `message` | Tin nhắn | | |
+| `messageTemplate` | Mẫu tin nhắn | Template | |
+| `messageLog` | Lịch sử gửi tin | | |
+| `quietHours` | Giờ không gửi tin | | |
+| `sendingMode` | Cách gửi | | `automatic` Tự động · `needs_approval` Cần duyệt |
+| `notification` | Thông báo | | |
+| `reminder` | Nhắc nhở | | |
+| `alert` | Cảnh báo | | Owner alerts. |
+| `weeklySummary` | Báo cáo tuần | | |
+| `dashboard` | Tổng quan | Dashboard | |
+| `report` | Báo cáo | | |
+| `settings` | Cài đặt | Thiết lập, cấu hình | |
+| `auditLog` | Nhật ký thao tác | Log | |
+| `import` | Nhập từ Excel | Import | |
+| `columnMapping` | Ghép cột | Map cột | |
+| `errorFile` | File lỗi | | |
+| `export` | Xuất Excel / Xuất PDF | Export | |
+| `approval` | Duyệt | Phê duyệt | Verbs: Duyệt / Từ chối. Status: Chờ duyệt / Đã duyệt / Đã từ chối. |
+| `activeStudent` | Học viên hoạt động trong tháng | Học viên đang học | Enrolled during the month (billing and dashboard). Not the same as status `enrolled`. |
+| `renewalRate` | Tỷ lệ gia hạn | | |
+| `fillRate` | Tỷ lệ lấp đầy | | |
+| `attendanceRate` | Tỷ lệ chuyên cần | | |
+
+## 11. Common actions
+
+Buttons use these verbs. See `copy-guidelines.md` for how to write them.
+
+| Code key | Vietnamese | Code key | Vietnamese |
+|---|---|---|---|
+| `save` | Lưu | `cancel` | Hủy |
+| `add` | Thêm | `edit` | Sửa |
+| `delete` | Xóa | `confirm` | Xác nhận |
+| `search` | Tìm kiếm | `filter` | Lọc |
+| `back` | Quay lại | `next` | Tiếp tục |
+| `send` | Gửi | `print` | In |
+| `undo` | Hoàn tác | `close` | Đóng |
+| `viewAll` | Xem tất cả | `retry` | Thử lại |
+
+"Hủy" means cancel the current action. To cancel a session or an enrolment, name the object: "Hủy buổi học".
+
+## Formatting rules
+
+Use the shared formatters in code (next-intl `formats` plus small helpers, with locale `vi-VN` and the tenant time zone). Never format by hand in a component. Plain `Intl` output differs from some rules below (it gives "Chủ Nhật", "Th 2", "tháng 12, 2026"), so the weekday, month and compact-money forms come from those helpers, and times use `hourCycle: 'h23'`.
+
+### Spelling and text
+
+- Unicode NFC for everything stored and compared. Search ignores diacritics and case ("nguyen" finds "Nguyễn").
+- Tone marks follow the style used by current software: **khóa, hòa, thủy, lũy** (not khoá, hoà). Be consistent.
+- Ellipsis is one character: "Đang tải…".
+- No plural forms in Vietnamese: "1 buổi", "12 buổi". Still use ICU placeholders so numbers are formatted.
+
+### Numbers and money (VND)
+
+- Thousands separator `.`, decimal separator `,`: `1.250`, `12,5`.
+- Money is an integer number of đồng. Display: `1.500.000 ₫` (number, non-breaking space, ₫), which is `Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })`. No decimals ever.
+- Negative amounts (refunds, deductions): `-500.000 ₫`. In tables, also mark them in the error color.
+- Zero: `0 ₫`. Missing: `—`.
+- Compact form only on dashboard cards and charts: `1,5 triệu`, `2,3 tỷ` (`notation: 'compact', compactDisplay: 'long'`). Tables, receipts, statements and messages always show the full amount.
+- Percent: no space, `10%`, `12,5%`.
+- Input fields accept `1500000`, `1.500.000` or `1,500,000` and store the integer.
+
+### Dates
+
+- Date: `dd/MM/yyyy`, e.g. `07/12/2026`. Always two-digit day and month.
+- Weekdays: Thứ Hai, Thứ Ba, Thứ Tư, Thứ Năm, Thứ Sáu, Thứ Bảy, Chủ nhật. Short: T2, T3, T4, T5, T6, T7, CN.
+- Date with weekday: `Thứ Hai, 07/12/2026`; short in calendars: `T2 07/12`.
+- Month: `Tháng 12/2026`. Weeks start on Monday.
+- Ranges: `07/12/2026 – 13/12/2026`; same year: `07/12 – 13/12/2026`.
+- Relative words only for the next or last few days: Hôm nay, Ngày mai, Hôm qua. Otherwise show the date.
+- Points in time (`timestamptz`) are stored in UTC and shown in the tenant's time zone (default `Asia/Ho_Chi_Minh`). Calendar dates (birth date, due date, holiday, session date) are stored as plain `date` values in the tenant's calendar and never converted.
+
+### Times
+
+- 24-hour `HH:mm`: `08:00`, `18:30`. Never SA/CH or AM/PM.
+- Time range: `18:00–19:30` (en dash, no spaces).
+- Date and time in tables: `07/12/2026 18:00`. In sentences: `lúc 18:00 ngày 07/12/2026`.
+- Durations: `90 phút`, `1 giờ 30 phút`.
+
+### Phone numbers
+
+- Store in E.164: `+84` followed by 9 digits for mobiles.
+- Display mobiles as 10 digits in groups 4-3-3: `09xx xxx xxx`. Landlines (`02x`, 11 digits) as `02x xxxx xxxx`.
+- Input accepts `0…`, `84…`, `+84…`, with spaces, dots or dashes. Valid mobile prefixes: 03, 05, 07, 08, 09.
+- In examples, docs, tests and screenshots, use generated numbers only (the repo is public).
+
+### Names
+
+- Vietnamese order: family name, middle name, given name ("Nguyễn Văn An"). Show the full name in lists.
+- Sort and address by the given name (last word): lists sorted by "An", greetings use "An". Stored as `full_name` plus an editable `given_name` that defaults to the last word; sort by `given_name`, then `full_name`.
+- Class codes and course names are shown exactly as the center enters them.
+
+## Open questions for the pilot center
+
+Terms marked ⚠️. Until answered, build with the listed term. Each term lives in the i18n file, so changing one later is a one-line change.
+
+| # | Concept | We use | Alternatives | Question |
+|---|---|---|---|---|
+| Q1 | Branch | Chi nhánh | Cơ sở | Do staff and parents say "chi nhánh" or "cơ sở"? |
+| Q2 | Owner role | Chủ trung tâm | Giám đốc, Ban giám đốc | What is the owner's title shown to staff? |
+| Q3 | Sales role | Tư vấn viên | Nhân viên kinh doanh, Sale | What do they call front desk and sales staff? |
+| Q4 | Lead | Học viên tiềm năng | Khách hàng tiềm năng, Data | What do sales staff call an enquiry that has not enrolled? |
+| Q5 | Enrolment | Ghi danh | Đăng ký học | Which word do they use on the registration form? |
+| Q6 | Renewal | Gia hạn | Tái tục, Đóng khóa tiếp theo | What do they call paying for the next course or level? |
+| Q7 | Late | Đi trễ | Đi muộn | Southern or northern usage for the attendance status? |
+| Q8 | Grace period | Thời gian ân hạn | Số ngày chờ | Is there a word staff already use for the days after the due date? |
+| Q9 | Finance terms | Doanh thu đã ghi nhận, Học phí thu trước, Lãi gộp giảng dạy | Doanh thu thực hiện, Doanh thu chưa thực hiện | Which terms does the accountant use? |
+| Q10 | Portal form of address | See `copy-guidelines.md` | | How does the center address parents and students in messages today? |
