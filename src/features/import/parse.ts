@@ -1,4 +1,4 @@
-import { decodeCsv, readCsv } from "./parse-csv";
+import { CsvTooWideError, decodeCsv, readCsv } from "./parse-csv";
 import { MAX_COLUMNS, readXlsx, XlsxError } from "./parse-xlsx";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -83,6 +83,7 @@ export function parsePreview(fileName: string, bytes: Uint8Array): Preview {
   const settle = () => {
     const found = findHeader(pending);
     if (!found) return;
+    if (found.headers.length > MAX_COLUMNS) throw new ParseError("unreadable");
     headers = found.headers;
     pending.slice(found.dataStart).forEach(addDataRow);
   };
@@ -96,9 +97,10 @@ export function parsePreview(fileName: string, bytes: Uint8Array): Preview {
   let sheetName: string | null = null;
   try {
     if (kind === "xlsx") sheetName = readXlsx(bytes, onRow).sheetName;
-    else readCsv(decodeCsv(bytes), onRow);
+    else readCsv(decodeCsv(bytes), onRow, MAX_COLUMNS);
   } catch (e) {
     if (e instanceof XlsxError) throw new ParseError(e.message === "tooLarge" ? "tooLarge" : "unreadable");
+    if (e instanceof CsvTooWideError) throw new ParseError("unreadable");
     throw e;
   }
 

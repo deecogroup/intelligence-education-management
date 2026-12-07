@@ -11,15 +11,29 @@ export function decodeCsv(bytes: Uint8Array): string {
   }
 }
 
+export class CsvTooWideError extends Error {}
+
+function firstNonBlankLine(text: string): string {
+  let start = 0;
+  while (start < text.length) {
+    let end = text.indexOf("\n", start);
+    if (end < 0) end = text.length;
+    const line = text.slice(start, end).replace(/\r$/, "");
+    if (line.trim() !== "") return line;
+    start = end + 1;
+  }
+  return "";
+}
+
 export function detectDelimiter(text: string): string {
-  const firstLine = text.split(/\r?\n/).find((line) => line.trim() !== "") ?? "";
+  const firstLine = firstNonBlankLine(text);
   const counts = [",", ";", "\t"].map((d) => [d, firstLine.split(d).length - 1] as const);
   counts.sort((a, b) => b[1] - a[1]);
   return counts[0][1] > 0 ? counts[0][0] : ",";
 }
 
-/** Calls onRow for each record; stops when onRow returns false. */
-export function readCsv(text: string, onRow: (cells: string[]) => boolean | void): void {
+/** Calls onRow for each record; stops when onRow returns false. Throws CsvTooWideError past maxFields. */
+export function readCsv(text: string, onRow: (cells: string[]) => boolean | void, maxFields = Infinity): void {
   const delimiter = detectDelimiter(text);
   let row: string[] = [];
   let field = "";
@@ -55,6 +69,7 @@ export function readCsv(text: string, onRow: (cells: string[]) => boolean | void
     } else if (ch === delimiter) {
       row.push(field);
       field = "";
+      if (row.length >= maxFields) throw new CsvTooWideError();
     } else if (ch === "\r" || ch === "\n") {
       if (ch === "\r" && text[i + 1] === "\n") i++;
       if (!endRow()) return;

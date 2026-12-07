@@ -42,6 +42,14 @@ describe("parsePreview – csv", () => {
     expect(parsePreview("old.csv", bytes).headers).toEqual(["Tên"]);
   });
 
+  it("refuses a CSV wider than 256 columns without building wide rows", () => {
+    const wide = `${"A,".repeat(4_000_000)}\n${"x\n".repeat(25)}`;
+    const started = performance.now();
+    expect(code(() => parsePreview("wide.csv", strToU8(wide)))).toBe("unreadable");
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(parsePreview("ok.csv", strToU8(`${"A,".repeat(255)}A\n`)).headers).toHaveLength(256);
+  });
+
   it("pads short rows and drops blank trailing header cells", () => {
     const p = parsePreview("a.csv", strToU8("A,B,,\n1\n"));
     expect(p.headers).toEqual(["A", "B"]);
