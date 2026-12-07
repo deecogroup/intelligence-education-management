@@ -37,6 +37,17 @@ export const PERMISSION_RESOURCES = [
   "courses",
   /** List prices of courses (course_fee). Restricted like tuition; set by the owner only. */
   "course_fees",
+  /** Rooms of a branch: name, capacity, equipment note, active or not (issue #35). */
+  "rooms",
+  /** Closures of one branch in the holiday calendar (issue #35, defaults row 20). */
+  "holidays",
+  /** Center-wide closures in the holiday calendar (no branch): the owner's (defaults row 20). */
+  "center_holidays",
+  /**
+   * Teacher profiles (issue #36): name, branches taught at, home branch, levels, employment
+   * type, linked login. No pay: that is `teacher_pay`.
+   */
+  "teachers",
   /** Center settings (branding, rules, templates). */
   "settings",
   /** Staff accounts, roles and branch assignments. */
@@ -120,9 +131,36 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { ...OFFICE, hr: "branch", teacher: "branch" },
     write: { owner: "all", branch_manager: "branch" },
   },
+  // Rooms (issue #35): every staff role reads the rooms of its branches (timetables show them);
+  // the owner and branch managers of the branch manage them (room_manage_* policies).
+  rooms: {
+    read: { ...OFFICE, hr: "branch", teacher: "branch" },
+    write: { owner: "all", branch_manager: "branch" },
+  },
+  // Holiday calendar (issue #35, defaults row 20): all staff read all closures; a branch
+  // closure is written by the owner or a branch manager of that branch, a center-wide closure
+  // (no branch) by the owner only. Same as app_can_write_holiday() in the database. The page
+  // shows the closures of the branches in the switcher's scope.
+  holidays: {
+    read: { ...OFFICE, hr: "branch", teacher: "branch" },
+    write: { owner: "all", branch_manager: "branch" },
+  },
+  center_holidays: {
+    read: { ...OFFICE, hr: "branch", teacher: "branch" },
+    write: OWNER_ONLY,
+  },
   // List prices (defaults rows 30 and 36): read like tuition; only the owner sets them
   // (course_fee policies: app_can_write_tuition and owner only).
   course_fees: { read: OFFICE, write: OWNER_ONLY },
+  // Teacher profiles (issue #36, roles.md: HR "teacher records", branch managers "staff"): the
+  // owner, HR and branch managers, for teachers at one of their branches. Same roles as
+  // app_can_manage_teacher(); the database also limits edits to the home branch's managers
+  // (teacher_manage_update) and branch links to managers of both the branch and the home
+  // branch (teacher_branch policies, 0015). Planners pick teachers through `classes`.
+  teachers: {
+    read: { owner: "all", hr: "branch", branch_manager: "branch" },
+    write: { owner: "all", hr: "branch", branch_manager: "branch" },
+  },
   // roles.md: settings and users belong to the owner.
   settings: { read: OWNER_ONLY, write: OWNER_ONLY },
   users: { read: OWNER_ONLY, write: OWNER_ONLY },
@@ -214,7 +252,7 @@ export function allowedBranchIdsFor(
 
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
-  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student";
+  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "room" | "holiday" | "teacher";
   id?: string | null;
 };
 

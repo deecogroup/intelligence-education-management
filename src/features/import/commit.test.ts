@@ -95,7 +95,7 @@ describe("commitImport", () => {
     expect(created[1]).toMatchObject({ dateOfBirth: "2016-04-03", school: "Trường A" });
 
     // Rows 2 and 3 share one new parent (named from row 2); row 7 joins the existing family g5.
-    expect([...repo.guardians.values()]).toEqual([{ id: expect.any(String), fullName: "Phụ Huynh Một", phone: "0100000001", email: null }]);
+    expect([...repo.guardians.values()]).toEqual([{ id: expect.any(String), fullName: "Phụ Huynh Một", phone: "0100000001", email: null, importJobId: jobId }]);
     const newGuardian = [...repo.guardians.keys()][0];
     expect(repo.links).toEqual([
       { studentId: created[0].id, guardianId: newGuardian },

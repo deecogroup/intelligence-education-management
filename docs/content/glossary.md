@@ -152,6 +152,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `roomBooking` | Đặt phòng | | |
 | `holiday` | Ngày nghỉ | Ngày lễ | Covers public holidays and closures. |
 | `holidayCalendar` | Lịch nghỉ | | |
+| `holidayScope` | Áp dụng cho: Toàn trung tâm / (tên chi nhánh) | | A closure for the whole center or one branch (#35). |
+| `publicHoliday` | Ngày lễ | | Suggested public holidays ("Thêm ngày lễ"); a closure in general is `holiday` (Ngày nghỉ). |
 | `clash` | Trùng lịch | Xung đột | |
 | `travelBuffer` | Thời gian di chuyển | | |
 | `scheduleChange` | Thay đổi lịch học | | |
@@ -159,6 +161,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `cancelSession` | Hủy buổi học | | |
 
 **Session status** (`sessionStatus`): `scheduled` Đã lên lịch · `moved` Đã dời · `cancelled` Đã hủy · `taught` Đã dạy
+
+**Room status** (`roomStatus`, #35): `active` Hoạt động · `inactive` Ngừng sử dụng. A room used by a class shows "Đang xếp lớp".
 
 **Roster tag** (`rosterTag`): `regular` Chính thức · `make_up` Học bù · `trial` Học thử
 
@@ -264,6 +268,11 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `adjustment` | Điều chỉnh | | |
 | `bonus` / `deduction` | Thưởng / Khấu trừ | Phạt | |
 | `fullTime` / `partTime` | Toàn thời gian / Bán thời gian | | |
+| `employmentType` | Hình thức làm việc | Loại hợp đồng | Teacher profile: full time or part time. |
+| `branchesTaught` | Chi nhánh dạy | | Branches a teacher teaches at; always includes the home branch. |
+| `displayName` | Tên hiển thị với phụ huynh | Biệt danh | How parents and students see a teacher in the portal; empty = full name. |
+| `linkedUser` | Người dùng liên kết | Tài khoản giáo viên | The staff login (role Giáo viên) linked to a teacher profile. |
+| `teacherActive` / `teacherInactive` | Đang dạy / Ngừng dạy | Đã xóa, nghỉ việc | Teacher profile status. Inactive teachers cannot be chosen for new classes. |
 
 ## 10. Portal, messages and system
 

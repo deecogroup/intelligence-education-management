@@ -67,6 +67,8 @@
         "courses": "Khóa học",
         "classes": "Lớp học",
         "schedule": "Lịch học",
+        "rooms": "Phòng học",
+        "holidays": "Lịch nghỉ",
         "teachers": "Giáo viên",
         "tuition": "Học phí",
         "promotions": "Ưu đãi",
@@ -377,6 +379,59 @@
       "enrolmentsCreated": "Ghi danh đã tạo",
       "enrolledCount": "Học viên chuyển sang “Đang học”",
       "pricesUnknown": "Chưa rõ học phí áp dụng"
+    },
+    "history": {
+      "title": "Lịch sử nhập",
+      "empty": "Chưa có lần nhập nào được lưu ở chi nhánh của bạn.",
+      "columns": {
+        "committedAt": "Thời gian nhập",
+        "branch": "Chi nhánh",
+        "kind": "Loại dữ liệu",
+        "file": "File",
+        "created": "Đã tạo",
+        "status": "Trạng thái",
+        "action": "Xử lý"
+      },
+      "kinds": {
+        "students": "Học viên",
+        "enrolments": "Ghi danh"
+      },
+      "createdCount": {
+        "students": "{count, plural, other {# học viên}}",
+        "enrolments": "{count, plural, other {# ghi danh}}"
+      },
+      "status": {
+        "committed": "Đã nhập",
+        "undone": "Đã hoàn tác"
+      },
+      "undo": "Hoàn tác",
+      "undoLabel": "Hoàn tác lần nhập file {file}",
+      "done": "Đã hoàn tác lần nhập. Các hồ sơ do lần nhập này tạo ra đã được xóa.",
+      "failed": "Không hoàn tác được. Vui lòng thử lại.",
+      "dialog": {
+        "title": "Hoàn tác lần nhập",
+        "file": "File: {file}",
+        "checking": "Đang kiểm tra các hồ sơ của lần nhập này…",
+        "blocked": "Không thể hoàn tác: {count, plural, other {# hồ sơ}} đã được dùng sau khi nhập. Chưa có gì bị xóa. Hoàn tác chỉ áp dụng cho cả lần nhập khi chưa hồ sơ nào được dùng.",
+        "usedStudent": "{code} {name}: {reason}",
+        "usedFamily": "Phụ huynh do lần nhập tạo: {reason}",
+        "confirm": {
+          "students": "Hệ thống sẽ xóa {count, plural, other {# học viên}} do lần nhập này tạo ra, cùng các phụ huynh mới và liên kết anh chị em; các ô đã bổ sung cho hồ sơ có sẵn sẽ được để trống lại. Phụ huynh đã có từ trước được giữ nguyên. Không thể khôi phục sau khi hoàn tác.",
+          "enrolments": "Hệ thống sẽ xóa {count, plural, other {# ghi danh}} do lần nhập này tạo ra, cùng học phí áp dụng của các ghi danh đó; học viên được trả lại trạng thái trước khi nhập. Không thể khôi phục sau khi hoàn tác."
+        },
+        "undo": "Hoàn tác lần nhập",
+        "undoing": "Đang hoàn tác…",
+        "close": "Đóng"
+      },
+      "reasons": {
+        "class": "đã được xếp lớp",
+        "attendance": "đã có điểm danh",
+        "consent": "đã có xác nhận đồng ý",
+        "portal_account": "đã có tài khoản cổng thông tin",
+        "enrolment": "đã có ghi danh",
+        "price_changed": "học phí áp dụng đã được thay đổi",
+        "edited": "đã được sửa sau khi nhập"
+      }
     }
   },
   "errors": {
@@ -423,7 +478,18 @@
       "action_not_allowed": "Cách xử lý này không dùng được cho dòng đã chọn. Vui lòng tải lại trang rồi chọn lại.",
       "commit_failed": "Không lưu được dữ liệu, chưa có gì được lưu. Vui lòng tải file lên lại để thử lần nữa.",
       "length_required": "Không nhận được đầy đủ file. Vui lòng tải file lên lại.",
-      "missing_student_key": "Để tìm học viên, vui lòng ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh."
+      "missing_student_key": "Để tìm học viên, vui lòng ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh.",
+      "not_undoable": "Lần nhập này không hoàn tác được: chỉ hoàn tác được lần nhập đã lưu và chưa hoàn tác.",
+      "undo_blocked": "Không thể hoàn tác vì {count, plural, other {# hồ sơ}} đã được dùng sau khi nhập. Chưa có gì bị xóa.",
+      "undo_changed": "Dữ liệu vừa thay đổi trong lúc hoàn tác nên chưa có gì bị xóa. Vui lòng kiểm tra lại rồi thử lần nữa."
+    },
+    "rooms": {
+      "name_taken": "Chi nhánh đã có phòng học với tên này.",
+      "in_use": "Phòng học đang được dùng cho lớp học nên không xóa được. Vui lòng chuyển phòng sang “Ngừng sử dụng”."
+    },
+    "holidays": {
+      "end_before_start": "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.",
+      "too_long": "Một đợt nghỉ dài tối đa 366 ngày. Vui lòng kiểm tra lại năm."
     },
     "students": {
       "invalid_phone": "Số điện thoại không hợp lệ. Nhập số Việt Nam gồm 10 chữ số.",
@@ -438,6 +504,11 @@
       "guardian_shared_other_branch": "Phụ huynh này có con học ở chi nhánh khác. Chỉ chủ trung tâm được sửa thông tin của phụ huynh này.",
       "consent_guardian_required": "Với học viên chưa đủ 18 tuổi, chỉ phụ huynh mới xác nhận đồng ý. Hãy chọn phụ huynh.",
       "consent_scope_required": "Hãy chọn ít nhất một nội dung."
+    },
+    "teachers": {
+      "user_taken": "Người dùng này đã được liên kết với hồ sơ giáo viên khác. Vui lòng chọn người dùng khác hoặc để trống.",
+      "branch_in_use": "Giáo viên còn lớp hoặc buổi học sắp tới tại chi nhánh này. Vui lòng đổi giáo viên của các lớp đó trước khi bỏ chi nhánh.",
+      "link_needs_all_branches": "Chỉ chủ trung tâm hoặc người quản lý tất cả chi nhánh dạy của giáo viên này mới đổi được người dùng liên kết."
     }
   },
   "messageTemplates": {
@@ -556,6 +627,141 @@
       "saving": "Đang lưu…",
       "cancel": "Hủy",
       "saved": "Đã lưu khóa học."
+    }
+  },
+  "rooms": {
+    "title": "Phòng học",
+    "intro": "Phòng học của từng chi nhánh và sức chứa. Lớp học và buổi học mới chỉ xếp được vào phòng đang hoạt động.",
+    "add": "Thêm phòng học",
+    "readOnly": "Bạn chỉ xem được danh sách phòng học.",
+    "edit": "Sửa",
+    "editLabel": "Sửa phòng học {name}",
+    "delete": "Xóa",
+    "deleteLabel": "Xóa phòng học {name}",
+    "empty": {
+      "title": "Chưa có phòng học nào",
+      "body": "Thêm phòng học để xếp lớp và buổi học."
+    },
+    "table": {
+      "caption": "Danh sách phòng học",
+      "name": "Tên phòng",
+      "branch": "Chi nhánh",
+      "capacity": "Sức chứa phòng",
+      "equipment": "Thiết bị",
+      "status": "Trạng thái"
+    },
+    "capacityValue": "{count} chỗ",
+    "status": {
+      "active": "Hoạt động",
+      "inactive": "Ngừng sử dụng"
+    },
+    "inUse": "Đang xếp lớp",
+    "form": {
+      "addTitle": "Thêm phòng học",
+      "editTitle": "Sửa phòng học",
+      "branch": "Chi nhánh",
+      "branchValue": "Chi nhánh: {name}",
+      "name": "Tên phòng",
+      "nameHint": "Không trùng với phòng khác cùng chi nhánh.",
+      "nameError": "Vui lòng nhập tên phòng (tối đa 60 ký tự).",
+      "capacity": "Sức chứa phòng",
+      "capacityHint": "Số học viên tối đa trong phòng.",
+      "capacityError": "Sức chứa phòng phải là số nguyên lớn hơn 0 (tối đa 500).",
+      "equipment": "Thiết bị",
+      "equipmentHint": "Không bắt buộc, ví dụ máy chiếu, bảng tương tác.",
+      "status": "Trạng thái",
+      "statusHint": "Phòng ngừng sử dụng không chọn được cho lớp học hoặc buổi học mới. Lớp đang dùng phòng vẫn giữ phòng.",
+      "inUseHint": "Phòng đang được dùng cho lớp học: có thể chuyển sang “Ngừng sử dụng” nhưng không xóa được.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu phòng học."
+    },
+    "deleteDialog": {
+      "title": "Xóa phòng học “{name}”?",
+      "body": "Phòng học sẽ bị xóa khỏi chi nhánh. Thao tác này không thể hoàn tác.",
+      "confirm": "Xóa phòng",
+      "deleting": "Đang xóa…",
+      "cancel": "Hủy",
+      "done": "Đã xóa phòng học.",
+      "close": "Đóng",
+      "inUseTitle": "Không xóa được phòng học “{name}”",
+      "inUseBody": "Phòng đang được dùng cho lớp học nên không xóa được. Bạn có thể bấm “Sửa” và chuyển trạng thái sang “Ngừng sử dụng”."
+    }
+  },
+  "holidays": {
+    "title": "Lịch nghỉ",
+    "intro": "Ngày nghỉ của toàn trung tâm và của từng chi nhánh.",
+    "centerReadOnly": "Ngày nghỉ toàn trung tâm do chủ trung tâm quản lý.",
+    "notMoved": "Các buổi học đã xếp chưa được tự động dời theo lịch nghỉ. Vui lòng kiểm tra và dời buổi học nếu cần.",
+    "year": "Năm {year}",
+    "prevYear": "Năm trước",
+    "nextYear": "Năm sau",
+    "add": "Thêm ngày nghỉ",
+    "suggest": "Thêm ngày lễ",
+    "edit": "Sửa",
+    "editLabel": "Sửa ngày nghỉ {name}",
+    "delete": "Xóa",
+    "deleteLabel": "Xóa ngày nghỉ {name}",
+    "empty": {
+      "title": "Chưa có ngày nghỉ nào trong năm {year}",
+      "body": "Thêm ngày nghỉ hoặc chọn từ danh sách ngày lễ."
+    },
+    "table": {
+      "caption": "Danh sách ngày nghỉ năm {year}",
+      "name": "Tên ngày nghỉ",
+      "dates": "Thời gian",
+      "days": "Số ngày",
+      "scope": "Áp dụng cho"
+    },
+    "daysValue": "{count} ngày",
+    "scope": {
+      "center": "Toàn trung tâm"
+    },
+    "form": {
+      "addTitle": "Thêm ngày nghỉ",
+      "editTitle": "Sửa ngày nghỉ",
+      "name": "Tên ngày nghỉ",
+      "nameHint": "Ví dụ: Nghỉ Tết Nguyên đán.",
+      "nameError": "Vui lòng nhập tên ngày nghỉ (tối đa 120 ký tự).",
+      "startDate": "Từ ngày",
+      "endDate": "Đến ngày",
+      "dateError": "Vui lòng chọn ngày.",
+      "endHint": "Nghỉ một ngày: chọn cùng một ngày.",
+      "scope": "Áp dụng cho",
+      "centerOwnerOnly": "Ngày nghỉ toàn trung tâm do chủ trung tâm thêm.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu ngày nghỉ."
+    },
+    "deleteDialog": {
+      "title": "Xóa ngày nghỉ “{name}”?",
+      "body": "Ngày nghỉ sẽ bị xóa khỏi lịch nghỉ. Thao tác này không thể hoàn tác.",
+      "confirm": "Xóa ngày nghỉ",
+      "deleting": "Đang xóa…",
+      "cancel": "Hủy",
+      "done": "Đã xóa ngày nghỉ."
+    },
+    "suggestions": {
+      "title": "Thêm ngày lễ năm {year}",
+      "description": "Chọn các ngày lễ dương lịch cần thêm cho toàn trung tâm. Tết Nguyên đán, Giỗ Tổ Hùng Vương (theo âm lịch) và ngày nghỉ bù: vui lòng thêm bằng nút “Thêm ngày nghỉ”.",
+      "nationalDayHint": "Ngày nghỉ liền kề Quốc khánh (01/09 hoặc 03/09) do Chính phủ công bố hằng năm.",
+      "already": "Đã có",
+      "confirm": "Thêm ngày lễ đã chọn",
+      "adding": "Đang thêm…",
+      "cancel": "Hủy",
+      "noneSelected": "Chưa chọn ngày lễ nào.",
+      "done": "Đã thêm {added} ngày lễ.",
+      "doneSkipped": "Đã thêm {added} ngày lễ, bỏ qua {skipped} ngày đã có.",
+      "names": {
+        "new_year": "Tết Dương lịch",
+        "reunification": "Ngày Giải phóng miền Nam",
+        "labour_day": "Ngày Quốc tế Lao động",
+        "national_day": "Quốc khánh",
+        "national_day_before": "Nghỉ liền kề Quốc khánh",
+        "national_day_after": "Nghỉ liền kề Quốc khánh"
+      }
     }
   },
   "students": {
@@ -728,6 +934,73 @@
       "recordedBy": "Ghi nhận bởi {name}",
       "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước."
     }
+  },
+  "teachers": {
+    "title": "Giáo viên",
+    "intro": "Thông tin giáo viên dùng để xếp lớp và cho giáo viên xem lịch dạy.",
+    "add": "Thêm giáo viên",
+    "edit": "Sửa",
+    "editLabel": "Sửa hồ sơ giáo viên {name}",
+    "empty": {
+      "title": "Chưa có giáo viên nào",
+      "body": "Thêm giáo viên để xếp lớp và để giáo viên xem lịch dạy của mình.",
+      "bodyReadOnly": "Chưa có giáo viên nào tại chi nhánh đang chọn. Chủ trung tâm hoặc quản lý chi nhánh thêm giáo viên tại đây."
+    },
+    "table": {
+      "caption": "Danh sách giáo viên",
+      "name": "Họ và tên",
+      "homeBranch": "Chi nhánh chính",
+      "branches": "Chi nhánh dạy",
+      "levels": "Trình độ",
+      "employment": "Hình thức làm việc",
+      "user": "Người dùng liên kết",
+      "status": "Trạng thái"
+    },
+    "card": {
+      "home": "Chi nhánh chính: {branch}",
+      "branches": "Chi nhánh dạy: {branches}",
+      "user": "Người dùng liên kết: {user}"
+    },
+    "shownAs": "Tên hiển thị: {name}",
+    "otherBranch": "Chi nhánh khác",
+    "otherBranches": "{count} chi nhánh khác",
+    "noUser": "Chưa liên kết",
+    "employment": {
+      "full_time": "Toàn thời gian",
+      "part_time": "Bán thời gian"
+    },
+    "status": {
+      "active": "Đang dạy",
+      "inactive": "Ngừng dạy"
+    },
+    "form": {
+      "addTitle": "Thêm giáo viên",
+      "editTitle": "Sửa hồ sơ giáo viên",
+      "description": "Điền thông tin giáo viên. Mục có dấu * là bắt buộc.",
+      "fullName": "Họ và tên *",
+      "displayName": "Tên hiển thị với phụ huynh",
+      "displayNameHint": "Phụ huynh và học viên thấy tên này trong cổng thông tin. Để trống thì hiện họ và tên.",
+      "homeBranch": "Chi nhánh chính *",
+      "chooseBranch": "Chọn chi nhánh",
+      "chooseEmployment": "Chọn hình thức",
+      "branches": "Chi nhánh dạy *",
+      "branchesHint": "Luôn gồm chi nhánh chính. Chỉ đổi được chi nhánh mà người dùng hiện tại quản lý.",
+      "otherBranchesKept": "Giáo viên còn dạy tại {count} chi nhánh khác. Các chi nhánh đó được giữ nguyên.",
+      "levels": "Trình độ",
+      "levelsHint": "Các trình độ giáo viên dạy được, ngăn cách bằng dấu phẩy, ví dụ: Starters, B1.",
+      "employment": "Hình thức làm việc *",
+      "user": "Người dùng liên kết",
+      "userOption": "{name} ({email})",
+      "userHint": "Giáo viên đăng nhập bằng người dùng này để xem lịch dạy của mình. Chỉ hiện người dùng có vai trò Giáo viên chưa liên kết với hồ sơ nào.",
+      "status": "Trạng thái",
+      "inactiveHint": "Giáo viên ngừng dạy không được chọn cho lớp mới. Các lớp đã có vẫn giữ giáo viên này.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu hồ sơ giáo viên."
+    },
+    "readOnly": "Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.",
+    "notSet": "—"
   },
   "portalConsent": {
     "metaTitle": "Xác nhận đồng ý",

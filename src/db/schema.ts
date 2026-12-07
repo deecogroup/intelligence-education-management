@@ -432,6 +432,13 @@ export const importJob = pgTable(
      * .last_write_xact). Unlike last_write_xact it does not change when the job is undone.
      */
     committedXact: xid8("committed_xact"),
+    /**
+     * The transaction that undid the job (pg_current_xact_id() at the move to `undone`), stamped
+     * by import_job_status_guard, never by the app (0019). With committed_xact it tells a write
+     * made by an undone job's commit or undo apart from a hand edit: app_import_used_records()
+     * does not count those writes on a record the undone job touched as "edited" (issue #31).
+     */
+    undoneXact: xid8("undone_xact"),
     lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -546,6 +553,18 @@ export const student = pgTable(
     customFields: jsonb("custom_fields").notNull().default(sql`'{}'::jsonb`),
     importJobId: uuid("import_job_id"),
     version: version(),
+    /**
+     * Written-by transaction (trigger student_stamp_write_xact, 0019). Import undo (#31) treats
+     * a stamp other than the job's committed_xact as a later edit ("used", defaults row 18),
+     * unless it is the commit or undo of another, undone job whose recorded previous stamp leads
+     * back to the job's commit (import_row.commit_previous_student_xact, 0019).
+     */
+    lastWriteXact: lastWriteXact(),
+    /**
+     * The stamp the student had before the transaction in last_write_xact first wrote it. Set by
+     * the same trigger, never by the app; copied onto import_row by an import's commit and undo.
+     */
+    previousWriteXact: xid8("previous_write_xact"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -621,6 +640,12 @@ export const guardian = pgTable(
     /** Normalised (src/lib/phone.ts); unique per tenant, the key for sibling linking. */
     phone: text("phone").notNull(),
     email: text("email"),
+    /**
+     * The students import that created this guardian (0019, issue #31), set on INSERT only by
+     * that job's commit transaction (trigger guardian_import_job_guard); never set on an
+     * existing guardian. Undo deletes only guardians labelled with the job being undone.
+     */
+    importJobId: uuid("import_job_id"),
     version: version(),
     lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
@@ -629,7 +654,16 @@ export const guardian = pgTable(
   (t) => [
     unique("guardian_tenant_id_id_key").on(t.tenantId, t.id),
     unique("guardian_tenant_phone_key").on(t.tenantId, t.phone),
+    // Migration: ON DELETE SET NULL (import_job_id).
+    foreignKey({
+      name: "guardian_import_job_fk",
+      columns: [t.tenantId, t.importJobId],
+      foreignColumns: [importJob.tenantId, importJob.id],
+    }).onDelete("set null"),
     index("guardian_tenant_name_idx").on(t.tenantId, sql`lower(${t.fullName})`),
+    index("guardian_tenant_import_job_idx")
+      .on(t.tenantId, t.importJobId)
+      .where(sql`${t.importJobId} is not null`),
     phoneCheck("guardian_phone_check", t.phone),
   ],
 );
@@ -644,6 +678,8 @@ export const studentGuardian = pgTable(
     guardianId: uuid("guardian_id").notNull(),
     relationship: text("relationship").$type<GuardianRelationship>().notNull(),
     isPrimary: boolean("is_primary").notNull().default(false),
+    /** Written-by transaction (trigger student_guardian_stamp_write_xact, 0019; import undo). */
+    lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -960,6 +996,8 @@ export const enrolment = pgTable(
     source: text("source").notNull().default("manual"),
     importJobId: uuid("import_job_id"),
     version: version(),
+    /** Written-by transaction (trigger enrolment_stamp_write_xact, 0019; import undo). */
+    lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1096,6 +1134,14 @@ export const importRow = pgTable(
     enrolmentId: uuid("enrolment_id"),
     /** What undo must restore: created ids and previous values of filled fields. */
     undoData: jsonb("undo_data"),
+    /**
+     * The student's stamp before the job's commit wrote it (student.previous_write_xact), and
+     * before the job's undo wrote it. Set by trigger import_row_stamp_student_previous (0019) in
+     * the commit and undo transactions only, never by the app; NULL when that transaction did
+     * not write the student. Read by app_import_used_records() (import undo, #31).
+     */
+    commitPreviousStudentXact: xid8("commit_previous_student_xact"),
+    undoPreviousStudentXact: xid8("undo_previous_student_xact"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

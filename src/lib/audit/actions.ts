@@ -42,6 +42,12 @@ export const AUDIT_ACTIONS = [
    */
   "import.student_enrolled",
   /**
+   * A committed import was undone as a whole (issue #31, defaults row 18): the records it
+   * created were removed, filled fields cleared and changed statuses restored, in one
+   * transaction with the job set to `undone`. Entity = the import job. Counts only.
+   */
+  "import.undone",
+  /**
    * A course was added to the catalogue (issue #29). Entity = the `course`; metadata: the
    * number of branches where it is offered.
    */
