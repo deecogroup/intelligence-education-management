@@ -388,11 +388,11 @@ Notes on the hub:
 
 | Table | Scope (RLS) | Extra restriction | App grants |
 |---|---|---|---|
-| `student`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()` | S I U D |
+| `student`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()`; on `student`, writes also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I U D |
 | `import_job` | branch | `app_can_see_student_records()`; life cycle enforced by trigger `import_job_status_guard`; committed or undone jobs deleted by the owner only | S I U D |
-| `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner and the transaction that wrote it (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role) | S I U D |
-| `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`) | S I U D |
-| `consent_record` | tenant, append-only | `app_can_see_student_records()` (`TO iem_app` since `0009`; the owner role reads with a records role or as the anonymous actor, inserts with a records role); only students the caller can see; a named guardian must be linked to the student when the row is written | S I |
+| `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner and the transaction that wrote it (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
+| `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
+| `consent_record` | tenant, append-only | `app_can_see_student_records()` (`TO iem_app` since `0009`; the owner role reads with a records role or as the anonymous actor, inserts with a records role); only students the caller can see; a named guardian must be linked to the student when the row is written. Inserts also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I |
 | `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
@@ -927,6 +927,32 @@ are tested as `iem_app` in `tests/db/course-catalogue.test.ts`.
 - Audit: `student.list_viewed` (one per list load, counts and whether a search term was
   given) and `student.viewed` (one per profile open, `tuitionShown` when agreed prices were
   in the response).
+
+### Migrated: student form, parents and consent (issue #33, `drizzle/0018_student_form_and_consent.sql`)
+
+- Journal order: 0018 runs after 0014 (idx 16). 0016 and 0017 are claimed by other PRs; when they
+  merge after this, they re-stamp `when` above 0018's, take the 0018 snapshot as `prevId`, union
+  the audit action list and restore the 0018 list in their down scripts.
+- `app_can_write_student_records()`: owner, branch_manager and sales (roles.md). No branch
+  argument, like the read helper: the branch limit comes from each table's branch or
+  visible-student policy. The accountant keeps reading student records but never writes them.
+- Ten restrictive `TO iem_app` policies `student_records_insert/update/delete` on `student`,
+  `guardian` and `student_guardian`, and `student_records_insert` on `consent_record`. Restrictive
+  policies are ANDed with the existing permissive ones, so they only narrow access. SECURITY
+  DEFINER functions (owner role) are not affected.
+- The owner-role policies from `0009` (`guardian_owner_*`, `student_guardian_owner_*`,
+  `consent_record_owner_insert`) still use `app_can_see_student_records()`. Any future definer
+  function that writes these tables must check `app_can_write_student_records()` itself, or a
+  later migration narrows those policies. Portal consent (#45) needs such a definer path, because
+  a portal (anonymous) context has no staff role.
+- `student.lead_source`: free text, owned by slice A until slice D's lead pipeline replaces it.
+- Audit: `student.created`, `student.parent_looked_up` (counts only), `student.updated` (field
+  names, masked phones, old and new status and message recipient), `student.guardian_linked`,
+  `student.guardian_unlinked`, `student.guardian_changed`, `guardian.updated`, `consent.recorded`;
+  entity type `guardian`. The rollback refuses while entries with these actions exist.
+- Application-only rule (not enforced by the database): only the owner edits a parent who also has
+  children at a branch outside the user's branches (defaults row 83). At database level, a branch
+  manager who sees one child can still update that parent's row.
 
 ## 5. Open items
 

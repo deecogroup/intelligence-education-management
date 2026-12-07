@@ -206,6 +206,29 @@ describe("database write rule (migration 0018)", () => {
     // The accountant still reads.
     expect(await inRollback(c, (tx) => tx.select({ id: student.id }).from(student).where(eq(student.id, s.id)))).toHaveLength(1);
   });
+
+  it("refuses every accountant write on students, parents and links (ADR 0006 test item 4)", async () => {
+    const s = seedStudentIn(B1);
+    const g = guardianOf(s.id);
+    const c = ctx("accountant");
+    const writes = {
+      updateGuardian: (tx: Tx) => tx.update(guardian).set({ email: "x@example.com" }).where(eq(guardian.id, g.id)).returning({ id: guardian.id }),
+      updateLink: (tx: Tx) =>
+        tx.update(studentGuardian).set({ relationship: "other" }).where(eq(studentGuardian.studentId, s.id)).returning({ id: studentGuardian.guardianId }),
+      deleteLink: (tx: Tx) => tx.delete(studentGuardian).where(eq(studentGuardian.studentId, s.id)).returning({ id: studentGuardian.guardianId }),
+      deleteGuardian: (tx: Tx) => tx.delete(guardian).where(eq(guardian.id, g.id)).returning({ id: guardian.id }),
+      deleteStudent: (tx: Tx) => tx.delete(student).where(eq(student.id, s.id)).returning({ id: student.id }),
+    };
+    for (const [name, write] of Object.entries(writes)) {
+      expect([name, await inRollback(c, write)]).toEqual([name, []]);
+    }
+    for (const insert of [
+      (tx: Tx) => tx.insert(guardian).values({ tenantId: A.id, fullName: "Phụ Huynh (Mẫu)", phone: "0100999555" }),
+      (tx: Tx) => tx.insert(student).values({ tenantId: A.id, branchId: B1, studentCode: "HV-ACC-1", fullName: "Học Viên (Mẫu)" }),
+    ]) {
+      await expect(inRollback(c, insert)).rejects.toMatchObject({ cause: { code: "42501" } });
+    }
+  });
 });
 
 describe("updateStudent", () => {

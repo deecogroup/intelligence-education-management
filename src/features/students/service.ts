@@ -57,6 +57,8 @@ async function primaryClashIsStale<R>(fn: () => Promise<Result<R>>): Promise<Res
   }
 }
 
+// A unique violation aborts the transaction: callers return straight away (the request's
+// transaction then rolls back), never run more statements after catching one.
 const isUnique = (e: unknown, constraint: string) => {
   const err = e as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
   const c = err.cause ?? err;
@@ -232,7 +234,7 @@ export async function createStudent(deps: StudentDeps, ctx: PermissionContext, r
  * other and each sees the other's result.
  */
 async function lockLinks(tx: Tx, studentId: string) {
-  await tx.execute(sql`select 1 from student where id = ${studentId} for update`);
+  await tx.execute(sql`select 1 from student where id = ${studentId} for no key update`);
 }
 
 /** The student row as stored, re-read under RLS (0007 step 3); null = not found for this user. */
