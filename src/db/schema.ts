@@ -560,6 +560,26 @@ export const student = pgTable(
   ],
 );
 
+/** Tenant setting key of the generated student code prefix (defaults row 19); default below. */
+export const STUDENT_CODE_PREFIX_SETTING = "students.code_prefix";
+export const STUDENT_CODE_PREFIX_DEFAULT = "HV";
+
+/**
+ * Next number for generated student codes (defaults row 19), one row per tenant. Written only
+ * by app_next_student_codes() (0012, architecture.md §4), which locks the row so concurrent
+ * callers get distinct numbers; the app may read it, never write it.
+ */
+export const studentCodeCounter = pgTable(
+  "student_code_counter",
+  {
+    tenantId: uuid("tenant_id")
+      .primaryKey()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    nextNumber: bigint("next_number", { mode: "number" }).notNull().default(1),
+  },
+  (t) => [check("student_code_counter_next_number_check", sql`${t.nextNumber} >= 1`)],
+);
+
 /**
  * A parent or other guardian. Tenant-level: siblings in different branches share one row.
  * Staff see a guardian only through a linked student they can see (or before its first link);

@@ -8,7 +8,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { CheckSummary, RowAction } from "@/features/import/check";
 import { describeProblem } from "@/features/import/problem-text";
+import type { ImportFieldKey } from "@/features/import/fields";
+import type { CommitCounts } from "@/features/import/repository";
 import type { RowView } from "@/features/import/service";
+import { ConfirmStep, ResultStep } from "./commit-step";
 
 type Filter = "problems" | "all";
 const RESULT_BADGE = { ready: "success", warning: "warning", error: "destructive" } as const;
@@ -21,18 +24,26 @@ export function CheckStep({
   jobId,
   totalRows,
   branchNames,
+  branchName,
   onBack,
+  onRestart,
 }: {
   jobId: string;
   totalRows: number;
   branchNames: Record<string, string>;
+  /** The job's branch, where the students will be saved. */
+  branchName: string;
   onBack: () => void;
+  onRestart: () => void;
 }) {
   const t = useTranslations("import");
   const ids = useId();
   const [running, setRunning] = useState(true);
   const [failed, setFailed] = useState(false);
   const [summary, setSummary] = useState<CheckSummary | null>(null);
+  const [notSaved, setNotSaved] = useState<ImportFieldKey[]>([]);
+  const [phase, setPhase] = useState<"check" | "confirm" | "result">("check");
+  const [counts, setCounts] = useState<CommitCounts | null>(null);
   const [filter, setFilter] = useState<Filter>("problems");
   const [rows, setRows] = useState<RowView[]>([]);
   const [nextAfter, setNextAfter] = useState<number | null>(null);
@@ -54,7 +65,9 @@ export function CheckStep({
     try {
       const res = await fetch(`${base}/check`, { method: "POST" });
       if (!res.ok) throw new Error(String(res.status));
-      setSummary(((await res.json()) as { summary: CheckSummary }).summary);
+      const body = (await res.json()) as { summary: CheckSummary; notSaved: ImportFieldKey[] };
+      setSummary(body.summary);
+      setNotSaved(body.notSaved);
       await loadRows(filter, 0, false);
     } catch {
       setFailed(true);
@@ -96,8 +109,33 @@ export function CheckStep({
     setRows((prev) => prev.map((r) => (r.rowNumber === rowNumber ? { ...r, action } : r)));
   }
 
-  const branchName = (id: string) => branchNames[id] ?? "—";
+  const nameOfBranch = (id: string) => branchNames[id] ?? "—";
   const text = (key: string, values?: Record<string, string | number>) => t(key as never, values as never);
+
+  if (phase === "result" && counts) {
+    return <ResultStep jobId={jobId} counts={counts} branchName={branchName} onAnother={onRestart} />;
+  }
+  if (phase === "confirm" && summary) {
+    return (
+      <ConfirmStep
+        jobId={jobId}
+        summary={summary}
+        notSaved={notSaved}
+        branchName={branchName}
+        onBack={(recheck) => {
+          setPhase("check");
+          if (recheck) rerun();
+        }}
+        onDone={(c) => {
+          setCounts(c);
+          setPhase("result");
+        }}
+      />
+    );
+  }
+
+  const nothingToImport = summary !== null && summary.studentsToCreate + summary.studentsToFill === 0;
+  const canCommit = summary !== null && summary.blocking === 0 && !nothingToImport;
 
   return (
     <section aria-labelledby={`${ids}-check`} className="flex flex-col gap-4">
@@ -182,7 +220,7 @@ export function CheckStep({
                 </span>
                 <ul role="cell" className="flex list-disc flex-col gap-1 pl-4 break-words">
                   {r.problems.map((p, i) => (
-                    <li key={i}>{describeProblem(text, p, branchName)}</li>
+                    <li key={i}>{describeProblem(text, p, nameOfBranch)}</li>
                   ))}
                 </ul>
                 <span role="cell">
@@ -218,11 +256,21 @@ export function CheckStep({
 
           <div className="flex flex-col gap-2">
             <p className="text-sm text-muted-foreground" id={`${ids}-commit-hint`}>
-              {summary.blocking > 0 ? t("check.commitBlocked", { count: summary.blocking }) : t("check.commitSoon")}
+              {summary.blocking > 0
+                ? t("check.commitBlocked", { count: summary.blocking })
+                : nothingToImport
+                  ? t("check.nothingToImport")
+                  : t("check.commitReady")}
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
-              {/* The commit itself is the next story; it stays disabled while any error row is not skipped. */}
-              <Button type="button" size="lg" disabled aria-describedby={`${ids}-commit-hint`}>
+              {/* Disabled while any error row is not skipped; the server checks again (#28). */}
+              <Button
+                type="button"
+                size="lg"
+                disabled={!canCommit}
+                aria-describedby={`${ids}-commit-hint`}
+                onClick={() => setPhase("confirm")}
+              >
                 {t("check.commit")}
               </Button>
               <Button type="button" size="lg" variant="outline" onClick={rerun}>

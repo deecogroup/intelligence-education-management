@@ -25,6 +25,17 @@ export const AUDIT_ACTIONS = [
   /** The import error file (.xlsx of error and warning rows) was downloaded. Entity = the import job. */
   "import.error_file_downloaded",
   /**
+   * An import was saved (issue #28): its students, guardians and links were written in one
+   * transaction with the job set to `committed`. Entity = the import job. Counts only.
+   */
+  "import.committed",
+  /**
+   * An import row filled empty fields of an existing student (issue #28 AC4, "update
+   * existing"). Entity = the existing `student`; metadata names the job and the fields
+   * (IMPORT_FILLABLE_FIELDS), never their values.
+   */
+  "import.student_filled",
+  /**
    * A parent or student signed in to the portal (issue #43, ADR 0010). Actor = `anonymous`
    * (portal accounts are not staff); entity = the `portal_account`.
    */
@@ -65,9 +76,19 @@ export const AUDIT_ENTITY_TYPES = [
   "session",
   "import_job",
   "portal_account",
+  "student",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
+
+/**
+ * Student fields an import may fill on an existing student (`import.student_filled`
+ * metadata.fields, issue #28 AC4): only fields that were empty are filled. Field names, never
+ * values; `phone` is the student's own phone.
+ */
+export const IMPORT_FILLABLE_FIELDS = ["dateOfBirth", "school", "grade", "level", "learningGoal", "phone"] as const;
+
+export type ImportFillableField = (typeof IMPORT_FILLABLE_FIELDS)[number];
 
 /** Why a sign-in failed (`auth.sign_in_failed` metadata.reason). Never the password itself. */
 export const SIGN_IN_FAILURE_REASONS = [

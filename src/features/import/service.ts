@@ -1,3 +1,4 @@
+import type { ImportFillableField } from "@/lib/audit/actions";
 import type { FileStorage } from "@/lib/storage";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import {
@@ -11,6 +12,7 @@ import {
   type RowAction,
   type RowResult,
 } from "./check";
+import { NOT_SAVED_FIELDS, type ImportFieldKey } from "./fields";
 import { checkMapping, headerSignature, suggestMapping, type ColumnMapping, type MappingProblem } from "./mapping";
 import { parseAllRows, parsePreview, ParseError, type ParseErrorCode, type Preview } from "./parse";
 import type { ImportJob, ImportRepository, StoredRow } from "./repository";
@@ -32,7 +34,21 @@ export type ImportAuditEntry =
         lookups: number;
       };
     }
-  | { action: "import.error_file_downloaded"; jobId: string; branchId: string; metadata: { rows: number } };
+  | { action: "import.error_file_downloaded"; jobId: string; branchId: string; metadata: { rows: number } }
+  | {
+      action: "import.committed";
+      jobId: string;
+      branchId: string;
+      metadata: { created: number; filled: number; skipped: number; familiesCreated: number; familiesReused: number; lookups: number };
+    }
+  | {
+      /** Entity: the existing student (not the job). */
+      action: "import.student_filled";
+      jobId: string;
+      studentId: string;
+      branchId: string;
+      metadata: { importJobId: string; fields: ImportFillableField[] };
+    };
 
 export type ImportDeps = {
   storage: FileStorage;
@@ -149,7 +165,7 @@ export type CheckFailure =
  * Steps that change the job need `import.write`, reading steps `import.read`; a denial throws
  * ForbiddenError (403, audited by the entry point). A job hidden by RLS answers 404.
  */
-async function jobForCheck(
+export async function jobForCheck(
   deps: ImportDeps,
   ctx: PermissionContext,
   jobId: string,
@@ -173,9 +189,9 @@ export function dateIn(timeZone: string, now: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
-const chunks = <T>(xs: T[], size: number) => Array.from({ length: Math.ceil(xs.length / size) }, (_, i) => xs.slice(i * size, (i + 1) * size));
+export const chunks = <T>(xs: T[], size: number) => Array.from({ length: Math.ceil(xs.length / size) }, (_, i) => xs.slice(i * size, (i + 1) * size));
 
-async function readJobFile(deps: ImportDeps, job: ImportJob) {
+export async function readJobFile(deps: ImportDeps, job: ImportJob) {
   const stored = await deps.storage.get(job.tenantId, job.fileKey);
   if (!stored) return { ok: false as const, reason: "fileMissing" as const };
   const parsed = parseAllRows(job.fileName, stored.bytes);
@@ -187,7 +203,12 @@ function existingGuardianPhones(existing: readonly ExistingMatch[]): Set<string>
   return new Set(existing.map((m) => m.guardianPhone));
 }
 
-export type CheckResult = { ok: true; summary: CheckSummary } | CheckFailure;
+export type CheckResult = { ok: true; summary: CheckSummary; notSaved: ImportFieldKey[] } | CheckFailure;
+
+/** Mapped fields the commit will not save on the student record (shown before the commit). */
+export function notSavedFields(mapping: ColumnMapping | null): ImportFieldKey[] {
+  return NOT_SAVED_FIELDS.filter((f) => mapping?.includes(f));
+}
 
 /**
  * Checks every row of a mapped job: values, codes, duplicates and siblings (issue #27). Stores
@@ -230,7 +251,7 @@ export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, i
       lookups: phones.length,
     },
   });
-  return { ok: true, summary };
+  return { ok: true, summary, notSaved: notSavedFields(job.mapping) };
 }
 
 function toStoredRow(r: CheckedRow): StoredRow {
@@ -335,7 +356,7 @@ export async function chooseRowAction(
   return { ok: true, summary };
 }
 
-async function allRows(deps: ImportDeps, ctx: PermissionContext, jobId: string): Promise<StoredRow[]> {
+export async function allRows(deps: ImportDeps, ctx: PermissionContext, jobId: string): Promise<StoredRow[]> {
   const out: StoredRow[] = [];
   for (let after = 0; ; ) {
     const page = await deps.repo.listRows(ctx.tenantId, jobId, { afterRow: after, limit: 2000, problemsOnly: false });
@@ -366,12 +387,12 @@ export async function getImportSummary(
   deps: ImportDeps,
   ctx: PermissionContext,
   input: { jobId: string },
-): Promise<{ ok: true; summary: CheckSummary } | CheckFailure> {
+): Promise<{ ok: true; summary: CheckSummary; notSaved: ImportFieldKey[] } | CheckFailure> {
   const found = await jobForCheck(deps, ctx, input.jobId, { editable: false });
   if (!found.ok) return found;
   // Read only (GET): the stored summary of the last check or choice.
   if (found.job.status !== "validated" || !found.job.summary) return { ok: false, status: 409, reason: "checkFirst" };
-  return { ok: true, summary: found.job.summary };
+  return { ok: true, summary: found.job.summary, notSaved: notSavedFields(found.job.mapping) };
 }
 
 export type ErrorFileResult = { ok: true; headers: string[]; rows: { cells: string[]; problems: Problem[] }[] } | CheckFailure;

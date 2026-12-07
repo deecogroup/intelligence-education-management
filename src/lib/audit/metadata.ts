@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { STAFF_ROLES } from "@/db/schema";
 import {
+  IMPORT_FILLABLE_FIELDS,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   SIGN_IN_FAILURE_REASONS,
   SIGN_IN_METHODS,
@@ -49,6 +50,29 @@ export const AUDIT_METADATA_SCHEMAS = {
     lookups: COUNT,
   },
   "import.error_file_downloaded": { rows: COUNT },
+  "import.committed": {
+    /** Students created. */
+    created: COUNT,
+    /** Existing students whose empty fields were filled (one import.student_filled each). */
+    filled: COUNT,
+    /** Rows not saved (errors, duplicates the user skipped). */
+    skipped: COUNT,
+    /** Guardians created (one per new normalised parent phone). Not `guardians…`: person keys must be ids. */
+    familiesCreated: COUNT,
+    /** Existing guardians a new student was linked to (siblings, also across branches). */
+    familiesReused: COUNT,
+    /** Distinct parent contact numbers looked up across branches at commit (as in import.checked). */
+    lookups: COUNT,
+  },
+  "import.student_filled": {
+    importJobId: z.uuid(),
+    /** Names of the filled fields, each at most once; never their values. */
+    fields: z
+      .array(z.enum(IMPORT_FILLABLE_FIELDS))
+      .min(1)
+      .max(IMPORT_FILLABLE_FIELDS.length)
+      .refine((xs) => new Set(xs).size === xs.length, "duplicate field"),
+  },
   "portal.sign_in": { method: z.enum(SIGN_IN_METHODS), recipientMasked: z.string().regex(MASKED_PHONE) },
   "portal.sign_in_failed": {
     reason: z.enum(PORTAL_SIGN_IN_FAILURE_REASONS),

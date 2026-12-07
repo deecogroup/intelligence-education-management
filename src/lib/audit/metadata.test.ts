@@ -109,3 +109,32 @@ describe("portal phone move and detach metadata (issue #64)", () => {
     expect(detached.dropped).toEqual(["recipientMasked"]);
   });
 });
+
+describe("import commit metadata (issue #28)", () => {
+  const jobId = "3f2a1c4e-0000-4000-8000-000000000001";
+
+  it("keeps the commit counts and drops anything else", () => {
+    const counts = { created: 3, filled: 1, skipped: 2, familiesCreated: 2, familiesReused: 1, lookups: 4 };
+    expect(validateAuditMetadata("import.committed", { ...counts, guardiansCreated: 2 })).toEqual({
+      data: counts,
+      dropped: ["guardiansCreated"],
+    });
+    expect(validateAuditMetadata("import.committed", { created: -1 }).dropped).toEqual(["created"]);
+  });
+
+  it("keeps the job id and the names of filled fields, never values or unknown fields", () => {
+    expect(validateAuditMetadata("import.student_filled", { importJobId: jobId, fields: ["school", "phone"] })).toEqual({
+      data: { importJobId: jobId, fields: ["school", "phone"] },
+      dropped: [],
+    });
+    const bad = validateAuditMetadata("import.student_filled", {
+      importJobId: "job-1",
+      fields: ["school", "0912345678"],
+      school: "Trường Mẫu",
+    });
+    expect(bad.data).toEqual({});
+    expect(bad.dropped.sort()).toEqual(["fields", "importJobId", "school"]);
+    expect(validateAuditMetadata("import.student_filled", { fields: [] }).dropped).toEqual(["fields"]);
+    expect(validateAuditMetadata("import.student_filled", { fields: ["school", "school"] }).dropped).toEqual(["fields"]);
+  });
+});
