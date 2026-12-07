@@ -1,8 +1,16 @@
--- Rollback of 0007_job_context_and_schedule_hardening. Applied by `pnpm db:rollback` as the
+-- Rollback of 0008_job_context_and_schedule_hardening. Applied by `pnpm db:rollback` as the
 -- owner role. Restores the 0004/0005 definitions this migration replaced (sign-in policies with
 -- "no user in context", planner-written busy slots with a SECURITY INVOKER sync trigger, the
 -- taught-session rules of 0005, attendance_guard without the not-found check), then drops the
 -- new functions and the CHECK. No data is lost.
+
+-- #50: message_send_log policies as in 0007_message_send_log.
+DROP POLICY message_send_log_select ON message_send_log;
+CREATE POLICY message_send_log_select ON message_send_log FOR SELECT
+  USING (tenant_id = app_current_tenant_id() AND app_current_role() = 'owner');
+DROP POLICY message_send_log_insert ON message_send_log;
+CREATE POLICY message_send_log_insert ON message_send_log FOR INSERT
+  WITH CHECK (tenant_id = app_current_tenant_id() AND app_current_user_id() IS NULL);
 
 -- #56: attendance_guard as in 0005.
 CREATE OR REPLACE FUNCTION attendance_guard() RETURNS trigger

@@ -229,7 +229,7 @@ describe("signInWithPassword", () => {
     const requestId = marker();
     const email = `bi-mat-${randomUUID()}@mau-a.example`;
     await signIn(A, email, "MatKhauBiMat-987", { requestId });
-    // audit_log is read as the owner; login_attempt only by the anonymous actor (drizzle/0007).
+    // audit_log is read as the owner; login_attempt only by the anonymous actor (drizzle/0008).
     const audits = await withTenant(
       ownerCtx(A),
       (tx) =>

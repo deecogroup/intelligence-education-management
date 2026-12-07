@@ -94,4 +94,47 @@ describe("parseEnv", () => {
       expect(() => parseEnv({ AUTH_INSECURE_DEV_COOKIE: "true" })).toThrow();
     });
   });
+
+  describe("DEPLOY_ENV and OTP_CHANNEL (ADR 0009)", () => {
+    const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: HMAC_KEY };
+
+    it("defaults DEPLOY_ENV from NODE_ENV, failing safe to production", () => {
+      expect(parseEnv({}).DEPLOY_ENV).toBe("development");
+      expect(parseEnv({ NODE_ENV: "test" }).DEPLOY_ENV).toBe("development");
+      expect(parseEnv(prod).DEPLOY_ENV).toBe("production");
+      expect(parseEnv({ ...prod, DEPLOY_ENV: "staging" }).DEPLOY_ENV).toBe("staging");
+    });
+
+    it.each(["development", "test"])("allows DEPLOY_ENV=%s only on localhost", (DEPLOY_ENV) => {
+      expect(parseEnv({ DEPLOY_ENV }).DEPLOY_ENV).toBe(DEPLOY_ENV);
+      expect(parseEnv({ ...prod, APP_ROOT_DOMAIN: "localhost:3000", DEPLOY_ENV }).DEPLOY_ENV).toBe(DEPLOY_ENV);
+      expect(() => parseEnv({ ...prod, DEPLOY_ENV })).toThrow(/DEPLOY_ENV/);
+    });
+
+    it("rejects unknown DEPLOY_ENV and OTP_CHANNEL values", () => {
+      expect(() => parseEnv({ DEPLOY_ENV: "prod" })).toThrow();
+      expect(() => parseEnv({ OTP_CHANNEL: "email" })).toThrow();
+    });
+
+    it("uses the fake channel by default in development and test", () => {
+      expect(parseEnv({}).OTP_CHANNEL).toBe("fake");
+      expect(parseEnv({ DEPLOY_ENV: "test" }).OTP_CHANNEL).toBe("fake");
+    });
+
+    it("disables one-time codes on staging and production unless a channel is set", () => {
+      expect(parseEnv({ ...prod, DEPLOY_ENV: "staging" }).OTP_CHANNEL).toBeNull();
+      expect(parseEnv(prod).OTP_CHANNEL).toBeNull();
+      expect(parseEnv({ ...prod, DEPLOY_ENV: "staging", OTP_CHANNEL: "fake" }).OTP_CHANNEL).toBe("fake");
+    });
+
+    it("refuses the fake channel in production, naming the variable", () => {
+      expect(() => parseEnv({ ...prod, OTP_CHANNEL: "fake" })).toThrow(/OTP_CHANNEL=fake/);
+      expect(() => parseEnv({ ...prod, DEPLOY_ENV: "production", OTP_CHANNEL: "fake" })).toThrow(/DEPLOY_ENV=production/);
+    });
+
+    it.each(["sms", "zalo"])("refuses OTP_CHANNEL=%s until it is implemented", (OTP_CHANNEL) => {
+      expect(() => parseEnv({ OTP_CHANNEL })).toThrow(/not implemented/);
+      expect(() => parseEnv({ ...prod, OTP_CHANNEL })).toThrow(/not implemented/);
+    });
+  });
 });

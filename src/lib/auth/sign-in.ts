@@ -287,7 +287,7 @@ export async function signInWithPassword(
  * Housekeeping for one center: deletes expired sessions and sign-in attempts older than 30
  * days. RLS is per center, so a scheduler calls it once per center (in its own transaction);
  * the pg-boss job that does so comes with the worker. Runs as the `anonymous` actor: sessions
- * and login attempts are closed to the `system` actor (drizzle/0007), so the job calls this
+ * and login attempts are closed to the `system` actor (drizzle/0008), so the job calls this
  * function rather than deleting under withSystemActor. Returns how many rows went.
  */
 export async function deleteExpiredSessionsAndAttempts(

@@ -18,3 +18,13 @@ export const APEX_ONLY_PATHS: ReadonlySet<string> = new Set(["/design-system"]);
  * the center pages (`/login`, `/staff`, `/teacher`, `/portal`), which exist only on a subdomain.
  */
 export const APEX_PATHS: ReadonlySet<string> = new Set(["/", ...APEX_ONLY_PATHS]);
+
+/**
+ * Development-only pages (the fake outbox, ADR 0009 §4): answered "not found" on every host
+ * unless DEPLOY_ENV is development or test. The pages check again.
+ */
+export const DEV_ONLY_PATH_PREFIX = "/dev";
+
+export function isDevOnlyPath(pathname: string): boolean {
+  return pathname === DEV_ONLY_PATH_PREFIX || pathname.startsWith(`${DEV_ONLY_PATH_PREFIX}/`);
+}

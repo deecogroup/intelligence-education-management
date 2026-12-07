@@ -54,8 +54,15 @@
     {
       "idx": 7,
       "version": "7",
-      "when": 1796669131224,
-      "tag": "0007_job_context_and_schedule_hardening",
+      "when": 1796669418454,
+      "tag": "0007_message_send_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796670278985,
+      "tag": "0008_job_context_and_schedule_hardening",
       "breakpoints": true
     }
   ]

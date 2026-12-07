@@ -87,7 +87,7 @@ export function anonymousContext(tenantId: string): AnonymousContext {
 }
 
 /**
- * Transaction-local Postgres settings read by the RLS helper functions (drizzle/0001, 0007).
+ * Transaction-local Postgres settings read by the RLS helper functions (drizzle/0001, 0008).
  * Throws for a malformed context and for the `platform` placeholder.
  */
 export function contextSettings(ctx: RequestContext): Record<string, string> {

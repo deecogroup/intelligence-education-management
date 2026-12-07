@@ -1,5 +1,5 @@
 {
-  "id": "dc8b8fce-9b46-40fb-8248-7bd09d7208ac",
+  "id": "fbd6300b-95a9-4d4a-a200-7773d3934f8e",
   "prevId": "0d2d6606-164a-4b02-b513-8a53234d2e79",
   "version": "7",
   "dialect": "postgresql",
@@ -1805,10 +1805,6 @@
         "class_session_taught_check": {
           "name": "class_session_taught_check",
           "value": "(\"class_session\".\"status\" = 'taught') = (\"class_session\".\"taught_at\" is not null)"
-        },
-        "class_session_taught_at_check": {
-          "name": "class_session_taught_at_check",
-          "value": "\"class_session\".\"taught_at\" is null or \"class_session\".\"taught_at\" >= \"class_session\".\"starts_at\""
         }
       },
       "isRLSEnabled": false
@@ -4331,6 +4327,140 @@
         "login_attempt_success_reason_check": {
           "name": "login_attempt_success_reason_check",
           "value": "\"login_attempt\".\"success\" = (\"login_attempt\".\"reason\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.message_send_log": {
+      "name": "message_send_log",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "message_send_log_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_masked": {
+          "name": "recipient_masked",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "message_send_log_tenant_time_idx": {
+          "name": "message_send_log_tenant_time_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "message_send_log_tenant_id_tenant_id_fk": {
+          "name": "message_send_log_tenant_id_tenant_id_fk",
+          "tableFrom": "message_send_log",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "message_send_log_channel_check": {
+          "name": "message_send_log_channel_check",
+          "value": "\"message_send_log\".\"channel\" in ('fake', 'sms', 'zalo')"
+        },
+        "message_send_log_purpose_check": {
+          "name": "message_send_log_purpose_check",
+          "value": "\"message_send_log\".\"purpose\" in ('portal_sign_in')"
+        },
+        "message_send_log_status_check": {
+          "name": "message_send_log_status_check",
+          "value": "\"message_send_log\".\"status\" in ('sent', 'refused', 'failed')"
+        },
+        "message_send_log_error_code_check": {
+          "name": "message_send_log_error_code_check",
+          "value": "\"message_send_log\".\"error_code\" in ('invalid_phone', 'fake_phone_refused', 'send_failed')"
+        },
+        "message_send_log_status_error_check": {
+          "name": "message_send_log_status_error_check",
+          "value": "(\"message_send_log\".\"status\" = 'sent') = (\"message_send_log\".\"error_code\" is null)"
+        },
+        "message_send_log_recipient_masked_check": {
+          "name": "message_send_log_recipient_masked_check",
+          "value": "\"message_send_log\".\"recipient_masked\" ~ '^[*]{7}[0-9]{3}$'"
         }
       },
       "isRLSEnabled": false

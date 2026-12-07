@@ -1,4 +1,4 @@
-// Job and platform request context (issue #50, ADR 0006 §4, drizzle/0007): the `system` actor,
+// Job and platform request context (issue #50, ADR 0006 §4, drizzle/0008): the `system` actor,
 // app.actor_type / app_current_actor_type(), sign-in tables closed to jobs, tenant fan-out
 // without tenant_domain, and tenant isolation for a job running in one tenant. Runs as the
 // APP role, except where a test needs the owner connection to suspend a tenant.
@@ -195,7 +195,7 @@ describe("a system job cannot read or write sign-in data (#50, ADR 0008)", () =>
   });
 });
 
-describe("login_attempt is reachable only by the anonymous actor (drizzle/0007)", () => {
+describe("login_attempt is reachable only by the anonymous actor (drizzle/0008)", () => {
   const attempt = sql`insert into login_attempt (tenant_id, email_hmac, ip, success, reason)
       values (${A.id}, decode(repeat('ab', 32), 'hex'), '192.0.2.77', false, 'wrong_password')`;
 
