@@ -36,6 +36,22 @@ export const AUDIT_ACTIONS = [
    */
   "import.student_filled",
   /**
+   * A course was added to the catalogue (issue #29). Entity = the `course`; metadata: the
+   * number of branches where it is offered.
+   */
+  "course.created",
+  /**
+   * A course's details, offers or status changed (issue #29; deactivation is a `status`
+   * change). Entity = the `course`; metadata: the changed field names (COURSE_AUDIT_FIELDS),
+   * never their values.
+   */
+  "course.updated",
+  /**
+   * The owner changed a course's list price (issue #29 AC2). Entity = the `course`; metadata:
+   * old fee (null when there was none) and new fee in VND. A list price is not personal data.
+   */
+  "course.fee_changed",
+  /**
    * A parent or student signed in to the portal (issue #43, ADR 0010). Actor = `anonymous`
    * (portal accounts are not staff); entity = the `portal_account`.
    */
@@ -123,6 +139,7 @@ export const AUDIT_ENTITY_TYPES = [
   "import_job",
   "portal_account",
   "student",
+  "course",
   "room",
   "holiday",
   "teacher",
@@ -158,6 +175,23 @@ export const OVERRIDE_REASON_CODES = [
 ] as const;
 
 export type OverrideReasonCode = (typeof OVERRIDE_REASON_CODES)[number];
+
+/**
+ * Course fields named in `course.updated` metadata.fields (issue #29). `branches` = the set of
+ * branches where the course is offered changed; `status` covers deactivation. Names only.
+ */
+export const COURSE_AUDIT_FIELDS = [
+  "name",
+  "level",
+  "billingUnit",
+  "sessionCount",
+  "monthCount",
+  "sessionMinutes",
+  "branches",
+  "status",
+] as const;
+
+export type CourseAuditField = (typeof COURSE_AUDIT_FIELDS)[number];
 
 /** Why a sign-in failed (`auth.sign_in_failed` metadata.reason). Never the password itself. */
 export const SIGN_IN_FAILURE_REASONS = [

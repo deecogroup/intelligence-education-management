@@ -3,7 +3,7 @@
 -- helpers, the owner-only tenant_setting write policies, app_class_roster, the portal timetable
 -- functions and their read policies, the roster overlap and reopen checks, the two unique keys
 -- and teacher.display_name (display names are lost; everything else is
--- reconstructible), and restores the 0012 list of audit actions. Refuses to run while
+-- reconstructible), and restores the 0013 list of audit actions. Refuses to run while
 -- audit_log holds entries with an action added by 0015: audit history is never deleted or
 -- rewritten, so such entries must be exported and removed by hand (an owner decision) first.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
@@ -211,4 +211,4 @@ ALTER TABLE "class_session" DROP CONSTRAINT IF EXISTS "class_session_tenant_clas
 DROP INDEX IF EXISTS "class_enrolment_tenant_enrolment_open_key";
 ALTER TABLE "teacher" DROP COLUMN IF EXISTS "display_name";
 ALTER TABLE "audit_log" DROP CONSTRAINT IF EXISTS "audit_log_action_check";
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached'));
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached'));

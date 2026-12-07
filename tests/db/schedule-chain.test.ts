@@ -740,6 +740,8 @@ describe("rollback of 0015", () => {
       await tx.unsafe(downSql);
       const [d] = await tx`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'audit_log_action_check'`;
       seen.downHasRoom = String(d.def).includes("room.created");
+      // Down restores the 0013 list (course.* stays), not the 0012 one.
+      seen.downHasCourse = String(d.def).includes("course.fee_changed");
       seen.downRoster = (await tx`select count(*)::int as n from pg_proc where proname = 'app_class_roster'`)[0].n;
       const state = async () => ({
         settingPolicies: (await tx`select count(*)::int as n from pg_policies where tablename = 'tenant_setting'`)[0].n,
@@ -762,6 +764,7 @@ describe("rollback of 0015", () => {
     });
     expect(seen).toEqual({
       downHasRoom: false,
+      downHasCourse: true,
       downRoster: 0,
       upHasRoom: true,
       down: { settingPolicies: 1, helpers: 0, rosterGuardOnUpdate: false, displayName: 0, portalPolicies: 0 },
