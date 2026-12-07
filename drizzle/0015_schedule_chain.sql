@@ -129,6 +129,7 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
   IF (TG_OP = 'INSERT'
+      OR NEW.joined_on < OLD.joined_on
       OR (OLD.left_on IS NOT NULL AND (NEW.left_on IS NULL OR NEW.left_on > OLD.left_on)))
      AND NOT EXISTS (
        SELECT 1 FROM public.enrolment e

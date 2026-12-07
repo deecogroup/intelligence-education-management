@@ -344,15 +344,17 @@ describe("rosters (#39)", () => {
       await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${waitingB1.id}`);
       const reopen = await failsHere(tx, sql`update class_enrolment set left_on = null where id = ${row.id}`);
       const extend = await failsHere(tx, sql`update class_enrolment set left_on = '2027-02-10' where id = ${row.id}`);
+      const joinEarlier = await failsHere(tx, sql`update class_enrolment set joined_on = joined_on - 30 where id = ${row.id}`);
       // Correcting a closed row inside its dates is still allowed.
       const shorten = (await rows(tx, sql`update class_enrolment set left_on = '2027-01-08' where id = ${row.id} returning 1`)).length;
       await tx.execute(sql`update enrolment set status = 'finished' where id = ${waitingB1.id}`);
       const reopenFinished = await failsHere(tx, sql`update class_enrolment set left_on = null where id = ${row.id}`);
-      return { reopen, extend, shorten, reopenFinished };
+      return { reopen, extend, joinEarlier, shorten, reopenFinished };
     });
     expect(r.reopen).toMatch(/only an active enrolment/);
     expect(r.extend).toMatch(/only an active enrolment/);
     expect(r.reopenFinished).toMatch(/only an active enrolment/);
+    expect(r.joinEarlier).toMatch(/only an active enrolment/);
     expect(r.shorten).toBe(1);
     // An active enrolment may be reopened (a removal undone).
     const undo = await inRolledBack(ctx("owner"), async (tx) => {
