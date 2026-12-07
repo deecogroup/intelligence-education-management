@@ -81,6 +81,52 @@ export const AUDIT_ACTIONS = [
    * `portal_account`; masked phone it lost.
    */
   "portal.account_detached",
+  // Schedule chain (issues #35-#41, migration 0015_schedule_chain). Entity ids are the row ids;
+  // metadata holds ids, dates, counts and enums only (./metadata.ts), never names or notes.
+  /** A room was added (issue #35). Entity = the `room`. */
+  "room.created",
+  /** A room was edited or (de)activated (issue #35). Entity = the `room`; which fields changed. */
+  "room.updated",
+  /** An unused room was deleted (issue #35; a room used by a class cannot be). Entity = the `room`. */
+  "room.deleted",
+  /** A closure was added to the holiday calendar (issue #35). Entity = the `holiday`. */
+  "holiday.created",
+  /** A closure was edited (issue #35). Entity = the `holiday`. */
+  "holiday.updated",
+  /** A closure was removed (issue #35). Entity = the `holiday`. */
+  "holiday.deleted",
+  /** A teacher profile was created (issue #36). Entity = the `teacher`. */
+  "teacher.created",
+  /**
+   * A teacher profile was edited: details, home branch, branches taught at, linked login or
+   * (de)activation (issue #36). Entity = the `teacher`; which fields changed. Never pay.
+   */
+  "teacher.updated",
+  /** A class was created with its weekly pattern (issue #37). Entity = the `class`. */
+  "class.created",
+  /** A class was edited: details, teacher, room, limits, status or pattern (issue #37). Entity = the `class`. */
+  "class.updated",
+  /**
+   * Sessions of a class were generated, or its future untaught sessions replaced (issue #38).
+   * Entity = the `class`; counts and dates only.
+   */
+  "class.sessions_generated",
+  /** A student was placed in a class (issue #39). Entity = the `class_enrolment` (roster row). */
+  "class.student_added",
+  /** A roster row's joined or left date was corrected (issue #39). Entity = the `class_enrolment`. */
+  "class.student_updated",
+  /** A student left a class (left date set, issue #39 AC4). Entity = the `class_enrolment`. */
+  "class.student_removed",
+  /**
+   * Attendance of a session was saved for the first time (issue #41 AC4). Entity = the
+   * `class_session`; status counts only.
+   */
+  "attendance.recorded",
+  /**
+   * One saved attendance mark was changed (issue #41 AC5): previous and new status, whether it
+   * was after the teacher's edit window, and the reason code. Entity = the `attendance` row.
+   */
+  "attendance.corrected",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -100,6 +146,13 @@ export const AUDIT_ENTITY_TYPES = [
   "portal_account",
   "student",
   "course",
+  "room",
+  "holiday",
+  "teacher",
+  "class",
+  "class_session",
+  "class_enrolment",
+  "attendance",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -112,6 +165,22 @@ export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 export const IMPORT_FILLABLE_FIELDS = ["dateOfBirth", "school", "grade", "level", "learningGoal", "phone"] as const;
 
 export type ImportFillableField = (typeof IMPORT_FILLABLE_FIELDS)[number];
+
+/**
+ * Why a rule was overridden (defaults rows 22 and 24): an attendance correction after the
+ * teacher's edit window (`attendance.corrected`), or a class filled past its maximum
+ * (`class.student_added`). A code, never free text: the audit log holds no prose. The list is
+ * TypeScript only (no migration to change it); labels come from the glossary (ux-content).
+ */
+export const OVERRIDE_REASON_CODES = [
+  "entry_error",
+  "late_report",
+  "family_request",
+  "manager_decision",
+  "other",
+] as const;
+
+export type OverrideReasonCode = (typeof OVERRIDE_REASON_CODES)[number];
 
 /**
  * Course fields named in `course.updated` metadata.fields (issue #29). `branches` = the set of

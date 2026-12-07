@@ -425,6 +425,13 @@ export const importJob = pgTable(
     committedBy: uuid("committed_by"),
     undoneAt: timestamp("undone_at", { withTimezone: true }),
     undoneBy: uuid("undone_by"),
+    /**
+     * The transaction that saved the job (pg_current_xact_id() at the move to `committed`),
+     * stamped by import_job_status_guard, never by the app (0016). Undo deletes an imported
+     * enrolment only if every price row it has carries this transaction (enrolment_price
+     * .last_write_xact). Unlike last_write_xact it does not change when the job is undone.
+     */
+    committedXact: xid8("committed_xact"),
     lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -1028,7 +1035,10 @@ export const enrolmentPrice = pgTable(
     listPriceVnd: bigint("list_price_vnd", { mode: "number" }),
     agreedPriceVnd: bigint("agreed_price_vnd", { mode: "number" }).notNull(),
     createdBy: uuid("created_by"),
+    /** Set to now() on INSERT by enrolment_price_stamp (0016); a value from the app is ignored. */
     createdAt: createdAt(),
+    /** The inserting transaction, stamped by enrolment_price_stamp (0016); never set by the app. */
+    lastWriteXact: lastWriteXact(),
   },
   (t) => [
     unique("enrolment_price_tenant_enrolment_revision_key").on(t.tenantId, t.enrolmentId, t.revision),
@@ -1320,6 +1330,19 @@ export type ClassEnrolmentTag = (typeof CLASS_ENROLMENT_TAGS)[number];
 /** defaults.md row 1 (confirmed). */
 export const ATTENDANCE_STATUSES = ["present", "absent", "late", "excused"] as const;
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+/**
+ * Tenant settings of the teacher's attendance window (defaults row 22), read by the database
+ * (`app_attendance_window()`, migration 0015) and therefore by the app through that function.
+ * Values are JSON integers; a malformed value makes teacher attendance writes fail (22023).
+ * - `attendance.opens_minutes_before` (0-1440, default 30): attendance opens this many
+ *   minutes before the session starts.
+ * - `attendance.teacher_edit_days_after` (0-31, default 1): the teacher may record and edit
+ *   until the end (24:00) of the session's local date plus this many days; afterwards only the
+ *   owner or a branch manager (with a reason code in the audit log).
+ */
+export const ATTENDANCE_OPENS_MINUTES_BEFORE_SETTING = "attendance.opens_minutes_before";
+export const ATTENDANCE_TEACHER_EDIT_DAYS_AFTER_SETTING = "attendance.teacher_edit_days_after";
+export const ATTENDANCE_WINDOW_DEFAULTS = { opensMinutesBefore: 30, teacherEditDaysAfter: 1 } as const;
 /** What made a teacher busy (ADR 0006 §3). Leave and substitutions add values later. */
 export const BUSY_SLOT_SOURCES = ["class_session"] as const;
 /** ISO weekday of a class pattern: 1 = Monday ... 7 = Sunday (`extract(isodow ...)`). */
@@ -1405,6 +1428,11 @@ export const teacher = pgTable(
       .notNull()
       .references(() => tenant.id, { onDelete: "cascade" }),
     fullName: text("full_name").notNull(),
+    /**
+     * How parents and students see the teacher in the portal (e.g. a form of address plus a
+     * given name, glossary Q10); NULL shows `full_name`. Issue #44, migration 0015.
+     */
+    displayName: text("display_name"),
     appUserId: uuid("app_user_id"),
     homeBranchId: uuid("home_branch_id").notNull(),
     /** Levels the teacher may teach, compared with `course.level` (free text for now). */
@@ -1432,6 +1460,10 @@ export const teacher = pgTable(
     index("teacher_tenant_home_branch_idx").on(t.tenantId, t.homeBranchId),
     index("teacher_tenant_name_idx").on(t.tenantId, sql`lower(${t.fullName})`),
     check("teacher_full_name_check", sql`btrim(${t.fullName}) <> ''`),
+    check(
+      "teacher_display_name_check",
+      sql`${t.displayName} is null or (btrim(${t.displayName}) <> '' and char_length(${t.displayName}) <= 60)`,
+    ),
     check(
       "teacher_employment_type_check",
       sql`${t.employmentType} is null or ${t.employmentType} in (${inList(EMPLOYMENT_TYPES)})`,
@@ -1629,6 +1661,9 @@ export const classSession = pgTable(
     }),
     index("class_session_tenant_branch_starts_idx").on(t.tenantId, t.branchId, t.startsAt),
     index("class_session_tenant_class_seq_idx").on(t.tenantId, t.classId, t.sequenceNo),
+    // One session of a class per start instant: a second (or concurrent) generation run fails
+    // instead of doubling sessions (issue #38, migration 0015).
+    unique("class_session_tenant_class_starts_key").on(t.tenantId, t.classId, t.startsAt),
     index("class_session_tenant_teacher_starts_idx")
       .on(t.tenantId, t.teacherId, t.startsAt)
       .where(sql`${t.teacherId} is not null`),
@@ -1692,6 +1727,11 @@ export const classEnrolment = pgTable(
       foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
     }),
     index("class_enrolment_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    // An enrolment is in at most one class at a time without a left date (issue #39 AC1,
+    // migration 0015). Rows with a left date (finished, transferred, one-day make-ups) do not count.
+    uniqueIndex("class_enrolment_tenant_enrolment_open_key")
+      .on(t.tenantId, t.enrolmentId)
+      .where(sql`${t.leftOn} is null`),
     index("class_enrolment_tenant_student_idx").on(t.tenantId, t.studentId),
     index("class_enrolment_tenant_branch_idx").on(t.tenantId, t.branchId),
     check("class_enrolment_tag_check", sql`${t.tag} in (${inList(CLASS_ENROLMENT_TAGS)})`),

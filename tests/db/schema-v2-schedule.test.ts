@@ -97,6 +97,15 @@ const insertAttendance = (s: (typeof sc.sessions)[number], ce: (typeof sc.classE
       values (${A.id}, ${s.branchId}, ${s.id}, ${s.classId}, ${ce.id}, ${ce.studentId}, ${status})
       returning recorded_by, updated_by`;
 
+/**
+ * Move a session to "now" (started 5 minutes ago) as the current context (a planner), so a
+ * teacher's write falls inside the attendance window (defaults row 22, migration 0015) whatever
+ * day the suite runs. Use inside a rolled-back transaction, then switch to the teacher.
+ */
+const makeLive = (tx: Tx, s: { id: string }) =>
+  tx.execute(sql`update class_session set starts_at = now() - interval '5 minutes',
+                   ends_at = now() + interval '85 minutes' where id = ${s.id}`);
+
 beforeAll(() => {
   app = createDb(process.env.DATABASE_URL!, { max: 1 });
 });
@@ -398,8 +407,10 @@ describe("teachers (criterion 4)", () => {
     expect(await inRolledBack(ctx("hr"), (tx) => tx.execute(add(B2)))).toBeDefined();
     expect(await inRolledBack(branchOneOnly(), (tx) => tx.execute(add(B1)))).toBeDefined();
     expect(await failsIn(branchOneOnly(), add(B2))).toMatch(/row-level security/);
-    // Teacher 3 works at branch 2 only: the branch-1 manager may add branch 1, not edit the profile.
-    expect(await inRolledBack(branchOneOnly(), (tx) => tx.execute(link(T3.id, B1)))).toBeDefined();
+    // Teacher 3's home is branch 2: the branch-1 manager may neither add branch 1 to them nor
+    // edit the profile; only the owner, HR or the home-branch manager change branches (#36 AC3).
+    expect(await failsIn(branchOneOnly(), link(T3.id, B1))).toMatch(/row-level security/);
+    expect(await inRolledBack(ctx("hr"), (tx) => tx.execute(link(T3.id, B1)))).toBeDefined();
     const edits = await inRolledBack(branchOneOnly(), async (tx) => ({
       update: (await rows(tx, sql`update teacher set is_active = false where id = ${T3.id} returning 1`)).length,
       unlink: (await rows(tx, sql`delete from teacher_branch where teacher_id = ${T3.id} returning 1`)).length,
@@ -583,10 +594,10 @@ describe("teacher access (criterion 10, roles denied)", () => {
     expect(r.otherTeacher).toEqual([]);
   });
 
-  it("app_session_roster: office roles see names; HR sees none; students who left drop off", async () => {
+  it("app_session_roster: office roles and HR (#41 AC7) see names; students who left drop off", async () => {
     const roster = (id: string) => sql`select student_id from app_session_roster(${id})`;
     expect((await read(branchOneOnly(), roster(futureOf(C2).id))).length).toBe(rosterOf(C2).length);
-    expect(await read(ctx("hr"), roster(futureOf(C2).id))).toEqual([]);
+    expect((await read(ctx("hr"), roster(futureOf(C2).id))).length).toBe(rosterOf(C2).length);
     expect(await read(branchOneOnly(), roster(futureOf(C3).id))).toEqual([]); // branch 2
     const left = sc.classEnrolments.find((ce) => ce.leftOn !== null)!;
     const after = sc.sessions.find((s) => s.classId === left.classId && s.status === "scheduled")!;
@@ -597,7 +608,9 @@ describe("teacher access (criterion 10, roles denied)", () => {
   it("the effective teacher records and corrects attendance; the database stamps who and when", async () => {
     const s = futureOf(C1);
     const ce = rosterOf(C1)[0];
-    const r = await inRolledBack(teacherCtx(), async (tx) => {
+    const r = await inRolledBack(ctx("owner"), async (tx) => {
+      await makeLive(tx, s);
+      await switchTo(tx, teacherCtx());
       const [ins] = await rows<{ recorded_by: string; updated_by: string }>(tx, insertAttendance(s, ce));
       await switchTo(tx, ctx("owner"));
       const [upd] = await rows<{ recorded_by: string; updated_by: string; changed: boolean }>(
@@ -614,6 +627,7 @@ describe("teacher access (criterion 10, roles denied)", () => {
     const subRoster = rosterOf(C2)[0];
     const futureCovered = await inRolledBack(ctx("owner"), async (tx) => {
       const f = futureOf(C2);
+      await makeLive(tx, f);
       await tx.execute(sql`update class_session set substitute_teacher_id = ${T1.id} where id = ${f.id}`);
       await switchTo(tx, teacherCtx());
       return rows(tx, insertAttendance(f, subRoster));
@@ -658,13 +672,15 @@ describe("teacher access (criterion 10, roles denied)", () => {
 
   it("a teacher marks their own session taught (defaults row 8) and changes nothing else", async () => {
     const s = futureOf(C1);
-    const r = await inRolledBack(teacherCtx(), async (tx) =>
-      rows<{ status: string; stamped: boolean }>(
+    const r = await inRolledBack(ctx("owner"), async (tx) => {
+      await makeLive(tx, s);
+      await switchTo(tx, teacherCtx());
+      return rows<{ status: string; stamped: boolean }>(
         tx,
         sql`update class_session set status = 'taught', taught_at = '2000-01-01' where id = ${s.id}
             returning status, taught_at = now() as stamped`,
-      ),
-    );
+      );
+    });
     expect(r).toEqual([{ status: "taught", stamped: true }]);
     for (const q of [
       sql`update class_session set starts_at = starts_at + interval '1 hour' where id = ${s.id}`,
@@ -683,9 +699,10 @@ describe("teacher access (criterion 10, roles denied)", () => {
     expect(deleted).toHaveLength(0);
   });
 
-  it("other roles: HR reads no attendance; office roles read their branches; sales cannot record it", async () => {
+  it("other roles: HR and office roles read their branches (#41 AC7); sales cannot record it", async () => {
     const q = sql`select branch_id from attendance`;
-    expect(await read(ctx("hr"), q)).toEqual([]);
+    expect((await read(ctx("hr"), q)).length).toBe(sc.attendance.length);
+    expect((await read(branchOneOnly(), q)).every((x) => (x as { branch_id: string }).branch_id === B1)).toBe(true);
     const acc = await read<{ branch_id: string }>(ctx("accountant"), q);
     expect(acc.length).toBe(sc.attendance.length);
     const sales = await read<{ branch_id: string }>(ctx("sales"), q);
@@ -820,7 +837,7 @@ describe("teacher busy slots (ADR 0006 §3)", () => {
 });
 
 describe("#51 review follow-up: 64-bit 'written by this transaction' stamp", () => {
-  it("guardian, course and import_job carry last_write_xact xid8; the xmin variant is gone", async () => {
+  it("guardian, course, import_job and enrolment_price carry last_write_xact xid8; the xmin variant is gone", async () => {
     const r = await read<{ table_name: string; udt_name: string }>(
       ctx("owner"),
       sql`select table_name, udt_name from information_schema.columns
@@ -828,6 +845,8 @@ describe("#51 review follow-up: 64-bit 'written by this transaction' stamp", () 
     );
     expect(r).toEqual([
       { table_name: "course", udt_name: "xid8" },
+      // enrolment_price: insert-only, stamped by enrolment_price_stamp (0016).
+      { table_name: "enrolment_price", udt_name: "xid8" },
       { table_name: "guardian", udt_name: "xid8" },
       { table_name: "import_job", udt_name: "xid8" },
     ]);

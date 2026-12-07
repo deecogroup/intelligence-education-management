@@ -161,7 +161,7 @@ beforeAll(async () => {
     app.db,
   );
   const [, , later, revised] = undoJob.enrolmentIds;
-  // Later transactions: created_at (transaction start) is after the job's committed_at.
+  // Later transactions: their price rows carry their own transaction, not the commit's.
   await withTenant(
     ctx("sales"),
     (tx) =>
@@ -214,8 +214,8 @@ describe("import kind (import_job.kind, import_mapping.kind)", () => {
   });
 
   it("is not updatable by the app, nor are the columns the status guard stamps", async () => {
-    for (const col of ["kind", "committed_at", "committed_by", "undone_at", "undone_by", "last_write_xact"]) {
-      const value = col === "kind" ? sql`'students'` : col.endsWith("_by") ? sql`${userId("owner")}::uuid` : col === "last_write_xact" ? sql`null` : sql`now()`;
+    for (const col of ["kind", "committed_at", "committed_by", "committed_xact", "undone_at", "undone_by", "last_write_xact"]) {
+      const value = col === "kind" ? sql`'students'` : col.endsWith("_by") ? sql`${userId("owner")}::uuid` : col.endsWith("_xact") ? sql`null` : sql`now()`;
       const e = await failsIn(
         ctx("owner"),
         sql`update import_job set ${sql.identifier(col)} = ${value} where id = ${undoJob.jobId}`,
@@ -229,6 +229,30 @@ describe("import kind (import_job.kind, import_mapping.kind)", () => {
       return rows(tx, sql`update import_job set mapping = '{}'::jsonb, status = 'validated', summary = null where id = ${j.id} returning kind`);
     });
     expect(ok).toEqual([{ kind: "enrolments" }]);
+  });
+
+  it("clears the stamped columns the app sends on INSERT; the guard stamps a committed job", async () => {
+    const r = await inRolledBack(ctx("sales"), async (tx) => {
+      const forged = (status: string) =>
+        rows<Record<string, unknown>>(
+          tx,
+          sql`insert into import_job (tenant_id, branch_id, created_by, kind, file_key, file_name, headers, status,
+                                      committed_at, committed_by, committed_xact, undone_at, undone_by)
+              values (${A.id}, ${B2}, ${userId("sales")}, 'enrolments', 'k', 'k.xlsx', '{a}', ${status},
+                      '2000-01-01', ${userId("owner")}, '1'::xid8, '2000-01-02', ${userId("owner")})
+              returning committed_at, committed_by, committed_xact is not null as has_xact,
+                        committed_xact = pg_current_xact_id() as own_xact, committed_at = now() as now_at,
+                        undone_at, undone_by`,
+        );
+      return { mapping: (await forged("mapping"))[0], committed: (await forged("committed"))[0] };
+    });
+    expect(r.mapping).toEqual({
+      committed_at: null, committed_by: null, has_xact: false, own_xact: null, now_at: null, undone_at: null, undone_by: null,
+    });
+    expect(r.committed).toEqual({
+      committed_at: expect.anything(), committed_by: userId("sales"), has_xact: true, own_xact: true, now_at: true,
+      undone_at: null, undone_by: null,
+    });
   });
 
   it("saves the same headings once per kind and branch", async () => {
@@ -450,6 +474,101 @@ describe("undo of an enrolments job (DELETE policy exception)", () => {
   it("the owner may still delete every enrolment of the job", async () => {
     const r = await undo("owner");
     expect(r.deleted).toEqual([...undoJob.enrolmentIds].sort());
+  });
+});
+
+describe("undo exception cannot be forged (enrolment_price stamps)", () => {
+  it("ignores created_at and last_write_xact sent by the app on a price row", async () => {
+    const r = await inRolledBack(ctx("sales"), (tx) =>
+      rows(
+        tx,
+        sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, agreed_price_vnd, created_by, created_at, last_write_xact)
+            values (${A.id}, ${B2}, ${undoJob.enrolmentIds[0]}, 1, 2000000, ${userId("sales")}, '2000-01-01',
+                    (select committed_xact from import_job where id = ${undoJob.jobId}))
+            returning created_at = now() as now_at, last_write_xact = pg_current_xact_id() as own_xact`,
+      ),
+    );
+    expect(r).toEqual([{ now_at: true, own_xact: true }]);
+  });
+
+  it("keeps price-less imports that got a hand price later: backdated, or from a transaction begun before the commit", async () => {
+    const sales = ctx("sales");
+    // Finished history only (no student status change), on students the fixture job also uses.
+    const lines = [0, 1, 2].map((i) => ({ studentId: b2()[i].id, status: "finished" as const, priceVnd: null }));
+    // A tuition writer's transaction that began before the commit and adds the first price after
+    // the commit became visible: its now() (and so created_at) is earlier than committed_at.
+    let enrolmentForEarly = "";
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let markStarted!: () => void;
+    const started = new Promise<void>((r) => (markStarted = r));
+    const early = withTenant(
+      sales,
+      async (tx) => {
+        await tx.execute(sql`select now()`);
+        markStarted();
+        await gate;
+        return rows<{ created_at: string }>(
+          tx,
+          sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, agreed_price_vnd, created_by)
+              values (${A.id}, ${B2}, ${enrolmentForEarly}, 1, 3000000, ${userId("sales")}) returning created_at::text`,
+        );
+      },
+      app.db,
+    );
+    await started;
+    let job: { jobId: string; enrolmentIds: string[] } | undefined;
+    try {
+      job = await withTenant(sales, (tx) => commitEnrolments(tx, "sales", B2, lines), app.db);
+      const [backdated, begunEarly, untouched] = job.enrolmentIds;
+      enrolmentForEarly = begunEarly;
+      release();
+      const [{ created_at: earlyAt }] = await early;
+      // Backdated by hand, in a later transaction, trying to pass for the commit's own row.
+      await withTenant(
+        sales,
+        (tx) =>
+          tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, agreed_price_vnd, created_by, created_at)
+              values (${A.id}, ${B2}, ${backdated}, 1, 3000000, ${userId("sales")}, '2000-01-01')`),
+        app.db,
+      );
+      const [{ before }] = await withTenant(
+        sales,
+        (tx) =>
+          rows<{ before: boolean }>(
+            tx,
+            sql`select ${earlyAt}::timestamptz < committed_at as before from import_job where id = ${job!.jobId}`,
+          ),
+        app.db,
+      );
+      expect(before, "the early transaction's price is dated before the commit").toBe(true);
+
+      const r = await inRolledBack(sales, async (tx) => {
+        await tx.execute(sql`update import_job set status = 'undone' where id = ${job!.jobId}`);
+        return rows<{ id: string }>(tx, sql`delete from enrolment where import_job_id = ${job!.jobId} returning id`);
+      });
+      expect(r.map((d) => d.id)).toEqual([untouched]);
+      // The owner may still delete them all.
+      const o = await inRolledBack(ctx("owner"), async (tx) => {
+        await tx.execute(sql`update import_job set status = 'undone' where id = ${job!.jobId}`);
+        return rows<{ id: string }>(tx, sql`delete from enrolment where import_job_id = ${job!.jobId} returning id`);
+      });
+      expect(o.map((d) => d.id).sort()).toEqual([...job.enrolmentIds].sort());
+    } finally {
+      release();
+      await early.catch(() => undefined);
+      if (job) {
+        const jobId = job.jobId;
+        await withTenant(
+          ctx("owner"),
+          async (tx) => {
+            await tx.execute(sql`delete from enrolment where import_job_id = ${jobId}`);
+            await tx.execute(sql`delete from import_job where id = ${jobId}`);
+          },
+          app.db,
+        );
+      }
+    }
   });
 });
 

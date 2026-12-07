@@ -1,8 +1,10 @@
 -- Rollback of 0016_enrolment_import. Applied by `pnpm db:rollback` as the owner role.
 -- Restores the 0005 import job status guard and enrolment DELETE policy, the table-level
--- UPDATE grant on import_job, the 0013 list of audit actions, and drops import_job.kind,
--- import_mapping.kind (the mapping key goes back to tenant, branch, header signature) and
--- enrolment.end_date. Refuses to run while any of these would lose or change data:
+-- UPDATE grant on import_job, the 0015 list of audit actions, and drops import_job.kind,
+-- import_mapping.kind (the mapping key goes back to tenant, branch, header signature),
+-- enrolment.end_date, and the transaction stamps import_job.committed_xact and
+-- enrolment_price.last_write_xact with the enrolment_price_stamp trigger (bookkeeping only:
+-- the restored policy does not read them). Refuses to run while any of these would lose or change data:
 -- import.student_enrolled audit entries (audit history is never deleted or rewritten), import
 -- jobs or saved mappings of kind 'enrolments' (they would turn into student imports), or
 -- enrolments with an end date. Such rows must be exported and removed by hand (an owner
@@ -97,6 +99,12 @@ CREATE POLICY restricted_student_records_delete ON enrolment AS RESTRICTIVE FOR 
                   AND (SELECT max(p.revision) FROM enrolment_price p
                        WHERE p.tenant_id = enrolment.tenant_id AND p.enrolment_id = enrolment.id) = 1)));
 
+-- The stamps go after the policy that read them is replaced.
+DROP TRIGGER IF EXISTS enrolment_price_stamp ON enrolment_price;
+DROP FUNCTION IF EXISTS enrolment_price_stamp();
+ALTER TABLE "enrolment_price" DROP COLUMN IF EXISTS "last_write_xact";
+ALTER TABLE "import_job" DROP COLUMN IF EXISTS "committed_xact";
+
 REVOKE UPDATE (id, tenant_id, branch_id, created_by, status, file_key, file_name, headers,
   total_rows, mapping, summary, error_file_key, created_at, updated_at) ON "import_job" FROM iem_app;
 GRANT UPDATE ON "import_job" TO iem_app;
@@ -111,4 +119,4 @@ ALTER TABLE "import_mapping" DROP COLUMN IF EXISTS "kind";
 ALTER TABLE "import_mapping" ADD CONSTRAINT "import_mapping_pkey" PRIMARY KEY("tenant_id","branch_id","header_signature");
 
 ALTER TABLE "audit_log" DROP CONSTRAINT IF EXISTS "audit_log_action_check";
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached'));
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected'));
