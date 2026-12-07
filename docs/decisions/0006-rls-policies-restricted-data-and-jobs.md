@@ -78,7 +78,7 @@ Rules:
   `app_can_read_commission` / `app_can_write_commission`). A center-wide rate is stored as one
   row per branch. Unclassified tables that hold prices or rates (`course_fee`,
   `discount_request`, `commission_rule`) are classified when they are migrated, following
-  `defaults.md` #18; until then they default to restricted.
+  `defaults.md` #36; until then they default to restricted.
 - **Every restricted table carries `branch_id NOT NULL`** and uses the branch-scoped
   `tenant_branch_isolation` policy (§1). Figures that span branches are split into per-branch
   rows: a teacher's pay for a period is `pay_statement` + `pay_statement_line` rows **per

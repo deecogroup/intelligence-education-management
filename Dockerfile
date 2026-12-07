@@ -15,6 +15,21 @@ COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 
+# One-shot database tools image (local Docker Compose and CI only; never deployed).
+# Applies migrations and loads the fake seed tenants as the migration owner role.
+# Runs the TypeScript scripts with tsx directly, so no pnpm download is needed at runtime.
+FROM base AS tools
+ENV NODE_ENV=development \
+    PATH=/app/node_modules/.bin:$PATH
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json tsconfig.json ./
+COPY src ./src
+COPY scripts/db ./scripts/db
+COPY drizzle ./drizzle
+USER node
+CMD ["sh", "-c", "tsx scripts/db/migrate.mts && tsx scripts/db/seed.mts"]
+
+# Default (last) stage: the small production image.
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production \

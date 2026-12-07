@@ -29,6 +29,8 @@ imports/
 *.xls
 *.csv
 !**/fixtures/**/*.csv
+# Generated fake spreadsheets only (pnpm seed:fixtures); a unit test rejects any other file here.
+!tests/fixtures/import/*.xlsx
 
 # Local Claude settings
 .claude/settings.local.json
