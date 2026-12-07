@@ -504,6 +504,11 @@
       "guardian_shared_other_branch": "Phụ huynh này có con học ở chi nhánh khác. Chỉ chủ trung tâm được sửa thông tin của phụ huynh này.",
       "consent_guardian_required": "Với học viên chưa đủ 18 tuổi, chỉ phụ huynh mới xác nhận đồng ý. Hãy chọn phụ huynh.",
       "consent_scope_required": "Hãy chọn ít nhất một nội dung."
+    },
+    "teachers": {
+      "user_taken": "Người dùng này đã được liên kết với hồ sơ giáo viên khác. Vui lòng chọn người dùng khác hoặc để trống.",
+      "branch_in_use": "Giáo viên còn lớp hoặc buổi học sắp tới tại chi nhánh này. Vui lòng đổi giáo viên của các lớp đó trước khi bỏ chi nhánh.",
+      "link_needs_all_branches": "Chỉ chủ trung tâm hoặc người quản lý tất cả chi nhánh dạy của giáo viên này mới đổi được người dùng liên kết."
     }
   },
   "messageTemplates": {
@@ -926,5 +931,72 @@
       "recordedBy": "Ghi nhận bởi {name}",
       "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước."
     }
+  },
+  "teachers": {
+    "title": "Giáo viên",
+    "intro": "Thông tin giáo viên dùng để xếp lớp và cho giáo viên xem lịch dạy.",
+    "add": "Thêm giáo viên",
+    "edit": "Sửa",
+    "editLabel": "Sửa hồ sơ giáo viên {name}",
+    "empty": {
+      "title": "Chưa có giáo viên nào",
+      "body": "Thêm giáo viên để xếp lớp và để giáo viên xem lịch dạy của mình.",
+      "bodyReadOnly": "Chưa có giáo viên nào tại chi nhánh đang chọn. Chủ trung tâm hoặc quản lý chi nhánh thêm giáo viên tại đây."
+    },
+    "table": {
+      "caption": "Danh sách giáo viên",
+      "name": "Họ và tên",
+      "homeBranch": "Chi nhánh chính",
+      "branches": "Chi nhánh dạy",
+      "levels": "Trình độ",
+      "employment": "Hình thức làm việc",
+      "user": "Người dùng liên kết",
+      "status": "Trạng thái"
+    },
+    "card": {
+      "home": "Chi nhánh chính: {branch}",
+      "branches": "Chi nhánh dạy: {branches}",
+      "user": "Người dùng liên kết: {user}"
+    },
+    "shownAs": "Tên hiển thị: {name}",
+    "otherBranch": "Chi nhánh khác",
+    "otherBranches": "{count} chi nhánh khác",
+    "noUser": "Chưa liên kết",
+    "employment": {
+      "full_time": "Toàn thời gian",
+      "part_time": "Bán thời gian"
+    },
+    "status": {
+      "active": "Đang dạy",
+      "inactive": "Ngừng dạy"
+    },
+    "form": {
+      "addTitle": "Thêm giáo viên",
+      "editTitle": "Sửa hồ sơ giáo viên",
+      "description": "Điền thông tin giáo viên. Mục có dấu * là bắt buộc.",
+      "fullName": "Họ và tên *",
+      "displayName": "Tên hiển thị với phụ huynh",
+      "displayNameHint": "Phụ huynh và học viên thấy tên này trong cổng thông tin. Để trống thì hiện họ và tên.",
+      "homeBranch": "Chi nhánh chính *",
+      "chooseBranch": "Chọn chi nhánh",
+      "chooseEmployment": "Chọn hình thức",
+      "branches": "Chi nhánh dạy *",
+      "branchesHint": "Luôn gồm chi nhánh chính. Chỉ đổi được chi nhánh mà người dùng hiện tại quản lý.",
+      "otherBranchesKept": "Giáo viên còn dạy tại {count} chi nhánh khác. Các chi nhánh đó được giữ nguyên.",
+      "levels": "Trình độ",
+      "levelsHint": "Các trình độ giáo viên dạy được, ngăn cách bằng dấu phẩy, ví dụ: Starters, B1.",
+      "employment": "Hình thức làm việc *",
+      "user": "Người dùng liên kết",
+      "userOption": "{name} ({email})",
+      "userHint": "Giáo viên đăng nhập bằng người dùng này để xem lịch dạy của mình. Chỉ hiện người dùng có vai trò Giáo viên chưa liên kết với hồ sơ nào.",
+      "status": "Trạng thái",
+      "inactiveHint": "Giáo viên ngừng dạy không được chọn cho lớp mới. Các lớp đã có vẫn giữ giáo viên này.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu hồ sơ giáo viên."
+    },
+    "readOnly": "Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.",
+    "notSet": "—"
   }
 }
