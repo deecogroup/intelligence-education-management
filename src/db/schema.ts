@@ -6,16 +6,22 @@
 // grants for the app role are explicit. Do not add `.enableRLS()` or `pgPolicy` here.
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn as AnyColumn,
   bigint,
+  boolean,
   check,
+  date,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 // Relative import: drizzle-kit loads this file without the `@/` path alias. actions.ts is
@@ -49,6 +55,11 @@ const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
   timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+/**
+ * Optimistic-locking counter on form-edited tables (ADR 0005): an edit sets
+ * `version = version + 1 ... WHERE version = <loaded>`; zero rows updated = conflict.stale.
+ */
+const version = () => integer("version").notNull().default(1);
 
 const inList = (values: readonly string[]) =>
   sql.raw(values.map((v) => `'${v}'`).join(", "));
@@ -64,6 +75,7 @@ export const tenant = pgTable(
     status: text("status").notNull().default("active"),
     logoUrl: text("logo_url"),
     primaryColor: text("primary_color"),
+    version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -111,6 +123,7 @@ export const branch = pgTable(
     name: text("name").notNull(),
     address: text("address"),
     status: text("status").notNull().default("active"),
+    version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -122,7 +135,11 @@ export const branch = pgTable(
   ],
 );
 
-/** Staff account. One account per center; the same email may exist in another center. */
+/**
+ * Staff account. One account per center; the same email may exist in another center.
+ * `status` is the only account-status column (invited/active/disabled, ADR 0008); the password
+ * hash lives in user_credential, so reading staff lists never touches it.
+ */
 export const appUser = pgTable(
   "app_user",
   {
@@ -134,8 +151,8 @@ export const appUser = pgTable(
     fullName: text("full_name").notNull(),
     role: text("role").$type<StaffRole>().notNull(),
     status: text("status").notNull().default("active"),
-    passwordHash: text("password_hash"),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -178,6 +195,37 @@ export const userBranch = pgTable(
 );
 
 /**
+ * Staff password credential, 1:1 with app_user (ADR 0008, replacing `app_user.password_hash`
+ * from ADR 0004). Readable and writable only before sign-in (the login lookup, invite and reset
+ * flows run without a user) and by the user themself (password change); no staff role, the
+ * owner included, can read another user's hash. A user without a row cannot sign in with a
+ * password.
+ */
+export const userCredential = pgTable(
+  "user_credential",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    /** argon2id PHC string (ADR 0004 §3). Never logged, never returned in a DTO. */
+    passwordHash: text("password_hash").notNull(),
+    passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: "user_credential_pkey", columns: [t.tenantId, t.userId] }),
+    foreignKey({
+      name: "user_credential_user_fk",
+      columns: [t.tenantId, t.userId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("cascade"),
+    check("user_credential_password_hash_check", sql`btrim(${t.passwordHash}) <> ''`),
+  ],
+);
+
+/**
  * Per-tenant configuration ("everything that varies between centers is a tenant setting").
  * Keys are namespaced by slice, e.g. `care.quiet_hours`, `money.overdue_rules`.
  */
@@ -189,6 +237,8 @@ export const tenantSetting = pgTable(
       .references(() => tenant.id, { onDelete: "cascade" }),
     key: text("key").notNull(),
     value: jsonb("value").notNull(),
+    version: version(),
+    createdAt: createdAt(),
     updatedAt: updatedAt(),
     updatedBy: uuid("updated_by"),
   },
@@ -201,6 +251,9 @@ export const tenantSetting = pgTable(
       columns: [t.tenantId, t.updatedBy],
       foreignColumns: [appUser.tenantId, appUser.id],
     }).onDelete("set null"),
+    index("tenant_setting_tenant_id_updated_by_idx")
+      .on(t.tenantId, t.updatedBy)
+      .where(sql`${t.updatedBy} is not null`),
     check("tenant_setting_key_check", sql`${t.key} ~ '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$'`),
   ],
 );
@@ -251,5 +304,846 @@ export const auditLog = pgTable(
       "audit_log_user_agent_check",
       sql`char_length(${t.userAgent}) <= ${sql.raw(String(AUDIT_USER_AGENT_MAX))}`,
     ),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Schema v2 part 1 (issue #25): records (slice A), portal identity (slice B) and auth sessions
+// (platform). Conventions: docs/decisions/0005-schema-conventions.md. Policies, the tuition and
+// student-records helpers, the agreed-price revision guard and the updated_at triggers are in
+// drizzle/0004_schema_v2_records.sql.
+// ---------------------------------------------------------------------------------------------
+
+export const STUDENT_STATUSES = ["lead", "enrolled", "left"] as const;
+export type StudentStatus = (typeof STUDENT_STATUSES)[number];
+export const LEAVING_REASONS = ["finished", "moved", "unhappy", "price", "schedule", "other"] as const;
+export type LeavingReason = (typeof LEAVING_REASONS)[number];
+export const MESSAGE_RECIPIENTS = ["parent", "student", "both"] as const;
+export type MessageRecipient = (typeof MESSAGE_RECIPIENTS)[number];
+export const GUARDIAN_RELATIONSHIPS = [
+  "mother",
+  "father",
+  "grandmother",
+  "grandfather",
+  "guardian",
+  "other",
+] as const;
+export type GuardianRelationship = (typeof GUARDIAN_RELATIONSHIPS)[number];
+export const CONSENT_SCOPES = ["messages", "portal", "data_use"] as const;
+export type ConsentScope = (typeof CONSENT_SCOPES)[number];
+export const CONSENT_DECISIONS = ["granted", "withdrawn"] as const;
+/** Importing never records consent (defaults row 27), so there is no "import" source. */
+export const CONSENT_SOURCES = ["staff", "portal", "zalo"] as const;
+export const COURSE_STATUSES = ["active", "retired"] as const;
+export const BILLING_UNITS = ["sessions", "months"] as const;
+export type BillingUnit = (typeof BILLING_UNITS)[number];
+export const ENROLMENT_STATUSES = ["active", "finished", "cancelled"] as const;
+export type EnrolmentStatus = (typeof ENROLMENT_STATUSES)[number];
+export const ENROLMENT_SOURCES = ["manual", "import"] as const;
+export const IMPORT_JOB_STATUSES = [
+  "mapping",
+  "validated",
+  "committed",
+  "undone",
+  "failed",
+  "cancelled",
+] as const;
+export type ImportJobStatus = (typeof IMPORT_JOB_STATUSES)[number];
+export const IMPORT_ROW_STATUSES = ["pending", "valid", "error", "skipped", "imported", "undone"] as const;
+export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];
+export const IMPORT_ROW_ACTIONS = ["create", "fill", "link", "skip"] as const;
+export const PORTAL_ACCOUNT_KINDS = ["guardian", "student"] as const;
+export const PORTAL_ACCOUNT_STATUSES = ["active", "disabled"] as const;
+export const ONE_TIME_CODE_PURPOSES = ["portal_sign_in"] as const;
+export const ONE_TIME_CODE_CHANNELS = ["sms", "zalo"] as const;
+export const AUTH_METHODS = ["password", "otp_sms", "otp_zalo", "portal_link"] as const;
+export type AuthMethod = (typeof AUTH_METHODS)[number];
+
+/** Stored phone form, the output of normalizeVnPhone() in src/lib/phone.ts. */
+const PHONE_PATTERN = "^0[0-9]{9}$";
+const phoneCheck = (name: string, col: AnyColumn, nullable = false) =>
+  check(
+    name,
+    nullable
+      ? sql`${col} is null or ${col} ~ '${sql.raw(PHONE_PATTERN)}'`
+      : sql`${col} ~ '${sql.raw(PHONE_PATTERN)}'`,
+  );
+
+/** Import upload. Branch-scoped; also the undo trail's parent (import_row). */
+export const importJob = pgTable(
+  "import_job",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    createdBy: uuid("created_by").notNull(),
+    status: text("status").$type<ImportJobStatus>().notNull().default("mapping"),
+    /** Storage adapter key of the uploaded file; the file itself is never in the database. */
+    fileKey: text("file_key").notNull(),
+    fileName: text("file_name").notNull(),
+    headers: text("headers").array().notNull(),
+    totalRows: integer("total_rows").notNull().default(0),
+    /** Column mapping used for this job (same shape as import_mapping.mapping). */
+    mapping: jsonb("mapping"),
+    /** Counts per outcome after validation/commit, e.g. {"created": 10, "error": 2}. */
+    summary: jsonb("summary"),
+    errorFileKey: text("error_file_key"),
+    committedAt: timestamp("committed_at", { withTimezone: true }),
+    committedBy: uuid("committed_by"),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+    undoneBy: uuid("undone_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("import_job_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for import_row, so a row always carries its job's branch.
+    unique("import_job_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    foreignKey({
+      name: "import_job_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "import_job_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "import_job_committed_by_fk",
+      columns: [t.tenantId, t.committedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "import_job_undone_by_fk",
+      columns: [t.tenantId, t.undoneBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("import_job_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt.desc()),
+    index("import_job_tenant_created_by_idx").on(t.tenantId, t.createdBy),
+    index("import_job_tenant_committed_by_idx")
+      .on(t.tenantId, t.committedBy)
+      .where(sql`${t.committedBy} is not null`),
+    index("import_job_tenant_undone_by_idx")
+      .on(t.tenantId, t.undoneBy)
+      .where(sql`${t.undoneBy} is not null`),
+    check("import_job_status_check", sql`${t.status} in (${inList(IMPORT_JOB_STATUSES)})`),
+    check("import_job_total_rows_check", sql`${t.totalRows} >= 0`),
+  ],
+);
+
+/** Saved column mapping, reused when a branch uploads a file with the same headers. */
+export const importMapping = pgTable(
+  "import_mapping",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    headerSignature: text("header_signature").notNull(),
+    headers: text("headers").array().notNull(),
+    mapping: jsonb("mapping").notNull(),
+    updatedBy: uuid("updated_by").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({
+      name: "import_mapping_pkey",
+      columns: [t.tenantId, t.branchId, t.headerSignature],
+    }),
+    foreignKey({
+      name: "import_mapping_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "import_mapping_updated_by_fk",
+      columns: [t.tenantId, t.updatedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("import_mapping_tenant_updated_by_idx").on(t.tenantId, t.updatedBy),
+  ],
+);
+
+/**
+ * A student, from first enquiry (status `lead`) to leaving. The hub of the records slice.
+ * Branch-scoped: the branch is where the student is managed; enrolments carry their own branch.
+ */
+export const student = pgTable(
+  "student",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    /** Human-facing code, unique per tenant (defaults row 19). Never the primary key. */
+    studentCode: text("student_code").notNull(),
+    status: text("status").$type<StudentStatus>().notNull().default("lead"),
+    leavingReason: text("leaving_reason").$type<LeavingReason>(),
+    leavingNote: text("leaving_note"),
+    fullName: text("full_name").notNull(),
+    dateOfBirth: date("date_of_birth"),
+    school: text("school"),
+    grade: text("grade"),
+    level: text("level"),
+    learningGoal: text("learning_goal"),
+    /** The student's own phone, normalised (src/lib/phone.ts). */
+    phone: text("phone"),
+    portalAccess: boolean("portal_access").notNull().default(false),
+    messageRecipient: text("message_recipient").$type<MessageRecipient>().notNull().default("parent"),
+    /** Tenant-defined fields (0005 "custom fields"), validated by slice A on every write. */
+    customFields: jsonb("custom_fields").notNull().default(sql`'{}'::jsonb`),
+    importJobId: uuid("import_job_id"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("student_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("student_tenant_code_key").on(t.tenantId, t.studentCode),
+    foreignKey({
+      name: "student_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // Migration: ON DELETE SET NULL (import_job_id).
+    foreignKey({
+      name: "student_import_job_fk",
+      columns: [t.tenantId, t.importJobId],
+      foreignColumns: [importJob.tenantId, importJob.id],
+    }).onDelete("set null"),
+    index("student_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
+    index("student_tenant_name_idx").on(t.tenantId, sql`lower(${t.fullName})`),
+    index("student_tenant_phone_idx").on(t.tenantId, t.phone).where(sql`${t.phone} is not null`),
+    index("student_tenant_import_job_idx")
+      .on(t.tenantId, t.importJobId)
+      .where(sql`${t.importJobId} is not null`),
+    check("student_status_check", sql`${t.status} in (${inList(STUDENT_STATUSES)})`),
+    check(
+      "student_leaving_reason_check",
+      sql`${t.leavingReason} is null or (${t.status} = 'left' and ${t.leavingReason} in (${inList(LEAVING_REASONS)}))`,
+    ),
+    check(
+      "student_message_recipient_check",
+      sql`${t.messageRecipient} in (${inList(MESSAGE_RECIPIENTS)})`,
+    ),
+    check("student_custom_fields_check", sql`jsonb_typeof(${t.customFields}) = 'object'`),
+    check("student_code_check", sql`btrim(${t.studentCode}) <> ''`),
+    phoneCheck("student_phone_check", t.phone, true),
+  ],
+);
+
+/**
+ * A parent or other guardian. Tenant-level: siblings in different branches share one row.
+ * Staff see a guardian only through a linked student they can see (or before its first link);
+ * app_find_guardian_by_phone() finds one by exact phone (architecture.md §4).
+ */
+export const guardian = pgTable(
+  "guardian",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    fullName: text("full_name").notNull(),
+    /** Normalised (src/lib/phone.ts); unique per tenant, the key for sibling linking. */
+    phone: text("phone").notNull(),
+    email: text("email"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("guardian_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("guardian_tenant_phone_key").on(t.tenantId, t.phone),
+    index("guardian_tenant_name_idx").on(t.tenantId, sql`lower(${t.fullName})`),
+    phoneCheck("guardian_phone_check", t.phone),
+  ],
+);
+
+export const studentGuardian = pgTable(
+  "student_guardian",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    studentId: uuid("student_id").notNull(),
+    guardianId: uuid("guardian_id").notNull(),
+    relationship: text("relationship").$type<GuardianRelationship>().notNull(),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "student_guardian_pkey", columns: [t.tenantId, t.studentId, t.guardianId] }),
+    foreignKey({
+      name: "student_guardian_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }).onDelete("cascade"),
+    // No cascade from guardian: a branch-1 user may delete a guardian it sees, and a cascade
+    // would silently remove the links to siblings in other branches (cascades bypass RLS).
+    foreignKey({
+      name: "student_guardian_guardian_fk",
+      columns: [t.tenantId, t.guardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }),
+    index("student_guardian_tenant_guardian_idx").on(t.tenantId, t.guardianId),
+    // At most one primary contact per student.
+    uniqueIndex("student_guardian_tenant_student_primary_key")
+      .on(t.tenantId, t.studentId)
+      .where(sql`${t.isPrimary}`),
+    check(
+      "student_guardian_relationship_check",
+      sql`${t.relationship} in (${inList(GUARDIAN_RELATIONSHIPS)})`,
+    ),
+  ],
+);
+
+/** Parent or student who signs in to the portal with a phone number and a one-time code. */
+export const portalAccount = pgTable(
+  "portal_account",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    guardianId: uuid("guardian_id"),
+    studentId: uuid("student_id"),
+    /** Sign-in phone, normalised; unique per tenant. */
+    phone: text("phone").notNull(),
+    status: text("status").notNull().default("active"),
+    lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("portal_account_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("portal_account_tenant_phone_key").on(t.tenantId, t.phone),
+    foreignKey({
+      name: "portal_account_guardian_fk",
+      columns: [t.tenantId, t.guardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }),
+    foreignKey({
+      name: "portal_account_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }),
+    uniqueIndex("portal_account_tenant_guardian_key")
+      .on(t.tenantId, t.guardianId)
+      .where(sql`${t.guardianId} is not null`),
+    uniqueIndex("portal_account_tenant_student_key")
+      .on(t.tenantId, t.studentId)
+      .where(sql`${t.studentId} is not null`),
+    check("portal_account_kind_check", sql`${t.kind} in (${inList(PORTAL_ACCOUNT_KINDS)})`),
+    check("portal_account_status_check", sql`${t.status} in (${inList(PORTAL_ACCOUNT_STATUSES)})`),
+    check(
+      "portal_account_holder_check",
+      sql`(${t.kind} = 'guardian' and ${t.guardianId} is not null and ${t.studentId} is null) or (${t.kind} = 'student' and ${t.studentId} is not null and ${t.guardianId} is null)`,
+    ),
+    phoneCheck("portal_account_phone_check", t.phone),
+  ],
+);
+
+/** Students a portal account may see (a parent's children; a student account links itself). */
+export const portalAccountStudent = pgTable(
+  "portal_account_student",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    portalAccountId: uuid("portal_account_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({
+      name: "portal_account_student_pkey",
+      columns: [t.tenantId, t.portalAccountId, t.studentId],
+    }),
+    foreignKey({
+      name: "portal_account_student_account_fk",
+      columns: [t.tenantId, t.portalAccountId],
+      foreignColumns: [portalAccount.tenantId, portalAccount.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "portal_account_student_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }).onDelete("cascade"),
+    index("portal_account_student_tenant_student_idx").on(t.tenantId, t.studentId),
+  ],
+);
+
+/**
+ * Consent per student and scope. Append-only for the app (SELECT, INSERT): the latest row per
+ * (student, scope) is the current state; no row means "consent not yet recorded". Follows the
+ * student's branch; a named guardian must be linked to the student when the row is written.
+ */
+export const consentRecord = pgTable(
+  "consent_record",
+  {
+    id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    studentId: uuid("student_id").notNull(),
+    guardianId: uuid("guardian_id"),
+    scope: text("scope").$type<ConsentScope>().notNull(),
+    decision: text("decision").notNull(),
+    source: text("source").notNull(),
+    /** Version label of the consent wording shown (wording is a placeholder, defaults row 27). */
+    wordingVersion: text("wording_version"),
+    recordedByUserId: uuid("recorded_by_user_id"),
+    recordedByPortalAccountId: uuid("recorded_by_portal_account_id"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "consent_record_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }),
+    foreignKey({
+      name: "consent_record_guardian_fk",
+      columns: [t.tenantId, t.guardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }),
+    foreignKey({
+      name: "consent_record_recorded_by_user_fk",
+      columns: [t.tenantId, t.recordedByUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "consent_record_recorded_by_portal_account_fk",
+      columns: [t.tenantId, t.recordedByPortalAccountId],
+      foreignColumns: [portalAccount.tenantId, portalAccount.id],
+    }),
+    index("consent_record_tenant_student_scope_idx").on(
+      t.tenantId,
+      t.studentId,
+      t.scope,
+      t.occurredAt.desc(),
+    ),
+    index("consent_record_tenant_guardian_idx")
+      .on(t.tenantId, t.guardianId)
+      .where(sql`${t.guardianId} is not null`),
+    index("consent_record_tenant_user_idx")
+      .on(t.tenantId, t.recordedByUserId)
+      .where(sql`${t.recordedByUserId} is not null`),
+    index("consent_record_tenant_portal_account_idx")
+      .on(t.tenantId, t.recordedByPortalAccountId)
+      .where(sql`${t.recordedByPortalAccountId} is not null`),
+    check("consent_record_scope_check", sql`${t.scope} in (${inList(CONSENT_SCOPES)})`),
+    check("consent_record_decision_check", sql`${t.decision} in (${inList(CONSENT_DECISIONS)})`),
+    check("consent_record_source_check", sql`${t.source} in (${inList(CONSENT_SOURCES)})`),
+    check(
+      "consent_record_recorded_by_check",
+      sql`(${t.source} <> 'staff' or ${t.recordedByUserId} is not null) and (${t.source} <> 'portal' or ${t.recordedByPortalAccountId} is not null)`,
+    ),
+  ],
+);
+
+/** Course catalogue, one per center (defaults row 30). The fee is in course_fee (restricted). */
+export const course = pgTable(
+  "course",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    level: text("level"),
+    billingUnit: text("billing_unit").$type<BillingUnit>().notNull(),
+    sessionCount: smallint("session_count"),
+    monthCount: smallint("month_count"),
+    sessionMinutes: smallint("session_minutes").notNull(),
+    status: text("status").notNull().default("active"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("course_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("course_tenant_name_key").on(t.tenantId, t.name),
+    index("course_tenant_status_idx").on(t.tenantId, t.status),
+    check("course_billing_unit_check", sql`${t.billingUnit} in (${inList(BILLING_UNITS)})`),
+    check(
+      "course_length_check",
+      sql`(${t.billingUnit} = 'sessions' and ${t.sessionCount} > 0 and ${t.monthCount} is null) or (${t.billingUnit} = 'months' and ${t.monthCount} > 0 and ${t.sessionCount} is null)`,
+    ),
+    check("course_session_minutes_check", sql`${t.sessionMinutes} > 0`),
+    check("course_status_check", sql`${t.status} in (${inList(COURSE_STATUSES)})`),
+  ],
+);
+
+/**
+ * Branches where a course is offered. Readable by all staff. Written by the owner, or by a
+ * branch manager for a course offered only at their branches (defaults row 30; policies in the
+ * migration). Foreign keys do not cascade (course -> course_branch -> course_fee), so removing
+ * an offer or a course never silently deletes an owner-only fee: the fee goes first.
+ */
+export const courseBranch = pgTable(
+  "course_branch",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "course_branch_pkey", columns: [t.tenantId, t.courseId, t.branchId] }),
+    foreignKey({
+      name: "course_branch_course_fk",
+      columns: [t.tenantId, t.courseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
+    foreignKey({
+      name: "course_branch_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }).onDelete("cascade"),
+    index("course_branch_tenant_branch_idx").on(t.tenantId, t.branchId),
+  ],
+);
+
+/**
+ * List price of a course at a branch: a restricted side table (ADR 0006 §2; defaults row 36).
+ * One row per branch where the course is offered, because every restricted table is
+ * branch-scoped; while there is one fee per course (defaults row 30) the owner's edit writes
+ * the same amount to every branch row. Read with app_can_read_tuition(branch_id); written only
+ * by the owner. Changing it never touches existing enrolments, which store their own price.
+ */
+export const courseFee = pgTable(
+  "course_fee",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    feeVnd: bigint("fee_vnd", { mode: "number" }).notNull(),
+    updatedBy: uuid("updated_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: "course_fee_pkey", columns: [t.tenantId, t.courseId, t.branchId] }),
+    // A fee exists only where the course is offered. No cascade: a cascaded delete would bypass
+    // the owner-only policy below, so the offer cannot be removed while its fee exists.
+    foreignKey({
+      name: "course_fee_course_branch_fk",
+      columns: [t.tenantId, t.courseId, t.branchId],
+      foreignColumns: [courseBranch.tenantId, courseBranch.courseId, courseBranch.branchId],
+    }),
+    // Migration: ON DELETE SET NULL (updated_by).
+    foreignKey({
+      name: "course_fee_updated_by_fk",
+      columns: [t.tenantId, t.updatedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("set null"),
+    index("course_fee_tenant_branch_idx").on(t.tenantId, t.branchId),
+    index("course_fee_tenant_updated_by_idx")
+      .on(t.tenantId, t.updatedBy)
+      .where(sql`${t.updatedBy} is not null`),
+    check("course_fee_fee_vnd_check", sql`${t.feeVnd} >= 0`),
+  ],
+);
+
+/**
+ * A student's purchase of a course at a branch. Not restricted: it holds no money, so teachers
+ * and HR may list enrolments of their branches (ADR 0006 §2). The agreed price is in
+ * enrolment_price. Only status, start date and the bookkeeping columns can be updated
+ * (column-level grant, ADR 0005 "Money and quantities"). Made at the student's own branch
+ * (trigger); deleted only by the owner, or while undoing its import (policy).
+ */
+export const enrolment = pgTable(
+  "enrolment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    courseId: uuid("course_id").notNull(),
+    startDate: date("start_date").notNull(),
+    /** Courses sold by sessions only; NULL for courses sold by months (defaults row 29). */
+    sessionsPurchased: smallint("sessions_purchased"),
+    status: text("status").$type<EnrolmentStatus>().notNull().default("active"),
+    salespersonUserId: uuid("salesperson_user_id"),
+    source: text("source").notNull().default("manual"),
+    importJobId: uuid("import_job_id"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("enrolment_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for enrolment_price, so a price row always carries its enrolment's branch.
+    unique("enrolment_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    foreignKey({
+      name: "enrolment_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "enrolment_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }),
+    foreignKey({
+      name: "enrolment_course_fk",
+      columns: [t.tenantId, t.courseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
+    foreignKey({
+      name: "enrolment_salesperson_fk",
+      columns: [t.tenantId, t.salespersonUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    // Migration: ON DELETE SET NULL (import_job_id).
+    foreignKey({
+      name: "enrolment_import_job_fk",
+      columns: [t.tenantId, t.importJobId],
+      foreignColumns: [importJob.tenantId, importJob.id],
+    }).onDelete("set null"),
+    index("enrolment_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
+    index("enrolment_tenant_student_idx").on(t.tenantId, t.studentId),
+    index("enrolment_tenant_course_idx").on(t.tenantId, t.courseId),
+    index("enrolment_tenant_salesperson_idx")
+      .on(t.tenantId, t.salespersonUserId)
+      .where(sql`${t.salespersonUserId} is not null`),
+    index("enrolment_tenant_import_job_idx")
+      .on(t.tenantId, t.importJobId)
+      .where(sql`${t.importJobId} is not null`),
+    check("enrolment_status_check", sql`${t.status} in (${inList(ENROLMENT_STATUSES)})`),
+    check("enrolment_source_check", sql`${t.source} in (${inList(ENROLMENT_SOURCES)})`),
+    check("enrolment_import_job_check", sql`${t.importJobId} is null or ${t.source} = 'import'`),
+    check(
+      "enrolment_sessions_purchased_check",
+      sql`${t.sessionsPurchased} is null or ${t.sessionsPurchased} > 0`,
+    ),
+  ],
+);
+
+/**
+ * Agreed price of an enrolment (ADR 0006 §2: restricted side table, tuition family). Strictly
+ * append-only (SELECT, INSERT): revision 1 is written with the enrolment; a later change is a
+ * new revision, allowed only for the owner until discount approval exists (defaults row 21,
+ * trigger in the migration), with the reason in audit_log. The current price is the highest
+ * revision. Fee changes never touch these rows.
+ */
+export const enrolmentPrice = pgTable(
+  "enrolment_price",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    revision: smallint("revision").notNull().default(1),
+    /** The course's list price at the time, for showing the discount; NULL if unknown (import). */
+    listPriceVnd: bigint("list_price_vnd", { mode: "number" }),
+    agreedPriceVnd: bigint("agreed_price_vnd", { mode: "number" }).notNull(),
+    createdBy: uuid("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("enrolment_price_tenant_enrolment_revision_key").on(t.tenantId, t.enrolmentId, t.revision),
+    // Lines of the enrolment: removed with it (only possible while nothing references it, e.g.
+    // undoing an import, defaults row 18).
+    foreignKey({
+      name: "enrolment_price_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "enrolment_price_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("enrolment_price_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt),
+    index("enrolment_price_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check("enrolment_price_revision_check", sql`${t.revision} > 0`),
+    check("enrolment_price_agreed_price_vnd_check", sql`${t.agreedPriceVnd} >= 0`),
+    check(
+      "enrolment_price_list_price_vnd_check",
+      sql`${t.listPriceVnd} is null or ${t.listPriceVnd} >= 0`,
+    ),
+  ],
+);
+
+/**
+ * One spreadsheet row of an import job: validation result and, after commit, what it created
+ * or changed, so the job can be undone. Branch-scoped with the job's branch.
+ */
+export const importRow = pgTable(
+  "import_row",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    importJobId: uuid("import_job_id").notNull(),
+    /** Row number in the uploaded sheet (1-based, as staff see it). */
+    rowNumber: integer("row_number").notNull(),
+    /** Values after column mapping and normalisation. */
+    data: jsonb("data").notNull(),
+    status: text("status").$type<ImportRowStatus>().notNull().default("pending"),
+    action: text("action"),
+    /** Validation problems: [{ field, code }], codes translated in the UI. */
+    errors: jsonb("errors").notNull().default(sql`'[]'::jsonb`),
+    studentId: uuid("student_id"),
+    guardianId: uuid("guardian_id"),
+    enrolmentId: uuid("enrolment_id"),
+    /** What undo must restore: created ids and previous values of filled fields. */
+    undoData: jsonb("undo_data"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("import_row_tenant_job_row_key").on(t.tenantId, t.importJobId, t.rowNumber),
+    foreignKey({
+      name: "import_row_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // Includes the branch, so a row cannot sit under another branch's job.
+    foreignKey({
+      name: "import_row_job_fk",
+      columns: [t.tenantId, t.importJobId, t.branchId],
+      foreignColumns: [importJob.tenantId, importJob.id, importJob.branchId],
+    }).onDelete("cascade"),
+    // Migration: ON DELETE SET NULL (<col>) for the three result references.
+    foreignKey({
+      name: "import_row_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "import_row_guardian_fk",
+      columns: [t.tenantId, t.guardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "import_row_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId],
+      foreignColumns: [enrolment.tenantId, enrolment.id],
+    }).onDelete("set null"),
+    index("import_row_tenant_job_status_idx").on(t.tenantId, t.importJobId, t.status),
+    index("import_row_tenant_branch_idx").on(t.tenantId, t.branchId),
+    index("import_row_tenant_student_idx")
+      .on(t.tenantId, t.studentId)
+      .where(sql`${t.studentId} is not null`),
+    index("import_row_tenant_guardian_idx")
+      .on(t.tenantId, t.guardianId)
+      .where(sql`${t.guardianId} is not null`),
+    index("import_row_tenant_enrolment_idx")
+      .on(t.tenantId, t.enrolmentId)
+      .where(sql`${t.enrolmentId} is not null`),
+    check("import_row_status_check", sql`${t.status} in (${inList(IMPORT_ROW_STATUSES)})`),
+    check(
+      "import_row_action_check",
+      sql`${t.action} is null or ${t.action} in (${inList(IMPORT_ROW_ACTIONS)})`,
+    ),
+    check("import_row_row_number_check", sql`${t.rowNumber} > 0`),
+  ],
+);
+
+/**
+ * Phone one-time codes for portal sign-in (ADR 0004 §8). Only a keyed hash of the code is
+ * stored: HMAC-SHA256 with a server secret from the environment over tenant id, phone and code
+ * (a plain hash of a 6-digit code is reversed by trying all million values). Visible only to
+ * contexts without a signed-in user (policy in the migration).
+ */
+export const oneTimeCode = pgTable(
+  "one_time_code",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    phone: text("phone").notNull(),
+    codeHash: text("code_hash").notNull(),
+    purpose: text("purpose").notNull().default("portal_sign_in"),
+    channel: text("channel").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    attempts: smallint("attempts").notNull().default(0),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    ip: text("ip"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("one_time_code_tenant_phone_created_idx").on(t.tenantId, t.phone, t.createdAt.desc()),
+    index("one_time_code_tenant_ip_created_idx")
+      .on(t.tenantId, t.ip, t.createdAt.desc())
+      .where(sql`${t.ip} is not null`),
+    index("one_time_code_tenant_expires_idx").on(t.tenantId, t.expiresAt),
+    check("one_time_code_purpose_check", sql`${t.purpose} in (${inList(ONE_TIME_CODE_PURPOSES)})`),
+    check("one_time_code_channel_check", sql`${t.channel} in (${inList(ONE_TIME_CODE_CHANNELS)})`),
+    check("one_time_code_attempts_check", sql`${t.attempts} >= 0`),
+    phoneCheck("one_time_code_phone_check", t.phone),
+  ],
+);
+
+/**
+ * Signed-in session (ADR 0004): only sha256 of the opaque cookie token is stored. Exactly one
+ * of user_id (staff) and portal_account_id (parent/student) is set. Named `authSession` in
+ * TypeScript so it is not confused with class sessions.
+ */
+export const authSession = pgTable(
+  "session",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    userId: uuid("user_id"),
+    portalAccountId: uuid("portal_account_id"),
+    authMethod: text("auth_method").$type<AuthMethod>().notNull(),
+    createdAt: createdAt(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    idleExpiresAt: timestamp("idle_expires_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+  },
+  (t) => [
+    foreignKey({
+      name: "session_user_fk",
+      columns: [t.tenantId, t.userId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "session_portal_account_fk",
+      columns: [t.tenantId, t.portalAccountId],
+      foreignColumns: [portalAccount.tenantId, portalAccount.id],
+    }).onDelete("cascade"),
+    index("session_tenant_user_idx").on(t.tenantId, t.userId).where(sql`${t.userId} is not null`),
+    index("session_tenant_portal_account_idx")
+      .on(t.tenantId, t.portalAccountId)
+      .where(sql`${t.portalAccountId} is not null`),
+    index("session_tenant_expires_idx").on(t.tenantId, t.expiresAt),
+    check("session_subject_check", sql`num_nonnulls(${t.userId}, ${t.portalAccountId}) = 1`),
+    check("session_auth_method_check", sql`${t.authMethod} in (${inList(AUTH_METHODS)})`),
+    check(
+      "session_password_staff_check",
+      sql`${t.authMethod} <> 'password' or ${t.userId} is not null`,
+    ),
+    check("session_expiry_check", sql`${t.idleExpiresAt} <= ${t.expiresAt}`),
   ],
 );
