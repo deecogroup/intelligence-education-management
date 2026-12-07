@@ -1,0 +1,36 @@
+import "server-only";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { anonymousContext, withTenant } from "@/db";
+import { getCurrentSite } from "@/lib/tenancy/current";
+import { LOGIN_PATH } from "./config";
+import { readSessionCookie } from "./cookie";
+import { validateSessionToken, type StaffSession } from "./session";
+import { isWellFormedToken } from "./token";
+
+/**
+ * The signed-in staff member for this request, or null. Resolves the center from the Host
+ * header, reads the session cookie and checks the session in the database inside that
+ * center's context (0004 §1, §6). Memoised for one request with React cache(); never wrap it
+ * (or anything that returns session data) in 'use cache'.
+ *
+ * Reads headers and cookies, so callers are dynamic: render them inside <Suspense>.
+ */
+export const getSession = cache(async (): Promise<StaffSession | null> => {
+  const site = await getCurrentSite();
+  if (site.kind !== "tenant") return null;
+  const token = await readSessionCookie();
+  if (!isWellFormedToken(token)) return null;
+  const tenantId = site.tenant.tenantId;
+  return withTenant(anonymousContext(tenantId), (tx) => validateSessionToken(tx, tenantId, token));
+});
+
+/**
+ * Like getSession(), but sends anyone without a valid session to /login. Call it first in
+ * every page, Server Action and Route Handler that needs a staff member (0007 step 1).
+ */
+export const requireStaff = cache(async (): Promise<StaffSession> => {
+  const session = await getSession();
+  if (!session) redirect(LOGIN_PATH);
+  return session;
+});

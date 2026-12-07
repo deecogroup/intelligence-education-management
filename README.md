@@ -41,7 +41,12 @@ that sends SMS or Zalo messages must send only to `isVnMobile()` numbers and ref
 `pnpm seed:fixtures` regenerates the messy import spreadsheets in `tests/fixtures/import/`
 (see the README there). A unit test fails if the committed files are out of date.
 
-The passwords above are local-only and match `.env.example`. See `docs/specs/architecture.md`
+Every staff user of the two fake seed centers signs in with the password `MatKhauMau#2026`
+(emails such as `owner@mau-a.example`, `teacher@mau-b.example`; see
+`scripts/db/seed-data.mts`). It is a public, fake development password that only the seed sets,
+and only for `mau-a` and `mau-b`; real centers never get a password from the seed.
+
+The database passwords above are local-only and match `.env.example`. See `docs/specs/architecture.md`
 for the tenancy model and `withTenant()`.
 
 ### Center subdomains

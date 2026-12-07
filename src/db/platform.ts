@@ -5,7 +5,7 @@ import { getDb, type Db } from "./client";
 
 /**
  * Ids of every ACTIVE center, for fan-out jobs that enqueue one job per tenant (ADR 0006 §4).
- * Calls the SECURITY DEFINER function app_active_tenant_ids() (drizzle/0006) as the `system`
+ * Calls the SECURITY DEFINER function app_active_tenant_ids() (drizzle/0007) as the `system`
  * actor with no tenant context; the database refuses the call in any other context (for
  * example inside withTenant()). Returns ids only: no names, subdomains or statuses. The app
  * role still has no access to tenant_domain.

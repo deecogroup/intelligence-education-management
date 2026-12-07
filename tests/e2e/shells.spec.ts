@@ -1,10 +1,12 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
+import { signIn } from "./sign-in";
 
 // Issue #8: shells at 375 px (project "phone") and 1280 px (project "desktop").
 // Each test attaches a full-page screenshot to the report for UX review.
 // Login, staff, teacher and portal are center pages: they run on the seeded fake center
 // mau-a (`pnpm db:seed`) and show its branding. The design system lives on the root domain.
+// Staff, teacher and portal need a signed-in user (#5): tests sign in with the seed password.
 
 const isPhone = (info: TestInfo) => info.project.name === "phone";
 
@@ -57,6 +59,7 @@ test("each center's login page shows its own branding", async ({ page, baseURL }
 });
 
 test("staff shell: sidebar on desktop, menu on phone", async ({ page, baseURL }, info) => {
+  await signIn(page, baseURL, CENTER_A.label);
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff"));
   await expectCenterTheme(page, CENTER_A);
   const userMenu = page.getByRole("button", { name: "Tài khoản" });
@@ -98,6 +101,7 @@ for (const shell of [
   { path: "/portal", name: "portal", links: ["Trang chủ", "Lịch học", "Học tập", "Học phí"] },
 ]) {
   test(`${shell.name} shell: bottom navigation with 44 px touch targets`, async ({ page, baseURL }, info) => {
+    await signIn(page, baseURL, CENTER_A.label, shell.name === "teacher" ? "teacher" : "owner");
     await page.goto(centerUrl(baseURL, CENTER_A.label, shell.path));
     await expectCenterTheme(page, CENTER_A);
     const nav = page.getByRole("navigation", { name: "Điều hướng chính" });

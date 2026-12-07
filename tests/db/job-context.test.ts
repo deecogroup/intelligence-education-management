@@ -1,4 +1,4 @@
-// Job and platform request context (issue #50, ADR 0006 §4, drizzle/0006): the `system` actor,
+// Job and platform request context (issue #50, ADR 0006 §4, drizzle/0007): the `system` actor,
 // app.actor_type / app_current_actor_type(), sign-in tables closed to jobs, tenant fan-out
 // without tenant_domain, and tenant isolation for a job running in one tenant. Runs as the
 // APP role, except where a test needs the owner connection to suspend a tenant.
@@ -76,7 +76,14 @@ const failsIn = (c: RequestContext, q: ReturnType<typeof sql>) => pgError(inRoll
 const read = <T,>(c: RequestContext, q: ReturnType<typeof sql>) => withTenant(c, (tx) => rows<T>(tx, q), app.db);
 
 /** Sign-in data: before #50 a context without a user read all of it. */
-const SIGN_IN_TABLES = ["user_credential", "one_time_code", "session", "portal_account", "portal_account_student"];
+const SIGN_IN_TABLES = [
+  "user_credential",
+  "one_time_code",
+  "session",
+  "portal_account",
+  "portal_account_student",
+  "login_attempt",
+];
 
 describe("app.actor_type and app_current_actor_type()", () => {
   it("withTenant sets the actor of every context shape", async () => {
@@ -114,7 +121,7 @@ describe("app.actor_type and app_current_actor_type()", () => {
 });
 
 describe("a system job cannot read or write sign-in data (#50, ADR 0008)", () => {
-  it("reads none of the credentials, codes, sessions or portal accounts", async () => {
+  it("reads none of the credentials, codes, sessions, portal accounts or login attempts", async () => {
     for (const table of SIGN_IN_TABLES) {
       const n = await withTenant(systemCtx(), (tx) => count(tx, sql`select count(*)::int as n from ${sql.identifier(table)}`), app.db);
       expect(n, table).toBe(0);
@@ -150,6 +157,7 @@ describe("a system job cannot read or write sign-in data (#50, ADR 0008)", () =>
         sessions: await count(tx, sql`select count(*)::int as n from session`),
         accounts: await count(tx, sql`select count(*)::int as n from portal_account`),
         links: await count(tx, sql`select count(*)::int as n from portal_account_student`),
+        attempts: await count(tx, sql`select count(*)::int as n from login_attempt`),
       }),
       app.db,
     );
@@ -164,6 +172,32 @@ describe("a system job cannot read or write sign-in data (#50, ADR 0008)", () =>
     await expect(
       withTenant({ tenantId: A.id, userId: null, role: null, branchIds: [] } as unknown as RequestContext, async () => null, app.db),
     ).rejects.toThrow();
+  });
+});
+
+describe("login_attempt is reachable only by the anonymous actor (drizzle/0007)", () => {
+  const attempt = sql`insert into login_attempt (tenant_id, email_hmac, ip, success, reason)
+      values (${A.id}, decode(repeat('ab', 32), 'hex'), '192.0.2.77', false, 'wrong_password')`;
+
+  it("a system job and a signed-in owner neither read nor write it", async () => {
+    for (const c of [systemCtx(), ownerCtx()]) {
+      const actor = c.actorType ?? "user";
+      expect(await read<{ n: number }>(c, sql`select count(*)::int as n from login_attempt`), actor).toEqual([{ n: 0 }]);
+      expect(await failsIn(c, attempt), actor).toMatch(/row-level security/);
+      const deleted = await inRolledBack(c, (tx) => rows(tx, sql`delete from login_attempt returning 1`));
+      expect(deleted, actor).toHaveLength(0);
+    }
+  });
+
+  it("the anonymous sign-in flow writes, counts and deletes attempts", async () => {
+    const r = await inRolledBack(anonymousContext(A.id), async (tx) => {
+      await tx.execute(attempt);
+      return {
+        mine: await count(tx, sql`select count(*)::int as n from login_attempt where ip = '192.0.2.77'`),
+        deleted: (await rows(tx, sql`delete from login_attempt where ip = '192.0.2.77' returning 1`)).length,
+      };
+    });
+    expect(r).toEqual({ mine: 1, deleted: 1 });
   });
 });
 

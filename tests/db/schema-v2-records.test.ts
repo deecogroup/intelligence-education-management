@@ -117,6 +117,7 @@ const NARROW_GRANTS: Record<string, string> = {
   enrolment: "DELETE,INSERT,SELECT", // UPDATE is column-level, below
   course_branch: "DELETE,INSERT,SELECT", // key columns only
   portal_account_student: "DELETE,INSERT,SELECT", // key columns only
+  session: "DELETE,INSERT,SELECT", // UPDATE only on last_seen_at, idle_expires_at (0006_auth_sessions)
 };
 
 describe("schema v2 part 1 tables", () => {
@@ -714,7 +715,7 @@ describe("portal identity and sessions (criterion 7)", () => {
 
   const insertSession = (userId: string | null, portalAccountId: string | null, method = "otp_sms") =>
     sql`insert into session (token_hash, tenant_id, user_id, portal_account_id, auth_method, idle_expires_at, expires_at)
-        values (md5(random()::text), ${A.id}, ${userId}, ${portalAccountId}, ${method},
+        values (encode(sha256(convert_to(random()::text, 'UTF8')), 'hex'), ${A.id}, ${userId}, ${portalAccountId}, ${method},
                 now() + interval '1 day', now() + interval '30 days')`;
 
   it("session references a staff user or a portal account, never both or neither", async () => {
@@ -722,9 +723,20 @@ describe("portal identity and sessions (criterion 7)", () => {
     expect(await failsIn(preSignIn(), insertSession(user("owner").id, pa.id))).toMatch(/session_subject_check/);
     expect(await failsIn(preSignIn(), insertSession(null, pa.id, "password"))).toMatch(/session_password_staff_check/);
     const ok = await inRolledBack(preSignIn(), async (tx) => {
-      await tx.execute(insertSession(user("owner").id, null, "password"));
-      await tx.execute(insertSession(null, pa.id));
-      return count(tx, sql`select count(*)::int as n from session where expires_at > now()`);
+      // Count only this test's rows: the auth suite commits sessions in the same tenant in parallel.
+      const a = await rows<{ token_hash: string }>(
+        tx,
+        sql`${insertSession(user("owner").id, null, "password")} returning token_hash`,
+      );
+      const b = await rows<{ token_hash: string }>(tx, sql`${insertSession(null, pa.id)} returning token_hash`);
+      const hashes = [...a, ...b].map((r) => r.token_hash);
+      return count(
+        tx,
+        sql`select count(*)::int as n from session where expires_at > now() and token_hash in (${sql.join(
+          hashes.map((h) => sql`${h}`),
+          sql`, `,
+        )})`,
+      );
     });
     expect(ok).toBe(2);
   });
@@ -1303,7 +1315,7 @@ describe("B4: sign-in tables", () => {
   const pa = rec.portalAccount;
   const insertSession = (userId: string | null, portalAccountId: string | null = null) =>
     sql`insert into session (token_hash, tenant_id, user_id, portal_account_id, auth_method, idle_expires_at, expires_at)
-        values (md5(random()::text), ${A.id}, ${userId}, ${portalAccountId}, ${userId ? "password" : "otp_sms"},
+        values (encode(sha256(convert_to(random()::text, 'UTF8')), 'hex'), ${A.id}, ${userId}, ${portalAccountId}, ${userId ? "password" : "otp_sms"},
                 now() + interval '1 day', now() + interval '30 days')`;
 
   it("a signed-in teacher cannot create a session for another user or a portal account", async () => {

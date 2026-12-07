@@ -105,7 +105,7 @@ async function insertAudit(tx: Tx, entry: AuditEntry, tenantId: string | null): 
       : resolvedUserId === null
         ? "anonymous"
         : actor === undefined
-          ? // The context's actor (0006): jobs and support staff are stored as themselves.
+          ? // The context's actor (drizzle/0007): jobs and support staff are stored as themselves.
             sql`case when app_current_actor_type() in ('system', 'platform') then app_current_actor_type()
                      when ${resolvedUserId} is null then 'anonymous' else 'user' end`
           : sql`case when ${resolvedUserId} is null then 'anonymous' else 'user' end`;

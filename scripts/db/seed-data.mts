@@ -539,6 +539,14 @@ export function buildSeedTenants(seed = DEFAULT_SEED): [SeedTenant, SeedTenant] 
 
 export const SEED_TENANTS = buildSeedTenants();
 
+/**
+ * Sign-in password of every seeded staff user in the two fake centers (mau-a, mau-b), for
+ * local development and e2e tests only. Obviously fake and public; never used for a real
+ * center (real accounts get no password from the seed). Because it is public, the seed refuses
+ * to run against a non-local database unless ALLOW_FAKE_SEED=1 (seed-guard.mts).
+ */
+export const SEED_PASSWORD = "MatKhauMau#2026";
+
 /** Example tenant settings (non-commercial defaults from docs/decisions/defaults.md). */
 export const SEED_SETTINGS: Record<string, unknown> = {
   "schedule.travel_buffer_minutes": 30,

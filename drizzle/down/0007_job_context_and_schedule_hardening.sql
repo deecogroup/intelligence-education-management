@@ -1,4 +1,4 @@
--- Rollback of 0006_job_context_and_schedule_hardening. Applied by `pnpm db:rollback` as the
+-- Rollback of 0007_job_context_and_schedule_hardening. Applied by `pnpm db:rollback` as the
 -- owner role. Restores the 0004/0005 definitions this migration replaced (sign-in policies with
 -- "no user in context", planner-written busy slots with a SECURITY INVOKER sync trigger, the
 -- taught-session rules of 0005, attendance_guard without the not-found check), then drops the
@@ -182,6 +182,8 @@ CREATE POLICY restricted_portal_identity ON portal_account AS RESTRICTIVE
               WHERE s.tenant_id = portal_account.tenant_id AND s.id = portal_account.student_id))
            OR (guardian_id IS NOT NULL AND EXISTS (SELECT 1 FROM guardian g
               WHERE g.tenant_id = portal_account.tenant_id AND g.id = portal_account.guardian_id)))));
+-- login_attempt: back to the tenant-only policies of 0006_auth_sessions.
+DROP POLICY IF EXISTS login_attempt_anonymous_only ON login_attempt;
 DROP POLICY IF EXISTS session_own_update ON session;
 CREATE POLICY session_own_update ON session AS RESTRICTIVE FOR UPDATE
   USING (app_current_user_id() IS NULL OR user_id = app_current_user_id())

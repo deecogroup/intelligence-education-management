@@ -1,6 +1,7 @@
 // Applies migrations and (re)creates the deterministic seed tenants before the DB suite.
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { createDb } from "../../src/db/client";
+import { assertFakeSeedAllowed } from "../../scripts/db/seed-guard.mts";
 import { seedTenants } from "../../scripts/db/seed-lib.mts";
 import { MIGRATIONS_DIR, MIGRATIONS_SCHEMA, MIGRATIONS_TABLE } from "../../scripts/db/shared.mts";
 import { dbTestEnv } from "./load-env";
@@ -11,6 +12,8 @@ export default async function setup(): Promise<void> {
   if (!url || !env.DATABASE_URL) {
     throw new Error("pnpm test:db needs DATABASE_URL and DATABASE_OWNER_URL (see .env.example)");
   }
+  // The suite seeds fake users with the public password: local databases only.
+  assertFakeSeedAllowed(url, env);
   const { db, close } = createDb(url, { max: 1 });
   try {
     await migrate(db, {

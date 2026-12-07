@@ -84,7 +84,7 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 | `actorType` | `userId` / `role` | `branchIds` | Built by | Reaches |
 |---|---|---|---|---|
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
-| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, §4) and tenant-level rows; no branch-scoped rows |
+| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, §4) and tenant-level rows; no branch-scoped rows |
 | `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables, no student records, tuition or schedule writes (no role); commission and other helpers that name `system` (§5) |
 | `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
 
@@ -226,6 +226,74 @@ Data migrations on `audit_log` must lift `FORCE ROW LEVEL SECURITY` for their UP
 the migration transaction (`NO FORCE` ... `FORCE`): the owner role is subject to RLS too, and
 without a tenant context its UPDATEs silently match no rows.
 
+### Sign-in tables (issue #5)
+
+Staff sign-in uses tables from two migrations: `0004_schema_v2_records` (`session`,
+`user_credential`, `one_time_code`; design in `0004-auth` and `0008`) and
+`0006_auth_sessions` (`login_attempt`, plus two checks and a narrower grant on `session`).
+
+- **Credentials** live in `user_credential` (`0008`): `password_hash` (argon2id PHC string)
+  and `password_changed_at`; a user without a row cannot sign in with a password.
+  `app_user.status` is the single account-status column (no `disabled_at`); when and by whom
+  an account was disabled is an audit entry. Sign-in reads `app_user` and `user_credential`
+  in the same pre-sign-in `withTenant(anonymousContext(tenantId))` transaction.
+- **`session`** (TypeScript `authSession`, table from `0004`): `token_hash text` PK is
+  `sha256(token)` as 64 lowercase hex characters (CHECK `session_token_hash_check`, `0006`);
+  the token itself is never stored. `user_agent` at most 256 characters (CHECK
+  `session_user_agent_check`, `0006`), `ip text`. Exactly one of `user_id` /
+  `portal_account_id`; staff sign-in writes `user_id` with `auth_method = 'password'`.
+  RLS from `0004` (see the table in §4). `0006` narrows the app's `UPDATE` to
+  `(last_seen_at, idle_expires_at)`, so a session's subject, expiry and method cannot change
+  after insert; a new token means a new row.
+- **`login_attempt`** (`0006`): `bigint` identity id, `tenant_id`, `email_hmac bytea`
+  (HMAC-SHA256 of the normalised email, 32 bytes; no plain email), `ip inet`, `success`,
+  `reason` (null on success, otherwise one of `SIGN_IN_FAILURE_REASONS` in
+  `src/lib/audit/actions.ts`; adding a reason needs a migration), `created_at`. Indexes:
+  `(tenant_id, ip, created_at)`, `(tenant_id, email_hmac, created_at)` for the 15-minute
+  counts, `(tenant_id, created_at)` for the 30-day cleanup. RLS is forced: tenant policies
+  from `0006`, plus a restrictive policy from `0007` limiting the table to the `anonymous`
+  actor (attempts are written before anyone is known; no staff member or job reads them). Grants: `SELECT, INSERT, DELETE`
+  (cleanup), no `UPDATE` and no `UPDATE` policy.
+- Exceptions to `0005` (conventions), on purpose: `session` and `login_attempt` have no
+  `updated_at`/`version` (never edited through a form), and `session`'s primary key is the
+  global `token_hash` rather than a per-tenant key (lookups still pass the tenant policy).
+- Seed: every staff user of the two fake seed centers has the password `MatKhauMau#2026`
+  (`SEED_PASSWORD` in `scripts/db/seed-data.mts`, stored in `user_credential`), plus expired
+  sessions and one failed attempt per center so the isolation suite has rows in every table.
+  Because that password is public, `pnpm db:seed` and the `pnpm test:db` setup refuse any
+  database host but `localhost`, `127.0.0.1`, `::1`, the compose service `db` or a Unix
+  socket, unless `ALLOW_FAKE_SEED=1` (`scripts/db/seed-guard.mts`).
+- **How attempts are counted** (`src/lib/auth/sign-in.ts`): one transaction takes
+  `pg_advisory_xact_lock` on the (center, email digest) and (center, IP bucket) keys in
+  ascending order, counts recent failures and, when under the limit, inserts the attempt as a
+  provisional `wrong_password` failure before the password is checked; parallel requests
+  therefore cannot all get a password check. After the check, the provisional row is deleted and
+  the final row (real reason, or success) inserted in one transaction (no `UPDATE` needed). IP
+  bucket: the IPv4 address, or the IPv6 `/64` (IPv4-mapped addresses on their own). A success
+  clears earlier failures for its email (only failures after the last success count), never for
+  its IP bucket.
+- **Portal sessions** (`portal_account_id`, methods `otp_sms`, `otp_zalo`, `portal_link`)
+  are allowed by the table already; the audit metadata list `SIGN_IN_METHODS`
+  (`one_time_code`, `portal_link`) should be aligned with `AUTH_METHODS` when the portal
+  sign-in story (#42/#43) lands.
+
+#### Known limits (sign-in, accepted for the pilot)
+
+- **Anyone can keep an account rate-limited** by sending wrong passwords for its email (5 per
+  15 minutes per email). There is no permanent lockout by design, so the cost is a delay, and
+  the owner can see the attempts in the audit log. Revisit with per-account CAPTCHA or a
+  trusted-device exception if it is abused.
+- **Refused attempts write rows** (`login_attempt` and `audit_log`), so a flood of refused
+  requests grows both tables until the 30-day cleanup. Consider sampling or aggregating refused
+  attempts later, together with an edge rate limit at the front proxy.
+- **The pre-sign-in context can read every session's IP and user agent in its center**
+  (`session` policies, `0004`). Application code never exposes them; a tighter option for
+  later is a `SECURITY DEFINER` lookup by token hash.
+- **Without a trusted proxy (`TRUSTED_PROXY_HOPS=0`) the per-IP limit is off**; the server logs
+  a warning on the first sign-in in production.
+- **`invited` users** are recorded as `account_disabled`: the reason CHECK has no "not active
+  yet" value, and adding one needs a migration (architect).
+
 ## 3. Migrations
 
 - Drizzle ORM schema in `src/db/schema.ts`; SQL migrations in `drizzle/`. Table DDL is
@@ -252,7 +320,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5), message queue and send log (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`; sign-in tables written only by `src/lib/auth/`), message queue and send log (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
 | **A – Records & money** | `student`, `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise`, `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
@@ -292,9 +360,10 @@ Notes on the hub:
 | `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only | S I |
 | `portal_account` | tenant | `anonymous` actor: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible; `system` none | S I U D |
 | `portal_account_student` | tenant | `anonymous` actor: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible; `system` none | S I D |
-| `one_time_code` | tenant | the `anonymous` actor only (`0006` migration; was "no user in context") | S I U D |
-| `session` | tenant | the `anonymous` actor, or the user's own rows; the owner may also read and delete other staff sessions | S I U D |
+| `one_time_code` | tenant | the `anonymous` actor only (`0007` migration; was "no user in context") | S I U D |
+| `session` | tenant | the `anonymous` actor, or the user's own rows; the owner may also read and delete other staff sessions | S I D, U on `last_seen_at`, `idle_expires_at` (`0006_auth_sessions`) |
 | `user_credential` (`0008`) | tenant | the `anonymous` actor (sign-in, invite, reset) or own row only | S I U D |
+| `login_attempt` (`0006_auth_sessions`) | tenant | the `anonymous` actor only (restrictive policy `login_attempt_anonymous_only`, `0007` migration): no signed-in user and no `system` job reads or writes it | S I D |
 
 - Tuition helpers follow `0006` §2: `app_can_read_tuition(branch_id)` and
   `app_can_write_tuition(branch_id)` are true for `owner`, `branch_manager`, `accountant` and
@@ -400,7 +469,7 @@ Notes on the hub:
 - **Consent rows name a linked guardian.** Checked when the row is written, not with a foreign
   key to `student_guardian`, so unlinking a parent later does not need the consent history to
   be deleted or rewritten.
-- **Sign-in tables** (`0004`, narrowed by `0006_job_context_and_schedule_hardening`, #50).
+- **Sign-in tables** (`0004`, narrowed by `0007_job_context_and_schedule_hardening`, #50).
   "Without a signed-in user" below means the `anonymous` actor: a `system` job has no user
   either but reaches none of these tables. `one_time_code` is reachable only without a
   signed-in user, so no staff role reads parents' phones or code hashes there. `code_hash` must be a keyed hash,
@@ -574,9 +643,12 @@ saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks
   say so in its migration.
 - **New sign-in tables use the `anonymous` actor**, never `app_current_user_id() IS NULL` or
   `app_current_role() IS NULL`, for their pre-sign-in clause (a system job has no user
-  either). This applies to `login_attempt` (staff sign-in, #5): if it lands with a tenant-only
-  policy, the architect adds a restrictive `app_current_actor_type() = 'anonymous'` policy to
-  it (attempts are written and counted before sign-in only).
+  either). `login_attempt` (staff sign-in, #5) landed with tenant-only policies in
+  `0006_auth_sessions`; `0007` adds the restrictive `login_attempt_anonymous_only` policy
+  (attempts are written and counted before sign-in only). The 30-day cleanup
+  (`deleteExpiredSessionsAndAttempts`) therefore runs in `anonymousContext(tenantId)`, like the
+  expired-session cleanup; when the pg-boss worker schedules it, the job calls that function
+  per tenant rather than doing the deletes under `withSystemActor`.
 - **Portal code must not reuse the anonymous shape after sign-in.** `anonymous` is the sign-in
   context: it reads every credential, session, one-time code and portal account of the
   center. A signed-in parent or student running with it would see other families' rows.
@@ -608,4 +680,4 @@ saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks
 Closed: `tenant_domain` enumeration (issue #4): the app's table grant was revoked and replaced
 by `resolve_tenant()` in `drizzle/0002_resolve_tenant.sql`.
 Closed: `system` actor in `RequestContext` (issue #50) and busy-slot / taught-session
-hardening (issue #56), in `drizzle/0006_job_context_and_schedule_hardening.sql`.
+hardening (issue #56), in `drizzle/0007_job_context_and_schedule_hardening.sql`.
