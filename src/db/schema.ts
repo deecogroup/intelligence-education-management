@@ -14,6 +14,7 @@ import {
   date,
   foreignKey,
   index,
+  inet,
   integer,
   jsonb,
   pgTable,
@@ -28,7 +29,7 @@ import {
 } from "drizzle-orm/pg-core";
 // Relative import: drizzle-kit loads this file without the `@/` path alias. actions.ts is
 // plain data (no server-only code), so the DB CHECK and the TS type share one list.
-import { AUDIT_ACTIONS } from "../lib/audit/actions";
+import { AUDIT_ACTIONS, SIGN_IN_FAILURE_REASONS } from "../lib/audit/actions";
 
 /** Staff roles (docs/specs/roles.md). Parents and students are portal accounts, not staff. */
 export const STAFF_ROLES = [
@@ -52,6 +53,17 @@ export const USER_STATUSES = ["invited", "active", "disabled"] as const;
 export const AUDIT_ACTOR_TYPES = ["user", "anonymous", "system", "platform"] as const;
 /** Longest stored user agent; the writer truncates to this. */
 export const AUDIT_USER_AGENT_MAX = 256;
+/** Longest stored session user agent (same cap as the audit log). */
+export const SESSION_USER_AGENT_MAX = AUDIT_USER_AGENT_MAX;
+/** session.token_hash: sha256(cookie token) as 64 lowercase hex characters. */
+export const SESSION_TOKEN_HASH_PATTERN = "^[0-9a-f]{64}$";
+/** HMAC-SHA256(email) in login_attempt is 32 bytes. */
+export const AUTH_DIGEST_BYTES = 32;
+
+/** bytea as a Node Buffer (Drizzle has no built-in bytea column). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+});
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -1160,6 +1172,53 @@ export const authSession = pgTable(
       sql`${t.authMethod} <> 'password' or ${t.userId} is not null`,
     ),
     check("session_expiry_check", sql`${t.idleExpiresAt} <= ${t.expiresAt}`),
+    // Added by 0006_auth_sessions (issue #5).
+    check(
+      "session_token_hash_check",
+      sql`${t.tokenHash} ~ '${sql.raw(SESSION_TOKEN_HASH_PATTERN)}'`,
+    ),
+    check(
+      "session_user_agent_check",
+      sql`char_length(${t.userAgent}) <= ${sql.raw(String(SESSION_USER_AGENT_MAX))}`,
+    ),
+  ],
+);
+
+/**
+ * Every staff sign-in attempt, for rate limiting (0004-auth §4; issue #5, 0006_auth_sessions).
+ * No plain email: email_hmac is HMAC-SHA256 of the normalised email with a server key. Rows are
+ * deleted after 30 days. Tenant-level RLS only (written before anyone is signed in). The app
+ * may SELECT, INSERT and DELETE (cleanup); never UPDATE.
+ */
+export const loginAttempt = pgTable(
+  "login_attempt",
+  {
+    id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    emailHmac: bytea("email_hmac").notNull(),
+    ip: inet("ip"),
+    success: boolean("success").notNull(),
+    /** Null on success; a SIGN_IN_FAILURE_REASONS value otherwise. */
+    reason: text("reason"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Failures per IP and per email in the last 15 minutes.
+    index("login_attempt_tenant_ip_created_idx").on(t.tenantId, t.ip, t.createdAt),
+    index("login_attempt_tenant_email_created_idx").on(t.tenantId, t.emailHmac, t.createdAt),
+    // 30-day cleanup.
+    index("login_attempt_tenant_created_idx").on(t.tenantId, t.createdAt),
+    check(
+      "login_attempt_email_hmac_check",
+      sql`octet_length(${t.emailHmac}) = ${sql.raw(String(AUTH_DIGEST_BYTES))}`,
+    ),
+    check(
+      "login_attempt_reason_check",
+      sql`${t.reason} in (${inList(SIGN_IN_FAILURE_REASONS)})`,
+    ),
+    check("login_attempt_success_reason_check", sql`${t.success} = (${t.reason} is null)`),
   ],
 );
 

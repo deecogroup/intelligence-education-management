@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { clientIpFromHeaders, normalizeIp } from "./client-ip";
+import { describe, expect, it, vi } from "vitest";
+import { clientIpFromHeaders, normalizeIp, resetClientIpWarningForTests, warnOnceIfClientIpUnknown } from "./client-ip";
 
 const h = (xff?: string) => new Headers(xff === undefined ? {} : { "x-forwarded-for": xff });
 
@@ -57,5 +57,24 @@ describe("normalizeIp", () => {
 
   it.each([null, undefined, "", "999.1.1.1", "1.2.3", "abc", "[nope]:80"])("rejects %j", (v) => {
     expect(normalizeIp(v)).toBeNull();
+  });
+});
+
+describe("warnOnceIfClientIpUnknown", () => {
+  it("warns once per process in production when no proxy is trusted", () => {
+    resetClientIpWarningForTests();
+    const log = vi.fn();
+    expect(warnOnceIfClientIpUnknown({ NODE_ENV: "production", TRUSTED_PROXY_HOPS: 0 }, log)).toBe(true);
+    expect(warnOnceIfClientIpUnknown({ NODE_ENV: "production", TRUSTED_PROXY_HOPS: 0 }, log)).toBe(false);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0][0]).toContain("TRUSTED_PROXY_HOPS=0");
+  });
+
+  it("stays quiet with a trusted proxy or outside production", () => {
+    resetClientIpWarningForTests();
+    const log = vi.fn();
+    expect(warnOnceIfClientIpUnknown({ NODE_ENV: "production", TRUSTED_PROXY_HOPS: 1 }, log)).toBe(false);
+    expect(warnOnceIfClientIpUnknown({ NODE_ENV: "development", TRUSTED_PROXY_HOPS: 0 }, log)).toBe(false);
+    expect(log).not.toHaveBeenCalled();
   });
 });

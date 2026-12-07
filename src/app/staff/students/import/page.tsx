@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
-import { headers } from "next/headers";
+import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
-import { importBranches, importStaffContext } from "@/features/import/runtime";
+import { importBranches, importWizardEnabled } from "@/features/import/runtime";
+import { requireStaff } from "@/lib/auth";
 import { ImportWizard } from "./import-wizard";
 
 // Office staff screen (desktop-first, works at 375 px). Behind FEATURE_IMPORT_WIZARD.
@@ -15,9 +16,10 @@ export default function ImportPage() {
 }
 
 async function ImportPageContent() {
-  const ctx = await importStaffContext(await headers());
-  if (!ctx) notFound();
-  const branches = await importBranches(ctx);
+  await connection(); // the feature flag is read at request time
+  if (!importWizardEnabled()) notFound();
+  const session = await requireStaff();
+  const branches = await importBranches(session.ctx);
   const t = await getTranslations("import");
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">

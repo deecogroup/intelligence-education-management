@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { centerUrl } from "./center-url";
+import { SESSION_COOKIE, signIn } from "./sign-in";
 
 // Issue #4: each center opens on its own subdomain. Needs the seeded fake centers
 // (`pnpm db:seed`): mau-a = "Trung tâm Mẫu A", mau-b = "Trung tâm Mẫu B".
@@ -67,11 +68,10 @@ test("the design system is served on the root domain only", async ({ page, baseU
   await expectNotFound(page, centerUrl(baseURL, "mau-a", "/design-system"));
 });
 
-// Placeholder: no page sets a cookie yet, so this passes trivially and proves nothing today.
-// Real coverage comes with sign-in in #5 (the __Host- session cookie must have no Domain); keep
-// this test and extend it to sign in first once #5 lands.
+// Signs in first (#5), so the __Host- session cookie is among the cookies checked.
 test("no cookie is set with a Domain attribute", async ({ page, baseURL, context }) => {
-  await page.goto(centerUrl(baseURL, "mau-a"));
+  await signIn(page, baseURL, "mau-a");
+  expect((await context.cookies()).map((c) => c.name)).toContain(SESSION_COOKIE);
   for (const cookie of await context.cookies()) {
     expect(cookie.domain.startsWith("."), cookie.name).toBe(false);
   }

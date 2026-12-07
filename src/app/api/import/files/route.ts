@@ -1,14 +1,19 @@
 import { z } from "zod";
 import { withTenant } from "@/db";
 import { MAX_FILE_BYTES } from "@/features/import/parse";
-import { importDeps, importStaffContext } from "@/features/import/runtime";
+import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { uploadImportFile } from "@/features/import/service";
+import { getSession, isSameOriginRequest } from "@/lib/auth";
 
 // Import wizard step 1: upload a file (multipart: "file", "branchId").
 // Never logs the file or its contents.
 export async function POST(request: Request) {
-  const ctx = await importStaffContext(request.headers);
-  if (!ctx) return new Response(null, { status: 404 });
+  if (!importWizardEnabled()) return new Response(null, { status: 404 });
+  // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
+  if (!isSameOriginRequest(request.headers)) return Response.json({ error: "forbidden" }, { status: 403 });
+  const session = await getSession();
+  if (!session) return Response.json({ error: "unauthenticated" }, { status: 401 });
+  const ctx = session.ctx;
 
   // Room for the multipart envelope on top of the file itself. A length is required so
   // that a chunked upload cannot stream an unbounded body into memory.

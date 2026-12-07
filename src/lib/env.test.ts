@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DEV_ROOT_DOMAIN, parseEnv } from "./env";
+import { DEV_EMAIL_HMAC_KEY, DEV_ROOT_DOMAIN, parseEnv } from "./env";
+
+const HMAC_KEY = "test-only-hmac-key-0123456789abcdef";
 
 describe("parseEnv", () => {
   it("applies defaults", () => {
@@ -29,14 +31,14 @@ describe("parseEnv", () => {
 
   it("uses the configured root domain in production", () => {
     expect(
-      parseEnv({ NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1" }).APP_ROOT_DOMAIN,
+      parseEnv({ NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: HMAC_KEY }).APP_ROOT_DOMAIN,
     ).toBe("yourapp.com");
   });
 
   it("requires TRUSTED_PROXY_HOPS explicitly in production", () => {
     expect(() => parseEnv({ NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com" })).toThrow(/TRUSTED_PROXY_HOPS/);
-    expect(parseEnv({ NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "0" }).TRUSTED_PROXY_HOPS).toBe(0);
-    expect(parseEnv({ NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1" }).TRUSTED_PROXY_HOPS).toBe(1);
+    expect(parseEnv({ NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "0", AUTH_EMAIL_HMAC_KEY: HMAC_KEY }).TRUSTED_PROXY_HOPS).toBe(0);
+    expect(parseEnv({ NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: HMAC_KEY }).TRUSTED_PROXY_HOPS).toBe(1);
   });
 
   it.each(["development", "test"])("defaults TRUSTED_PROXY_HOPS to 0 when NODE_ENV=%s", (NODE_ENV) => {
@@ -45,9 +47,51 @@ describe("parseEnv", () => {
 
   it("defaults TRUSTED_PROXY_HOPS to 0 and accepts small integers only", () => {
     expect(parseEnv({}).TRUSTED_PROXY_HOPS).toBe(0);
-    expect(parseEnv({ TRUSTED_PROXY_HOPS: "1" }).TRUSTED_PROXY_HOPS).toBe(1);
+    expect(parseEnv({ TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: HMAC_KEY }).TRUSTED_PROXY_HOPS).toBe(1);
     for (const bad of ["-1", "1.5", "6", "abc", "", "1e0", "0x1"]) {
       expect(() => parseEnv({ TRUSTED_PROXY_HOPS: bad }), bad).toThrow();
     }
+  });
+
+  describe("sign-in settings (#5)", () => {
+    const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1" };
+
+    it("requires AUTH_EMAIL_HMAC_KEY in production, at least 32 characters", () => {
+      expect(() => parseEnv(prod)).toThrow(/AUTH_EMAIL_HMAC_KEY/);
+      expect(() => parseEnv({ ...prod, AUTH_EMAIL_HMAC_KEY: "short" })).toThrow(/AUTH_EMAIL_HMAC_KEY/);
+      expect(parseEnv({ ...prod, AUTH_EMAIL_HMAC_KEY: HMAC_KEY }).AUTH_EMAIL_HMAC_KEY).toBe(HMAC_KEY);
+    });
+
+    it("uses the public development key outside production", () => {
+      expect(parseEnv({}).AUTH_EMAIL_HMAC_KEY).toBe(DEV_EMAIL_HMAC_KEY);
+      expect(parseEnv({ NODE_ENV: "test" }).AUTH_EMAIL_HMAC_KEY).toBe(DEV_EMAIL_HMAC_KEY);
+    });
+
+    it("defaults to 5 failures per IP and per email in 15 minutes", () => {
+      const e = parseEnv({});
+      expect([e.AUTH_MAX_FAILURES_PER_IP, e.AUTH_MAX_FAILURES_PER_EMAIL, e.AUTH_FAILURE_WINDOW_MINUTES]).toEqual([5, 5, 15]);
+      const custom = parseEnv({ AUTH_MAX_FAILURES_PER_IP: "20", AUTH_MAX_FAILURES_PER_EMAIL: "3", AUTH_FAILURE_WINDOW_MINUTES: "30" });
+      expect([custom.AUTH_MAX_FAILURES_PER_IP, custom.AUTH_MAX_FAILURES_PER_EMAIL, custom.AUTH_FAILURE_WINDOW_MINUTES]).toEqual([20, 3, 30]);
+    });
+
+    it.each(["0", "-1", "1.5", "abc", "", "10000"])("rejects rate-limit value %j", (bad) => {
+      expect(() => parseEnv({ AUTH_MAX_FAILURES_PER_IP: bad })).toThrow();
+      expect(() => parseEnv({ AUTH_FAILURE_WINDOW_MINUTES: bad })).toThrow();
+    });
+
+    it("allows the insecure development cookie only outside production, on localhost", () => {
+      expect(parseEnv({}).AUTH_INSECURE_DEV_COOKIE).toBe(false);
+      expect(parseEnv({ AUTH_INSECURE_DEV_COOKIE: "1" }).AUTH_INSECURE_DEV_COOKIE).toBe(true);
+      expect(() => parseEnv({ ...prod, AUTH_EMAIL_HMAC_KEY: HMAC_KEY, AUTH_INSECURE_DEV_COOKIE: "1" })).toThrow(
+        /AUTH_INSECURE_DEV_COOKIE/,
+      );
+      expect(() =>
+        parseEnv({ ...prod, APP_ROOT_DOMAIN: "localhost:3000", AUTH_EMAIL_HMAC_KEY: HMAC_KEY, AUTH_INSECURE_DEV_COOKIE: "1" }),
+      ).toThrow(/AUTH_INSECURE_DEV_COOKIE/);
+      expect(() => parseEnv({ APP_ROOT_DOMAIN: "staging.example.com", AUTH_INSECURE_DEV_COOKIE: "1" })).toThrow(
+        /AUTH_INSECURE_DEV_COOKIE/,
+      );
+      expect(() => parseEnv({ AUTH_INSECURE_DEV_COOKIE: "true" })).toThrow();
+    });
   });
 });
