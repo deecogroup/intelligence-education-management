@@ -17,5 +17,9 @@ Maintained by the `analyst`. Builders use the default when a rule is not yet con
 | 11 | Refunds, transfers, pauses | Flows built; money and session rules configurable | Yes | Exact rules | open |
 | 12 | Travel buffer between branches | 30 minutes | Yes | Travel times | open |
 | 13 | Teacher payroll period | Monthly | Yes | Period and payday | open |
+| 14 | Roles: fixed list or per center | The fixed roles in `roles.md`; each center assigns them to users; no renamed or custom roles in v1 | Not yet (`CLAUDE.md` lists roles as a setting; see `0005`) | Do centers need to rename roles or define their own permission sets? | open |
+| 15 | Rounding of VND amounts (prices, discounts, pay, commission) | Round to whole đồng in one shared function per calculation | Yes | Round to whole đồng or to the nearest 1,000 đ? Round up, down or nearest? | open |
+| 16 | Accountant's commission visibility ("All" in `roles.md`) | Commission in the branches the accountant is assigned to | Yes | Does "All" mean every branch of the center, or only assigned branches? | open |
+| 17 | Teacher leave visible to other branches | Other branches see only that the teacher is busy, not that it is leave | Yes | May staff at other branches see that a teacher is on leave (without the reason)? | open |
 
 Add new rows as questions come up. Never change a status to confirmed without the owner.

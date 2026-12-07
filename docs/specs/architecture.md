@@ -74,8 +74,10 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
   policy's `WITH CHECK`.
 - **Building the context** (issue #5, platform): subdomain → `tenant_domain` → `tenantId`;
   session → `userId`, `role`; `branchIds` = all branches of the tenant for `owner`, otherwise
-  the user's `user_branch` rows. The context is built once per request on the server, never
-  from client input.
+  the user's `user_branch` rows. The session and context are memoised per request
+  (`requireStaff()` with React `cache()`), built on the server, never from client input. Each
+  Server Component data load opens its own `withTenant`; each mutation uses exactly one
+  (`0007`).
 - **Guard rail**: ESLint forbids importing `@/db/client`, `@/db/tenant`, `postgres` or
   `drizzle-orm/postgres-js` anywhere in `src/` outside `src/db/`. Application code imports
   `@/db` only.
@@ -103,10 +105,12 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
   documented function, not by widening the policy. A `SECURITY DEFINER` function does not
   help: RLS is forced and `iem_owner` has no `BYPASSRLS` (`0006` §3).
 - **Restricted columns and figures** (tuition and payments, teacher pay, commission; see
-  `roles.md`) live in tables whose every row is restricted, with a restrictive RLS policy
-  using `app_can_see_tuition()`, `app_can_see_pay()` or `app_can_see_commission()` (`0006` §2).
-  The owning slice's read functions shape the DTOs per role on top. The UI hiding a figure is
-  never the only control.
+  `roles.md`) live in tables whose every row is restricted. Every restricted table is
+  branch-scoped (`branch_id NOT NULL`, per-branch rows for pay and commission) and has
+  restrictive policies per command: `FOR SELECT` with `app_can_read_tuition|pay|commission()`,
+  `FOR INSERT`/`UPDATE` with `app_can_write_tuition|pay|commission()`; every helper also
+  checks the branch (`0006` §2). The owning slice's read functions shape the DTOs per role on
+  top. The UI hiding a figure is never the only control.
 
 ### Audit log
 
@@ -144,18 +148,20 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), sessions/auth tables (#5), message queue and send log (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
-| **A – Records & money** | `student`, `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee`, `enrolment`, `enrolment_discount`, `payment_schedule`, `payment`, `receipt`, `refund`, `transfer`, `pause` | `getStudent`, `listActiveEnrolments`, `getTuitionStatus` (restricted), `recordPayment` |
+| **A – Records & money** | `student`, `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee`, `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund`, `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise`, `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` |
-| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `pay_rate`, `payroll_period`, `pay_statement` | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request`, `sales_target`, `commission_rule`, `commission_statement` | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
+| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `pay_rate`, `payroll_period`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request`, `sales_target`, `commission_rule`, `commission_statement` and `commission_line` (restricted, per branch) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
   pipeline data (`lead`, stage events, source) keyed by `student_id`, so history is kept
   when the lead enrols.
-- **Enrolment stores its own agreed price and applied discounts** (A). D computes prices and
-  discounts through `quotePrice`/`applyPromotions`; A persists the result. Fee changes never
-  rewrite existing enrolments.
+- **Enrolment stores its own agreed price and applied discounts** (A), in the restricted
+  side tables `enrolment_price` (1:1) and `enrolment_discount`, so `enrolment` itself stays
+  readable by teachers and HR. D computes prices and discounts through
+  `quotePrice`/`applyPromotions`; A persists the result. Fee changes never rewrite existing
+  enrolments. The architect confirms this split when migrating slice A's first enrolment story.
 - **Sessions** (C) are generated from a class's weekly pattern and linked to `syllabus_lesson`
   (B) by id; B reads sessions through C's functions.
 
@@ -165,3 +171,21 @@ Notes on the hub:
   table-level `SELECT` on `tenant_domain`, so it can list every center's subdomain. Replace it
   with a `SECURITY DEFINER` function `resolve_tenant(subdomain)` that returns one tenant id,
   and revoke the table grant.
+- **v1 schema gaps** (follow-up migration, architect, before the first slice edit screen
+  merges; `0005`): shared `BEFORE UPDATE` trigger for `updated_at` (nothing sets it on update
+  today), `version integer` on form-edited tables for optimistic locking,
+  `tenant_setting.created_at`, and an index on `tenant_setting (tenant_id, updated_by)`.
+- **`system` actor in `RequestContext`** (architect, before the first pg-boss job merges;
+  `0006` §4): jobs currently reuse the pre-sign-in shape (`userId: null, role: null`). Add an
+  actor type (`user`/`system`/`platform`/`anonymous`), `app.actor_type` and its helper, and
+  the `system` grants in the write helpers (commission accrual).
+- **Portal context** (with the portal story, slice B; `0006` §2): parents and students are not
+  staff. They need a context with `portal_account_id` and allowed student ids, and portal
+  variants of the tuition read helper ("own children only"; students "own, unless the center
+  hides it" as a tenant setting). No portal code reads restricted tables until this lands.
+- **Own statements from former branches** (`0006` §2): teachers and sales see their own pay or
+  commission rows only for branches currently in their list. Decide with the first pay story
+  whether to add an own-rows clause to the select policy.
+- **Roles as a tenant setting** (`defaults.md` #14): roles are a fixed `CHECK` list today. If
+  centers need their own roles, roles become rows with permission keys and the RLS helpers
+  check keys instead of role names.

@@ -11,8 +11,14 @@ docs (`node_modules/next/dist/docs/app/guides/server-actions.md`, `data-security
 `getting-started/route-handlers.md`):
 
 - A Server Action is a POST reachable by anyone who can send it; render-time gating is not a
-  security boundary. Next.js compares `Origin` with `Host` for actions only, not for Route
-  Handlers. Action bodies are capped at 1 MB by default.
+  security boundary. Next.js compares `Origin` with `Host` (or `x-forwarded-host`) for actions
+  only, not for Route Handlers, and requests without an `Origin` header skip that comparison
+  (`api-reference/config/next-config-js/serverActions.md`). Action bodies are capped at 1 MB
+  by default.
+- Layouts do not re-render on client navigation, so an auth check in a layout does not run
+  for every route change and does not stop nested segments from rendering
+  (`guides/authentication.md`, "Layouts and auth checks"). Checks belong in pages and in the
+  data-access layer.
 - Actions are dispatched one at a time per client; action ids change between deployments
   ("Failed to find Server Action" must be a retry path).
 - Route Handlers use the Web `Request`/`Response` APIs and are the place for webhooks,
@@ -35,7 +41,7 @@ comes from `messages/vi.json` via next-intl.
 
 | Need | Use |
 |---|---|
-| Read data for a page | Server Component calling the slice's server-only query function |
+| Read data for a page | `page.tsx` or a Server Component below it calling the slice's server-only query function (never a layout) |
 | Mutation from our own UI (forms, buttons) | Server Action (`'use server'`, `src/modules/<slice>/actions.ts`) |
 | Webhooks (Zalo, SMS), health, signed portal links | Route Handler |
 | File upload (Excel import) and download (exports, receipts, error files) | Route Handler (streaming, own size limit) |
@@ -46,25 +52,50 @@ No tRPC and no public REST API in v1. Server Actions are not used for reads.
 ### Layers inside a slice
 
 `src/modules/<slice>/`: `schemas.ts` (zod), `queries.ts` and `commands.ts` (`server-only`,
-functions take `tx` as their first argument), `actions.ts` / `app/**/route.ts` (entry points),
-`index.ts` (functions other slices may call, also taking `tx`). Only entry points call
-`requireStaff()` and `withTenant`, **once per request**, so cross-slice calls share one
-transaction and one context.
+functions take `tx` as their first argument), `index.ts` (functions other slices may call,
+also taking `tx`). Entry points are:
 
-Every entry point, in this order:
+- **Reads:** `page.tsx` and the Server Components below it that load data, and `GET` Route
+  Handlers. Layouts never gate access and never load restricted data; a layout may show the
+  user's name and menu from `getSession()`, nothing more.
+- **Writes:** Server Actions (`actions.ts`) and mutating Route Handlers.
 
-1. `const session = await requireStaff()` (`0004`); Route Handlers that mutate also call the
-   shared same-origin check (below).
-2. Parse input with zod. Unknown keys are rejected (`z.strictObject`). Never accept
-   `tenantId`, `role`, actor ids, branch lists, computed prices or totals from the client;
-   send references (ids) plus the user's change and re-read the rest.
+Only entry points call `requireStaff()`, `can()` and `withTenant`. `requireStaff()` is
+memoised per request with React `cache()` (`0004` §6), so calling it in several Server
+Components costs one session lookup and works with `cacheComponents` streaming. Each data
+load (one Server Component, one `GET` handler) runs its own `withTenant`; each mutation runs
+in **exactly one** `withTenant`, so cross-slice commands share one transaction and one context.
+Slice functions never open their own `withTenant`.
+
+### Entry point sequence
+
+Every entry point, read or write, in this order:
+
+1. `const session = await requireStaff()` (`0004`). Mutating Route Handlers also call
+   `assertSameOrigin(request)` (below).
+2. Validate input with zod: action arguments, route `params`, `searchParams` and request
+   bodies. Unknown keys are rejected (`z.strictObject`). Never accept `tenantId`, `role`, actor
+   ids, branch lists, computed prices or totals from the client; send references (ids) plus
+   the user's change and re-read the rest.
 3. Permission check: `can(session, "<slice>.<action>", { branchId })` from the platform's
-   permission module, encoding `roles.md`. Fails fast with `auth.forbidden` before any write.
-4. `withTenant(session.ctx, (tx) => command(tx, input))`. RLS (`0003`, `0006`) is the backstop
-   if step 3 is wrong. A row hidden by RLS is reported as `not_found`, never as forbidden, so
-   existence does not leak.
-5. Return a DTO shaped for the screen (never a raw row; never `password_hash`, tokens or
-   restricted figures the role cannot see), then `revalidatePath`/`refresh` as needed.
+   permission module, encoding `roles.md`. `branchId` comes from the session (the branch
+   being listed must be one of `session.ctx.branchIds`) or from the target row as re-read on
+   the server inside the transaction, **never** from the client. For an existing row the order
+   inside `withTenant` is: re-read the row, `can()` with its `branchId`, then write. Fails with
+   `auth.forbidden` before any write.
+4. `withTenant(session.ctx, (tx) => ...)` runs the query or command. RLS (`0003`, `0006`)
+   backstops tenant, branch and the restricted families (tuition, pay, commission) for reads
+   **and** writes; finer action rules (who may approve a discount or a refund) exist only in
+   `can()`, so tests must cover `can()` too. A row hidden by RLS is reported as `not_found`,
+   never as forbidden, so existence does not leak.
+5. **Audit sensitive access** in the same transaction with the platform's `writeAudit(tx, ...)`:
+   every write to student, guardian, consent and money records, and every read of a minor's
+   personal details (profile, contacts, date of birth), of restricted figures (tuition, pay,
+   commission) and every export. List screens audit one entry per list load, not per row.
+   (`CLAUDE.md`, minors' data.)
+6. Return a DTO shaped for the screen (never a raw row; never `password_hash`, tokens or
+   restricted figures the role cannot see); after a mutation, `revalidatePath`/`refresh` as
+   needed.
 
 ### Result and error shape
 
@@ -95,6 +126,12 @@ type Result<T> =
   max 200); output `{ items, nextCursor: string | null }`. The cursor is an opaque base64url of
   the last row's sort value and `id`; the query is `WHERE (sort_col, id) > ($1, $2) ORDER BY
   sort_col, id LIMIT n + 1` on an index `(tenant_id, [branch_id,] sort_col, id)`.
+- **Descending sorts** flip both the comparison and both directions: `WHERE (sort_col, id) <
+  ($1, $2) ORDER BY sort_col DESC, id DESC`. Mixed directions (`sort_col DESC, id ASC`) are not
+  allowed, because a row comparison cannot express them.
+- **Sort keys must be `NOT NULL`.** A nullable column may be a sort key only through an
+  expression that removes nulls (`coalesce(due_date, '9999-12-31')`), used identically in the
+  index, the `ORDER BY`, the `WHERE` and the cursor value.
   Reasons: stable while rows are added (payments, attendance, audit grow during the day), cost
   does not grow with page depth, and it avoids `COUNT(*)` under RLS on every page.
 - Total counts are a separate query, only where a screen shows one.
@@ -124,16 +161,20 @@ type Result<T> =
   wizard step opens). The server stores it unique per tenant with the operation name and a hash
   of the input; a repeat returns the first result, a repeat with different input returns
   `idempotency.mismatch`. The architect adds the storage with the first payment story.
-- Edits to existing records send the `updatedAt` they loaded; if the row changed meanwhile the
-  command returns `conflict.stale` (optimistic locking).
+- Edits to existing records send the integer `version` they loaded; the update matches on
+  `version` and increments it, and zero updated rows returns `conflict.stale` (optimistic
+  locking, `0005`). `updatedAt` is never used for this: PostgreSQL keeps microseconds,
+  JavaScript `Date` milliseconds, so the round-tripped value would cause false conflicts.
 
 ### Security around the edges
 
 - **Origin:** keep Next.js's built-in Server Action check. Do not set
-  `serverActions.allowedOrigins` to a wildcard of all center subdomains: that would allow one
-  center's page to post to another's. Mutating Route Handlers call a shared
-  `assertSameOrigin(request)` helper (platform-owned); webhooks instead verify the provider's
-  signature. `GET` never mutates.
+  `experimental.serverActions.allowedOrigins` to a wildcard of all center subdomains: that
+  would allow one center's page to post to another's. Mutating Route Handlers call a shared
+  `assertSameOrigin(request)` helper (platform-owned) that **rejects a missing `Origin`
+  header** as well as a mismatched one (unlike the built-in action check, which lets a
+  missing `Origin` through); webhooks instead verify the provider's signature. `GET` never
+  mutates.
 - **Rate limits:** sign-in per `0004`. Other abusable or expensive operations (one-time codes,
   exports, imports, message sends) use the same Postgres-backed limiter keyed by tenant and
   user or IP, return `rate_limited`, and read limits from environment variables. Coarse per-IP
@@ -160,10 +201,12 @@ which sensitive record goes to `audit_log`, not to logs.
 
 ## Consequences
 
-- One pattern per need: reviewers can reject a PR that reads through a Server Action, returns
-  raw rows, sends display strings or skips `requireStaff()` → zod → `can()` → `withTenant`.
+- One pattern per need: reviewers can reject a PR that reads through a Server Action, gates
+  access in a layout, returns raw rows, sends display strings, takes `branchId` for `can()`
+  from the client, or skips `requireStaff()` → zod → `can()` → `withTenant` → audit.
 - Platform must provide `can()`, `assertSameOrigin()`, the error catalogue and the rate
   limiter before the first slice ships mutations; ux-content adds the `errors` namespace.
 - No page numbers in staff tables, only next/previous; a screen that needs "page 7 of 12"
   needs a decision.
-- Idempotency storage and optimistic locking need schema support (follow-up migrations).
+- Idempotency storage and the `version` column need schema support (follow-up migrations,
+  `0005`).

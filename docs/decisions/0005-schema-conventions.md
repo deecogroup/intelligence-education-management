@@ -59,13 +59,31 @@ Portability rule: plain PostgreSQL 15+, nothing provider-specific.
 ### Time
 
 - Instants are `timestamptz` (stored UTC): `created_at` and `updated_at` (`NOT NULL DEFAULT
-  now()`) on every mutable table, `occurred_at` on log rows.
+  now()`) on every mutable table, `occurred_at` on log rows. Known exception in v1:
+  `tenant_setting` has `updated_at`/`updated_by` but no `created_at` (a key/value row whose
+  history is in `audit_log`); the follow-up migration below adds `created_at` so the rule has
+  no exceptions.
 - Calendar facts are `date` in the tenant's time zone: date of birth, holidays, due dates,
   leave days. They are not instants and must not be converted.
 - Recurring wall-clock times (a class's weekly pattern) are `smallint` weekday plus `time`
   (no zone); session generation converts them with `tenant.time_zone` into `timestamptz`
   `start_at`/`end_at`. Durations are integer minutes.
-- `updated_at` is set by the application on every update today. See Consequences.
+- **Gap in v1:** `updated_at` only gets its `DEFAULT now()` on insert. Nothing sets it on
+  update today (the Drizzle columns have no `$onUpdate`, and there is no trigger). Follow-up
+  migration: one shared PL/pgSQL function `app_touch_updated_at()` and a `BEFORE UPDATE`
+  trigger on every table with `updated_at`. New tables add the trigger in their migration.
+  Until then, `updated_at` must not be trusted for anything but display.
+
+### Optimistic locking
+
+- Tables edited through forms carry `version integer NOT NULL DEFAULT 1`. An edit runs
+  `UPDATE ... SET ..., version = version + 1 WHERE tenant_id = $t AND id = $id AND version =
+  $loaded` and treats zero updated rows as `conflict.stale` (`0007`), after a re-read to tell
+  "changed" from "not found".
+- `updated_at` is **not** used for locking: PostgreSQL stores microseconds, JavaScript `Date`
+  holds milliseconds, so a round-tripped value never matches exactly.
+- The follow-up migration adds `version` to the v1 tables that have edit screens (`tenant`,
+  `branch`, `app_user`, `tenant_setting`); new form-edited tables include it from the start.
 
 ### Money and quantities
 
@@ -74,18 +92,28 @@ Portability rule: plain PostgreSQL 15+, nothing provider-specific.
   9 × 10^15 đồng, far above any real amount); BigInt is not needed.
 - Percentages are integer basis points (`discount_bp`, 1250 = 12.5 %). No `real`, `double
   precision` or `numeric` with decimals anywhere.
-- Rounding to whole đồng happens in one shared function per calculation (price calculator,
-  pay, commission), never in SQL ad hoc.
-- Money rows (payments, refunds, pay statements, commission) are never updated in place to
-  change an amount and never deleted: corrections are new reversing rows that reference the
-  original. Enrolments store their own agreed price and discounts (`architecture.md` §4).
+- Rounding happens in one shared function per calculation (price calculator, pay,
+  commission), never in SQL ad hoc. Whether amounts round to whole đồng or to 1,000 đ is an
+  open question (`defaults.md`) and will be a tenant setting read by that function.
+- Money is never updated in place to change an amount and never deleted; corrections are new
+  reversing rows that reference the original. Two kinds of money table:
+  - **Strictly append-only** (`iem_app` gets `SELECT, INSERT` only, no `UPDATE`/`DELETE`
+    policy): `payment`, `receipt`, `refund`, ledger and adjustment lines
+    (`pay_statement_line`, `commission_line`, `enrolment_discount`), and `audit_log`.
+  - **Status changes allowed, amounts immutable** (column-level `GRANT UPDATE (status,
+    version, updated_at, ...)`, never on amount columns): `enrolment` and `enrolment_price`
+    (active/paused/transferred/finished; the agreed price never changes after confirmation),
+    `payment_schedule` (due/paid/waived), `pay_statement` and `commission_statement` headers
+    (draft/approved/paid).
+  Enrolments store their own agreed price and discounts (`architecture.md` §4).
 
 ### Enumerations
 
-`text` + `CHECK (col in (...))`, with the value list exported from `schema.ts` as a
+`text` + `CHECK` as decided in `0003`, with the value list exported from `schema.ts` as a
 `readonly` tuple (`STAFF_ROLES`, `BRANCH_STATUSES`) so TypeScript, zod and SQL share one list.
 Lists that differ between centers (lead stages, lead sources, absence reasons) are **rows**
-in a slice-owned table, not `CHECK` lists.
+in a slice-owned table, not `CHECK` lists. Staff roles are currently a fixed `CHECK` list,
+which conflicts with "roles are a tenant setting" in `CLAUDE.md`; see Consequences.
 
 ### Lifecycle, archival and deletion
 
@@ -107,9 +135,8 @@ in a slice-owned table, not `CHECK` lists.
 
 ### Foreign keys and integrity
 
-- Every tenant-owned parent has `UNIQUE (tenant_id, id)`; children reference it with
-  `(tenant_id, <x>_id)` (`0003`). Single-column foreign keys between tenant-owned tables are
-  not allowed.
+- Composite `(tenant_id, <x>_id)` foreign keys as in `0003` and `architecture.md` §1; no
+  single-column foreign keys between tenant-owned tables.
 - Business invariants that one row can express go in `CHECK` (`end_at > start_at`, amounts
   `>= 0`, exactly one of two references set). Cross-row rules (clashes, balances) live in the
   owning slice's code, inside one transaction, backed by a unique constraint where one can
@@ -121,7 +148,9 @@ in a slice-owned table, not `CHECK` lists.
 - Every query path has an index led by `tenant_id` (the DB suite enforces at least one per
   table). Branch-scoped tables add `(tenant_id, branch_id, ...)` for their list screens.
 - Every composite foreign key has an index on its referencing columns, unless a primary key or
-  unique constraint already starts with them.
+  unique constraint already starts with them. Known exception in v1: `tenant_setting
+  (tenant_id, updated_by)` has no index; the follow-up migration adds
+  `tenant_setting_tenant_id_updated_by_idx`.
 - Uniqueness is always per tenant (`UNIQUE (tenant_id, email)`), never global.
 - Partial indexes (`WHERE status = 'active'`) are welcome; no index on a low-cardinality
   column alone. Name search uses `lower(col)` expression indexes for now; accent-insensitive
@@ -148,13 +177,14 @@ CREATE TABLE room (
   name        text NOT NULL,
   capacity    smallint NOT NULL CHECK (capacity > 0),
   status      text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'retired')),
+  version     integer NOT NULL DEFAULT 1,
   created_at  timestamptz NOT NULL DEFAULT now(),
   updated_at  timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT room_tenant_id_id_key UNIQUE (tenant_id, id),
   CONSTRAINT room_branch_fk FOREIGN KEY (tenant_id, branch_id) REFERENCES branch (tenant_id, id),
   CONSTRAINT room_tenant_branch_name_key UNIQUE (tenant_id, branch_id, name)
 );
--- plus the RLS block from 0006 and a drizzle/down script
+-- plus the updated_at trigger, the RLS block from 0006 and a drizzle/down script
 ```
 
 A row belongs to exactly one branch (`branch_id NOT NULL`). Entities that span branches
@@ -168,7 +198,14 @@ carry the branch on the per-branch child (enrolment, session).
 - No floats and no in-place money edits: reports reconcile by summing rows.
 - No soft-delete filter to forget in every query; the price is that "delete" in the UI usually
   means "archive" (a status change), which the copy must say.
-- `updated_at` relies on application code until a shared `BEFORE UPDATE` trigger is added
-  (follow-up migration, plain PL/pgSQL). Optimistic locking (`0007`) depends on it.
+- One follow-up migration (architect, before the first slice edit screen merges) closes the
+  v1 gaps: the shared `BEFORE UPDATE` trigger for `updated_at`, `version` columns,
+  `tenant_setting.created_at` and the `tenant_setting (tenant_id, updated_by)` index.
+  Optimistic locking (`0007`) depends on `version`, not on `updated_at`.
+- **Roles are hard-coded** (`STAFF_ROLES` and the `CHECK` on `app_user.role`), while
+  `CLAUDE.md` lists roles among tenant settings. v1 builds the fixed `roles.md` matrix; whether
+  centers may rename roles or define their own is an open question in `defaults.md`. If they
+  may, roles become rows (`role` table with permission keys) and the RLS helpers in `0006`
+  check permission keys instead of role names; that is a planned migration, not a rewrite.
 - Changing an id type or money type later would be a large migration; these choices are meant
   to be permanent.
