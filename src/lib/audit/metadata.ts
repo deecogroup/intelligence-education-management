@@ -235,6 +235,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Changed after the teacher's edit window (owner or branch manager only, defaults row 22). */
     afterWindow: z.boolean(),
     reasonCode: z.enum(OVERRIDE_REASON_CODES),
+  },
   "student.list_viewed": {
     /** Rows shown on the page. */
     rows: COUNT,
