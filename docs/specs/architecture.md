@@ -1,7 +1,12 @@
 # Architecture: tenancy, request context and module boundaries
 
 Owner: `architect`. Changes to this file, `src/db/schema.ts` and `drizzle/` go through the architect.
-Decision record: `docs/decisions/0003-tenancy-and-database-access.md`.
+Decision records:
+- `docs/decisions/0003-tenancy-and-database-access.md` – tenancy enforcement, roles, `withTenant`, driver, migrations
+- `docs/decisions/0004-auth.md` – sessions and authentication
+- `docs/decisions/0005-schema-conventions.md` – ids, naming, time, money, enumerations, archival, indexes, custom fields
+- `docs/decisions/0006-rls-policies-restricted-data-and-jobs.md` – policy templates, restricted figures, cross-branch projections, jobs, platform access, isolation-test obligations
+- `docs/decisions/0007-api-conventions.md` – Server Actions vs Route Handlers, errors, pagination, wire formats, idempotency
 
 ## 1. Tenancy model
 
@@ -93,12 +98,15 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
   ```
 
   Owners get every branch id in `app.branch_ids`, so one policy serves all roles. Data that
-  must be visible across branches (e.g. teacher clash checks over the whole center) is read
-  through a documented function owned by the slice, not by widening the policy.
+  must be visible across branches (e.g. teacher clash checks over the whole center) comes from
+  a narrow tenant-level projection table kept by the owning slice and read through its
+  documented function, not by widening the policy. A `SECURITY DEFINER` function does not
+  help: RLS is forced and `iem_owner` has no `BYPASSRLS` (`0006` §3).
 - **Restricted columns and figures** (tuition and payments, teacher pay, commission; see
-  `roles.md`) are enforced in queries: the owning slice exposes functions that filter by
-  `app_current_role()` / `app_current_user_id()`, and, where needed, an extra RLS policy on
-  the restricted table. The UI hiding a figure is never the only control.
+  `roles.md`) live in tables whose every row is restricted, with a restrictive RLS policy
+  using `app_can_see_tuition()`, `app_can_see_pay()` or `app_can_see_commission()` (`0006` §2).
+  The owning slice's read functions shape the DTOs per role on top. The UI hiding a figure is
+  never the only control.
 
 ### Audit log
 
@@ -123,6 +131,8 @@ closed, not deleted). `actor_type` distinguishes
   explicit grants to `iem_app`, and a down script. `tests/db/tenancy.test.ts` discovers
   tables by their `tenant_id` column and fails if any of this is missing. It also fails if any
   ordinary table in `public` lacks enabled and forced RLS, except the allowlist (`tenant_domain`).
+- The SQL block for each kind of table and the tests each new table must add are in `0006`
+  §1 and §6; table shape rules are in `0005`.
 
 ## 4. Table ownership map
 
