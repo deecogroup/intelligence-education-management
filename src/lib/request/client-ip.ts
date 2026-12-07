@@ -64,7 +64,7 @@ export function warnOnceIfClientIpUnknown(
   warnedIpUnknown = true;
   log(
     "TRUSTED_PROXY_HOPS=0: client IP addresses are not recorded, so the per-IP sign-in rate limit is off " +
-      "(the per-email limit still applies). Set it to the number of reverse proxies in front of the app.",
+      "(per-email and per-phone limits still apply). Set it to the number of reverse proxies in front of the app.",
   );
   return true;
 }

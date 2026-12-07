@@ -64,6 +64,20 @@
       "when": 1796670278985,
       "tag": "0008_job_context_and_schedule_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796670782867,
+      "tag": "0009_portal_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796674179387,
+      "tag": "0010_portal_sign_in_hardening",
+      "breakpoints": true
     }
   ]
 }

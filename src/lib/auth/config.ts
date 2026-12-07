@@ -46,22 +46,59 @@ export function sessionCookieOptions(insecureDev: boolean): SessionCookieOptions
     : { name: SESSION_COOKIE, httpOnly: true, secure: true, sameSite: "lax", path: "/" };
 }
 
-/**
- * Paths that need a signed-in user. proxy.ts only checks that a session cookie is present
- * and sends everyone else to /login; the real check is requireStaff() in each layout, page,
- * Server Action and Route Handler.
- *
- * - /staff and /teacher: staff (requireStaff()).
- * - /portal: parents and students sign in with a one-time code later (week 2). Until then the
- *   portal is closed to the public and gated by requireStaff() like the staff areas.
- * Not protected: "/", /login, the not-found and unavailable answers, and /api/* (route
- * handlers answer 401 themselves; a redirect to an HTML page is wrong for an API).
- */
-export const PROTECTED_PATH_PREFIXES = ["/staff", "/teacher", "/portal"] as const;
+/** Portal session cookie (ADR 0010): separate from staff so one device can hold both. */
+export const PORTAL_SESSION_COOKIE = "__Host-iem_portal_session";
+/** Development-only portal cookie name (AUTH_INSECURE_DEV_COOKIE=1). */
+export const DEV_PORTAL_SESSION_COOKIE = "iem_portal_session";
 
-export function isProtectedPath(pathname: string): boolean {
-  return PROTECTED_PATH_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+/** Attributes of the portal session cookie: the same rules as the staff cookie (0004 §2). */
+export function portalCookieOptions(insecureDev: boolean): SessionCookieOptions {
+  const staff = sessionCookieOptions(insecureDev);
+  return { ...staff, name: insecureDev ? DEV_PORTAL_SESSION_COOKIE : PORTAL_SESSION_COOKIE };
 }
+
+/**
+ * Paths that need a signed-in person. proxy.ts only checks that the right cookie is present
+ * and sends everyone else to the matching sign-in page; the real check is requireStaff() or
+ * requirePortal() in each layout, page, Server Action and Route Handler.
+ *
+ * - /staff and /teacher: staff (requireStaff(), staff cookie, /login).
+ * - /portal: parents and students (requirePortal(), portal cookie, /portal/sign-in), except
+ *   the sign-in page itself.
+ * Not protected: "/", /login, /portal/sign-in, the not-found and unavailable answers, and
+ * /api/* (route handlers answer 401 themselves; a redirect to an HTML page is wrong for an API).
+ */
+export const STAFF_PATH_PREFIXES = ["/staff", "/teacher"] as const;
+export const PORTAL_PATH_PREFIX = "/portal";
+export const PORTAL_SIGN_IN_PATH = "/portal/sign-in";
+export const PORTAL_HOME = "/portal";
+
+const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+export function isStaffPath(pathname: string): boolean {
+  return STAFF_PATH_PREFIXES.some((p) => under(pathname, p));
+}
+
+export function isPortalPath(pathname: string): boolean {
+  return under(pathname, PORTAL_PATH_PREFIX) && !under(pathname, PORTAL_SIGN_IN_PATH);
+}
+
+/**
+ * Route handlers for staff (everything under /api except the health check and the future
+ * portal API). proxy.ts answers 403 there when the browser holds only a portal cookie
+ * (#43 AC6); the handlers themselves still answer 401 without a staff session.
+ */
+export function isStaffApiPath(pathname: string): boolean {
+  return under(pathname, "/api") && !under(pathname, "/api/health") && !under(pathname, "/api/portal");
+}
+
+/** Any path that needs a signed-in person (staff or portal). */
+export function isProtectedPath(pathname: string): boolean {
+  return isStaffPath(pathname) || isPortalPath(pathname);
+}
+
+/** How long a portal one-time code is valid (0004 §8); the sign-in page and SMS say so. */
+export const PORTAL_CODE_TTL_MINUTES = 5;
 
 /** Where staff land after signing in. */
 export const STAFF_HOME = "/staff";

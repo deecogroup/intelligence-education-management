@@ -29,7 +29,7 @@ import {
 } from "drizzle-orm/pg-core";
 // Relative import: drizzle-kit loads this file without the `@/` path alias. actions.ts is
 // plain data (no server-only code), so the DB CHECK and the TS type share one list.
-import { AUDIT_ACTIONS, SIGN_IN_FAILURE_REASONS } from "../lib/audit/actions";
+import { AUDIT_ACTIONS, SIGN_IN_FAILURE_REASONS, SIGN_IN_METHODS } from "../lib/audit/actions";
 
 /** Staff roles (docs/specs/roles.md). Parents and students are portal accounts, not staff. */
 export const STAFF_ROLES = [
@@ -377,7 +377,8 @@ export const PORTAL_ACCOUNT_KINDS = ["guardian", "student"] as const;
 export const PORTAL_ACCOUNT_STATUSES = ["active", "disabled"] as const;
 export const ONE_TIME_CODE_PURPOSES = ["portal_sign_in"] as const;
 export const ONE_TIME_CODE_CHANNELS = ["sms", "zalo"] as const;
-export const AUTH_METHODS = ["password", "otp_sms", "otp_zalo", "portal_link"] as const;
+/** Same list as the audit metadata's SIGN_IN_METHODS (src/lib/audit/actions.ts, issue #43). */
+export const AUTH_METHODS = SIGN_IN_METHODS;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
 
 /** Stored phone form, the output of normalizeVnPhone() in src/lib/phone.ts. */
@@ -637,8 +638,12 @@ export const portalAccount = pgTable(
     kind: text("kind").notNull(),
     guardianId: uuid("guardian_id"),
     studentId: uuid("student_id"),
-    /** Sign-in phone, normalised; unique per tenant. */
-    phone: text("phone").notNull(),
+    /**
+     * Sign-in phone, normalised; unique per tenant. Null = detached (0010): another holder
+     * signed in with the phone this account held after staff gave it to them; the account's
+     * holder gets it back by signing in with their own current phone.
+     */
+    phone: text("phone"),
     status: text("status").notNull().default("active"),
     lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
     version: version(),
@@ -1123,6 +1128,8 @@ export const oneTimeCode = pgTable(
     check("one_time_code_purpose_check", sql`${t.purpose} in (${inList(ONE_TIME_CODE_PURPOSES)})`),
     check("one_time_code_channel_check", sql`${t.channel} in (${inList(ONE_TIME_CODE_CHANNELS)})`),
     check("one_time_code_attempts_check", sql`${t.attempts} >= 0`),
+    // HMAC-SHA256 as 64 lowercase hex characters (issue #43, ADR 0010); never the code itself.
+    check("one_time_code_code_hash_check", sql`${t.codeHash} ~ '^[0-9a-f]{64}$'`),
     phoneCheck("one_time_code_phone_check", t.phone),
   ],
 );
@@ -1219,6 +1226,38 @@ export const loginAttempt = pgTable(
       sql`${t.reason} in (${inList(SIGN_IN_FAILURE_REASONS)})`,
     ),
     check("login_attempt_success_reason_check", sql`${t.success} = (${t.reason} is null)`),
+  ],
+);
+
+/**
+ * Failed portal code checks per IP bucket (issue #64, migration 0010, ADR 0010 "Checks per
+ * IP"): the verify step counts recent rows of its bucket to throttle guessing across many
+ * phones from one client. Stores only the bucket from ipRateLimitBucket() (IPv4 address, IPv6
+ * /64, IPv4-mapped /128), never the full IPv6 address, the phone or the code; no row when the
+ * IP is unknown. Anonymous actor only (like login_attempt); SELECT, INSERT, DELETE, no UPDATE.
+ */
+export const codeCheckFailure = pgTable(
+  "code_check_failure",
+  {
+    id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    /** The IP bucket as a network: count with `ip = $bucket::inet`. */
+    ip: inet("ip").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Failures per bucket in the window.
+    index("code_check_failure_tenant_ip_created_idx").on(t.tenantId, t.ip, t.createdAt),
+    // Cleanup.
+    index("code_check_failure_tenant_created_idx").on(t.tenantId, t.createdAt),
+    // A bucket, not an address: IPv4 /32, IPv6 /64 with the host bits zero, or an IPv4-mapped
+    // IPv6 address (/128), exactly as ipRateLimitBucket() returns them.
+    check(
+      "code_check_failure_ip_bucket_check",
+      sql`case family(${t.ip}) when 4 then masklen(${t.ip}) = 32 else (masklen(${t.ip}) = 64 and ${t.ip} = network(${t.ip})) or (masklen(${t.ip}) = 128 and ${t.ip} <<= '::ffff:0:0/96'::inet) end`,
+    ),
   ],
 );
 

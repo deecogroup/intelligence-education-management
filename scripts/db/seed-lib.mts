@@ -17,6 +17,7 @@ import {
   classEnrolment,
   classPattern,
   classSession,
+  codeCheckFailure,
   consentRecord,
   course,
   courseBranch,
@@ -244,14 +245,14 @@ async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
     { tokenHash: unusableHash(), tenantId, userId: owner, authMethod: "password", idleExpiresAt: past, expiresAt: past },
     { tokenHash: unusableHash(), tenantId, portalAccountId: pa.id, authMethod: "otp_sms", idleExpiresAt: past, expiresAt: past },
   ]);
-  await tx.insert(oneTimeCode).values({
-    tenantId,
-    phone: pa.phone,
-    codeHash: unusableHash(),
-    channel: "sms",
-    expiresAt: past,
-    attempts: 5,
-  });
+  // Expired at seeding, not a day before: codes are deleted 24 hours after they expire
+  // (ADR 0010), and the cleanup tests must leave a row in every table. A new code row starts
+  // unused (one_time_code_guard, 0009), so the five spent guesses are an update.
+  const [code] = await tx
+    .insert(oneTimeCode)
+    .values({ tenantId, phone: pa.phone, codeHash: unusableHash(), channel: "sms", expiresAt: new Date() })
+    .returning({ id: oneTimeCode.id });
+  await tx.update(oneTimeCode).set({ attempts: 5 }).where(eq(oneTimeCode.id, code.id));
   // The fake channel's log entry for that code (issue #42): masked phone, never the code.
   await tx.insert(messageSendLog).values({
     tenantId,
@@ -270,6 +271,8 @@ async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
     success: false,
     reason: "wrong_password",
   });
+  // One failed portal code check from the same documentation IP (its /32 bucket, 0010).
+  await tx.insert(codeCheckFailure).values({ tenantId, ip: "192.0.2.10/32" });
 }
 
 /**

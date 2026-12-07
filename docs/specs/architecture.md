@@ -8,6 +8,7 @@ Decision records:
 - `docs/decisions/0006-rls-policies-restricted-data-and-jobs.md` – policy templates, restricted figures, cross-branch projections, jobs, platform access, isolation-test obligations
 - `docs/decisions/0007-api-conventions.md` – Server Actions vs Route Handlers, errors, pagination, wire formats, idempotency
 - `docs/decisions/0009-message-channels-and-deploy-env.md` – `DEPLOY_ENV`, `OTP_CHANNEL`, one-time code channel adapter, fake outbox, message send log
+- `docs/decisions/0010-portal-sign-in.md` – portal sign-in: eligibility, accounts created at sign-in, one-time code rules, portal sessions
 
 ## 1. Tenancy model
 
@@ -52,8 +53,11 @@ Grants are explicit per table in each migration (no `ALTER DEFAULT PRIVILEGES`),
 table is unreachable by the app until its migration grants access on purpose.
 
 Some scoping policies are declared `TO iem_app` (guardian and student-link scoping, the
-student-records restriction on `student` and the teacher restriction on rosters, §4), so
-that `SECURITY DEFINER` helpers owned by `iem_owner` are not bound by them. A policy declared
+student-records restrictions on `student`, `guardian`, `student_guardian` and
+`consent_record`, the staff-only writes on portal accounts and links, and the teacher
+restriction on rosters, §4), so that `SECURITY DEFINER` helpers owned by `iem_owner` are not
+bound by them. Where the owner role needs its own limits, they are separate policies declared
+`TO iem_owner` (portal sign-in, `0009`, ADR `0010`). A policy declared
 `TO iem_app` does not apply to any other role. **Any future login role for application code
 (a separate worker role, a read replica user) must be created `IN ROLE iem_app`** (member of
 `iem_app`, inheriting), never as a standalone role with its own grants, or those policies
@@ -85,7 +89,7 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 | `actorType` | `userId` / `role` | `branchIds` | Built by | Reaches |
 |---|---|---|---|---|
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
-| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, §4) and tenant-level rows; no branch-scoped rows |
+| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, §4) and tenant-level rows; no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
 | `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables, no student records, tuition or schedule writes (no role); commission and other helpers that name `system` (§5) |
 | `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
 
@@ -124,6 +128,35 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
   `src/db/lint-guard.test.ts` fails if the rule is removed. DB tests may set them on purpose.
 - Platform/provisioning code that runs as `iem_owner` also uses `withTenant` (see
   `scripts/db/seed-lib.mts`); there is no "see everything" path.
+- **Portal sign-in** (issue #43, ADR `0010`, `drizzle/0009_portal_sign_in.sql`): parents and
+  students sign in in `anonymousContext(tenantId)`, which gained no direct access. It calls
+  three `SECURITY DEFINER` functions (pinned `search_path`, `EXECUTE` to `iem_app` only,
+  refused unless the actor is `anonymous` with a tenant):
+
+  ```sql
+  app_portal_sign_in_eligible(p_phone text) RETURNS boolean
+  app_portal_open_account(p_one_time_code_id uuid)
+    RETURNS TABLE (outcome text, portal_account_id uuid, kind text, student_ids uuid[],
+                   phone_moved boolean, previous_phone_masked text, detached_account_id uuid)
+    -- outcome: 'signed_in' | 'not_eligible' | 'account_disabled' | 'phone_conflict'
+    -- last three (0010): for the portal.phone_moved / portal.account_detached audit entries
+  app_portal_account_student_ids(p_portal_account_id uuid) RETURNS uuid[]
+  ```
+
+  `app_portal_open_account` only accepts a `portal_sign_in` code created by an earlier
+  transaction (`created_at < now()`), with a guess counted (`attempts >= 1`) and consumed by
+  the calling transaction (`consumed_at = now()`); the trigger `one_time_code_guard` keeps code
+  rows from being written in that state directly. It takes the phone from that row, creates
+  or reuses the holder's account (moving it to the holder's current phone when staff changed
+  that phone, which ends the account's sessions), stamps `last_sign_in_at` and syncs the
+  account's student links. Since `0010_portal_sign_in_hardening` (issue #64) it reports such a
+  move (`phone_moved`, `previous_phone_masked`) and, when the phone is held by another
+  holder's stale account (that holder no longer has the phone on record), detaches that
+  account (phone NULL, sessions deleted; `detached_account_id`) instead of answering
+  `phone_conflict`. The app audits both (ADR `0010`).
+  `app_portal_account_student_ids` is called on every portal request; an empty array ends the
+  session. A signed-in parent or student is **not** a request context yet (§5): portal pages
+  use these results only, never the anonymous context for family data.
 
 ### Subdomain resolution (issue #4)
 
@@ -274,9 +307,15 @@ Staff sign-in uses tables from two migrations: `0004_schema_v2_records` (`sessio
   clears earlier failures for its email (only failures after the last success count), never for
   its IP bucket.
 - **Portal sessions** (`portal_account_id`, methods `otp_sms`, `otp_zalo`, `portal_link`)
-  are allowed by the table already; the audit metadata list `SIGN_IN_METHODS`
-  (`one_time_code`, `portal_link`) should be aligned with `AUTH_METHODS` when the portal
-  sign-in story (#42/#43) lands.
+  use the same table with their own cookie (ADR `0010`). Since `0009` the audit metadata list
+  `SIGN_IN_METHODS` equals `AUTH_METHODS` (`schema.ts` re-exports it), and portal sign-in is
+  audited as `portal.sign_in`, `portal.sign_in_failed` and `portal.sign_out` (entity
+  `portal_account`, masked recipient only). Portal sign-in does not write `login_attempt`; its
+  send limits count `one_time_code` rows and its per-IP check limit counts `code_check_failure`
+  rows (`0010`: `bigint` identity id, `tenant_id`, `ip inet NOT NULL` holding the IP bucket
+  itself, CHECK `code_check_failure_ip_bucket_check`, `created_at`; indexes
+  `(tenant_id, ip, created_at)` and `(tenant_id, created_at)`; anonymous actor only, `SELECT,
+  INSERT, DELETE`; deleted after 24 hours by the anonymous cleanup), ADR `0010`.
 
 #### Known limits (sign-in, accepted for the pilot)
 
@@ -321,7 +360,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`), message queue (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`), message queue (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
 | **A – Records & money** | `student`, `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise`, `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
@@ -351,20 +390,21 @@ Notes on the hub:
 |---|---|---|---|
 | `student`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()` | S I U D |
 | `import_job` | branch | `app_can_see_student_records()`; life cycle enforced by trigger `import_job_status_guard`; committed or undone jobs deleted by the owner only | S I U D |
-| `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner and the transaction that wrote it (`TO iem_app`) | S I U D |
-| `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`) | S I U D |
-| `consent_record` | tenant, append-only | `app_can_see_student_records()`; only students the caller can see; a named guardian must be linked to the student when the row is written | S I |
+| `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner and the transaction that wrote it (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role) | S I U D |
+| `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`) | S I U D |
+| `consent_record` | tenant, append-only | `app_can_see_student_records()` (`TO iem_app` since `0009`; the owner role reads with a records role or as the anonymous actor, inserts with a records role); only students the caller can see; a named guardian must be linked to the student when the row is written | S I |
 | `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
 | `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`; DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1; must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
 | `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only | S I |
-| `portal_account` | tenant | `anonymous` actor: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible; `system` none | S I U D |
-| `portal_account_student` | tenant | `anonymous` actor: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible; `system` none | S I D |
+| `portal_account` | tenant | `anonymous` actor: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible; `system` none. Inserts by the app need a staff role (`TO iem_app`, `0009`); accounts are created at sign-in by `app_portal_open_account` (owner role), which may also move an account to its holder's current phone or detach (phone NULL, `0010`) an account whose holder no longer has its phone | S I U D |
+| `portal_account_student` | tenant | `anonymous` actor: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible and the student in its family; `system` none (all `TO iem_app` since `0009`). Owner role (`portal_account_student_owner`): anonymous or a records role that sees the student, new links in the family only; the sign-in syncs links | S I D |
 | `one_time_code` | tenant | the `anonymous` actor only (`0008` migration; was "no user in context") | S I U D |
 | `session` | tenant | the `anonymous` actor, or the user's own rows; the owner may also read and delete other staff sessions | S I D, U on `last_seen_at`, `idle_expires_at` (`0006_auth_sessions`) |
 | `user_credential` (`0008`) | tenant | the `anonymous` actor (sign-in, invite, reset) or own row only | S I U D |
 | `login_attempt` (`0006_auth_sessions`) | tenant | the `anonymous` actor only (restrictive policy `login_attempt_anonymous_only`, `0008` migration): no signed-in user and no `system` job reads or writes it | S I D |
+| `code_check_failure` (`0010_portal_sign_in_hardening`) | tenant | the `anonymous` actor only (restrictive `code_check_failure_anonymous_only`), like `login_attempt`; IP buckets only (CHECK) | S I D |
 
 - Tuition helpers follow `0006` §2: `app_can_read_tuition(branch_id)` and
   `app_can_write_tuition(branch_id)` are true for `owner`, `branch_manager`, `accountant` and
@@ -480,9 +520,11 @@ Notes on the hub:
   request) or by their own user; the owner may also read and delete other staff sessions
   (ending them when an account is disabled, `0004` §1) but never insert or update one, so no
   signed-in user can mint a session for someone else. Portal accounts and their student links
-  are read before sign-in, and the only write allowed then is `last_sign_in_at` (trigger
-  `portal_account_pre_sign_in_guard`); creating or linking accounts is staff work, limited to
-  accounts whose student or guardian the staff member can see. A link
+  are read before sign-in, and the only write the app may make then is `last_sign_in_at`
+  (trigger `portal_account_pre_sign_in_guard`); creating or linking accounts directly is staff
+  work, limited to accounts whose student or guardian the staff member can see. Since `0009`
+  the portal sign-in also creates accounts and syncs their links, through
+  `app_portal_open_account` only (ADR `0010`). A link
   (`portal_account_student`) also needs the student to be the account's family: the account's
   own student, or a student linked to the account's guardian in `student_guardian` (`0005`,
   #51 review), so staff cannot give a parent's account another family's child.
@@ -501,8 +543,17 @@ Notes on the hub:
 - Slice A read functions for restricted money: `listCourses(tx, branchId)`,
   `listStudentEnrolments` (price is `null` where the role may not see it) and
   `contextCanSeeTuition(tx, branchId)` in `src/modules/records`.
+- **Portal sign-in** (`0009`, ADR `0010`): the anonymous context still cannot read family rows
+  or create accounts and links; `app_portal_sign_in_eligible`, `app_portal_open_account` and
+  `app_portal_account_student_ids` (§2) do it as the owner role, bound by the `TO iem_owner`
+  policies: `student_portal_sign_in` (permissive SELECT on `student` for the anonymous actor),
+  `guardian_owner_*`, `student_guardian_owner_*`, `consent_record_owner_*` and
+  `portal_account_student_owner`. Eligibility (lead or enrolled students; guardian: latest
+  portal consent not withdrawn; student: portal access, own phone, adult or consent granted by
+  a linked guardian) is in the internal helper `app_portal_eligible_students` and the phone
+  resolution in `app_portal_resolve_phone`; neither is executable by the app.
 - Not yet designed: a portal request context (parents reading their children's rows,
-  consent given in the portal); see issue #43. Teacher access to rosters is designed below.
+  consent given in the portal). Teacher access to rosters is designed below.
 
 ### Migrated: schedule, rosters and attendance (issue #26, `drizzle/0005_schema_v2_schedule.sql`)
 
@@ -667,8 +718,13 @@ saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks
 - **Portal code must not reuse the anonymous shape after sign-in.** `anonymous` is the sign-in
   context: it reads every credential, session, one-time code and portal account of the
   center. A signed-in parent or student running with it would see other families' rows.
-  Until the portal context exists (#43), portal pages after sign-in wait for it; the sign-in
-  flow itself is the only portal code that uses `anonymousContext()`.
+  Sign-in landed with #43 (ADR `0010`); after sign-in, portal code uses `anonymousContext()`
+  only for the session lookup and `app_portal_account_student_ids()`. Pages that show family
+  data wait for the portal context (below).
+- **Portal accounts screen** (permissions #6): detached accounts (`portal_account.phone IS
+  NULL`, `0010`) and remaining `phone_conflict` cases (a guardian and a student sharing a
+  phone, the student holding the account) are for staff to see there; the conflict needs a
+  staff decision (correct a phone, or remove the student's account).
 - **Platform support context** (`0006` §5): `actorType: "platform"` exists as a placeholder
   (`platformAdminId`); `withTenant` refuses it until the platform-admin issue designs its id
   column in `audit_log`, read-only grants and time box.
@@ -694,6 +750,9 @@ saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks
 
 Closed: `tenant_domain` enumeration (issue #4): the app's table grant was revoked and replaced
 by `resolve_tenant()` in `drizzle/0002_resolve_tenant.sql`.
+Closed: portal sign-in (issue #43) in `drizzle/0009_portal_sign_in.sql` and ADR `0010`.
+Closed: portal phone handed to another holder, phone-move audit and per-IP check storage
+(issue #64) in `drizzle/0010_portal_sign_in_hardening.sql` and ADR `0010`.
 Closed: `system` actor in `RequestContext` (issue #50) and busy-slot / taught-session
 hardening (issue #56), in `drizzle/0008_job_context_and_schedule_hardening.sql`, which also
 narrows the `message_send_log` INSERT policy of `0007_message_send_log` to `anonymous` and

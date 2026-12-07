@@ -63,3 +63,49 @@ describe("validateAuditMetadata", () => {
     expect(validateAuditMetadata("auth.sign_in", input).data).toEqual({});
   });
 });
+
+describe("portal sign-in metadata (issue #43)", () => {
+  it("keeps the method, the reason and a masked recipient", () => {
+    expect(
+      validateAuditMetadata("portal.sign_in_failed", {
+        reason: "phone_conflict",
+        method: "otp_sms",
+        recipientMasked: "*******123",
+      }),
+    ).toEqual({ data: { reason: "phone_conflict", method: "otp_sms", recipientMasked: "*******123" }, dropped: [] });
+    expect(validateAuditMetadata("portal.sign_in", { method: "otp_zalo", recipientMasked: "*******001" }).dropped).toEqual([]);
+  });
+
+  it("drops an unmasked phone, a staff-only method value and anything on sign-out", () => {
+    const { data, dropped } = validateAuditMetadata("portal.sign_in", {
+      method: "one_time_code",
+      recipientMasked: "0100123456",
+    });
+    expect(data).toEqual({});
+    expect(dropped.sort()).toEqual(["method", "recipientMasked"]);
+    expect(validateAuditMetadata("portal.sign_out", { recipientMasked: "*******123" }).dropped).toEqual(["recipientMasked"]);
+  });
+});
+
+describe("portal phone move and detach metadata (issue #64)", () => {
+  it("keeps masked old and new phones only", () => {
+    expect(
+      validateAuditMetadata("portal.phone_moved", {
+        method: "otp_sms",
+        previousMasked: "*******456",
+        recipientMasked: "*******123",
+      }),
+    ).toEqual({ data: { method: "otp_sms", previousMasked: "*******456", recipientMasked: "*******123" }, dropped: [] });
+    expect(validateAuditMetadata("portal.account_detached", { previousMasked: "*******123" })).toEqual({
+      data: { previousMasked: "*******123" },
+      dropped: [],
+    });
+  });
+
+  it("drops unmasked phones and keys the action does not list", () => {
+    const moved = validateAuditMetadata("portal.phone_moved", { previousMasked: "0100456456", recipientMasked: "*******123" });
+    expect(moved).toEqual({ data: { recipientMasked: "*******123" }, dropped: ["previousMasked"] });
+    const detached = validateAuditMetadata("portal.account_detached", { previousMasked: "*******123", recipientMasked: "*******123" });
+    expect(detached.dropped).toEqual(["recipientMasked"]);
+  });
+});

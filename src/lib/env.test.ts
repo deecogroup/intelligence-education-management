@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEV_EMAIL_HMAC_KEY, DEV_ROOT_DOMAIN, parseEnv } from "./env";
+import { DEV_EMAIL_HMAC_KEY, DEV_OTP_HMAC_KEY, DEV_ROOT_DOMAIN, parseEnv } from "./env";
 
 const HMAC_KEY = "test-only-hmac-key-0123456789abcdef";
 
@@ -126,7 +126,7 @@ describe("parseEnv", () => {
     it("disables one-time codes on staging and production unless a channel is set", () => {
       expect(parseEnv({ ...prod, DEPLOY_ENV: "staging" }).OTP_CHANNEL).toBeNull();
       expect(parseEnv(prod).OTP_CHANNEL).toBeNull();
-      expect(parseEnv({ ...prod, DEPLOY_ENV: "staging", OTP_CHANNEL: "fake" }).OTP_CHANNEL).toBe("fake");
+      expect(parseEnv({ ...prod, DEPLOY_ENV: "staging", OTP_CHANNEL: "fake", OTP_HMAC_KEY: "x".repeat(32) }).OTP_CHANNEL).toBe("fake");
     });
 
     it("refuses the fake channel in production, naming the variable", () => {
@@ -137,6 +137,30 @@ describe("parseEnv", () => {
     it.each(["sms", "zalo"])("refuses OTP_CHANNEL=%s until it is implemented", (OTP_CHANNEL) => {
       expect(() => parseEnv({ OTP_CHANNEL })).toThrow(/not implemented/);
       expect(() => parseEnv({ ...prod, OTP_CHANNEL })).toThrow(/not implemented/);
+    });
+  });
+
+  describe("portal one-time code settings (#43)", () => {
+    const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: HMAC_KEY };
+    const OTP_KEY = "test-only-otp-hmac-key-0123456789abcdef";
+
+    it("uses the public development key in development and test only", () => {
+      expect(parseEnv({}).OTP_HMAC_KEY).toBe(DEV_OTP_HMAC_KEY);
+      expect(parseEnv({ DEPLOY_ENV: "test" }).OTP_HMAC_KEY).toBe(DEV_OTP_HMAC_KEY);
+      expect(parseEnv({ ...prod, DEPLOY_ENV: "staging" }).OTP_HMAC_KEY).toBeNull();
+    });
+
+    it("requires OTP_HMAC_KEY when codes are enabled on staging", () => {
+      expect(() => parseEnv({ ...prod, DEPLOY_ENV: "staging", OTP_CHANNEL: "fake" })).toThrow(/OTP_HMAC_KEY/);
+      expect(parseEnv({ ...prod, DEPLOY_ENV: "staging", OTP_CHANNEL: "fake", OTP_HMAC_KEY: OTP_KEY }).OTP_HMAC_KEY).toBe(OTP_KEY);
+      expect(() => parseEnv({ OTP_HMAC_KEY: "short" })).toThrow(/OTP_HMAC_KEY/);
+    });
+
+    it("defaults the send limits to 3 per phone and 10 per IP in 15 minutes, 10 per phone a day", () => {
+      const e = parseEnv({});
+      expect([e.OTP_MAX_PER_PHONE, e.OTP_MAX_PER_IP, e.OTP_WINDOW_MINUTES, e.OTP_MAX_PER_PHONE_PER_DAY]).toEqual([3, 10, 15, 10]);
+      expect(e.OTP_MAX_CHECK_FAILURES_PER_IP).toBe(20);
+      expect(() => parseEnv({ OTP_MAX_PER_PHONE: "0" })).toThrow();
     });
   });
 });
