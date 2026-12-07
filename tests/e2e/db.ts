@@ -97,3 +97,34 @@ export async function deleteCoursesNamed(t: SeedCenter, names: string[]): Promis
     await close();
   }
 }
+
+/** The owner's context of a seed center, for clean-up as the APP role (RLS applies). */
+async function asOwner(t: SeedCenter, fn: (tx: Parameters<Parameters<typeof withTenant>[1]>[0]) => Promise<void>): Promise<void> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for clean-up (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const owner = seedUser(t, "owner");
+    await withTenant({ tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) }, fn, db);
+  } finally {
+    await close();
+  }
+}
+
+/** Removes rooms an end-to-end test created (exact names; unused rooms only). */
+export async function deleteRoomsNamed(t: SeedCenter, names: string[]): Promise<void> {
+  if (names.length === 0) return;
+  await asOwner(t, async (tx) => {
+    for (const name of names) await tx.execute(sql`delete from room where tenant_id = ${t.id} and name = ${name}`);
+  });
+}
+
+/** Removes closures an end-to-end test created: by exact name, or every center-wide closure of `years`. */
+export async function deleteHolidays(t: SeedCenter, opts: { names?: string[]; years?: number[] }): Promise<void> {
+  await asOwner(t, async (tx) => {
+    for (const name of opts.names ?? []) await tx.execute(sql`delete from holiday where tenant_id = ${t.id} and name = ${name}`);
+    for (const y of opts.years ?? []) {
+      await tx.execute(sql`delete from holiday where tenant_id = ${t.id} and start_date between ${`${y}-01-01`}::date and ${`${y}-12-31`}::date`);
+    }
+  });
+}

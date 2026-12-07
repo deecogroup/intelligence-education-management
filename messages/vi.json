@@ -67,6 +67,8 @@
         "courses": "Khóa học",
         "classes": "Lớp học",
         "schedule": "Lịch học",
+        "rooms": "Phòng học",
+        "holidays": "Lịch nghỉ",
         "teachers": "Giáo viên",
         "tuition": "Học phí",
         "promotions": "Ưu đãi",
@@ -379,6 +381,14 @@
       "action_not_allowed": "Cách xử lý này không dùng được cho dòng đã chọn. Vui lòng tải lại trang rồi chọn lại.",
       "commit_failed": "Không lưu được dữ liệu, chưa có gì được lưu. Vui lòng tải file lên lại để thử lần nữa.",
       "length_required": "Không nhận được đầy đủ file. Vui lòng tải file lên lại."
+    },
+    "rooms": {
+      "name_taken": "Chi nhánh đã có phòng học với tên này.",
+      "in_use": "Phòng học đang được dùng cho lớp học nên không xóa được. Vui lòng chuyển phòng sang “Ngừng sử dụng”."
+    },
+    "holidays": {
+      "end_before_start": "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.",
+      "too_long": "Một đợt nghỉ dài tối đa 366 ngày. Vui lòng kiểm tra lại năm."
     }
   },
   "messageTemplates": {
@@ -494,6 +504,138 @@
       "saving": "Đang lưu…",
       "cancel": "Hủy",
       "saved": "Đã lưu khóa học."
+    }
+  },
+  "rooms": {
+    "title": "Phòng học",
+    "intro": "Phòng học của từng chi nhánh và sức chứa. Lớp học và buổi học mới chỉ xếp được vào phòng đang hoạt động.",
+    "add": "Thêm phòng học",
+    "edit": "Sửa",
+    "editLabel": "Sửa phòng học {name}",
+    "delete": "Xóa",
+    "deleteLabel": "Xóa phòng học {name}",
+    "empty": {
+      "title": "Chưa có phòng học nào",
+      "body": "Thêm phòng học để xếp lớp và buổi học."
+    },
+    "table": {
+      "caption": "Danh sách phòng học",
+      "name": "Tên phòng",
+      "branch": "Chi nhánh",
+      "capacity": "Sức chứa phòng",
+      "equipment": "Thiết bị",
+      "status": "Trạng thái"
+    },
+    "capacityValue": "{count} chỗ",
+    "status": {
+      "active": "Hoạt động",
+      "inactive": "Ngừng sử dụng"
+    },
+    "inUse": "Đang xếp lớp",
+    "form": {
+      "addTitle": "Thêm phòng học",
+      "editTitle": "Sửa phòng học",
+      "branch": "Chi nhánh",
+      "branchValue": "Chi nhánh: {name}",
+      "name": "Tên phòng",
+      "nameHint": "Không trùng với phòng khác cùng chi nhánh.",
+      "nameError": "Vui lòng nhập tên phòng (tối đa 60 ký tự).",
+      "capacity": "Sức chứa phòng",
+      "capacityHint": "Số học viên tối đa trong phòng.",
+      "capacityError": "Sức chứa phòng phải là số nguyên lớn hơn 0 (tối đa 500).",
+      "equipment": "Thiết bị",
+      "equipmentHint": "Không bắt buộc, ví dụ máy chiếu, bảng tương tác.",
+      "status": "Trạng thái",
+      "statusHint": "Phòng ngừng sử dụng không chọn được cho lớp học hoặc buổi học mới. Lớp đang dùng phòng vẫn giữ phòng.",
+      "inUseHint": "Phòng đang được dùng cho lớp học: có thể chuyển sang “Ngừng sử dụng” nhưng không xóa được.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu phòng học."
+    },
+    "deleteDialog": {
+      "title": "Xóa phòng {name}?",
+      "body": "Phòng học sẽ bị xóa khỏi chi nhánh. Thao tác này không thể hoàn tác.",
+      "confirm": "Xóa phòng",
+      "deleting": "Đang xóa…",
+      "cancel": "Hủy",
+      "done": "Đã xóa phòng học.",
+      "close": "Đóng",
+      "inUseTitle": "Không xóa được phòng {name}"
+    }
+  },
+  "holidays": {
+    "title": "Lịch nghỉ",
+    "intro": "Ngày nghỉ của toàn trung tâm và của từng chi nhánh. Không xếp buổi học vào ngày nghỉ.",
+    "notMoved": "Các buổi học đã xếp chưa được tự động dời theo lịch nghỉ. Vui lòng kiểm tra và dời buổi học nếu cần.",
+    "year": "Năm {year}",
+    "prevYear": "Năm trước",
+    "nextYear": "Năm sau",
+    "add": "Thêm ngày nghỉ",
+    "suggest": "Thêm ngày lễ",
+    "edit": "Sửa",
+    "editLabel": "Sửa ngày nghỉ {name}",
+    "delete": "Xóa",
+    "deleteLabel": "Xóa ngày nghỉ {name}",
+    "empty": {
+      "title": "Chưa có ngày nghỉ nào trong năm {year}",
+      "body": "Thêm ngày nghỉ hoặc chọn từ danh sách ngày lễ."
+    },
+    "table": {
+      "caption": "Danh sách ngày nghỉ năm {year}",
+      "name": "Tên ngày nghỉ",
+      "dates": "Thời gian",
+      "days": "Số ngày",
+      "scope": "Áp dụng cho"
+    },
+    "daysValue": "{count} ngày",
+    "scope": {
+      "center": "Toàn trung tâm"
+    },
+    "form": {
+      "addTitle": "Thêm ngày nghỉ",
+      "editTitle": "Sửa ngày nghỉ",
+      "name": "Tên ngày nghỉ",
+      "nameHint": "Ví dụ: Nghỉ Tết Nguyên đán.",
+      "nameError": "Vui lòng nhập tên ngày nghỉ (tối đa 120 ký tự).",
+      "startDate": "Từ ngày",
+      "endDate": "Đến ngày",
+      "dateError": "Vui lòng chọn ngày.",
+      "endHint": "Nghỉ một ngày: chọn cùng một ngày.",
+      "scope": "Áp dụng cho",
+      "centerOwnerOnly": "Ngày nghỉ toàn trung tâm do chủ trung tâm thêm.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu ngày nghỉ."
+    },
+    "deleteDialog": {
+      "title": "Xóa ngày nghỉ {name}?",
+      "body": "Ngày nghỉ sẽ bị xóa khỏi lịch nghỉ. Thao tác này không thể hoàn tác.",
+      "confirm": "Xóa ngày nghỉ",
+      "deleting": "Đang xóa…",
+      "cancel": "Hủy",
+      "done": "Đã xóa ngày nghỉ."
+    },
+    "suggestions": {
+      "title": "Thêm ngày lễ năm {year}",
+      "description": "Chọn các ngày lễ dương lịch cần thêm cho toàn trung tâm. Tết Nguyên đán, Giỗ Tổ Hùng Vương (âm lịch) và ngày nghỉ bù vui lòng thêm bằng tay.",
+      "nationalDayHint": "Ngày nghỉ liền kề Quốc khánh (01/09 hoặc 03/09) do Chính phủ công bố hằng năm.",
+      "already": "Đã có",
+      "confirm": "Thêm ngày lễ đã chọn",
+      "adding": "Đang thêm…",
+      "cancel": "Hủy",
+      "noneSelected": "Chưa chọn ngày lễ nào.",
+      "done": "Đã thêm {added} ngày lễ.",
+      "doneSkipped": "Đã thêm {added} ngày lễ, bỏ qua {skipped} ngày đã có.",
+      "names": {
+        "new_year": "Tết Dương lịch",
+        "reunification": "Ngày Giải phóng miền Nam (30/4)",
+        "labour_day": "Ngày Quốc tế Lao động (1/5)",
+        "national_day": "Quốc khánh (2/9)",
+        "national_day_before": "Nghỉ liền kề Quốc khánh (1/9)",
+        "national_day_after": "Nghỉ liền kề Quốc khánh (3/9)"
+      }
     }
   }
 }

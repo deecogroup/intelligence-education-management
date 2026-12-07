@@ -147,6 +147,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `roomBooking` | Đặt phòng | | |
 | `holiday` | Ngày nghỉ | Ngày lễ | Covers public holidays and closures. |
 | `holidayCalendar` | Lịch nghỉ | | |
+| `holidayScope` | Áp dụng cho: Toàn trung tâm / (tên chi nhánh) | | A closure for the whole center or one branch (#35). |
+| `publicHoliday` | Ngày lễ | | Suggested public holidays ("Thêm ngày lễ"); a closure in general is `holiday` (Ngày nghỉ). |
 | `clash` | Trùng lịch | Xung đột | |
 | `travelBuffer` | Thời gian di chuyển | | |
 | `scheduleChange` | Thay đổi lịch học | | |
@@ -154,6 +156,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `cancelSession` | Hủy buổi học | | |
 
 **Session status** (`sessionStatus`): `scheduled` Đã lên lịch · `moved` Đã dời · `cancelled` Đã hủy · `taught` Đã dạy
+
+**Room status** (`roomStatus`, #35): `active` Hoạt động · `inactive` Ngừng sử dụng. A room used by a class shows "Đang xếp lớp".
 
 **Roster tag** (`rosterTag`): `regular` Chính thức · `make_up` Học bù · `trial` Học thử
 

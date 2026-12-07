@@ -147,6 +147,23 @@ describe("other resources", () => {
     expect(can(ctx("sales"), "write", "import", Y)).toBe(false);
   });
 
+  it("rooms (#35): every role reads its branches' rooms; owner and branch managers manage them", () => {
+    expect(allowed("rooms", "read")).toEqual([...STAFF_ROLES]);
+    expect(allowed("rooms", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of ["sales", "accountant", "hr", "teacher"] as const) expect(can(ctx(role), "write", "rooms")).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "rooms", Y)).toBe(false);
+    expect(can(ctx("owner"), "write", "rooms", Y)).toBe(true);
+  });
+
+  it("holidays (#35, defaults row 20): all staff read; center-wide closures owner only, branch closures also their branch manager", () => {
+    expect(allowed("holidays", "read")).toEqual([...STAFF_ROLES]);
+    expect(allowed("center_holidays", "read")).toEqual([...STAFF_ROLES]);
+    expect(allowed("holidays", "write")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("center_holidays", "write")).toEqual(["owner"]);
+    expect(can(ctx("branch_manager"), "write", "holidays", Y)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "center_holidays")).toBe(false);
+  });
+
   it("settings and users: owner only", () => {
     for (const resource of ["settings", "users"] as const) {
       for (const action of PERMISSION_ACTIONS) expect(allowed(resource, action)).toEqual(["owner"]);
