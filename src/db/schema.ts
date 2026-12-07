@@ -21,6 +21,7 @@ import {
   primaryKey,
   smallint,
   text,
+  time,
   timestamp,
   unique,
   uniqueIndex,
@@ -73,6 +74,13 @@ const updatedAt = () =>
  * `version = version + 1 ... WHERE version = <loaded>`; zero rows updated = conflict.stale.
  */
 const version = () => integer("version").notNull().default(1);
+/**
+ * 64-bit transaction id (PostgreSQL `xid8`). `last_write_xact` is set by a BEFORE INSERT OR
+ * UPDATE trigger to the writing top-level transaction (`pg_current_xact_id()`) and read by
+ * `app_xact_wrote()` ("written by this transaction", architecture.md §4). Never set by the app.
+ */
+const xid8 = customType<{ data: string; driverData: string }>({ dataType: () => "xid8" });
+const lastWriteXact = () => xid8("last_write_xact");
 
 const inList = (values: readonly string[]) =>
   sql.raw(values.map((v) => `'${v}'`).join(", "));
@@ -407,6 +415,7 @@ export const importJob = pgTable(
     committedBy: uuid("committed_by"),
     undoneAt: timestamp("undone_at", { withTimezone: true }),
     undoneBy: uuid("undone_by"),
+    lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -567,6 +576,7 @@ export const guardian = pgTable(
     phone: text("phone").notNull(),
     email: text("email"),
     version: version(),
+    lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -779,6 +789,7 @@ export const course = pgTable(
     sessionMinutes: smallint("session_minutes").notNull(),
     status: text("status").notNull().default("active"),
     version: version(),
+    lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -904,6 +915,9 @@ export const enrolment = pgTable(
     unique("enrolment_tenant_id_id_key").on(t.tenantId, t.id),
     // Target for enrolment_price, so a price row always carries its enrolment's branch.
     unique("enrolment_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    // Target for class_enrolment (0005), so a class place carries its enrolment's branch and
+    // student; student_id and branch_id are not updatable by the app.
+    unique("enrolment_tenant_id_id_branch_id_student_id_key").on(t.tenantId, t.id, t.branchId, t.studentId),
     foreignKey({
       name: "enrolment_branch_fk",
       columns: [t.tenantId, t.branchId],
@@ -1158,7 +1172,7 @@ export const authSession = pgTable(
       sql`${t.authMethod} <> 'password' or ${t.userId} is not null`,
     ),
     check("session_expiry_check", sql`${t.idleExpiresAt} <= ${t.expiresAt}`),
-    // Added by 0005_auth_sessions (issue #5).
+    // Added by 0006_auth_sessions (issue #5).
     check(
       "session_token_hash_check",
       sql`${t.tokenHash} ~ '${sql.raw(SESSION_TOKEN_HASH_PATTERN)}'`,
@@ -1171,7 +1185,7 @@ export const authSession = pgTable(
 );
 
 /**
- * Every staff sign-in attempt, for rate limiting (0004-auth §4; issue #5, 0005_auth_sessions).
+ * Every staff sign-in attempt, for rate limiting (0004-auth §4; issue #5, 0006_auth_sessions).
  * No plain email: email_hmac is HMAC-SHA256 of the normalised email with a server key. Rows are
  * deleted after 30 days. Tenant-level RLS only (written before anyone is signed in). The app
  * may SELECT, INSERT and DELETE (cleanup); never UPDATE.
@@ -1205,5 +1219,511 @@ export const loginAttempt = pgTable(
       sql`${t.reason} in (${inList(SIGN_IN_FAILURE_REASONS)})`,
     ),
     check("login_attempt_success_reason_check", sql`${t.success} = (${t.reason} is null)`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Schema v2 part 2 (issue #26): rooms, holidays, teachers, classes, sessions, rosters and
+// attendance. Slice C owns everything here except `attendance` (slice B). Row-level security,
+// triggers, helper functions and grants are in drizzle/0005_schema_v2_schedule.sql; the access
+// model (teachers see only their own sessions, rosters through a function) is in
+// docs/specs/architecture.md §4.
+// ---------------------------------------------------------------------------------------------
+
+export const EMPLOYMENT_TYPES = ["full_time", "part_time"] as const;
+export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
+export const CLASS_STATUSES = ["planned", "open", "finished", "cancelled"] as const;
+export type ClassStatus = (typeof CLASS_STATUSES)[number];
+export const CLASS_SESSION_STATUSES = ["scheduled", "moved", "cancelled", "taught"] as const;
+export type ClassSessionStatus = (typeof CLASS_SESSION_STATUSES)[number];
+/** Roster tags (spec 03). Only `regular` for now; `makeup` and `trial` come with their stories. */
+export const CLASS_ENROLMENT_TAGS = ["regular"] as const;
+export type ClassEnrolmentTag = (typeof CLASS_ENROLMENT_TAGS)[number];
+/** defaults.md row 1 (confirmed). */
+export const ATTENDANCE_STATUSES = ["present", "absent", "late", "excused"] as const;
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+/** What made a teacher busy (ADR 0006 §3). Leave and substitutions add values later. */
+export const BUSY_SLOT_SOURCES = ["class_session"] as const;
+/** ISO weekday of a class pattern: 1 = Monday ... 7 = Sunday (`extract(isodow ...)`). */
+export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+
+/** A room of a branch. Written by the owner and branch managers; read by staff of the branch. */
+export const room = pgTable(
+  "room",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    name: text("name").notNull(),
+    capacity: smallint("capacity").notNull(),
+    equipmentNote: text("equipment_note"),
+    isActive: boolean("is_active").notNull().default(true),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("room_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for class and class_session, so a room is always used at its own branch.
+    unique("room_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    unique("room_tenant_branch_name_key").on(t.tenantId, t.branchId, t.name),
+    foreignKey({
+      name: "room_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    check("room_capacity_check", sql`${t.capacity} > 0`),
+    check("room_name_check", sql`btrim(${t.name}) <> ''`),
+  ],
+);
+
+/**
+ * Closed days (defaults rows 20 and 28). `branch_id` NULL = the whole center. Every staff user
+ * reads every row of the tenant (center-wide planning); center-wide rows are written by the
+ * owner only, branch rows by the owner or a branch manager of that branch (policies).
+ */
+export const holiday = pgTable(
+  "holiday",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id"),
+    name: text("name").notNull(),
+    /** Local calendar dates in the tenant's time zone, both included. */
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "holiday_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    index("holiday_tenant_start_idx").on(t.tenantId, t.startDate),
+    index("holiday_tenant_branch_idx").on(t.tenantId, t.branchId).where(sql`${t.branchId} is not null`),
+    check("holiday_dates_check", sql`${t.endDate} >= ${t.startDate}`),
+    check("holiday_name_check", sql`btrim(${t.name}) <> ''`),
+  ],
+);
+
+/**
+ * Teacher profile: one per teacher per center (spec 04), tenant-level because a teacher spans
+ * branches. Optionally linked to the teacher's login (`app_user` with role `teacher`, unique per
+ * tenant; trigger). Written by the owner, HR and branch managers of the home branch. Pay rates
+ * are NOT here: they are restricted rows (`pay_rate`, ADR 0006 §2).
+ */
+export const teacher = pgTable(
+  "teacher",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    fullName: text("full_name").notNull(),
+    appUserId: uuid("app_user_id"),
+    homeBranchId: uuid("home_branch_id").notNull(),
+    /** Levels the teacher may teach, compared with `course.level` (free text for now). */
+    levels: text("levels").array().notNull().default(sql`'{}'::text[]`),
+    employmentType: text("employment_type").$type<EmploymentType>(),
+    isActive: boolean("is_active").notNull().default(true),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("teacher_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("teacher_tenant_app_user_key").on(t.tenantId, t.appUserId),
+    // Migration: ON DELETE SET NULL (app_user_id); the profile outlives the login.
+    foreignKey({
+      name: "teacher_app_user_fk",
+      columns: [t.tenantId, t.appUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "teacher_home_branch_fk",
+      columns: [t.tenantId, t.homeBranchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    index("teacher_tenant_home_branch_idx").on(t.tenantId, t.homeBranchId),
+    index("teacher_tenant_name_idx").on(t.tenantId, sql`lower(${t.fullName})`),
+    check("teacher_full_name_check", sql`btrim(${t.fullName}) <> ''`),
+    check(
+      "teacher_employment_type_check",
+      sql`${t.employmentType} is null or ${t.employmentType} in (${inList(EMPLOYMENT_TYPES)})`,
+    ),
+  ],
+);
+
+/** Branches a teacher teaches at (spec 04). Classes and sessions need the teacher here. */
+export const teacherBranch = pgTable(
+  "teacher_branch",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    teacherId: uuid("teacher_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "teacher_branch_pkey", columns: [t.tenantId, t.teacherId, t.branchId] }),
+    // No cascade from teacher: deleting a profile must not remove links at branches the caller
+    // cannot manage (architecture.md §4, no cascades across a permission boundary).
+    foreignKey({
+      name: "teacher_branch_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    foreignKey({
+      name: "teacher_branch_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }).onDelete("cascade"),
+    index("teacher_branch_tenant_branch_idx").on(t.tenantId, t.branchId),
+  ],
+);
+
+/**
+ * A class of a course at a branch (spec 03). Teacher and room may be empty while planned. The
+ * course must be offered at the branch and the teacher must teach there (trigger).
+ * TypeScript name `schoolClass` because `class` is a reserved word.
+ */
+export const schoolClass = pgTable(
+  "class",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    courseId: uuid("course_id").notNull(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    teacherId: uuid("teacher_id"),
+    roomId: uuid("room_id"),
+    startDate: date("start_date").notNull(),
+    plannedEndDate: date("planned_end_date"),
+    maxStudents: smallint("max_students").notNull(),
+    /** Minimum to open (waiting list, spec 03); NULL = no minimum. */
+    minStudents: smallint("min_students"),
+    status: text("status").$type<ClassStatus>().notNull().default("planned"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("class_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("class_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    unique("class_tenant_branch_code_key").on(t.tenantId, t.branchId, t.code),
+    foreignKey({
+      name: "class_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "class_course_fk",
+      columns: [t.tenantId, t.courseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
+    foreignKey({
+      name: "class_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    foreignKey({
+      name: "class_room_fk",
+      columns: [t.tenantId, t.roomId, t.branchId],
+      foreignColumns: [room.tenantId, room.id, room.branchId],
+    }),
+    index("class_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
+    index("class_tenant_course_idx").on(t.tenantId, t.courseId),
+    index("class_tenant_teacher_idx").on(t.tenantId, t.teacherId).where(sql`${t.teacherId} is not null`),
+    index("class_tenant_room_idx").on(t.tenantId, t.roomId).where(sql`${t.roomId} is not null`),
+    check("class_status_check", sql`${t.status} in (${inList(CLASS_STATUSES)})`),
+    check("class_max_students_check", sql`${t.maxStudents} > 0`),
+    check(
+      "class_min_students_check",
+      sql`${t.minStudents} is null or (${t.minStudents} > 0 and ${t.minStudents} <= ${t.maxStudents})`,
+    ),
+    check("class_dates_check", sql`${t.plannedEndDate} is null or ${t.plannedEndDate} >= ${t.startDate}`),
+    check("class_code_check", sql`btrim(${t.code}) <> ''`),
+  ],
+);
+
+/**
+ * Weekly pattern of a class: ISO weekday and LOCAL start and end time in `time_zone` (filled
+ * from the tenant's time zone on insert). Sessions are generated from it into UTC
+ * (architecture.md §4, "Session generation"). Edited through the class form (class.version).
+ */
+export const classPattern = pgTable(
+  "class_pattern",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    classId: uuid("class_id").notNull(),
+    weekday: smallint("weekday").notNull(),
+    startTime: time("start_time").notNull(),
+    endTime: time("end_time").notNull(),
+    /** IANA zone the times are in; set from tenant.time_zone by the database when omitted. */
+    timeZone: text("time_zone").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("class_pattern_tenant_class_slot_key").on(t.tenantId, t.classId, t.weekday, t.startTime),
+    // Part of the class: removed with it (same writers, same branch).
+    foreignKey({
+      name: "class_pattern_class_fk",
+      columns: [t.tenantId, t.classId, t.branchId],
+      foreignColumns: [schoolClass.tenantId, schoolClass.id, schoolClass.branchId],
+    }).onDelete("cascade"),
+    index("class_pattern_tenant_branch_idx").on(t.tenantId, t.branchId),
+    check("class_pattern_weekday_check", sql`${t.weekday} between 1 and 7`),
+    check("class_pattern_times_check", sql`${t.endTime} > ${t.startTime}`),
+  ],
+);
+
+/**
+ * One meeting of a class (spec 03), start and end in UTC. Named `class_session` so it does not
+ * clash with the auth `session` table. Teachers see only sessions they teach or substitute;
+ * everyone sees other teachers' time only as busy (`teacher_busy_slot`, kept by trigger).
+ * `syllabus_lesson_id` gets its foreign key when `syllabus_lesson` exists (week 3, slice B).
+ */
+export const classSession = pgTable(
+  "class_session",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    classId: uuid("class_id").notNull(),
+    sequenceNo: smallint("sequence_no").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    roomId: uuid("room_id"),
+    teacherId: uuid("teacher_id"),
+    substituteTeacherId: uuid("substitute_teacher_id"),
+    syllabusLessonId: uuid("syllabus_lesson_id"),
+    status: text("status").$type<ClassSessionStatus>().notNull().default("scheduled"),
+    /** Set by the database when the status becomes `taught` (defaults row 8). */
+    taughtAt: timestamp("taught_at", { withTimezone: true }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("class_session_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("class_session_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    // Target for attendance: an attendance row carries its session's class and branch.
+    unique("class_session_tenant_id_id_class_id_branch_id_key").on(t.tenantId, t.id, t.classId, t.branchId),
+    // Sessions belong to their class: removed with it (same writers, same branch). Attendance
+    // does not cascade, so a class with recorded attendance cannot be deleted (cancel it).
+    foreignKey({
+      name: "class_session_class_fk",
+      columns: [t.tenantId, t.classId, t.branchId],
+      foreignColumns: [schoolClass.tenantId, schoolClass.id, schoolClass.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "class_session_room_fk",
+      columns: [t.tenantId, t.roomId, t.branchId],
+      foreignColumns: [room.tenantId, room.id, room.branchId],
+    }),
+    foreignKey({
+      name: "class_session_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    foreignKey({
+      name: "class_session_substitute_fk",
+      columns: [t.tenantId, t.substituteTeacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    index("class_session_tenant_branch_starts_idx").on(t.tenantId, t.branchId, t.startsAt),
+    index("class_session_tenant_class_seq_idx").on(t.tenantId, t.classId, t.sequenceNo),
+    index("class_session_tenant_teacher_starts_idx")
+      .on(t.tenantId, t.teacherId, t.startsAt)
+      .where(sql`${t.teacherId} is not null`),
+    index("class_session_tenant_substitute_starts_idx")
+      .on(t.tenantId, t.substituteTeacherId, t.startsAt)
+      .where(sql`${t.substituteTeacherId} is not null`),
+    index("class_session_tenant_room_starts_idx")
+      .on(t.tenantId, t.roomId, t.startsAt)
+      .where(sql`${t.roomId} is not null`),
+    check("class_session_status_check", sql`${t.status} in (${inList(CLASS_SESSION_STATUSES)})`),
+    check("class_session_sequence_check", sql`${t.sequenceNo} > 0`),
+    check("class_session_times_check", sql`${t.endsAt} > ${t.startsAt}`),
+    check(
+      "class_session_substitute_check",
+      sql`${t.substituteTeacherId} is null or ${t.substituteTeacherId} is distinct from ${t.teacherId}`,
+    ),
+    check("class_session_taught_check", sql`(${t.status} = 'taught') = (${t.taughtAt} is not null)`),
+  ],
+);
+
+/**
+ * A student's place in a class (the roster), through their enrolment: same branch, same
+ * student (composite key) and same course (trigger). Leaving sets `left_on`; rows are not
+ * deleted once attendance refers to them. Teachers do not read this table; they get names
+ * for their own sessions from `app_session_roster()`.
+ */
+export const classEnrolment = pgTable(
+  "class_enrolment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    classId: uuid("class_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    /** Local dates (tenant time zone), both included: on the roster of sessions on these days. */
+    joinedOn: date("joined_on").notNull(),
+    leftOn: date("left_on"),
+    tag: text("tag").$type<ClassEnrolmentTag>().notNull().default("regular"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("class_enrolment_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for attendance: an attendance row carries its roster row's class and student.
+    unique("class_enrolment_tenant_id_id_class_id_student_id_key").on(t.tenantId, t.id, t.classId, t.studentId),
+    unique("class_enrolment_tenant_class_enrolment_key").on(t.tenantId, t.classId, t.enrolmentId),
+    foreignKey({
+      name: "class_enrolment_class_fk",
+      columns: [t.tenantId, t.classId, t.branchId],
+      foreignColumns: [schoolClass.tenantId, schoolClass.id, schoolClass.branchId],
+    }),
+    foreignKey({
+      name: "class_enrolment_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId, t.studentId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
+    }),
+    index("class_enrolment_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    index("class_enrolment_tenant_student_idx").on(t.tenantId, t.studentId),
+    index("class_enrolment_tenant_branch_idx").on(t.tenantId, t.branchId),
+    check("class_enrolment_tag_check", sql`${t.tag} in (${inList(CLASS_ENROLMENT_TAGS)})`),
+    check("class_enrolment_dates_check", sql`${t.leftOn} is null or ${t.leftOn} >= ${t.joinedOn}`),
+  ],
+);
+
+/**
+ * Attendance (slice B): at most one row per session and student, for a student on the
+ * session's roster. `recorded_by`/`recorded_at` (first save) and `updated_by`/`updated_at`
+ * (last change) are stamped by the database. The reason for a late correction goes to
+ * `audit_log` (defaults row 22). Absence reports and make-up credits will reference rows by
+ * `(tenant_id, id)`; nothing here depends on them.
+ */
+export const attendance = pgTable(
+  "attendance",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    classSessionId: uuid("class_session_id").notNull(),
+    classId: uuid("class_id").notNull(),
+    classEnrolmentId: uuid("class_enrolment_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    status: text("status").$type<AttendanceStatus>().notNull(),
+    note: text("note"),
+    recordedBy: uuid("recorded_by"),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by"),
+    version: version(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("attendance_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("attendance_tenant_session_student_key").on(t.tenantId, t.classSessionId, t.studentId),
+    foreignKey({
+      name: "attendance_session_fk",
+      columns: [t.tenantId, t.classSessionId, t.classId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.classId, classSession.branchId],
+    }),
+    foreignKey({
+      name: "attendance_class_enrolment_fk",
+      columns: [t.tenantId, t.classEnrolmentId, t.classId, t.studentId],
+      foreignColumns: [
+        classEnrolment.tenantId,
+        classEnrolment.id,
+        classEnrolment.classId,
+        classEnrolment.studentId,
+      ],
+    }),
+    foreignKey({
+      name: "attendance_recorded_by_fk",
+      columns: [t.tenantId, t.recordedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "attendance_updated_by_fk",
+      columns: [t.tenantId, t.updatedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("attendance_tenant_class_enrolment_idx").on(t.tenantId, t.classEnrolmentId),
+    index("attendance_tenant_student_idx").on(t.tenantId, t.studentId),
+    index("attendance_tenant_branch_idx").on(t.tenantId, t.branchId),
+    index("attendance_tenant_recorded_by_idx")
+      .on(t.tenantId, t.recordedBy)
+      .where(sql`${t.recordedBy} is not null`),
+    index("attendance_tenant_updated_by_idx")
+      .on(t.tenantId, t.updatedBy)
+      .where(sql`${t.updatedBy} is not null`),
+    check("attendance_status_check", sql`${t.status} in (${inList(ATTENDANCE_STATUSES)})`),
+  ],
+);
+
+/**
+ * Center-wide "busy" projection (ADR 0006 §3): when a teacher is busy, at which branch, and
+ * nothing else (no class, room, student or leave details). Readable by every staff user of the
+ * tenant; written only for allowed branches. Rows for class sessions are kept in sync by a
+ * trigger on `class_session` (the effective teacher: substitute if set, else teacher; none
+ * for cancelled sessions). `source_type`/`source_id` exist only to keep the projection in sync.
+ */
+export const teacherBusySlot = pgTable(
+  "teacher_busy_slot",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    teacherId: uuid("teacher_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    sourceType: text("source_type").notNull(),
+    sourceId: uuid("source_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("teacher_busy_slot_tenant_source_key").on(t.tenantId, t.sourceType, t.sourceId),
+    foreignKey({
+      name: "teacher_busy_slot_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    foreignKey({
+      name: "teacher_busy_slot_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    index("teacher_busy_slot_tenant_teacher_starts_idx").on(t.tenantId, t.teacherId, t.startsAt),
+    index("teacher_busy_slot_tenant_branch_starts_idx").on(t.tenantId, t.branchId, t.startsAt),
+    check("teacher_busy_slot_source_type_check", sql`${t.sourceType} in (${inList(BUSY_SLOT_SOURCES)})`),
+    check("teacher_busy_slot_times_check", sql`${t.endsAt} > ${t.startsAt}`),
   ],
 );

@@ -1,7 +1,9 @@
 // Deterministic, obviously fake seed data for local development and the DB test suite.
 // Never put real centers, people, phone numbers or prices here (public repository).
 import type {
+  AttendanceStatus,
   BillingUnit,
+  ClassSessionStatus,
   ConsentScope,
   GuardianRelationship,
   LeavingReason,
@@ -20,6 +22,10 @@ const id = (tenant: "a" | "b", n: string) => `00000000-0000-4000-8000-00000000${
 const recId = (tenant: "a" | "b", kind: number, n: number) =>
   `00000000-0000-4000-800${kind}-0000000${tenant}${String(n).padStart(4, "0")}`;
 const RECORD_KIND = { course: 1, guardian: 2, student: 3, enrolment: 4, importJob: 5, importRow: 6, portal: 7 };
+/** Schedule ids use kind digits 8 and 9 with a sub-kind prefix in the running number. */
+const schedId = (tenant: "a" | "b", sub: number, n: number) =>
+  `00000000-0000-4000-8008-0000000${tenant}${String(sub * 1000 + n).padStart(4, "0")}`;
+const SCHED_KIND = { room: 1, teacher: 2, class: 3, session: 4, classEnrolment: 5, holiday: 6 };
 
 const RELATION: Record<string, GuardianRelationship> = { "Bố": "father", "Mẹ": "mother", "Ông": "grandfather", "Bà": "grandmother" };
 const GOALS = ["Giao tiếp tự tin", "Thi chứng chỉ", "Học tốt trên lớp"];
@@ -101,6 +107,73 @@ export type SeedImport = {
   rows: { id: string; rowNumber: number; studentId: string; guardianId: string; data: Record<string, string> }[];
 };
 export type SeedPortalAccount = { id: string; guardianId: string; phone: string; studentIds: string[] };
+export type SeedRoom = { id: string; branchId: string; name: string; capacity: number; equipmentNote: string | null };
+export type SeedHoliday = { id: string; branchId: string | null; name: string; startDate: string; endDate: string };
+export type SeedTeacher = {
+  id: string;
+  fullName: string;
+  /** The seed `teacher` login, or null for a profile without a login. */
+  appUserId: string | null;
+  homeBranchId: string;
+  branchIds: string[];
+  levels: string[];
+  employmentType: "full_time" | "part_time";
+};
+export type SeedClass = {
+  id: string;
+  branchId: string;
+  courseId: string;
+  code: string;
+  name: string;
+  teacherId: string;
+  roomId: string;
+  startDate: string;
+  plannedEndDate: string;
+  maxStudents: number;
+  minStudents: number;
+  /** ISO weekday (1 = Monday) and local times in the tenant's zone (Asia/Ho_Chi_Minh). */
+  patterns: { weekday: number; startTime: string; endTime: string }[];
+};
+export type SeedSession = {
+  id: string;
+  classId: string;
+  branchId: string;
+  sequenceNo: number;
+  startsAt: string;
+  endsAt: string;
+  roomId: string;
+  teacherId: string;
+  substituteTeacherId: string | null;
+  status: ClassSessionStatus;
+  taughtAt: string | null;
+};
+export type SeedClassEnrolment = {
+  id: string;
+  branchId: string;
+  classId: string;
+  enrolmentId: string;
+  studentId: string;
+  joinedOn: string;
+  leftOn: string | null;
+};
+export type SeedAttendance = {
+  classSessionId: string;
+  classId: string;
+  branchId: string;
+  classEnrolmentId: string;
+  studentId: string;
+  status: AttendanceStatus;
+  note: string | null;
+};
+export type SeedSchedule = {
+  rooms: SeedRoom[];
+  holidays: SeedHoliday[];
+  teachers: SeedTeacher[];
+  classes: SeedClass[];
+  sessions: SeedSession[];
+  classEnrolments: SeedClassEnrolment[];
+  attendance: SeedAttendance[];
+};
 export type SeedRecords = {
   courses: SeedCourse[];
   guardians: SeedGuardian[];
@@ -110,6 +183,7 @@ export type SeedRecords = {
   consents: SeedConsent[];
   importJob: SeedImport;
   portalAccount: SeedPortalAccount;
+  schedule: SeedSchedule;
 };
 
 function makeTenant(rng: Rng, t: "a" | "b", color: string): SeedTenant {
@@ -146,6 +220,180 @@ function makeTenant(rng: Rng, t: "a" | "b", color: string): SeedTenant {
     users,
     records: makeRecords(rng, t, [b1, b2], users),
   };
+}
+
+/** The seed's center time zone, Asia/Ho_Chi_Minh, is UTC+7 all year (no daylight saving). */
+const SEED_UTC_OFFSET_HOURS = 7;
+/** Sessions that ended before this instant are "taught" and have attendance; later ones are
+ * scheduled. Fixed, so the seed is the same whatever day it runs. */
+export const SEED_TAUGHT_BEFORE = "2026-11-28T00:00:00.000Z";
+
+const addDays = (iso: string, n: number) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+/** ISO weekday (1 = Monday ... 7 = Sunday) of a calendar date. */
+const isoWeekday = (iso: string) => ((new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+/** Local date and time in the seed zone to a UTC ISO instant. */
+const localToUtc = (day: string, time: string) => {
+  const [h, m] = time.split(":").map(Number);
+  const [y, mo, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, mo - 1, d, h - SEED_UTC_OFFSET_HOURS, m)).toISOString();
+};
+
+/**
+ * Simple session generator for the seed only (the real one is slice C, issue #38): walks the
+ * calendar from the class start, takes each pattern day that is not a closed day (center-wide
+ * or the class's branch), converts local times to UTC, and stops after `count` sessions, so a
+ * closed day pushes the class end back (defaults rows 20 and 28).
+ */
+export function generateSeedSessions(
+  c: SeedClass,
+  count: number,
+  holidays: readonly SeedHoliday[],
+  sessionId: (n: number) => string,
+): SeedSession[] {
+  const closed = (day: string) =>
+    holidays.some((h) => (h.branchId === null || h.branchId === c.branchId) && h.startDate <= day && day <= h.endDate);
+  const out: SeedSession[] = [];
+  for (let day = c.startDate; out.length < count; day = addDays(day, 1)) {
+    if (closed(day)) continue;
+    for (const p of c.patterns.filter((x) => x.weekday === isoWeekday(day))) {
+      if (out.length >= count) break;
+      const startsAt = localToUtc(day, p.startTime);
+      const endsAt = localToUtc(day, p.endTime);
+      const taught = endsAt < SEED_TAUGHT_BEFORE;
+      out.push({
+        id: sessionId(out.length + 1),
+        classId: c.id,
+        branchId: c.branchId,
+        sequenceNo: out.length + 1,
+        startsAt,
+        endsAt,
+        roomId: c.roomId,
+        teacherId: c.teacherId,
+        substituteTeacherId: null,
+        status: taught ? "taught" : "scheduled",
+        taughtAt: taught ? endsAt : null,
+      });
+    }
+  }
+  return out;
+}
+
+/** Local date (seed zone) of a UTC instant. */
+const localDay = (utc: string) =>
+  new Date(new Date(utc).getTime() + SEED_UTC_OFFSET_HOURS * 3600 * 1000).toISOString().slice(0, 10);
+
+/**
+ * Rooms, holidays, teachers, classes with weekly patterns, generated sessions, rosters and
+ * attendance for one tenant. Uses its own random stream, so adding it did not change the
+ * records above. Teacher 1 is the seed teacher login (branches 1 and 2); teachers 2 and 3 have
+ * no login. Teacher 1 substitutes one session of teacher 2's class, so tests can check that a
+ * substitute sees that session only.
+ */
+function makeSchedule(
+  rng: Rng,
+  t: "a" | "b",
+  [b1, b2]: string[],
+  users: SeedUser[],
+  courses: SeedCourse[],
+  students: SeedStudent[],
+  enrolments: SeedEnrolment[],
+): SeedSchedule {
+  const T = t.toUpperCase();
+  const teacherUser = users.find((u) => u.role === "teacher")!;
+  const rooms: SeedRoom[] = [
+    { branchId: b1, name: "Phòng 101", capacity: 12, equipmentNote: "Máy chiếu" },
+    { branchId: b1, name: "Phòng 102", capacity: 16, equipmentNote: null },
+    { branchId: b2, name: "Phòng 201", capacity: 12, equipmentNote: "Bảng tương tác" },
+    { branchId: b2, name: "Phòng 202", capacity: 10, equipmentNote: null },
+  ].map((r, i) => ({ ...r, id: schedId(t, SCHED_KIND.room, i + 1) }));
+  const holidays: SeedHoliday[] = [
+    { branchId: null, name: `Nghỉ lễ chung (Mẫu ${T})`, startDate: "2026-11-18", endDate: "2026-11-18" },
+    { branchId: b2, name: `Bảo trì cơ sở 2 (Mẫu ${T})`, startDate: "2026-11-21", endDate: "2026-11-21" },
+  ].map((h, i) => ({ ...h, id: schedId(t, SCHED_KIND.holiday, i + 1) }));
+  const teacherName = () => `${fakeName(rng).fullName} ${FAKE_MARK}`;
+  const teachers: SeedTeacher[] = [
+    { fullName: teacherUser.fullName, appUserId: teacherUser.id, homeBranchId: b1, branchIds: [b1, b2], levels: ["Starters", "B1"], employmentType: "full_time" as const },
+    { fullName: teacherName(), appUserId: null, homeBranchId: b1, branchIds: [b1], levels: ["B1"], employmentType: "part_time" as const },
+    { fullName: teacherName(), appUserId: null, homeBranchId: b2, branchIds: [b2], levels: ["Starters", "B2"], employmentType: "part_time" as const },
+  ].map((x, i) => ({ ...x, id: schedId(t, SCHED_KIND.teacher, i + 1) }));
+  const [t1, t2, t3] = teachers;
+  const [starters, b1Course, monthly] = courses;
+  const classes: SeedClass[] = [
+    { branchId: b1, course: starters, code: "TN1-A", teacherId: t1.id, roomId: rooms[0].id, startDate: "2026-11-02",
+      patterns: [{ weekday: 1, startTime: "18:00", endTime: "19:30" }, { weekday: 3, startTime: "18:00", endTime: "19:30" }] },
+    { branchId: b1, course: b1Course, code: "GT-B1", teacherId: t2.id, roomId: rooms[1].id, startDate: "2026-11-03",
+      patterns: [{ weekday: 2, startTime: "18:00", endTime: "19:30" }, { weekday: 4, startTime: "18:00", endTime: "19:30" }] },
+    { branchId: b2, course: monthly, code: "LT-T", teacherId: t3.id, roomId: rooms[2].id, startDate: "2026-11-07",
+      patterns: [{ weekday: 6, startTime: "08:00", endTime: "10:00" }] },
+    { branchId: b2, course: starters, code: "TN1-B", teacherId: t1.id, roomId: rooms[3].id, startDate: "2026-11-06",
+      patterns: [{ weekday: 5, startTime: "17:30", endTime: "19:00" }] },
+  ].map(({ course, ...c }, i) => ({
+    ...c,
+    id: schedId(t, SCHED_KIND.class, i + 1),
+    courseId: course.id,
+    name: `${course.name.replace(/ \(Mẫu [AB]\)$/, "")} – ${c.code} (Mẫu ${T})`,
+    plannedEndDate: "2027-03-31",
+    maxStudents: 12,
+    minStudents: 4,
+  }));
+  // Session-based courses get their full length; a month-based course about 4 sessions a month.
+  const sessionCount = (c: SeedClass) => {
+    const course = courses.find((x) => x.id === c.courseId)!;
+    return course.sessionCount ?? (course.monthCount ?? 1) * 4 * c.patterns.length;
+  };
+  let n = 0;
+  const sessions = classes.flatMap((c) =>
+    generateSeedSessions(c, sessionCount(c), holidays, () => schedId(t, SCHED_KIND.session, ++n)),
+  );
+  // Teacher 1 substitutes session 3 of teacher 2's class (taught).
+  const covered = sessions.find((s) => s.classId === classes[1].id && s.sequenceNo === 3)!;
+  covered.substituteTeacherId = t1.id;
+
+  const leftStudent = new Set(students.filter((s) => s.status === "left").map((s) => s.id));
+  // Not placed in a class yet: imported enrolments (so the sample import can still be undone,
+  // defaults row 18: a class place "uses" a record) and the first manual enrolment of each
+  // branch (waiting for a class). Everyone else joins the class of their course and branch.
+  const waiting = new Set(
+    [b1, b2].map((b) => enrolments.find((e) => e.branchId === b && e.source === "manual")?.id),
+  );
+  const classEnrolments: SeedClassEnrolment[] = [];
+  for (const e of enrolments) {
+    const c = classes.find((x) => x.branchId === e.branchId && x.courseId === e.courseId);
+    if (!c || e.source === "import" || waiting.has(e.id)) continue;
+    classEnrolments.push({
+      id: schedId(t, SCHED_KIND.classEnrolment, classEnrolments.length + 1),
+      branchId: c.branchId,
+      classId: c.id,
+      enrolmentId: e.id,
+      studentId: e.studentId,
+      joinedOn: c.startDate,
+      leftOn: leftStudent.has(e.studentId) ? "2026-11-16" : null,
+    });
+  }
+
+  const attendance: SeedAttendance[] = [];
+  for (const s of sessions.filter((x) => x.status === "taught")) {
+    const day = localDay(s.startsAt);
+    for (const ce of classEnrolments.filter(
+      (x) => x.classId === s.classId && x.joinedOn <= day && (x.leftOn === null || x.leftOn >= day),
+    )) {
+      const status = rng.weighted<AttendanceStatus>([["present", 8], ["late", 1], ["absent", 1], ["excused", 1]]);
+      attendance.push({
+        classSessionId: s.id,
+        classId: s.classId,
+        branchId: s.branchId,
+        classEnrolmentId: ce.id,
+        studentId: ce.studentId,
+        status,
+        note: status === "excused" ? "Phụ huynh báo nghỉ (mẫu)" : null,
+      });
+    }
+  }
+  return { rooms, holidays, teachers, classes, sessions, classEnrolments, attendance };
 }
 
 /**
@@ -242,7 +490,17 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
   });
 
   const portalGuardian = guardians[0];
+  const schedule = makeSchedule(
+    createRng(deriveSeed(rng.int(0, 2 ** 31), `schedule-${t}`)),
+    t,
+    [b1, b2],
+    users,
+    courses,
+    students,
+    enrolments,
+  );
   return {
+    schedule,
     courses,
     guardians,
     students,

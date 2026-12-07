@@ -40,8 +40,15 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1796667862218,
-      "tag": "0005_auth_sessions",
+      "when": 1796666912222,
+      "tag": "0005_schema_v2_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796668274718,
+      "tag": "0006_auth_sessions",
       "breakpoints": true
     }
   ]

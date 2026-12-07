@@ -50,7 +50,8 @@ role name `iem_app` in their `GRANT` statements.
 Grants are explicit per table in each migration (no `ALTER DEFAULT PRIVILEGES`), so a new
 table is unreachable by the app until its migration grants access on purpose.
 
-Some scoping policies are declared `TO iem_app` (guardian and student-link scoping, §4), so
+Some scoping policies are declared `TO iem_app` (guardian and student-link scoping, the
+student-records restriction on `student` and the teacher restriction on rosters, §4), so
 that `SECURITY DEFINER` helpers owned by `iem_owner` are not bound by them. A policy declared
 `TO iem_app` does not apply to any other role. **Any future login role for application code
 (a separate worker role, a read replica user) must be created `IN ROLE iem_app`** (member of
@@ -161,7 +162,8 @@ const t = await resolveTenantBySubdomain(label); // ResolvedTenant | null
   documented function, not by widening the policy. A `SECURITY DEFINER` function does not
   help: RLS is forced and `iem_owner` has no `BYPASSRLS` (`0006` §3). The one exception is a
   scoping policy declared `TO iem_app`: it does not bind the function owner, so a definer
-  function can answer one narrow question past it (guardian lookup by phone, §4).
+  function can answer one narrow question past it (guardian lookup by phone, names on a
+  teacher's session roster, §4).
 - **Restricted columns and figures** (tuition and payments, teacher pay, commission; see
   `roles.md`) live in tables whose every row is restricted. Every restricted table is
   branch-scoped (`branch_id NOT NULL`, per-branch rows for pay and commission) and has
@@ -201,7 +203,7 @@ without a tenant context its UPDATEs silently match no rows.
 
 Staff sign-in uses tables from two migrations: `0004_schema_v2_records` (`session`,
 `user_credential`, `one_time_code`; design in `0004-auth` and `0008`) and
-`0005_auth_sessions` (`login_attempt`, plus two checks and a narrower grant on `session`).
+`0006_auth_sessions` (`login_attempt`, plus two checks and a narrower grant on `session`).
 
 - **Credentials** live in `user_credential` (`0008`): `password_hash` (argon2id PHC string)
   and `password_changed_at`; a user without a row cannot sign in with a password.
@@ -209,14 +211,14 @@ Staff sign-in uses tables from two migrations: `0004_schema_v2_records` (`sessio
   an account was disabled is an audit entry. Sign-in reads `app_user` and `user_credential`
   in the same pre-sign-in `withTenant` transaction.
 - **`session`** (TypeScript `authSession`, table from `0004`): `token_hash text` PK is
-  `sha256(token)` as 64 lowercase hex characters (CHECK `session_token_hash_check`, `0005`);
+  `sha256(token)` as 64 lowercase hex characters (CHECK `session_token_hash_check`, `0006`);
   the token itself is never stored. `user_agent` at most 256 characters (CHECK
-  `session_user_agent_check`, `0005`), `ip text`. Exactly one of `user_id` /
+  `session_user_agent_check`, `0006`), `ip text`. Exactly one of `user_id` /
   `portal_account_id`; staff sign-in writes `user_id` with `auth_method = 'password'`.
-  RLS from `0004` (see the table in §4). `0005` narrows the app's `UPDATE` to
+  RLS from `0004` (see the table in §4). `0006` narrows the app's `UPDATE` to
   `(last_seen_at, idle_expires_at)`, so a session's subject, expiry and method cannot change
   after insert; a new token means a new row.
-- **`login_attempt`** (`0005`): `bigint` identity id, `tenant_id`, `email_hmac bytea`
+- **`login_attempt`** (`0006`): `bigint` identity id, `tenant_id`, `email_hmac bytea`
   (HMAC-SHA256 of the normalised email, 32 bytes; no plain email), `ip inet`, `success`,
   `reason` (null on success, otherwise one of `SIGN_IN_FAILURE_REASONS` in
   `src/lib/audit/actions.ts`; adding a reason needs a migration), `created_at`. Indexes:
@@ -290,7 +292,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0005`; sign-in tables written only by `src/lib/auth/`), message queue and send log (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`; sign-in tables written only by `src/lib/auth/`), message queue and send log (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
 | **A – Records & money** | `student`, `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise`, `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
@@ -307,8 +309,12 @@ Notes on the hub:
   edits an amount (`0005`). D computes prices and discounts through
   `quotePrice`/`applyPromotions`; A persists the result. Fee changes never rewrite existing
   enrolments. Confirmed by the architect with issue #25.
-- **Class sessions** (C, table `class_session`, so it does not clash with the auth `session` table in `0004`) are generated from a class's weekly pattern and linked to `syllabus_lesson`
-  (B) by id; B reads sessions through C's functions.
+- **Class sessions** (C) are stored in `class_session`. Decided by the architect with issue
+  #26: the name avoids the auth `session` table (`0004`); in TypeScript the tables are
+  `classSession` and `authSession`, and the `class` table is `schoolClass` (`class` is a
+  reserved word in TypeScript, not in PostgreSQL). Sessions are generated from a class's
+  weekly pattern and linked to `syllabus_lesson` (B) by id; B reads sessions through C's
+  functions.
 
 ### Migrated: records, portal identity and auth sessions (issues #25 and #49, `drizzle/0004_schema_v2_records.sql`)
 
@@ -327,7 +333,7 @@ Notes on the hub:
 | `portal_account` | tenant | no staff role: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible | S I U D |
 | `portal_account_student` | tenant | no staff role: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible | S I D |
 | `one_time_code` | tenant | no signed-in user only (`app_current_user_id() IS NULL`) | S I U D |
-| `session` | tenant | no signed-in user, or the user's own rows; the owner may also read and delete other staff sessions | S I D, U on `last_seen_at`, `idle_expires_at` (`0005_auth_sessions`) |
+| `session` | tenant | no signed-in user, or the user's own rows; the owner may also read and delete other staff sessions | S I D, U on `last_seen_at`, `idle_expires_at` (`0006_auth_sessions`) |
 | `user_credential` (`0008`) | tenant | no user in context (sign-in) or own row only | S I U D |
 
 - Tuition helpers follow `0006` §2: `app_can_read_tuition(branch_id)` and
@@ -353,13 +359,22 @@ Notes on the hub:
   `version` (the optimistic-lock update, which makes the row written by this transaction),
   removes the offer and deletes the course; otherwise the owner does it. Everyone else is
   denied. Fees stay owner-only.
-- **"Written by this transaction"** is `app_xact_wrote(xmin)`: true when a stored row's
-  `xmin` is the current top-level transaction id. It grants short-lived rights (a guardian
-  before its first link, a course before its first offer, an import job while it is being
-  committed or undone). It fails closed: rows written inside a savepoint carry the
-  subtransaction's id, so **these flows must not be wrapped in a nested `tx.transaction()`**
-  inside `withTenant`. It is evaluated on stored rows only; the new row of an `INSERT` or
-  `UPDATE` has no `xmin` when policies check it, so helpers look up the stored row instead.
+- **"Written by this transaction"** is `app_xact_wrote(last_write_xact)` (changed in `0005`
+  after the #51 review; `0004` compared the 32-bit `xmin`, which wraps around).
+  `guardian`, `course` and `import_job` carry `last_write_xact xid8`, set on every INSERT and
+  UPDATE by the trigger `<table>_stamp_write_xact` to `pg_current_xact_id()`, whatever the
+  statement says; the function is true when a stored row's stamp equals
+  `pg_current_xact_id_if_assigned()`. It grants short-lived rights (a guardian before its
+  first link, a course before its first offer, an import job while it is being committed or
+  undone). It fails closed: false for rows of other transactions, for rows not written since
+  `0005` (no stamp), and when the transaction has written nothing yet. **Savepoints:** both
+  sides use the top-level transaction id, so a row written inside a released nested
+  `tx.transaction()` counts as written by the transaction (tested); a rolled-back savepoint
+  takes its row versions with it. Still keep these flows in one `withTenant` transaction,
+  since rights end with it. It is evaluated on stored rows only (USING, `OLD`, queries); the
+  new row of an `INSERT` or `UPDATE` is checked before its stamp is stored, so helpers look
+  up the stored row instead. A new table that needs this right adds the column and the
+  stamping trigger.
 - An agreed price is changed by inserting the next `enrolment_price` revision; trigger
   `enrolment_price_revision_guard` allows revision > 1 only for the owner (`defaults.md` #21)
   and only consecutively. The reason goes to `audit_log`. Price rows are removed only with
@@ -435,12 +450,17 @@ Notes on the hub:
   signed-in user can mint a session for someone else. Portal accounts and their student links
   are read before sign-in, and the only write allowed then is `last_sign_in_at` (trigger
   `portal_account_pre_sign_in_guard`); creating or linking accounts is staff work, limited to
-  accounts whose student or guardian the staff member can see.
+  accounts whose student or guardian the staff member can see. A link
+  (`portal_account_student`) also needs the student to be the account's family: the account's
+  own student, or a student linked to the account's guardian in `student_guardian` (`0005`,
+  #51 review), so staff cannot give a parent's account another family's child.
 - Every table with `updated_at` has the trigger `<table>_touch_updated_at` calling the shared
   `app_touch_updated_at()` (`0005`); new tables add it in their migration and the DB suite
   fails if one is missing. Form-edited tables carry `version` (v1: `tenant`, `branch`,
   `app_user`, `tenant_setting`; v2: `student`, `guardian`, `course`, `course_fee`,
-  `enrolment`, `portal_account`); the application bumps it (`0005`, `0007`).
+  `enrolment`, `portal_account`, `room`, `holiday`, `teacher`, `class`, `class_session`,
+  `class_enrolment`, `attendance`); the application bumps it (`0005`, `0007`).
+  `class_pattern` rows are edited through the class form and guarded by `class.version`.
 - The DB suite also fails if a foreign key has no index whose leading columns are among the
   foreign-key columns (`0005` Indexes).
 - Phones are stored in the form returned by `normalizeVnPhone()` (`src/lib/phone.ts`), checked
@@ -450,8 +470,116 @@ Notes on the hub:
   `listStudentEnrolments` (price is `null` where the role may not see it) and
   `contextCanSeeTuition(tx, branchId)` in `src/modules/records`.
 - Not yet designed: a portal request context (parents reading their children's rows,
-  consent given in the portal) and teacher access to student names for rosters. Both need
-  their own policy changes; see issues #43 and #26.
+  consent given in the portal); see issue #43. Teacher access to rosters is designed below.
+
+### Migrated: schedule, rosters and attendance (issue #26, `drizzle/0005_schema_v2_schedule.sql`)
+
+| Table | Owner | Scope (RLS) | Extra restriction | App grants |
+|---|---|---|---|---|
+| `room` | C | branch | writes: owner, branch manager | S I U D |
+| `holiday` (`branch_id` NULL = whole center) | C | tenant read (all staff see every closure) | writes `app_can_write_holiday(branch_id)`: center-wide rows owner only; branch rows owner or branch manager of that branch (defaults row 20) | S I U D |
+| `teacher` (profile; optional `app_user_id` with role `teacher`, unique per tenant) | C | tenant read | writes `app_can_manage_teacher(home_branch_id)`: owner, HR, branch manager, of the home branch | S I U D |
+| `teacher_branch` | C | tenant read | writes `app_can_manage_teacher(branch_id)` | S I D |
+| `class` | C | branch | teacher reads only classes they teach or have a session in; writes `app_can_plan_schedule()` (owner, branch manager, sales) | S I U D |
+| `class_pattern` | C | branch | reads follow the class; writes `app_can_plan_schedule()` | S I U D |
+| `class_session` | C | branch | teacher reads only sessions where they are teacher or substitute; writes `app_can_plan_schedule()`; the effective teacher may only mark it taught | S I U D |
+| `class_enrolment` (roster) | C | branch | teachers read none (`TO iem_app`); writes `app_can_plan_schedule()` | S I D, U on `joined_on`, `left_on`, `tag`, `version`, `updated_at` |
+| `teacher_busy_slot` (projection) | C | tenant read | writes: allowed branch and `app_can_plan_schedule()`; kept by trigger from `class_session` | S I U D |
+| `attendance` | B | branch | reads: student-records roles, teacher for own sessions (teacher or substitute); writes: effective teacher, owner, branch manager; delete: owner, branch manager | S I D, U on `status`, `note`, `version`, `updated_at` |
+
+**Teacher access (criterion 10, defaults row 23).** A teacher's context is the `teacher` role
+plus the branches they teach at. `app_current_teacher_id()` maps the signed-in login to its
+active `teacher` profile (NULL for any other role), and the policies compare it with
+`class_session.teacher_id` / `substitute_teacher_id`:
+
+- **Sessions:** a teacher reads only sessions where they are the teacher or the substitute
+  (both see it; a substitute covering one session sees that session only). Classes and
+  patterns follow: a teacher sees a class they are the class teacher of, or have a visible
+  session in. Every other session of the center is visible only as busy time through
+  `teacher_busy_slot` (teacher, branch, start, end; no class, room, student or leave data).
+- **Rosters:** teachers read neither `class_enrolment` nor `student` (still
+  `app_can_see_student_records()`). They get the roster of a session they may see from
+  `app_session_roster(class_session_id)`, which returns only `class_enrolment_id`,
+  `student_id`, `student_code`, `full_name`, `tag` (no phones, guardians, birth dates or
+  prices). It is `SECURITY DEFINER`; to let it read names, the student-records restriction on
+  `student` and the teacher restriction on `class_enrolment` are declared `TO iem_app`, like
+  the guardian scoping policies. The definer is still bound by the tenant and branch policies
+  and by the `class_session` teacher policy (declared for every role), so it returns nothing
+  for sessions the caller cannot see and only students of the caller's branches. HR gets an
+  empty roster.
+- **Attendance:** a teacher reads attendance of sessions they teach or substitute, and
+  inserts or updates it only as the **effective teacher** (substitute if set, else teacher).
+  The class teacher of a covered session reads it but cannot take its attendance. Owners and
+  branch managers write any attendance of their branches (late corrections, defaults row 22);
+  sales, accountant and HR do not write it (front desk is an open question in row 22).
+- **Marking taught** (defaults row 8): the effective teacher may update their session's
+  `status` from `scheduled`/`moved` to `taught` and nothing else (trigger
+  `class_session_guard`); `taught_at` is stamped by the database.
+- **Context requirement (platform):** a teacher's `branchIds` must include every branch in
+  their `teacher_branch` rows, or their sessions there stay invisible (branch policy). Until
+  the user administration story syncs them, slice C adds the `user_branch` row in the same
+  transaction as a `teacher_branch` row for a linked teacher (open item in §5).
+
+**Integrity rules in the database.**
+
+- Composite keys keep everything in one branch: a class's room (`class_room_fk`), a session's
+  class and room, a pattern's class, a roster row's class **and** enrolment (`(tenant_id,
+  enrolment_id, branch_id, student_id)` → `enrolment`, new key
+  `enrolment_tenant_id_id_branch_id_student_id_key`), and attendance's session
+  (`(tenant_id, class_session_id, class_id, branch_id)`) and roster row
+  (`(tenant_id, class_enrolment_id, class_id, student_id)`).
+- Triggers: `class_guard` (course offered at the branch, teacher teaches there),
+  `class_session_guard` (teacher and substitute teach at the branch; teacher-only "taught"
+  change; `taught_at` stamping), `class_enrolment_course_guard` (the enrolment's course is
+  the class's course), `attendance_guard` (stamps `recorded_by`/`recorded_at` on insert and
+  `updated_by` on every write; on insert the session is not cancelled and the roster row
+  covers the session's local date), `teacher_app_user_guard` and
+  `app_user_teacher_role_guard` (a linked login keeps the role `teacher`),
+  `class_pattern_time_zone_guard` (zone defaults to the tenant's, must be valid),
+  `class_session_busy_sync` (projection).
+- Deletes: patterns and sessions are removed with their class (same writers, same branch);
+  attendance never cascades, so a class or roster row with attendance cannot be deleted (set
+  the class `cancelled`, set `left_on`). Teacher links do not cascade from `teacher`.
+  An enrolment placed in a class cannot be deleted (the roster key does not cascade), which
+  is also what defaults row 18 means by "used" for import undo.
+- `class_session.syllabus_lesson_id` has no foreign key yet; slice B adds it with
+  `syllabus_lesson` (week 3, architect migration).
+
+**Session generation (slice C, #38).** `class_pattern` stores ISO `weekday` (1 = Monday),
+local `start_time` and `end_time`, and `time_zone` (filled from `tenant.time_zone` on insert).
+The generator walks local calendar dates from `class.start_date`, skips closed days
+(`holiday` rows with `branch_id` NULL or the class's branch, inclusive date range), and for
+each pattern day computes `starts_at = (date + start_time) AT TIME ZONE time_zone` (and
+likewise `ends_at`), so the stored `timestamptz` is UTC and correct across any daylight-saving
+rule. Sequence numbers count generated sessions; a closed day pushes the remaining sessions
+to the end (defaults rows 20 and 28), so `planned_end_date` moves. Session-based courses get
+`course.session_count` sessions; month-based ones run to the end of the months sold. The seed
+(`generateSeedSessions` in `scripts/db/seed-data.mts`) is a simplified version with a fixed
+UTC+7 offset.
+
+**Slice functions (SQL contracts; TypeScript wrappers belong to the slices).**
+
+```sql
+app_session_roster(p_class_session_id uuid)
+  RETURNS TABLE (class_enrolment_id uuid, student_id uuid, student_code text, full_name text, tag text)
+  -- SECURITY DEFINER; student-records roles and teachers; ordered by name
+app_teacher_timetable(p_teacher_id uuid, p_from timestamptz, p_to timestamptz)
+  RETURNS TABLE (kind text, starts_at timestamptz, ends_at timestamptz, branch_id uuid,
+                 class_session_id uuid, class_id uuid, room_id uuid, status text)
+  -- SECURITY INVOKER; kind: 'teacher' | 'substitute' | 'replaced' (details, sessions the caller
+  -- may see) or 'busy' (branch and times only, from teacher_busy_slot)
+```
+
+```ts
+// src/modules/schedule (slice C, #38)
+listSessions(tx, { branchId, from, to }): Promise<SessionDto[]>
+getTeacherTimetable(tx, teacherId, from, to): Promise<TimetableEntry[]>  // app_teacher_timetable
+checkClashes(tx, draft): Promise<Clash[]>  // teacher_busy_slot (center-wide), rooms and rosters per branch
+getSessionRoster(tx, classSessionId): Promise<RosterEntry[]>  // app_session_roster
+// src/modules/care (slice B)
+getAttendanceForSessions(tx, sessionIds): Promise<AttendanceDto[]>
+saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks the session taught (defaults row 8)
+```
 
 ## 5. Open items
 
@@ -473,6 +601,15 @@ Notes on the hub:
   staff. They need a context with `portal_account_id` and allowed student ids, and portal
   variants of the tuition read helper ("own children only"; students "own, unless the center
   hides it" as a tenant setting). No portal code reads restricted tables until this lands.
+- **Teacher branches vs `user_branch`** (#26): a teacher context sees sessions only at
+  branches in its `user_branch` rows, while classes need `teacher_branch`. Decide with the
+  user administration story (#5 follow-up) whether `teacher_branch` drives a teacher's
+  `branchIds`, or slice C keeps both in one transaction (current rule).
+- **Attendance window** (defaults row 22) is checked by slice B in the application (tenant
+  setting); the database only limits who writes. If teachers must be stopped from editing
+  after the window in the database too, add a policy reading the setting.
+- **Make-up and trial roster tags**: `class_enrolment.tag` allows `regular` only; make-up and
+  trial stories add values (and a one-day roster row per make-up).
 - **Own statements from former branches** (`0006` §2): teachers and sales see their own pay or
   commission rows only for branches currently in their list. Decide with the first pay story
   whether to add an own-rows clause to the select policy.

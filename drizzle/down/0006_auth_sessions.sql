@@ -1,4 +1,4 @@
--- Rollback of 0005_auth_sessions. Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0006_auth_sessions. Applied by `pnpm db:rollback` as the owner role.
 -- Drops all login attempts; sessions stay (the table belongs to 0004_schema_v2_records).
 REVOKE ALL ON "login_attempt" FROM iem_app;
 DROP POLICY IF EXISTS login_attempt_delete ON "login_attempt";

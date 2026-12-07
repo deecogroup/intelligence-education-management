@@ -1,4 +1,4 @@
-// Auth tables (issue #5, 0004-auth, 0008): what 0005_auth_sessions adds on top of the session
+// Auth tables (issue #5, 0004-auth, 0008): what 0006_auth_sessions adds on top of the session
 // and user_credential tables of 0004_schema_v2_records (login_attempt, the session checks and
 // the narrow UPDATE grant), and the seeded dev password. Runs as the APP role. The session
 // policies themselves are covered in schema-v2-records.test.ts ("B4: sign-in tables").
