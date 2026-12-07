@@ -118,7 +118,9 @@ type Result<T> =
 - Expected failures are **returned**; only bugs throw. Thrown errors are logged with the
   request id and shown as `internal`. `redirect()`/`notFound()` keep their normal control flow.
 - Route Handlers return the same `error` object as JSON with the HTTP status in brackets above;
-  success bodies are the DTO itself.
+  success bodies are the DTO itself. There are no bare (empty-body) error answers: a route
+  behind a feature flag that is off answers `not_found` (404), as if it did not exist, and an
+  upload without a valid `Content-Length` answers `import.length_required` (411) (issue #70).
 
 ### Lists: keyset pagination, whitelisted filters and sorts
 

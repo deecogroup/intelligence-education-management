@@ -12,10 +12,12 @@ import {
   branchCheckedWriteGaps,
   branchScopedTables,
   branchTablesWithoutBranchPolicy,
+  carriesBranch,
   leakyBranchPolicies,
   staleBranchlessAllowlist,
   tablesWithBranchColumn,
   TENANT_WIDE_BRANCH_TABLES,
+  topLevelConjuncts,
 } from "./catalog";
 
 const [A, B] = SEED_TENANTS;
@@ -181,6 +183,34 @@ describe("catalog: every table with branch_id is branch-scoped or knowingly tena
     ]);
     expect(r.missing).toEqual(["iso_branch_probe"]);
     expect(r.leaky).toEqual(["iso_branch_probe.probe_tenant_insert"]);
+  });
+
+  // Issue #70: the predicates must be ANDed at the top level; finding both names is not enough.
+  it("probe: a branch policy written as tenant check OR branch check makes the check fail", async () => {
+    const r = await probe([
+      "create policy tenant_branch_isolation on iso_branch_probe using (tenant_id = app_current_tenant_id() or app_branch_allowed(branch_id)) with check (tenant_id = app_current_tenant_id() or app_branch_allowed(branch_id))",
+    ]);
+    expect(r.missing).toEqual(["iso_branch_probe"]);
+    expect(r.leaky).toEqual(["iso_branch_probe.tenant_branch_isolation"]);
+  });
+
+  it("probe: an OR only in WITH CHECK, or an OR around the whole AND, makes the check fail", async () => {
+    const orCheck = await probe([
+      "create policy tenant_branch_isolation on iso_branch_probe using (tenant_id = app_current_tenant_id() and app_branch_allowed(branch_id)) with check (tenant_id = app_current_tenant_id() or app_branch_allowed(branch_id))",
+    ]);
+    expect(orCheck.leaky).toEqual(["iso_branch_probe.tenant_branch_isolation"]);
+    const orAround = await probe([
+      "create policy tenant_branch_isolation on iso_branch_probe using ((tenant_id = app_current_tenant_id() and app_branch_allowed(branch_id)) or branch_id is not null)",
+    ]);
+    expect(orAround.leaky).toEqual(["iso_branch_probe.tenant_branch_isolation"]);
+  });
+
+  it("probe: an extra AND condition next to tenant and branch still passes (it only narrows)", async () => {
+    const r = await probe([
+      "create policy tenant_branch_isolation on iso_branch_probe using (tenant_id = app_current_tenant_id() and app_branch_allowed(branch_id) and app_current_role() <> 'teacher')",
+    ]);
+    expect(r.missing).toEqual([]);
+    expect(r.leaky).toEqual([]);
   });
 
   it("probe: a policy named like an allowlisted one but on another table, or for the app role, is not excused", async () => {
@@ -406,3 +436,35 @@ describe("a user restricted to one branch cannot write into another branch, in a
     });
   }
 });
+
+// The structural check behind carriesBranch (issue #70), on expressions as pg_policies prints them.
+describe("carriesBranch: tenant and branch must be operands of the top-level AND", () => {
+  const T = "(tenant_id = app_current_tenant_id())";
+  const B = "app_branch_allowed(branch_id)";
+  it.each([
+    [`(${T} AND ${B})`, true],
+    [`((${T} AND ${B}) AND (app_current_role() <> 'teacher'::text))`, true],
+    [`(${B} AND ${T})`, true],
+    [`(${T} OR ${B})`, false],
+    [`((${T} AND ${B}) OR (branch_id IS NOT NULL))`, false],
+    [`(${T} AND (${B} OR true))`, false],
+    [`(${T} AND (note = ' AND app_branch_allowed(branch_id)'::text))`, false],
+    [T, false],
+    [B, false],
+  ])("%s → %s", (expr, expected) => {
+    expect(carriesBranch(expr)).toBe(expected);
+  });
+
+  it("splits only at the top level and keeps quoted text intact", () => {
+    expect(topLevelConjuncts(`((a = 1) AND ((b = 2) OR (c = 3)) AND (d = ') AND ('::text))`)).toEqual([
+      "a = 1",
+      "(b = 2) OR (c = 3)",
+      "d = ') AND ('::text",
+    ]);
+  });
+
+  it("treats a missing WITH CHECK as covered by USING", () => {
+    expect(carriesBranch(null)).toBe(true);
+  });
+});
+

@@ -110,9 +110,71 @@ export type PolicyRow = {
   with_check: string | null;
 };
 
-const TENANT_PREDICATE = "app_current_tenant_id()";
+const TENANT_PREDICATE = "tenant_id = app_current_tenant_id()";
 const BRANCH_PREDICATE = "app_branch_allowed(branch_id)";
-const carriesBranch = (expr: string | null) => expr === null || (expr.includes(TENANT_PREDICATE) && expr.includes(BRANCH_PREDICATE));
+
+/** Removes parentheses that enclose the whole expression, as often as they do. */
+function stripOuterParens(expr: string): string {
+  let e = expr.trim();
+  for (;;) {
+    if (!e.startsWith("(") || !e.endsWith(")")) return e;
+    let depth = 0;
+    let quoted = false;
+    let enclosesAll = true;
+    for (let i = 0; i < e.length; i++) {
+      const c = e[i];
+      if (c === "'") quoted = !quoted;
+      if (quoted) continue;
+      if (c === "(") depth++;
+      if (c === ")") depth--;
+      if (depth === 0 && i < e.length - 1) {
+        enclosesAll = false;
+        break;
+      }
+    }
+    if (!enclosesAll) return e;
+    e = e.slice(1, -1).trim();
+  }
+}
+
+/**
+ * The top-level AND operands of a policy expression as Postgres deparses it in pg_policies
+ * (`((a) AND b)`), each without its outer parentheses; nested ANDs are flattened. An expression whose top level is an OR
+ * (or anything else) comes back as one operand. Parentheses inside string literals are skipped.
+ */
+export function topLevelConjuncts(expr: string): string[] {
+  const e = stripOuterParens(expr);
+  const parts: string[] = [];
+  let depth = 0;
+  let quoted = false;
+  let start = 0;
+  for (let i = 0; i < e.length; i++) {
+    const c = e[i];
+    if (c === "'") quoted = !quoted;
+    if (quoted) continue;
+    if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if (depth === 0 && e.startsWith(" AND ", i)) {
+      parts.push(e.slice(start, i));
+      start = i + 5;
+      i += 4;
+    }
+  }
+  parts.push(e.slice(start));
+  // `(a AND b) AND c` is the same conjunction as `a AND b AND c`.
+  return parts.length === 1 ? [e] : parts.flatMap((p) => topLevelConjuncts(p));
+}
+
+/**
+ * Whether a USING or WITH CHECK expression requires both the tenant and the branch: each must
+ * be its own operand of the top-level AND, so `tenant check OR branch check` (or a predicate
+ * buried under an OR) does not count. Null (no WITH CHECK) falls back to USING.
+ */
+export function carriesBranch(expr: string | null): boolean {
+  if (expr === null) return true;
+  const conjuncts = topLevelConjuncts(expr);
+  return conjuncts.includes(TENANT_PREDICATE) && conjuncts.includes(BRANCH_PREDICATE);
+}
 
 /** Permissive policies of public tables. */
 async function permissivePolicies(db: Conn): Promise<PolicyRow[]> {

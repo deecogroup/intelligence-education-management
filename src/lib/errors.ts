@@ -31,6 +31,7 @@ export const ERROR_CODES = [
   "import.nothing_to_import",
   "import.action_not_allowed",
   "import.commit_failed",
+  "import.length_required",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -64,6 +65,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "import.nothing_to_import": 422,
   "import.action_not_allowed": 422,
   "import.commit_failed": 500,
+  "import.length_required": 411,
 };
 
 export type AppError = {
@@ -85,4 +87,14 @@ export function fail(code: ErrorCode, extra: Omit<AppError, "code"> = {}): { ok:
 /** The JSON error answer of a Route Handler: `{ error: { code } }` with the code's status. */
 export function errorResponse(code: ErrorCode, extra: Omit<AppError, "code"> = {}): Response {
   return Response.json({ error: { code, ...extra } }, { status: ERROR_STATUS[code] });
+}
+
+/**
+ * Client side: the 0007 error of a failed answer's JSON body, or null when the body is not one
+ * or its code is not in ERROR_CODES (then the screen shows its own generic text).
+ */
+export function appErrorOf(body: unknown): AppError | null {
+  const error = (body as { error?: unknown } | null)?.error as Partial<AppError> | undefined;
+  if (!error || typeof error !== "object" || typeof error.code !== "string") return null;
+  return (ERROR_CODES as readonly string[]).includes(error.code) ? (error as AppError) : null;
 }
