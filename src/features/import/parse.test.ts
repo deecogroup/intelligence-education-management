@@ -147,6 +147,29 @@ describe("parsePreview – crafted workbooks", () => {
     expect(code(() => parsePreview("x.xlsx", bytes))).toBe("tooLarge");
   });
 
+  it("refuses a cell longer than Excel allows", () => {
+    const bytes = zipSync({
+      "xl/workbook.xml": strToU8('<workbook><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+      "xl/_rels/workbook.xml.rels": strToU8('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'),
+      "xl/sharedStrings.xml": strToU8(`<sst><si><t>${" ".repeat(40_000)}</t></si></sst>`),
+      "xl/worksheets/sheet1.xml": strToU8('<worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>'),
+    });
+    expect(code(() => parsePreview("x.xlsx", bytes))).toBe("unreadable");
+  });
+
+  it("ignores over-long number formats instead of scanning them", () => {
+    const numFmts = `<numFmt numFmtId="200" formatCode="${"[".repeat(4000)}"/>`.repeat(2000);
+    const bytes = zipSync({
+      "xl/workbook.xml": strToU8('<workbook><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+      "xl/_rels/workbook.xml.rels": strToU8('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'),
+      "xl/styles.xml": strToU8(`<styleSheet><numFmts>${numFmts}</numFmts><cellXfs><xf numFmtId="200"/></cellXfs></styleSheet>`),
+      "xl/worksheets/sheet1.xml": strToU8('<worksheet><sheetData><row><c r="A1" s="0"><v>5</v></c></row></sheetData></worksheet>'),
+    });
+    const started = performance.now();
+    expect(parsePreview("x.xlsx", bytes).headers).toEqual(["5"]);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
   it("refuses a cell past the last Excel column", () => {
     const bytes = workbookWith('<worksheet><sheetData><row r="1"><c r="ZZZZZZZ1" t="inlineStr"><is><t>A</t></is></c></row></sheetData></worksheet>');
     expect(code(() => parsePreview("x.xlsx", bytes))).toBe("unreadable");

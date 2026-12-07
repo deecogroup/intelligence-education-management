@@ -28,6 +28,9 @@ const MAX_TAG_LENGTH = 4096;
 export const MAX_COLUMNS = 256;
 // File-wide budget of cells (including padding), so many wide rows stay cheap.
 const MAX_CELLS = 2_000_000;
+// Excel's own limits: characters in a cell, and in a number format code.
+const MAX_CELL_CHARS = 32_767;
+const MAX_FORMAT_CODE_CHARS = 255;
 
 function attr(tag: string, name: string): string | undefined {
   const flat = tag.replace(/\s/g, " ");
@@ -99,6 +102,11 @@ function textOf(xml: string): string {
   return decodeEntities(out);
 }
 
+function limitCell(value: string): string {
+  if (value.length > MAX_CELL_CHARS) throw new XlsxError("unreadable");
+  return value;
+}
+
 function columnIndex(ref: string): number {
   const letters = ref.match(/^[A-Z]+/)?.[0] ?? "";
   let n = 0;
@@ -116,8 +124,10 @@ function dateStyleIndexes(stylesXml: string | undefined): Set<number> {
   const customDate = new Set<number>();
   eachElement(stylesXml, "numFmt", (tag) => {
     const id = Number(attr(tag, "numFmtId"));
+    const rawCode = attr(tag, "formatCode") ?? "";
+    if (rawCode.length > MAX_FORMAT_CODE_CHARS) return; // not a real format; treat as not a date
     // Drop quoted literals and [colour]/[locale] parts, then look for day or year codes.
-    const code = (attr(tag, "formatCode") ?? "").replace(/"[^"]*"|\[[^\]]*\]/g, "").toLowerCase();
+    const code = rawCode.replace(/"[^"]*"|\[[^\]]*\]/g, "").toLowerCase();
     if (/[dy]/.test(code)) customDate.add(id);
   });
   const cellXfs = firstElement(stylesXml, "cellXfs")?.inner ?? "";
@@ -185,7 +195,8 @@ export function readXlsx(bytes: Uint8Array, onRow: (cells: string[]) => boolean 
 
   const sharedXml = read("xl/sharedStrings.xml");
   const shared: string[] = [];
-  if (sharedXml) eachElement(sharedXml, "si", (_, inner) => void shared.push(textOf(inner ?? "")));
+  // Trimmed once here, so cells that reuse one string do not repeat the work.
+  if (sharedXml) eachElement(sharedXml, "si", (_, inner) => void shared.push(limitCell(textOf(inner ?? "")).trim()));
   const dateStyles = dateStyleIndexes(read("xl/styles.xml"));
 
   let cellBudget = MAX_CELLS;
@@ -211,6 +222,7 @@ export function readXlsx(bytes: Uint8Array, onRow: (cells: string[]) => boolean 
         value = type !== "str" && type !== "e" && dateStyles.has(style) && Number.isFinite(num) ? serialToDate(num) : text;
       }
       // Every cell costs at least 1, plus any padding it adds (cells may come out of order).
+      value = limitCell(value);
       cellBudget -= Math.max(1, col + 1 - cells.length);
       if (cellBudget < 0) throw new XlsxError("tooLarge");
       while (cells.length < col) cells.push("");
