@@ -76,6 +76,11 @@ export const AUDIT_METADATA_SCHEMAS = {
       .max(IMPORT_FILLABLE_FIELDS.length)
       .refine((xs) => new Set(xs).size === xs.length, "duplicate field"),
   },
+  "import.student_enrolled": {
+    importJobId: z.uuid(),
+    /** Status before the import; `enrolled` students are not changed and not logged. */
+    previousStatus: z.enum(["lead", "left"]),
+  },
   "course.created": { branchCount: COUNT },
   "course.updated": {
     /** Names of the changed fields, each at most once; never their values. */

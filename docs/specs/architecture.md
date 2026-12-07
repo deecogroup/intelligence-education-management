@@ -831,6 +831,47 @@ are tested as `iem_app` in `tests/db/course-catalogue.test.ts`.
   never values; `course.fee_changed` `{ oldFeeVnd: int | null, newFeeVnd: int }`. The
   rollback refuses while such entries exist.
 
+### Migrated: enrolment import (issue #30, `drizzle/0016_enrolment_import.sql`)
+
+Enrolments are imported through the same job and row tables as students (#28). Tested as
+`iem_app` in `tests/db/enrolment-import.test.ts`.
+
+- **Kind:** `import_job.kind` and `import_mapping.kind`, `'students' | 'enrolments'`
+  (`IMPORT_KINDS`, `ImportKind` in `src/db/schema.ts`), default `'students'`. The kind is set
+  when the job is inserted; the app cannot update it. A saved mapping is keyed by
+  `(tenant_id, branch_id, kind, header_signature)`, so the upsert's conflict target includes
+  `kind`.
+- **import_job UPDATE grant** is now column-level: everything except `kind` and the columns
+  `import_job_status_guard` stamps (`committed_at`, `committed_by`, `undone_at`, `undone_by`,
+  `last_write_xact`). A column added later needs its own grant.
+- **Who saves an import:** entering `committed` (INSERT or UPDATE) needs a `user` actor with
+  role owner, branch_manager or sales (`42501` otherwise, including the accountant, who keeps
+  read access to records). This covers student imports too.
+- **`enrolment.end_date`** `date NULL`, `CHECK (end_date IS NULL OR end_date >= start_date)`,
+  updatable like `start_date`.
+- **Unknown price:** an enrolment imported without an agreed price has **no**
+  `enrolment_price` row (never 0). A first price added later is revision 1 (any tuition
+  writer); revision 2+ stays owner-only (`enrolment_price_revision_guard`, unchanged). Reads
+  must treat "no row" as unknown and show it as such, not as free.
+- **Student status:** a current imported enrolment sets the matched student (at the job's
+  branch, `enrolment_student_branch_guard`) to `enrolled` under the existing student grants
+  and policies. A student who had `left` must have `leaving_reason` (and `leaving_note`) cleared
+  in the same UPDATE (`student_leaving_reason_check`). Keep the previous status, reason and
+  note in `import_row.undo_data` for the undo. One `import.student_enrolled` audit entry per
+  changed student (entity `student`; `importJobId`, `previousStatus` `lead | left`).
+- **Commit order:** as for students: lock the job, set `committed`, then insert enrolments
+  (`source = 'import'`, `import_job_id`), revision-1 prices where known, student status
+  changes, `import_row` results (`status = 'imported'`, `enrolment_id`, `undo_data`), the
+  summary and `import.committed`.
+- **Undo exception** of the enrolment DELETE policy (non-owners, in the transaction that sets
+  the job `undone`): the caller can read the branch's tuition, and the enrolment has no price
+  row with `revision > 1` or `created_at` after the job's `committed_at` (a price entered by
+  hand after the import is a hand edit, defaults row 18). So price-less and commit-priced
+  enrolments are undone; hand-priced ones are not. As before, a refused row is silently not
+  deleted (RLS filters it): the undo must compare the deleted count with the job's enrolments.
+- **Rollback** refuses while `import.student_enrolled` entries, enrolment jobs or mappings, or
+  end dates exist.
+
 ### Migrated: message send log (issue #42, `drizzle/0007_message_send_log.sql`, `0009`; policies narrowed in `drizzle/0008_job_context_and_schedule_hardening.sql`)
 
 | Table | Owner | Scope (RLS) | Extra restriction | App grants |
