@@ -432,6 +432,13 @@ export const importJob = pgTable(
      * .last_write_xact). Unlike last_write_xact it does not change when the job is undone.
      */
     committedXact: xid8("committed_xact"),
+    /**
+     * The transaction that undid the job (pg_current_xact_id() at the move to `undone`), stamped
+     * by import_job_status_guard, never by the app (0019). With committed_xact it tells a write
+     * made by an undone job's commit or undo apart from a hand edit: app_import_used_records()
+     * does not count those writes on a record the undone job touched as "edited" (issue #31).
+     */
+    undoneXact: xid8("undone_xact"),
     lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -548,7 +555,8 @@ export const student = pgTable(
     version: version(),
     /**
      * Written-by transaction (trigger student_stamp_write_xact, 0019). Import undo (#31) treats
-     * a stamp other than the job's committed_xact as a later edit ("used", defaults row 18).
+     * a stamp other than the job's committed_xact as a later edit ("used", defaults row 18),
+     * unless it is the commit or undo of another, undone job that touched the student.
      */
     lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),

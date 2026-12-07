@@ -3693,6 +3693,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "undone_xact": {
+          "name": "undone_xact",
+          "type": "xid8",
+          "primaryKey": false,
+          "notNull": false
+        },
         "last_write_xact": {
           "name": "last_write_xact",
           "type": "xid8",

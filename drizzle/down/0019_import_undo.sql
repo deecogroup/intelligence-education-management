@@ -3,7 +3,9 @@
 -- key and index) and the "written by" stamps of student, student_guardian and enrolment with
 -- their triggers (bookkeeping only: nothing else reads them once the policies below are back),
 -- restores the 0005 app_can_see_unlinked_guardian (no undo exception), the 0016 enrolment DELETE
--- policy (without the enrolment stamp) and the 0018 list of audit actions. Refuses to run while
+-- policy (without the enrolment stamp), the 0016 import_job_status_guard (without undone_xact,
+-- which is dropped), the table-wide UPDATE grant on student_guardian (0004) and the 0018 list of
+-- audit actions. Refuses to run while
 -- audit_log holds import.undone entries: audit history is never deleted or rewritten, so such
 -- entries must be exported and removed by hand (an owner decision) before rolling back.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
@@ -45,6 +47,78 @@ CREATE OR REPLACE FUNCTION app_can_see_unlinked_guardian(p_guardian_id uuid) RET
                                 AND g.id = p_guardian_id
                                 AND NOT public.app_xact_wrote(g.last_write_xact))) $$;
 
+CREATE OR REPLACE FUNCTION import_job_status_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+DECLARE
+  v_same_xact boolean;
+BEGIN
+  IF NEW.status = 'committed' AND (TG_OP = 'INSERT' OR OLD.status <> 'committed')
+     AND (public.app_current_actor_type() IS DISTINCT FROM 'user'
+          OR public.app_current_role() IS NULL
+          OR public.app_current_role() NOT IN ('owner', 'branch_manager', 'sales')) THEN
+    RAISE EXCEPTION 'only the owner, a branch manager or sales may save an import'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status = 'undone' THEN
+      RAISE EXCEPTION 'only a committed import job can be undone'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    NEW.committed_at := NULL;
+    NEW.committed_by := NULL;
+    NEW.committed_xact := NULL;
+    NEW.undone_at := NULL;
+    NEW.undone_by := NULL;
+    IF NEW.status = 'committed' THEN
+      NEW.committed_at := now();
+      NEW.committed_by := public.app_current_user_id();
+      NEW.committed_xact := pg_current_xact_id();
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  v_same_xact := public.app_xact_wrote(OLD.last_write_xact);
+
+  IF OLD.status = 'undone' THEN
+    IF NEW.status <> 'undone' OR NOT v_same_xact THEN
+      RAISE EXCEPTION 'an undone import job cannot change'
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF OLD.status = 'committed' THEN
+    IF NEW.status = 'undone' THEN
+      IF public.app_current_role() IS NULL
+         OR public.app_current_role() NOT IN ('owner', 'branch_manager', 'sales') THEN
+        RAISE EXCEPTION 'only the owner, a branch manager or sales may undo an import'
+          USING ERRCODE = 'insufficient_privilege';
+      END IF;
+      IF (to_jsonb(NEW) - 'status' - 'undone_at' - 'undone_by' - 'updated_at' - 'last_write_xact')
+         IS DISTINCT FROM (to_jsonb(OLD) - 'status' - 'undone_at' - 'undone_by' - 'updated_at' - 'last_write_xact') THEN
+        RAISE EXCEPTION 'undoing an import changes only its status'
+          USING ERRCODE = 'check_violation';
+      END IF;
+      NEW.undone_at := now();
+      NEW.undone_by := public.app_current_user_id();
+    ELSIF NEW.status <> 'committed' OR NOT v_same_xact THEN
+      RAISE EXCEPTION 'a committed import job can only be undone'
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF NEW.status = 'undone' THEN
+    RAISE EXCEPTION 'only a committed import job can be undone'
+      USING ERRCODE = 'check_violation';
+  ELSIF NEW.status = 'committed' THEN
+    NEW.committed_at := now();
+    NEW.committed_by := public.app_current_user_id();
+    NEW.committed_xact := pg_current_xact_id();
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+REVOKE UPDATE (relationship, is_primary) ON student_guardian FROM iem_app;
+GRANT UPDATE ON student_guardian TO iem_app;
+
 DROP TRIGGER IF EXISTS guardian_import_job_guard ON guardian;
 DROP FUNCTION IF EXISTS guardian_import_job_guard();
 DROP TRIGGER IF EXISTS student_guardian_stamp_student ON student_guardian;
@@ -59,6 +133,7 @@ ALTER TABLE "guardian" DROP COLUMN IF EXISTS "import_job_id";
 ALTER TABLE "student_guardian" DROP COLUMN IF EXISTS "last_write_xact";
 ALTER TABLE "student" DROP COLUMN IF EXISTS "last_write_xact";
 ALTER TABLE "enrolment" DROP COLUMN IF EXISTS "last_write_xact";
+ALTER TABLE "import_job" DROP COLUMN IF EXISTS "undone_xact";
 
 ALTER TABLE "audit_log" DROP CONSTRAINT IF EXISTS "audit_log_action_check";
 ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded'));

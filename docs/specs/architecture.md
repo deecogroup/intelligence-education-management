@@ -391,7 +391,7 @@ Notes on the hub:
 | `student`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()`; on `student`, writes also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I U D |
 | `import_job` | branch | `app_can_see_student_records()`; life cycle enforced by trigger `import_job_status_guard`; committed or undone jobs deleted by the owner only | S I U D |
 | `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner, the transaction that wrote it, and the undo of the import that created it (`0019`) (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
-| `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
+| `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I D, U on `relationship`, `is_primary` (`0019`: a link moves only by delete and insert) |
 | `consent_record` | tenant, append-only | `app_can_see_student_records()` (`TO iem_app` since `0009`; the owner role reads with a records role or as the anonymous actor, inserts with a records role); only students the caller can see; a named guardian must be linked to the student when the row is written. Inserts also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I |
 | `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
@@ -915,7 +915,7 @@ Enrolments are imported through the same job and row tables as students (#28). T
   `kind`.
 - **import_job UPDATE grant** is now column-level: everything except `kind` and the columns
   `import_job_status_guard` stamps (`committed_at`, `committed_by`, `committed_xact`,
-  `undone_at`, `undone_by`, `last_write_xact`). A column added later needs its own grant. On
+  `undone_at`, `undone_by`, `last_write_xact`; `undone_xact` from 0019). A column added later needs its own grant. On
   INSERT the guard clears the stamped columns, whatever the app sends (a column-level INSERT
   grant would refuse Drizzle, which sends `DEFAULT` for every column not given).
 - **Commit transaction stamp:** `import_job.committed_xact` (`xid8`) is the transaction that
@@ -973,10 +973,21 @@ by the owner, a branch manager or sales at the job's branch. Tested as `iem_app`
 - **Stamps:** `student`, `student_guardian` and `enrolment` gain `last_write_xact` (`xid8`,
   trigger `<table>_stamp_write_xact`, like `guardian`), so "edited by hand after the commit" is
   provable: a stamp other than the job's `committed_xact`. Rows written before 0019 have NULL,
-  read as edited (an older job is undone by the owner, by hand). A **deleted** family link
+  read as edited (an older job is undone by the owner, by hand). **Writes of other, undone
+  jobs are not edits:** `import_job.undone_xact` (`xid8`) is the undo transaction, stamped by
+  `import_job_status_guard` at the move to `undone` (cleared on INSERT, kept on every other
+  UPDATE, no app UPDATE grant). A student, or one of its family links, last written by the
+  `committed_xact` or `undone_xact` of another job that is now `undone` and whose `import_row`
+  references the student (`import_row.student_id`) is not "edited": e.g. students job A, then
+  enrolments job E enrols the student, E undone (`restoreStudentStatus` re-stamps it), A can
+  still be undone; same for a later students job that filled empty fields and was undone
+  (`clearStudentFields`). A hand edit is made in a transaction that is no job's commit or undo,
+  so it still counts. Guardians and enrolments keep the strict rule (no import writes another
+  job's guardian or enrolment, and the DELETE exceptions require the job's own stamp). A **deleted** family link
   leaves no row to carry a stamp, so the AFTER DELETE trigger `student_guardian_stamp_student`
   (SECURITY INVOKER) stamps its student instead: unlinking a parent on the edit screen (#33,
-  `removeGuardian`) makes the student "edited". Every other write of the #33 edit screens
+  `removeGuardian`) makes the student "edited". A link is never moved by UPDATE (`student_id`,
+  `guardian_id` have no app grant), so a link always leaves through that DELETE trigger. Every other write of the #33 edit screens
   (`updateStudent`, including `lead_source`; `addGuardian`, `updateGuardianLink`,
   `updateGuardian`; `recordConsent`) already writes a stamped or checked row. One stamp system:
   0018 adds no stamps or triggers of its own. A future table or column that records a hand
@@ -1011,7 +1022,7 @@ by the owner, a branch manager or sales at the job's branch. Tested as `iem_app`
 - **Undo order:** (1) `select ... from import_job where id = $1 for update` (404 if not visible,
   409 unless `committed`); (2) `select * from app_import_used_records($1)`: any row, refuse with
   the list; (3) `update import_job set status = 'undone' where id = $1 and status = 'committed'`
-  (the guard stamps `undone_at`/`undone_by`); (4) enrolments job: `delete from enrolment where
+  (the guard stamps `undone_at`/`undone_by`/`undone_xact`); (4) enrolments job: `delete from enrolment where
   import_job_id = $1` (price rows cascade), then restore each `undo_data.previousStudentStatus`
   (`status`, `leaving_reason`, `leaving_note` in one UPDATE, `where status = 'enrolled'`);
   students job: `delete from student where import_job_id = $1` (links cascade, import_row

@@ -864,3 +864,158 @@ describe("with the 0018 student write rule and edit screens", () => {
     );
   });
 });
+
+// Review B1: a later job's commit and undo are not hand edits of an earlier job's records.
+// Committed for real (branch 2, sales), each undo below in its own committed transaction:
+// chainE: students job A creates S; enrolments job E enrols S (lead -> enrolled); E undone.
+// chainB: students job A creates S; students job B fills S's empty school; B undone.
+// chainEdit: like chainE, then S edited by hand in a later transaction.
+// other: an unrelated students job, undone inside a rolled-back test transaction.
+describe("undo after a later job's undo (undone_xact)", () => {
+  type Chain = { a: Awaited<ReturnType<typeof commitStudents>>; laterJobId: string; studentId: string };
+  let chainE: Chain;
+  let chainB: Chain;
+  let chainEdit: Chain;
+  let other: Awaited<ReturnType<typeof commitStudents>>;
+  const sales = () => ctx("sales");
+  const sorted = (xs: Used[]) => xs.map((x) => `${x.record_kind}:${x.record_id}:${x.student_id}:${x.reason}`).sort();
+  const entry = (kind: string, id: string, studentId: string | null, reason: string) => `${kind}:${id}:${studentId}:${reason}`;
+
+  async function commitAndUndoLater(later: "enrolments" | "students"): Promise<Chain> {
+    const a = await withTenant(sales(), (tx) => commitStudents(tx, B2, { students: [{ newKey: "u" }] }), app.db);
+    const studentId = a.studentIds[0];
+    const laterJobId = await withTenant(
+      sales(),
+      async (tx) =>
+        later === "enrolments"
+          ? (await commitEnrolments(tx, B2, [{ studentId, status: "active", priceVnd: null }])).jobId
+          : (await commitStudents(tx, B2, { students: [], fills: [{ studentId }] })).jobId,
+      app.db,
+    );
+    const undone = await withTenant(sales(), (tx) => undo(tx, laterJobId), app.db);
+    expect(undone.used).toEqual([]);
+    expect(undone.job).toBe(1);
+    expect(later === "enrolments" ? undone.restored : undone.cleared).toBe(1);
+    return { a, laterJobId, studentId };
+  }
+
+  beforeAll(async () => {
+    chainE = await commitAndUndoLater("enrolments");
+    chainB = await commitAndUndoLater("students");
+    chainEdit = await commitAndUndoLater("enrolments");
+    await withTenant(
+      sales(),
+      (tx) => tx.execute(sql`update student set lead_source = 'Sửa tay', version = version + 1 where id = ${chainEdit.studentId}`),
+      app.db,
+    );
+    other = await withTenant(sales(), (tx) => commitStudents(tx, B2, { students: [{ newKey: "o" }] }), app.db);
+  });
+
+  afterAll(async () => {
+    if (!app) return;
+    await withTenant(
+      ctx("owner"),
+      async (tx) => {
+        const chains = [chainE, chainB, chainEdit].filter(Boolean);
+        const jobs = [...chains.flatMap((c) => [c.a.jobId, c.laterJobId]), other?.jobId].filter(Boolean);
+        for (const j of jobs) await tx.execute(sql`delete from enrolment where import_job_id = ${j}`);
+        for (const id of [...chains.flatMap((c) => c.a.studentIds), ...(other?.studentIds ?? [])]) {
+          await tx.execute(sql`delete from student where id = ${id}`);
+        }
+        for (const id of [...chains.flatMap((c) => Object.values(c.a.guardianIds)), ...Object.values(other?.guardianIds ?? {})]) {
+          await tx.execute(sql`delete from guardian where id = ${id}`);
+        }
+        for (const j of jobs) await tx.execute(sql`delete from import_job where id = ${j}`);
+      },
+      app.db,
+    );
+  });
+
+  it("the guard stamps undone_xact at the undo; the app cannot write it", async () => {
+    const r = await inRolledBack(sales(), async (tx) => ({
+      later: await rows<{ ok: boolean }>(
+        tx,
+        sql`select undone_xact is not null and undone_xact <> committed_xact as ok
+              from import_job where id in (${chainE.laterJobId}, ${chainB.laterJobId})`,
+      ),
+      a: await rows<{ x: string | null }>(tx, sql`select undone_xact::text as x from import_job where id = ${chainE.a.jobId}`),
+      inserted: await rows<{ x: string | null }>(
+        tx,
+        sql`insert into import_job (tenant_id, branch_id, created_by, kind, file_key, file_name, headers, total_rows, status, undone_xact)
+            values (${A.id}, ${B2}, ${userId("sales")}, 'students', 'imports/undo.xlsx', 'undo.xlsx', '{a}', 1, 'validated', '1'::xid8)
+            returning undone_xact::text as x`,
+      ),
+      undone: await rows<{ mine: boolean }>(
+        tx,
+        sql`update import_job set status = 'undone' where id = ${other.jobId}
+            returning undone_xact = pg_current_xact_id() as mine`,
+      ),
+    }));
+    // The app has no UPDATE grant on undone_xact (import_job UPDATE is column-level, 0016).
+    for (const q of [
+      sql`update import_job set undone_xact = '1'::xid8 where id = ${other.jobId}`,
+      sql`update import_job set status = 'undone', undone_xact = '1'::xid8 where id = ${other.jobId}`,
+    ]) {
+      expect((await failsIn(sales(), q)).code).toBe("42501");
+    }
+    expect(r.later).toEqual([{ ok: true }, { ok: true }]);
+    expect(r.a).toEqual([{ x: null }]);
+    expect(r.inserted).toEqual([{ x: null }]);
+    expect(r.undone).toEqual([{ mine: true }]);
+  });
+
+  it("students job A, enrolments job E, undo E, then undo A: succeeds", async () => {
+    const r = await inRolledBack(sales(), (tx) => undo(tx, chainE.a.jobId));
+    expect(r.used).toEqual([]);
+    expect(r).toMatchObject({ job: 1, students: 1, guardians: 1 });
+  });
+
+  it("students job A, students job B fills, undo B, then undo A: succeeds", async () => {
+    const r = await inRolledBack(sales(), (tx) => undo(tx, chainB.a.jobId));
+    expect(r.used).toEqual([]);
+    expect(r).toMatchObject({ job: 1, students: 1, guardians: 1 });
+  });
+
+  it("a hand edit after undo E still blocks undo A (committed earlier, or in the undo's own transaction)", async () => {
+    const committed = await inRolledBack(sales(), (tx) => usedRecords(tx, chainEdit.a.jobId));
+    expect(sorted(committed)).toEqual([entry("student", chainEdit.studentId, chainEdit.studentId, "edited")]);
+    for (const c of [chainE, chainB]) {
+      const same = await inRolledBack(sales(), async (tx) => {
+        await tx.execute(sql`update student set lead_source = 'Sửa tay', version = version + 1 where id = ${c.studentId}`);
+        return usedRecords(tx, c.a.jobId);
+      });
+      expect(sorted(same)).toEqual([entry("student", c.studentId, c.studentId, "edited")]);
+    }
+  });
+
+  it("an undone job that never touched the student does not excuse a hand edit in its undo transaction", async () => {
+    const r = await inRolledBack(sales(), async (tx) => {
+      const undone = await undo(tx, other.jobId);
+      expect(undone).toMatchObject({ used: [], job: 1 });
+      await tx.execute(sql`update student set lead_source = 'Sửa tay', version = version + 1 where id = ${chainE.studentId}`);
+      return usedRecords(tx, chainE.a.jobId);
+    });
+    expect(sorted(r)).toEqual([entry("student", chainE.studentId, chainE.studentId, "edited")]);
+  });
+
+  it("a family link cannot be moved to another student or parent (review N3), only its relationship and primary flag change", async () => {
+    const [link] = await inRolledBack(ctx("owner"), (tx) =>
+      rows<{ guardian_id: string }>(tx, sql`select guardian_id from student_guardian where student_id = ${chainE.studentId}`),
+    );
+    for (const set of [sql`student_id = ${chainB.studentId}`, sql`guardian_id = ${pre.guardianId}`]) {
+      const err = await failsIn(
+        sales(),
+        sql`update student_guardian set ${set} where student_id = ${chainE.studentId} and guardian_id = ${link.guardian_id}`,
+      );
+      expect(err.code).toBe("42501");
+    }
+    const ok = await inRolledBack(sales(), (tx) =>
+      rows(
+        tx,
+        sql`update student_guardian set relationship = 'mother', is_primary = true
+            where student_id = ${chainE.studentId} and guardian_id = ${link.guardian_id} returning 1`,
+      ),
+    );
+    expect(ok).toHaveLength(1);
+  });
+});
