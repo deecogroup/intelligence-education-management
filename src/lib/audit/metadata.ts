@@ -1,0 +1,60 @@
+import { z } from "zod";
+import { STAFF_ROLES } from "@/db/schema";
+import { SIGN_IN_FAILURE_REASONS, SIGN_IN_METHODS, type AuditAction } from "./actions";
+
+/**
+ * Per-action metadata allowlist (issue #12, first layer).
+ *
+ * Each audit action lists the metadata keys it may carry and the shape of each value. The
+ * writer keeps only listed keys whose values match; everything else is dropped. The generic
+ * sanitiser (./sanitize.ts) then runs over what is left as a second layer.
+ *
+ * Adding an action to AUDIT_ACTIONS needs an entry here (the type below enforces it). Keep
+ * values to enums, ids and counts: never names, phone numbers, emails, URLs or free text.
+ */
+
+/** A permission key of `can()`, e.g. `import.upload`. */
+export const PERMISSION_KEY = /^[a-z][a-z_]{0,31}(\.[a-z][a-z_]{0,31}){1,3}$/;
+
+type MetadataShape = Record<string, z.ZodType>;
+
+export const AUDIT_METADATA_SCHEMAS = {
+  "auth.sign_in": { method: z.enum(SIGN_IN_METHODS) },
+  "auth.sign_out": {},
+  "auth.sign_in_failed": { reason: z.enum(SIGN_IN_FAILURE_REASONS), method: z.enum(SIGN_IN_METHODS) },
+  "permission.denied": {
+    permission: z.string().regex(PERMISSION_KEY),
+    role: z.enum(STAFF_ROLES).nullable(),
+  },
+  "seed.created": {},
+} as const satisfies Record<AuditAction, MetadataShape>;
+
+export type AuditMetadataValidation = {
+  /** Listed keys with valid values. */
+  data: Record<string, unknown>;
+  /** Keys that were not listed for the action or whose value did not match. Never values. */
+  dropped: string[];
+};
+
+/** Keeps only the keys `action` allows, with values of the allowed shape. Never throws. */
+export function validateAuditMetadata(action: AuditAction, input: unknown): AuditMetadataValidation {
+  const data: Record<string, unknown> = {};
+  const dropped: string[] = [];
+  if (input === undefined || input === null) return { data, dropped };
+  if (typeof input !== "object" || Array.isArray(input)) return { data, dropped: ["<root>"] };
+  const shape: MetadataShape = AUDIT_METADATA_SCHEMAS[action];
+  for (const [key, value] of Object.entries(input)) {
+    if (value === undefined) continue;
+    const schema = Object.hasOwn(shape, key) ? shape[key] : undefined;
+    // Do not echo an unlisted key that is not identifier-shaped: it may be personal data.
+    const label = /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(key) ? key : "<invalid key>";
+    if (!schema) {
+      dropped.push(label);
+      continue;
+    }
+    const parsed = schema.safeParse(value);
+    if (parsed.success) data[key] = parsed.data;
+    else dropped.push(label);
+  }
+  return { data, dropped };
+}

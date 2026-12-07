@@ -18,6 +18,9 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
+// Relative import: drizzle-kit loads this file without the `@/` path alias. actions.ts is
+// plain data (no server-only code), so the DB CHECK and the TS type share one list.
+import { AUDIT_ACTIONS } from "../lib/audit/actions";
 
 /** Staff roles (docs/specs/roles.md). Parents and students are portal accounts, not staff. */
 export const STAFF_ROLES = [
@@ -33,7 +36,14 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 export const TENANT_STATUSES = ["active", "suspended", "closed"] as const;
 export const BRANCH_STATUSES = ["active", "closed"] as const;
 export const USER_STATUSES = ["invited", "active", "disabled"] as const;
-export const AUDIT_ACTOR_TYPES = ["user", "system", "platform"] as const;
+/**
+ * `user`: a signed-in staff member (actor_user_id required). `anonymous`: no one signed in yet
+ * (failed sign-in on an unknown account, pre-sign-in context). `system`: a background job.
+ * `platform`: support staff (their id is not stored here). Only `user` has an actor_user_id.
+ */
+export const AUDIT_ACTOR_TYPES = ["user", "anonymous", "system", "platform"] as const;
+/** Longest stored user agent; the writer truncates to this. */
+export const AUDIT_USER_AGENT_MAX = 256;
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -216,6 +226,7 @@ export const auditLog = pgTable(
     data: jsonb("data"),
     requestId: text("request_id"),
     ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -230,5 +241,15 @@ export const auditLog = pgTable(
     index("audit_log_tenant_actor_idx").on(t.tenantId, t.actorUserId, t.occurredAt.desc()),
     index("audit_log_tenant_branch_idx").on(t.tenantId, t.branchId, t.occurredAt.desc()),
     check("audit_log_actor_type_check", sql`${t.actorType} in (${inList(AUDIT_ACTOR_TYPES)})`),
+    check(
+      "audit_log_actor_user_check",
+      sql`(${t.actorType} = 'user') = (${t.actorUserId} is not null)`,
+    ),
+    // Must list exactly AUDIT_ACTIONS; tests/db/audit-actions.test.ts compares the two.
+    check("audit_log_action_check", sql`${t.action} in (${inList(AUDIT_ACTIONS)})`),
+    check(
+      "audit_log_user_agent_check",
+      sql`char_length(${t.userAgent}) <= ${sql.raw(String(AUDIT_USER_AGENT_MAX))}`,
+    ),
   ],
 );
