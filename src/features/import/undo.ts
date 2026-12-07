@@ -34,7 +34,8 @@ async function undoableJob(deps: ImportDeps, ctx: PermissionContext, jobId: stri
   authorize(ctx, "write", "import", null, { entity: { type: "import_job", id: jobId } });
   const job = await deps.repo.lockJob(ctx.tenantId, jobId);
   if (!job) return null;
-  // The branch comes from the stored job (0007 step 3): a sales user of another branch gets 403.
+  // The branch comes from the stored job (0007 step 3). Row-level security already hides another
+  // branch's job (404); this check is the backstop.
   authorize(ctx, "write", "import", job.branchId, { entity: { type: "import_job", id: job.id } });
   return job;
 }
