@@ -148,7 +148,17 @@ jobs:
           test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq migrate)")" = 0
           docker compose logs migrate | grep -q "Seeded"
       - name: Re-running migrate and seed is safe
-        run: docker compose run --rm migrate
+        run: |
+          count() { docker compose exec -T db psql -U postgres -d iem -tAc 'select count(*) from drizzle.__drizzle_migrations'; }
+          before=$(count)
+          docker compose run --rm migrate
+          test "$(count)" = "$before"
+      - name: App role sees no tenants without tenant context (RLS)
+        run: |
+          docker compose exec -T -e PGPASSWORD=dev_app_pw db \
+            psql -h db -U iem_app -d iem -tAc 'select count(*) from tenant' | grep -qx 0
+      - name: App listens on localhost only
+        run: docker compose port app 3000 | grep -q '^127.0.0.1:'
       - name: Postgres listens on localhost only
         run: docker compose port db 5432 | grep -q '^127.0.0.1:'
       - name: Show logs on failure

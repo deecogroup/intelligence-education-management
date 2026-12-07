@@ -48,6 +48,8 @@ What happens on `up`:
    applies pending migrations and replaces the two fake seed centers `mau-a` and `mau-b`, then
    exits. Re-running it is safe: applied migrations are skipped and only the seed tenants are
    replaced.
+   Note: this runs on every `up`, so anything you entered in `mau-a` or `mau-b` is wiped.
+   Create your own test center if you want data to survive restarts.
 3. `app` starts only after `migrate` exits successfully, and connects as `iem_app`, so row-level
    security always applies.
 

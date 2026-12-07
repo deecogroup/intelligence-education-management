@@ -47,7 +47,7 @@ services:
       DATABASE_URL: postgres://iem_app:dev_app_pw@db:5432/iem
       APP_ROOT_DOMAIN: localhost:3000
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       migrate:
         condition: service_completed_successfully
