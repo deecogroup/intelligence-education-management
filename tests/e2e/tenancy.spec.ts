@@ -1,16 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
+import { centerUrl } from "./center-url";
 
 // Issue #4: each center opens on its own subdomain. Needs the seeded fake centers
 // (`pnpm db:seed`): mau-a = "Trung tâm Mẫu A", mau-b = "Trung tâm Mẫu B".
 
 const NOT_FOUND_TITLE = "Không tìm thấy trang";
-
-/** `<label>.<host of baseURL>`, e.g. http://mau-a.localhost:3000/ */
-function centerUrl(baseURL: string | undefined, label: string, path = "/"): string {
-  const url = new URL(path, baseURL);
-  url.hostname = `${label}.${url.hostname}`;
-  return url.toString();
-}
 
 async function expectNotFound(page: Page, url: string) {
   const res = await page.goto(url);
@@ -62,8 +56,15 @@ test("root domain shows the neutral page and no center", async ({ page }) => {
   await expect(page.getByText("Trung tâm Mẫu A")).toHaveCount(0);
 });
 
-test("root domain answers 404 for any other path", async ({ page }) => {
-  await expectNotFound(page, "/dang-nhap");
+test("root domain answers 404 for any other path, including center pages", async ({ page }) => {
+  for (const path of ["/dang-nhap", "/login", "/staff", "/teacher", "/portal"]) {
+    await expectNotFound(page, path);
+  }
+});
+
+test("the design system is served on the root domain only", async ({ page, baseURL }) => {
+  expect((await page.goto("/design-system"))?.status()).toBe(200);
+  await expectNotFound(page, centerUrl(baseURL, "mau-a", "/design-system"));
 });
 
 // Placeholder: no page sets a cookie yet, so this passes trivially and proves nothing today.

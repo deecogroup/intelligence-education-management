@@ -1,7 +1,10 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 
 // Issue #8: shells at 375 px (project "phone") and 1280 px (project "desktop").
 // Each test attaches a full-page screenshot to the report for UX review.
+// Login, staff, teacher and portal are center pages: they run on the seeded fake center
+// mau-a (`pnpm db:seed`) and show its branding. The design system lives on the root domain.
 
 const isPhone = (info: TestInfo) => info.project.name === "phone";
 
@@ -21,25 +24,41 @@ async function expectTouchTargets(page: Page, selector: string, count: number) {
   }
 }
 
+/** The page uses the center's theme: its name in the header, its primary color behind it. */
+async function expectCenterTheme(page: Page, center: typeof CENTER_A | typeof CENTER_B) {
+  await expect(page.locator("style[data-tenant-theme]")).toHaveAttribute("data-tenant-theme", "branded");
+  const header = page.locator("header.bg-primary");
+  await expect(header.getByText(center.name, { exact: true })).toBeVisible();
+  await expect(header).toHaveCSS("background-color", center.primaryRgb);
+}
+
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-test("login page uses the default theme and fits the screen", async ({ page }, info) => {
-  await page.goto("/login");
+test("login page uses the center's theme and fits the screen", async ({ page, baseURL }, info) => {
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/login"));
   await expect(page.getByRole("heading", { level: 1, name: "Đăng nhập" })).toBeVisible();
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByLabel("Mật khẩu")).toBeVisible();
   const submit = page.getByRole("button", { name: "Đăng nhập" });
   expect((await submit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await expect(page.locator("style[data-tenant-theme]")).toHaveAttribute("data-tenant-theme", "default");
+  await expectCenterTheme(page, CENTER_A);
+  await expect(page.getByText(CENTER_B.name)).toHaveCount(0);
   await expectNoHorizontalScroll(page);
   await attachScreenshot(page, info, "login");
 });
 
-test("staff shell: sidebar on desktop, menu on phone", async ({ page }, info) => {
-  await page.goto("/staff");
+test("each center's login page shows its own branding", async ({ page, baseURL }) => {
+  await page.goto(centerUrl(baseURL, CENTER_B.label, "/login"));
+  await expectCenterTheme(page, CENTER_B);
+  await expect(page.getByText(CENTER_A.name)).toHaveCount(0);
+});
+
+test("staff shell: sidebar on desktop, menu on phone", async ({ page, baseURL }, info) => {
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff"));
+  await expectCenterTheme(page, CENTER_A);
   const userMenu = page.getByRole("button", { name: "Tài khoản" });
   await expect(userMenu).toBeVisible();
   const menuButton = page.getByRole("button", { name: "Mở menu" });
@@ -78,8 +97,9 @@ for (const shell of [
   { path: "/teacher", name: "teacher", links: ["Hôm nay", "Thời khóa biểu", "Báo cáo buổi học", "Cá nhân"] },
   { path: "/portal", name: "portal", links: ["Trang chủ", "Lịch học", "Học tập", "Học phí"] },
 ]) {
-  test(`${shell.name} shell: bottom navigation with 44 px touch targets`, async ({ page }, info) => {
-    await page.goto(shell.path);
+  test(`${shell.name} shell: bottom navigation with 44 px touch targets`, async ({ page, baseURL }, info) => {
+    await page.goto(centerUrl(baseURL, CENTER_A.label, shell.path));
+    await expectCenterTheme(page, CENTER_A);
     const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
     await expect(nav).toBeVisible();
     for (const name of shell.links) await expect(nav.getByRole("link", { name })).toBeVisible();
@@ -99,8 +119,10 @@ for (const shell of [
   });
 }
 
-test("design system: tenant branding, dialog and toast", async ({ page }, info) => {
+test("design system (root domain): default theme, sample branding, dialog and toast", async ({ page }, info) => {
   await page.goto("/design-system");
+  // The root domain has no center, so the page itself uses the neutral default theme.
+  await expect(page.locator("style[data-tenant-theme]")).toHaveAttribute("data-tenant-theme", "default");
   const branded = page.getByTestId("theme-branded");
   await expect(branded.getByTestId("tenant-logo")).toBeVisible();
   await expect(branded.getByText("Trung tâm Mẫu")).toBeVisible();

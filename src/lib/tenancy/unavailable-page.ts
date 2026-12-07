@@ -33,7 +33,7 @@ export function renderUnavailablePage(tenant: BrandingOnly): string {
   const color = safeBrandColor(tenant.primaryColor) ?? "#171717";
   const logo = safeLogoUrl(tenant.logoUrl);
   const logoTag = logo
-    ? `<img src="${escapeHtml(logo)}" alt="${escapeHtml(t("tenant.logoAlt", { name: tenant.name }))}">`
+    ? `<img src="${escapeHtml(logo)}" alt="${escapeHtml(t("shell.logoAlt", { name: tenant.name }))}">`
     : "";
   return `<!DOCTYPE html>
 <html lang="${defaultLocale}">

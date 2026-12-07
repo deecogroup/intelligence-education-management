@@ -1,10 +1,11 @@
+import { safeLogoUrl } from "@/lib/tenancy/brand";
 import { ensureContrast, isHexColor, lighten, normalizeHex, readableOn } from "./contrast";
 
 /**
  * Branding a tenant can set. Schema v1 (#3) stores `logo_url` and
  * `primary_color` on the `tenant` row; a secondary color needs a column
- * (ask the architect) and is optional here. Until the tenant is resolved from
- * the subdomain (#4), every page uses the default.
+ * (ask the architect) and is optional here. getTenantTheme() reads it for the
+ * center resolved from the subdomain (#4); the root domain uses the default.
  */
 export type TenantBranding = {
   /** Center name shown next to the logo. Falls back to the app name. */
@@ -108,24 +109,15 @@ function buildColors(primaryInput: string, secondaryInput: string | null): Theme
 
 export const DEFAULT_COLORS: ThemeColors = buildColors(DEFAULT_PRIMARY, null);
 
-function safeLogoUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  const trimmed = url.trim();
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
-  try {
-    return new URL(trimmed).protocol === "https:" ? trimmed : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Turn a tenant's branding settings into theme colors, falling back safely. */
 export function resolveTheme(branding: TenantBranding | null | undefined): ResolvedTheme {
   const primary = isHexColor(branding?.primaryColor) ? branding.primaryColor : null;
   const secondary = isHexColor(branding?.secondaryColor) ? branding.secondaryColor : null;
   return {
     name: branding?.name?.trim() || null,
-    logoUrl: safeLogoUrl(branding?.logoUrl),
+    // The shared rule for tenant logos (https or a same-origin path), also used by the
+    // suspended-center page.
+    logoUrl: safeLogoUrl(branding?.logoUrl) ?? null,
     colors: primary ? buildColors(primary, secondary) : DEFAULT_COLORS,
     branded: primary !== null,
   };

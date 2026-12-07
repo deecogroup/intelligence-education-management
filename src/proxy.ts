@@ -2,14 +2,15 @@
 // /api/health, and fixes the HTTP status before anything streams: with Cache Components a
 // notFound() inside a page would be sent with status 200.
 //
-//   root domain, path "/"              -> 200, neutral product page (app/page.tsx)
-//   root domain, any other path        -> 404
-//   active center                      -> request continues; pages read getCurrentTenant()
+//   root domain, APEX_PATHS            -> 200: "/" neutral product page, "/design-system"
+//   root domain, any other path        -> 404 (center pages like /login exist only on a center)
+//   active center, APEX_ONLY_PATHS     -> 404 (product pages are not center pages)
+//   active center, any other path      -> request continues; pages read getCurrentTenant()
 //   suspended center (any path)        -> 503, branded "temporarily unavailable" page, no sign-in
 //   unknown / closed / reserved /
 //   invalid / multi-level / other host -> 404, Vietnamese "not found" page (app/not-found.tsx)
 import { NextResponse, type NextRequest } from "next/server";
-import { APEX_PATHS, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
+import { APEX_ONLY_PATHS, APEX_PATHS, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
 import { resolveSite } from "@/lib/tenancy/site";
 import { renderUnavailablePage, UNAVAILABLE_STATUS } from "@/lib/tenancy/unavailable-page";
 
@@ -34,7 +35,7 @@ export async function proxy(request: NextRequest) {
         },
       });
     case "tenant":
-      return NextResponse.next();
+      return APEX_ONLY_PATHS.has(request.nextUrl.pathname) ? notFound(request) : NextResponse.next();
   }
 }
 

@@ -68,8 +68,20 @@ describe("proxy()", () => {
     const home = await proxy(request("localhost:3000", "/"));
     expect(home.headers.get("x-middleware-next")).toBe("1");
 
-    const other = await proxy(request("localhost:3000", "/dang-nhap"));
-    expect(new URL(other.headers.get("x-middleware-rewrite")!).pathname).toBe(NOT_FOUND_PATH);
+    const designSystem = await proxy(request("localhost:3000", "/design-system"));
+    expect(designSystem.headers.get("x-middleware-next")).toBe("1");
+
+    for (const path of ["/dang-nhap", "/login", "/staff", "/teacher", "/portal"]) {
+      const other = await proxy(request("localhost:3000", path));
+      expect(new URL(other.headers.get("x-middleware-rewrite")!).pathname, path).toBe(NOT_FOUND_PATH);
+    }
+  });
+
+  it("does not serve root-domain-only pages on a center", async () => {
+    mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+    const res = await proxy(request("mau-a.localhost:3000", "/design-system"));
+    expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe(NOT_FOUND_PATH);
+    expect(res.headers.get("x-middleware-next")).toBeNull();
   });
 });
 

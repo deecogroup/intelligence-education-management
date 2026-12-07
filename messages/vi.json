@@ -7,9 +7,6 @@
     "title": "Quản lý trung tâm ngoại ngữ",
     "status": "Hệ thống đang được xây dựng."
   },
-  "tenant": {
-    "logoAlt": "Logo {name}"
-  },
   "tenantHome": {
     "placeholder": "Trang đăng nhập dành cho nhân viên sẽ sớm có tại đây."
   },
