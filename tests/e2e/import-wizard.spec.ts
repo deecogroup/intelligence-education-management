@@ -101,7 +101,7 @@ test("check a file with repeats and errors, choose what to do, download the erro
   // An error row blocks the commit until it is skipped.
   const commit = page.getByRole("button", { name: "Nhập vào hệ thống" });
   await expect(commit).toBeDisabled();
-  await expect(page.getByText("Hãy sửa file hoặc chọn “Bỏ qua” cho 1 dòng lỗi")).toBeVisible();
+  await expect(page.getByText("Vui lòng sửa file hoặc chọn “Bỏ qua” cho 1 dòng lỗi")).toBeVisible();
   await page.getByRole("combobox", { name: "Xử lý dòng 4" }).click();
   await page.getByRole("option", { name: "Bỏ qua", exact: true }).click();
   await expect(page.locator('[data-summary="errors"] dd')).toHaveText("0");
@@ -241,7 +241,7 @@ test("a commit after another tab changed the mapping shows the check-first text 
 
   await page.getByRole("button", { name: "Xác nhận nhập" }).click();
   const alert = page.locator("main").getByRole("alert");
-  await expect(alert).toHaveText("Dữ liệu chưa được kiểm tra theo cách ghép cột hiện tại. Vui lòng quay lại kiểm tra rồi nhập.");
+  await expect(alert).toHaveText("Dữ liệu chưa được kiểm tra theo cách ghép cột hiện tại. Vui lòng kiểm tra lại trước khi nhập.");
   await expect(alert).not.toContainText("chưa có gì được lưu");
   // Not final: going back runs the check again and the commit is possible.
   await expect(page.getByRole("button", { name: "Xác nhận nhập" })).toBeEnabled();
@@ -287,7 +287,7 @@ test("the check step shows the text of each known error code", async ({ page, ba
     route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "import.something_new" } }) }),
   );
   await page.getByRole("button", { name: "Kiểm tra lại" }).click();
-  await expect(alert).toHaveText("Không kiểm tra được file. Hãy tải file lên lại.");
+  await expect(alert).toHaveText("Không kiểm tra được file. Vui lòng tải file lên lại.");
   await page.unroute("**/api/import/jobs/*/check");
   await page.getByRole("button", { name: "Kiểm tra lại" }).click();
   await expect(alert).toHaveCount(0);

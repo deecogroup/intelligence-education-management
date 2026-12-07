@@ -467,4 +467,3 @@ describe("carriesBranch: tenant and branch must be operands of the top-level AND
     expect(carriesBranch(null)).toBe(true);
   });
 });
-

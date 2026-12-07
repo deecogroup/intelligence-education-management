@@ -187,7 +187,7 @@
       "forbidden": "Bạn không có quyền nhập dữ liệu cho chi nhánh này.",
       "noFile": "Vui lòng chọn file.",
       "generic": "Có lỗi xảy ra. Vui lòng thử lại.",
-      "checkFailed": "Không kiểm tra được file. Hãy tải file lên lại."
+      "checkFailed": "Không kiểm tra được file. Vui lòng tải file lên lại."
     },
     "preview": {
       "summary": "Trang tính “{sheet}”: {total, plural, other {# dòng dữ liệu}}. Đang hiển thị {shown} dòng đầu.",
@@ -271,7 +271,7 @@
       },
       "downloadErrors": "Tải file lỗi (.xlsx)",
       "commit": "Nhập vào hệ thống",
-      "commitBlocked": "Hãy sửa file hoặc chọn “Bỏ qua” cho {count, plural, other {# dòng lỗi}} trước khi nhập.",
+      "commitBlocked": "Vui lòng sửa file hoặc chọn “Bỏ qua” cho {count, plural, other {# dòng lỗi}} trước khi nhập.",
       "errorFile": {
         "sheet": "Dòng cần sửa",
         "row": "Dòng trong file gốc",
@@ -369,7 +369,7 @@
       "duplicate_field": "Mỗi trường chỉ được ghép với một cột. Trường bị ghép nhiều lần: {fields}.",
       "invalid_mapping": "Cách ghép cột không khớp với file. Vui lòng tải lại trang rồi ghép cột lại.",
       "not_editable": "Lần nhập này đã kết thúc (đã lưu hoặc không thành công) nên không thay đổi được nữa. Để nhập tiếp, vui lòng tải file lên lại.",
-      "check_first": "Dữ liệu chưa được kiểm tra theo cách ghép cột hiện tại. Vui lòng quay lại kiểm tra rồi nhập.",
+      "check_first": "Dữ liệu chưa được kiểm tra theo cách ghép cột hiện tại. Vui lòng kiểm tra lại trước khi nhập.",
       "check_changed": "Dữ liệu của trung tâm đã thay đổi kể từ lúc kiểm tra (ví dụ có người vừa nhập cùng học viên). Vui lòng kiểm tra lại trước khi nhập.",
       "no_mapping": "Chưa ghép cột cho file này. Vui lòng ghép cột trước khi kiểm tra.",
       "file_missing": "Không tìm thấy file đã tải lên. Vui lòng tải file lên lại.",
