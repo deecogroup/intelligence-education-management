@@ -12,8 +12,11 @@ const [A, B] = SEED_TENANTS;
 /** Platform tables that carry tenant_id but deliberately have no RLS (architecture.md). */
 const NO_RLS_ALLOWLIST = ["tenant_domain"];
 
-/** Sign-in tables that no signed-in context reads (one_time_code; login_attempt, drizzle/0008). */
-const PRE_SIGN_IN_ONLY = ["one_time_code", "login_attempt"];
+/**
+ * Sign-in tables that no signed-in context reads (one_time_code; login_attempt, drizzle/0008;
+ * code_check_failure, drizzle/0010).
+ */
+const PRE_SIGN_IN_ONLY = ["one_time_code", "login_attempt", "code_check_failure"];
 
 const ctxFor = (t: typeof A): RequestContext => {
   const owner = t.users.find((u) => u.role === "owner")!;

@@ -1,7 +1,15 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, gt, lt, sql } from "drizzle-orm";
-import { anonymousContext, authSession as session, oneTimeCode, portalAccount, withTenant, type Tx } from "@/db";
+import {
+  anonymousContext,
+  authSession as session,
+  codeCheckFailure,
+  oneTimeCode,
+  portalAccount,
+  withTenant,
+  type Tx,
+} from "@/db";
 import { audit, type AuditRequest } from "@/lib/audit";
 import type { PortalSignInFailureReason, SignInMethod } from "@/lib/audit/actions";
 import { env } from "@/lib/env";
@@ -12,7 +20,7 @@ import { SESSION_ABSOLUTE_MS, SESSION_EXTEND_INTERVAL_MS, SESSION_IDLE_MS } from
 import { ipRateLimitBucket } from "../rate-limit";
 import { generateSessionToken, hashSessionToken } from "../token";
 import { CODE_TTL_MS, codeMatches, generateCode, hashCode, MAX_CODE_ATTEMPTS, unusableCodeHash } from "./code";
-import { isOverSendLimit, type SendLimits } from "./limits";
+import { isOverCheckLimit, isOverSendLimit, type SendLimits } from "./limits";
 
 // Portal sign-in with a phone number and a one-time code (issue #43, ADR 0010). Everything here
 // runs in the anonymous context of the center from the host; family data is reached only
@@ -31,6 +39,7 @@ export function sendLimitsFromEnv(): SendLimits {
     maxPerIp: e.OTP_MAX_PER_IP,
     windowMs: e.OTP_WINDOW_MINUTES * 60 * 1000,
     maxPerPhonePerDay: e.OTP_MAX_PER_PHONE_PER_DAY,
+    maxCheckFailuresPerIp: e.OTP_MAX_CHECK_FAILURES_PER_IP,
   };
 }
 
@@ -60,7 +69,13 @@ function methodFor(channel: string): SignInMethod {
 function auditFailure(
   tx: Tx,
   tenantId: string,
-  input: { accountId: string | null; reason: PortalSignInFailureReason; method: SignInMethod; phone: string; request: AuditRequest },
+  input: {
+    accountId: string | null;
+    reason: PortalSignInFailureReason;
+    method: SignInMethod;
+    phone: string;
+    request: AuditRequest;
+  },
 ): Promise<void> {
   return audit(
     anonymousContext(tenantId),
@@ -123,7 +138,13 @@ export async function requestPortalCode(
         byIp = r.n;
       }
       if (isOverSendLimit({ phone: byPhone.n, phoneDay: byPhoneDay.n, ip: byIp }, limits)) {
-        await auditFailure(tx, tenantId, { accountId: null, reason: "rate_limited", method: methodFor(route), phone, request });
+        await auditFailure(tx, tenantId, {
+          accountId: null,
+          reason: "rate_limited",
+          method: methodFor(route),
+          phone,
+          request,
+        });
         return { ok: false as const, error: "rate_limited" as const };
       }
 
@@ -169,13 +190,33 @@ export async function verifyPortalCode(
   const key = hmacKey(options);
   const ip = normalizeIp(input.request.ip);
   const request: AuditRequest = { ...input.request, ip };
+  const ipBucket = ipRateLimitBucket(ip);
+  const limits = options.limits ?? sendLimitsFromEnv();
   const { tenantId } = input;
   const candidate = /^[0-9]{6}$/.test(input.code) ? input.code : null;
 
   return withTenant(
     anonymousContext(tenantId),
     async (tx) => {
-      await lockKeys(tx, [codeLockKey(tenantId, "phone", phone)]);
+      const keys = [codeLockKey(tenantId, "phone", phone)];
+      if (ipBucket) keys.push(codeLockKey(tenantId, "ip", ipBucket));
+      await lockKeys(tx, keys);
+      // Per-IP limit on failed checks (ADR 0010 "Checks per IP", #64): refused before the code
+      // row is read, so a refused check neither uses a guess nor adds a row.
+      if (ipBucket) {
+        const windowStart = sql`now() - make_interval(secs => ${limits.windowMs / 1000})`;
+        const [failures] = await tx
+          .select({ n: count() })
+          .from(codeCheckFailure)
+          .where(
+            and(
+              eq(codeCheckFailure.tenantId, tenantId),
+              eq(codeCheckFailure.ip, sql`${ipBucket}::inet`),
+              gt(codeCheckFailure.createdAt, windowStart),
+            ),
+          );
+        if (isOverCheckLimit(failures.n, limits)) return { ok: false as const, error: "rate_limited" as const };
+      }
       const [row] = await tx
         .select({
           id: oneTimeCode.id,
@@ -208,18 +249,34 @@ export async function verifyPortalCode(
         .update(oneTimeCode)
         .set({ attempts: sql`${oneTimeCode.attempts} + 1` })
         .where(eq(oneTimeCode.id, row.id));
-      const right = candidate !== null && codeMatches(row.codeHash, hashCode(key, { tenantId, phone, code: candidate }));
+      const right =
+        candidate !== null && codeMatches(row.codeHash, hashCode(key, { tenantId, phone, code: candidate }));
       if (!right) {
+        if (ipBucket) await tx.insert(codeCheckFailure).values({ tenantId, ip: ipBucket });
         await fail("invalid_code");
         return { ok: false as const, error: "invalid_code" as const };
       }
 
-      await tx.update(oneTimeCode).set({ consumedAt: sql`now()` }).where(eq(oneTimeCode.id, row.id));
+      await tx
+        .update(oneTimeCode)
+        .set({ consumedAt: sql`now()` })
+        .where(eq(oneTimeCode.id, row.id));
       const [opened] = (await tx.execute(
-        sql`select outcome, portal_account_id from public.app_portal_open_account(${row.id}::uuid)`,
-      )) as unknown as [{ outcome: string; portal_account_id: string | null }];
+        sql`select outcome, portal_account_id, phone_moved, previous_phone_masked, detached_account_id
+              from public.app_portal_open_account(${row.id}::uuid)`,
+      )) as unknown as [
+        {
+          outcome: string;
+          portal_account_id: string | null;
+          phone_moved: boolean | null;
+          previous_phone_masked: string | null;
+          detached_account_id: string | null;
+        },
+      ];
       if (opened.outcome !== "signed_in" || !opened.portal_account_id) {
-        const reason = (["not_eligible", "account_disabled", "phone_conflict"] as const).find((r) => r === opened.outcome);
+        const reason = (["not_eligible", "account_disabled", "phone_conflict"] as const).find(
+          (r) => r === opened.outcome,
+        );
         await fail(reason ?? "not_eligible", opened.portal_account_id);
         return { ok: false as const, error: "not_allowed" as const };
       }
@@ -241,6 +298,27 @@ export async function verifyPortalCode(
         ip,
         userAgent: cleanUserAgent(input.userAgent ?? input.request.userAgent),
       });
+      // Phone changes made by app_portal_open_account (0010, #64), for takeover investigations.
+      if (opened.detached_account_id) {
+        await audit(
+          anonymousContext(tenantId),
+          "portal.account_detached",
+          "portal_account",
+          opened.detached_account_id,
+          { previousMasked: maskPhone(phone) },
+          { tx, request, actor: { type: "anonymous" } },
+        );
+      }
+      if (opened.phone_moved) {
+        await audit(
+          anonymousContext(tenantId),
+          "portal.phone_moved",
+          "portal_account",
+          accountId,
+          { method, previousMasked: opened.previous_phone_masked ?? undefined, recipientMasked: maskPhone(phone) },
+          { tx, request, actor: { type: "anonymous" } },
+        );
+      }
       await audit(
         anonymousContext(tenantId),
         "portal.sign_in",
@@ -257,7 +335,10 @@ export async function verifyPortalCode(
 
 function cleanUserAgent(value: string | null | undefined): string | null {
   if (!value) return null;
-  const v = value.replace(/[^\x20-\x7e]/g, "").trim().slice(0, 512);
+  const v = value
+    .replace(/[^\x20-\x7e]/g, "")
+    .trim()
+    .slice(0, 512);
   return v.length > 0 ? v : null;
 }
 
@@ -276,7 +357,11 @@ export type PortalSession = {
  * expired → deleted; disabled account → all its sessions deleted; no student left to see →
  * deleted. Extends the idle window at most hourly. Runs in the caller's anonymous transaction.
  */
-export async function validatePortalSessionToken(tx: Tx, tenantId: string, token: string): Promise<PortalSession | null> {
+export async function validatePortalSessionToken(
+  tx: Tx,
+  tenantId: string,
+  token: string,
+): Promise<PortalSession | null> {
   const tokenHash = hashSessionToken(token);
   const [row] = await tx
     .select({
@@ -336,7 +421,10 @@ export async function validatePortalSessionToken(tx: Tx, tenantId: string, token
 function parseUuidArray(value: string[] | string | null): string[] {
   if (Array.isArray(value)) return value;
   if (!value || value === "{}") return [];
-  return value.replace(/^\{|\}$/g, "").split(",").filter(Boolean);
+  return value
+    .replace(/^\{|\}$/g, "")
+    .split(",")
+    .filter(Boolean);
 }
 
 /** Sign-out: deletes a portal session row. Returns the account it belonged to, or null. */
@@ -348,11 +436,15 @@ export async function deletePortalSession(tx: Tx, token: string): Promise<string
   return row?.portalAccountId ?? null;
 }
 
-/** Cleanup (ADR 0010 "Retention"): code rows 24 hours after they expired. Returns how many. */
+/**
+ * Cleanup (ADR 0010 "Retention"): code rows 24 hours after they expired, and failed-check rows
+ * older than 24 hours. Returns how many code rows went (check rows are not counted).
+ */
 export async function deleteOldCodes(tx: Tx): Promise<number> {
   const rows = await tx
     .delete(oneTimeCode)
     .where(lt(oneTimeCode.expiresAt, sql`now() - interval '24 hours'`))
     .returning({ id: oneTimeCode.id });
+  await tx.delete(codeCheckFailure).where(lt(codeCheckFailure.createdAt, sql`now() - interval '24 hours'`));
   return rows.length;
 }

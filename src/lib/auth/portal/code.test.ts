@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CODE_TTL_MS, codeMatches, generateCode, hashCode, unusableCodeHash } from "./code";
-import { isOverSendLimit } from "./limits";
+import { isOverCheckLimit, isOverSendLimit } from "./limits";
 
 const KEY = "test-only-otp-hmac-key-0123456789abcdef";
 const T = "00000000-0000-4000-8000-00000000000a";
@@ -43,7 +43,13 @@ it("keeps the code lifetime in step with what the page and the SMS say (5 phút)
 });
 
 describe("send limits", () => {
-  const limits = { maxPerPhone: 3, maxPerIp: 10, windowMs: 15 * 60_000, maxPerPhonePerDay: 10 };
+  const limits = {
+    maxPerPhone: 3,
+    maxPerIp: 10,
+    windowMs: 15 * 60_000,
+    maxPerPhonePerDay: 10,
+    maxCheckFailuresPerIp: 20,
+  };
   it.each([
     [{ phone: 2, phoneDay: 9, ip: 9 }, false],
     [{ phone: 3, phoneDay: 3, ip: 0 }, true],
@@ -51,4 +57,9 @@ describe("send limits", () => {
     [{ phone: 0, phoneDay: 0, ip: 10 }, true],
     [{ phone: 0, phoneDay: 0, ip: null }, false],
   ])("%j → limited %s", (counts, limited) => expect(isOverSendLimit(counts, limits)).toBe(limited));
+
+  it("refuses checks once the failures from an IP reach the limit", () => {
+    expect(isOverCheckLimit(19, limits)).toBe(false);
+    expect(isOverCheckLimit(20, limits)).toBe(true);
+  });
 });

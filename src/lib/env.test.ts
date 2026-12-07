@@ -157,6 +157,7 @@ describe("parseEnv", () => {
     it("defaults the send limits to 3 per phone and 10 per IP in 15 minutes, 10 per phone a day", () => {
       const e = parseEnv({});
       expect([e.OTP_MAX_PER_PHONE, e.OTP_MAX_PER_IP, e.OTP_WINDOW_MINUTES, e.OTP_MAX_PER_PHONE_PER_DAY]).toEqual([3, 10, 15, 10]);
+      expect(e.OTP_MAX_CHECK_FAILURES_PER_IP).toBe(20);
       expect(() => parseEnv({ OTP_MAX_PER_PHONE: "0" })).toThrow();
     });
   });

@@ -17,6 +17,7 @@ import {
   classEnrolment,
   classPattern,
   classSession,
+  codeCheckFailure,
   consentRecord,
   course,
   courseBranch,
@@ -270,6 +271,8 @@ async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
     success: false,
     reason: "wrong_password",
   });
+  // One failed portal code check from the same documentation IP (its /32 bucket, 0010).
+  await tx.insert(codeCheckFailure).values({ tenantId, ip: "192.0.2.10/32" });
 }
 
 /**

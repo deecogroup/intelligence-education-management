@@ -27,6 +27,18 @@ export const AUDIT_ACTIONS = [
   "portal.sign_in_failed",
   /** A portal session was ended by its holder. Actor = `anonymous`; entity = the `portal_account`. */
   "portal.sign_out",
+  /**
+   * A portal account moved to its holder's new phone at sign-in (staff had changed the
+   * holder's phone; issue #64). Actor = `anonymous`; entity = the `portal_account`. Masked old
+   * phone (absent when the account was detached) and masked new phone.
+   */
+  "portal.phone_moved",
+  /**
+   * A portal account was detached from a phone its holder no longer has, because another
+   * holder signed in with that phone (issue #64). Actor = `anonymous`; entity = the detached
+   * `portal_account`; masked phone it lost.
+   */
+  "portal.account_detached",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

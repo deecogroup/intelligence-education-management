@@ -5,6 +5,8 @@ export type SendLimits = {
   maxPerIp: number;
   windowMs: number;
   maxPerPhonePerDay: number;
+  /** Failed code checks per IP bucket per window (#64). */
+  maxCheckFailuresPerIp: number;
 };
 
 export type SendCounts = {
@@ -21,4 +23,9 @@ export function isOverSendLimit(counts: SendCounts, limits: SendLimits): boolean
   if (counts.phone >= limits.maxPerPhone) return true;
   if (counts.phoneDay >= limits.maxPerPhonePerDay) return true;
   return counts.ip !== null && counts.ip >= limits.maxPerIp;
+}
+
+/** Limited once the failed checks from this IP bucket in the window reach the limit. */
+export function isOverCheckLimit(failures: number, limits: SendLimits): boolean {
+  return failures >= limits.maxCheckFailuresPerIp;
 }
