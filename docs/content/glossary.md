@@ -39,14 +39,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 |---|---|---|---|
 | `lead` | Học viên tiềm năng ⚠️ | Lead, data, khách hàng tiềm năng | Q4. Short form in tables: "Tiềm năng". |
 | `leadSource` | Nguồn | Kênh | |
-| `leadStage` | Giai đoạn | Trạng thái | Stage names below are a tenant setting; these are the defaults (defaults #6). |
-| `enquiry` | Mới liên hệ | | |
-| `placementTest` | Kiểm tra đầu vào | Test đầu vào | Also the assessment type. |
-| `trial` | Học thử | | Also the roster tag. |
-| `trialDone` | Đã học thử | | |
-| `enrolled` | Đã ghi danh | | |
-| `lost` | Không đăng ký | Mất, fail | |
-| `lostReason` | Lý do không đăng ký | | |
+| `leadStage` | Giai đoạn | Trạng thái | See the value table below. |
+| `lostReason` | Lý do không ghi danh | | Reason list is a tenant setting. |
 | `assignee` | Người phụ trách | | |
 | `pipeline` | Quy trình tư vấn | Phễu, pipeline | |
 | `referral` | Giới thiệu | | |
@@ -60,6 +54,17 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `leaderboard` | Bảng xếp hạng | | |
 | `conversionRate` | Tỷ lệ chuyển đổi | | |
 | `creditedTo` | Tư vấn viên ghi nhận | | Who gets credit for an enrolment. |
+
+**Lead stage** (`leadStage`, defaults #6). The stage list is a tenant setting; these are the default system values and labels. It is a separate enum from `studentStatus`.
+
+| Value | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `enquiry` | Mới liên hệ | | |
+| `placement_test` | Kiểm tra đầu vào | Test đầu vào | Also the assessment type. |
+| `trial` | Học thử | | Also the roster tag. |
+| `trial_done` | Đã học thử | | |
+| `enrolled` | Đã ghi danh | | |
+| `lost` | Không ghi danh | Mất, fail, không đăng ký | |
 
 ## 3. Courses, enrolments and student status
 
@@ -92,16 +97,25 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `duplicate` | Hồ sơ trùng | | |
 | `profile` | Hồ sơ | | Student or teacher record. |
 
-**Student status** (`studentStatus`)
+**Student status** (`studentStatus`), per `00-overview.md`. Pause belongs to an enrolment, not to the student.
 
 | Value | Vietnamese |
 |---|---|
 | `lead` | Tiềm năng |
 | `enrolled` | Đang học |
-| `paused` | Bảo lưu |
 | `left` | Đã nghỉ |
 
-**Leaving reason** (`leavingReason`)
+**Enrolment status** (`enrolmentStatus`)
+
+| Value | Vietnamese |
+|---|---|
+| `active` | Đang học |
+| `paused` | Bảo lưu |
+| `completed` | Đã hoàn thành |
+| `transferred` | Đã chuyển |
+| `refunded` | Đã hoàn học phí |
+
+**Leaving reason** (`leavingReason`). Default list; the reasons are a tenant setting.
 
 | Value | Vietnamese |
 |---|---|
@@ -116,7 +130,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 
 | Code key | Vietnamese | Avoid | Notes |
 |---|---|---|---|
-| `class` | Lớp học | | Short form: "Lớp". |
+| `class` | Lớp học | | Short form: "Lớp". `class` is a reserved word: fine as an i18n key; identifiers use `classId` / `ClassGroup`, table `classes`. |
 | `session` | Buổi học | Tiết, ca | Short form: "Buổi". One meeting of a class. |
 | `weeklyPattern` | Lịch học hằng tuần | Lịch cố định | |
 | `schedule` | Lịch học | | |
@@ -173,8 +187,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `materials` | Tài liệu | Học liệu | |
 | `partlyCovered` | Học chưa hết bài | | Rest carries over. |
 | `teacherNote` | Nhận xét của giáo viên | Ghi chú | |
-| `homework` / `exercise` | Bài tập về nhà | BTVN | Short form: "Bài tập". |
-| `dueDate` (homework) | Hạn nộp | Deadline | |
+| `homework` | Bài tập về nhà | BTVN, bài tập (as a separate key) | Short form: "Bài tập". The spec's "exercises" are the same concept. |
+| `homeworkDueDate` | Hạn nộp | Deadline | |
 | `assessment` | Bài kiểm tra | Test | |
 | `midCourseTest` | Kiểm tra giữa khóa | | |
 | `endOfCourseTest` | Kiểm tra cuối khóa | | |
@@ -196,7 +210,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `eInvoice` | Hóa đơn điện tử | | Later release. |
 | `paymentSchedule` | Lịch đóng học phí | | |
 | `instalment` | Đợt đóng | Kỳ, trả góp | "Đợt 1/3". |
-| `dueDate` (payment) | Hạn đóng | | |
+| `paymentDueDate` | Hạn đóng | | |
 | `gracePeriod` | Thời gian ân hạn ⚠️ | Gia hạn | Q8. Never "gia hạn", which means renewal. |
 | `overdueList` | Danh sách quá hạn | | |
 | `followUpTask` | Việc cần làm | Task | |
@@ -206,7 +220,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `unearnedTuition` | Học phí thu trước ⚠️ | | Received but not yet earned. Q9. |
 | `teachingMargin` | Lãi gộp giảng dạy ⚠️ | Lợi nhuận | Must not read as profit. Q9. |
 
-**Tuition status** (`tuitionStatus`): `paid` Đã đóng đủ · `partly_paid` Đóng một phần · `overdue` Quá hạn
+**Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn. `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
 
 ## 8. Promotions and discounts
 
@@ -250,6 +264,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 |---|---|---|---|
 | `portal` | Cổng thông tin | Portal | Parent and student portal. |
 | `childSwitcher` | Chọn con | | Portal header. |
+| `studentName` / `teacherName` / `centerName` / `branchName` / `className` | (variables) | | Full names in messages; see `copy-guidelines.md`. |
+| `sessionDate` / `amount` | (variables) | | Formatted with the rules below. |
 | `oneTimeCode` | Mã xác nhận | OTP, mã xác thực | |
 | `signIn` / `signOut` | Đăng nhập / Đăng xuất | Login | |
 | `zaloOa` | Zalo OA | | Brand name, keep as is. |
@@ -271,7 +287,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `errorFile` | File lỗi | | |
 | `export` | Xuất Excel / Xuất PDF | Export | |
 | `approval` | Duyệt | Phê duyệt | Verbs: Duyệt / Từ chối. Status: Chờ duyệt / Đã duyệt / Đã từ chối. |
-| `activeStudent` | Học viên đang học | | Enrolled during the month. |
+| `activeStudent` | Học viên hoạt động trong tháng | Học viên đang học | Enrolled during the month (billing and dashboard). Not the same as status `enrolled`. |
 | `renewalRate` | Tỷ lệ gia hạn | | |
 | `fillRate` | Tỷ lệ lấp đầy | | |
 | `attendanceRate` | Tỷ lệ chuyên cần | | |
@@ -295,7 +311,7 @@ Buttons use these verbs. See `copy-guidelines.md` for how to write them.
 
 ## Formatting rules
 
-Use the shared formatters in code (`Intl` with locale `vi-VN` and the tenant time zone). Never format by hand in a component.
+Use the shared formatters in code (next-intl `formats` plus small helpers, with locale `vi-VN` and the tenant time zone). Never format by hand in a component. Plain `Intl` output differs from some rules below (it gives "Chủ Nhật", "Th 2", "tháng 12, 2026"), so the weekday, month and compact-money forms come from those helpers, and times use `hourCycle: 'h23'`.
 
 ### Spelling and text
 
@@ -310,7 +326,7 @@ Use the shared formatters in code (`Intl` with locale `vi-VN` and the tenant tim
 - Money is an integer number of đồng. Display: `1.500.000 ₫` (number, non-breaking space, ₫), which is `Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })`. No decimals ever.
 - Negative amounts (refunds, deductions): `-500.000 ₫`. In tables, also mark them in the error color.
 - Zero: `0 ₫`. Missing: `—`.
-- Compact form only on dashboard cards and charts: `1,5 triệu`, `2,3 tỷ`. Tables, receipts, statements and messages always show the full amount.
+- Compact form only on dashboard cards and charts: `1,5 triệu`, `2,3 tỷ` (`notation: 'compact', compactDisplay: 'long'`). Tables, receipts, statements and messages always show the full amount.
 - Percent: no space, `10%`, `12,5%`.
 - Input fields accept `1500000`, `1.500.000` or `1,500,000` and store the integer.
 
@@ -322,7 +338,7 @@ Use the shared formatters in code (`Intl` with locale `vi-VN` and the tenant tim
 - Month: `Tháng 12/2026`. Weeks start on Monday.
 - Ranges: `07/12/2026 – 13/12/2026`; same year: `07/12 – 13/12/2026`.
 - Relative words only for the next or last few days: Hôm nay, Ngày mai, Hôm qua. Otherwise show the date.
-- Dates are stored in UTC and shown in the tenant's time zone (default `Asia/Ho_Chi_Minh`).
+- Points in time (`timestamptz`) are stored in UTC and shown in the tenant's time zone (default `Asia/Ho_Chi_Minh`). Calendar dates (birth date, due date, holiday, session date) are stored as plain `date` values in the tenant's calendar and never converted.
 
 ### Times
 
@@ -341,7 +357,7 @@ Use the shared formatters in code (`Intl` with locale `vi-VN` and the tenant tim
 ### Names
 
 - Vietnamese order: family name, middle name, given name ("Nguyễn Văn An"). Show the full name in lists.
-- Sort and address by the given name (last word): lists sorted by "An", greetings use "An". Ask the `architect` how the given name is stored.
+- Sort and address by the given name (last word): lists sorted by "An", greetings use "An". Stored as `full_name` plus an editable `given_name` that defaults to the last word; sort by `given_name`, then `full_name`.
 - Class codes and course names are shown exactly as the center enters them.
 
 ## Open questions for the pilot center

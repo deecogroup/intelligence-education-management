@@ -80,7 +80,7 @@ Templates themselves live in `docs/content/messages/` (week 3). Rules for writin
 
 - Factual and short, so Zalo approves them: one purpose per message, no advertising inside a care message.
 - Structure: greeting ("Kính gửi Quý phụ huynh,") → the fact → what the parent can do (with a portal link) → "Trân trọng, {centerName}".
-- Variables in `{camelCase}` matching the glossary code keys: `{studentName}`, `{sessionDate}`, `{amount}`. Formatting rules from `glossary.md` apply to every variable.
+- Variables in `{camelCase}`, built from glossary code keys: `{studentName}`, `{sessionDate}`, `{amount}`. Formatting rules from `glossary.md` apply to every variable.
 - Money in messages is always the full amount: `1.500.000 ₫`.
 - Never include anything a parent of another child could misuse: no other students' names, no teacher phone numbers.
 
