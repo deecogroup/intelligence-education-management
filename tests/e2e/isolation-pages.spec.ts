@@ -13,7 +13,7 @@ import { SESSION_COOKIE, signIn } from "./sign-in";
 // Pages are discovered from src/app/staff and src/app/teacher; `/<shell>/[section]` is expanded
 // from the navigation config. A new static staff page must declare its permission in
 // PAGE_PERMISSIONS (null = open to all staff), and any other dynamic segment, in either shell,
-// fails the discovery test until this file learns how to fill it: no page is skipped silently.
+// fails the discovery test until DYNAMIC_FILLS says how to fill it: no page is skipped silently.
 
 const APP_DIR = path.join(__dirname, "..", "..", "src", "app");
 const FORBIDDEN_TEXT = "Bạn không có quyền xem trang này";
@@ -25,6 +25,16 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/[section]": "per-section",
   "/staff/students/import": { action: "write", resource: "import" },
   "/staff/courses": { action: "read", resource: "courses" },
+  "/staff/students": { action: "read", resource: "students" },
+  "/staff/students/[studentId]": { action: "read", resource: "students" },
+};
+
+/**
+ * Values for dynamic segments other than `/<shell>/[section]`. A branch-1 seed student: roles
+ * without branch 1 get the 404 page (no hint it exists), which is not a refusal.
+ */
+const DYNAMIC_FILLS: Record<string, string> = {
+  "/staff/students/[studentId]": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
 };
 
 type StaffPage = { path: string; permission: SectionPermission; shell: ShellKind };
@@ -61,6 +71,9 @@ function discoverPages(shell: "staff" | "teacher"): Discovery {
         if (patterns.includes(p)) continue;
         pages.push({ path: p, permission: shell === "staff" ? staffSectionPermission(section) : null, shell });
       }
+    } else if (pattern.includes("[") && Object.hasOwn(DYNAMIC_FILLS, pattern)) {
+      const p = pattern.replace(/\[[^\]]+\]/, DYNAMIC_FILLS[pattern]);
+      pages.push({ path: p, permission: declared === "per-section" || declared === undefined ? null : declared, shell });
     } else if (pattern.includes("[")) {
       unhandled.push(pattern);
     } else {

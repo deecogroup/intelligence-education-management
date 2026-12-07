@@ -921,7 +921,8 @@ Enrolments are imported through the same job and row tables as students (#28). T
 - **Commit transaction stamp:** `import_job.committed_xact` (`xid8`) is the transaction that
   set the job `committed`; it does not change on undo. `enrolment_price.created_at` and
   `enrolment_price.last_write_xact` are overwritten on INSERT by the `enrolment_price_stamp`
-  trigger (`now()`, `pg_current_xact_id()`), so app values for them are ignored.
+  trigger (`now()`, `pg_current_xact_id()`; `search_path` pinned to `pg_catalog, pg_temp`), so
+  app values for them are ignored.
 - **Who saves an import:** entering `committed` (INSERT or UPDATE) needs a `user` actor with
   role owner, branch_manager or sales (`42501` otherwise, including the accountant, who keeps
   read access to records). This covers student imports too.
@@ -952,10 +953,16 @@ Enrolments are imported through the same job and row tables as students (#28). T
   deleted (RLS filters it): the undo must compare the deleted count with the job's enrolments.
 - **Rollback** refuses while `import.student_enrolled` entries, enrolment jobs or mappings, or
   end dates exist.
-- **Renumbering a migration** (0016 moved from journal idx 14 to 15 when 0015 merged first):
-  also raise its `_journal.json` `when` above the previous entry's and regenerate its snapshot
-  so `prevId` chains to the previous snapshot's `id`; drizzle silently skips a migration whose
-  `when` is older than the last one applied.
+- **Renumbering a migration** (0016 moved from journal idx 14 to 15 when 0015 merged first,
+  then to 16 when 0014 merged after 0015): also raise its `_journal.json` `when` above the
+  previous entry's, keep its audit action list equal to the previous migration's plus its own
+  (and its down equal to the previous one's), and regenerate its snapshot so `prevId` chains
+  to the previous snapshot's `id`; drizzle silently skips a migration whose `when` is older
+  than the last one applied. drizzle-kit picks the previous snapshot by sorting file names, not
+  by journal order, and names the new files by journal length: when file numbers and journal
+  order differ, move the later-numbered snapshots aside (and drop the migration's own journal
+  entry) while regenerating, then restore them byte-identical and check that
+  `drizzle-kit generate` reports no schema changes.
 
 ### Migrated: message send log (issue #42, `drizzle/0007_message_send_log.sql`, `0009`; policies narrowed in `drizzle/0008_job_context_and_schedule_hardening.sql`)
 
@@ -966,6 +973,21 @@ Enrolments are imported through the same job and row tables as students (#28). T
 - Written only by `sendOneTimeCode()` (`src/lib/messaging/`, in `anonymousContext(tenantId)`)
   and later the message queue (under `withSystemActor`); no `INSERT ... RETURNING` (the
   owner-only SELECT policy would refuse it).
+
+### Migrated: student list and profile (issue #32, `drizzle/0014_student_list_and_profile.sql`)
+
+- `app_fold_text(text)`: the shared database helper for accent- and case-insensitive search
+  (NFC, ASCII lower-case, Vietnamese marks removed, đ to d). Other slices (leads in D,
+  teachers in C) reuse it rather than writing their own. It folds letters only: unlike
+  `normalizeName()` in `src/features/import/check.ts` it keeps spacing and punctuation.
+  Its IMMUTABLE label relies on the Unicode tables of the Postgres major version, which
+  matters only once it backs an index (rebuild such indexes after a major upgrade).
+- Student list keyset: `(lower(full_name), id)` on `student_tenant_name_idx`
+  (`tenant_id, lower(full_name), id`). Byte order for accented letters; the Vietnamese sort
+  order is an owner question (defaults row 82).
+- Audit: `student.list_viewed` (one per list load, counts and whether a search term was
+  given) and `student.viewed` (one per profile open, `tuitionShown` when agreed prices were
+  in the response).
 
 ## 5. Open items
 

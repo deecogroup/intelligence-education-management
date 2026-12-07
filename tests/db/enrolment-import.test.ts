@@ -491,6 +491,14 @@ describe("undo exception cannot be forged (enrolment_price stamps)", () => {
     expect(r).toEqual([{ now_at: true, own_xact: true }]);
   });
 
+  it("enrolment_price_stamp pins its search_path, so nothing on the path can shadow now() or pg_current_xact_id()", async () => {
+    const r = await rows<{ secdef: boolean; config: string[] | null }>(
+      app.db,
+      sql`select prosecdef as secdef, proconfig as config from pg_proc where proname = 'enrolment_price_stamp'`,
+    );
+    expect(r).toEqual([{ secdef: false, config: ["search_path=pg_catalog, pg_temp"] }]);
+  });
+
   it("keeps price-less imports that got a hand price later: backdated, or from a transaction begun before the commit", async () => {
     const sales = ctx("sales");
     // Finished history only (no student status change), on students the fixture job also uses.
@@ -604,7 +612,7 @@ describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
     expect((err as Error).message).toMatch(/enrolment import jobs or saved mappings exist/);
   });
 
-  it("restores the 0013 key, grants and action list once the enrolment imports are gone", async () => {
+  it("restores the pre-0016 mapping key, grants and 0014 action list, and drops the stamps, once the enrolment imports are gone", async () => {
     const r = await ownerRolledBack(async (tx) => {
       await tx.unsafe(`ALTER TABLE import_job NO FORCE ROW LEVEL SECURITY; ALTER TABLE enrolment NO FORCE ROW LEVEL SECURITY;
         ALTER TABLE enrolment_price NO FORCE ROW LEVEL SECURITY; ALTER TABLE import_mapping NO FORCE ROW LEVEL SECURITY;
@@ -622,15 +630,38 @@ describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
         where grantee = 'iem_app' and table_name = 'import_job' order by 1`;
       const cols = await tx<{ n: number }[]>`select count(*)::int as n from information_schema.columns
         where table_name in ('import_job', 'import_mapping', 'enrolment') and column_name in ('kind', 'end_date')`;
-      return { pk: pk.def, chk: chk.def, grants: grants.map((g) => g.privilege_type), cols: cols[0].n };
+      const stamps = await tx<{ table_name: string; column_name: string }[]>`select table_name, column_name
+        from information_schema.columns
+        where (table_name = 'import_job' and column_name = 'committed_xact')
+           or (table_name = 'enrolment_price' and column_name = 'last_write_xact')`;
+      const [trg] = await tx<{ n: number }[]>`select count(*)::int as n from pg_trigger
+        where tgrelid = 'public.enrolment_price'::regclass and tgname = 'enrolment_price_stamp'`;
+      const [fn] = await tx<{ n: number }[]>`select count(*)::int as n from pg_proc where proname = 'enrolment_price_stamp'`;
+      return {
+        pk: pk.def,
+        chk: chk.def,
+        grants: grants.map((g) => g.privilege_type),
+        cols: cols[0].n,
+        stamps: stamps.length,
+        trigger: trg.n,
+        fn: fn.n,
+      };
     });
     expect(r).not.toBeInstanceOf(Error);
-    const ok = r as { pk: string; chk: string; grants: string[]; cols: number };
+    const ok = r as { pk: string; chk: string; grants: string[]; cols: number; stamps: number; trigger: number; fn: number };
     expect(ok.pk).toBe("PRIMARY KEY (tenant_id, branch_id, header_signature)");
+    // Back to 0014's list: earlier actions, 0015's schedule chain actions and 0014's own stay.
     expect(ok.chk).toContain("course.fee_changed");
+    expect(ok.chk).toContain("attendance.corrected");
+    expect(ok.chk).toContain("student.list_viewed");
+    expect(ok.chk).toContain("student.viewed");
     expect(ok.chk).not.toContain("import.student_enrolled");
     expect(ok.grants).toContain("UPDATE");
     expect(ok.cols).toBe(0);
+    // The transaction stamps and the price stamp trigger go with 0016.
+    expect(ok.stamps).toBe(0);
+    expect(ok.trigger).toBe(0);
+    expect(ok.fn).toBe(0);
   });
 
   it("refuses while import.student_enrolled audit entries exist", async () => {

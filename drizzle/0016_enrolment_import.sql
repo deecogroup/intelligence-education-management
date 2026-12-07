@@ -7,7 +7,7 @@ ALTER TABLE "import_mapping" ADD COLUMN "kind" text DEFAULT 'students' NOT NULL;
 ALTER TABLE "import_mapping" DROP CONSTRAINT "import_mapping_pkey";
 --> statement-breakpoint
 ALTER TABLE "import_mapping" ADD CONSTRAINT "import_mapping_pkey" PRIMARY KEY("tenant_id","branch_id","kind","header_signature");--> statement-breakpoint
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected'));--> statement-breakpoint
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed'));--> statement-breakpoint
 ALTER TABLE "enrolment" ADD CONSTRAINT "enrolment_end_date_check" CHECK ("enrolment"."end_date" is null or "enrolment"."end_date" >= "enrolment"."start_date");--> statement-breakpoint
 ALTER TABLE "import_job" ADD CONSTRAINT "import_job_kind_check" CHECK ("import_job"."kind" in ('students', 'enrolments'));--> statement-breakpoint
 ALTER TABLE "import_mapping" ADD CONSTRAINT "import_mapping_kind_check" CHECK ("import_mapping"."kind" in ('students', 'enrolments'));--> statement-breakpoint
@@ -17,8 +17,9 @@ ALTER TABLE "import_mapping" ADD CONSTRAINT "import_mapping_kind_check" CHECK ("
 -- the saved mapping's key gains the kind, since the same headings may be saved for either
 -- kind), enrolment.end_date with enrolment_end_date_check, import_job.committed_xact and
 -- enrolment_price.last_write_xact (transaction stamps, below), and the import.student_enrolled
--- audit action (the list is 0015's plus import.student_enrolled). Hand-written below: grants,
--- the enrolment price stamp, the enrolment DELETE policy and the import job status guard.
+-- audit action (the list is 0014's, which runs after 0015, plus import.student_enrolled).
+-- Hand-written below: grants, the enrolment price stamp, the enrolment DELETE policy and the
+-- import job status guard.
 -- Rollback: drizzle/down/0016_enrolment_import.sql (reversible; it refuses to run while
 -- audit_log holds import.student_enrolled entries, while an import job or saved mapping of
 -- kind 'enrolments' exists, or while an enrolment has an end date, so nothing is silently
@@ -42,10 +43,12 @@ GRANT UPDATE (end_date) ON "enrolment" TO iem_app;
 --> statement-breakpoint
 -- 3. Enrolment price stamps. created_at and the inserting transaction (last_write_xact) of a
 -- price row are the database's: enrolment_price_stamp (BEFORE INSERT) overwrites whatever the
--- caller sent with now() and pg_current_xact_id(). The app has no UPDATE on enrolment_price
+-- caller sent with now() and pg_current_xact_id() (search_path pinned to pg_catalog, so no
+-- schema earlier on the path can shadow them). The app has no UPDATE on enrolment_price
 -- (0004), so a stored stamp never changes. Rows from before 0016 keep a NULL stamp.
 CREATE FUNCTION enrolment_price_stamp() RETURNS trigger
   LANGUAGE plpgsql
+  SET search_path = pg_catalog, pg_temp
   AS $$
 BEGIN
   NEW.created_at := now();

@@ -258,6 +258,16 @@ export const AUDIT_METADATA_SCHEMAS = {
     afterWindow: z.boolean(),
     reasonCode: z.enum(OVERRIDE_REASON_CODES),
   },
+  "student.list_viewed": {
+    /** Rows shown on the page. */
+    rows: COUNT,
+    /** Whether a search term was given (the term itself is never stored). */
+    searched: z.boolean(),
+  },
+  "student.viewed": {
+    /** Whether agreed prices (restricted tuition figures) were in the response (ADR 0007 step 5). */
+    tuitionShown: z.boolean(),
+  },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

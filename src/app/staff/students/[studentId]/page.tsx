@@ -1,0 +1,246 @@
+import { ArrowLeftIcon } from "lucide-react";
+import { headers } from "next/headers";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { Suspense, type ReactNode } from "react";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { ForbiddenState } from "@/components/shells/forbidden-state";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { tenant, withTenant } from "@/db";
+import { requireStaff } from "@/lib/auth";
+import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
+import { formatDate, formatDateTime } from "@/lib/format/date";
+import { formatVnd } from "@/lib/format/money";
+import { can, checkPageAccess } from "@/lib/permissions";
+import { formatVnPhone } from "@/lib/phone";
+import { getStudentProfile, type StudentProfile } from "@/modules/records/students";
+import { STATUS_BADGE } from "../status-badge";
+
+// Student profile (issue #32). Office roles in their branches; HR and teachers see a refusal
+// (403, audited). A student outside the user's branches or tenant is a 404 with no hint that
+// it exists (RLS hides the row). Opening a profile writes student.viewed (AC8). Sections stack
+// on phones and sit in two columns on desktop.
+export default function StudentProfilePage({ params }: PageProps<"/staff/students/[studentId]">) {
+  return (
+    <Suspense>
+      <StudentProfileContent params={params} />
+    </Suspense>
+  );
+}
+
+type T = Awaited<ReturnType<typeof getTranslations<"students">>>;
+
+async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students/[studentId]">, "params">) {
+  const session = await requireStaff();
+  const t = await getTranslations("students");
+  if (!(await checkPageAccess(session, "read", "students"))) return <ForbiddenState />;
+  const id = z.uuid().safeParse((await params).studentId);
+  if (!id.success) notFound();
+  const request = auditRequestFromHeaders(await headers());
+  const profile = await withTenant(session.ctx, async (tx) => {
+    const p = await getStudentProfile(tx, id.data.toLowerCase(), (branchId) => can(session, "read", "tuition", branchId));
+    // Re-read row, then the branch check (0007 step 3); RLS already limits it to the branches.
+    if (!p || !can(session, "read", "students", p.branchId)) return null;
+    await writeAudit(tx, {
+      action: "student.viewed",
+      entityType: "student",
+      entityId: p.id,
+      branchId: p.branchId,
+      metadata: { tuitionShown: p.enrolments.some((e) => "agreedPriceVnd" in e) },
+      request,
+    });
+    const [{ timeZone }] = await tx
+      .select({ timeZone: tenant.timeZone })
+      .from(tenant)
+      .where(eq(tenant.id, session.ctx.tenantId));
+    return { p, timeZone };
+  });
+  if (!profile) notFound();
+  return <Profile profile={profile.p} timeZone={profile.timeZone} t={t} />;
+}
+
+function Profile({ profile: p, timeZone, t }: { profile: StudentProfile; timeZone: string; t: T }) {
+  const showPrice = p.enrolments.some((e) => "agreedPriceVnd" in e);
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <Link href="/staff/students" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeftIcon aria-hidden className="size-4" />
+          {t("profile.back")}
+        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-xl font-semibold lg:text-2xl">{p.fullName}</h1>
+          <Badge variant={STATUS_BADGE[p.status]}>{t(`status.${p.status}`)}</Badge>
+        </div>
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {p.studentCode} · {p.branchName}
+        </p>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section title={t("profile.details")} testId="profile-details">
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-[auto_1fr]">
+            <Field label={t("profile.fields.dateOfBirth")} value={formatDate(p.dateOfBirth)} t={t} />
+            <Field label={t("profile.fields.school")} value={p.school} t={t} />
+            <Field label={t("profile.fields.grade")} value={p.grade} t={t} />
+            <Field label={t("profile.fields.level")} value={p.level} t={t} />
+            <Field label={t("profile.fields.learningGoal")} value={p.learningGoal} t={t} />
+            <Field label={t("profile.fields.phone")} value={p.phone ? formatVnPhone(p.phone) : null} t={t} />
+            <Field label={t("profile.fields.messageRecipient")} value={t(`profile.messageRecipient.${p.messageRecipient}`)} t={t} />
+            <Field label={t("profile.fields.branch")} value={p.branchName} t={t} />
+          </dl>
+        </Section>
+
+        <Section title={t("profile.guardians")} testId="profile-guardians">
+          {p.guardians.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("profile.noGuardians")}</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {p.guardians.map((g) => (
+                <li key={g.id} className="flex flex-col gap-0.5">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{g.fullName}</span>
+                    <span className="text-sm text-muted-foreground">{t(`profile.relationship.${g.relationship}`)}</span>
+                    {g.isPrimary ? <Badge variant="secondary">{t("profile.primary")}</Badge> : null}
+                  </span>
+                  <span className="text-sm tabular-nums">{formatVnPhone(g.phone)}</span>
+                  {g.email ? <span className="text-sm break-all text-muted-foreground">{g.email}</span> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          <h3 className="mt-4 text-sm font-semibold">{t("profile.siblings")}</h3>
+          {p.siblings.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("profile.noSiblings")}</p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {p.siblings.map((s) => (
+                <li key={s.id} className="text-sm">
+                  <Link href={`/staff/students/${s.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                    {s.fullName}
+                  </Link>{" "}
+                  <span className="text-muted-foreground tabular-nums">
+                    {s.studentCode} · {s.branchName}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <Section title={t("profile.consent")} testId="profile-consent">
+          <ul className="flex flex-col gap-2">
+            {p.consent.map((c) => (
+              <li key={c.scope} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm">{t(`profile.consentScope.${c.scope}`)}</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Badge variant={c.decision === "granted" ? "success" : c.decision === "withdrawn" ? "warning" : "outline"}>
+                    {t(`profile.consentDecision.${c.decision ?? "none"}`)}
+                  </Badge>
+                  {c.occurredAt ? (
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {t("profile.consentAt", { date: formatDateTime(c.occurredAt, timeZone) })}
+                    </span>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+
+        <Section title={t("profile.enrolments")} testId="profile-enrolments" className="lg:col-span-2">
+          {p.enrolments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("profile.noEnrolments")}</p>
+          ) : (
+            <>
+              <div className="hidden lg:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t("profile.enrolmentColumns.course")}</TableHead>
+                      <TableHead>{t("profile.enrolmentColumns.branch")}</TableHead>
+                      <TableHead>{t("profile.enrolmentColumns.startDate")}</TableHead>
+                      <TableHead>{t("profile.enrolmentColumns.sessions")}</TableHead>
+                      <TableHead>{t("profile.enrolmentColumns.status")}</TableHead>
+                      {showPrice ? <TableHead className="text-right">{t("profile.enrolmentColumns.agreedPrice")}</TableHead> : null}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {p.enrolments.map((e) => (
+                      <TableRow key={e.id}>
+                        <TableCell className="font-medium">{e.courseName}</TableCell>
+                        <TableCell>{e.branchName}</TableCell>
+                        <TableCell className="tabular-nums">{formatDate(e.startDate)}</TableCell>
+                        <TableCell className="tabular-nums">
+                          {e.sessionsPurchased !== null ? t("profile.sessionsCount", { count: e.sessionsPurchased }) : ""}
+                        </TableCell>
+                        <TableCell>{t(`profile.enrolmentStatus.${e.status}`)}</TableCell>
+                        {showPrice ? (
+                          <TableCell className="text-right tabular-nums">
+                            {e.agreedPriceVnd != null ? formatVnd(e.agreedPriceVnd) : ""}
+                          </TableCell>
+                        ) : null}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <ul className="flex flex-col gap-3 lg:hidden">
+                {p.enrolments.map((e) => (
+                  <li key={e.id} className="flex flex-col gap-0.5 rounded-md border p-3">
+                    <span className="font-medium">{e.courseName}</span>
+                    <span className="text-sm text-muted-foreground tabular-nums">
+                      {formatDate(e.startDate)} · {e.branchName}
+                    </span>
+                    <span className="text-sm">
+                      {t(`profile.enrolmentStatus.${e.status}`)}
+                      {e.sessionsPurchased !== null ? ` · ${t("profile.sessionsCount", { count: e.sessionsPurchased })}` : ""}
+                    </span>
+                    {e.agreedPriceVnd != null ? <span className="text-sm tabular-nums">{formatVnd(e.agreedPriceVnd)}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Section>
+
+        {/* Filled by later stories (AC4): payments (slice A), attendance (slice B), messages. */}
+        <Section title={t("profile.payments")} testId="profile-payments">
+          <p className="text-sm text-muted-foreground">{t("profile.comingSoon")}</p>
+        </Section>
+        <Section title={t("profile.attendance")} testId="profile-attendance">
+          <p className="text-sm text-muted-foreground">{t("profile.comingSoon")}</p>
+        </Section>
+        <Section title={t("profile.messages")} testId="profile-messages">
+          <p className="text-sm text-muted-foreground">{t("profile.comingSoon")}</p>
+        </Section>
+      </div>
+    </div>
+  );
+}
+
+function Section({ title, testId, className, children }: { title: string; testId: string; className?: string; children: ReactNode }) {
+  return (
+    <Card className={className} data-testid={testId}>
+      <CardHeader>
+        <CardTitle>
+          <h2 className="text-base font-semibold">{title}</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+function Field({ label, value, t }: { label: string; value: string | null; t: T }) {
+  return (
+    <>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-sm">{value ? value : <span className="text-muted-foreground">{t("notSet")}</span>}</dd>
+    </>
+  );
+}

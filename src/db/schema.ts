@@ -562,7 +562,8 @@ export const student = pgTable(
       foreignColumns: [importJob.tenantId, importJob.id],
     }).onDelete("set null"),
     index("student_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
-    index("student_tenant_name_idx").on(t.tenantId, sql`lower(${t.fullName})`),
+    // Keyset for the student list (ADR 0007): (lower(full_name), id).
+    index("student_tenant_name_idx").on(t.tenantId, sql`lower(${t.fullName})`, t.id),
     index("student_tenant_phone_idx").on(t.tenantId, t.phone).where(sql`${t.phone} is not null`),
     index("student_tenant_import_job_idx")
       .on(t.tenantId, t.importJobId)
