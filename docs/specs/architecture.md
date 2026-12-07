@@ -390,13 +390,13 @@ Notes on the hub:
 |---|---|---|---|
 | `student`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()` | S I U D |
 | `import_job` | branch | `app_can_see_student_records()`; life cycle enforced by trigger `import_job_status_guard`; committed or undone jobs deleted by the owner only | S I U D |
-| `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner and the transaction that wrote it (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role) | S I U D |
+| `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner, the transaction that wrote it, and the undo of the import that created it (`0019`) (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role) | S I U D |
 | `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`) | S I U D |
 | `consent_record` | tenant, append-only | `app_can_see_student_records()` (`TO iem_app` since `0009`; the owner role reads with a records role or as the anonymous actor, inserts with a records role); only students the caller can see; a named guardian must be linked to the student when the row is written | S I |
 | `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
-| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`; DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1; must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
+| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`; DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1 and the row is unedited (`0019`); must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
 | `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only | S I |
 | `portal_account` | tenant | `anonymous` actor: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible; `system` none. Inserts by the app need a staff role (`TO iem_app`, `0009`); accounts are created at sign-in by `app_portal_open_account` (owner role), which may also move an account to its holder's current phone or detach (phone NULL, `0010`) an account whose holder no longer has its phone | S I U D |
 | `portal_account_student` | tenant | `anonymous` actor: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible and the student in its family; `system` none (all `TO iem_app` since `0009`). Owner role (`portal_account_student_owner`): anonymous or a records role that sees the student, new links in the family only; the sign-in syncs links | S I D |
@@ -963,6 +963,57 @@ Enrolments are imported through the same job and row tables as students (#28). T
   order differ, move the later-numbered snapshots aside (and drop the migration's own journal
   entry) while regenerating, then restore them byte-identical and check that
   `drizzle-kit generate` reports no schema changes.
+
+### Migrated: import undo (issue #31, `drizzle/0019_import_undo.sql`)
+
+Undo removes a committed job as a whole (defaults row 18), in **one** `withTenant` transaction,
+by the owner, a branch manager or sales at the job's branch. Tested as `iem_app` in
+`tests/db/import-undo.test.ts`.
+
+- **Stamps:** `student`, `student_guardian` and `enrolment` gain `last_write_xact` (`xid8`,
+  trigger `<table>_stamp_write_xact`, like `guardian`), so "edited by hand after the commit" is
+  provable: a stamp other than the job's `committed_xact`. Rows written before 0019 have NULL,
+  read as edited (an older job is undone by the owner, by hand).
+- **`guardian.import_job_id`** (FK to `import_job`, `ON DELETE SET NULL (import_job_id)`): the
+  students job whose commit created the guardian. The commit **must** set it on every guardian
+  it inserts. Trigger `guardian_import_job_guard`: set on INSERT only, to a `students` job
+  committed by the current transaction; never set or moved on an existing guardian (`23514`);
+  clearing is allowed.
+- **Rights in the undo transaction** (after the job is set `undone`): deleting students,
+  their links (cascade) and clearing or restoring student fields need no exception (any
+  student-records role at the branch). New: an **unlinked** guardian labelled with a students
+  job that this transaction set `undone`, at one of the caller's branches, and not written
+  since the commit, is reachable by branch managers and sales (`app_can_see_unlinked_guardian`).
+  A pre-existing guardian (no label), another job's guardian, an edited guardian, or one any
+  other student still links to (any branch) is never reached. The enrolment exception (0016) now
+  also requires `enrolment.last_write_xact = committed_xact`. Refused rows are silently not
+  deleted (RLS): the service compares counts.
+- **Used check:** `app_import_used_records(p_job_id uuid) RETURNS TABLE (record_kind text,
+  record_id uuid, student_id uuid, reason text)`; `record_kind` `student | guardian | enrolment`,
+  `reason` `class | attendance | consent | portal_account | enrolment | price_changed | edited`.
+  `SECURITY DEFINER`; owner, branch manager, sales (`user` actor) only, else `42501`; a job the
+  caller cannot see raises `P0002`. Reads every branch of the tenant (the 0011 widening, context
+  restored) and returns the job's own record ids and codes only. It **locks** the job's students,
+  guardians and enrolments `FOR UPDATE` until the transaction ends. Payments are not checked
+  yet: the payments migration adds them.
+- **Undo order:** (1) `select ... from import_job where id = $1 for update` (404 if not visible,
+  409 unless `committed`); (2) `select * from app_import_used_records($1)`: any row, refuse with
+  the list; (3) `update import_job set status = 'undone' where id = $1 and status = 'committed'`
+  (the guard stamps `undone_at`/`undone_by`); (4) enrolments job: `delete from enrolment where
+  import_job_id = $1` (price rows cascade), then restore each `undo_data.previousStudentStatus`
+  (`status`, `leaving_reason`, `leaving_note` in one UPDATE, `where status = 'enrolled'`);
+  students job: `delete from student where import_job_id = $1` (links cascade, import_row
+  references cleared), then `delete from guardian g where g.import_job_id = $1 and not exists
+  (select 1 from student_guardian sg where sg.tenant_id = g.tenant_id and sg.guardian_id =
+  g.id)` (the filter is required: a guardian still linked to a visible student would fail on
+  the foreign key, `23503`), then set each `undo_data.filled` field back to NULL (field names
+  mapped through `IMPORT_FILLABLE_FIELDS`, never interpolated); (5) `update import_row set
+  status = 'undone' where import_job_id = $1 and status = 'imported'`; (6) optionally the job's
+  `summary`; (7) `import.undone`. Compare every count with what the job wrote; a mismatch throws
+  and rolls back.
+- **Audit:** `import.undone` (entity `import_job`; `kind`, `recordsRemoved`, `familiesRemoved`,
+  `enrolmentsRemoved`, `fieldsCleared`, `statusesRestored`, `rows`, counts only). The rollback
+  refuses while such entries exist.
 
 ### Migrated: message send log (issue #42, `drizzle/0007_message_send_log.sql`, `0009`; policies narrowed in `drizzle/0008_job_context_and_schedule_hardening.sql`)
 

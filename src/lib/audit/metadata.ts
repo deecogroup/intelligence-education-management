@@ -111,6 +111,22 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Status before the import; `enrolled` students are not changed and not logged. */
     previousStatus: z.enum(["lead", "left"]),
   },
+  "import.undone": {
+    /** What the job imported. */
+    kind: z.enum(IMPORT_KINDS),
+    /** Students the job created that were deleted. Not `students…`: person keys must be ids. */
+    recordsRemoved: COUNT,
+    /** Guardians the job created that were deleted (no other student linked to them). */
+    familiesRemoved: COUNT,
+    /** Enrolments the job created that were deleted (with their price rows). */
+    enrolmentsRemoved: COUNT,
+    /** Fields of existing records cleared back to empty (the job's "fill" values). */
+    fieldsCleared: COUNT,
+    /** Existing records whose status before the job was restored (enrolment imports). */
+    statusesRestored: COUNT,
+    /** Import rows marked undone. */
+    rows: COUNT,
+  },
   "course.created": { branchCount: COUNT },
   "course.updated": {
     /** Names of the changed fields, each at most once; never their values. */

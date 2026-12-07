@@ -544,6 +544,11 @@ export const student = pgTable(
     customFields: jsonb("custom_fields").notNull().default(sql`'{}'::jsonb`),
     importJobId: uuid("import_job_id"),
     version: version(),
+    /**
+     * Written-by transaction (trigger student_stamp_write_xact, 0019). Import undo (#31) treats
+     * a stamp other than the job's committed_xact as a later edit ("used", defaults row 18).
+     */
+    lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -619,6 +624,12 @@ export const guardian = pgTable(
     /** Normalised (src/lib/phone.ts); unique per tenant, the key for sibling linking. */
     phone: text("phone").notNull(),
     email: text("email"),
+    /**
+     * The students import that created this guardian (0019, issue #31), set on INSERT only by
+     * that job's commit transaction (trigger guardian_import_job_guard); never set on an
+     * existing guardian. Undo deletes only guardians labelled with the job being undone.
+     */
+    importJobId: uuid("import_job_id"),
     version: version(),
     lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
@@ -627,7 +638,16 @@ export const guardian = pgTable(
   (t) => [
     unique("guardian_tenant_id_id_key").on(t.tenantId, t.id),
     unique("guardian_tenant_phone_key").on(t.tenantId, t.phone),
+    // Migration: ON DELETE SET NULL (import_job_id).
+    foreignKey({
+      name: "guardian_import_job_fk",
+      columns: [t.tenantId, t.importJobId],
+      foreignColumns: [importJob.tenantId, importJob.id],
+    }).onDelete("set null"),
     index("guardian_tenant_name_idx").on(t.tenantId, sql`lower(${t.fullName})`),
+    index("guardian_tenant_import_job_idx")
+      .on(t.tenantId, t.importJobId)
+      .where(sql`${t.importJobId} is not null`),
     phoneCheck("guardian_phone_check", t.phone),
   ],
 );
@@ -642,6 +662,8 @@ export const studentGuardian = pgTable(
     guardianId: uuid("guardian_id").notNull(),
     relationship: text("relationship").$type<GuardianRelationship>().notNull(),
     isPrimary: boolean("is_primary").notNull().default(false),
+    /** Written-by transaction (trigger student_guardian_stamp_write_xact, 0019; import undo). */
+    lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -958,6 +980,8 @@ export const enrolment = pgTable(
     source: text("source").notNull().default("manual"),
     importJobId: uuid("import_job_id"),
     version: version(),
+    /** Written-by transaction (trigger enrolment_stamp_write_xact, 0019; import undo). */
+    lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
