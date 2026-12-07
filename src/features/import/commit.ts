@@ -1,0 +1,249 @@
+// Import commit (issue #28): saves a checked job's students, parents and sibling links in the
+// request's one transaction, all or nothing. Order (docs/specs/architecture.md, "Migrated:
+// import commit"): lock the job, check again that nothing changed since the check, set the job
+// committed (the database stamps who and when), then students, guardians, links, filled
+// fields, row outcomes, summary and audit.
+//
+// Rules (docs/decisions/defaults.md):
+// - Row 16: existing students are never overwritten; "fill" only fills their empty fields.
+// - Row 19: a code in the file is kept (the check already refused clashes); others are
+//   generated per tenant by app_next_student_codes().
+// - Row 27: importing never records consent and never creates a portal account.
+// - Status (AC2): the mapped status, else "lead"; a student who left gets leaving reason
+//   "other" (the file has no leaving reason or leaving date column yet). GUESS: AC2's "enrolled
+//   if the row has a current course" needs course columns, which come with the enrolment story.
+import type { ImportFillableField } from "@/lib/audit/actions";
+import { authorize, type PermissionContext } from "@/lib/permissions/map";
+import { checkRows, checkValues, type ExistingMatch, type Problem } from "./check";
+import type { ImportFieldKey } from "./fields";
+import type { CommitCounts, CommittedRow, FillValues, ImportJob, JobSummary, NewImportedStudent, RowOutcome } from "./repository";
+import {
+  allRows,
+  chunks,
+  dateIn,
+  jobForCheck,
+  readJobFile,
+  rowView,
+  type CheckFailure,
+  type ImportDeps,
+} from "./service";
+
+/** Which file field fills which student column (also the audit's field names). */
+const FILL_FIELDS: readonly [ImportFieldKey, ImportFillableField][] = [
+  ["dateOfBirth", "dateOfBirth"],
+  ["school", "school"],
+  ["schoolGrade", "grade"],
+  ["level", "level"],
+  ["learningGoal", "learningGoal"],
+  ["studentPhone", "phone"],
+];
+
+export type CommitFailure =
+  | CheckFailure
+  | { ok: false; status: 409; reason: "checkChanged" }
+  | { ok: false; status: 422; reason: "blocking" | "nothingToImport" };
+
+export type CommitResult = { ok: true; counts: CommitCounts } | CommitFailure;
+
+export type CommitLabels = {
+  /** Name for a new parent when the file has none, e.g. "Phụ huynh của <student>". */
+  guardianFallbackName: (studentFullName: string) => string;
+};
+
+/** What a row's problems mean for the commit, without ids that depend on who is looking. */
+function signature(problems: readonly Problem[]): string {
+  return problems
+    .map((p) => [p.code, p.level, p.field ?? "", p.otherRow ?? "", p.studentCode ?? "", p.branchId ?? ""].join(":"))
+    .sort()
+    .join("|");
+}
+
+/**
+ * Commits a checked job (step 4). Returns 409 "checkChanged" when the file or the center's
+ * records changed since the check (another import, a new student, a code taken), so staff
+ * check again instead of saving against a stale result.
+ */
+export async function commitImport(
+  deps: ImportDeps,
+  ctx: PermissionContext,
+  input: { jobId: string },
+  labels: CommitLabels,
+): Promise<CommitResult> {
+  const found = await jobForCheck(deps, ctx, input.jobId, { editable: true });
+  if (!found.ok) return found;
+  // A second commit of the same job waits here, then sees it committed.
+  const job = await deps.repo.lockJob(ctx.tenantId, input.jobId);
+  if (!job) return { ok: false, status: 404 };
+  if (job.status !== "validated" || !job.mapping || !job.summary) return { ok: false, status: 409, reason: "checkFirst" };
+
+  const stored = await allRows(deps, ctx, job.id);
+  if (stored.some((r) => r.action === null)) return { ok: false, status: 422, reason: "blocking" };
+  const toImport = stored.filter((r) => r.action === "create" || r.action === "fill");
+  if (toImport.length === 0) return { ok: false, status: 422, reason: "nothingToImport" };
+
+  // Every chosen action must still be allowed for the user committing now: "fill" only for a
+  // student in one of their branches, whoever ran the check (#27 review).
+  for (const r of toImport) {
+    if (!rowView(r, ctx.branchIds).actions.includes(r.action!)) return { ok: false, status: 409, reason: "checkChanged" };
+  }
+
+  // Check again against the stored file and the records as they are now.
+  const fresh = await recheck(deps, ctx, job);
+  if (!fresh.ok) return fresh;
+  const freshByRow = new Map(fresh.rows.map((r) => [r.rowNumber, r]));
+  for (const r of stored) {
+    const now = freshByRow.get(r.rowNumber);
+    if (!now || signature(now.problems) !== signature(r.problems)) return { ok: false, status: 409, reason: "checkChanged" };
+  }
+  if (freshByRow.size !== stored.length) return { ok: false, status: 409, reason: "checkChanged" };
+
+  // From here on everything is written; any failure rolls the whole transaction back (AC5).
+  if (!(await deps.repo.setJobCommitted(ctx.tenantId, job.id))) return { ok: false, status: 409, reason: "notEditable" };
+
+  const creates = toImport.filter((r) => r.action === "create");
+  const fills = toImport.filter((r) => r.action === "fill");
+
+  // Codes: kept from the file, else generated.
+  const generated = await deps.repo.nextStudentCodes(creates.filter((r) => !r.data.studentCode).length);
+  let g = 0;
+  const newStudents: NewImportedStudent[] = creates.map((r) => {
+    const d = r.data;
+    const status = d.studentStatus ?? "lead";
+    return {
+      rowNumber: r.rowNumber,
+      studentCode: d.studentCode ?? generated[g++],
+      fullName: d.studentFullName!,
+      status,
+      leavingReason: status === "left" ? "other" : null,
+      dateOfBirth: d.dateOfBirth ?? null,
+      school: d.school ?? null,
+      grade: d.schoolGrade ?? null,
+      level: d.level ?? null,
+      learningGoal: d.learningGoal ?? null,
+      phone: d.studentPhone ?? null,
+    };
+  });
+  const created = await deps.repo.insertStudents(job, newStudents);
+  const studentIdByRow = new Map(newStudents.map((s, i) => [s.rowNumber, created[i].id]));
+
+  // Parents: one per distinct phone. An existing guardian (any branch) is reused, so a new
+  // sibling joins the family already on file; otherwise the first row with the phone names it.
+  const existingGuardian = new Map(fresh.existing.map((m) => [m.guardianPhone, m.guardianId]));
+  const newGuardians = new Map<string, { fullName: string; phone: string; email: string | null }>();
+  for (const r of creates) {
+    const phone = r.data.parentPhone!;
+    if (existingGuardian.has(phone) || newGuardians.has(phone)) continue;
+    newGuardians.set(phone, {
+      fullName: r.data.parentFullName ?? labels.guardianFallbackName(r.data.studentFullName!),
+      phone,
+      email: r.data.parentEmail ?? null,
+    });
+  }
+  const insertedGuardians = await deps.repo.insertGuardians(ctx.tenantId, [...newGuardians.values()]);
+  const newGuardianIds = new Set(insertedGuardians.map((x) => x.id));
+  const guardianByPhone = new Map([...existingGuardian, ...insertedGuardians.map((x) => [x.phone, x.id] as const)]);
+  const reused = new Set<string>();
+  const links = creates.map((r) => {
+    const guardianId = guardianByPhone.get(r.data.parentPhone!)!;
+    if (!newGuardianIds.has(guardianId)) reused.add(guardianId);
+    return { studentId: studentIdByRow.get(r.rowNumber)!, guardianId };
+  });
+  await deps.repo.linkGuardians(ctx.tenantId, links);
+
+  const outcomes: RowOutcome[] = creates.map((r, i) => ({
+    rowNumber: r.rowNumber,
+    status: "imported",
+    studentId: studentIdByRow.get(r.rowNumber)!,
+    guardianId: links[i].guardianId,
+    undoData: { createdStudent: true, createdGuardian: newGuardianIds.has(links[i].guardianId) },
+  }));
+
+  // Existing students: empty fields only, one audit entry each (AC4).
+  let filledCount = 0;
+  for (const r of fills) {
+    const values: FillValues = {};
+    for (const [from, to] of FILL_FIELDS) if (r.data[from]) values[to] = r.data[from];
+    const filled = await deps.repo.fillStudent(ctx.tenantId, r.fillStudentId!, values);
+    // Not visible any more (moved branch, deleted) since the check: refuse the whole commit.
+    if (filled === null) throw new CommitConflict();
+    if (filled.length > 0) {
+      filledCount++;
+      await deps.audit({
+        action: "import.student_filled",
+        jobId: job.id,
+        studentId: r.fillStudentId!,
+        branchId: job.branchId,
+        metadata: { importJobId: job.id, fields: filled },
+      });
+    }
+    // Undo clears exactly these fields again (they were empty before).
+    outcomes.push({ rowNumber: r.rowNumber, status: "imported", studentId: r.fillStudentId, guardianId: null, undoData: { filled } });
+  }
+
+  for (const r of stored) {
+    if (r.action === "skip") outcomes.push({ rowNumber: r.rowNumber, status: "skipped", studentId: null, guardianId: null, undoData: null });
+  }
+  await deps.repo.writeRowOutcomes(ctx.tenantId, job.id, outcomes);
+
+  const counts: CommitCounts = {
+    created: creates.length,
+    filled: filledCount,
+    skipped: stored.length - toImport.length,
+    familiesCreated: insertedGuardians.length,
+    familiesReused: reused.size,
+  };
+  const summary: JobSummary = { ...job.summary, committed: counts };
+  await deps.repo.setCommitSummary(ctx.tenantId, job.id, summary);
+  await deps.audit({ action: "import.committed", jobId: job.id, branchId: job.branchId, metadata: { ...counts, lookups: fresh.lookups } });
+  return { ok: true, counts };
+}
+
+/** Thrown inside the commit to roll it back when a record changed under it. */
+export class CommitConflict extends Error {
+  constructor() {
+    super("import commit conflict");
+    this.name = "CommitConflict";
+  }
+}
+
+async function recheck(deps: ImportDeps, ctx: PermissionContext, job: ImportJob) {
+  const file = await readJobFile(deps, job);
+  if (!file.ok) return { ok: false as const, status: 409 as const, reason: file.reason };
+  const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
+  const values = file.rows.map((r) => checkValues(r, job.mapping!, today).data);
+  const phones = [...new Set(values.flatMap((d) => (d.parentPhone ? [d.parentPhone] : [])))];
+  const codes = [...new Set(values.flatMap((d) => (d.studentCode ? [d.studentCode] : [])))];
+  const existing: ExistingMatch[] = [];
+  for (const batch of chunks(phones, 1000)) existing.push(...(await deps.repo.matchStudents(batch)));
+  const taken = new Set<string>();
+  for (const batch of chunks(codes, 1000)) for (const c of await deps.repo.codesTaken(batch)) taken.add(c);
+  const rows = checkRows(file.rows, job.mapping!, { today, userBranchIds: ctx.branchIds, existing, takenCodes: taken });
+  return { ok: true as const, rows, existing, lookups: phones.length };
+}
+
+/** After a failed commit, in a new transaction: the job shows the failure (AC5). */
+export async function markImportFailed(deps: ImportDeps, ctx: PermissionContext, input: { jobId: string }): Promise<void> {
+  authorize(ctx, "write", "import", null, { entity: { type: "import_job", id: input.jobId } });
+  await deps.repo.setJobFailed(ctx.tenantId, input.jobId);
+}
+
+export type CommittedResult =
+  | { ok: true; counts: CommitCounts; items: CommittedRow[]; nextAfterRow: number | null }
+  | CheckFailure;
+
+/** Step 5: what the commit did, and the rows with the students created or filled. */
+export async function getImportResult(
+  deps: ImportDeps,
+  ctx: PermissionContext,
+  input: { jobId: string; afterRow: number; limit: number },
+): Promise<CommittedResult> {
+  const found = await jobForCheck(deps, ctx, input.jobId, { editable: false });
+  if (!found.ok) return found;
+  const counts = found.job.summary?.committed;
+  if (found.job.status !== "committed" || !counts) return { ok: false, status: 409, reason: "checkFirst" };
+  const limit = Math.min(Math.max(input.limit, 1), 200);
+  const rows = await deps.repo.listCommittedRows(ctx.tenantId, found.job.id, { afterRow: input.afterRow, limit: limit + 1 });
+  const items = rows.slice(0, limit);
+  return { ok: true, counts, items, nextAfterRow: rows.length > limit ? items[items.length - 1].rowNumber : null };
+}
+

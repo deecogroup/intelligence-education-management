@@ -74,3 +74,9 @@ export const requiredFieldKeys: readonly ImportFieldKey[] = importFields.filter(
 export function isImportFieldKey(value: unknown): value is ImportFieldKey {
   return typeof value === "string" && (importFieldKeys as readonly string[]).includes(value);
 }
+
+/**
+ * Mapped fields with no place on the student record yet (#28): kept in the job's rows only,
+ * and the confirm step says so. GUESS until the spec adds them to the student record.
+ */
+export const NOT_SAVED_FIELDS: readonly ImportFieldKey[] = ["gender", "leadSource", "notes"];

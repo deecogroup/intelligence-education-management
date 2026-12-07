@@ -13,7 +13,7 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
     const { jobId } = await params;
     return importJobRoute(request, session, jobId, { mutating: true }, async (deps, ctx) => {
       const result = await runImportCheck(deps, ctx, { jobId });
-      return result.ok ? Response.json({ summary: result.summary }) : failure(result);
+      return result.ok ? Response.json({ summary: result.summary, notSaved: result.notSaved }) : failure(result);
     });
   });
 }
@@ -25,7 +25,7 @@ export function GET(request: Request, { params }: RouteContext<"/api/import/jobs
     const { jobId } = await params;
     return importJobRoute(request, session, jobId, { mutating: false }, async (deps, ctx) => {
       const result = await getImportSummary(deps, ctx, { jobId });
-      return result.ok ? Response.json({ summary: result.summary }) : failure(result);
+      return result.ok ? Response.json({ summary: result.summary, notSaved: result.notSaved }) : failure(result);
     });
   });
 }

@@ -50,8 +50,8 @@ export function importDeps(tx: Tx, headers: Pick<Headers, "get">): ImportDeps {
     audit: (e) =>
       writeAudit(tx, {
         action: e.action,
-        entityType: "import_job",
-        entityId: e.jobId,
+        entityType: e.action === "import.student_filled" ? "student" : "import_job",
+        entityId: e.action === "import.student_filled" ? e.studentId : e.jobId,
         branchId: e.branchId,
         metadata: e.metadata,
         request,
