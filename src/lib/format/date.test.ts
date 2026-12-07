@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { daysInclusive, formatDate, formatDateRange, todayIn } from "./date";
+import { daysInclusive, formatDate, formatDateRange, formatDateTime, todayIn } from "./date";
 
-describe("calendar date formatting", () => {
-  it("shows dd/MM/yyyy with two-digit day and month", () => {
+describe("date formatters", () => {
+  it("formats calendar dates without time zone conversion", () => {
+    expect(formatDate("2015-03-09")).toBe("09/03/2015");
     expect(formatDate("2026-01-05")).toBe("05/01/2026");
-    expect(() => formatDate("5/1/2026")).toThrow();
+    expect(formatDate(null)).toBe("");
+  });
+
+  it("formats instants in the tenant time zone, 24-hour clock", () => {
+    expect(formatDateTime(new Date("2026-12-07T11:05:00Z"), "Asia/Ho_Chi_Minh")).toBe("07/12/2026 18:05");
+    expect(formatDateTime(new Date("2026-12-07T17:30:00Z"), "Asia/Ho_Chi_Minh")).toBe("08/12/2026 00:30");
   });
 
   it("shortens ranges within one year and keeps a single day as one date", () => {

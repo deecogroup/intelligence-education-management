@@ -3,6 +3,7 @@
 // notFound() inside a page would be sent with status 200.
 //
 //   root domain, APEX_PATHS            -> 200: "/" neutral product page, "/design-system"
+//   root domain, /sample/* (public/)   -> 200: static sample files the design system shows
 //   root domain, any other path        -> 404 (center pages like /login exist only on a center)
 //   active center, APEX_ONLY_PATHS     -> 404 (product pages are not center pages)
 //   any host, /dev/*, not dev or test  -> 404 (dev-only pages, ADR 0009 §4)
@@ -29,7 +30,7 @@ import {
   sessionCookieOptions,
 } from "@/lib/auth/config";
 import { env, isDevLike } from "@/lib/env";
-import { APEX_ONLY_PATHS, APEX_PATHS, isDevOnlyPath, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
+import { APEX_ONLY_PATHS, isApexPath, isDevOnlyPath, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
 import { resolveSite } from "@/lib/tenancy/site";
 import { FORBIDDEN_STATUS, renderPortalForbiddenPage } from "@/lib/tenancy/forbidden-page";
 import { renderUnavailablePage, UNAVAILABLE_STATUS } from "@/lib/tenancy/unavailable-page";
@@ -43,7 +44,7 @@ export async function proxy(request: NextRequest) {
   const site = await resolveSite(request.headers.get("host"));
   switch (site.kind) {
     case "apex":
-      return APEX_PATHS.has(request.nextUrl.pathname) ? NextResponse.next() : notFound(request);
+      return isApexPath(request.nextUrl.pathname) ? NextResponse.next() : notFound(request);
     case "not-found":
       return notFound(request);
     case "suspended":

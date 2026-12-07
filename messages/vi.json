@@ -637,5 +637,110 @@
         "national_day_after": "Nghỉ liền kề Quốc khánh (3/9)"
       }
     }
+  },
+  "students": {
+    "title": "Học viên",
+    "search": {
+      "label": "Tìm học viên",
+      "placeholder": "Tên, mã học viên hoặc số điện thoại phụ huynh",
+      "submit": "Tìm",
+      "clear": "Xóa bộ lọc"
+    },
+    "filters": {
+      "status": "Trạng thái",
+      "course": "Khóa học",
+      "branch": "Chi nhánh",
+      "any": "Tất cả"
+    },
+    "columns": {
+      "name": "Họ tên",
+      "code": "Mã học viên",
+      "dateOfBirth": "Ngày sinh",
+      "parentPhone": "Số điện thoại phụ huynh",
+      "status": "Trạng thái",
+      "branch": "Chi nhánh"
+    },
+    "status": {
+      "lead": "Tiềm năng",
+      "enrolled": "Đang học",
+      "left": "Đã nghỉ"
+    },
+    "empty": {
+      "title": "Chưa có học viên",
+      "description": "Học viên sẽ hiện ở đây sau khi được nhập từ Excel hoặc thêm mới."
+    },
+    "noResults": {
+      "title": "Không tìm thấy học viên",
+      "description": "Hãy thử từ khóa khác hoặc bỏ bớt bộ lọc."
+    },
+    "nextPage": "Trang sau",
+    "firstPage": "Về trang đầu",
+    "notSet": "Chưa có",
+    "profile": {
+      "back": "Danh sách học viên",
+      "details": "Thông tin học viên",
+      "fields": {
+        "code": "Mã học viên",
+        "dateOfBirth": "Ngày sinh",
+        "school": "Trường",
+        "grade": "Lớp ở trường",
+        "level": "Trình độ",
+        "learningGoal": "Mục tiêu học",
+        "phone": "Số điện thoại học viên",
+        "messageRecipient": "Người nhận tin nhắn",
+        "branch": "Chi nhánh",
+        "status": "Trạng thái"
+      },
+      "messageRecipient": {
+        "parent": "Phụ huynh",
+        "student": "Học viên",
+        "both": "Phụ huynh và học viên"
+      },
+      "guardians": "Phụ huynh",
+      "noGuardians": "Chưa có phụ huynh nào được liên kết.",
+      "primary": "Liên hệ chính",
+      "relationship": {
+        "mother": "Mẹ",
+        "father": "Bố",
+        "grandmother": "Bà",
+        "grandfather": "Ông",
+        "guardian": "Người giám hộ",
+        "other": "Khác"
+      },
+      "siblings": "Anh chị em",
+      "noSiblings": "Không có anh chị em nào đang học tại chi nhánh của bạn.",
+      "enrolments": "Ghi danh",
+      "noEnrolments": "Chưa có ghi danh.",
+      "enrolmentColumns": {
+        "course": "Khóa học",
+        "branch": "Chi nhánh",
+        "startDate": "Ngày bắt đầu",
+        "sessions": "Số buổi",
+        "status": "Trạng thái",
+        "agreedPrice": "Học phí thỏa thuận"
+      },
+      "enrolmentStatus": {
+        "active": "Đang học",
+        "finished": "Đã hoàn thành",
+        "cancelled": "Đã hủy"
+      },
+      "sessionsCount": "{count} buổi",
+      "consent": "Xác nhận đồng ý",
+      "consentScope": {
+        "messages": "Nhận tin nhắn",
+        "portal": "Cổng thông tin",
+        "data_use": "Sử dụng dữ liệu"
+      },
+      "consentDecision": {
+        "granted": "Đã đồng ý",
+        "withdrawn": "Đã rút lại",
+        "none": "Chưa có xác nhận đồng ý"
+      },
+      "consentAt": "ngày {date}",
+      "payments": "Học phí",
+      "attendance": "Điểm danh",
+      "messages": "Tin nhắn",
+      "comingSoon": "Phần này sẽ có trong các bản cập nhật tới."
+    }
   }
 }
