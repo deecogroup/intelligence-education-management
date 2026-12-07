@@ -14,7 +14,7 @@ function restrictedImports(blockFakeData) {
         message: "Import from @/db and run queries inside withTenant().",
       },
       ...(blockFakeData
-        ? [{ group: ["@/lib/fake", "@/lib/fake/*", "**/lib/fake/*"], message: "Fake data is for tests and scripts only. Use @/lib/phone for phone rules." }]
+        ? [{ group: ["@/lib/fake", "@/lib/fake/*", "**/lib/fake/*", "./fake/*", "**/fake/*"], message: "Fake data is for tests and scripts only. Use @/lib/phone for phone rules." }]
         : []),
     ],
   };

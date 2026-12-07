@@ -7,7 +7,6 @@ import { createRng, DEFAULT_SEED, deriveSeed, type Rng } from "./random";
 import { stripAccents } from "./names";
 import { excelSerial, writeXlsx, type XlsxCell, type XlsxSheet } from "./xlsx";
 
-export { DEFAULT_SEED };
 
 export type ExpectedRow = {
   /** 1-based row number in the first sheet. */

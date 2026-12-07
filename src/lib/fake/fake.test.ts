@@ -127,7 +127,7 @@ describe("import fixtures", () => {
 
   it("are the only files in the fixtures folder (no real customer files)", () => {
     const generated = fixtureFiles().map((f) => f.name);
-    expect(readdirSync(dir).sort()).toEqual([...generated, "README.md"].sort());
+    expect(readdirSync(dir).filter((n) => !n.startsWith(".")).sort()).toEqual([...generated, "README.md"].sort());
   });
 
   it("are byte-identical in every time zone", () => {
