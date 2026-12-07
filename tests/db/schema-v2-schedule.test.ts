@@ -837,7 +837,7 @@ describe("teacher busy slots (ADR 0006 §3)", () => {
 });
 
 describe("#51 review follow-up: 64-bit 'written by this transaction' stamp", () => {
-  it("guardian, course, import_job and enrolment_price carry last_write_xact xid8; the xmin variant is gone", async () => {
+  it("guardian, course, import_job, enrolment_price (and since 0019 enrolment, student, student_guardian) carry last_write_xact xid8; the xmin variant is gone", async () => {
     const r = await read<{ table_name: string; udt_name: string }>(
       ctx("owner"),
       sql`select table_name, udt_name from information_schema.columns
@@ -845,10 +845,14 @@ describe("#51 review follow-up: 64-bit 'written by this transaction' stamp", () 
     );
     expect(r).toEqual([
       { table_name: "course", udt_name: "xid8" },
+      // enrolment, student, student_guardian: import undo (0019) reads them as "edited since".
+      { table_name: "enrolment", udt_name: "xid8" },
       // enrolment_price: insert-only, stamped by enrolment_price_stamp (0016).
       { table_name: "enrolment_price", udt_name: "xid8" },
       { table_name: "guardian", udt_name: "xid8" },
       { table_name: "import_job", udt_name: "xid8" },
+      { table_name: "student", udt_name: "xid8" },
+      { table_name: "student_guardian", udt_name: "xid8" },
     ]);
     const f = await read<{ args: string }>(
       ctx("owner"),

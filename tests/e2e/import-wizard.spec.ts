@@ -179,7 +179,8 @@ test("save a checked file: confirm, then see the students created", async ({ pag
     `Em Mẫu ${tag},${phone},,Nữ`,
     `,${phone},,`,
   ];
-  await page.getByLabel("File Excel hoặc CSV").setInputFiles({ name: "luu.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
+  const fileName = `luu-${tag}.csv`;
+  await page.getByLabel("File Excel hoặc CSV").setInputFiles({ name: fileName, mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
   await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
   await page.getByRole("button", { name: "Lưu và kiểm tra dữ liệu" }).click();
   await expect(page.getByRole("heading", { name: "Bước 3: Kiểm tra dữ liệu" })).toBeVisible();
@@ -207,6 +208,19 @@ test("save a checked file: confirm, then see the students created", async ({ pag
 
   await page.getByRole("button", { name: "Nhập file khác" }).click();
   await expect(page.getByRole("heading", { name: "Bước 1: Tải file lên" })).toBeVisible();
+
+  // Undo (#31): the import is in the history; undoing it removes the students it created.
+  await page.reload();
+  const job = page.locator("[data-history-job]").filter({ hasText: fileName }).filter({ visible: true });
+  await expect(job).toContainText("Đã nhập");
+  await expect(job).toContainText("2 học viên");
+  await job.getByRole("button", { name: `Hoàn tác lần nhập file ${fileName}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Hoàn tác lần nhập" });
+  await expect(dialog.locator("[data-undo-ready]")).toContainText("Hệ thống sẽ xóa 2 học viên");
+  await dialog.getByRole("button", { name: "Hoàn tác lần nhập" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(job).toContainText("Đã hoàn tác");
+  await expect(job.getByRole("button", { name: /Hoàn tác lần nhập file/ })).toHaveCount(0);
 });
 
 test("import enrolments: unknown courses are listed, then the enrolment is saved", async ({ page, baseURL }, testInfo) => {

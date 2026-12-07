@@ -7,7 +7,10 @@ import type { StaffContext, StaffSession } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { allowedBranchIdsFor } from "@/lib/permissions";
 import { fileStorage } from "@/lib/storage";
+import type { ImportKind } from "@/db/schema";
+import { formatDateTime } from "@/lib/format/date";
 import { DbImportRepository } from "./repository";
+import { importHistory } from "./undo";
 import type { ImportDeps } from "./service";
 
 // Wiring for the import routes and page. The wizard is an unfinished feature behind
@@ -39,6 +42,36 @@ export async function branchNames(ctx: StaffContext): Promise<Record<string, str
   return Object.fromEntries(rows.map((b) => [b.id, b.name]));
 }
 
+/** One line of the import history, ready for the page (times in the center's time zone). */
+export type HistoryRow = {
+  id: string;
+  branchId: string;
+  kind: ImportKind;
+  fileName: string;
+  status: "committed" | "undone";
+  committedAt: string | null;
+  undoneAt: string | null;
+  created: number;
+};
+
+/** Recent imports of the user's branches (#31), newest first. */
+export async function importHistoryRows(session: StaffSession, headers: Pick<Headers, "get">): Promise<HistoryRow[]> {
+  return withTenant(session.ctx, async (tx) => {
+    const deps = importDeps(tx, headers);
+    const [items, timeZone] = await Promise.all([importHistory(deps, session.ctx), deps.repo.tenantTimeZone(session.ctx.tenantId)]);
+    return items.map((j) => ({
+      id: j.id,
+      branchId: j.branchId,
+      kind: j.kind,
+      fileName: j.fileName,
+      status: j.status === "undone" ? "undone" : "committed",
+      committedAt: j.committedAt ? formatDateTime(j.committedAt, timeZone) : null,
+      undoneAt: j.undoneAt ? formatDateTime(j.undoneAt, timeZone) : null,
+      created: j.committed?.created ?? 0,
+    }));
+  });
+}
+
 /** Service dependencies for one request, bound to its transaction (audit entries included). */
 export function importDeps(tx: Tx, headers: Pick<Headers, "get">): ImportDeps {
   const request = auditRequestFromHeaders(headers);
@@ -51,6 +84,7 @@ export function importDeps(tx: Tx, headers: Pick<Headers, "get">): ImportDeps {
       writeAudit(tx, {
         action: e.action,
         entityType: e.action === "import.student_filled" || e.action === "import.student_enrolled" ? "student" : "import_job",
+        // import.undone: entity is the job (jobId), like the other job-level entries.
         entityId: e.action === "import.student_filled" || e.action === "import.student_enrolled" ? e.studentId : e.jobId,
         branchId: e.branchId,
         metadata: e.metadata,
