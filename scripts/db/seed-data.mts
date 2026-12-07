@@ -106,6 +106,14 @@ export type SeedImport = {
   };
   rows: { id: string; rowNumber: number; studentId: string; guardianId: string; data: Record<string, string> }[];
 };
+/**
+ * An upload in progress (status `mapping`, rows `pending`) in the other branch, so every
+ * import table has rows in both branches of a center (branch-isolation suite, issue #7).
+ */
+export type SeedDraftImport = {
+  job: { id: string; branchId: string; createdBy: string; fileKey: string; fileName: string; headers: string[]; headerSignature: string; mapping: (string | null)[] };
+  rows: { id: string; rowNumber: number; data: Record<string, string> }[];
+};
 export type SeedPortalAccount = { id: string; guardianId: string; phone: string; studentIds: string[] };
 export type SeedRoom = { id: string; branchId: string; name: string; capacity: number; equipmentNote: string | null };
 export type SeedHoliday = { id: string; branchId: string | null; name: string; startDate: string; endDate: string };
@@ -182,6 +190,7 @@ export type SeedRecords = {
   enrolments: SeedEnrolment[];
   consents: SeedConsent[];
   importJob: SeedImport;
+  draftImport: SeedDraftImport;
   portalAccount: SeedPortalAccount;
   schedule: SeedSchedule;
 };
@@ -519,6 +528,26 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
         headerSignature: "ho ten hoc vien|ngay sinh|ho ten phu huynh|sdt phu huynh",
       },
       rows: importRows,
+    },
+    draftImport: {
+      job: {
+        id: recId(t, RECORD_KIND.importJob, 2),
+        branchId: b2,
+        createdBy: byRole("owner"),
+        fileKey: `imports/sample-${t}/danh-sach-cho-xu-ly.csv`,
+        fileName: "danh-sach-cho-xu-ly.csv",
+        headers: ["Họ tên học viên", "SĐT phụ huynh"],
+        headerSignature: "ho ten hoc vien|sdt phu huynh",
+        mapping: ["studentFullName", "parentPhone"],
+      },
+      rows: [1, 2].map((n) => {
+        const p = fakeName(rng);
+        return {
+          id: recId(t, RECORD_KIND.importRow, importRows.length + n),
+          rowNumber: n + 1,
+          data: { studentFullName: `${p.fullName} ${FAKE_MARK}`, parentPhone: `01000005${t === "a" ? 1 : 2}${n}` },
+        };
+      }),
     },
     portalAccount: {
       id: recId(t, RECORD_KIND.portal, 1),

@@ -7,10 +7,9 @@ import { withTenant } from "@/db/tenant";
 import { resolveTenantBySubdomain } from "@/db/resolve-tenant";
 import type { RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { listTenantTables, NO_RLS_ALLOWLIST, tablesWithoutForcedRls, tenantTablesWithoutForcedRls } from "./catalog";
 
 const [A, B] = SEED_TENANTS;
-/** Platform tables that carry tenant_id but deliberately have no RLS (architecture.md). */
-const NO_RLS_ALLOWLIST = ["tenant_domain"];
 
 /**
  * Sign-in tables that no signed-in context reads (one_time_code; login_attempt, drizzle/0008;
@@ -34,17 +33,6 @@ let tenantTables: string[] = [];
 
 async function rows<T>(db: Db | Tx, query: ReturnType<typeof sql>): Promise<T[]> {
   return (await db.execute(query)) as unknown as T[];
-}
-
-/** Tables with RLS-protected tenant data: every public table with tenant_id, plus `tenant`. */
-async function listTenantTables(db: Db): Promise<string[]> {
-  const r = await rows<{ table_name: string }>(
-    db,
-    sql`select table_name from information_schema.columns
-        where table_schema = 'public' and column_name = 'tenant_id'
-        order by table_name`,
-  );
-  return ["tenant", ...r.map((x) => x.table_name).filter((t) => !NO_RLS_ALLOWLIST.includes(t))];
 }
 
 /** Await a failing query and return the PostgreSQL error message (drizzle wraps it in `cause`). */
@@ -75,6 +63,20 @@ async function inRolledBackTenant<T>(
       },
       db,
     );
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
+  }
+  return result as T;
+}
+
+/** Run `fn` as the migration owner (DDL allowed) and roll back, so probe tables never persist. */
+async function inRolledBackOwnerTx<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  let result: T | undefined;
+  try {
+    await owner.db.transaction(async (tx) => {
+      result = await fn(tx);
+      throw new Rollback();
+    });
   } catch (e) {
     if (!(e instanceof Rollback)) throw e;
   }
@@ -124,14 +126,36 @@ describe("schema", () => {
 
   it("enables AND forces row-level security on EVERY ordinary table in public (allowlist aside)", async () => {
     // Catches a new table that forgot its tenant_id column and so escaped the discovery above.
-    const r = await rows<{ relname: string }>(
-      owner.db,
-      sql`select relname from pg_class
-          where relnamespace = 'public'::regnamespace and relkind = 'r'
-            and not (relrowsecurity and relforcerowsecurity)
-          order by relname`,
-    );
-    expect(r.map((x) => x.relname)).toEqual(NO_RLS_ALLOWLIST);
+    expect(await tablesWithoutForcedRls(owner.db)).toEqual(NO_RLS_ALLOWLIST);
+    expect(await tenantTablesWithoutForcedRls(owner.db)).toEqual([]);
+  });
+
+  // Issue #7 AC2: the checks above are catalog queries, not a hand-written list. Prove it with
+  // a throwaway tenant-owned table, created and rolled back inside one owner transaction.
+  it("a new tenant-owned table without forced RLS makes the catalog checks fail", async () => {
+    const seen = await inRolledBackOwnerTx(async (tx) => {
+      await tx.execute(sql`create table iso_probe (id uuid primary key, tenant_id uuid not null)`);
+      const noRls = await tenantTablesWithoutForcedRls(tx);
+      await tx.execute(sql`alter table iso_probe enable row level security`);
+      const enabledOnly = await tenantTablesWithoutForcedRls(tx);
+      await tx.execute(sql`alter table iso_probe force row level security`);
+      const forced = await tenantTablesWithoutForcedRls(tx);
+      return { tables: await listTenantTables(tx), noRls, enabledOnly, forced };
+    });
+    expect(seen.tables).toContain("iso_probe");
+    expect(seen.noRls).toEqual(["iso_probe"]);
+    expect(seen.enabledOnly).toEqual(["iso_probe"]);
+    expect(seen.forced).toEqual([]);
+    // Rolled back: the real schema is unchanged.
+    expect(await listTenantTables(owner.db)).not.toContain("iso_probe");
+  });
+
+  it("a new table that forgot tenant_id but lacks RLS is caught too", async () => {
+    const unforced = await inRolledBackOwnerTx(async (tx) => {
+      await tx.execute(sql`create table iso_probe_no_tenant (id uuid primary key)`);
+      return tablesWithoutForcedRls(tx);
+    });
+    expect(unforced).toEqual([...NO_RLS_ALLOWLIST, "iso_probe_no_tenant"].sort());
   });
 
   it("has tenant_id NOT NULL everywhere and an index led by tenant_id on every tenant table", async () => {

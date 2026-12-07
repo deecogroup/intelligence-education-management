@@ -37,6 +37,7 @@ export function ConfirmStep({
   onDone: (counts: CommitCounts) => void;
 }) {
   const t = useTranslations("import");
+  const tError = useTranslations("errors");
   const ids = useId();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; recheck: boolean; final: boolean } | null>(null);
@@ -49,11 +50,12 @@ export function ConfirmStep({
       const body = await res.json().catch(() => ({}));
       if (res.ok) return onDone((body as { counts: CommitCounts }).counts);
       if (res.status === 403) return setError({ message: t("errors.forbidden"), recheck: false, final: true });
-      if (body.reason === "checkChanged") return setError({ message: t("errors.checkChanged"), recheck: true, final: false });
-      if (body.reason === "blocking") return setError({ message: t("errors.blocking"), recheck: false, final: false });
-      setError({ message: t("errors.commitFailed"), recheck: false, final: true });
+      const code = (body as { error?: { code?: unknown } }).error?.code;
+      if (code === "import.check_changed") return setError({ message: tError(code), recheck: true, final: false });
+      if (code === "import.blocking") return setError({ message: tError(code), recheck: false, final: false });
+      setError({ message: tError("import.commit_failed"), recheck: false, final: true });
     } catch {
-      setError({ message: t("errors.commitFailed"), recheck: false, final: true });
+      setError({ message: tError("import.commit_failed"), recheck: false, final: true });
     } finally {
       setSaving(false);
     }
