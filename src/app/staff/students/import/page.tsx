@@ -19,9 +19,9 @@ async function ImportPageContent() {
   if (!importWizardEnabled()) notFound();
   const t = await getTranslations("import");
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 sm:p-6">
-      <h1 className="text-2xl font-semibold">{t("title")}</h1>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>
       <ImportWizard branches={DEMO_BRANCHES.map((b) => ({ id: b.id, name: b.name }))} />
-    </main>
+    </div>
   );
 }

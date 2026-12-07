@@ -1,7 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { toast } from "@/components/ui/toaster";
 import { importFields, type ImportFieldKey } from "@/features/import/fields";
 import type { ColumnMapping, MappingProblem } from "@/features/import/mapping";
 import type { Preview } from "@/features/import/parse";
@@ -10,21 +16,33 @@ type Branch = { id: string; name: string };
 type Uploaded = { jobId: string; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" };
 
 const uploadErrors = ["tooLarge", "empty", "unsupportedType", "unreadable", "noHeader", "forbidden"] as const;
+// Radix Select cannot use "" as a value.
+const IGNORE = "__ignore";
+
+function InlineError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+      {message}
+    </p>
+  );
+}
 
 export function ImportWizard({ branches }: { branches: Branch[] }) {
   const t = useTranslations("import");
+  const ids = useId();
   const [branchId, setBranchId] = useState(branches[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>([]);
-  const [saved, setSaved] = useState(false);
 
   const fieldList = (keys: ImportFieldKey[]) => keys.map((k) => t(`fields.${k}`)).join(", ");
 
   async function upload(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    form.set("branchId", branchId);
     const file = form.get("file");
     if (!(file instanceof File) || file.size === 0) return setError(t("errors.noFile"));
     setBusy(true);
@@ -38,7 +56,6 @@ export function ImportWizard({ branches }: { branches: Branch[] }) {
       }
       setUploaded(body as Uploaded);
       setMapping((body as Uploaded).mapping);
-      setSaved(false);
     } catch {
       setError(t("errors.generic"));
     } finally {
@@ -50,7 +67,6 @@ export function ImportWizard({ branches }: { branches: Branch[] }) {
     if (!uploaded) return;
     setBusy(true);
     setError(null);
-    setSaved(false);
     try {
       const res = await fetch(`/api/import/jobs/${encodeURIComponent(uploaded.jobId)}/mapping`, {
         method: "PUT",
@@ -58,7 +74,7 @@ export function ImportWizard({ branches }: { branches: Branch[] }) {
         body: JSON.stringify({ mapping }),
       });
       const body = await res.json().catch(() => ({}));
-      if (res.ok) return setSaved(true);
+      if (res.ok) return void toast.success(t("map.savedOk"));
       const problem = body.problem as MappingProblem | undefined;
       if (problem?.code === "missingRequired" || problem?.code === "duplicateField") {
         return setError(t(`errors.${problem.code}`, { fields: fieldList(problem.fields) }));
@@ -71,48 +87,40 @@ export function ImportWizard({ branches }: { branches: Branch[] }) {
     }
   }
 
-  const errorBox = error && (
-    <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
-      {error}
-    </p>
-  );
-
   if (!uploaded) {
     return (
-      <section aria-labelledby="step-upload" className="flex flex-col gap-4">
-        <h2 id="step-upload" className="text-lg font-medium">{t("steps.upload")}</h2>
+      <section aria-labelledby={`${ids}-upload`} className="flex flex-col gap-4">
+        <h2 id={`${ids}-upload`} className="text-lg font-medium">{t("steps.upload")}</h2>
         <form onSubmit={upload} className="flex max-w-xl flex-col gap-4">
-          <label className="flex flex-col gap-1">
-            <span className="text-sm font-medium">{t("upload.branch")}</span>
-            <select
-              name="branchId"
-              value={branchId}
-              onChange={(e) => setBranchId(e.target.value)}
-              className="min-h-11 rounded-md border border-neutral-300 bg-white px-3"
-            >
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-sm font-medium">{t("upload.file")}</span>
-            <input
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${ids}-branch`}>{t("upload.branch")}</Label>
+            <Select value={branchId} onValueChange={setBranchId}>
+              <SelectTrigger id={`${ids}-branch`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {branches.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${ids}-file`}>{t("upload.file")}</Label>
+            <Input
+              id={`${ids}-file`}
               type="file"
               name="file"
               accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-              className="min-h-11 rounded-md border border-neutral-300 p-2 text-sm"
+              aria-describedby={`${ids}-file-hint`}
+              className="h-auto py-2 md:h-auto"
             />
-            <span className="text-sm text-neutral-600">{t("upload.fileHint")}</span>
-          </label>
-          {errorBox}
-          <button
-            type="submit"
-            disabled={busy}
-            className="min-h-11 rounded-md bg-neutral-900 px-4 font-medium text-white disabled:opacity-60 sm:self-start"
-          >
+            <p id={`${ids}-file-hint`} className="text-sm text-muted-foreground">{t("upload.fileHint")}</p>
+          </div>
+          <InlineError message={error} />
+          <Button type="submit" size="lg" disabled={busy} className="sm:self-start">
             {busy ? t("upload.uploading") : t("upload.submit")}
-          </button>
+          </Button>
         </form>
       </section>
     );
@@ -121,102 +129,89 @@ export function ImportWizard({ branches }: { branches: Branch[] }) {
   const { preview } = uploaded;
   const shown = preview.rows.length;
   return (
-    <section aria-labelledby="step-map" className="flex flex-col gap-4">
-      <h2 id="step-map" className="text-lg font-medium">{t("steps.map")}</h2>
-      <p className="text-sm text-neutral-700">
+    <section aria-labelledby={`${ids}-map`} className="flex flex-col gap-4">
+      <h2 id={`${ids}-map`} className="text-lg font-medium">{t("steps.map")}</h2>
+      <p className="text-sm text-muted-foreground">
         {preview.sheetName
           ? t("preview.summary", { sheet: preview.sheetName, total: preview.totalRows, shown })
           : t("preview.summaryCsv", { total: preview.totalRows, shown })}
       </p>
-      <p className="text-sm text-neutral-700">
+      <p className="text-sm text-muted-foreground">
         {t("map.intro")} {uploaded.mappingSource === "saved" ? t("map.saved") : t("map.suggested")}
       </p>
 
-      <ul className="flex flex-col divide-y divide-neutral-200 rounded-md border border-neutral-200">
+      <ul className="flex flex-col divide-y rounded-md border">
         {preview.headers.map((header, i) => (
           <li key={i} className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-[1fr_1fr_1.2fr] sm:items-center">
             <div>
-              <span className="block text-xs text-neutral-500 sm:hidden">{t("map.column")}</span>
+              <span className="block text-xs text-muted-foreground sm:hidden">{t("map.column")}</span>
               <span className="font-medium break-words">{header || "—"}</span>
             </div>
-            <div className="text-sm text-neutral-600 break-words">
-              <span className="text-xs text-neutral-500">{t("map.sample")}: </span>
+            <div className="text-sm break-words text-muted-foreground">
+              <span className="text-xs">{t("map.sample")}: </span>
               {preview.rows.find((r) => r[i])?.[i] ?? "—"}
             </div>
-            <label className="flex flex-col gap-1">
-              <span className="sr-only">{t("map.field")} — {header}</span>
-              <select
-                data-column={i}
-                value={mapping[i] ?? ""}
-                onChange={(e) => {
-                  const next = [...mapping];
-                  next[i] = (e.target.value || null) as ImportFieldKey | null;
-                  setMapping(next);
-                  setSaved(false);
-                }}
-                className="min-h-11 rounded-md border border-neutral-300 bg-white px-3"
-              >
-                <option value="">{t("map.ignore")}</option>
+            <Select
+              value={mapping[i] ?? IGNORE}
+              onValueChange={(value) => {
+                const next = [...mapping];
+                next[i] = value === IGNORE ? null : (value as ImportFieldKey);
+                setMapping(next);
+              }}
+            >
+              <SelectTrigger aria-label={`${t("map.field")}: ${header}`} data-column={i}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={IGNORE}>{t("map.ignore")}</SelectItem>
                 {importFields.map((f) => (
-                  <option key={f.key} value={f.key}>
+                  <SelectItem key={f.key} value={f.key}>
                     {t(`fields.${f.key}`)}{f.required ? ` (${t("map.required")})` : ""}
-                  </option>
+                  </SelectItem>
                 ))}
-              </select>
-            </label>
+              </SelectContent>
+            </Select>
           </li>
         ))}
       </ul>
 
-      {errorBox}
-      {saved && (
-        <p role="status" className="rounded-md border border-green-300 bg-green-50 p-3 text-sm text-green-800">
-          {t("map.savedOk")}
-        </p>
-      )}
+      <InlineError message={error} />
       <div className="flex flex-col gap-2 sm:flex-row">
-        <button
-          type="button"
-          onClick={saveMapping}
-          disabled={busy}
-          className="min-h-11 rounded-md bg-neutral-900 px-4 font-medium text-white disabled:opacity-60"
-        >
+        <Button type="button" size="lg" onClick={saveMapping} disabled={busy}>
           {busy ? t("map.saving") : t("map.save")}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          size="lg"
+          variant="outline"
           onClick={() => {
             setUploaded(null);
             setError(null);
-            setSaved(false);
           }}
-          className="min-h-11 rounded-md border border-neutral-300 px-4 font-medium"
         >
           {t("map.startOver")}
-        </button>
+        </Button>
       </div>
 
-      <div className="overflow-x-auto rounded-md border border-neutral-200">
-        <table className="min-w-full text-left text-sm">
-          <caption className="p-2 text-left font-medium">{t("preview.caption")}</caption>
-          <thead className="bg-neutral-50">
-            <tr>
+      <Table>
+          <TableCaption>{t("preview.caption")}</TableCaption>
+          <TableHeader>
+            <TableRow>
               {preview.headers.map((h, i) => (
-                <th key={i} scope="col" className="px-3 py-2 font-medium whitespace-nowrap">{h}</th>
+                <TableHead key={i} scope="col">{h}</TableHead>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {preview.rows.map((row, r) => (
-              <tr key={r} className="border-t border-neutral-200">
+              <TableRow key={r}>
                 {row.map((cell, c) => (
-                  <td key={c} className="px-3 py-2 whitespace-nowrap">{cell}</td>
+                  <TableCell key={c}>{cell}</TableCell>
                 ))}
-              </tr>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+      </Table>
     </section>
   );
 }
