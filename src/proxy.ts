@@ -1,0 +1,45 @@
+// Tenant routing (issue #4). Runs before every page and route handler except build assets and
+// /api/health, and fixes the HTTP status before anything streams: with Cache Components a
+// notFound() inside a page would be sent with status 200.
+//
+//   root domain, path "/"              -> 200, neutral product page (app/page.tsx)
+//   root domain, any other path        -> 404
+//   active center                      -> request continues; pages read getCurrentTenant()
+//   suspended center (any path)        -> 503, branded "temporarily unavailable" page, no sign-in
+//   unknown / closed / reserved /
+//   invalid / multi-level / other host -> 404, Vietnamese "not found" page (app/not-found.tsx)
+import { NextResponse, type NextRequest } from "next/server";
+import { APEX_PATHS, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
+import { resolveSite } from "@/lib/tenancy/site";
+import { renderUnavailablePage, UNAVAILABLE_STATUS } from "@/lib/tenancy/unavailable-page";
+
+function notFound(request: NextRequest) {
+  return NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.url));
+}
+
+export async function proxy(request: NextRequest) {
+  // The raw Host header: the same value server components read through headers().
+  const site = await resolveSite(request.headers.get("host"));
+  switch (site.kind) {
+    case "apex":
+      return APEX_PATHS.has(request.nextUrl.pathname) ? NextResponse.next() : notFound(request);
+    case "not-found":
+      return notFound(request);
+    case "suspended":
+      return new NextResponse(renderUnavailablePage(site.tenant), {
+        status: UNAVAILABLE_STATUS,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      });
+    case "tenant":
+      return NextResponse.next();
+  }
+}
+
+export const config = {
+  // Everything except build assets, image optimisation, the favicon and the liveness check
+  // (which must answer on any host, including the container's IP).
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|api/health).*)"],
+};

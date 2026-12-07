@@ -6,5 +6,19 @@
   "home": {
     "title": "Quản lý trung tâm ngoại ngữ",
     "status": "Hệ thống đang được xây dựng."
+  },
+  "tenant": {
+    "logoAlt": "Logo {name}"
+  },
+  "tenantHome": {
+    "placeholder": "Trang đăng nhập dành cho nhân viên sẽ sớm có tại đây."
+  },
+  "notFound": {
+    "title": "Không tìm thấy trang",
+    "description": "Địa chỉ này không tồn tại hoặc trung tâm không còn hoạt động. Vui lòng kiểm tra lại đường dẫn."
+  },
+  "unavailable": {
+    "title": "Trung tâm tạm ngưng hoạt động",
+    "description": "Trang của trung tâm hiện đang tạm ngưng. Vui lòng liên hệ trực tiếp với trung tâm để biết thêm thông tin."
   }
 }
