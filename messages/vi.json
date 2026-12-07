@@ -293,5 +293,28 @@
         "existingGuardian": "Phụ huynh đã có trong hệ thống; học viên sẽ được gắn với phụ huynh này."
       }
     }
+  },
+  "messageTemplates": {
+    "oneTimeCode": {
+      "sms": "Mã xác nhận đăng nhập {centerName}: {code}. Mã có hiệu lực trong 5 phút. Vui lòng không chia sẻ mã này cho bất kỳ ai."
+    }
+  },
+  "devOutbox": {
+    "title": "Hộp thư thử nghiệm",
+    "description": "Tin nhắn mã xác nhận của trung tâm này. Trang chỉ có ở môi trường phát triển và kiểm thử; không tin nhắn nào được gửi ra ngoài.",
+    "empty": "Chưa có tin nhắn nào trong một giờ qua.",
+    "phone": "Số điện thoại",
+    "code": "Mã xác nhận",
+    "text": "Nội dung",
+    "sentAt": "Thời gian",
+    "sendTest": "Gửi mã thử",
+    "sendTestHint": "Gửi một mã xác nhận ngẫu nhiên qua kênh thử nghiệm tới số điện thoại này.",
+    "result": {
+      "sent": "Đã gửi mã thử.",
+      "invalid_phone": "Số điện thoại không hợp lệ.",
+      "fake_phone_refused": "Kênh này không gửi tới số điện thoại mẫu.",
+      "send_failed": "Không gửi được mã. Vui lòng thử lại.",
+      "channel_not_configured": "Chưa cấu hình kênh gửi mã xác nhận."
+    }
   }
 }

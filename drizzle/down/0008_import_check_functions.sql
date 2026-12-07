@@ -1,4 +1,4 @@
--- Rollback of 0007_import_check_functions. Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0008_import_check_functions. Applied by `pnpm db:rollback` as the owner role.
 -- Drops the import check functions and restores the 0003 list of audit actions. Refuses to run
 -- while audit_log holds import.* entries: audit history is never deleted or rewritten, so
 -- such entries must be exported and removed by hand (an owner decision) before rolling back.
@@ -11,7 +11,7 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "audit_log"
              WHERE "action" IN ('import.uploaded', 'import.checked', 'import.error_file_downloaded')) THEN
-    RAISE EXCEPTION 'audit_log has import.* entries; remove them by hand before rolling back 0007';
+    RAISE EXCEPTION 'audit_log has import.* entries; remove them by hand before rolling back 0008';
   END IF;
 END $$;
 ALTER TABLE "audit_log" FORCE ROW LEVEL SECURITY;

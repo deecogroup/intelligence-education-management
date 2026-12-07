@@ -1,4 +1,4 @@
-// Import check functions (issue #27, drizzle/0007_import_check_functions.sql): cross-branch
+// Import check functions (issue #27, drizzle/0008_import_check_functions.sql): cross-branch
 // duplicate/sibling matching by guardian phone and the student code clash check. Runs as the
 // APP role against the seed (scripts/db/seed-data.mts): tenant A, branch 1 has the even
 // students, branch 2 the odd ones; the seed sales user works at branch 2 only.
