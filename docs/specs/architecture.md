@@ -686,6 +686,53 @@ getAttendanceForSessions(tx, sessionIds): Promise<AttendanceDto[]>
 saveAttendance(tx, sessionId, marks, expectedVersions)  // one withTenant; marks the session taught (defaults row 8)
 ```
 
+### Migrated: import check functions (issue #27, `drizzle/0011_import_check_functions.sql`)
+
+The import check compares each file row with **every** student of the tenant (duplicates,
+`defaults.md` #16; siblings via an existing guardian; student code clash, #19), while
+`student` is branch-scoped. Two `SECURITY DEFINER` functions answer exactly these questions:
+
+```sql
+app_import_match_students(p_phones text[])
+  RETURNS TABLE (guardian_id uuid, guardian_phone text, student_id uuid,
+                 student_branch_id uuid, student_full_name text, student_code text)
+  -- one row per (guardian, linked student) for guardians whose phone is in p_phones (exact
+  -- match on the normalised phone, src/lib/phone.ts); a guardian with no linked student
+  -- gives one row with the student columns NULL. Ordered by phone, student code.
+app_student_codes_taken(p_codes text[]) RETURNS SETOF text
+  -- the given codes already used by a student of the tenant (exact, as the unique key;
+  -- trim first), each once
+```
+
+- **Roles:** owner, branch_manager and sales only (issue #27). Accountant, HR, teacher and
+  contexts without a role get SQLSTATE `42501`, so a missing `can()` check fails loudly. No
+  tenant context: zero rows. NULL input: zero rows. More than **1000** elements: `54000`
+  (`program_limit_exceeded`); slice A batches.
+- **Mechanism.** A definer function owned by `iem_owner` is still bound by forced RLS
+  (`0006` §3). Like `resolve_tenant()` (`0002`), each function saves `app.branch_ids`, sets it
+  to every branch of the current tenant for its one fixed query, and restores the caller's
+  value before returning; `app.tenant_id` is never touched, so tenant isolation is unchanged.
+  This is a deliberate, narrow exception to "branch policies are never widened" (`0006` §3):
+  no projection table, because a projection would have to copy names and phones, which `0006`
+  forbids. Call the functions in their own statement (`select * from fn(...)`), never joined
+  with branch-scoped tables.
+- **Privacy.** Other-branch student **names** are returned because AC4 needs a name
+  comparison ("likely" vs "possible" duplicate, accent- and case-insensitive and by
+  similarity), which is done in TypeScript; the caller already holds the parent phone and the
+  child names from its own file. Nothing else is returned (no date of birth, status, school,
+  guardian name or contact fields), only exact phone matches are possible, and students' own
+  phones are not matched. The UI shows an other-branch match as a link-free "likely duplicate
+  at branch X (code)", with skip as the only action: the record itself stays invisible to the
+  user, so "update empty fields" (AC6) is offered for students in the user's branches only.
+  Slice A **must** write `import.checked` per run with `crossBranchMatches`. Other-branch
+  student ids are stored with the check but stripped per viewer on every read (the user who
+  looks at a check later may have fewer branches than the one who ran it), and a job holds at
+  most 10,000 data rows, which bounds one request's lookups.
+- **Audit actions** (same migration): `import.uploaded` (`totalRows`), `import.checked`
+  (`ready`, `warning`, `error`, `duplicate`, `crossBranchMatches`, `lookups`: distinct phones looked up) and
+  `import.error_file_downloaded` (`rows`), entity `import_job`; counts only
+  (`src/lib/audit/metadata.ts`). The rollback refuses to run while such entries exist.
+
 ### Migrated: message send log (issue #42, `drizzle/0007_message_send_log.sql`, `0009`; policies narrowed in `drizzle/0008_job_context_and_schedule_hardening.sql`)
 
 | Table | Owner | Scope (RLS) | Extra restriction | App grants |

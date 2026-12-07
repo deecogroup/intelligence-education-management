@@ -26,7 +26,7 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/impor
   const mapping = (body as { mapping?: unknown })?.mapping;
   if (!Array.isArray(mapping)) return Response.json({ error: "badRequest" }, { status: 400 });
 
-  const result = await withTenant(ctx, (tx) => saveImportMapping(importDeps(tx), ctx, { jobId, mapping }));
+  const result = await withTenant(ctx, (tx) => saveImportMapping(importDeps(tx, request.headers), ctx, { jobId, mapping }));
   if (result.ok) return Response.json({ ok: true });
   if (result.status === 422) return Response.json({ error: "invalidMapping", problem: result.problem }, { status: 422 });
   return Response.json({ error: ERRORS[result.status] }, { status: result.status });

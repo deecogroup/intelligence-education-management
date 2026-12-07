@@ -161,6 +161,12 @@ and RLS is forced. When a slice needs center-wide facts, it keeps a **tenant-lev
 table** with only the columns needed and no personal data, written in the same transaction as
 the source rows. Branch policies are never widened.
 
+One recorded exception (issue #27, migration `0011_import_check_functions`): the import
+check's duplicate and student-code lookups widen `app.branch_ids` to the tenant's branches for
+one fixed query inside two `SECURITY DEFINER` functions, restricted to importing roles and
+returning names and codes only, because a projection would have to copy names and phones.
+Details and limits: `docs/specs/architecture.md` §4, "Migrated: import check functions".
+
 Example: `teacher_busy_slot (tenant_id, teacher_id, branch_id, start_at, end_at, source_type,
 source_id)`, maintained by slice C on every session, leave or substitution write, read by
 `checkClashes`. Policies:

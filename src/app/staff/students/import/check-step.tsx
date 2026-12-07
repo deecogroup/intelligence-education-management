@@ -1,0 +1,240 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useCallback, useEffect, useId, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { CheckSummary, RowAction } from "@/features/import/check";
+import { describeProblem } from "@/features/import/problem-text";
+import type { RowView } from "@/features/import/service";
+
+type Filter = "problems" | "all";
+const RESULT_BADGE = { ready: "success", warning: "warning", error: "destructive" } as const;
+const NO_ACTION = "__none";
+
+// Import wizard step 3 (#27): run the check, show the summary and every row's result, let
+// staff choose skip / create / fill per row, and download the error file. Desktop-first; rows
+// are stacked cards below the sm breakpoint so it stays usable at 375 px.
+export function CheckStep({
+  jobId,
+  totalRows,
+  branchNames,
+  onBack,
+}: {
+  jobId: string;
+  totalRows: number;
+  branchNames: Record<string, string>;
+  onBack: () => void;
+}) {
+  const t = useTranslations("import");
+  const ids = useId();
+  const [running, setRunning] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [summary, setSummary] = useState<CheckSummary | null>(null);
+  const [filter, setFilter] = useState<Filter>("problems");
+  const [rows, setRows] = useState<RowView[]>([]);
+  const [nextAfter, setNextAfter] = useState<number | null>(null);
+  const base = `/api/import/jobs/${encodeURIComponent(jobId)}`;
+
+  const loadRows = useCallback(
+    async (f: Filter, after: number, append: boolean) => {
+      const res = await fetch(`${base}/rows?filter=${f}&after=${after}&limit=50`);
+      if (!res.ok) throw new Error(String(res.status));
+      const body = (await res.json()) as { items: RowView[]; nextAfter: number | null };
+      setRows((prev) => (append ? [...prev, ...body.items] : body.items));
+      setNextAfter(body.nextAfter);
+    },
+    [base],
+  );
+
+  // Starts the check; `running` is already true for the first run (initial state).
+  const run = useCallback(async () => {
+    try {
+      const res = await fetch(`${base}/check`, { method: "POST" });
+      if (!res.ok) throw new Error(String(res.status));
+      setSummary(((await res.json()) as { summary: CheckSummary }).summary);
+      await loadRows(filter, 0, false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setRunning(false);
+    }
+    // The filter is applied by its own handler; a re-run keeps the current one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, loadRows]);
+
+  useEffect(() => {
+    const started = setTimeout(() => void run(), 0);
+    return () => clearTimeout(started);
+  }, [run]);
+
+  function rerun() {
+    setRunning(true);
+    setFailed(false);
+    void run();
+  }
+
+  async function changeFilter(f: Filter) {
+    setFilter(f);
+    try {
+      await loadRows(f, 0, false);
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  async function choose(rowNumber: number, action: RowAction) {
+    const res = await fetch(`${base}/rows/${rowNumber}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    if (!res.ok) return setFailed(true);
+    setSummary(((await res.json()) as { summary: CheckSummary }).summary);
+    setRows((prev) => prev.map((r) => (r.rowNumber === rowNumber ? { ...r, action } : r)));
+  }
+
+  const branchName = (id: string) => branchNames[id] ?? "—";
+  const text = (key: string, values?: Record<string, string | number>) => t(key as never, values as never);
+
+  return (
+    <section aria-labelledby={`${ids}-check`} className="flex flex-col gap-4">
+      <h2 id={`${ids}-check`} className="text-lg font-medium">{t("steps.check")}</h2>
+
+      {running && (
+        <div role="status" className="flex flex-col gap-2">
+          <p className="text-sm">{t("check.running", { total: totalRows })}</p>
+          <progress className="h-2 w-full" aria-label={t("check.running", { total: totalRows })} />
+        </div>
+      )}
+      {failed && (
+        <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+          {t("errors.checkFailed")}
+        </p>
+      )}
+
+      {summary && !running && (
+        <>
+          <p className="text-sm text-muted-foreground">{t("check.intro")}</p>
+          <p className="text-sm">{t("check.counts", { ready: summary.ready, warning: summary.warning, error: summary.error, duplicate: summary.duplicate })}</p>
+          <dl aria-label={t("check.summary.title")} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {(
+              [
+                ["studentsToCreate", summary.studentsToCreate],
+                ["studentsToFill", summary.studentsToFill],
+                ["guardiansToCreate", summary.guardiansToCreate],
+                ["siblingsLinked", summary.siblingsLinked],
+                ["skipped", summary.skipped],
+                ["errors", summary.blocking],
+              ] as const
+            ).map(([key, value]) => (
+              <div key={key} className="rounded-md border p-3" data-summary={key}>
+                <dt className="text-xs text-muted-foreground">{t(`check.summary.${key}`)}</dt>
+                <dd className="text-xl font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex flex-col gap-2 sm:w-64">
+              <Label htmlFor={`${ids}-filter`}>{t("check.filter.label")}</Label>
+              <Select value={filter} onValueChange={(v) => void changeFilter(v as Filter)}>
+                <SelectTrigger id={`${ids}-filter`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="problems">{t("check.filter.problems")}</SelectItem>
+                  <SelectItem value="all">{t("check.filter.all")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Button asChild variant="outline">
+              <a href={`${base}/error-file`} download>
+                {t("check.downloadErrors")}
+              </a>
+            </Button>
+          </div>
+
+          <div role="table" aria-label={t("check.table.caption")} className="flex flex-col divide-y rounded-md border">
+            <div role="row" className="hidden gap-3 bg-muted/50 p-3 text-xs font-medium sm:grid sm:grid-cols-[4rem_1fr_8rem_7rem_2fr_14rem]">
+              {(["row", "student", "parentPhone", "result", "problems", "action"] as const).map((h) => (
+                <span key={h} role="columnheader">{t(`check.table.${h}`)}</span>
+              ))}
+            </div>
+            {rows.length === 0 && <p className="p-3 text-sm text-muted-foreground">{t("check.table.empty")}</p>}
+            {rows.map((r) => (
+              <div
+                key={r.rowNumber}
+                role="row"
+                data-row={r.rowNumber}
+                className="grid grid-cols-1 gap-2 p-3 text-sm sm:grid-cols-[4rem_1fr_8rem_7rem_2fr_14rem] sm:items-start sm:gap-3"
+              >
+                <span role="cell" className="font-medium tabular-nums">
+                  <span className="sm:hidden">{t("check.table.row")} </span>
+                  {r.rowNumber}
+                </span>
+                <span role="cell" className="break-words">{r.studentFullName ?? "—"}</span>
+                <span role="cell" className="tabular-nums">{r.parentPhone ?? "—"}</span>
+                <span role="cell">
+                  <Badge variant={RESULT_BADGE[r.result]}>{t(`check.result.${r.result}`)}</Badge>
+                </span>
+                <ul role="cell" className="flex list-disc flex-col gap-1 pl-4 break-words">
+                  {r.problems.map((p, i) => (
+                    <li key={i}>{describeProblem(text, p, branchName)}</li>
+                  ))}
+                </ul>
+                <span role="cell">
+                  <Select
+                    value={r.action ?? NO_ACTION}
+                    onValueChange={(v) => v !== NO_ACTION && void choose(r.rowNumber, v as RowAction)}
+                  >
+                    <SelectTrigger aria-label={t("check.action.label", { row: r.rowNumber })}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {r.action === null && (
+                        <SelectItem value={NO_ACTION} disabled>
+                          {t("check.action.none")}
+                        </SelectItem>
+                      )}
+                      {r.actions.map((a) => (
+                        <SelectItem key={a} value={a}>
+                          {t(`check.action.${a}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </span>
+              </div>
+            ))}
+          </div>
+          {nextAfter !== null && (
+            <Button type="button" variant="outline" className="self-center" onClick={() => void loadRows(filter, nextAfter, true)}>
+              {t("check.table.more")}
+            </Button>
+          )}
+
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-muted-foreground" id={`${ids}-commit-hint`}>
+              {summary.blocking > 0 ? t("check.commitBlocked", { count: summary.blocking }) : t("check.commitSoon")}
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {/* The commit itself is the next story; it stays disabled while any error row is not skipped. */}
+              <Button type="button" size="lg" disabled aria-describedby={`${ids}-commit-hint`}>
+                {t("check.commit")}
+              </Button>
+              <Button type="button" size="lg" variant="outline" onClick={rerun}>
+                {t("check.rerun")}
+              </Button>
+              <Button type="button" size="lg" variant="outline" onClick={onBack}>
+                {t("check.backToMap")}
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
