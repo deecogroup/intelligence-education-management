@@ -15,7 +15,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/db/migrate.mts",
     "db:rollback": "tsx --env-file-if-exists=.env.local scripts/db/rollback.mts",
-    "db:seed": "tsx --env-file-if-exists=.env.local scripts/db/seed.mts"
+    "db:seed": "tsx --env-file-if-exists=.env.local scripts/db/seed.mts",
+    "seed": "pnpm db:seed",
+    "seed:fixtures": "tsx scripts/fixtures/generate.mts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
