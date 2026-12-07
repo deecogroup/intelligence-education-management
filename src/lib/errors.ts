@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   // Teacher profiles (#36)
   "teachers.user_taken",
   "teachers.branch_in_use",
+  "teachers.link_needs_all_branches",
   // Import from Excel (#26-#28): upload, column mapping, check and commit.
   "import.too_large",
   "import.too_many_rows",
@@ -56,6 +57,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "courses.offer_has_fee": 422,
   "teachers.user_taken": 409,
   "teachers.branch_in_use": 409,
+  "teachers.link_needs_all_branches": 422,
   "import.too_large": 413,
   "import.too_many_rows": 400,
   "import.empty": 400,

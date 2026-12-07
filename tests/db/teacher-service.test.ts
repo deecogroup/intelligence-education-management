@@ -64,13 +64,14 @@ const linksOf = async (tx: Tx, id: string) =>
   (await rows<{ branch_id: string }>(tx, sql`select branch_id from teacher_branch where teacher_id = ${id}`)).map((r) => r.branch_id).sort();
 const loginBranches = async (tx: Tx, userId: string) =>
   (await rows<{ branch_id: string }>(tx, sql`select branch_id from user_branch where user_id = ${userId}`)).map((r) => r.branch_id).sort();
-/** A new active staff login with role teacher, inside the rolled-back transaction. */
-async function newTeacherLogin(tx: Tx, n: string, status = "active"): Promise<string> {
+/** A new staff login with role teacher at `branches`, inside the rolled-back transaction. */
+async function newTeacherLogin(tx: Tx, n: string, status = "active", branches: string[] = []): Promise<string> {
   const [u] = await rows<{ id: string }>(
     tx,
     sql`insert into app_user (tenant_id, email, full_name, role, status)
         values (${A.id}, ${`giao.vien.${n}@mau-a.example`}, ${`Giáo Viên Mẫu ${n}`}, 'teacher', ${status}) returning id`,
   );
+  for (const b of branches) await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${A.id}, ${u.id}, ${b})`);
   return u.id;
 }
 const viewOf = async (tx: Tx, c: StaffContext, id: string): Promise<TeacherView> => (await listTeachers(tx, c, c.branchIds)).find((t) => t.id === id)!;
@@ -128,7 +129,14 @@ describe("creating a teacher profile (AC1, AC2, AC5)", () => {
       {
         action: "teacher.created",
         branch_id: B1,
-        data: { homeBranchId: B1, branchIds: [B1, B2], employmentType: "part_time", appUserId: seen.login },
+        data: {
+          homeBranchId: B1,
+          branchIds: [B1, B2],
+          employmentType: "part_time",
+          appUserId: seen.login,
+          loginBranchesAdded: [B1, B2],
+          loginBranchesRemoved: [],
+        },
       },
     ]);
     // AC7: no pay data in the view.
@@ -252,7 +260,15 @@ describe("who may see and change a profile (AC3, AC6)", () => {
       {
         action: "teacher.updated",
         branch_id: B2,
-        data: { fields: ["homeBranchId", "levels", "branchIds"], homeBranchId: B2, branchIds: [B2, B1], isActive: true, appUserId: null },
+        data: {
+          fields: ["homeBranchId", "levels", "branchIds"],
+          homeBranchId: B2,
+          branchIds: [B2, B1],
+          isActive: true,
+          appUserId: null,
+          loginBranchesAdded: [],
+          loginBranchesRemoved: [],
+        },
       },
     ]);
   });
@@ -280,13 +296,97 @@ describe("branches and the linked login", () => {
       v = await viewOf(tx, owner(), T3.id);
       await updateTeacher({ tx }, owner(), { ...asInput(v), branchIds: [B2] });
       const afterRemove = await loginBranches(tx, login);
-      return { linked, afterLink, afterAdd, afterRemove, audits: (await audits(tx, T3.id)).map((a) => a.data.fields) };
+      return { linked, afterLink, afterAdd, afterRemove, audits: await audits(tx, T3.id) };
     });
     expect(seen.linked).toMatchObject({ ok: true });
     expect(seen.afterLink).toEqual([B2]);
     expect(seen.afterAdd).toEqual([B1, B2].sort());
     expect(seen.afterRemove).toEqual([B2]);
-    expect(seen.audits).toEqual([["appUserId"], ["branchIds"], ["branchIds"]]);
+    // S3: the login's branch changes are in the audit entries (ids only).
+    expect(seen.audits.map((a) => [a.data.fields, a.data.loginBranchesAdded, a.data.loginBranchesRemoved])).toEqual([
+      [["appUserId"], [B2], []],
+      [["branchIds"], [B1], []],
+      [["branchIds"], [], [B1]],
+    ]);
+  });
+
+  it("a login is offered and accepted only by someone who manages one of its branches (owner: all)", async () => {
+    for (const c of [hrOne(), bmOne()]) {
+      const seen = await rolledBack(c, async (tx) => {
+        const atOne = await newTeacherLogin(tx, "b1", "active", [B1]);
+        const atTwo = await newTeacherLogin(tx, "b2", "active", [B2]);
+        const nowhere = await newTeacherLogin(tx, "khong");
+        return {
+          ids: { atOne, atTwo, nowhere },
+          offered: (await listLinkableUsers(tx, c)).map((u) => u.id),
+          byOwner: (await listLinkableUsers(tx, owner())).map((u) => u.id),
+          createTwo: await createTeacher({ tx }, c, { ...base, homeBranchId: B1, branchIds: [B1], appUserId: atTwo }),
+          createNowhere: await createTeacher({ tx }, c, { ...base, homeBranchId: B1, branchIds: [B1], appUserId: nowhere }),
+          editTwo: await updateTeacher({ tx }, c, { ...asInput(await viewOf(tx, c, T2.id)), appUserId: atTwo }),
+          createOne: await createTeacher({ tx }, c, { ...base, homeBranchId: B1, branchIds: [B1], appUserId: atOne }),
+          atTwoBranches: await loginBranches(tx, atTwo),
+        };
+      });
+      expect(seen.offered, c.role).toContain(seen.ids.atOne);
+      expect(seen.offered, c.role).not.toContain(seen.ids.atTwo);
+      expect(seen.offered, c.role).not.toContain(seen.ids.nowhere);
+      expect(seen.byOwner).toEqual(expect.arrayContaining(Object.values(seen.ids)));
+      const invalid = { ok: false, error: { code: "validation.invalid", fields: { appUserId: "validation.invalid" } } };
+      expect(seen.createTwo, c.role).toEqual(invalid);
+      expect(seen.createNowhere, c.role).toEqual(invalid);
+      expect(seen.editTwo, c.role).toEqual(invalid);
+      expect(seen.createOne, c.role).toMatchObject({ ok: true });
+      expect(seen.atTwoBranches).toEqual([B2]);
+    }
+  });
+
+  it("an editor of one branch cannot change the login of a teacher who also teaches elsewhere (B1)", async () => {
+    for (const c of [hrOne(), bmOne()]) {
+      const seen = await rolledBack(c, async (tx) => {
+        const login = await newTeacherLogin(tx, "lien-ket", "active", [B1]);
+        const t1 = await viewOf(tx, c, T1.id); // home 1, branches 1 and 2, linked to the seed login
+        const relink = await updateTeacher({ tx }, c, { ...asInput(t1), appUserId: login });
+        const unlink = await updateTeacher({ tx }, c, { ...asInput(t1), appUserId: null });
+        // A teacher only at the editor's branch may be linked; the login gets that branch only.
+        const t2 = await viewOf(tx, c, T2.id);
+        const linkOwn = await updateTeacher({ tx }, c, { ...asInput(t2), appUserId: login });
+        return {
+          t1,
+          relink,
+          unlink,
+          linkOwn,
+          loginBranches: await loginBranches(tx, login),
+          seedLoginBranches: await loginBranches(tx, teacherLogin.id),
+          t1Login: (await viewOf(tx, owner(), T1.id)).linkedUser?.id,
+          t2Audits: await audits(tx, T2.id),
+        };
+      });
+      const refused = { ok: false, error: { code: "teachers.link_needs_all_branches", fields: { appUserId: "teachers.link_needs_all_branches" } } };
+      // N3: the other branch is counted, not named.
+      expect(seen.t1, c.role).toMatchObject({ branchIds: [B1], otherBranchCount: 1, canEdit: true });
+      expect(seen.relink, c.role).toEqual(refused);
+      expect(seen.unlink, c.role).toEqual(refused);
+      expect(seen.t1Login).toBe(teacherLogin.id);
+      expect(seen.loginBranches).toEqual([B1]);
+      expect(seen.seedLoginBranches).toEqual([B1, B2].sort());
+      expect(seen.linkOwn, c.role).toMatchObject({ ok: true });
+      expect(seen.t2Audits.map((a) => a.data)).toEqual([
+        expect.objectContaining({ fields: ["appUserId"], appUserId: expect.any(String), loginBranchesAdded: [], loginBranchesRemoved: [] }),
+      ]);
+    }
+  });
+
+  it("the owner links a login to a teacher of several branches; the login gets all of them", async () => {
+    const seen = await rolledBack(owner(), async (tx) => {
+      const login = await newTeacherLogin(tx, "chu", "active", [B1]);
+      const t1 = await viewOf(tx, owner(), T1.id);
+      const relink = await updateTeacher({ tx }, owner(), { ...asInput(t1), appUserId: login });
+      return { t1, relink, loginBranches: await loginBranches(tx, login), audits: await audits(tx, T1.id) };
+    });
+    expect(seen.t1).toMatchObject({ otherBranchCount: 0 });
+    expect(seen.relink).toMatchObject({ ok: true });
+    expect(seen.loginBranches).toEqual([B1, B2].sort());
+    expect(seen.audits.map((a) => [a.data.loginBranchesAdded, a.data.loginBranchesRemoved])).toEqual([[[B2], []]]);
   });
 
   it("a branch where the teacher still has a planned class is not removed", async () => {

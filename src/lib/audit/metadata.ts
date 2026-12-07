@@ -141,6 +141,10 @@ export const AUDIT_METADATA_SCHEMAS = {
     employmentType: z.enum(EMPLOYMENT_TYPES).nullable(),
     /** The linked staff login, if any. */
     appUserId: z.uuid().nullable(),
+    /** Branches the linked login was given with the profile (user_branch rows added). */
+    loginBranchesAdded: z.array(z.uuid()).max(20),
+    /** Always empty on create; kept for the same shape as teacher.updated. */
+    loginBranchesRemoved: z.array(z.uuid()).max(20),
   },
   "teacher.updated": {
     fields: fieldList([
@@ -157,6 +161,10 @@ export const AUDIT_METADATA_SCHEMAS = {
     branchIds: z.array(z.uuid()).min(1).max(20),
     isActive: z.boolean(),
     appUserId: z.uuid().nullable(),
+    /** Branches the linked login gained (user_branch rows added), ids only. */
+    loginBranchesAdded: z.array(z.uuid()).max(20),
+    /** Branches the linked login lost with a removed teacher branch (user_branch rows deleted). */
+    loginBranchesRemoved: z.array(z.uuid()).max(20),
   },
   "class.created": {
     courseId: z.uuid(),
