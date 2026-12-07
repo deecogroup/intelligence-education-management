@@ -52,6 +52,8 @@ export function mappingErrorResponse(problem: MappingProblem): Response {
   switch (problem.code) {
     case "missingRequired":
       return errorResponse("import.missing_required", { meta: { fields: problem.fields.join(",") } });
+    case "missingStudentKey":
+      return errorResponse("import.missing_student_key");
     case "duplicateField":
       return errorResponse("import.duplicate_field", { meta: { fields: problem.fields.join(",") } });
     default:

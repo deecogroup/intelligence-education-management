@@ -10,5 +10,6 @@ export function describeProblem(t: Translate, p: Problem, branchName: (id: strin
     row: p.otherRow ?? 0,
     code: p.studentCode ?? "—",
     branch: p.branchId ? branchName(p.branchId) : "—",
+    value: p.value ?? "—",
   });
 }

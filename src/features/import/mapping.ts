@@ -1,4 +1,5 @@
-import { importFields, isImportFieldKey, requiredFieldKeys, type ImportFieldKey } from "./fields";
+import type { ImportKind } from "@/db/schema";
+import { fieldsFor, isFieldOf, requiredFor, type ImportFieldKey } from "./fields";
 import { normalizeHeader } from "./normalize";
 
 // One entry per source column, in column order. null = the column is ignored.
@@ -9,7 +10,7 @@ export type ColumnMapping = (ImportFieldKey | null)[];
  * headers that contain one as whole words (longer first), then generic synonyms such as
  * "SĐT". Each field and each column is used once.
  */
-export function suggestMapping(headers: readonly string[]): ColumnMapping {
+export function suggestMapping(headers: readonly string[], kind: ImportKind = "students"): ColumnMapping {
   type Candidate = { column: number; field: ImportFieldKey; score: number };
   const candidates: Candidate[] = [];
 
@@ -17,7 +18,7 @@ export function suggestMapping(headers: readonly string[]): ColumnMapping {
     const normalized = normalizeHeader(header);
     if (!normalized) return;
     const padded = ` ${normalized} `;
-    for (const field of importFields) {
+    for (const field of fieldsFor(kind)) {
       const lists = [
         { synonyms: field.synonyms, exact: 3000, contains: 2000 },
         { synonyms: field.fallbackSynonyms ?? [], exact: 1000, contains: 0 },
@@ -48,13 +49,19 @@ export function suggestMapping(headers: readonly string[]): ColumnMapping {
 export type MappingProblem =
   | { code: "missingRequired"; fields: ImportFieldKey[] }
   | { code: "duplicateField"; fields: ImportFieldKey[] }
+  /** Enrolments: neither the student code nor both name and parent phone are mapped. */
+  | { code: "missingStudentKey" }
   | { code: "columnCount" }
   | { code: "unknownField" };
 
 /** Checks a mapping before it is saved. Returns null when it can be saved. */
-export function checkMapping(headers: readonly string[], mapping: readonly unknown[]): MappingProblem | null {
+export function checkMapping(
+  headers: readonly string[],
+  mapping: readonly unknown[],
+  kind: ImportKind = "students",
+): MappingProblem | null {
   if (mapping.length !== headers.length) return { code: "columnCount" };
-  if (!mapping.every((m) => m === null || isImportFieldKey(m))) return { code: "unknownField" };
+  if (!mapping.every((m) => m === null || isFieldOf(kind, m))) return { code: "unknownField" };
   const fields = mapping.filter((m): m is ImportFieldKey => m !== null);
 
   const seen = new Set<ImportFieldKey>();
@@ -62,8 +69,11 @@ export function checkMapping(headers: readonly string[], mapping: readonly unkno
   for (const f of fields) (seen.has(f) ? duplicates : seen).add(f);
   if (duplicates.size) return { code: "duplicateField", fields: [...duplicates] };
 
-  const missing = requiredFieldKeys.filter((f) => !seen.has(f));
+  const missing = requiredFor(kind).filter((f) => !seen.has(f));
   if (missing.length) return { code: "missingRequired", fields: missing };
+  if (kind === "enrolments" && !seen.has("studentCode") && !(seen.has("studentFullName") && seen.has("parentPhone"))) {
+    return { code: "missingStudentKey" };
+  }
   return null;
 }
 

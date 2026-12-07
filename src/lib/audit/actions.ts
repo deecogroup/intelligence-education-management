@@ -36,6 +36,12 @@ export const AUDIT_ACTIONS = [
    */
   "import.student_filled",
   /**
+   * An enrolment import (issue #30 AC5) set an existing student to `enrolled` because the file
+   * has a current enrolment for them. Entity = the `student`; metadata names the job and the
+   * status the student had before (undo restores it from import_row.undo_data).
+   */
+  "import.student_enrolled",
+  /**
    * A course was added to the catalogue (issue #29). Entity = the `course`; metadata: the
    * number of branches where it is offered.
    */

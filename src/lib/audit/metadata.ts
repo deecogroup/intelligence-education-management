@@ -7,6 +7,7 @@ import {
   CONSENT_SCOPES,
   CONSENT_SOURCES,
   GUARDIAN_RELATIONSHIPS,
+  IMPORT_KINDS,
   MESSAGE_RECIPIENTS,
   STAFF_ROLES,
   STUDENT_STATUSES,
@@ -92,6 +93,17 @@ export const AUDIT_METADATA_SCHEMAS = {
     familiesReused: COUNT,
     /** Distinct parent contact numbers looked up across branches at commit (as in import.checked). */
     lookups: COUNT,
+    /** What the job imported (issue #30); absent on student imports committed before it. */
+    kind: z.enum(IMPORT_KINDS),
+    /** Enrolment imports: enrolments created (also in `created`). */
+    enrolmentsCreated: COUNT,
+    /**
+     * Enrolment imports: students set to enrolled (one import.student_enrolled each). Not
+     * `students…`: person keys must be ids.
+     */
+    enrolledCount: COUNT,
+    /** Enrolment imports: enrolments saved without an agreed price (unknown, not 0). */
+    pricesUnknown: COUNT,
   },
   "import.student_filled": {
     importJobId: z.uuid(),
@@ -101,6 +113,11 @@ export const AUDIT_METADATA_SCHEMAS = {
       .min(1)
       .max(IMPORT_FILLABLE_FIELDS.length)
       .refine((xs) => new Set(xs).size === xs.length, "duplicate field"),
+  },
+  "import.student_enrolled": {
+    importJobId: z.uuid(),
+    /** Status before the import; `enrolled` students are not changed and not logged. */
+    previousStatus: z.enum(["lead", "left"]),
   },
   "course.created": { branchCount: COUNT },
   "course.updated": {

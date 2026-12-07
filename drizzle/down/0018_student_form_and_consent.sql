@@ -1,6 +1,6 @@
 -- Rollback of 0018_student_form_and_consent. Applied by `pnpm db:rollback` as the owner role.
 -- Drops the student-records write policies and app_can_write_student_records(), the
--- student.lead_source column (its values are lost) and restores the 0014 list of audit actions.
+-- student.lead_source column (its values are lost) and restores the 0016 list of audit actions.
 -- Refuses to run while audit_log holds entries with the 0018 actions: audit history is never
 -- deleted or rewritten, so such entries must be exported and removed by hand (an owner
 -- decision) before rolling back.
@@ -28,4 +28,4 @@ REVOKE ALL ON FUNCTION app_can_write_student_records() FROM iem_app;
 DROP FUNCTION IF EXISTS app_can_write_student_records();
 ALTER TABLE "student" DROP COLUMN IF EXISTS "lead_source";
 ALTER TABLE "audit_log" DROP CONSTRAINT IF EXISTS "audit_log_action_check";
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed'));
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed'));

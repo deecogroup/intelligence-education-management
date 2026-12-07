@@ -15,6 +15,7 @@
 import type { ImportFillableField } from "@/lib/audit/actions";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { checkRows, checkValues, type ExistingMatch, type Problem } from "./check";
+import { commitEnrolmentImport } from "./enrolment-import";
 import type { ImportFieldKey } from "./fields";
 import type { CommitCounts, CommittedRow, FillValues, ImportJob, JobSummary, NewImportedStudent, RowOutcome, StoredRow } from "./repository";
 import {
@@ -75,6 +76,7 @@ export async function commitImport(
   const job = await deps.repo.lockJob(ctx.tenantId, input.jobId);
   if (!job) return { ok: false, status: 404 };
   if (job.status !== "validated" || !job.mapping || !job.summary) return { ok: false, status: 409, reason: "checkFirst" };
+  if (job.kind === "enrolments") return commitEnrolmentImport(deps, ctx, { ...job, summary: job.summary }, () => new CommitConflict());
 
   const stored = await allRows(deps, ctx, job.id);
   if (stored.some((r) => r.action === null)) return { ok: false, status: 422, reason: "blocking" };
@@ -213,7 +215,7 @@ export async function commitImport(
   };
   const summary: JobSummary = { ...job.summary, committed: counts };
   await deps.repo.setCommitSummary(ctx.tenantId, job.id, summary);
-  await deps.audit({ action: "import.committed", jobId: job.id, branchId: job.branchId, metadata: { ...counts, lookups: fresh.lookups } });
+  await deps.audit({ action: "import.committed", jobId: job.id, branchId: job.branchId, metadata: { ...counts, lookups: fresh.lookups, kind: "students" } });
   return { ok: true, counts };
 }
 

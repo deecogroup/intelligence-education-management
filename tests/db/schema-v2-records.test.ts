@@ -115,6 +115,7 @@ const NARROW_GRANTS: Record<string, string> = {
   consent_record: "INSERT,SELECT", // append-only
   enrolment_price: "INSERT,SELECT", // append-only money (ADR 0005)
   enrolment: "DELETE,INSERT,SELECT", // UPDATE is column-level, below
+  import_job: "DELETE,INSERT,SELECT", // UPDATE is column-level: not kind nor stamped columns (0016)
   course_branch: "DELETE,INSERT,SELECT", // key columns only
   portal_account_student: "DELETE,INSERT,SELECT", // key columns only
   session: "DELETE,INSERT,SELECT", // UPDATE only on last_seen_at, idle_expires_at (0006_auth_sessions)
@@ -141,7 +142,7 @@ describe("schema v2 part 1 tables", () => {
     }
   });
 
-  it("enrolment is updatable only in status, start date and bookkeeping columns", async () => {
+  it("enrolment is updatable only in status, start and end dates and bookkeeping columns", async () => {
     const r = await withTenant(
       ctx("owner"),
       (tx) =>
@@ -153,7 +154,7 @@ describe("schema v2 part 1 tables", () => {
         ),
       app.db,
     );
-    expect(r.map((x) => x.column_name)).toEqual(["start_date", "status", "updated_at", "version"]);
+    expect(r.map((x) => x.column_name)).toEqual(["end_date", "start_date", "status", "updated_at", "version"]);
   });
 });
 

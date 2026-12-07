@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { ImportKind } from "@/db/schema";
 import type { CheckSummary } from "@/features/import/check";
 import { commitErrorView } from "@/features/import/step-errors";
 import type { ImportFieldKey } from "@/features/import/fields";
@@ -25,6 +26,7 @@ function Alert({ message }: { message: string | null }) {
 // transaction on the server, all or nothing).
 export function ConfirmStep({
   jobId,
+  kind,
   summary,
   notSaved,
   branchName,
@@ -32,6 +34,7 @@ export function ConfirmStep({
   onDone,
 }: {
   jobId: string;
+  kind: ImportKind;
   summary: CheckSummary;
   notSaved: ImportFieldKey[];
   branchName: string;
@@ -62,24 +65,39 @@ export function ConfirmStep({
     }
   }
 
-  const items = [
-    t("commit.willCreate", { count: summary.studentsToCreate }),
-    t("commit.willFill", { count: summary.studentsToFill }),
-    t("commit.willCreateFamilies", { count: summary.guardiansToCreate }),
-    t("commit.willSkip", { count: summary.skipped }),
-  ];
+  const enrolments = kind === "enrolments";
+  const e = summary.enrolments;
+  const items = enrolments
+    ? [
+        t("commit.willCreateEnrolments", { count: e?.toCreate ?? 0, current: e?.current ?? 0, finished: e?.finished ?? 0 }),
+        t("commit.willEnrol", { count: e?.studentsToEnrol ?? 0 }),
+        t("commit.willPriceUnknown", { count: e?.pricesUnknown ?? 0 }),
+        t("commit.willSkip", { count: summary.skipped }),
+      ]
+    : [
+        t("commit.willCreate", { count: summary.studentsToCreate }),
+        t("commit.willFill", { count: summary.studentsToFill }),
+        t("commit.willCreateFamilies", { count: summary.guardiansToCreate }),
+        t("commit.willSkip", { count: summary.skipped }),
+      ];
 
   return (
     <section aria-labelledby={`${ids}-confirm`} className="flex flex-col gap-4">
       <h2 id={`${ids}-confirm`} className="text-lg font-medium">{t("steps.confirm")}</h2>
-      <p className="text-sm">{t("commit.intro", { branch: branchName })}</p>
+      <p className="text-sm">{t(enrolments ? "commit.introEnrolments" : "commit.intro", { branch: branchName })}</p>
       <ul className="flex list-disc flex-col gap-1 pl-5 text-sm" data-confirm-counts>
         {items.map((text) => (
           <li key={text}>{text}</li>
         ))}
       </ul>
-      <p className="text-sm text-muted-foreground">{t("commit.statusNote")}</p>
-      <p className="text-sm text-muted-foreground">{t("commit.consentNote")}</p>
+      {enrolments ? (
+        <p className="text-sm text-muted-foreground">{t("commit.enrolmentNote")}</p>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">{t("commit.statusNote")}</p>
+          <p className="text-sm text-muted-foreground">{t("commit.consentNote")}</p>
+        </>
+      )}
       {notSaved.length > 0 && (
         <p className="text-sm text-muted-foreground">
           {t("commit.notSaved", { fields: notSaved.map((f) => t(`fields.${f}`)).join(", ") })}
@@ -108,11 +126,13 @@ export function ConfirmStep({
 // GUESS: no student page exists yet, so rows show the code and name without a link.
 export function ResultStep({
   jobId,
+  kind,
   counts,
   branchName,
   onAnother,
 }: {
   jobId: string;
+  kind: ImportKind;
   counts: CommitCounts;
   branchName: string;
   onAnother: () => void;
@@ -147,12 +167,15 @@ export function ResultStep({
   return (
     <section aria-labelledby={`${ids}-result`} className="flex flex-col gap-4">
       <h2 id={`${ids}-result`} className="text-lg font-medium">{t("steps.result")}</h2>
-      <p role="status" className="text-sm">{t("result.done", { branch: branchName })}</p>
+      <p role="status" className="text-sm">{t(kind === "enrolments" ? "result.doneEnrolments" : "result.done", { branch: branchName })}</p>
       <dl aria-label={t("result.title")} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        {(["created", "filled", "familiesCreated", "familiesReused", "skipped"] as const).map((key) => (
+        {(kind === "enrolments"
+          ? (["enrolmentsCreated", "enrolledCount", "pricesUnknown", "skipped"] as const)
+          : (["created", "filled", "familiesCreated", "familiesReused", "skipped"] as const)
+        ).map((key) => (
           <div key={key} className="rounded-md border p-3" data-result={key}>
             <dt className="text-xs text-muted-foreground">{t(`result.${key}`)}</dt>
-            <dd className="text-xl font-semibold tabular-nums">{counts[key]}</dd>
+            <dd className="text-xl font-semibold tabular-nums">{counts[key] ?? 0}</dd>
           </div>
         ))}
       </dl>
