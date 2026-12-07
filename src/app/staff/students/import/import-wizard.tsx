@@ -8,20 +8,16 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toaster";
-import { importFields, isImportFieldKey, type ImportFieldKey } from "@/features/import/fields";
+import { importFields, type ImportFieldKey } from "@/features/import/fields";
 import type { ColumnMapping } from "@/features/import/mapping";
 import type { Preview } from "@/features/import/parse";
-import { ERROR_CODES, type AppError, type ErrorCode } from "@/lib/errors";
+import { appErrorOf } from "@/lib/errors";
 import { CheckStep } from "./check-step";
+import { useImportErrorText } from "./use-error-text";
 
 type Branch = { id: string; name: string };
 type Uploaded = { jobId: string; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" };
 
-/** The 0007 error of a failed answer, or null when the body is not one (or the code is unknown). */
-function appError(body: unknown): AppError | null {
-  const error = (body as { error?: AppError } | null)?.error;
-  return error && (ERROR_CODES as readonly string[]).includes(error.code) ? error : null;
-}
 // Radix Select cannot use "" as a value.
 const IGNORE = "__ignore";
 
@@ -49,7 +45,7 @@ export function ImportWizard({
   branchNames: Record<string, string>;
 }) {
   const t = useTranslations("import");
-  const tError = useTranslations("errors");
+  const errorText = useImportErrorText();
   const ids = useId();
   const [branchId, setBranchId] = useState(defaultBranchId ?? branches[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
@@ -57,20 +53,6 @@ export function ImportWizard({
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>([]);
   const [checking, setChecking] = useState(false);
-
-  const fieldList = (keys: string) =>
-    keys
-      .split(",")
-      .map((k) => (isImportFieldKey(k) ? t(`fields.${k}`) : k))
-      .join(", ");
-
-  /** Vietnamese text of an error answer (0007): `errors.<code>` with its meta. */
-  const errorText = (error: AppError | null, fallback: string) => {
-    if (!error) return fallback;
-    const meta = error.meta ?? {};
-    const values = typeof meta.fields === "string" ? { ...meta, fields: fieldList(meta.fields) } : meta;
-    return tError(error.code as ErrorCode, values);
-  };
 
   async function upload(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -86,7 +68,7 @@ export function ImportWizard({
       if (!res.ok) {
         // 403: role or branch not allowed; the import screen says so for the chosen branch.
         if (res.status === 403) return setError(t("errors.forbidden"));
-        return setError(errorText(appError(body), t("errors.generic")));
+        return setError(errorText(appErrorOf(body), t("errors.generic")));
       }
       setUploaded(body as Uploaded);
       setMapping((body as Uploaded).mapping);
@@ -113,7 +95,7 @@ export function ImportWizard({
         return setChecking(true);
       }
       if (res.status === 403) return setError(t("errors.forbidden"));
-      setError(errorText(appError(body), t("errors.generic")));
+      setError(errorText(appErrorOf(body), t("errors.generic")));
     } catch {
       setError(t("errors.generic"));
     } finally {

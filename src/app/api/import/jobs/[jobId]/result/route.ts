@@ -14,7 +14,7 @@ const query = z.strictObject({
 // Import wizard step 5 (#28): what the commit did, and the rows with their students.
 export function GET(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/result">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return new Response(null, { status: 404 });
+    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
     const { jobId } = await params;
     return importJobRoute(request, session, jobId, { mutating: false }, async (deps, ctx) => {

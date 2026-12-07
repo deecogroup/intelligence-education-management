@@ -131,7 +131,7 @@ test("center A's session replayed on center B's subdomain opens no staff or teac
 
 // Permission matrix for pages: every staff role (STAFF_ROLES) of center A against every staff
 // page that checks a permission. The refusal is shown in the page and audited
-// (`permission.denied`) exactly for the refused pages; the entries are those written with this
+// (`permission.denied`) exactly once per refused visit; the entries are those written with this
 // test's own user agent, so the phone and desktop runs cannot satisfy each other's checks.
 for (const role of STAFF_ROLES) {
   test(`${role}: staff pages open or refuse exactly as the permission map says, and refusals are audited`, async ({ browser, baseURL }) => {
@@ -155,17 +155,50 @@ for (const role of STAFF_ROLES) {
       if (role === "owner") expect(denied).toEqual([]);
       else expect(denied.length, `${role} should be refused somewhere`).toBeGreaterThan(0);
       const fresh = newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua));
-      // Entries for exactly the refused permissions: each refusal is audited, and no page the
-      // role may open writes one. (A refused page visit currently writes its entry twice, see
-      // the PR notes; the check is on the set of permissions, not on the count.)
-      const keys = [...new Set(fresh.map((e) => e.data?.permission))].sort();
-      expect(keys, `${role}: permission.denied entries`).toEqual([...new Set(denied)].sort());
+      // Exactly one entry per refused visit (issue #70), for exactly the refused permissions:
+      // each refusal is audited once, and no page the role may open writes one.
+      const keys = fresh.map((e) => e.data?.permission).sort();
+      expect(keys, `${role}: one permission.denied entry per refused page visit`).toEqual([...denied].sort());
       for (const e of fresh) expect(e.data?.role).toBe(role);
     } finally {
       await context.close();
     }
   });
 }
+
+// Issue #70: with Partial Prefetching a page request is rendered twice (the response and an
+// embedded runtime prefetch); the refusal must still be audited once per visit, whether the
+// page is loaded as a document or reached by a client-side navigation from the menu.
+test("one refused visit writes exactly one permission.denied entry, by document load and by client navigation", async ({ browser, baseURL }, info) => {
+  desktopOnly(info);
+  const ua = auditMarker();
+  const context = await browser.newContext({ userAgent: ua });
+  try {
+    const page = await context.newPage();
+    const ctx = ctxOf("teacher");
+    const settings = staffSectionPermission("settings");
+    expect(settings && can(ctx, settings.action, settings.resource), "teacher is refused settings").toBe(false);
+    const key = `${settings!.resource}.${settings!.action}`;
+    const before = await deniedEntriesTagged(SEED.A, ctx.userId, ua);
+    await signIn(page, baseURL, CENTER_A.label, "teacher");
+    // The staff home (open to all) and its menu prefetches write nothing.
+    await settled(page);
+    expect(newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua))).toEqual([]);
+
+    await page.getByRole("navigation").getByRole("link", { name: "Cài đặt" }).first().click();
+    await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff/settings"));
+    await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();
+    const afterClick = newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua));
+    expect(afterClick.map((e) => e.data?.permission)).toEqual([key]);
+
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/settings"));
+    await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();
+    const afterLoad = newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua));
+    expect(afterLoad.map((e) => e.data?.permission)).toEqual([key, key]);
+  } finally {
+    await context.close();
+  }
+});
 
 test("a branch-1 user with the branch cookie set to branch 2 (or another center's branch) sees only branch 1", async ({ page, baseURL, context }) => {
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");

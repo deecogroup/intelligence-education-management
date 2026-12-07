@@ -101,7 +101,7 @@ test("check a file with repeats and errors, choose what to do, download the erro
   // An error row blocks the commit until it is skipped.
   const commit = page.getByRole("button", { name: "Nhập vào hệ thống" });
   await expect(commit).toBeDisabled();
-  await expect(page.getByText("Hãy sửa file hoặc chọn “Bỏ qua” cho 1 dòng lỗi")).toBeVisible();
+  await expect(page.getByText("Vui lòng sửa file hoặc chọn “Bỏ qua” cho 1 dòng lỗi")).toBeVisible();
   await page.getByRole("combobox", { name: "Xử lý dòng 4" }).click();
   await page.getByRole("option", { name: "Bỏ qua", exact: true }).click();
   await expect(page.locator('[data-summary="errors"] dd')).toHaveText("0");
@@ -207,6 +207,100 @@ test("save a checked file: confirm, then see the students created", async ({ pag
 
   await page.getByRole("button", { name: "Nhập file khác" }).click();
   await expect(page.getByRole("heading", { name: "Bước 1: Tải file lên" })).toBeVisible();
+});
+
+/** Uploads a one-row CSV through the wizard, saves the mapping and waits for step 3; returns the job id and the mapping sent. */
+async function toCheckStep(page: Page, baseURL: string | undefined) {
+  await signIn(page, baseURL, CENTER_A.label);
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
+  await page.getByLabel("File Excel hoặc CSV").setInputFiles(csvFile("Họ và tên,SĐT phụ huynh\nHọc Viên Thử Lỗi,0100000301\n"));
+  const uploaded = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/import/files");
+  await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
+  const { jobId } = (await (await uploaded).json()) as { jobId: string };
+  const mappingSent = page.waitForRequest((r) => r.method() === "PUT" && new URL(r.url()).pathname.endsWith("/mapping"));
+  await page.getByRole("button", { name: "Lưu và kiểm tra dữ liệu" }).click();
+  const mappingBody = (await mappingSent).postData()!;
+  await expect(page.getByRole("heading", { name: "Bước 3: Kiểm tra dữ liệu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nhập vào hệ thống" })).toBeEnabled();
+  return { jobId, mappingBody };
+}
+
+// Issue #70 AC1: a commit refused with a known code shows that code's text, not "nothing was saved".
+test("a commit after another tab changed the mapping shows the check-first text and checks again", async ({ page, baseURL }) => {
+  const { jobId, mappingBody } = await toCheckStep(page, baseURL);
+  await page.getByRole("button", { name: "Nhập vào hệ thống" }).click();
+  await expect(page.getByRole("heading", { name: "Bước 4: Xác nhận nhập" })).toBeVisible();
+
+  // "Another tab" saves the mapping again: the stored check no longer holds.
+  const status = await page.evaluate(
+    async ({ id, body }) =>
+      (await fetch(`/api/import/jobs/${id}/mapping`, { method: "PUT", headers: { "content-type": "application/json" }, body })).status,
+    { id: jobId, body: mappingBody },
+  );
+  expect(status).toBe(200);
+
+  await page.getByRole("button", { name: "Xác nhận nhập" }).click();
+  const alert = page.locator("main").getByRole("alert");
+  await expect(alert).toHaveText("Dữ liệu chưa được kiểm tra theo cách ghép cột hiện tại. Vui lòng kiểm tra lại trước khi nhập.");
+  await expect(alert).not.toContainText("chưa có gì được lưu");
+  // Not final: going back runs the check again and the commit is possible.
+  await expect(page.getByRole("button", { name: "Xác nhận nhập" })).toBeEnabled();
+  const rechecked = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/check"));
+  await page.getByRole("button", { name: "Quay lại kiểm tra" }).click();
+  expect((await rechecked).status()).toBe(200);
+  await expect(page.getByRole("button", { name: "Nhập vào hệ thống" })).toBeEnabled();
+});
+
+test("a commit refused as already finished shows the not-editable text and cannot be retried", async ({ page, baseURL }) => {
+  await toCheckStep(page, baseURL);
+  await page.getByRole("button", { name: "Nhập vào hệ thống" }).click();
+  // The server answer of a job another tab already saved (issue #70 AC1).
+  await page.route("**/api/import/jobs/*/commit", (route) =>
+    route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "import.not_editable" } }) }),
+  );
+  await page.getByRole("button", { name: "Xác nhận nhập" }).click();
+  await expect(page.locator("main").getByRole("alert")).toHaveText(
+    "Lần nhập này đã kết thúc (đã lưu hoặc không thành công) nên không thay đổi được nữa. Để nhập tiếp, vui lòng tải file lên lại.",
+  );
+  await expect(page.getByRole("button", { name: "Xác nhận nhập" })).toBeDisabled();
+});
+
+// Issue #70 AC2: the check step shows the code's own text instead of the generic failure.
+test("the check step shows the text of each known error code", async ({ page, baseURL }) => {
+  await toCheckStep(page, baseURL);
+  const alert = page.locator("main").getByRole("alert");
+  const texts: Record<string, string> = {
+    "import.no_mapping": "Chưa ghép cột cho file này. Vui lòng ghép cột trước khi kiểm tra.",
+    "import.file_missing": "Không tìm thấy file đã tải lên. Vui lòng tải file lên lại.",
+    "import.file_changed": "File đã tải lên không còn khớp với cách ghép cột. Vui lòng tải file lên lại.",
+  };
+  for (const [code, text] of Object.entries(texts)) {
+    await page.route("**/api/import/jobs/*/check", (route) =>
+      route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code } }) }),
+    );
+    await page.getByRole("button", { name: "Kiểm tra lại" }).click();
+    await expect(alert, code).toHaveText(text);
+    await page.unroute("**/api/import/jobs/*/check");
+  }
+  // An unknown code still shows the generic check failure.
+  await page.route("**/api/import/jobs/*/check", (route) =>
+    route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "import.something_new" } }) }),
+  );
+  await page.getByRole("button", { name: "Kiểm tra lại" }).click();
+  await expect(alert).toHaveText("Không kiểm tra được file. Vui lòng tải file lên lại.");
+  await page.unroute("**/api/import/jobs/*/check");
+  await page.getByRole("button", { name: "Kiểm tra lại" }).click();
+  await expect(alert).toHaveCount(0);
+
+  // A row action the server no longer allows (the ready row shows under "all rows").
+  await page.getByRole("combobox", { name: "Hiển thị" }).click();
+  await page.getByRole("option", { name: "Tất cả các dòng" }).click();
+  await page.route("**/api/import/jobs/*/rows/2", (route) =>
+    route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: { code: "import.action_not_allowed" } }) }),
+  );
+  await page.getByRole("combobox", { name: "Xử lý dòng 2" }).click();
+  await page.getByRole("option", { name: "Bỏ qua", exact: true }).click();
+  await expect(alert).toHaveText("Cách xử lý này không dùng được cho dòng đã chọn. Vui lòng tải lại trang rồi chọn lại.");
 });
 
 test("the upload API answers 401 without a session", async ({ request, baseURL }) => {
