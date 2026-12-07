@@ -3,6 +3,7 @@ import {
   DEV_SESSION_COOKIE,
   isPortalPath,
   isProtectedPath,
+  isStaffApiPath,
   isStaffPath,
   portalCookieOptions,
   SESSION_ABSOLUTE_MS,
@@ -62,4 +63,13 @@ describe("portal paths and cookie (ADR 0010)", () => {
   );
 
   it("leaves the portal sign-in page public", () => expect(isProtectedPath("/portal/sign-in")).toBe(false));
+});
+
+describe("isStaffApiPath", () => {
+  it.each(["/api", "/api/import/files", "/api/healthz"])("treats %s as a staff route handler", (p) =>
+    expect(isStaffApiPath(p)).toBe(true),
+  );
+  it.each(["/api/health", "/api/health/x", "/api/portal", "/api/portal/x", "/apis", "/staff"])("does not treat %s as one", (p) =>
+    expect(isStaffApiPath(p)).toBe(false),
+  );
 });

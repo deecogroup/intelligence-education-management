@@ -199,14 +199,11 @@ export async function verifyPortalCode(
         // loop of such checks must not grow the audit log, review S2).
         return { ok: false as const, error: "code_expired" as const };
       }
-      if (!row.usable) {
-        await fail("code_expired");
-        return { ok: false as const, error: "code_expired" as const };
-      }
-      if (row.attempts >= MAX_CODE_ATTEMPTS) {
-        await fail("rate_limited");
-        return { ok: false as const, error: "rate_limited" as const };
-      }
+      // A used-up, consumed or expired code: answered without an audit row, so repeating the
+      // check cannot grow the audit log. Each code yields at most MAX_CODE_ATTEMPTS
+      // `invalid_code` entries, and codes are limited per phone and per IP.
+      if (!row.usable) return { ok: false as const, error: "code_expired" as const };
+      if (row.attempts >= MAX_CODE_ATTEMPTS) return { ok: false as const, error: "rate_limited" as const };
       await tx
         .update(oneTimeCode)
         .set({ attempts: sql`${oneTimeCode.attempts} + 1` })

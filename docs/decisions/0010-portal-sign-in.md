@@ -200,8 +200,8 @@ the phone normalised (`normalizeVnPhone()`), compared with `crypto.timingSafeEqu
 
 | Event | Action | `reason` |
 |---|---|---|
-| Request or verify over a limit, or 5 wrong guesses | `portal.sign_in_failed` | `rate_limited` |
-| No usable code (none, consumed, expired) | `portal.sign_in_failed` | `code_expired` |
+| Request over a limit | `portal.sign_in_failed` | `rate_limited` |
+| Check with no usable code (none, consumed, expired, 5 guesses used): no audit row, so repeated checks cannot grow the log (review of PR 63); each code yields at most 5 `invalid_code` rows | – | – |
 | Wrong code | `portal.sign_in_failed` | `invalid_code` |
 | Right code, outcome not `signed_in` | `portal.sign_in_failed` | `not_eligible`, `account_disabled`, `phone_conflict` |
 | Signed in | `portal.sign_in` | – |
