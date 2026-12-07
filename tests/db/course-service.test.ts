@@ -5,15 +5,16 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
-import { withTenant } from "@/db/tenant";
+import { setRequestContext, withTenant } from "@/db/tenant";
 import { createCourse, listCourses, updateCourse } from "@/features/courses/service";
 import type { StaffContext } from "@/lib/auth/session";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
-const [A] = SEED_TENANTS;
+const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
 const multiBranch = A.records.courses.find((c) => c.branchIds.length === 2)!;
+const onlyB2 = A.records.courses.find((c) => c.branchIds.length === 1 && c.branchIds[0] === B2)!;
 
 function ctx(role: StaffRole): StaffContext {
   const u = A.users.find((x) => x.role === role)!;
@@ -115,7 +116,8 @@ describe("course catalogue service", () => {
     }
     for (const role of ["owner", "accountant", "sales", "branch_manager"] as const) {
       const list = await withTenant(ctx(role), (tx) => listCourses(tx, ctx(role)), app.db);
-      expect(list.every((c) => "feeVnd" in c)).toBe(true);
+      const mine = new Set(ctx(role).branchIds);
+      for (const c of list) expect("feeVnd" in c).toBe(c.branchIds.some((b) => mine.has(b)));
     }
   });
 
@@ -139,5 +141,53 @@ describe("course catalogue service", () => {
     expect(seen.dup).toEqual({ ok: false, error: { code: "courses.name_taken", fields: { name: "courses.name_taken" } } });
     expect(seen.stale).toEqual({ ok: false, error: { code: "conflict.stale" } });
     expect(seen.bad).toMatchObject({ ok: false, error: { code: "validation.invalid", fields: { length: "validation.invalid", branchIds: "validation.invalid", feeVnd: "validation.invalid" } } });
+  });
+
+  it("refuses edits by roles that do not manage courses; another center's course is not found", async () => {
+    const owner = ctx("owner");
+    const shared = (await withTenant(owner, (tx) => listCourses(tx, owner), app.db)).find((c) => c.id === multiBranch.id)!;
+    const edit = { ...base, id: shared.id, version: shared.version, status: "active", branchIds: shared.branchIds };
+    for (const role of ["teacher", "hr", "accountant", "sales"] as const) {
+      await expect(rolledBack(ctx(role), (tx) => updateCourse({ tx }, ctx(role), edit))).rejects.toBeInstanceOf(ForbiddenError);
+    }
+    const u = B.users.find((x) => x.role === "owner")!;
+    const otherOwner: StaffContext = { actorType: "user", tenantId: B.id, userId: u.id, role: "owner", branchIds: B.branches.map((b) => b.id) };
+    expect(await rolledBack(otherOwner, (tx) => updateCourse({ tx }, otherOwner, edit))).toEqual({ ok: false, error: { code: "not_found" } });
+  });
+
+  it("leaves out a list price the user may not read instead of showing it as missing", async () => {
+    const bm = ctx("branch_manager"); // branch 1 only
+    const list = await withTenant(bm, (tx) => listCourses(tx, bm), app.db);
+    const other = list.find((c) => c.id === onlyB2.id)!;
+    expect(other).not.toHaveProperty("feeVnd");
+    expect(list.find((c) => c.id === multiBranch.id)).toHaveProperty("feeVnd");
+  });
+
+  it("only the owner changes where a priced course is offered, and a branch manager cannot send a fee", async () => {
+    const owner = ctx("owner");
+    const bm = ctx("branch_manager"); // branch 1 only
+    // One transaction: the owner prices a branch-1 course, then the branch manager edits it.
+    const out = await rolledBack(owner, async (tx) => {
+      const created = await createCourse({ tx }, owner, { ...base, name: "Khóa Mẫu Có Giá", branchIds: [B1], feeVnd: "2000000" });
+      if (!created.ok) throw new Error(JSON.stringify(created));
+      const id = created.data.id;
+      await setRequestContext(tx, bm);
+      const v = (await listCourses(tx, bm)).find((c) => c.id === id)!;
+      const edit = { ...base, name: "Khóa Mẫu Có Giá", id, version: v.version, status: "active" };
+      let feeRefused: unknown = null;
+      try {
+        await updateCourse({ tx }, bm, { ...edit, branchIds: [B1], feeVnd: "1" });
+      } catch (e) {
+        feeRefused = e;
+      }
+      // Renaming is fine; the fee stays.
+      const renamed = await updateCourse({ tx }, bm, { ...edit, name: "Khóa Mẫu Có Giá Mới", branchIds: [B1] });
+      const after = (await listCourses(tx, bm)).find((c) => c.id === id)!;
+      return { v, feeRefused, renamed, after };
+    });
+    expect(out.v).toMatchObject({ canEdit: true, feeVnd: 2_000_000 });
+    expect(out.feeRefused).toBeInstanceOf(ForbiddenError);
+    expect(out.renamed).toMatchObject({ ok: true });
+    expect(out.after).toMatchObject({ name: "Khóa Mẫu Có Giá Mới", feeVnd: 2_000_000 });
   });
 });

@@ -1,15 +1,24 @@
 import { expect, test } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { SEED } from "./db";
+import { deleteCoursesNamed, SEED } from "./db";
 import { signIn } from "./sign-in";
 
 // Course catalogue (issue #29) on the seeded fake center A: the owner adds a course with a
 // list price; a teacher sees course names without any price; a branch manager adds a course
 // at their branch and is told only the owner sets prices.
 const seedCourse = SEED.A.records.courses[0];
+const OWNER_PREFIX = "Khóa Kiểm Thử ";
+const MANAGER_PREFIX = "Khóa Chi Nhánh ";
+
+// Courses this worker created, removed afterwards (only its own: workers run in parallel).
+const created: string[] = [];
+test.afterAll(async () => {
+  await deleteCoursesNamed(SEED.A, created);
+});
 
 test("the owner adds a course with a list price and edits it", async ({ page, baseURL }, testInfo) => {
-  const name = `Khóa Kiểm Thử ${testInfo.project.name} ${Date.now().toString(36)}`;
+  const name = `${OWNER_PREFIX}${testInfo.project.name} ${Date.now().toString(36)}`;
+  created.push(name);
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/courses"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Khóa học");
@@ -45,7 +54,8 @@ test("a teacher sees course names but no list prices", async ({ page, baseURL })
 });
 
 test("a branch manager adds a course at their branch; only the owner sets the price", async ({ page, baseURL }, testInfo) => {
-  const name = `Khóa Chi Nhánh ${testInfo.project.name} ${Date.now().toString(36)}`;
+  const name = `${MANAGER_PREFIX}${testInfo.project.name} ${Date.now().toString(36)}`;
+  created.push(name);
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/courses"));
   await page.getByRole("button", { name: "Thêm khóa học" }).first().click();

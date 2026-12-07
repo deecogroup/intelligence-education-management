@@ -356,7 +356,7 @@
     "internal": "Có lỗi xảy ra. Vui lòng thử lại.",
     "courses": {
       "name_taken": "Trung tâm đã có khóa học với tên này.",
-      "offer_has_fee": "Khóa học đã có học phí niêm yết nên chỉ chủ trung tâm mới bỏ được chi nhánh."
+      "offer_has_fee": "Khóa học đã có học phí niêm yết nên chỉ chủ trung tâm mới thay đổi được chi nhánh mở khóa."
     },
     "import": {
       "too_large": "File lớn hơn 10 MB. Vui lòng chia nhỏ file rồi tải lên lại.",
@@ -464,6 +464,7 @@
       "months": "Theo tháng · {count} tháng"
     },
     "minutes": "{count} phút",
+    "otherBranches": "{count} chi nhánh khác",
     "status": {
       "active": "Đang mở",
       "retired": "Ngừng mở"

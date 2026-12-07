@@ -46,7 +46,10 @@ async function CoursesPageContent() {
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       <CoursesView
         courses={courses}
-        branches={branches.map((b) => ({ id: b.id, name: b.name, writable: writable.has(b.id) && b.status === "active" }))}
+        // Branch names only of the user's own branches (owners: all); other offers are counted.
+        branches={branches
+          .filter((b) => session.ctx.branchIds.includes(b.id))
+          .map((b) => ({ id: b.id, name: b.name, writable: writable.has(b.id) && b.status === "active" }))}
         canCreate={can(session, "write", "courses") && writable.size > 0}
         showFees={can(session, "read", "course_fees")}
         canSetFee={can(session, "write", "course_fees")}

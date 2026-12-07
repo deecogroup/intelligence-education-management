@@ -37,8 +37,14 @@ export function CoursesView({
   const t = useTranslations("courses");
   const [editing, setEditing] = useState<CourseView | "new" | null>(null);
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
-  const names = (ids: string[]) => ids.map((id) => branchName.get(id) ?? "—").join(", ");
+  const names = (ids: string[]) => {
+    const own = ids.flatMap((id) => (branchName.has(id) ? [branchName.get(id)!] : []));
+    const others = ids.length - own.length;
+    return [...own, ...(others > 0 ? [t("otherBranches", { count: others })] : [])].join(", ") || "—";
+  };
   const billing = (c: CourseView) => t(`billing.${c.billingUnit}`, { count: c.length });
+  // No fee field: a price this user may not read (offered only at other branches) shows "—".
+  const feeText = (c: CourseView) => (c.feeVnd === undefined ? "—" : c.feeVnd === null ? t("noFee") : formatVnd(c.feeVnd));
   const addButton = canCreate ? (
     <Button type="button" onClick={() => setEditing("new")}>
       {t("add")}
@@ -78,7 +84,7 @@ export function CoursesView({
                   <TableCell>{names(c.branchIds)}</TableCell>
                   {showFees && (
                     <TableCell className="text-right tabular-nums" data-fee>
-                      {c.feeVnd == null ? t("noFee") : formatVnd(c.feeVnd)}
+                      {feeText(c)}
                     </TableCell>
                   )}
                   <TableCell>
@@ -106,7 +112,7 @@ export function CoursesView({
                   {[c.level, billing(c), t("minutes", { count: c.sessionMinutes })].filter(Boolean).join(" · ")}
                 </span>
                 <span>{names(c.branchIds)}</span>
-                {showFees && <span className="tabular-nums">{c.feeVnd == null ? t("noFee") : formatVnd(c.feeVnd)}</span>}
+                {showFees && <span className="tabular-nums">{feeText(c)}</span>}
                 {c.canEdit && (
                   <Button type="button" variant="outline" size="sm" className="self-start" aria-label={t("editLabel", { name: c.name })} onClick={() => setEditing(c)}>
                     {t("edit")}

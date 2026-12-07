@@ -76,3 +76,24 @@ export function newEntries<T extends { id: string }>(before: T[], after: T[]): T
   const seen = new Set(before.map((e) => e.id));
   return after.filter((e) => !seen.has(e.id));
 }
+
+/** Removes courses an end-to-end test created (exact names), with their offers and fees, as the owner. */
+export async function deleteCoursesNamed(t: SeedCenter, names: string[]): Promise<void> {
+  if (names.length === 0) return;
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for clean-up (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const owner = seedUser(t, "owner");
+    await withTenant({ tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) }, async (tx) => {
+      for (const name of names) {
+        const ids = sql`(select id from course where name = ${name})`;
+        await tx.execute(sql`delete from course_fee where course_id in ${ids}`);
+        await tx.execute(sql`delete from course_branch where course_id in ${ids}`);
+        await tx.execute(sql`delete from course where name = ${name}`);
+      }
+    }, db);
+  } finally {
+    await close();
+  }
+}

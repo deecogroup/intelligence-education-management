@@ -15,7 +15,7 @@ import { writeAudit } from "@/lib/audit";
 import type { CourseAuditField } from "@/lib/audit/actions";
 import { fail, ok, type Result } from "@/lib/errors";
 import { parseVnd } from "@/lib/format/money";
-import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
+import { allowedBranchIdsFor, authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 
 export type CourseStatus = "active" | "retired";
 
@@ -32,7 +32,10 @@ export type CourseView = {
   version: number;
   /** Whether this user may edit the course (owner, or its branches are all theirs). */
   canEdit: boolean;
-  /** Present only for roles that may read list prices; null = no fee set yet. */
+  /**
+   * Present only for roles that may read list prices, and only for a course offered at one of
+   * the branches whose prices they may read (course_fee is branch-scoped); null = no fee yet.
+   */
   feeVnd?: number | null;
 };
 
@@ -90,6 +93,7 @@ export async function listCourses(tx: Tx, ctx: PermissionContext): Promise<Cours
   const branchesOf = new Map<string, string[]>();
   for (const o of offers) branchesOf.set(o.courseId, [...(branchesOf.get(o.courseId) ?? []), o.branchId]);
   const fees = can(ctx, "read", "course_fees") ? await readFees(tx, ctx.tenantId) : null;
+  const feeBranches = new Set(allowedBranchIdsFor(ctx, "read", "course_fees"));
   return rows.map((r) => {
     const branchIds = branchesOf.get(r.id) ?? [];
     const view: CourseView = {
@@ -104,17 +108,18 @@ export async function listCourses(tx: Tx, ctx: PermissionContext): Promise<Cours
       version: r.version,
       canEdit: mayManage(ctx, branchIds),
     };
-    if (fees) view.feeVnd = fees.get(r.id) ?? null;
+    // A fee the caller cannot read is left out, never shown as "no fee".
+    if (fees && branchIds.some((b) => feeBranches.has(b))) view.feeVnd = fees.get(r.id) ?? null;
     return view;
   });
 }
 
 /** One fee per course: the amount of any offered branch the caller may read (RLS). */
-async function readFees(tx: Tx, tenantId: string): Promise<Map<string, number>> {
+async function readFees(tx: Tx, tenantId: string, courseId?: string): Promise<Map<string, number>> {
   const rows = await tx
     .select({ courseId: courseFee.courseId, feeVnd: courseFee.feeVnd })
     .from(courseFee)
-    .where(eq(courseFee.tenantId, tenantId));
+    .where(and(eq(courseFee.tenantId, tenantId), courseId ? eq(courseFee.courseId, courseId) : undefined));
   return new Map(rows.map((r) => [r.courseId, r.feeVnd]));
 }
 
@@ -131,12 +136,16 @@ function authorizeBranches(ctx: PermissionContext, branchIds: readonly string[],
   for (const b of branchIds) authorize(ctx, "write", "courses", b, { entity: { type: "course", id: courseId } });
 }
 
+/** Every branch of the center with its status (all staff may read branches). */
+async function branchStatuses(tx: Tx, tenantId: string): Promise<Map<string, string>> {
+  const rows = await tx.select({ id: branch.id, status: branch.status }).from(branch).where(eq(branch.tenantId, tenantId));
+  return new Map(rows.map((r) => [r.id, r.status]));
+}
+
+/** A course can be newly offered only at an active branch of the center. */
 async function activeBranches(tx: Tx, tenantId: string, ids: string[]): Promise<boolean> {
-  const rows = await tx
-    .select({ id: branch.id })
-    .from(branch)
-    .where(and(eq(branch.tenantId, tenantId), inArray(branch.id, ids)));
-  return rows.length === ids.length;
+  const statuses = await branchStatuses(tx, tenantId);
+  return ids.every((id) => statuses.get(id) === "active");
 }
 
 const isUniqueName = (e: unknown) => {
@@ -231,7 +240,11 @@ export async function updateCourse(deps: CourseDeps, ctx: PermissionContext, raw
       .from(courseBranch)
       .where(and(eq(courseBranch.tenantId, ctx.tenantId), eq(courseBranch.courseId, current.id)))
   ).map((r) => r.branchId);
-  const branchIds = [...new Set(input.branchIds)];
+  // Offers at a closed branch cannot be chosen in the form (nor added), so they are kept as
+  // they are: an edit never removes them by leaving them out.
+  const statuses = await branchStatuses(tx, ctx.tenantId);
+  const keptClosed = currentBranches.filter((b) => statuses.get(b) !== "active");
+  const branchIds = [...new Set([...input.branchIds, ...keptClosed])];
   // Owner: any course. Branch manager: the course's branches now and after must all be theirs.
   // A course offered nowhere is the owner's (row 30).
   if (ctx.role !== "owner" && currentBranches.length === 0) {
@@ -239,10 +252,16 @@ export async function updateCourse(deps: CourseDeps, ctx: PermissionContext, raw
   }
   authorizeBranches(ctx, [...new Set([...currentBranches, ...branchIds])], current.id);
   if (current.version !== input.version) return fail("conflict.stale");
-  if (!(await activeBranches(tx, ctx.tenantId, branchIds))) return fail("validation.invalid", { fields: { branchIds: "validation.invalid" } });
+  const added = branchIds.filter((b) => !currentBranches.includes(b));
+  const removed = currentBranches.filter((b) => !branchIds.includes(b));
+  if (!added.every((b) => statuses.get(b) === "active")) return fail("validation.invalid", { fields: { branchIds: "validation.invalid" } });
 
   const ownerFee = ctx.role === "owner" && can(ctx, "write", "course_fees");
-  const fees = await readFees(tx, ctx.tenantId);
+  // Only the owner sets list prices (row 30): a fee sent by anyone else is refused, as on create.
+  if (!ownerFee && input.feeVnd !== undefined && input.feeVnd !== null) {
+    authorize(ctx, "write", "course_fees", null, { entity: { type: "course", id: current.id } });
+  }
+  const fees = await readFees(tx, ctx.tenantId, current.id);
   const oldFee = fees.get(current.id) ?? null;
   const newFee = ownerFee ? (input.feeVnd === undefined ? oldFee : input.feeVnd) : oldFee;
   if (ownerFee && oldFee !== null && newFee === null) return fail("validation.invalid", { fields: { feeVnd: "validation.invalid" } });
@@ -260,9 +279,12 @@ export async function updateCourse(deps: CourseDeps, ctx: PermissionContext, raw
   for (const k of ["name", "level", "billingUnit", "sessionCount", "monthCount", "sessionMinutes", "status"] as const) {
     if (next[k] !== current[k]) changed.push(k);
   }
-  const added = branchIds.filter((b) => !currentBranches.includes(b));
-  const removed = currentBranches.filter((b) => !branchIds.includes(b));
   if (added.length || removed.length) changed.push("branches");
+  // One fee per course (row 30): only the owner, who sets the fee of every offer, changes where
+  // a priced course is offered.
+  if (!ownerFee && oldFee !== null && (added.length || removed.length)) {
+    return fail("courses.offer_has_fee", { fields: { branchIds: "courses.offer_has_fee" } });
+  }
 
   try {
     await tx.transaction(async (sp) => {
@@ -279,8 +301,7 @@ export async function updateCourse(deps: CourseDeps, ctx: PermissionContext, raw
         if (updated.length !== 1) throw new Refused();
       }
       if (removed.length) {
-        // A fee belongs to its offer: the owner removes both; others cannot remove a priced offer.
-        if (oldFee !== null && ctx.role !== "owner") throw new OfferHasFee();
+        // A fee belongs to its offer: the owner removes both.
         await sp.delete(courseFee).where(and(eq(courseFee.tenantId, ctx.tenantId), eq(courseFee.courseId, current.id), inArray(courseFee.branchId, removed)));
         const gone = await sp
           .delete(courseBranch)
@@ -295,8 +316,12 @@ export async function updateCourse(deps: CourseDeps, ctx: PermissionContext, raw
   } catch (e) {
     // The map already allowed the branches, so 0 rows means another edit saved first (or the
     // database's own row-30 check disagrees, which also needs a reload).
-    if (e instanceof Refused) return fail("conflict.stale");
-    if (e instanceof OfferHasFee) return fail("courses.offer_has_fee", { fields: { branchIds: "courses.offer_has_fee" } });
+    if (e instanceof Refused) {
+      const [now] = await tx.select({ version: course.version }).from(course).where(and(eq(course.tenantId, ctx.tenantId), eq(course.id, current.id)));
+      if (now && now.version !== input.version) return fail("conflict.stale");
+      // Unchanged version: the database refused although the map allowed it (row 30).
+      throw new ForbiddenError({ ctx, action: "write", resource: "courses", reason: "branch", entity: { type: "course", id: current.id } });
+    }
     if (isUniqueName(e)) return fail("courses.name_taken", { fields: { name: "courses.name_taken" } });
     throw e;
   }
@@ -316,4 +341,3 @@ export async function updateCourse(deps: CourseDeps, ctx: PermissionContext, raw
 }
 
 class Refused extends Error {}
-class OfferHasFee extends Error {}
