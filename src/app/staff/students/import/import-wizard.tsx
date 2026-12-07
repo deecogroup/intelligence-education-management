@@ -152,7 +152,13 @@ export function ImportWizard({
         jobId={uploaded.jobId}
         totalRows={uploaded.preview.totalRows}
         branchNames={branchNames}
+        branchName={branches.find((b) => b.id === branchId)?.name ?? branchNames[branchId] ?? "—"}
         onBack={() => setChecking(false)}
+        onRestart={() => {
+          setChecking(false);
+          setUploaded(null);
+          setMapping([]);
+        }}
       />
     );
   }

@@ -1237,6 +1237,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_find_guardian_by_phone(p_phone text)",
       "app_guardian_is_unlinked(p_guardian_id uuid)",
       "app_import_match_students(p_phones text[])",
+      "app_next_student_codes(p_count integer)",
       "app_portal_account_student_ids(p_portal_account_id uuid)",
       "app_portal_open_account(p_one_time_code_id uuid)",
       "app_portal_sign_in_eligible(p_phone text)",

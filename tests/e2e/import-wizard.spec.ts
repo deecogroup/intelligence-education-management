@@ -164,6 +164,51 @@ test("sales cannot upload for a branch they do not work in (403, audited)", asyn
   for (const e of entries) expect(e.data).toMatchObject({ permission: "import.write", role: "sales" });
 });
 
+test("save a checked file: confirm, then see the students created", async ({ page, baseURL }, testInfo) => {
+  // Unique per run and per project (both widths commit), so a rerun never meets its own rows.
+  const seedPhones = new Set(SEED.A.records.guardians.map((g) => g.phone));
+  let phone: string;
+  do phone = `01009${String(Math.floor(Math.random() * 100_000)).padStart(5, "0")}`;
+  while (seedPhones.has(phone));
+  const tag = `${testInfo.project.name.replace(/\D/g, "")}${Date.now().toString(36).slice(-4).toUpperCase()}`;
+  await signIn(page, baseURL, CENTER_A.label);
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
+  const rows = [
+    "Họ và tên,SĐT phụ huynh,Họ tên phụ huynh,Giới tính",
+    `Anh Mẫu ${tag},${phone},Phụ Huynh Mẫu,Nam`,
+    `Em Mẫu ${tag},${phone},,Nữ`,
+    `,${phone},,`,
+  ];
+  await page.getByLabel("File Excel hoặc CSV").setInputFiles({ name: "luu.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
+  await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
+  await page.getByRole("button", { name: "Lưu và kiểm tra dữ liệu" }).click();
+  await expect(page.getByRole("heading", { name: "Bước 3: Kiểm tra dữ liệu" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Xử lý dòng 4" }).click();
+  await page.getByRole("option", { name: "Bỏ qua", exact: true }).click();
+  await expect(page.locator('[data-summary="errors"] dd')).toHaveText("0");
+
+  await page.getByRole("button", { name: "Nhập vào hệ thống" }).click();
+  await expect(page.getByRole("heading", { name: "Bước 4: Xác nhận nhập" })).toBeVisible();
+  const counts = page.locator("[data-confirm-counts]");
+  await expect(counts).toContainText("2 học viên mới");
+  await expect(counts).toContainText("1 phụ huynh mới");
+  await expect(counts).toContainText("1 dòng bỏ qua");
+  await expect(page.getByText("Các cột sau chưa được lưu vào hồ sơ học viên trong phiên bản này: Giới tính.")).toBeVisible();
+  await expect(page.getByText("chưa ghi nhận đồng ý")).toBeVisible();
+
+  await page.getByRole("button", { name: "Xác nhận nhập" }).click();
+  await expect(page.getByRole("heading", { name: "Bước 5: Kết quả" })).toBeVisible();
+  await expect(page.locator('[data-result="created"] dd')).toHaveText("2");
+  await expect(page.locator('[data-result="familiesCreated"] dd')).toHaveText("1");
+  await expect(page.locator('[data-result="skipped"] dd')).toHaveText("1");
+  await expect(page.locator('[data-result-row="2"]')).toContainText(`Anh Mẫu ${tag}`);
+  await expect(page.locator('[data-result-row="2"]')).toContainText(/HV\d{6}/);
+  await expect(page.locator('[data-result-row="4"]')).toContainText("Bỏ qua");
+
+  await page.getByRole("button", { name: "Nhập file khác" }).click();
+  await expect(page.getByRole("heading", { name: "Bước 1: Tải file lên" })).toBeVisible();
+});
+
 test("the upload API answers 401 without a session", async ({ request, baseURL }) => {
   const res = await request.post("/api/import/files", {
     // Node does not resolve *.localhost, so send the center's Host header directly.
@@ -174,7 +219,7 @@ test("the upload API answers 401 without a session", async ({ request, baseURL }
   expect(await res.json()).toEqual({ error: { code: "auth.unauthenticated" } });
 });
 
-test("roles that do not import cannot save a mapping (403); another center cannot see the job (404)", async ({ browser, baseURL }) => {
+test("roles that do not import cannot save a mapping or commit (403); another center cannot see the job (404)", async ({ browser, baseURL }) => {
   const as = async (role: string, center: string = CENTER_A.label) => {
     const context = await browser.newContext();
     const headers = await apiHeaders(await context.newPage(), baseURL, role, center);
@@ -193,13 +238,19 @@ test("roles that do not import cannot save a mapping (403); another center canno
       data: { mapping: ["studentFullName", "parentPhone"] },
     });
 
+  const commit = (headers: Record<string, string>) => owner.context.request.post(`/api/import/jobs/${jobId}/commit`, { headers });
+
   for (const role of ["teacher", "hr", "accountant"]) {
     const other = await as(role);
     expect((await put(other.headers)).status()).toBe(403);
+    expect((await commit(other.headers)).status()).toBe(403);
     await other.context.close();
   }
   const otherCenter = await as("owner", CENTER_B.label);
   expect((await put(otherCenter.headers)).status()).toBe(404);
+  expect((await commit(otherCenter.headers)).status()).toBe(404);
+  // Not checked yet: nothing to commit.
+  expect((await commit(owner.headers)).status()).toBe(409);
   expect((await put(owner.headers)).status()).toBe(200);
   await otherCenter.context.close();
   await owner.context.close();

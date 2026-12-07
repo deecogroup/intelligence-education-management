@@ -193,9 +193,12 @@ describe("branch-scoped tables (criterion 2): a branch-1 user and branch 2", () 
     import_job: (b) =>
       sql`insert into import_job (tenant_id, branch_id, created_by, file_key, file_name, headers)
           values (${A.id}, ${b}, ${user("branch_manager").id}, 'k', 'f.xlsx', array['A'])`,
+    // Under a fresh branch-1 job: the seed job is committed, so its rows are frozen (0012).
     import_row: (b) =>
-      sql`insert into import_row (tenant_id, branch_id, import_job_id, row_number, data)
-          values (${A.id}, ${b}, ${job.id}, 999, '{}'::jsonb)`,
+      sql`with j as (insert into import_job (tenant_id, branch_id, created_by, file_key, file_name, headers)
+                     values (${A.id}, ${B1}, ${user("branch_manager").id}, 'k', 'f.xlsx', array['A']) returning id)
+          insert into import_row (tenant_id, branch_id, import_job_id, row_number, data)
+          select ${A.id}, ${b}, j.id, 999, '{}'::jsonb from j`,
     import_mapping: (b) =>
       sql`insert into import_mapping (tenant_id, branch_id, header_signature, headers, mapping, updated_by)
           values (${A.id}, ${b}, 'sig-test', array['A'], '[null]'::jsonb, ${user("branch_manager").id})`,
@@ -536,7 +539,6 @@ describe("agreed price: append-only revisions, changes by the owner only (defaul
 
   it("deleting an enrolment (import undo) removes its price rows", async () => {
     const n = await inRolledBack(ctx("owner"), async (tx) => {
-      await tx.execute(sql`delete from import_row where enrolment_id = ${e().id}`);
       await tx.execute(sql`delete from enrolment where id = ${e().id}`);
       return count(tx, sql`select count(*)::int as n from enrolment_price where enrolment_id = ${e().id}`);
     });

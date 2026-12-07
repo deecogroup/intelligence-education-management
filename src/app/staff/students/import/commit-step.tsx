@@ -1,0 +1,202 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useCallback, useEffect, useId, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import type { CheckSummary } from "@/features/import/check";
+import type { ImportFieldKey } from "@/features/import/fields";
+import type { CommitCounts, CommittedRow } from "@/features/import/repository";
+
+const OUTCOME_BADGE = { created: "success", filled: "secondary", skipped: "outline" } as const;
+
+function Alert({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+      {message}
+    </p>
+  );
+}
+
+// Import wizard step 4 (#28): last look at what will be saved, then the commit (one
+// transaction on the server, all or nothing).
+export function ConfirmStep({
+  jobId,
+  summary,
+  notSaved,
+  branchName,
+  onBack,
+  onDone,
+}: {
+  jobId: string;
+  summary: CheckSummary;
+  notSaved: ImportFieldKey[];
+  branchName: string;
+  onBack: (recheck: boolean) => void;
+  onDone: (counts: CommitCounts) => void;
+}) {
+  const t = useTranslations("import");
+  const ids = useId();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<{ message: string; recheck: boolean; final: boolean } | null>(null);
+
+  async function commit() {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/import/jobs/${encodeURIComponent(jobId)}/commit`, { method: "POST" });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) return onDone((body as { counts: CommitCounts }).counts);
+      if (res.status === 403) return setError({ message: t("errors.forbidden"), recheck: false, final: true });
+      if (body.reason === "checkChanged") return setError({ message: t("errors.checkChanged"), recheck: true, final: false });
+      if (body.reason === "blocking") return setError({ message: t("errors.blocking"), recheck: false, final: false });
+      setError({ message: t("errors.commitFailed"), recheck: false, final: true });
+    } catch {
+      setError({ message: t("errors.commitFailed"), recheck: false, final: true });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const items = [
+    t("commit.willCreate", { count: summary.studentsToCreate }),
+    t("commit.willFill", { count: summary.studentsToFill }),
+    t("commit.willCreateFamilies", { count: summary.guardiansToCreate }),
+    t("commit.willSkip", { count: summary.skipped }),
+  ];
+
+  return (
+    <section aria-labelledby={`${ids}-confirm`} className="flex flex-col gap-4">
+      <h2 id={`${ids}-confirm`} className="text-lg font-medium">{t("steps.confirm")}</h2>
+      <p className="text-sm">{t("commit.intro", { branch: branchName })}</p>
+      <ul className="flex list-disc flex-col gap-1 pl-5 text-sm" data-confirm-counts>
+        {items.map((text) => (
+          <li key={text}>{text}</li>
+        ))}
+      </ul>
+      <p className="text-sm text-muted-foreground">{t("commit.statusNote")}</p>
+      <p className="text-sm text-muted-foreground">{t("commit.consentNote")}</p>
+      {notSaved.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {t("commit.notSaved", { fields: notSaved.map((f) => t(`fields.${f}`)).join(", ") })}
+        </p>
+      )}
+      <Alert message={error?.message ?? null} />
+      {saving && (
+        <div role="status" className="flex flex-col gap-2">
+          <p className="text-sm">{t("commit.saving")}</p>
+          <progress className="h-2 w-full" aria-label={t("commit.saving")} />
+        </div>
+      )}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button type="button" size="lg" disabled={saving || error?.final === true} onClick={() => void commit()}>
+          {t("commit.confirm")}
+        </Button>
+        <Button type="button" size="lg" variant="outline" disabled={saving} onClick={() => onBack(error?.recheck === true)}>
+          {t("commit.back")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+// Import wizard step 5 (#28): counts and the rows with the students created or filled.
+// GUESS: no student page exists yet, so rows show the code and name without a link.
+export function ResultStep({
+  jobId,
+  counts,
+  branchName,
+  onAnother,
+}: {
+  jobId: string;
+  counts: CommitCounts;
+  branchName: string;
+  onAnother: () => void;
+}) {
+  const t = useTranslations("import");
+  const ids = useId();
+  const [rows, setRows] = useState<CommittedRow[]>([]);
+  const [nextAfter, setNextAfter] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  const base = `/api/import/jobs/${encodeURIComponent(jobId)}`;
+
+  const load = useCallback(
+    async (after: number) => {
+      try {
+        const res = await fetch(`${base}/result?after=${after}&limit=50`);
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { items: CommittedRow[]; nextAfter: number | null };
+        setRows((prev) => (after === 0 ? body.items : [...prev, ...body.items]));
+        setNextAfter(body.nextAfter);
+      } catch {
+        setFailed(true);
+      }
+    },
+    [base],
+  );
+
+  useEffect(() => {
+    const started = setTimeout(() => void load(0), 0);
+    return () => clearTimeout(started);
+  }, [load]);
+
+  return (
+    <section aria-labelledby={`${ids}-result`} className="flex flex-col gap-4">
+      <h2 id={`${ids}-result`} className="text-lg font-medium">{t("steps.result")}</h2>
+      <p role="status" className="text-sm">{t("result.done", { branch: branchName })}</p>
+      <dl aria-label={t("result.title")} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {(["created", "filled", "familiesCreated", "familiesReused", "skipped"] as const).map((key) => (
+          <div key={key} className="rounded-md border p-3" data-result={key}>
+            <dt className="text-xs text-muted-foreground">{t(`result.${key}`)}</dt>
+            <dd className="text-xl font-semibold tabular-nums">{counts[key]}</dd>
+          </div>
+        ))}
+      </dl>
+      {failed && <Alert message={t("errors.generic")} />}
+
+      <div role="table" aria-label={t("result.table.caption")} className="flex flex-col divide-y rounded-md border">
+        <div role="row" className="hidden gap-3 bg-muted/50 p-3 text-xs font-medium sm:grid sm:grid-cols-[4rem_9rem_1fr_8rem]">
+          {(["row", "code", "student", "outcome"] as const).map((h) => (
+            <span key={h} role="columnheader">{t(`result.table.${h}`)}</span>
+          ))}
+        </div>
+        {rows.length === 0 && !failed && <p className="p-3 text-sm text-muted-foreground">{t("result.table.empty")}</p>}
+        {rows.map((r) => (
+          <div
+            key={r.rowNumber}
+            role="row"
+            data-result-row={r.rowNumber}
+            className="grid grid-cols-1 gap-1 p-3 text-sm sm:grid-cols-[4rem_9rem_1fr_8rem] sm:items-center sm:gap-3"
+          >
+            <span role="cell" className="font-medium tabular-nums">
+              <span className="sm:hidden">{t("result.table.row")} </span>
+              {r.rowNumber}
+            </span>
+            <span role="cell" className="tabular-nums">{r.studentCode ?? "—"}</span>
+            <span role="cell" className="break-words">{r.studentFullName ?? "—"}</span>
+            <span role="cell">
+              <Badge variant={OUTCOME_BADGE[r.outcome]}>{t(`result.outcome.${r.outcome}`)}</Badge>
+            </span>
+          </div>
+        ))}
+      </div>
+      {nextAfter !== null && (
+        <Button type="button" variant="outline" className="self-center" onClick={() => void load(nextAfter)}>
+          {t("result.table.more")}
+        </Button>
+      )}
+
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button asChild variant="outline" size="lg">
+          <a href={`${base}/error-file`} download>
+            {t("result.downloadErrors")}
+          </a>
+        </Button>
+        <Button type="button" size="lg" variant="outline" onClick={onAnother}>
+          {t("result.another")}
+        </Button>
+      </div>
+    </section>
+  );
+}
