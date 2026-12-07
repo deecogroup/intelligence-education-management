@@ -1,4 +1,6 @@
 # Local development only. Generated sample data only; never real customer data.
+# `docker compose up --build`: db -> migrate (one-shot: migrations + seed) -> app.
+# The passwords below are local-only and match .env.example.
 services:
   db:
     image: postgres:16-alpine
@@ -7,27 +9,48 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      - "5432:5432"
+      # Localhost only, so the database is never reachable from the network.
+      - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./scripts/db/bootstrap.sql:/bootstrap/bootstrap.sql:ro
       - ./scripts/db/docker-init.sh:/docker-entrypoint-initdb.d/10-bootstrap.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d iem"]
-      interval: 5s
-      retries: 10
+      # Over TCP (not available while the init script runs) and only once the app role exists,
+      # so dependants never start against a half-initialised database.
+      test:
+        - CMD-SHELL
+        - psql -h 127.0.0.1 -U postgres -d iem -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'iem_app'" | grep -q 1
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  migrate:
+    # One-shot: applies pending migrations, then replaces the fake seed tenants (mau-a, mau-b).
+    # Safe to re-run on every `up`.
+    build:
+      context: .
+      target: tools
+    environment:
+      # Migration owner role: NOT superuser, NOT BYPASSRLS.
+      DATABASE_OWNER_URL: postgres://iem_owner:dev_owner_pw@db:5432/iem
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
 
   app:
     build: .
     environment:
-      # App role: cannot bypass row-level security. Run `pnpm db:migrate` from the host first.
+      # App role: row-level security always applies.
       DATABASE_URL: postgres://iem_app:dev_app_pw@db:5432/iem
       APP_ROOT_DOMAIN: localhost:3000
     ports:
       - "3000:3000"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   db-data:
