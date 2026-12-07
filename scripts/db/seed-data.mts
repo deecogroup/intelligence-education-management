@@ -1,6 +1,11 @@
 // Deterministic, obviously fake seed data for local development and the DB test suite.
 // Never put real centers, people, phone numbers or prices here (public repository).
 import type { StaffRole } from "../../src/db/schema";
+import { fakeName } from "../../src/lib/fake/names";
+import { createRng, DEFAULT_SEED, deriveSeed, type Rng } from "../../src/lib/fake/random";
+
+/** Marks every generated person as fake wherever their name is shown. */
+export const FAKE_MARK = "(Mẫu)";
 
 const id = (tenant: "a" | "b", n: string) => `00000000-0000-4000-8000-00000000${tenant}${n}`;
 
@@ -14,15 +19,17 @@ export type SeedTenant = {
   users: SeedUser[];
 };
 
-function makeTenant(t: "a" | "b", color: string): SeedTenant {
+function makeTenant(rng: Rng, t: "a" | "b", color: string): SeedTenant {
   const T = t.toUpperCase();
   const b1 = id(t, "011");
   const b2 = id(t, "012");
-  const user = (n: string, role: StaffRole, label: string, branchIds: string[]): SeedUser => ({
+  // IDs, emails and branches stay fixed whatever the seed, so tests and sign-in can rely on
+  // them; only the generated names change with the seed.
+  const user = (n: string, role: StaffRole, branchIds: string[]): SeedUser => ({
     id: id(t, n),
     role,
     email: `${role.replace("_", ".")}@mau-${t}.example`,
-    fullName: `${label} Mẫu ${T}`,
+    fullName: `${fakeName(rng).fullName} ${FAKE_MARK}`,
     branchIds,
   });
   return {
@@ -36,20 +43,25 @@ function makeTenant(t: "a" | "b", color: string): SeedTenant {
     ],
     users: [
       // Owners see all branches implicitly; no user_branch rows.
-      user("101", "owner", "Chủ trung tâm", []),
-      user("102", "branch_manager", "Quản lý cơ sở", [b1]),
-      user("103", "accountant", "Kế toán", [b1, b2]),
-      user("104", "hr", "Nhân sự", [b1, b2]),
-      user("105", "sales", "Tư vấn", [b2]),
-      user("106", "teacher", "Giáo viên", [b1, b2]),
+      user("101", "owner", []),
+      user("102", "branch_manager", [b1]),
+      user("103", "accountant", [b1, b2]),
+      user("104", "hr", [b1, b2]),
+      user("105", "sales", [b2]),
+      user("106", "teacher", [b1, b2]),
     ],
   };
 }
 
-export const SEED_TENANTS: [SeedTenant, SeedTenant] = [
-  makeTenant("a", "#1d4ed8"),
-  makeTenant("b", "#047857"),
-];
+/** The two seed tenants for a seed value. Same seed, same data. */
+export function buildSeedTenants(seed = DEFAULT_SEED): [SeedTenant, SeedTenant] {
+  return [
+    makeTenant(createRng(deriveSeed(seed, "tenant-a")), "a", "#1d4ed8"),
+    makeTenant(createRng(deriveSeed(seed, "tenant-b")), "b", "#047857"),
+  ];
+}
+
+export const SEED_TENANTS = buildSeedTenants();
 
 /** Example tenant settings (non-commercial defaults from docs/decisions/defaults.md). */
 export const SEED_SETTINGS: Record<string, unknown> = {

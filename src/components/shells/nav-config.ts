@@ -1,0 +1,78 @@
+import {
+  BadgePercentIcon,
+  BookOpenIcon,
+  CalendarDaysIcon,
+  ChartColumnIcon,
+  ClipboardListIcon,
+  GraduationCapIcon,
+  HouseIcon,
+  LayoutDashboardIcon,
+  NotebookPenIcon,
+  SettingsIcon,
+  SunIcon,
+  UserIcon,
+  UserPlusIcon,
+  UsersIcon,
+  WalletIcon,
+  type LucideIcon,
+} from "lucide-react";
+
+export type NavItem = {
+  /** Path segment under the shell's base path; "" is the shell's home. */
+  segment: string;
+  /** i18n key under `shell.<shell>.nav`. */
+  labelKey: string;
+  icon: LucideIcon;
+};
+
+export type ShellKind = "staff" | "teacher" | "portal";
+
+export const SHELL_BASE: Record<ShellKind, string> = {
+  staff: "/staff",
+  teacher: "/teacher",
+  portal: "/portal",
+};
+
+export const NAV: Record<ShellKind, NavItem[]> = {
+  staff: [
+    { segment: "", labelKey: "dashboard", icon: LayoutDashboardIcon },
+    { segment: "leads", labelKey: "leads", icon: UserPlusIcon },
+    { segment: "students", labelKey: "students", icon: UsersIcon },
+    { segment: "enrolments", labelKey: "enrolments", icon: ClipboardListIcon },
+    { segment: "classes", labelKey: "classes", icon: GraduationCapIcon },
+    { segment: "schedule", labelKey: "schedule", icon: CalendarDaysIcon },
+    { segment: "teachers", labelKey: "teachers", icon: BookOpenIcon },
+    { segment: "tuition", labelKey: "tuition", icon: WalletIcon },
+    { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon },
+    { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
+    { segment: "settings", labelKey: "settings", icon: SettingsIcon },
+  ],
+  // Bottom navigation: keep to four items.
+  teacher: [
+    { segment: "", labelKey: "today", icon: SunIcon },
+    { segment: "timetable", labelKey: "timetable", icon: CalendarDaysIcon },
+    { segment: "reports", labelKey: "reports", icon: NotebookPenIcon },
+    { segment: "me", labelKey: "me", icon: UserIcon },
+  ],
+  portal: [
+    { segment: "", labelKey: "home", icon: HouseIcon },
+    { segment: "schedule", labelKey: "schedule", icon: CalendarDaysIcon },
+    { segment: "learning", labelKey: "learning", icon: BookOpenIcon },
+    { segment: "tuition", labelKey: "tuition", icon: WalletIcon },
+  ],
+};
+
+export function navHref(shell: ShellKind, segment: string): string {
+  return segment ? `${SHELL_BASE[shell]}/${segment}` : SHELL_BASE[shell];
+}
+
+/** Non-home sections, for placeholder pages until each feature ships. */
+export function sectionSegments(shell: ShellKind): string[] {
+  return NAV[shell].map((i) => i.segment).filter(Boolean);
+}
+
+/** Whether `pathname` is inside the nav item (home matches only exactly). */
+export function isActive(pathname: string, shell: ShellKind, segment: string): boolean {
+  const href = navHref(shell, segment);
+  return segment ? pathname === href || pathname.startsWith(`${href}/`) : pathname === href;
+}
