@@ -98,6 +98,22 @@ export async function deleteCoursesNamed(t: SeedCenter, names: string[]): Promis
   }
 }
 
+/** Removes enrolments an end-to-end import created (one student, one start date), with their prices, as the owner. */
+export async function deleteEnrolmentsOf(t: SeedCenter, studentId: string, startDate: string): Promise<void> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for clean-up (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const owner = seedUser(t, "owner");
+    await withTenant({ tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) }, async (tx) => {
+      // Prices go with their enrolment (cascade); import rows keep their history (enrolment_id set to null).
+      await tx.execute(sql`delete from enrolment where tenant_id = ${t.id} and student_id = ${studentId} and start_date = ${startDate}::date`);
+    }, db);
+  } finally {
+    await close();
+  }
+}
+
 export type AuditEntry = { action: string; entity_type: string; entity_id: string | null; branch_id: string | null; data: Record<string, unknown> | null };
 
 /** Audit entries with `action` written by a user since `since`, newest first. */

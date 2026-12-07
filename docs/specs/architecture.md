@@ -903,6 +903,67 @@ are tested as `iem_app` in `tests/db/course-catalogue.test.ts`.
   never values; `course.fee_changed` `{ oldFeeVnd: int | null, newFeeVnd: int }`. The
   rollback refuses while such entries exist.
 
+### Migrated: enrolment import (issue #30, `drizzle/0016_enrolment_import.sql`)
+
+Enrolments are imported through the same job and row tables as students (#28). Tested as
+`iem_app` in `tests/db/enrolment-import.test.ts`.
+
+- **Kind:** `import_job.kind` and `import_mapping.kind`, `'students' | 'enrolments'`
+  (`IMPORT_KINDS`, `ImportKind` in `src/db/schema.ts`), default `'students'`. The kind is set
+  when the job is inserted; the app cannot update it. A saved mapping is keyed by
+  `(tenant_id, branch_id, kind, header_signature)`, so the upsert's conflict target includes
+  `kind`.
+- **import_job UPDATE grant** is now column-level: everything except `kind` and the columns
+  `import_job_status_guard` stamps (`committed_at`, `committed_by`, `committed_xact`,
+  `undone_at`, `undone_by`, `last_write_xact`). A column added later needs its own grant. On
+  INSERT the guard clears the stamped columns, whatever the app sends (a column-level INSERT
+  grant would refuse Drizzle, which sends `DEFAULT` for every column not given).
+- **Commit transaction stamp:** `import_job.committed_xact` (`xid8`) is the transaction that
+  set the job `committed`; it does not change on undo. `enrolment_price.created_at` and
+  `enrolment_price.last_write_xact` are overwritten on INSERT by the `enrolment_price_stamp`
+  trigger (`now()`, `pg_current_xact_id()`; `search_path` pinned to `pg_catalog, pg_temp`), so
+  app values for them are ignored.
+- **Who saves an import:** entering `committed` (INSERT or UPDATE) needs a `user` actor with
+  role owner, branch_manager or sales (`42501` otherwise, including the accountant, who keeps
+  read access to records). This covers student imports too.
+- **`enrolment.end_date`** `date NULL`, `CHECK (end_date IS NULL OR end_date >= start_date)`,
+  updatable like `start_date`.
+- **Unknown price:** an enrolment imported without an agreed price has **no**
+  `enrolment_price` row (never 0). A first price added later is revision 1 (any tuition
+  writer); revision 2+ stays owner-only (`enrolment_price_revision_guard`, unchanged). Reads
+  must treat "no row" as unknown and show it as such, not as free.
+- **Student status:** a current imported enrolment sets the matched student (at the job's
+  branch, `enrolment_student_branch_guard`) to `enrolled` under the existing student grants
+  and policies. A student who had `left` must have `leaving_reason` (and `leaving_note`) cleared
+  in the same UPDATE (`student_leaving_reason_check`). Keep the previous status, reason and
+  note in `import_row.undo_data` for the undo. One `import.student_enrolled` audit entry per
+  changed student (entity `student`; `importJobId`, `previousStatus` `lead | left`).
+- **Commit order:** as for students: lock the job, set `committed`, then insert enrolments
+  (`source = 'import'`, `import_job_id`), revision-1 prices where known, student status
+  changes, `import_row` results (`status = 'imported'`, `enrolment_id`, `undo_data`), the
+  summary and `import.committed`.
+- **Undo exception** of the enrolment DELETE policy (non-owners, in the transaction that sets
+  the job `undone`): the caller can read the branch's tuition, and every price row of the
+  enrolment is revision 1 with `last_write_xact = committed_xact` of the job, i.e. written by
+  the commit transaction itself (a price entered by hand in any other transaction is a hand
+  edit, defaults row 18). Timestamps are not used: a writer whose transaction began before
+  the commit gets an earlier `now()`. Jobs or price rows from before 0016 have no stamp and
+  block the exception (owner only). So price-less and commit-priced
+  enrolments are undone; hand-priced ones are not. As before, a refused row is silently not
+  deleted (RLS filters it): the undo must compare the deleted count with the job's enrolments.
+- **Rollback** refuses while `import.student_enrolled` entries, enrolment jobs or mappings, or
+  end dates exist.
+- **Renumbering a migration** (0016 moved from journal idx 14 to 15 when 0015 merged first,
+  then to 16 when 0014 merged after 0015): also raise its `_journal.json` `when` above the
+  previous entry's, keep its audit action list equal to the previous migration's plus its own
+  (and its down equal to the previous one's), and regenerate its snapshot so `prevId` chains
+  to the previous snapshot's `id`; drizzle silently skips a migration whose `when` is older
+  than the last one applied. drizzle-kit picks the previous snapshot by sorting file names, not
+  by journal order, and names the new files by journal length: when file numbers and journal
+  order differ, move the later-numbered snapshots aside (and drop the migration's own journal
+  entry) while regenerating, then restore them byte-identical and check that
+  `drizzle-kit generate` reports no schema changes.
+
 ### Migrated: message send log (issue #42, `drizzle/0007_message_send_log.sql`, `0009`; policies narrowed in `drizzle/0008_job_context_and_schedule_hardening.sql`)
 
 | Table | Owner | Scope (RLS) | Extra restriction | App grants |

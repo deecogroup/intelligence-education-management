@@ -136,6 +136,7 @@ describe("import jobs and mappings in the database", () => {
           tenantId: A.id,
           branchId: B1,
           createdBy: teacher.userId,
+          kind: "students",
           fileKey: `tenants/${A.id}/branches/${B1}/imports/x`,
           fileName: "a.csv",
           headers: ["a"],
@@ -150,6 +151,7 @@ describe("import jobs and mappings in the database", () => {
         repo(tx).saveMapping({
           tenantId: A.id,
           branchId: B1,
+          kind: "students",
           headerSignature: "x",
           headers: ["x"],
           mapping: [null],
