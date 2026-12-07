@@ -392,7 +392,7 @@ Notes on the hub:
 | `import_job` | branch | `app_can_see_student_records()`; life cycle enforced by trigger `import_job_status_guard`; committed or undone jobs deleted by the owner only | S I U D |
 | `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner and the transaction that wrote it (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
 | `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
-| `consent_record` | tenant, append-only | `app_can_see_student_records()` (`TO iem_app` since `0009`; the owner role reads with a records role or as the anonymous actor, inserts with a records role); only students the caller can see; a named guardian must be linked to the student when the row is written. Inserts also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I |
+| `consent_record` | tenant, append-only | `app_can_see_student_records()` (`TO iem_app` since `0009`; the owner role reads with a records role or as the anonymous actor, inserts with a role that writes student records, or as the anonymous actor a `portal` row of an active guardian account for its own guardian, `0020`); only students the caller can see; a named guardian must be linked to the student when the row is written. Inserts also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I |
 | `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
@@ -552,8 +552,8 @@ Notes on the hub:
   portal consent not withdrawn; student: portal access, own phone, adult or consent granted by
   a linked guardian) is in the internal helper `app_portal_eligible_students` and the phone
   resolution in `app_portal_resolve_phone`; neither is executable by the app.
-- Not yet designed: a portal request context (parents reading their children's rows,
-  consent given in the portal). Teacher access to rosters is designed below.
+- Not yet designed: a portal request context (parents reading their children's rows).
+  Consent given in the portal goes through definer functions (`0020`, below). Teacher access to rosters is designed below.
 
 ### Migrated: schedule, rosters and attendance (issue #26, `drizzle/0005_schema_v2_schedule.sql`)
 
@@ -1015,6 +1015,65 @@ Enrolments are imported through the same job and row tables as students (#28). T
 - Application-only rule (not enforced by the database): only the owner edits a parent who also has
   children at a branch outside the user's branches (defaults row 83). At database level, a branch
   manager who sees one child can still update that parent's row.
+
+### Migrated: portal consent (issue #45, `drizzle/0020_portal_consent.sql`)
+
+Hand-written; no change to `src/db/schema.ts` or `AUDIT_ACTIONS`. Rollback
+`drizzle/down/0020_portal_consent.sql` is reversible and keeps consent rows written through the
+portal (valid under the older schema, and history).
+
+- Journal order: 0020 runs after 0018 (idx 18; snapshot `prevId` = 0018's, a copy of it since
+  the schema did not change). 0019 is claimed by #31 (undo import): whichever merges second
+  re-stamps `when`, renumbers its journal `idx` and chains its snapshot.
+- Functions (same pattern as the 0015 portal timetable: SECURITY DEFINER owned by `iem_owner`,
+  `search_path` pinned, EXECUTE for `iem_app` only, anonymous actor of the tenant with the
+  signed-in `portal_account_id`, `42501` for any other context):
+
+```
+app_portal_consent_status(p_portal_account_id uuid)
+  RETURNS TABLE (student_id uuid, full_name text, messages_decision text, portal_decision text,
+                 data_use_decision text)            -- 'granted' | 'withdrawn' | NULL (none)
+app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[],
+                          p_decisions text[], p_wording_version text)
+  RETURNS TABLE (consent_record_id bigint, student_id uuid, scope text, decision text,
+                 guardian_id uuid, occurred_at timestamptz)
+```
+
+  `app_portal_consent_status`: the guardian account's current students
+  (`app_portal_account_student_ids`) with the latest decision per scope (by `occurred_at`, then
+  `id`). The consent screen shows when any row has `portal_decision` not `'granted'` (#45 AC1,
+  AC6); a child whose portal consent was withdrawn is no longer eligible and is not listed.
+  Empty for a student account (students never consent for a minor, defaults row 27; an adult
+  student consenting for themselves is out of scope) and for unknown, disabled, stale or other
+  tenants' accounts.
+- `app_portal_record_consent`: element `i` of the three arrays is one decision. All or nothing.
+  Rows: `source = 'portal'`, `guardian_id` = the account's guardian,
+  `recorded_by_portal_account_id` = the account, `recorded_by_user_id` NULL, `occurred_at =
+  now()` (shared by the call; ids follow array order), `wording_version` = the placeholder
+  wording label. Errors the app maps:
+  - `P0002` (`no_data_found`) -> 404: not an active guardian account of this tenant (student
+    account, disabled, stale phone, unknown, other tenant), or a student not among its current
+    students (not linked, left, portal consent withdrawn, other tenant) (#45 AC7);
+  - `22023` (`invalid_parameter_value`) -> 400: arrays of different lengths, empty or over 100,
+    a NULL, an unknown scope or decision, the same (student, scope) twice, a wording label over
+    64 characters;
+  - `42501`: not the anonymous actor of a tenant (a bug in the caller, not a user error).
+- Declining the portal scope (AC4) is a `'withdrawn'` portal row: the child drops out of
+  `app_portal_account_student_ids` at once; when no child is left the app ends the session
+  (`portal.sign_out` is for sign-outs by the holder; the session simply stops resolving
+  children). Declining messages only (AC5) leaves portal access as it is.
+- Policy: `consent_record_owner_insert` (`TO iem_owner`, restrictive) now allows
+  `app_can_write_student_records()` (narrowed from `app_can_see_student_records()`, as the 0018
+  note asked: a definer called by the accountant cannot write consent) or the anonymous actor
+  writing a `portal` row with no staff user, a named guardian, and an active guardian
+  `portal_account` of that guardian as `recorded_by_portal_account_id`.
+  `consent_record_visible_student` (every role) still requires the guardian to be linked to the
+  student. The app role is unchanged: its anonymous context can neither read nor insert consent
+  rows directly.
+- Audit: the app writes one `consent.recorded` per returned row (entity `student`, metadata
+  `scope`, `decision`, `source: 'portal'`, `guardianId`) in the same transaction, as the
+  anonymous actor; `audit_log_insert` is tenant-only, so no policy change was needed and no
+  action was added.
 
 ## 5. Open items
 

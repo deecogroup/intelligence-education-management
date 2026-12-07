@@ -1252,7 +1252,9 @@ describe("SECURITY DEFINER inventory", () => {
       "app_next_student_codes(p_count integer)",
       "app_portal_account_student_ids(p_portal_account_id uuid)",
       "app_portal_children(p_portal_account_id uuid)",
+      "app_portal_consent_status(p_portal_account_id uuid)",
       "app_portal_open_account(p_one_time_code_id uuid)",
+      "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
       "app_portal_sign_in_eligible(p_phone text)",
       "app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)",
@@ -1271,7 +1273,10 @@ describe("SECURITY DEFINER inventory", () => {
     expect(portal.map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
       ["app_portal_account_student_ids", pinned, true, "s"],
       ["app_portal_children", pinned, true, "s"],
+      ["app_portal_consent_status", pinned, true, "s"],
       ["app_portal_open_account", pinned, true, "v"],
+      // 0020_portal_consent: the only portal definer besides sign-in that writes (consent_record).
+      ["app_portal_record_consent", pinned, true, "v"],
       ["app_portal_sign_in_eligible", pinned, true, "s"],
       ["app_portal_student_classes", pinned, true, "s"],
       ["app_portal_student_sessions", pinned, true, "s"],
