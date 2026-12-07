@@ -34,6 +34,10 @@ export const ERROR_CODES = [
   "rooms.in_use",
   "holidays.end_before_start",
   "holidays.too_long",
+  // Teacher profiles (#36)
+  "teachers.user_taken",
+  "teachers.branch_in_use",
+  "teachers.link_needs_all_branches",
   // Import from Excel (#26-#28): upload, column mapping, check and commit.
   "import.too_large",
   "import.too_many_rows",
@@ -90,6 +94,9 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "rooms.in_use": 409,
   "holidays.end_before_start": 422,
   "holidays.too_long": 422,
+  "teachers.user_taken": 409,
+  "teachers.branch_in_use": 409,
+  "teachers.link_needs_all_branches": 422,
   "import.too_large": 413,
   "import.too_many_rows": 400,
   "import.empty": 400,

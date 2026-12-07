@@ -127,3 +127,27 @@ export async function deleteHolidays(t: SeedCenter, opts: { names?: string[]; ye
     }
   });
 }
+
+/** Adds a teacher profile without a login (fixture for an end-to-end test; remove with deleteTeachersNamed). */
+export async function insertTeacher(t: SeedCenter, input: { fullName: string; homeBranchId: string; branchIds: string[] }): Promise<void> {
+  await asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(
+      sql`insert into teacher (tenant_id, full_name, home_branch_id, employment_type) values (${t.id}, ${input.fullName}, ${input.homeBranchId}, 'part_time') returning id`,
+    )) as unknown as { id: string }[];
+    for (const b of new Set([input.homeBranchId, ...input.branchIds])) {
+      await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${row.id}, ${b})`);
+    }
+  });
+}
+
+/** Removes teacher profiles an end-to-end test created (exact names; profiles without classes). */
+export async function deleteTeachersNamed(t: SeedCenter, names: string[]): Promise<void> {
+  if (names.length === 0) return;
+  await asOwner(t, async (tx) => {
+    for (const name of names) {
+      const ids = sql`(select id from teacher where tenant_id = ${t.id} and full_name = ${name})`;
+      await tx.execute(sql`delete from teacher_branch where teacher_id in ${ids}`);
+      await tx.execute(sql`delete from teacher where tenant_id = ${t.id} and full_name = ${name}`);
+    }
+  });
+}

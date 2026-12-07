@@ -15,7 +15,7 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   schedule: { action: "read", resource: "classes" },
   rooms: { action: "read", resource: "rooms" },
   holidays: { action: "read", resource: "holidays" },
-  teachers: null,
+  teachers: { action: "read", resource: "teachers" },
   tuition: { action: "read", resource: "tuition" },
   promotions: null,
   reports: null,
