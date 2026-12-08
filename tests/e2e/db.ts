@@ -446,12 +446,13 @@ export async function insertPortalFamilyFixture(
                              values (${t.id}, ${c.id}, ${g.id}, 'mother', true)`);
       }
     };
-    // Names sort as "Hai" before "Một" (the database orders children by name).
-    const children = [await student(`Học Viên Hai ${tag} (Mẫu)`), await student(`Học Viên Một ${tag} (Mẫu)`)];
+    // Surname "Vương" sorts these after the seeded students, so they never push a seeded one off the
+    // first page of the staff student list (students.spec.ts). "Hai" sorts before "Một" (children are ordered by name).
+    const children = [await student(`Vương Học Viên Hai ${tag} (Mẫu)`), await student(`Vương Học Viên Một ${tag} (Mẫu)`)];
     await guardian(input.phones[0], children);
-    const classmate = await student(`Bạn Cùng Lớp ${tag} (Mẫu)`);
-    const adult = { ...(await student(`Học Viên Lớn ${tag} (Mẫu)`, { phone: input.phones[1], adult: true })), phone: input.phones[1] };
-    const emptyChild = await student(`Học Viên Chờ Lớp ${tag} (Mẫu)`, { placed: false });
+    const classmate = await student(`Vương Bạn Cùng Lớp ${tag} (Mẫu)`);
+    const adult = { ...(await student(`Vương Học Viên Lớn ${tag} (Mẫu)`, { phone: input.phones[1], adult: true })), phone: input.phones[1] };
+    const emptyChild = await student(`Vương Học Viên Chờ Lớp ${tag} (Mẫu)`, { placed: false });
     await guardian(input.phones[2], [emptyChild]);
 
     // 12 daily sessions from tomorrow at 11:00 UTC (18:00 in Ho Chi Minh City), 90 minutes.
