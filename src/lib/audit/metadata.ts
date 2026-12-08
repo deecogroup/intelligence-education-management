@@ -371,6 +371,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     toDate: DATE,
     /** Existing reports of the student that overlapped or touched the new dates, now merged (AC4). */
     mergedCount: COUNT,
+    /** The merged reports that were removed into the kept one (the kept one is the entity). */
+    mergedIds: z.array(z.uuid()).max(100),
     /** Scheduled sessions (lessons) of the student in the range when it was saved (AC1); not "session…": the sanitiser drops such keys. */
     lessonCount: COUNT,
   },

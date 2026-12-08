@@ -537,7 +537,8 @@
     "absences": {
       "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
       "range_too_long": "Mỗi lần báo vắng tối đa 62 ngày. Vui lòng tách thành nhiều lần.",
-      "already_started": "Lần báo vắng này đã bắt đầu nên không xóa được."
+      "already_started": "Lần báo vắng này đã bắt đầu nên không xóa được.",
+      "in_past": "Không ghi nhận vắng cho ngày đã qua. Hãy chọn từ hôm nay trở đi."
     }
   },
   "messageTemplates": {

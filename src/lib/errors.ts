@@ -29,6 +29,7 @@ export const ERROR_CODES = [
   "absences.invalid_range",
   "absences.range_too_long",
   "absences.already_started",
+  "absences.in_past",
   // Course catalogue (#29)
   "courses.name_taken",
   "courses.offer_has_fee",
@@ -119,6 +120,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "absences.invalid_range": 422,
   "absences.range_too_long": 422,
   "absences.already_started": 409,
+  "absences.in_past": 422,
   "courses.name_taken": 409,
   "courses.offer_has_fee": 422,
   "rooms.name_taken": 409,

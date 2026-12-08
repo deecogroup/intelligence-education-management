@@ -63,15 +63,24 @@ async function studentForAbsence(tx: Tx, ctx: PermissionContext, id: string) {
   return row;
 }
 
-const joinReasons = (reasons: (string | null)[]) => {
+/** One writer per student at a time (record and delete), so concurrent saves and deletes queue. */
+const lockStudent = (tx: Tx, id: string) => tx.execute(sql`select 1 from student where id = ${id} for no key update`);
+
+/** Reasons side by side; past 500 characters the newest reason is kept whole and older ones are cut. */
+export function joinReasons(reasons: (string | null)[]): string {
   const unique = [...new Set(reasons.filter((r): r is string => !!r))];
   const joined = unique.join(" / ");
-  return joined.length <= 500 ? joined : `${joined.slice(0, 499)}…`;
-};
+  if (joined.length <= 500) return joined;
+  const newest = unique.at(-1)!;
+  const room = 500 - newest.length - " / ".length - 1;
+  if (room <= 0) return newest;
+  const older = Array.from(unique.slice(0, -1).join(" / ")).slice(0, room).join("");
+  return `${older}… / ${newest}`;
+}
 
 /**
- * AC1, AC4: records an announced absence (source staff, status recorded). Recorded reports of
- * the student whose dates overlap or touch the new ones are merged into one report covering all
+ * AC1, AC4: records an announced absence (source staff, status recorded). Recorded staff reports
+ * of the student at its branch whose dates overlap or touch the new ones are merged into one report covering all
  * of them (the earliest is kept; the others are deleted; reasons are kept side by side).
  */
 export async function recordAbsence(deps: StudentDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ id: string; merged: boolean; sessions: AbsenceSession[] }>> {
@@ -85,9 +94,9 @@ export async function recordAbsence(deps: StudentDeps, ctx: PermissionContext, r
   const { tx } = deps;
   const s = await studentForAbsence(tx, ctx, input.studentId);
   if (!s) return fail("not_found");
-  // One writer per student at a time, so two overlapping saves merge instead of duplicating.
-  await tx.execute(sql`select 1 from student where id = ${s.id} for no key update`);
-  const { timeZone } = await tenantToday(deps, ctx.tenantId);
+  await lockStudent(tx, s.id);
+  const { today, timeZone } = await tenantToday(deps, ctx.tenantId);
+  if (input.fromDate < today) return invalid({ fromDate: "absences.in_past" });
 
   const dayBefore = new Date(Date.parse(`${input.fromDate}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   const touching = await tx
@@ -96,6 +105,8 @@ export async function recordAbsence(deps: StudentDeps, ctx: PermissionContext, r
     .where(
       and(
         eq(absenceReport.studentId, s.id),
+        eq(absenceReport.branchId, s.branchId),
+        eq(absenceReport.source, "staff"),
         eq(absenceReport.status, "recorded"),
         isNull(absenceReport.classSessionId),
         lte(absenceReport.fromDate, nextDay(input.toDate)),
@@ -114,11 +125,17 @@ export async function recordAbsence(deps: StudentDeps, ctx: PermissionContext, r
     id = row.id;
   } else {
     const [keep, ...rest] = touching;
-    await tx
+    const updated = await tx
       .update(absenceReport)
       .set({ ...range, reason: joinReasons([...touching.map((t) => t.reason), input.reason]), updatedAt: sql`now()` })
-      .where(eq(absenceReport.id, keep.id));
-    for (const r of rest) await tx.delete(absenceReport).where(eq(absenceReport.id, r.id));
+      .where(eq(absenceReport.id, keep.id))
+      .returning({ id: absenceReport.id });
+    // Under the student lock nothing else changes these rows; a miss rolls the whole save back.
+    if (updated.length !== 1) throw new Error("absence merge: the kept report changed under the student lock");
+    for (const r of rest) {
+      const gone = await tx.delete(absenceReport).where(eq(absenceReport.id, r.id)).returning({ id: absenceReport.id });
+      if (gone.length !== 1) throw new Error("absence merge: a merged report changed under the student lock");
+    }
     id = keep.id;
   }
 
@@ -128,7 +145,7 @@ export async function recordAbsence(deps: StudentDeps, ctx: PermissionContext, r
     entityType: "absence_report",
     entityId: id,
     branchId: s.branchId,
-    metadata: { studentId: s.id, ...range, mergedCount: touching.length, lessonCount: sessions.length },
+    metadata: { studentId: s.id, ...range, mergedCount: touching.length, mergedIds: touching.slice(1).map((t) => t.id), lessonCount: sessions.length },
     request: deps.request,
   });
   return ok({ id, merged: touching.length > 0, sessions });
@@ -142,6 +159,7 @@ export async function deleteAbsence(deps: StudentDeps, ctx: PermissionContext, r
   const { tx } = deps;
   const s = await studentForAbsence(tx, ctx, parsed.data.studentId);
   if (!s) return fail("not_found");
+  await lockStudent(tx, s.id);
   const [row] = await tx
     .select()
     .from(absenceReport)

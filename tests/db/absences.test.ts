@@ -10,7 +10,7 @@ import { deleteAbsence, listStudentAbsences, recordAbsence } from "@/features/ab
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
-const [A] = SEED_TENANTS;
+const [A, TB] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
 const user = (role: StaffRole) => A.users.find((u) => u.role === role)!;
 const ctx = (role: StaffRole, branchIds?: string[]): PermissionContext & { branchIds: string[] } => ({
@@ -84,7 +84,7 @@ describe("recordAbsence (AC1, AC4)", () => {
       expect(rows[0].recordedBy).toBe(user(role).id);
       const audit = await auditOf(tx, "absence.recorded", r.data.id);
       expect(audit).toHaveLength(1);
-      expect(audit.at(-1)!.data).toEqual({ studentId: STUDENT, fromDate: DAY1, toDate: DAY1, mergedCount: 0, lessonCount: 1 });
+      expect(audit.at(-1)!.data).toEqual({ studentId: STUDENT, fromDate: DAY1, toDate: DAY1, mergedCount: 0, mergedIds: [], lessonCount: 1 });
     });
   });
 
@@ -121,6 +121,7 @@ describe("recordAbsence (AC1, AC4)", () => {
       expect(second.data.sessions.map((s) => s.id)).toEqual(expect.arrayContaining([SESSIONS[0].id, SESSIONS[1].id]));
       const audit = await auditOf(tx, "absence.recorded", first.data.id);
       expect(audit.map((a) => a.data.mergedCount)).toEqual([0, 1]);
+      expect(audit.at(-1)!.data.mergedIds).toEqual([]);
       expect(audit.at(-1)!.data).toMatchObject({ fromDate: DAY1, toDate: DAY2 });
     });
   });
@@ -137,6 +138,9 @@ describe("recordAbsence (AC1, AC4)", () => {
       const rows = await reportsOf(tx);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ fromDate: "2027-03-01", toDate: "2027-03-10", reason: "A (mẫu) / B (mẫu)" });
+      if (!r.ok) return;
+      const audit = await auditOf(tx, "absence.recorded", r.data.id);
+      expect(audit.at(-1)!.data).toMatchObject({ mergedCount: 2, mergedIds: [expect.any(String)] });
     });
   });
 
@@ -151,6 +155,40 @@ describe("recordAbsence (AC1, AC4)", () => {
       const noReason = await recordAbsence(deps, ctx("owner"), { studentId: STUDENT, fromDate: DAY1, reason: "   " });
       expect(noReason.ok).toBe(false);
       expect(await reportsOf(tx)).toHaveLength(0);
+    });
+  });
+
+  it("refuses a start before today (tenant time zone)", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      await fresh(tx);
+      const later = () => new Date(`${DAY2}T05:00:00Z`);
+      const r = await recordAbsence({ tx, now: later }, ctx("owner"), { studentId: STUDENT, fromDate: DAY1, toDate: DAY2, reason: "x" });
+      expect(r).toMatchObject({ ok: false, error: { fields: { fromDate: "absences.in_past" } } });
+    });
+  });
+
+  it("does not merge into a report from the portal or Zalo, nor one needing review", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      await fresh(tx);
+      await tx.insert(absenceReport).values([
+        { tenantId: A.id, branchId: B1, studentId: STUDENT, fromDate: "2027-04-01", toDate: "2027-04-02", reason: "Zalo (mẫu)", source: "zalo", status: "recorded" },
+        { tenantId: A.id, branchId: B1, studentId: STUDENT, fromDate: "2027-04-03", toDate: "2027-04-03", reason: null, source: "staff", status: "needs_review" },
+      ]);
+      const r = await recordAbsence({ tx, now: NOW }, ctx("owner"), { studentId: STUDENT, fromDate: "2027-04-02", toDate: "2027-04-03", reason: "Staff (mẫu)" });
+      expect(r).toMatchObject({ ok: true, data: { merged: false } });
+      expect(await reportsOf(tx)).toHaveLength(3);
+    });
+  });
+
+  it("a user of another center cannot reach the student", async () => {
+    const owner = TB.users.find((u) => u.role === "owner")!;
+    const c = { tenantId: TB.id, userId: owner.id, role: "owner" as const, branchIds: TB.branches.map((b) => b.id) };
+    await inRollback(c, async (tx) => {
+      const r = await recordAbsence({ tx, now: NOW }, c, { studentId: STUDENT, fromDate: DAY1, reason: "x" });
+      expect(r).toMatchObject({ ok: false, error: { code: "not_found" } });
+      const seeded = SCHED.absenceReports[0];
+      const d = await deleteAbsence({ tx, now: NOW }, c, { id: seeded.id, studentId: seeded.studentId });
+      expect(d).toMatchObject({ ok: false, error: { code: "not_found" } });
     });
   });
 
@@ -207,6 +245,14 @@ describe("deleteAbsence (AC5) and listStudentAbsences", () => {
       await fresh(tx);
       const seeded = SCHED.absenceReports.find((x) => x.studentId !== STUDENT)!;
       const d = await deleteAbsence({ tx, now: NOW }, ctx("owner"), { id: seeded.id, studentId: STUDENT });
+      expect(d).toMatchObject({ ok: false, error: { code: "not_found" } });
+    });
+  });
+
+  it("a branch-1 manager cannot delete a branch-2 report", async () => {
+    await inRollback(ctx("branch_manager"), async (tx) => {
+      const b2 = SCHED.absenceReports.find((x) => x.branchId !== B1)!;
+      const d = await deleteAbsence({ tx, now: NOW }, ctx("branch_manager"), { id: b2.id, studentId: b2.studentId });
       expect(d).toMatchObject({ ok: false, error: { code: "not_found" } });
     });
   });
