@@ -222,6 +222,19 @@ export const AUDIT_ACTIONS = [
    * (OVERRIDE_REASON_CODES; required after the window). Never the texts or a free-text reason.
    */
   "lesson_report.corrected",
+  /**
+   * Office staff recorded a payment (issue #72, app_record_payment): one payment, its receipt
+   * and a commission accrual request in one transaction. Entity = the `payment`; metadata: the
+   * enrolment, the instalment if any, amount in VND (a restricted tuition figure, like
+   * `enrolment.created`) and method. Not written for an idempotent repeat.
+   */
+  "payment.recorded",
+  /**
+   * A payment was voided (issue #72, app_void_payment; defaults row 45). Entity = the
+   * `payment`; metadata: the enrolment, amount in VND and whether the void used the "own
+   * payment, same day" rule. The free-text reason stays on the payment row, never in the log.
+   */
+  "payment.voided",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -253,6 +266,7 @@ export const AUDIT_ENTITY_TYPES = [
   "absence_report",
   "syllabus",
   "lesson_report",
+  "payment",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

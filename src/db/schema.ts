@@ -361,6 +361,40 @@ export type BillingUnit = (typeof BILLING_UNITS)[number];
 export const ENROLMENT_STATUSES = ["active", "finished", "cancelled"] as const;
 export type EnrolmentStatus = (typeof ENROLMENT_STATUSES)[number];
 export const ENROLMENT_SOURCES = ["manual", "import"] as const;
+/**
+ * Instalment rows (issue #72): `due` until a new plan replaces it (`cancelled`). Whether an
+ * instalment is paid is derived from payments, never stored (no row to keep in sync).
+ */
+export const PAYMENT_SCHEDULE_STATUSES = ["due", "cancelled"] as const;
+export type PaymentScheduleStatus = (typeof PAYMENT_SCHEDULE_STATUSES)[number];
+export const PAYMENT_METHODS = ["cash", "bank_transfer", "card"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** What the commission accrual job is told (issue #72 AC6; the worker comes with #117). */
+export const COMMISSION_ACCRUAL_EVENTS = ["payment_recorded", "payment_voided"] as const;
+export type CommissionAccrualEvent = (typeof COMMISSION_ACCRUAL_EVENTS)[number];
+export const COMMISSION_ACCRUAL_JOB_STATUSES = ["pending", "done"] as const;
+export type CommissionAccrualJobStatus = (typeof COMMISSION_ACCRUAL_JOB_STATUSES)[number];
+/** Result of app_tuition_status() per enrolment (issue #72 AC5); `no_price` = price unknown (#30). */
+export const TUITION_STATUSES = ["paid", "partly_paid", "unpaid", "no_price"] as const;
+export type TuitionStatus = (typeof TUITION_STATUSES)[number];
+/**
+ * Tenant settings read by the payment functions (migration 0032, defaults rows 45 and 47).
+ * Values are validated by the database; a malformed value raises 22023.
+ */
+export const PAYMENT_SETTINGS = {
+  /** JSON string; tokens {branch}, {yyyy}, {yy}, {seq} or {seq:N}. Default '{branch}-{yyyy}-{seq:5}'. */
+  receiptNumberFormat: "payments.receipt_number_format",
+  /** "yearly" (default, AC3) or "never": when the per-branch receipt counter restarts at 1. */
+  receiptNumberReset: "payments.receipt_number_reset",
+  /** JSON array of roles that record payments. Default: owner, branch_manager, accountant, sales. */
+  recordRoles: "payments.record_roles",
+  /** JSON array of roles that void any payment. Default: owner, branch_manager, accountant. */
+  voidRoles: "payments.void_roles",
+  /** JSON array of roles that void only their own payments, on the day recorded. Default: sales. */
+  voidOwnSameDayRoles: "payments.void_own_same_day_roles",
+  /** JSON integer, read by slice A (not the database): most instalments per enrolment. Default 6. */
+  maxInstalments: "payments.max_instalments",
+} as const;
 export const IMPORT_JOB_STATUSES = [
   "mapping",
   "validated",
@@ -1146,6 +1180,251 @@ export const enrolmentPrice = pgTable(
     check(
       "enrolment_price_list_price_vnd_check",
       sql`${t.listPriceVnd} is null or ${t.listPriceVnd} >= 0`,
+    ),
+  ],
+);
+
+/**
+ * Instalment plan of an enrolment (issue #72; ADR 0006 §2: restricted as a whole table, tuition
+ * family). Amounts, dates and sequence never change after insert: a new plan cancels the old
+ * rows (status `due` -> `cancelled`, the only UPDATE the app may make) and inserts new ones.
+ * How many instalments and whether they must add up to the agreed price are slice A rules read
+ * from tenant settings (defaults row 46), not database constraints. Paid or not is derived
+ * from `payment`, never stored. Removed only with its enrolment (lines of the enrolment).
+ */
+export const paymentSchedule = pgTable(
+  "payment_schedule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    /** 1, 2, ... within the enrolment's current plan (unique among `due` rows). */
+    sequence: smallint("sequence").notNull(),
+    /** Calendar date in the tenant's time zone. */
+    dueDate: date("due_date").notNull(),
+    amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
+    status: text("status").$type<PaymentScheduleStatus>().notNull().default("due"),
+    /** Stamped by payment_schedule_guard from the context (NULL for non-user actors). */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("payment_schedule_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for payment, so a payment's instalment belongs to the payment's enrolment.
+    unique("payment_schedule_tenant_id_id_enrolment_id_key").on(t.tenantId, t.id, t.enrolmentId),
+    // Migration: ON DELETE CASCADE (lines of the enrolment, like enrolment_price).
+    foreignKey({
+      name: "payment_schedule_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "payment_schedule_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("payment_schedule_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    uniqueIndex("payment_schedule_tenant_enrolment_sequence_key")
+      .on(t.tenantId, t.enrolmentId, t.sequence)
+      .where(sql`${t.status} = 'due'`),
+    index("payment_schedule_tenant_branch_due_date_idx")
+      .on(t.tenantId, t.branchId, t.dueDate)
+      .where(sql`${t.status} = 'due'`),
+    index("payment_schedule_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check("payment_schedule_sequence_check", sql`${t.sequence} > 0`),
+    check("payment_schedule_amount_vnd_check", sql`${t.amountVnd} > 0`),
+    check("payment_schedule_status_check", sql`${t.status} in (${inList(PAYMENT_SCHEDULE_STATUSES)})`),
+  ],
+);
+
+/**
+ * Money received for an enrolment (issue #72; restricted as a whole table, tuition family).
+ * Written only by app_record_payment() and voided only by app_void_payment() (SECURITY DEFINER,
+ * migration 0032): the app role has SELECT only. Amounts are never updated: a correction is a
+ * void plus a new payment (ADR 0005). Never deleted (foreign keys from receipts and jobs, and to
+ * the enrolment, are NO ACTION).
+ */
+export const payment = pgTable(
+  "payment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    /** The instalment paid, when the payment is for one (optional). */
+    paymentScheduleId: uuid("payment_schedule_id"),
+    amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
+    method: text("method").$type<PaymentMethod>().notNull(),
+    /** When the money was received, as entered by staff (not in the future). */
+    paidAt: timestamp("paid_at", { withTimezone: true }).notNull(),
+    recordedBy: uuid("recorded_by").notNull(),
+    /** ADR 0007: the form's idempotency key; a repeat returns the first payment. */
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by"),
+    voidReason: text("void_reason"),
+    /** Set to now() on INSERT by payment_guard; a value from the caller is ignored. */
+    createdAt: createdAt(),
+    /** The inserting transaction, stamped by payment_guard; never set by the app. */
+    lastWriteXact: lastWriteXact(),
+  },
+  (t) => [
+    unique("payment_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for receipt and commission_accrual_job, so they carry the payment's branch.
+    unique("payment_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    unique("payment_tenant_idempotency_key_key").on(t.tenantId, t.idempotencyKey),
+    foreignKey({
+      name: "payment_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }),
+    foreignKey({
+      name: "payment_schedule_fk",
+      columns: [t.tenantId, t.paymentScheduleId, t.enrolmentId],
+      foreignColumns: [paymentSchedule.tenantId, paymentSchedule.id, paymentSchedule.enrolmentId],
+    }),
+    foreignKey({
+      name: "payment_recorded_by_fk",
+      columns: [t.tenantId, t.recordedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "payment_voided_by_fk",
+      columns: [t.tenantId, t.voidedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("payment_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    index("payment_tenant_branch_paid_at_idx").on(t.tenantId, t.branchId, t.paidAt),
+    index("payment_tenant_schedule_idx")
+      .on(t.tenantId, t.paymentScheduleId)
+      .where(sql`${t.paymentScheduleId} is not null`),
+    index("payment_tenant_recorded_by_idx").on(t.tenantId, t.recordedBy),
+    index("payment_tenant_voided_by_idx")
+      .on(t.tenantId, t.voidedBy)
+      .where(sql`${t.voidedBy} is not null`),
+    check("payment_amount_vnd_check", sql`${t.amountVnd} > 0`),
+    check("payment_method_check", sql`${t.method} in (${inList(PAYMENT_METHODS)})`),
+    // Five minutes of clock skew between the device and the server.
+    check("payment_paid_at_check", sql`${t.paidAt} <= ${t.createdAt} + interval '5 minutes'`),
+    check(
+      "payment_void_check",
+      sql`(${t.voidedAt} is null and ${t.voidedBy} is null and ${t.voidReason} is null)
+          or (${t.voidedAt} is not null and ${t.voidedBy} is not null and ${t.voidReason} is not null)`,
+    ),
+    check(
+      "payment_void_reason_check",
+      sql`${t.voidReason} is null or (char_length(btrim(${t.voidReason})) between 1 and 500)`,
+    ),
+  ],
+);
+
+/**
+ * The receipt of a payment (issue #72; restricted as a whole table). One per payment, issued by
+ * app_record_payment() with a number from app_receipt_number() (per branch and year, format a
+ * tenant setting). Strictly append-only; a voided payment keeps its receipt.
+ */
+export const receipt = pgTable(
+  "receipt",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    paymentId: uuid("payment_id").notNull(),
+    receiptNumber: text("receipt_number").notNull(),
+    issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("receipt_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("receipt_tenant_receipt_number_key").on(t.tenantId, t.receiptNumber),
+    unique("receipt_tenant_payment_key").on(t.tenantId, t.paymentId),
+    foreignKey({
+      name: "receipt_payment_fk",
+      columns: [t.tenantId, t.paymentId, t.branchId],
+      foreignColumns: [payment.tenantId, payment.id, payment.branchId],
+    }),
+    index("receipt_tenant_branch_issued_at_idx").on(t.tenantId, t.branchId, t.issuedAt),
+    check("receipt_receipt_number_check", sql`char_length(${t.receiptNumber}) between 1 and 64`),
+  ],
+);
+
+/**
+ * Next receipt number per branch and year (AC3). Written only by app_receipt_number() inside
+ * app_record_payment(); the app may read it. `year` is 0 when the tenant numbers receipts
+ * without a yearly restart (setting payments.receipt_number_reset = "never").
+ */
+export const receiptCounter = pgTable(
+  "receipt_counter",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    year: smallint("year").notNull(),
+    nextNumber: bigint("next_number", { mode: "number" }).notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ name: "receipt_counter_pkey", columns: [t.tenantId, t.branchId, t.year] }),
+    foreignKey({
+      name: "receipt_counter_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    check("receipt_counter_year_check", sql`${t.year} = 0 or ${t.year} between 2000 and 9999`),
+    check("receipt_counter_next_number_check", sql`${t.nextNumber} >= 1`),
+  ],
+);
+
+/**
+ * Commission accrual requests (issue #72 AC6, ADR 0006 §2): one row per payment event, written
+ * by app_record_payment() / app_void_payment() in the payment's transaction, processed later by
+ * a job running as the `system` actor (#117), never in the user's transaction. A stub outbox
+ * until #117 decides whether the worker reads it directly or turns rows into pg-boss jobs.
+ * Ids only, no amounts. Owned by slice D (consumer); written only by slice A's functions.
+ */
+export const commissionAccrualJob = pgTable(
+  "commission_accrual_job",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    paymentId: uuid("payment_id").notNull(),
+    event: text("event").$type<CommissionAccrualEvent>().notNull(),
+    status: text("status").$type<CommissionAccrualJobStatus>().notNull().default("pending"),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("commission_accrual_job_tenant_payment_event_key").on(t.tenantId, t.paymentId, t.event),
+    foreignKey({
+      name: "commission_accrual_job_payment_fk",
+      columns: [t.tenantId, t.paymentId, t.branchId],
+      foreignColumns: [payment.tenantId, payment.id, payment.branchId],
+    }),
+    index("commission_accrual_job_tenant_pending_idx")
+      .on(t.tenantId, t.createdAt)
+      .where(sql`${t.status} = 'pending'`),
+    check("commission_accrual_job_event_check", sql`${t.event} in (${inList(COMMISSION_ACCRUAL_EVENTS)})`),
+    check(
+      "commission_accrual_job_status_check",
+      sql`${t.status} in (${inList(COMMISSION_ACCRUAL_JOB_STATUSES)})`,
+    ),
+    check(
+      "commission_accrual_job_processed_check",
+      sql`(${t.status} = 'done') = (${t.processedAt} is not null)`,
     ),
   ],
 );
