@@ -402,6 +402,12 @@ export const TRANSFER_DIRECTIONS = ["out", "in"] as const;
 export type TransferDirection = (typeof TRANSFER_DIRECTIONS)[number];
 export const PAUSE_STATUSES = ["active", "cancelled"] as const;
 export type PauseStatus = (typeof PAUSE_STATUSES)[number];
+/**
+ * Why an enrolment stops earning tuition (#124, app_earned_tuition_inputs in migration 0052, no
+ * table): an approved refund that ends it (its effective date) or a transfer away (its date).
+ */
+export const EARNED_TUITION_END_REASONS = ["refund", "transfer"] as const;
+export type EarnedTuitionEndReason = (typeof EARNED_TUITION_END_REASONS)[number];
 /** Follow-up tasks (#118 overdue, renewals later in slice B). */
 export const FOLLOW_UP_TASK_KINDS = ["overdue", "renewal"] as const;
 export type FollowUpTaskKind = (typeof FOLLOW_UP_TASK_KINDS)[number];
