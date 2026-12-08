@@ -127,10 +127,10 @@ async function sendRequest(page: Page, o: { reason: string; amount?: string; rel
   if (o.released !== undefined) await d.getByLabel("Học phí không còn phải đóng").fill(o.released);
   if (o.amount !== undefined) await d.getByLabel("Số tiền hoàn").fill(o.amount);
   if (o.method) {
-    await d.getByLabel(/^Hình thức hoàn tiền/).click();
+    await d.getByLabel(/^Hình thức hoàn học phí/).click();
     await page.getByRole("option", { name: o.method }).click();
   }
-  if (o.paidOn !== undefined) await d.getByLabel(/^Ngày hoàn tiền/).fill(o.paidOn);
+  if (o.paidOn !== undefined) await d.getByLabel(/^Ngày hoàn học phí/).fill(o.paidOn);
   await d.getByTestId("refund-reason").fill(o.reason);
   await d.getByTestId("request-refund-save").click();
 }
@@ -144,7 +144,7 @@ async function closeDone(page: Page) {
 async function approve(page: Page, method = "Chuyển khoản") {
   await page.getByTestId("approve-refund").click();
   const dialog = page.getByTestId("approve-refund-dialog");
-  await dialog.getByLabel("Hình thức hoàn tiền").click();
+  await dialog.getByLabel("Hình thức hoàn học phí").click();
   await page.getByRole("option", { name: method }).click();
   await dialog.getByTestId("decide-refund-confirm").click();
   await expect(dialog.getByTestId("decide-refund-done")).toBeVisible();
@@ -374,7 +374,7 @@ test("AC2, AC4: a full refund ends the enrolment and closes its class places; no
   expect(await auditEntriesOfEntity(A, "student.updated", f.studentId)).toHaveLength(0);
   // A finished enrolment cannot be refunded as "ending" again: the dialog only offers a money refund.
   await card(page).getByTestId("request-refund").click();
-  await expect(requestDialog(page).getByText("Ghi danh này không còn đang học nên chỉ hoàn tiền, không kết thúc thêm.")).toBeVisible();
+  await expect(requestDialog(page).getByText("Ghi danh này không còn đang học nên chỉ hoàn học phí, không kết thúc thêm.")).toBeVisible();
   await noOverflow(page);
 });
 
@@ -486,7 +486,7 @@ test.describe("settings (center B, desktop only)", () => {
     // The method is required when recording at once.
     await d.getByTestId("refund-reason").fill("Gia đình chuyển nhà");
     await d.getByTestId("request-refund-save").click();
-    await expect(d.getByText(/chọn hình thức|hình thức hoàn tiền/i).first()).toBeVisible();
+    await expect(d.getByText(/chọn hình thức|hình thức hoàn học phí/i).first()).toBeVisible();
     expect(await refundsOf(B, f.enrolmentId)).toHaveLength(0);
     await sendRequest(page, { reason: "Gia đình chuyển nhà", method: "Tiền mặt" });
     await expect(d.getByTestId("request-refund-done")).toContainText("Đã ghi nhận hoàn học phí");

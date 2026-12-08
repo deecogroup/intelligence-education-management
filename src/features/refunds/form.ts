@@ -138,6 +138,7 @@ export function parseRefundDraft(draft: RefundDraft, rules: { today: string; req
   const effectiveOn = parseDisplayDate(draft.effectiveOn);
   if (draft.effectiveOn.trim() === "") fields.effectiveOn = { code: "validation.required" };
   else if (effectiveOn === null || effectiveOn < FIRST_DAY) fields.effectiveOn = { code: "refunds.invalid_date" };
+  else if (effectiveOn > rules.today) fields.effectiveOn = { code: "refunds.effective_in_future" };
 
   const methodOk = (REFUND_METHOD_OPTIONS as readonly string[]).includes(draft.method);
   if (!methodOk && (rules.requireMethod || draft.paidOn.trim() !== "")) fields.method = { code: "validation.required" };

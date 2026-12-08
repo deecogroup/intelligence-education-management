@@ -48,6 +48,11 @@ describe("parseRefundDraft", () => {
     expect(parseRefundDraft(draft({ reason: "x".repeat(501) }), rules)).toMatchObject({ ok: false, fields: { reason: { code: "validation.too_long" } } });
   });
 
+  it("refuses an effective date later than today", () => {
+    expect(parseRefundDraft(draft({ effectiveOn: "09/12/2026" }), rules)).toMatchObject({ ok: false, fields: { effectiveOn: { code: "refunds.effective_in_future" } } });
+    expect(parseRefundDraft(draft({ effectiveOn: "08/12/2026" }), rules)).toMatchObject({ ok: true });
+  });
+
   it("needs a number of sessions only for courses sold by sessions", () => {
     expect(parseRefundDraft(draft({ sessions: "" }), rules)).toMatchObject({ ok: false, fields: { sessions: { code: "validation.required" } } });
     expect(parseRefundDraft(draft({ sessions: "" }), { ...rules, hasSessions: false })).toMatchObject({ ok: true, sessionsReturned: null });

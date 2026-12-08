@@ -304,7 +304,8 @@ export type RequestedRefund = {
   refundId: string;
   branchId: string;
   /** `approved` when it was recorded at once (approval not required, recording role, method and date given). */
-  status: "requested" | "approved";
+  /** `rejected` only on a replay of a request that was rejected since. */
+  status: "requested" | "approved" | "rejected";
   replayed: boolean;
   /** The enrolment's balance now; null without a price. */
   balanceVnd: number | null;
@@ -327,7 +328,7 @@ export async function requestRefund(tx: Tx, input: RequestRefundInput, request?:
                                          ${input.sessionsReturned}::integer, ${input.endsEnrolment}::boolean, ${input.effectiveOn}::date,
                                          ${input.reason}::text, ${input.method}::text, ${input.paidAt ? input.paidAt.toISOString() : null}::timestamptz,
                                          ${input.idempotencyKey}::uuid)`,
-  )) as unknown as { refund_id: string; branch_id: string; status: "requested" | "approved"; replayed: boolean; balance_vnd: string | null }[];
+  )) as unknown as { refund_id: string; branch_id: string; status: "requested" | "approved" | "rejected"; replayed: boolean; balance_vnd: string | null }[];
   const out: RequestedRefund = {
     refundId: r.refund_id,
     branchId: r.branch_id,
@@ -413,7 +414,9 @@ export async function decideRefund(tx: Tx, input: DecideRefundInput, request?: A
     balanceVnd: num(r.balance_vnd),
   };
   const row = await getRefund(tx, out.refundId);
-  if (row) {
+  // AC6: a decision without its audit entry must not commit.
+  if (!row) throw new Error("refund not readable after decision; audit entry cannot be written");
+  {
     if (out.status === "approved" && row.method) {
       await writeAudit(tx, {
         action: "refund.approved",

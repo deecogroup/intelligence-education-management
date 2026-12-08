@@ -322,6 +322,8 @@ describe("answers and figures the dialogs show", () => {
       expect(await request(tx, c, body(E1.id, { reason: "   " }))).toMatchObject({ ok: false, error: { fields: { reason: "refunds.reason_required" } } });
       expect(await request(tx, c, body(E1.id, { reason: "x".repeat(501) }))).toMatchObject({ ok: false, error: { fields: { reason: "validation.too_long" } } });
       expect(await request(tx, c, body(E1.id, { method: "cash", paidOn: "2099-01-01" }))).toMatchObject({ ok: false, error: { fields: { paidOn: "refunds.date_in_future" } } });
+      expect(await request(tx, c, body(E1.id, { effectiveOn: "2099-01-01" }))).toMatchObject({ ok: false, error: { fields: { effectiveOn: "refunds.effective_in_future" } } });
+      expect(await proposeEnrolmentRefund({ tx }, c, { enrolmentId: E1.id, effectiveOn: "2099-01-01" })).toMatchObject({ ok: false, error: { fields: { effectiveOn: "refunds.effective_in_future" } } });
       expect(await request(tx, c, body(E1.id, { method: "cash" }))).toMatchObject({ ok: false, error: { fields: { paidOn: "validation.required" } } });
       expect(await request(tx, c, body(E1.id, { amountVnd: 1.5 }))).toMatchObject({ ok: false, error: { fields: { amount: "refunds.invalid_amount" } } });
       expect(await request(tx, c, body(E1.id, { amountVnd: -5 }))).toMatchObject({ ok: false, error: { fields: { amount: "refunds.invalid_amount" } } });
@@ -515,7 +517,7 @@ describe("the student has left? (AC4)", () => {
     expect(r.noReason).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
     expect(r.done).toEqual({ ok: true, data: { studentId: E1.studentId } });
     expect(r.row).toMatchObject({ status: "left", leaving_reason: "moved", leaving_note: "Chuyển sang thành phố khác", version: r.version + 1 });
-    expect(r.audit.data).toMatchObject({ fields: ["status"], statusFrom: "enrolled", statusTo: "left" });
+    expect(r.audit.data).toMatchObject({ fields: ["status", "leavingReason", "leavingNote"], statusFrom: "enrolled", statusTo: "left" });
     expect(JSON.stringify(r.audit.data)).not.toContain("thành phố");
     expect(r.accountant).toBeInstanceOf(ForbiddenError);
     expect(r.leave).toBeNull();

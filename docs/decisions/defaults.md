@@ -138,3 +138,4 @@ Maintained by the `analyst`. Builders use the default when a rule is not yet con
 | 132 | Voiding a payment after an approved refund (#121; architect's note) | The void dialog warns when the paid amount would fall below zero. The database still allows it | No | Should a payment that a refund relies on be blocked from voiding until the refund is cancelled? There is no way to cancel an approved refund yet | open |
 
 Add new rows as questions come up. Never change a status to confirmed without the owner.
+| 133 | Refunds dated in the future (#121; see row 130) | The effective date of a refund may not be later than today in the center's time zone (form and server). Attendance is counted only up to today, so a later date would offer back sessions that are still scheduled and not yet used. Future-dated refunds are out of scope for now | No | Do you need to schedule a refund for a later date (for example the end of the month)? | open |

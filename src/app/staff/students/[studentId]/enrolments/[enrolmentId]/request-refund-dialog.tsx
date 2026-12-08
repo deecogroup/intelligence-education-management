@@ -122,6 +122,10 @@ export function RequestRefundDialog({
       setFields((f) => ({ ...f, effectiveOn: { code: "refunds.invalid_date" } }));
       return;
     }
+    if (effectiveOn > today) {
+      setFields((f) => ({ ...f, effectiveOn: { code: "refunds.effective_in_future" } }));
+      return;
+    }
     startRecalc(async () => {
       let result: Result<{ proposal: RefundSuggestion | null }>;
       try {
@@ -216,7 +220,7 @@ export function RequestRefundDialog({
           <div className="flex flex-col gap-3" role="status" data-testid="request-refund-done">
             <p className="flex items-start gap-2 font-medium">
               <CheckCircle2Icon aria-hidden className="mt-0.5 size-5 shrink-0" />
-              <span>{done.status === "approved" ? tf("doneApproved") : tf("doneRequested")}</span>
+              <span>{done.status === "approved" ? tf("doneApproved") : done.status === "rejected" ? tf("doneRejected") : tf("doneRequested")}</span>
             </p>
             {done.status === "approved" ? (
               <p className="text-sm tabular-nums" data-testid="refund-balance-after">

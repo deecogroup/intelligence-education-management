@@ -531,6 +531,9 @@ export const STUDENT_AUDIT_FIELDS = [
   "phone",
   "messageRecipient",
   "status",
+  /** Leaving fields: names only, the note text is never stored. */
+  "leavingReason",
+  "leavingNote",
 ] as const;
 
 export type StudentAuditField = (typeof STUDENT_AUDIT_FIELDS)[number];

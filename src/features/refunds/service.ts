@@ -169,7 +169,7 @@ function mapRefundError(err: unknown, refuse: () => ForbiddenError, ctx: { appro
 export type RefundRequested = {
   refundId: string;
   /** `approved` when recorded at once (approval off and a recording role). */
-  status: "requested" | "approved";
+  status: "requested" | "approved" | "rejected";
   balanceVnd: number | null;
   /** A repeat of an earlier request with the same key (double click, resend). */
   replayed: boolean;
@@ -193,6 +193,7 @@ export async function requestEnrolmentRefund(deps: RefundDeps, ctx: PermissionCo
   const refuse = () => new ForbiddenError({ ctx, action: "write", resource: "tuition", branchId: e.branchId, reason: "role", entity: { type: "enrolment", id: e.id } });
   const now = deps.now?.() ?? new Date();
   const settings = await readRefundSettings(tx, ctx.tenantId, now);
+  if (input.effectiveOn > settings.today) return fail("validation.invalid", { fields: { effectiveOn: "refunds.effective_in_future" } });
   if (input.paidOn && input.paidOn > settings.today) return fail("validation.invalid", { fields: { paidOn: "refunds.date_in_future" } });
   if ((input.method && !input.paidOn) || (!input.method && input.paidOn)) {
     return fail("validation.invalid", { fields: input.method ? { paidOn: "validation.required" } : { method: "validation.required" } });
@@ -292,6 +293,8 @@ export async function proposeEnrolmentRefund(deps: RefundDeps, ctx: PermissionCo
   const [e] = await tx.select({ id: enrolment.id, branchId: enrolment.branchId }).from(enrolment).where(eq(enrolment.id, enrolmentId));
   if (!e) return fail("not_found");
   authorize(ctx, "write", "tuition", e.branchId, entity(e.id));
+  const settings = await readRefundSettings(tx, ctx.tenantId, deps.now?.() ?? new Date());
+  if (parsed.data.effectiveOn > settings.today) return fail("validation.invalid", { fields: { effectiveOn: "refunds.effective_in_future" } });
   const breakdown = (await getTuitionBreakdown(tx, [e.id])).get(e.id);
   if (!breakdown) return fail("not_found");
   const refunds = await listEnrolmentRefunds(tx, e.id);
@@ -468,7 +471,7 @@ export async function markStudentLeft(deps: RefundDeps, ctx: PermissionContext, 
     entityType: "student",
     entityId: s.id,
     branchId: s.branchId,
-    metadata: { fields: ["status"], previousMasked: null, currentMasked: null, statusFrom: s.status, statusTo: "left" },
+    metadata: { fields: ["status", "leavingReason", "leavingNote"], previousMasked: null, currentMasked: null, statusFrom: s.status, statusTo: "left" },
     request: deps.request,
   });
   return ok({ studentId: s.id });
