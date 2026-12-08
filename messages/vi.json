@@ -1071,7 +1071,9 @@
       "saved": "Đã lưu hồ sơ giáo viên."
     },
     "readOnly": "Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.",
-    "notSet": "—"
+    "notSet": "—",
+    "timetable": "Lịch dạy",
+    "timetableLabel": "Xem lịch dạy của {name}"
   },
   "classes": {
     "title": "Lớp học",
@@ -1335,5 +1337,82 @@
     "submitting": "Đang lưu…",
     "failed": "Chưa lưu được lựa chọn. Vui lòng tải lại trang và thử lại.",
     "child": "Học viên {name}"
+  },
+  "timetable": {
+    "today": {
+      "title": "Hôm nay",
+      "date": "{weekday}, {date}",
+      "empty": "Hôm nay bạn không có buổi học nào",
+      "emptyBody": "Xem các buổi học khác trong thời khóa biểu tuần.",
+      "weekLink": "Xem thời khóa biểu tuần"
+    },
+    "week": {
+      "title": "Thời khóa biểu",
+      "nav": "Chọn tuần",
+      "previous": "Tuần trước",
+      "next": "Tuần sau",
+      "current": "Tuần này",
+      "range": "Tuần {range}",
+      "noSessions": "Không có buổi học",
+      "today": "Hôm nay"
+    },
+    "weekday": {
+      "1": "Thứ Hai",
+      "2": "Thứ Ba",
+      "3": "Thứ Tư",
+      "4": "Thứ Năm",
+      "5": "Thứ Sáu",
+      "6": "Thứ Bảy",
+      "7": "Chủ nhật"
+    },
+    "entry": {
+      "open": "Mở buổi học {class}, {time}",
+      "busyBranch": "Bận · {branch}",
+      "busyNote": "Buổi dạy ở chi nhánh khác: chỉ hiện giờ bận.",
+      "substitute": "Dạy thay",
+      "replaced": "Có giáo viên dạy thay",
+      "noRoom": "Chưa có phòng",
+      "otherBranch": "Chi nhánh khác"
+    },
+    "status": {
+      "scheduled": "Đã lên lịch",
+      "moved": "Đã dời",
+      "cancelled": "Đã hủy",
+      "taught": "Đã dạy"
+    },
+    "closure": "Ngày nghỉ: {name}",
+    "closureBranch": "Ngày nghỉ: {name} ({branch})",
+    "noProfile": {
+      "title": "Tài khoản chưa có hồ sơ giáo viên",
+      "body": "Tài khoản của bạn chưa được liên kết với hồ sơ giáo viên đang dạy, nên chưa xem được lịch dạy. Vui lòng liên hệ quản lý chi nhánh."
+    },
+    "notTeacher": {
+      "title": "Màn hình dành cho giáo viên",
+      "body": "Để xem lịch dạy của một giáo viên, mở danh sách giáo viên và chọn Lịch dạy.",
+      "link": "Mở danh sách giáo viên"
+    },
+    "session": {
+      "back": "Thời khóa biểu",
+      "summary": "Thông tin buổi học",
+      "time": "Thời gian",
+      "course": "Khóa học",
+      "room": "Phòng học",
+      "branch": "Chi nhánh",
+      "cancelled": "Buổi học này đã hủy.",
+      "replaced": "Buổi học này có giáo viên dạy thay.",
+      "roster": "Danh sách lớp",
+      "rosterCount": "{count} học viên",
+      "rosterEmpty": "Chưa có học viên nào trong buổi học này.",
+      "attendance": "Điểm danh",
+      "attendanceSoon": "Điểm danh sẽ có trong bản cập nhật tới."
+    },
+    "staff": {
+      "title": "Lịch dạy",
+      "teacher": "Giáo viên: {name}",
+      "back": "Danh sách giáo viên",
+      "note": "Buổi học ở chi nhánh bạn quản lý hiện đầy đủ; buổi ở chi nhánh khác chỉ hiện là Bận.",
+      "noteOwner": "Mọi buổi học của giáo viên ở tất cả chi nhánh.",
+      "openClass": "Mở lớp {class}"
+    }
   }
 }

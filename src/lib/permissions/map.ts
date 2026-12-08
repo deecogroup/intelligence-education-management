@@ -48,6 +48,12 @@ export const PERMISSION_RESOURCES = [
    * type, linked login. No pay: that is `teacher_pay`.
    */
   "teachers",
+  /**
+   * A teacher's timetable (issue #40): their sessions across branches. A teacher reads their
+   * own; the owner and branch managers read any teacher of their branches (details only in
+   * their branches, busy elsewhere). No pay.
+   */
+  "teacher_timetable",
   /** Center settings (branding, rules, templates). */
   "settings",
   /** Staff accounts, roles and branch assignments. */
@@ -162,6 +168,14 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   teachers: {
     read: { owner: "all", hr: "branch", branch_manager: "branch" },
     write: { owner: "all", hr: "branch", branch_manager: "branch" },
+  },
+  // Teacher timetable (issue #40 AC7, roles.md "Teacher: Timetable"): a teacher their own
+  // (`own`: the profile linked to the login, app_current_teacher_id()); the owner and branch
+  // managers any teacher of their branches. Sales, accountant and HR have no timetable screen.
+  // The class_session policies decide which sessions show details; the rest show as busy.
+  teacher_timetable: {
+    read: { owner: "all", branch_manager: "branch", teacher: "own" },
+    write: {},
   },
   // roles.md: settings and users belong to the owner.
   settings: { read: OWNER_ONLY, write: OWNER_ONLY },

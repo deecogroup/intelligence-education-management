@@ -242,3 +242,28 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
     await s.end();
   }
 }
+
+/**
+ * Teacher timetable fixture (issue #40): a roster fixture (see insertRosterFixture, every student
+ * placed) whose class has the given sessions (UTC instants, numbered in order). Remove with
+ * deleteRosterFixture (the sessions go with the class).
+ */
+export async function insertTimetableFixture(
+  t: SeedCenter,
+  input: { code: string; branchId: string; courseId: string; teacherId: string; startDate: string; names: string[]; sessions: { startsAt: Date; endsAt: Date; status?: "scheduled" | "cancelled" }[] },
+): Promise<RosterFixture & { sessionIds: string[] }> {
+  const f = await insertRosterFixture(t, { ...input, max: 12, roomCapacity: 12, placed: input.names.length });
+  const sessionIds = await asOwner(t, async (tx) => {
+    const ids: string[] = [];
+    for (const [i, s] of input.sessions.entries()) {
+      const [row] = (await tx.execute(
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status)
+            values (${t.id}, ${input.branchId}, ${f.classId}, ${i + 1}, ${s.startsAt.toISOString()}, ${s.endsAt.toISOString()}, ${f.roomId},
+                    ${input.teacherId}, ${s.status ?? "scheduled"}) returning id`,
+      )) as unknown as { id: string }[];
+      ids.push(row.id);
+    }
+    return ids;
+  });
+  return { ...f, sessionIds };
+}

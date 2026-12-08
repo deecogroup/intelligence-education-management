@@ -56,6 +56,7 @@ async function TeachersPageContent() {
         branches={branches.map((b) => ({ id: b.id, name: b.name, writable: writable.has(b.id) && b.status === "active" }))}
         linkableUsers={users}
         canCreate={canWrite && branches.some((b) => writable.has(b.id) && b.status === "active")}
+        canViewTimetable={can(session, "read", "teacher_timetable")}
       />
     </div>
   );
