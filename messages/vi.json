@@ -1219,7 +1219,7 @@
       "description": "Điền thông tin giáo viên. Mục có dấu * là bắt buộc.",
       "fullName": "Họ và tên *",
       "displayName": "Tên hiển thị với phụ huynh",
-      "displayNameHint": "Phụ huynh và học viên thấy tên này trong cổng thông tin. Để trống thì cổng thông tin không hiện tên giáo viên.",
+      "displayNameHint": "Phụ huynh và học viên thấy tên này trong cổng thông tin. Để trống thì phụ huynh và học viên không thấy tên giáo viên.",
       "homeBranch": "Chi nhánh chính *",
       "chooseBranch": "Chọn chi nhánh",
       "chooseEmployment": "Chọn hình thức",
