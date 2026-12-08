@@ -43,7 +43,17 @@ export async function relinkLessonsOfClass(
     .where(and(eq(schoolClass.tenantId, ctx.tenantId), eq(schoolClass.id, classId)));
   if (!cls) return fail("not_found");
   authorize(ctx, "write", "classes", cls.branchId, { entity: { type: "class", id: cls.id } });
-  const updated = await relinkClassLessons(deps.tx, cls.id);
+  // In a savepoint: the class can be deleted (P0002) or the role refused by the database (42501)
+  // after the checks above; answer those instead of failing the request.
+  let updated: number;
+  try {
+    updated = await deps.tx.transaction((sp) => relinkClassLessons(sp, cls.id));
+  } catch (e) {
+    const code = sqlState(e);
+    if (code === "P0002") return fail("not_found");
+    if (code === "42501") return fail("auth.forbidden");
+    throw e;
+  }
   await writeAudit(deps.tx, {
     action: "class.lessons_relinked",
     entityType: "class",
@@ -53,4 +63,10 @@ export async function relinkLessonsOfClass(
     request: deps.request,
   });
   return ok({ updated });
+}
+
+function sqlState(e: unknown): string | undefined {
+  const err = e as { code?: unknown; cause?: { code?: unknown } } | null;
+  const code = err?.cause?.code ?? err?.code;
+  return typeof code === "string" ? code : undefined;
 }

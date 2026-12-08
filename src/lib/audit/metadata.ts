@@ -398,7 +398,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     addedCount: COUNT,
     changedCount: COUNT,
     removedCount: COUNT,
-    /** Sessions not yet taught whose lesson was set again by number (lesson n = session n); not "…link…": the sanitiser drops such keys. */
+    /** Sessions not yet taught whose lesson changed (they follow the lessons in date order, #99); not "…link…": the sanitiser drops such keys. */
     upcomingUpdatedCount: COUNT,
   },
   "class.lessons_relinked": {

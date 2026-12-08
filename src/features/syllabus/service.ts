@@ -253,4 +253,3 @@ const MAX_PARK_BASE = 10_000;
 export async function relinkSessions(tx: Tx, _syllabusId: string, courseId: string): Promise<number> {
   return relinkCourseLessons(tx, courseId);
 }
-

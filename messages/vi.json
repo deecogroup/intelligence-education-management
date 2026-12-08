@@ -188,12 +188,12 @@
       "kinds": {
         "students": "Học viên và phụ huynh",
         "enrolments": "Ghi danh (khóa học đang học và đã học)",
-        "syllabus": "Giáo trình khóa học (danh sách bài học)"
+        "syllabus": "Chương trình học của khóa học (danh sách bài học)"
       },
       "kindHint": "Với ghi danh, học viên phải có sẵn trong hệ thống (nhập học viên trước) và khóa học phải có trong danh mục Khóa học.",
       "course": "Khóa học",
-      "courseHint": "Các bài học trong file sẽ được nhập vào giáo trình của khóa học này. Chỉ hiện các khóa học bạn được sửa giáo trình.",
-      "noCourses": "Bạn chưa được sửa giáo trình của khóa học nào nên chưa thể nhập giáo trình."
+      "courseHint": "Các bài học trong file sẽ được nhập vào chương trình học của khóa học này. Chỉ hiện các khóa học bạn được sửa chương trình học.",
+      "noCourses": "Bạn chưa được sửa chương trình học của khóa học nào nên chưa thể nhập chương trình học."
     },
     "errors": {
       "forbidden": "Bạn không có quyền nhập dữ liệu cho chi nhánh này.",
@@ -274,9 +274,9 @@
         "unknownCoursesHint": "Thêm các khóa học này vào danh mục Khóa học (hoặc sửa tên trong file), rồi bấm “Kiểm tra lại”.",
         "unknownCourseRows": "{name}: {rows, plural, other {# dòng}}",
         "lessonsToCreate": "Bài học sẽ nhập",
-        "existingLessons": "Bài học đang có trong giáo trình",
+        "existingLessons": "Bài học đang có trong chương trình học",
         "taughtLessons": "Bài học đã được dạy",
-        "overLimit": "Giáo trình có tối đa 300 bài học. Nếu thêm vào cuối, số bài học sẽ vượt giới hạn này: hãy bỏ qua bớt dòng hoặc chọn thay thế giáo trình hiện có."
+        "overLimit": "Chương trình học có tối đa 300 bài học. Nếu thêm vào cuối, số bài học sẽ vượt giới hạn này: hãy bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có."
       },
       "result": {
         "ready": "Sẵn sàng",
@@ -373,14 +373,14 @@
       "willEnrol": "{count, plural, other {# học viên}} chuyển sang trạng thái “Đang học”",
       "willPriceUnknown": "{count, plural, other {# ghi danh}} chưa rõ học phí áp dụng",
       "enrolmentNote": "Ghi danh đã hoàn thành chỉ được lưu làm lịch sử, không được xếp vào lớp.",
-      "introSyllabus": "Các bài học sẽ được nhập vào giáo trình của khóa học {course}.",
+      "introSyllabus": "Các bài học sẽ được nhập vào chương trình học của khóa học {course}.",
       "willCreateLessons": "Nhập {count, plural, other {# bài học}}.",
       "mode": "Khóa học đã có {count, plural, other {# bài học}}. Chọn cách nhập:",
       "modeChanged": "Khóa học vừa có thêm bài học. Chọn cách nhập:",
-      "modeAppend": "Thêm vào cuối giáo trình hiện có",
-      "modeReplace": "Thay thế toàn bộ giáo trình hiện có (xóa {count, plural, other {# bài học}} cũ)",
+      "modeAppend": "Thêm vào cuối chương trình học hiện có",
+      "modeReplace": "Thay thế toàn bộ chương trình học hiện có (xóa {count, plural, other {# bài học}} cũ)",
       "modeReplaceTaught": "Không thể thay thế vì đã có {count, plural, other {# bài học}} được dạy hoặc có báo cáo buổi học.",
-      "syllabusNote": "Các buổi học chưa dạy của các lớp thuộc khóa học sẽ được gắn lại theo thứ tự bài học. Có thể hoàn tác lần nhập trong mục Lịch sử nhập nếu giáo trình chưa được dùng."
+      "syllabusNote": "Các buổi học chưa dạy của các lớp thuộc khóa học sẽ được gắn lại theo thứ tự bài học. Có thể hoàn tác lần nhập trong mục Lịch sử nhập nếu chương trình học chưa được dùng."
     },
     "result": {
       "done": "Đã nhập xong. Các học viên dưới đây đã được lưu vào {branch}.",
@@ -410,10 +410,10 @@
       "enrolmentsCreated": "Ghi danh đã tạo",
       "enrolledCount": "Học viên chuyển sang “Đang học”",
       "pricesUnknown": "Chưa rõ học phí áp dụng",
-      "doneSyllabus": "Đã nhập giáo trình cho khóa học {course}.",
+      "doneSyllabus": "Đã nhập chương trình học cho khóa học {course}.",
       "lessonsCreated": "Bài học đã nhập",
       "lessonsRemoved": "Bài học cũ đã xóa",
-      "openSyllabus": "Mở giáo trình"
+      "openSyllabus": "Mở chương trình học"
     },
     "history": {
       "title": "Lịch sử nhập",
@@ -430,7 +430,7 @@
       "kinds": {
         "students": "Học viên",
         "enrolments": "Ghi danh",
-        "syllabus": "Giáo trình"
+        "syllabus": "Chương trình học"
       },
       "createdCount": {
         "students": "{count, plural, other {# học viên}}",
@@ -455,13 +455,13 @@
         "confirm": {
           "students": "Hệ thống sẽ xóa {count, plural, other {# học viên}} do lần nhập này tạo ra, cùng các phụ huynh mới và liên kết anh chị em; các ô đã bổ sung cho hồ sơ có sẵn sẽ được để trống lại. Phụ huynh đã có từ trước được giữ nguyên. Không thể khôi phục sau khi hoàn tác.",
           "enrolments": "Hệ thống sẽ xóa {count, plural, other {# ghi danh}} do lần nhập này tạo ra, cùng học phí áp dụng của các ghi danh đó; học viên được trả lại trạng thái trước khi nhập. Không thể khôi phục sau khi hoàn tác.",
-          "syllabus": "Hệ thống sẽ xóa {count, plural, other {# bài học}} do lần nhập này tạo ra; nếu lần nhập đã thay thế giáo trình, các bài học cũ được khôi phục. Không thể khôi phục sau khi hoàn tác."
+          "syllabus": "Hệ thống sẽ xóa {count, plural, other {# bài học}} do lần nhập này tạo ra; nếu lần nhập đã thay thế chương trình học, các bài học cũ được khôi phục. Không thể khôi phục sau khi hoàn tác."
         },
         "undo": "Hoàn tác lần nhập",
         "undoing": "Đang hoàn tác…",
         "close": "Đóng",
         "usedLesson": "Bài học do lần nhập tạo: {reason}",
-        "usedSyllabus": "Giáo trình của khóa học: {reason}",
+        "usedSyllabus": "Chương trình học của khóa học: {reason}",
         "usedCourse": "Khóa học: {reason}"
       },
       "reasons": {
@@ -524,10 +524,10 @@
       "missing_student_key": "Để tìm học viên, vui lòng ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh.",
       "not_undoable": "Lần nhập này không hoàn tác được: chỉ hoàn tác được lần nhập đã lưu và chưa hoàn tác.",
       "undo_blocked": "Không thể hoàn tác vì {count, plural, other {# hồ sơ}} đã được dùng sau khi nhập. Chưa có gì bị xóa.",
-      "lessons_taught": "Không thể thay thế giáo trình vì đã có buổi học được dạy theo giáo trình này. Hãy chọn thêm vào cuối.",
-      "mode_required": "Khóa học đã có giáo trình. Vui lòng chọn thêm vào cuối hoặc thay thế giáo trình hiện có.",
+      "lessons_taught": "Không thể thay thế chương trình học vì đã có buổi học được dạy theo chương trình học này. Hãy chọn thêm vào cuối.",
+      "mode_required": "Khóa học đã có chương trình học. Vui lòng chọn thêm vào cuối hoặc thay thế chương trình học hiện có.",
       "undo_changed": "Dữ liệu vừa thay đổi trong lúc hoàn tác nên chưa có gì bị xóa. Vui lòng kiểm tra lại rồi thử lần nữa.",
-      "too_many_lessons": "Giáo trình chỉ có tối đa 300 bài học. Vui lòng bỏ qua bớt dòng hoặc chọn thay thế giáo trình hiện có."
+      "too_many_lessons": "Chương trình học chỉ có tối đa 300 bài học. Vui lòng bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có."
     },
     "rooms": {
       "name_taken": "Chi nhánh đã có phòng học với tên này.",
@@ -1367,12 +1367,12 @@
         "attendanceOpen": "Điểm danh",
         "attendanceLabel": "Điểm danh buổi {n}",
         "lesson": "Bài học",
-        "lessonValue": "Bài {n}: {title}",
+        "lessonValue": "Bài học {n}: {title}",
         "cardLesson": "Bài học: {lesson}",
-        "relink": "Gắn lại bài học theo giáo trình",
+        "relink": "Gắn lại bài học theo chương trình học",
         "relinking": "Đang gắn lại…",
         "relinkDone": "Đã gắn lại bài học cho {count, plural, other {# buổi học}} chưa dạy.",
-        "relinkNone": "Các buổi học chưa dạy đã theo đúng giáo trình, không có gì thay đổi."
+        "relinkNone": "Không có buổi học nào cần đổi bài học: các buổi chưa dạy đã theo đúng chương trình học, hoặc khóa học chưa có chương trình học."
       },
       "tabs": {
         "label": "Nội dung lớp học",

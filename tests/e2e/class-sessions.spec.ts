@@ -109,12 +109,12 @@ test("a branch manager creates a class and sees its sessions, the closed day ski
   await expect(sessionRow(page, info, 24)).toContainText(`26/03/${y}`);
   await expect(page.getByText("₫")).toHaveCount(0);
   // #99 AC1: sessions take the course's syllabus lessons in order; past the last lesson, none.
-  await expect(sessionRow(page, info, 1).locator("[data-lesson]")).toContainText("Bài 1:");
-  await expect(sessionRow(page, info, 2).locator("[data-lesson]")).toContainText("Bài 2:");
+  await expect(sessionRow(page, info, 1).locator("[data-lesson]")).toContainText("Bài học 1:");
+  await expect(sessionRow(page, info, 2).locator("[data-lesson]")).toContainText("Bài học 2:");
   await expect(sessionRow(page, info, 24).locator("[data-lesson]")).toContainText("—");
   // AC2: planners can link again; nothing changes for a freshly generated class.
   await page.getByTestId("relink-lessons").click();
-  await expect(page.getByText("Các buổi học chưa dạy đã theo đúng giáo trình, không có gì thay đổi.")).toBeVisible();
+  await expect(page.getByText(/^Không có buổi học nào cần đổi bài học/)).toBeVisible();
 
   const calendar = page.getByTestId("class-calendar");
   if (isDesktop(info)) {
