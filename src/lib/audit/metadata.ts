@@ -596,6 +596,11 @@ export const AUDIT_METADATA_SCHEMAS = {
     carriedVnd: VND,
     releasedVnd: VND,
     transferOn: DATE,
+    /**
+     * Sessions carried to the new enrolment (courses sold by sessions); null for months. Not named
+     * after "sessions": the generic sanitiser drops keys naming sign-in sessions.
+     */
+    carriedCount: COUNT.nullable(),
   },
   "enrolment.paused": {
     enrolmentId: z.uuid(),

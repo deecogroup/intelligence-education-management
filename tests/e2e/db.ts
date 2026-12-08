@@ -1346,3 +1346,45 @@ export async function recordRefundFixture(t: SeedCenter, enrolmentId: string, in
   });
   return refundId;
 }
+
+/** The transfer of an enrolment (issue #122) and the new enrolment, as stored; null when it was not transferred. */
+export async function transferOf(
+  t: SeedCenter,
+  fromEnrolmentId: string,
+): Promise<{ id: string; kind: string; to_enrolment_id: string; to_branch_id: string; transfer_on: string; carried_vnd: string; released_vnd: string; new_status: string; student_branch_id: string; old_status: string } | null> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select tr.id, tr.kind, tr.to_enrolment_id, tr.to_branch_id, tr.transfer_on::text as transfer_on,
+        (select amount_vnd::text from transfer_amount a where a.transfer_id = tr.id and a.direction = 'out') as carried_vnd,
+        (select price_released_vnd::text from transfer_amount a where a.transfer_id = tr.id and a.direction = 'out') as released_vnd,
+        ne.status as new_status, s.branch_id as student_branch_id, oe.status as old_status
+      from transfer tr join enrolment ne on ne.id = tr.to_enrolment_id join enrolment oe on oe.id = tr.from_enrolment_id join student s on s.id = oe.student_id
+     where tr.from_enrolment_id = ${fromEnrolmentId}`)) as unknown as {
+      id: string; kind: string; to_enrolment_id: string; to_branch_id: string; transfer_on: string; carried_vnd: string; released_vnd: string; new_status: string; student_branch_id: string; old_status: string;
+    }[];
+    return r ?? null;
+  });
+}
+
+/**
+ * Removes the transfers made from an enrolment (issue #122), the enrolments they created, their
+ * amounts and audit entries, so deleteScheduleFixture can delete the fixture. Run before it. The
+ * student may have moved to another branch: the student row is only removed by the caller's
+ * clean-up (deleteScheduleFixture deletes it by id).
+ */
+export async function deleteTransfersFrom(t: SeedCenter, f: ScheduleFixture | undefined): Promise<void> {
+  if (!f) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove transfer fixtures (see .env.example)");
+  await withRlsLifted(ownerUrl, ["transfer", "transfer_amount", "audit_log", "enrolment", "enrolment_price", "class_enrolment", "commission_accrual_job"], async (q) => {
+    const made = (await q`select id, to_enrolment_id from transfer where tenant_id = ${t.id} and from_enrolment_id = ${f.enrolmentId}`) as unknown as { id: string; to_enrolment_id: string }[];
+    for (const m of made) {
+      await q`delete from audit_log where tenant_id = ${t.id} and entity_id in (${m.to_enrolment_id}, ${f.enrolmentId}) and action = 'enrolment.transferred'`;
+      await q`delete from audit_log where tenant_id = ${t.id} and action = 'class.student_added' and data->>'enrolmentId' = ${m.to_enrolment_id}`;
+      await q`delete from transfer_amount where tenant_id = ${t.id} and transfer_id = ${m.id}`;
+      await q`delete from transfer where tenant_id = ${t.id} and id = ${m.id}`;
+      await q`delete from class_enrolment where tenant_id = ${t.id} and enrolment_id = ${m.to_enrolment_id}`;
+      await q`delete from enrolment_price where tenant_id = ${t.id} and enrolment_id = ${m.to_enrolment_id}`;
+      await q`delete from enrolment where tenant_id = ${t.id} and id = ${m.to_enrolment_id}`;
+    }
+  });
+}

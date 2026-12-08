@@ -732,6 +732,28 @@
       "self_approval": "Người đề nghị hoàn học phí không tự duyệt được. Vui lòng nhờ người khác có quyền duyệt.",
       "attendance_conflict": "Không thể kết thúc ghi danh vì học viên đã có điểm danh từ ngày áp dụng. Vui lòng chọn ngày áp dụng khác.",
       "student_still_enrolled": "Học viên vẫn còn ghi danh đang học nên chưa thể chuyển sang Đã nghỉ."
+    },
+    "transfers": {
+      "invalid_amount": "Số tiền hoặc số buổi phải là số nguyên từ 0 trở lên, ví dụ 1.500.000.",
+      "invalid_date": "Ngày không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
+      "date_in_future": "Ngày chuyển không được ở tương lai. Hiện chưa hỗ trợ chuyển theo ngày sau này.",
+      "start_before_transfer": "Ngày bắt đầu ghi danh mới không được trước ngày chuyển.",
+      "course_required": "Vui lòng chọn khóa học mới.",
+      "invalid_price": "Học phí áp dụng phải là số đồng từ 0 trở lên, ví dụ 3.000.000.",
+      "carried_exceeds_paid": "Số tiền mang sang lớn hơn số học viên đã đóng tính đến ngày chuyển ({paid}). Vui lòng kiểm tra lại số tiền hoặc chọn ngày chuyển khác.",
+      "carried_exceeds_paid_plain": "Số tiền mang sang lớn hơn số học viên đã đóng tính đến ngày chuyển. Vui lòng kiểm tra lại.",
+      "release_exceeds_due": "Phần học phí giảm đi lớn hơn số còn phải đóng ({due}). Vui lòng kiểm tra lại.",
+      "release_exceeds_due_plain": "Ghi danh này chưa có học phí áp dụng nên không thể giảm học phí phải đóng.",
+      "not_active": "Ghi danh này không còn đang học nên không chuyển được. Vui lòng tải lại trang.",
+      "unchanged": "Vui lòng chọn khóa học khác hoặc chi nhánh khác với ghi danh hiện tại.",
+      "course_not_offered": "Khóa học này đã ngừng mở hoặc không được mở tại chi nhánh mới. Vui lòng chọn khóa học khác.",
+      "student_branch": "Học viên không còn thuộc chi nhánh của ghi danh này. Vui lòng tải lại trang.",
+      "other_active_enrolments": "Học viên còn ghi danh khác đang học tại chi nhánh hiện tại. Vui lòng chuyển hoặc kết thúc các ghi danh đó trước khi chuyển chi nhánh.",
+      "price_required": "Khóa học này chưa có học phí tại chi nhánh mới. Chỉ chủ trung tâm nhập được học phí áp dụng.",
+      "price_owner_only": "Chỉ chủ trung tâm được đặt học phí khác với học phí niêm yết của khóa học.",
+      "attendance_conflict": "Không thể chuyển vì học viên đã có điểm danh từ ngày chuyển này trở đi. Vui lòng chọn ngày chuyển muộn hơn.",
+      "confirm_balance": "Ghi danh cũ sẽ còn số dư sau khi chuyển. Vui lòng xác nhận để tiếp tục.",
+      "sessions_not_allowed": "Khóa học tính theo tháng không có số buổi."
     }
   },
   "messageTemplates": {
@@ -2069,7 +2091,8 @@
       "active": "Đang học",
       "finished": "Đã hoàn thành",
       "cancelled": "Đã hủy",
-      "refunded": "Đã hoàn học phí"
+      "refunded": "Đã hoàn học phí",
+      "transferred": "Đã chuyển"
     },
     "columns": {
       "instalment": "Đợt đóng",
@@ -2873,6 +2896,76 @@
       "no": "Chưa, học viên vẫn tiếp tục",
       "saving": "Đang lưu…",
       "done": "Đã chuyển học viên sang trạng thái Đã nghỉ."
+    }
+  },
+  "transfers": {
+    "title": "Chuyển khóa học hoặc chi nhánh",
+    "intro": "Chuyển phần học phí chưa học sang khóa học khác hoặc chi nhánh khác. Ghi danh hiện tại kết thúc, ghi danh mới bắt đầu và nhận số tiền đã đóng được mang sang.",
+    "courseTransfer": "Chuyển khóa học",
+    "branchTransfer": "Chuyển chi nhánh",
+    "links": {
+      "out": "{kind, select, branch {Chuyển chi nhánh} other {Chuyển khóa học}} ngày {date}. Học viên học tiếp theo ghi danh mới.",
+      "outCourse": "{kind, select, branch {Chuyển chi nhánh} other {Chuyển khóa học}} ngày {date} sang {course}. Học viên học tiếp theo ghi danh mới.",
+      "in": "{kind, select, branch {Chuyển chi nhánh} other {Chuyển khóa học}} ngày {date}: ghi danh này được tạo từ ghi danh cũ và nhận {amount} đã đóng.",
+      "inCourse": "{kind, select, branch {Chuyển chi nhánh} other {Chuyển khóa học}} ngày {date} từ {course}: ghi danh này nhận {amount} đã đóng.",
+      "openNew": "Xem ghi danh mới"
+    },
+    "form": {
+      "toBranch": "Chi nhánh mới",
+      "branchPlaceholder": "Chọn chi nhánh",
+      "toCourse": "Khóa học mới",
+      "coursePlaceholder": "Chọn khóa học",
+      "noCourses": "Chưa có khóa học phù hợp để chuyển tới.",
+      "proposalTitle": "Đề xuất của hệ thống",
+      "proposalSessions": "Còn {left} trong {total} buổi chưa học. Học phí các buổi chưa học: {released}. Số tiền mang sang đề xuất: {carried}.",
+      "proposalMonths": "Còn {left} trong {total} ngày chưa học. Học phí các ngày chưa học: {released}. Số tiền mang sang đề xuất: {carried}.",
+      "proposalNone": "Chưa có đề xuất vì thiếu học phí áp dụng hoặc số buổi của khóa học. Vui lòng nhập số tiền.",
+      "proposalHidden": "Vai trò của bạn không xem được số buổi đã học nên hệ thống chưa đề xuất số tiền. Vui lòng nhập số tiền.",
+      "useProposal": "Dùng đề xuất",
+      "recalculate": "Tính lại theo ngày chuyển",
+      "recalculating": "Đang tính…",
+      "transferOn": "Ngày chuyển",
+      "transferOnHint": "Hôm nay hoặc ngày đã qua. Ghi danh cũ kết thúc vào ngày trước ngày chuyển; số buổi đã học tính đến trước ngày này.",
+      "startDate": "Ngày bắt đầu ghi danh mới",
+      "datePlaceholder": "dd/mm/yyyy",
+      "sessionsCarried": "Số buổi mang sang",
+      "released": "Học phí không còn phải đóng (ghi danh cũ)",
+      "releasedHint": "Phần học phí của các buổi chưa học, không tính vào số còn phải đóng của ghi danh cũ nữa.",
+      "carried": "Số tiền mang sang",
+      "amountHint": "Ví dụ 1.500.000",
+      "carriedHint": "Tối đa {limit} (số đã đóng tính đến ngày chuyển).",
+      "sessionsPurchased": "Số buổi của ghi danh mới",
+      "price": "Học phí áp dụng của ghi danh mới",
+      "priceOwnerHint": "Để trống để dùng học phí niêm yết của khóa học tại chi nhánh mới. Chỉ chủ trung tâm đặt được học phí khác.",
+      "priceFeeHint": "Học phí niêm yết của khóa học tại chi nhánh mới. Chỉ chủ trung tâm đặt được học phí khác.",
+      "previewNew": "{state, select, credit {Ghi danh mới: đóng dư {amount}, có thể hoàn học phí cho phần dư.} settled {Ghi danh mới: số tiền mang sang đã đủ học phí.} due {Ghi danh mới: học viên đóng thêm {amount}.} other {Ghi danh mới: chọn khóa học để xem học phí.}}",
+      "previewOld": "{state, select, credit {Ghi danh cũ sau khi chuyển: đóng dư {amount}.} settled {Ghi danh cũ sau khi chuyển: không còn số dư.} due {Ghi danh cũ sau khi chuyển: còn phải đóng {amount}.} other {Ghi danh cũ chưa có học phí áp dụng.}}",
+      "confirmBalance": "{state, select, credit {Ghi danh cũ còn dư {amount} sau khi chuyển. Tôi đã kiểm tra và đồng ý chuyển.} other {Ghi danh cũ còn phải đóng {amount} sau khi chuyển. Tôi đã kiểm tra và đồng ý chuyển.}}",
+      "amountChanged": "Số tiền khác với đề xuất. Bạn có thể ghi lý do thay đổi.",
+      "reason": "Lý do chuyển (không bắt buộc)",
+      "reasonHint": "Tối đa 500 ký tự.",
+      "submit": "Xác nhận chuyển",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "close": "Đóng",
+      "doneCourse": "Đã chuyển khóa học. Ghi danh cũ đã kết thúc và ghi danh mới đã bắt đầu.",
+      "doneBranch": "Đã chuyển chi nhánh. Ghi danh cũ ở lại chi nhánh cũ, ghi danh mới thuộc chi nhánh mới.",
+      "balanceNew": "{state, select, credit {Ghi danh mới: đóng dư {amount}} settled {Ghi danh mới: đã đóng đủ} due {Ghi danh mới: còn phải đóng {amount}} other {Ghi danh mới: chưa có học phí áp dụng}}",
+      "balanceOld": "{state, select, credit {Ghi danh cũ: đóng dư {amount}} settled {Ghi danh cũ: không còn số dư} due {Ghi danh cũ: còn phải đóng {amount}} other {Ghi danh cũ: chưa có học phí áp dụng}}",
+      "replayed": "Việc chuyển này đã được ghi nhận trước đó, không tạo thêm.",
+      "openNew": "Xem ghi danh mới"
+    },
+    "placement": {
+      "title": "Xếp học viên vào lớp",
+      "intro": "Học viên đang học lớp của ghi danh cũ. Chọn lớp của khóa học mới để xếp học viên.",
+      "class": "Lớp học",
+      "placeholder": "Chọn lớp",
+      "place": "Xếp vào lớp",
+      "placing": "Đang xếp lớp…",
+      "loading": "Đang tải danh sách lớp…",
+      "none": "Chưa có lớp nào của khóa học mới tại chi nhánh này. Bạn có thể xếp lớp sau ở trang Lớp học.",
+      "placed": "Đã xếp học viên vào lớp {name}.",
+      "later": "Xếp lớp sau"
     }
   }
 }

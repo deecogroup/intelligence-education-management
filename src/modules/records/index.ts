@@ -133,6 +133,7 @@ export {
   decideRefund,
   getRefund,
   getRefundProposal,
+  readProposalBasis,
   getTuitionBreakdown,
   listEnrolmentRefunds,
   MAX_REFUND_SESSIONS,
@@ -143,9 +144,23 @@ export {
   type DecideRefundInput,
   type DecidedRefund,
   type RefundLine,
+  type RefundBasis,
   type RefundSuggestion,
   type RequestRefundInput,
   type RequestedRefund,
   type TuitionBreakdown,
 } from "./refunds";
 export { proposedMoney, proposeRefund, type RefundBasisInput, type RefundProposal } from "./refund-model";
+export { proposeTransfer, transferBalances, type TransferBasisInput, type TransferProposal } from "./transfer-model";
+export {
+  getTransferCarryLimit,
+  getTransferProposal,
+  readTransferLinks,
+  TRANSFER_DB_ERRORS,
+  transferEnrolment,
+  transferTodayOf,
+  type TransferEnrolmentInput,
+  type TransferLinks,
+  type TransferSuggestion,
+  type TransferredEnrolment,
+} from "./transfers";

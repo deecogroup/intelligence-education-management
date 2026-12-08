@@ -34,6 +34,14 @@ export const PERMISSION_RESOURCES = [
    * roles as app_can_read_finance() (migration 0052).
    */
   "finance_reports",
+  /**
+   * Transfers of an enrolment to another course or branch (issue #122). Writes: the owner, and a
+   * branch manager holding the branch of the old enrolment and, for a branch transfer, the new
+   * one: the caller checks every branch named (can() takes one). Reads: also the accountant
+   * (view only). Sales, HR and teachers: none (AC5). Same as app_transfer_enrolment()
+   * (transfer_role, migration 0050); tests/db/transfer-service.test.ts keeps them in agreement.
+   */
+  "transfers",
   /** Sales leaderboard: ranks without amounts (roles.md "plus leaderboard rank"). */
   "sales_leaderboard",
   /** Classes, rooms, sessions and schedules. */
@@ -149,6 +157,12 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   finance_reports: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch" },
     write: {},
+  },
+  // Issue #122 "roles allowed" / "roles denied": the owner and branch managers transfer (a branch
+  // manager only between branches they hold); the accountant views; sales, HR, teachers: 403.
+  transfers: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch" },
+    write: { owner: "all", branch_manager: "branch" },
   },
   // Ranks without amounts: those who may see commission, and every salesperson of the branch.
   sales_leaderboard: {
