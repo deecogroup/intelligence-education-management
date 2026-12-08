@@ -11,7 +11,8 @@
 //   sum equal to the agreed price, at most payments.max_instalments (default 6), an instalment
 //   with payments kept and not below what was paid. The sum error shows the difference.
 // - AC4: app_payment_schedule_status() says `mismatch` when the agreed price changed since; the
-//   screen warns, and the database refuses payments against the schedule until it is saved again.
+//   screen warns. Since #84 (migration 0038) payments name no instalment and are still taken
+//   while the schedule does not match; they are applied oldest instalment first once it does.
 // - AC5: the save writes `payment_schedule.changed` (replacePaymentSchedule, same transaction).
 // - Concurrency: the stamp the screen loaded; a stale save is `conflict.stale` (reload).
 import { and, eq, inArray } from "drizzle-orm";
@@ -22,6 +23,7 @@ import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import {
   getPaymentSchedule,
+  getPaymentSchedules,
   PAYMENT_SCHEDULE_DB_ERRORS as E,
   paymentScheduleErrorFigures,
   replacePaymentSchedule,
@@ -114,13 +116,8 @@ export async function getEnrolmentSchedule(
  * enrolments whose tuition the user may read (the database drops the others).
  */
 export async function listEnrolmentSchedules(tx: Tx, ctx: PermissionContext, enrolments: readonly { id: string; branchId?: string }[]): Promise<Map<string, PaymentSchedule>> {
-  const out = new Map<string, PaymentSchedule>();
-  for (const e of enrolments) {
-    if (e.branchId && !can(ctx, "read", "tuition", e.branchId)) continue;
-    const s = await getPaymentSchedule(tx, e.id);
-    if (s) out.set(e.id, s);
-  }
-  return out;
+  const readable = enrolments.filter((e) => !e.branchId || can(ctx, "read", "tuition", e.branchId)).map((e) => e.id);
+  return getPaymentSchedules(tx, readable);
 }
 
 export type PaymentScheduleSaved = { stamp: string; changed: boolean };

@@ -3,14 +3,17 @@ import { sql } from "drizzle-orm";
 import type { PaymentMethod, TuitionStatus, Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 
-// Slice A payment contract (issue #72, migration 0032; issue #83, migration 0036; architecture.md
-// §4 "Migrated: payments" and "Migrated: payment schedule editing").
+// Slice A payment contract (issue #72, migration 0032; issue #83, migration 0036; issue #84,
+// migration 0038; architecture.md §4 "Migrated: payments", "Migrated: payment schedule editing"
+// and "Migrated: recording payments").
 // Thin wrappers over the database functions, which are the real control:
 // - app_record_payment() and app_void_payment() are the only writers of payment, receipt,
 //   receipt_counter and the commission accrual requests (the app role has SELECT only);
 // - app_replace_payment_schedule() is the only writer of payment_schedule (#83);
-// - app_tuition_status() and app_payment_schedule_status() return rows only where
-//   app_can_read_tuition(branch_id) is true.
+// - app_tuition_status(), app_payment_schedule_status() and app_payment_allocation() return rows
+//   only where app_can_read_tuition(branch_id) is true;
+// - payments name no instalment (#84): app_payment_allocation() applies an enrolment's payments to
+//   its instalments oldest first at read time, the one definition of "paid per instalment".
 // Callers pass the transaction from withTenant() with a staff user's context, and validate and
 // authorise input first (can("tuition", "write") etc.); the database refuses anything else
 // with the SQLSTATE and constraint names in PAYMENT_DB_ERRORS. Screens and error copy are
@@ -27,15 +30,19 @@ export const PAYMENT_DB_ERRORS = {
   voidRole: "payment_void_role",
   /** 23503: enrolment not found in the caller's branches. */
   enrolmentNotFound: "payment_enrolment_fk",
-  /** 23503: the instalment is not one of the enrolment's. */
-  scheduleNotFound: "payment_schedule_fk",
-  /** 23514: the instalment was cancelled (removed by a schedule save). */
-  scheduleCancelled: "payment_schedule_cancelled",
   /**
-   * 23514 (#83 AC4): an instalment was named but the enrolment's schedule no longer adds up to
-   * the current agreed price (or there is no price); staff adjust the schedule first.
+   * 23514 (#84 AC2): the amount is more than the balance and `allowOverpayment` was not set; DETAIL
+   * 'balance_vnd=<n>' (the balance before this payment; see paymentErrorFigures). Ask the user to
+   * confirm, then call again with allowOverpayment: true and the same idempotency key.
    */
-  scheduleMismatch: "payment_schedule_mismatch",
+  overpayment: "payment_overpayment",
+  /**
+   * 23514 (#84 AC5): paid more than payments.backdate_note_days (default 30) days ago (calendar
+   * dates in the tenant's time zone) and no note; DETAIL 'backdate_note_days=<n>'.
+   */
+  noteRequired: "payment_note_required",
+  /** 23514: the note is longer than 500 characters after trimming. */
+  note: "payment_note_check",
   /** 23505: the idempotency key was used for a different payment (ADR 0007 idempotency.mismatch). */
   idempotencyMismatch: "payment_idempotency_mismatch",
   /** 23505: a concurrent request with the same key won; retry to get its result. */
@@ -44,7 +51,7 @@ export const PAYMENT_DB_ERRORS = {
   amount: "payment_amount_vnd_check",
   /** 23514 */
   method: "payment_method_check",
-  /** 23514: paid_at before 2000 or more than five minutes in the future. */
+  /** 23514 (#84 AC5): paid_at before 2000 or more than five minutes in the future. */
   paidAtFuture: "payment_paid_at_check",
   /** P0002: payment not visible to the caller (other branch, or no tuition rights). */
   paymentNotFound: "payment_not_found",
@@ -59,6 +66,22 @@ export const PAYMENT_DB_ERRORS = {
   receiptNumberTaken: "receipt_tenant_receipt_number_key",
 } as const;
 
+/**
+ * Figures the database puts in the DETAIL of `overpayment` and `noteRequired` errors. Returns an
+ * empty object for any other error. The balance may be zero or negative (already paid or in credit).
+ */
+export function paymentErrorFigures(err: unknown): { balanceVnd?: number; backdateNoteDays?: number } {
+  const e = err as { detail?: unknown; cause?: { detail?: unknown } } | null;
+  const detail = e?.cause?.detail ?? e?.detail;
+  if (typeof detail !== "string") return {};
+  const out: { balanceVnd?: number; backdateNoteDays?: number } = {};
+  const b = /\bbalance_vnd=(-?\d{1,15})\b/.exec(detail);
+  if (b) out.balanceVnd = Number(b[1]);
+  const d = /\bbackdate_note_days=(\d{1,4})\b/.exec(detail);
+  if (d) out.backdateNoteDays = Number(d[1]);
+  return out;
+}
+
 /** Largest amount of one payment or instalment (CHECK amount_vnd < 10^12 in migration 0032). */
 export const MAX_PAYMENT_VND = 999_999_999_999;
 
@@ -69,10 +92,18 @@ export type RecordPaymentInput = {
   /** Whole VND, 1 to MAX_PAYMENT_VND. */
   amountVnd: number;
   method: PaymentMethod;
-  /** When the money was received (not in the future). */
+  /**
+   * When the money was received: not in the future (five minutes of clock skew); more than
+   * payments.backdate_note_days days ago needs a note.
+   */
   paidAt: Date;
-  /** The instalment paid, if any (must be one of the enrolment's `due` instalments). */
-  paymentScheduleId?: string | null;
+  /** Optional, trimmed by the database, at most 500 characters; blank = none. Never audited. */
+  note?: string | null;
+  /**
+   * The user confirmed a payment larger than the balance (AC2); without it the database refuses
+   * one with `payment_overpayment`. Not stored, so it does not affect an idempotent replay.
+   */
+  allowOverpayment?: boolean;
   /** ADR 0007: created when the form opens; a repeat returns the first payment. */
   idempotencyKey: string;
 };
@@ -83,6 +114,11 @@ export type RecordedPayment = {
   receiptNumber: string;
   /** True when this was a repeat of an earlier request with the same idempotency key. */
   replayed: boolean;
+  /**
+   * The enrolment's balance after the payment (agreed price - payments not voided; negative =
+   * credit); for a replay, the balance now. Null when the enrolment has no agreed price.
+   */
+  balanceVnd: number | null;
 };
 
 /**
@@ -102,15 +138,17 @@ export async function recordPayment(
   }
   const [r] = (await tx.execute(
     sql`select * from app_record_payment(${input.enrolmentId}::uuid, ${input.amountVnd}::bigint, ${input.method},
-                                         ${input.paidAt.toISOString()}::timestamptz, ${input.paymentScheduleId ?? null}::uuid,
-                                         ${input.idempotencyKey}::uuid)`,
+                                         ${input.paidAt.toISOString()}::timestamptz, ${input.note ?? null}::text,
+                                         ${input.allowOverpayment === true}::boolean, ${input.idempotencyKey}::uuid)`,
   )) as unknown as {
     payment_id: string;
     receipt_id: string;
     receipt_number: string;
     replayed: boolean;
     branch_id: string;
+    balance_vnd: string | null;
   }[];
+  const balanceVnd = r.balance_vnd === null ? null : Number(r.balance_vnd);
   if (!r.replayed) {
     await writeAudit(tx, {
       action: "payment.recorded",
@@ -119,14 +157,16 @@ export async function recordPayment(
       branchId: r.branch_id,
       metadata: {
         enrolmentId: input.enrolmentId,
-        paymentScheduleId: input.paymentScheduleId ?? null,
         amountVnd: input.amountVnd,
         method: input.method,
+        // Presence only: the note's text stays on the payment row, never in the log.
+        annotated: (input.note ?? "").trim() !== "",
+        overpaid: balanceVnd !== null && balanceVnd < 0,
       },
       request,
     });
   }
-  return { paymentId: r.payment_id, receiptId: r.receipt_id, receiptNumber: r.receipt_number, replayed: r.replayed };
+  return { paymentId: r.payment_id, receiptId: r.receipt_id, receiptNumber: r.receipt_number, replayed: r.replayed, balanceVnd };
 }
 
 export type VoidedPayment = {
@@ -278,8 +318,8 @@ export function paymentScheduleErrorFigures(err: unknown): {
 
 /**
  * Whether an enrolment's schedule adds up to its current agreed price: `matches`, `mismatch`
- * (the price changed since the schedule was saved: AC4, payments against an instalment are
- * refused until it is adjusted), `none` (no instalments yet: propose one instalment of the full
+ * (the price changed since the schedule was saved: AC4; staff adjust it, payments are still
+ * taken meanwhile since #84), `none` (no instalments yet: propose one instalment of the full
  * price due on the start date, AC1) or `no_price` (no agreed price).
  */
 export const PAYMENT_SCHEDULE_MATCHES = ["matches", "mismatch", "none", "no_price"] as const;
@@ -331,6 +371,8 @@ export async function getPaymentScheduleStatus(tx: Tx, enrolmentIds: readonly st
   }));
 }
 
+export type InstalmentPaid = "paid" | "partly_paid" | "unpaid";
+
 export type ScheduledInstalment = {
   id: string;
   /** 1, 2, ... in due date order. */
@@ -338,45 +380,101 @@ export type ScheduledInstalment = {
   /** Calendar date `YYYY-MM-DD` (tenant time zone). */
   dueDate: string;
   amountVnd: number;
-  /** Sum of the payments against this instalment that are not voided (may exceed the amount). */
+  /**
+   * What the enrolment's payments (not voided) cover of this instalment, applied oldest
+   * instalment first (app_payment_allocation, #84); 0 to amountVnd, never more.
+   */
   paidVnd: number;
-  paid: "paid" | "partly_paid" | "unpaid";
+  paid: InstalmentPaid;
 };
 
-export type PaymentSchedule = PaymentScheduleState & { instalments: ScheduledInstalment[] };
+export type PaymentSchedule = PaymentScheduleState & {
+  instalments: ScheduledInstalment[];
+  /** Sum of the enrolment's payments that are not voided. */
+  paidVnd: number;
+  /** agreedPriceVnd - paidVnd; negative = credit (overpaid); null without a price. */
+  balanceVnd: number | null;
+  /** The enrolment's tuition status (app_tuition_status). */
+  tuitionStatus: TuitionStatus;
+};
+
+type AllocationRow = {
+  enrolment_id: string;
+  payment_schedule_id: string;
+  sequence: number;
+  due_date: string;
+  amount_vnd: string;
+  paid_vnd: string;
+  status: InstalmentPaid;
+};
 
 /**
- * An enrolment's current schedule (its `due` instalments in order, each with what was paid), or
- * null when the context may not read the enrolment's tuition (teacher, HR: 403; another branch
- * or tenant: 404; the caller tells them apart with can() first).
+ * The `due` instalments of enrolments (at most 1000 ids) with what is paid on each, by the
+ * allocation rule (payments applied to the oldest instalment first). Enrolments the context may
+ * not read tuition for, enrolments without instalments, and ids that are not UUIDs are absent
+ * from the map.
+ */
+export async function getInstalmentAllocation(tx: Tx, enrolmentIds: readonly string[]): Promise<Map<string, ScheduledInstalment[]>> {
+  const ids = enrolmentIds.filter((id) => UUID_RE.test(id));
+  const out = new Map<string, ScheduledInstalment[]>();
+  if (ids.length === 0) return out;
+  const list = sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  const r = (await tx.execute(
+    sql`select enrolment_id, payment_schedule_id, sequence, due_date::text as due_date, amount_vnd, paid_vnd, status
+          from app_payment_allocation(array[${list}]::uuid[])`,
+  )) as unknown as AllocationRow[];
+  for (const x of r) {
+    const rows = out.get(x.enrolment_id) ?? [];
+    rows.push({
+      id: x.payment_schedule_id,
+      sequence: x.sequence,
+      dueDate: x.due_date,
+      amountVnd: Number(x.amount_vnd),
+      paidVnd: Number(x.paid_vnd),
+      paid: x.status,
+    });
+    out.set(x.enrolment_id, rows);
+  }
+  return out;
+}
+
+/**
+ * An enrolment's current schedule (its `due` instalments in order, each with what is paid on it
+ * by the allocation rule) and its balance, or null when the context may not read the
+ * enrolment's tuition (teacher, HR: 403; another branch or tenant: 404; the caller tells them
+ * apart with can() first).
  */
 export async function getPaymentSchedule(tx: Tx, enrolmentId: string): Promise<PaymentSchedule | null> {
-  const [status] = await getPaymentScheduleStatus(tx, [enrolmentId]);
-  if (!status) return null;
-  const r = (await tx.execute(
-    sql`select s.id, s.sequence, s.due_date::text as due_date, s.amount_vnd,
-               coalesce(sum(p.amount_vnd) filter (where p.voided_at is null), 0)::bigint as paid_vnd
-          from payment_schedule s
-          left join payment p on p.tenant_id = s.tenant_id and p.payment_schedule_id = s.id
-         where s.tenant_id = app_current_tenant_id() and s.enrolment_id = ${enrolmentId}::uuid and s.status = 'due'
-         group by s.id
-         order by s.sequence`,
-  )) as unknown as { id: string; sequence: number; due_date: string; amount_vnd: string; paid_vnd: string }[];
-  return {
-    ...status,
-    instalments: r.map((x) => {
-      const amountVnd = Number(x.amount_vnd);
-      const paidVnd = Number(x.paid_vnd);
-      return {
-        id: x.id,
-        sequence: x.sequence,
-        dueDate: x.due_date,
-        amountVnd,
-        paidVnd,
-        paid: paidVnd >= amountVnd ? "paid" : paidVnd > 0 ? "partly_paid" : "unpaid",
-      };
-    }),
-  };
+  return (await getPaymentSchedules(tx, [enrolmentId])).get(enrolmentId.toLowerCase()) ?? null;
+}
+
+/**
+ * Schedules of several enrolments (at most 1000 ids) in three queries, by enrolment id. Enrolments
+ * the context may not read tuition for are absent, as with getPaymentSchedule.
+ */
+export async function getPaymentSchedules(tx: Tx, enrolmentIds: readonly string[]): Promise<Map<string, PaymentSchedule>> {
+  const out = new Map<string, PaymentSchedule>();
+  const [statuses, tuitions, allocation] = [
+    await getPaymentScheduleStatus(tx, enrolmentIds),
+    await getTuitionStatus(tx, enrolmentIds),
+    await getInstalmentAllocation(tx, enrolmentIds),
+  ];
+  const tuitionById = new Map(tuitions.map((t) => [t.enrolmentId, t]));
+  for (const status of statuses) {
+    const tuition = tuitionById.get(status.enrolmentId);
+    if (!tuition) continue;
+    out.set(status.enrolmentId, {
+      ...status,
+      instalments: allocation.get(status.enrolmentId) ?? [],
+      paidVnd: tuition.paidVnd,
+      balanceVnd: tuition.balanceVnd,
+      tuitionStatus: tuition.status,
+    });
+  }
+  return out;
 }
 
 export type ReplacePaymentScheduleInput = {

@@ -227,8 +227,9 @@ export const AUDIT_ACTIONS = [
   /**
    * Office staff recorded a payment (issue #72, app_record_payment): one payment, its receipt
    * and a commission accrual request in one transaction. Entity = the `payment`; metadata: the
-   * enrolment, the instalment if any, amount in VND (a restricted tuition figure, like
-   * `enrolment.created`) and method. Not written for an idempotent repeat.
+   * enrolment, amount in VND (a restricted tuition figure, like `enrolment.created`), method,
+   * whether a note was entered and whether the payment left a credit (#84; never the note's
+   * text). Not written for an idempotent repeat.
    */
   "payment.recorded",
   /**

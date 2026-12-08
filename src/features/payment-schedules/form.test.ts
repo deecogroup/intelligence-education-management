@@ -6,7 +6,9 @@ import {
   draftTotals,
   initialDrafts,
   parseDisplayDate,
+  paidInstalmentsLocked,
   parseScheduleDraft,
+  spreadPaid,
   readMaxInstalments,
   readScheduleRoles,
   savePaymentScheduleSchema,
@@ -107,7 +109,6 @@ describe("parseScheduleDraft", () => {
         draft({ dueDate: "", amount: "" }),
         draft({ dueDate: "31/02/2027", amount: "1.500.000,50" }),
         draft({ dueDate: "01/01/1999", amount: "0" }),
-        draft({ dueDate: "01/01/2027", amount: "1.000.000", paidVnd: 1_500_000 }),
       ],
       rules,
     );
@@ -118,9 +119,69 @@ describe("parseScheduleDraft", () => {
         0: { dueDate: "validation.required", amount: "validation.required" },
         1: { dueDate: "payment_schedule.invalid_date", amount: "payment_schedule.invalid_amount" },
         2: { dueDate: "payment_schedule.invalid_date", amount: "payment_schedule.invalid_amount" },
-        3: { amount: "payment_schedule.below_paid" },
       },
     });
+  });
+
+  const A = "a0000000-0000-4000-8000-000000000001";
+  const B = "b0000000-0000-4000-8000-000000000002";
+  // Stored: A 3M due 01/01 (fully paid), B 3M due 01/02 (500k paid); 3,5M paid in all.
+  const stored = [
+    { id: A, paidVnd: 3_000_000 },
+    { id: B, paidVnd: 500_000 },
+  ];
+  const kept = (over: Partial<InstalmentDraft>) => draft({ dueDate: "01/01/2027", amount: "3.000.000", ...over });
+
+  it("AC3 (#84): lowering a paid instalment is refused while the payments do not cover the price", () => {
+    const drafts = [kept({ id: A, amount: "1.000.000", paidVnd: 3_000_000 }), kept({ id: B, dueDate: "01/02/2027", amount: "5.000.000", paidVnd: 500_000 })];
+    const r = parseScheduleDraft(drafts, { ...rules, paidVnd: 3_500_000, stored });
+    expect(r).toEqual({ ok: false, rows: { 0: { amount: "payment_schedule.below_paid" } }, form: null });
+    expect(parseScheduleDraft(drafts, { ...rules, paidVnd: 6_000_000, stored }).ok).toBe(true);
+    expect(parseScheduleDraft(drafts, { ...rules, paidVnd: 6_500_000, stored }).ok).toBe(true);
+    expect(paidInstalmentsLocked(5_999_999, 6_000_000)).toBe(true);
+    expect(paidInstalmentsLocked(6_000_000, 6_000_000)).toBe(false);
+  });
+
+  it("AC3: a new earlier instalment before a paid one is refused (the paid money would move to it)", () => {
+    const drafts = [
+      draft({ dueDate: "01/12/2026", amount: "2.000.000" }),
+      kept({ id: A, amount: "2.000.000", paidVnd: 3_000_000 }),
+      kept({ id: B, dueDate: "01/02/2027", amount: "2.000.000", paidVnd: 500_000 }),
+    ];
+    const r = parseScheduleDraft(drafts, { ...rules, paidVnd: 3_500_000, stored });
+    // Oldest first: new 2M, A 1,5M (was 3M), B 0 (was 500k).
+    expect(r).toEqual({ ok: false, rows: { 1: { amount: "payment_schedule.below_paid" }, 2: { amount: "payment_schedule.below_paid" } }, form: null });
+  });
+
+  it("AC3: raising an earlier instalment that starves a partly paid later one is refused", () => {
+    const drafts = [kept({ id: A, amount: "3.400.000", paidVnd: 3_000_000 }), kept({ id: B, dueDate: "01/02/2027", amount: "2.600.000", paidVnd: 500_000 })];
+    // 3,5M paid: A takes 3,4M, B gets 100k (< 500k).
+    expect(parseScheduleDraft(drafts, { ...rules, paidVnd: 3_500_000, stored })).toEqual({
+      ok: false,
+      rows: { 1: { amount: "payment_schedule.below_paid" } },
+      form: null,
+    });
+  });
+
+  it("AC3: a removed instalment with payments is refused; one without is fine", () => {
+    const only = [kept({ id: A, amount: "6.000.000", paidVnd: 3_000_000 })];
+    expect(parseScheduleDraft(only, { ...rules, paidVnd: 3_500_000, stored })).toEqual({ ok: false, rows: {}, form: { code: "payment_schedule.paid_removed" } });
+    const unpaid = [{ id: B, paidVnd: 0 }];
+    expect(parseScheduleDraft(only, { ...rules, paidVnd: 3_000_000, stored: [{ id: A, paidVnd: 3_000_000 }, ...unpaid] }).ok).toBe(true);
+  });
+
+  it("AC3: fully paid, any split that adds up is accepted", () => {
+    const drafts = [
+      draft({ dueDate: "01/12/2026", amount: "1.000.000" }),
+      kept({ id: A, amount: "2.000.000", paidVnd: 3_000_000 }),
+      kept({ id: B, dueDate: "01/02/2027", amount: "3.000.000", paidVnd: 3_000_000 }),
+    ];
+    expect(parseScheduleDraft(drafts, { ...rules, paidVnd: 6_000_000, stored }).ok).toBe(true);
+  });
+
+  it("spreadPaid applies payments oldest first", () => {
+    expect(spreadPaid(3_500_000, [2_000_000, 2_000_000, 2_000_000])).toEqual([2_000_000, 1_500_000, 0]);
+    expect(spreadPaid(9_000_000, [2_000_000, 2_000_000])).toEqual([2_000_000, 2_000_000]);
   });
 
   it("AC3: an instalment may stay at exactly what was paid", () => {
