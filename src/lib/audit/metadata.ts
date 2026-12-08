@@ -8,6 +8,8 @@ import {
   CONSENT_SCOPES,
   CONSENT_SOURCES,
   ENROLMENT_STATUSES,
+  FOLLOW_UP_TASK_KINDS,
+  FOLLOW_UP_TASK_STATUSES,
   GUARDIAN_RELATIONSHIPS,
   IMPORT_KINDS,
   LESSON_COVERAGES,
@@ -17,6 +19,7 @@ import {
   PAYMENT_METHODS,
   STAFF_ROLES,
   STUDENT_STATUSES,
+  TRANSFER_KINDS,
   TUITION_STATUSES,
 } from "@/db/schema";
 import { SETTING_KEYS } from "@/lib/settings/registry";
@@ -560,6 +563,74 @@ export const AUDIT_METADATA_SCHEMAS = {
     scheduleDefault: z.boolean(),
     /** The center has no policy text: the neutral built-in placeholder was printed (issue #88 AC2). */
     policyPlaceholder: z.boolean(),
+  },
+  // ----- 0050 (#114): refunds, transfers, pauses, follow-up tasks. Entity: the refund / transfer /
+  // pause / follow-up task row. Reasons and notes are free text and stay on the row, never here.
+  "refund.requested": {
+    enrolmentId: z.uuid(),
+    amountVnd: VND,
+    /** Part of the agreed price no longer owed (refund.price_released_vnd). */
+    releasedVnd: VND,
+    endsEnrolment: z.boolean(),
+    effectiveOn: DATE,
+    /** Approved in the same call (refunds.approval_required off and a recording role). */
+    approvedAtOnce: z.boolean(),
+  },
+  "refund.approved": {
+    enrolmentId: z.uuid(),
+    amountVnd: VND,
+    releasedVnd: VND,
+    endsEnrolment: z.boolean(),
+    method: z.enum(PAYMENT_METHODS),
+  },
+  "refund.rejected": {
+    enrolmentId: z.uuid(),
+    amountVnd: VND,
+  },
+  "enrolment.transferred": {
+    fromEnrolmentId: z.uuid(),
+    toEnrolmentId: z.uuid(),
+    kind: z.enum(TRANSFER_KINDS),
+    toBranchId: z.uuid(),
+    courseId: z.uuid(),
+    carriedVnd: VND,
+    releasedVnd: VND,
+    transferOn: DATE,
+  },
+  "enrolment.paused": {
+    enrolmentId: z.uuid(),
+    startsOn: DATE,
+    endsOn: DATE,
+    /** Pause length in days (ends_on - starts_on + 1). */
+    days: COUNT,
+  },
+  "enrolment.pause_changed": {
+    enrolmentId: z.uuid(),
+    /** The new end date (extended or shortened), absent when cancelled. */
+    endsOn: DATE,
+    cancelled: z.boolean(),
+  },
+  "follow_up_task.created": {
+    enrolmentId: z.uuid(),
+    kind: z.enum(FOLLOW_UP_TASK_KINDS),
+    assignedUserId: z.uuid().nullable(),
+    dueOn: DATE,
+    /** Overdue tasks: the oldest unpaid due date (one task per episode). */
+    overdueSince: DATE,
+  },
+  "follow_up_task.updated": {
+    enrolmentId: z.uuid(),
+    status: z.enum(FOLLOW_UP_TASK_STATUSES),
+    assignedUserId: z.uuid().nullable(),
+    dueOn: DATE,
+    /** Whether an outcome was entered or changed (the text stays on the row). */
+    outcomeRecorded: z.boolean(),
+  },
+  "follow_up_task.closed": {
+    enrolmentId: z.uuid(),
+    kind: z.enum(FOLLOW_UP_TASK_KINDS),
+    /** Closed by the overdue job because nothing is overdue any more (vs by a manager). */
+    automatic: z.boolean(),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

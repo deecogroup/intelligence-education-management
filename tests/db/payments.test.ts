@@ -152,7 +152,10 @@ describe("restricted as whole tables (AC1, AC2)", () => {
     );
     for (const t of RESTRICTED) {
       const own = policies.filter((p) => p.tablename === t);
-      expect(own.filter((p) => p.permissive === "PERMISSIVE").map((p) => p.policyname), t).toEqual(["tenant_branch_isolation"]);
+      // 0050 (#114): plus the portal read policy (TO iem_owner, anonymous actor only; tests/db/catalog.ts).
+      expect(own.filter((p) => p.permissive === "PERMISSIVE").map((p) => p.policyname), t).toEqual(
+        t === "receipt_counter" ? ["tenant_branch_isolation"] : [`${t}_portal_read`, "tenant_branch_isolation"],
+      );
       expect(own.find((p) => p.policyname === "restricted_tuition_select"), t).toMatchObject({ permissive: "RESTRICTIVE", cmd: "SELECT" });
     }
   });

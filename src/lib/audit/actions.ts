@@ -321,6 +321,40 @@ export const AUDIT_ACTIONS = [
    * was given, a tuition fact HR and teachers do not learn.
    */
   "registration_form.printed",
+  // Week-4 money and follow-up (migration 0050, issue #114; written by #118, #121, #122, #123).
+  // Entity ids are the row ids; metadata holds ids, dates, counts, enums and (restricted actions
+  // only) VND amounts, never names, reasons or outcome text (./metadata.ts allowlists).
+  /**
+   * A refund was requested (#121 AC1, app_request_refund). Entity = the `refund`, branch = the
+   * enrolment's. Metadata: enrolment id, amount, price released, sessions returned, whether it
+   * ends the enrolment, whether it was approved at once (no approval required). Tuition.
+   */
+  "refund.requested",
+  /** A refund was approved and recorded (#121 AC2, app_decide_refund). Entity = the `refund`. Tuition. */
+  "refund.approved",
+  /** A refund request was rejected (#121 AC2). Entity = the `refund`. Tuition. */
+  "refund.rejected",
+  /**
+   * An enrolment was transferred (#122, app_transfer_enrolment). One entry per branch involved
+   * (entity = the old enrolment at its branch, and the new enrolment at the new branch for a branch
+   * transfer), so the 0034 branch rule applies. Metadata: both enrolment ids, kind, transfer date,
+   * amount carried, price released, sessions carried. Tuition.
+   */
+  "enrolment.transferred",
+  /** An enrolment was paused (#123). Entity = the `pause`; dates and sessions frozen only. */
+  "enrolment.paused",
+  /** A pause's end date changed or the pause was cancelled (#123). Entity = the `pause`. */
+  "enrolment.pause_changed",
+  /**
+   * Follow-up tasks were created or closed by the overdue job (#118, app_follow_up_overdue_sync),
+   * or a task was created by staff. Entity = the `follow_up_task`. Tuition (an overdue task is a
+   * tuition fact).
+   */
+  "follow_up_task.created",
+  /** Staff recorded a contact outcome, reassigned or marked a task done (#118 AC4). Entity = the `follow_up_task`. Tuition. */
+  "follow_up_task.updated",
+  /** The system closed a task (no longer overdue, #118 AC5). Entity = the `follow_up_task`. Tuition. */
+  "follow_up_task.closed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -361,6 +395,13 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "receipt.downloaded": "tuition",
   "ledger.exported": "tuition",
   "registration_form.printed": "tuition",
+  "refund.requested": "tuition",
+  "refund.approved": "tuition",
+  "refund.rejected": "tuition",
+  "enrolment.transferred": "tuition",
+  "follow_up_task.created": "tuition",
+  "follow_up_task.updated": "tuition",
+  "follow_up_task.closed": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -398,6 +439,10 @@ export const AUDIT_ENTITY_TYPES = [
   "payment",
   "receipt",
   "message",
+  "refund",
+  "transfer",
+  "pause",
+  "follow_up_task",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

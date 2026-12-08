@@ -52,7 +52,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     for (const k of Object.keys(REVIEWED_NON_FIGURE_KEYS)) expect(present.has(k), k).toBe(true);
   });
 
-  it("covers the tuition actions of issues #227, #83, #85, #89 and #88", () => {
+  it("covers the tuition actions of issues #227, #83, #85, #89, #88 and #114", () => {
     expect(Object.keys(AUDIT_RESTRICTED_ACTIONS).sort()).toEqual(
       [
         "course.fee_changed",
@@ -63,6 +63,15 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "receipt.downloaded",
         "ledger.exported",
         "registration_form.printed",
+        // 0050 (#114): refunds, transfers and follow-up tasks carry amounts or reveal debts;
+        // pauses (enrolment.paused / pause_changed) carry dates only and stay unrestricted.
+        "refund.requested",
+        "refund.approved",
+        "refund.rejected",
+        "enrolment.transferred",
+        "follow_up_task.created",
+        "follow_up_task.updated",
+        "follow_up_task.closed",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();
