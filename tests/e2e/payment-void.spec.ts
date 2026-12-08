@@ -234,7 +234,7 @@ test("AC4: sales may void or correct only their own payment of today; a refusal 
   const dialog = page.getByTestId("void-payment-dialog");
   await dialog.getByLabel("Lý do hủy").fill("Nhập nhầm");
   await dialog.getByTestId("void-payment-confirm").click();
-  await expect(dialog.getByTestId("void-payment-error")).toContainText("Nhân viên kinh doanh chỉ hủy được khoản do mình ghi nhận trong ngày hôm nay");
+  await expect(dialog.getByTestId("void-payment-error")).toContainText("có vai trò chỉ được hủy khoản do mình ghi nhận trong ngày hôm nay");
   await expect(dialog).toBeVisible();
   await noOverflow(page);
   await shot(page, info, "void-payment-forbidden");

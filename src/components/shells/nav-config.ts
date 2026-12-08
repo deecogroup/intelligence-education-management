@@ -12,6 +12,7 @@ import {
   LayoutDashboardIcon,
   LibraryIcon,
   NotebookPenIcon,
+  ReceiptTextIcon,
   SettingsIcon,
   SunIcon,
   UserIcon,
@@ -27,6 +28,8 @@ export type NavItem = {
   /** i18n key under `shell.<shell>.nav`. */
   labelKey: string;
   icon: LucideIcon;
+  /** Shown only to users with this permission in at least one branch (the page and API check it again). */
+  requires?: { action: "read"; resource: "tuition" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -50,6 +53,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "holidays", labelKey: "holidays", icon: CalendarOffIcon },
     { segment: "teachers", labelKey: "teachers", icon: BookOpenIcon },
     { segment: "tuition", labelKey: "tuition", icon: WalletIcon },
+    // Under Tuition (issue #89): the ledger, for tuition readers only; HR and teachers never see it.
+    { segment: "tuition/ledger", labelKey: "tuitionLedger", icon: ReceiptTextIcon, requires: { action: "read", resource: "tuition" } },
     { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon },
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
     { segment: "settings", labelKey: "settings", icon: SettingsIcon },
@@ -80,11 +85,15 @@ export function navHref(shell: ShellKind, segment: string): string {
 
 /** Non-home sections, for placeholder pages until each feature ships. */
 export function sectionSegments(shell: ShellKind): string[] {
-  return NAV[shell].map((i) => i.segment).filter(Boolean);
+  // Items nested under a section (`tuition/ledger`) have their own pages, not a placeholder.
+  return NAV[shell].map((i) => i.segment).filter((s) => Boolean(s) && !s.includes("/"));
 }
 
 /** Whether `pathname` is inside the nav item (home matches only exactly). */
 export function isActive(pathname: string, shell: ShellKind, segment: string): boolean {
   const href = navHref(shell, segment);
-  return segment ? pathname === href || pathname.startsWith(`${href}/`) : pathname === href;
+  if (!segment) return pathname === href;
+  // A section with a nested item of its own does not light up for that item's pages.
+  const nested = NAV[shell].some((i) => i.segment.startsWith(`${segment}/`) && (pathname === navHref(shell, i.segment) || pathname.startsWith(`${navHref(shell, i.segment)}/`)));
+  return !nested && (pathname === href || pathname.startsWith(`${href}/`));
 }

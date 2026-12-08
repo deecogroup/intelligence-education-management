@@ -7,7 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import { SideNav } from "./nav";
 
 /** Staff navigation collapsed into a menu on phones and tablets. */
-export function MobileNav({ branchSwitcher }: { branchSwitcher?: ReactNode }) {
+export function MobileNav({ branchSwitcher, hiddenSegments }: { branchSwitcher?: ReactNode; hiddenSegments?: readonly string[] }) {
   const [open, setOpen] = useState(false);
   const t = useTranslations("shell");
   const tu = useTranslations("ui");
@@ -23,7 +23,7 @@ export function MobileNav({ branchSwitcher }: { branchSwitcher?: ReactNode }) {
         <SheetTitle className="sr-only">{t("mainNav")}</SheetTitle>
         <SheetDescription>{t("mainNav")}</SheetDescription>
         {branchSwitcher}
-        <SideNav onNavigate={() => setOpen(false)} />
+        <SideNav onNavigate={() => setOpen(false)} hiddenSegments={hiddenSegments} />
       </SheetContent>
     </Sheet>
   );

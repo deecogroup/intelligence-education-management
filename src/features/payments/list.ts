@@ -1,11 +1,11 @@
 // The payment list of an enrolment as the screens show it (issue #86 AC6): plain serialisable
 // items built on the server from listEnrolmentPayments(), with the day-of-payment in the tenant's
 // time zone and whether the user may void or correct each payment. The money rules stay in the
-// database; `canVoid` only decides whether the buttons are offered.
+// database; `canVoid` and `canCorrect` only decide whether the buttons are offered.
 import { todayIn } from "@/lib/format/date";
 import type { PermissionContext } from "@/lib/permissions/map";
 import type { PaymentLine } from "@/modules/records";
-import { canVoidPayment, type PaymentSettings } from "./service";
+import { canRecordPayment, canVoidPayment, type PaymentSettings } from "./service";
 
 export type PaymentItem = {
   id: string;
@@ -26,12 +26,16 @@ export type PaymentItem = {
   /** The payment that replaced this (voided) one. */
   correctedBy: { id: string; receiptNumber: string | null } | null;
   canVoid: boolean;
+  /** Void rights plus payments.record_roles: a correction records a new payment too (issue #86). */
+  canCorrect: boolean;
 };
 
 export function toPaymentItems(lines: readonly PaymentLine[], ctx: PermissionContext, settings: PaymentSettings): PaymentItem[] {
   const byId = new Map(lines.map((l) => [l.paymentId, l]));
   const link = (id: string | null) => (id === null ? null : { id, receiptNumber: byId.get(id)?.receiptNumber ?? null });
-  return lines.map((l) => ({
+  return lines.map((l) => {
+    const canVoid = canVoidPayment(ctx, l, settings);
+    return {
     id: l.paymentId,
     amountVnd: l.amountVnd,
     method: l.method,
@@ -46,6 +50,8 @@ export function toPaymentItems(lines: readonly PaymentLine[], ctx: PermissionCon
     voidReason: l.voidReason,
     corrects: link(l.correctsPaymentId),
     correctedBy: link(l.correctedByPaymentId),
-    canVoid: canVoidPayment(ctx, l, settings),
-  }));
+    canVoid,
+    canCorrect: canVoid && canRecordPayment(ctx, l.branchId, settings),
+    };
+  });
 }

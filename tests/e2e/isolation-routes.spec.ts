@@ -74,12 +74,24 @@ const BODIES: Record<string, (t: Target) => RequestBody> = {
   "PUT /api/import/jobs/[jobId]/rows/[rowNumber]": () => ({ data: { action: "skip" } }),
 };
 
+/**
+ * Routes that list data for the caller's session instead of looking up an id: there is no foreign
+ * record to hide (404) and no body field naming a branch, so they have their own checks below
+ * (own tenant and branches only, a foreign branch in the query is 403 and audited).
+ */
+const LISTING_ROUTES: Record<string, string> = {
+  "/api/tuition/ledger/export": "tuition ledger Excel export (issue #89): rows of the session's tenant and branches",
+};
+
 const ROUTES = discoverApiRoutes();
 const SCOPED = ROUTES.filter((r) => !Object.hasOwn(PUBLIC_ROUTES, r.pattern));
 // Reads first, so the positive controls see each route's normal answer before writes change the job.
 const CALLS = SCOPED.flatMap((r) => r.methods.map((method) => ({ route: r, method }))).sort(
   (a, b) => Number(a.method !== "GET") - Number(b.method !== "GET"),
 );
+
+/** The id-based calls: everything except the listing routes. */
+const ID_CALLS = CALLS.filter((c) => !Object.hasOwn(LISTING_ROUTES, c.route.pattern));
 
 const hostOf = (baseURL: string | undefined, label: string) => new URL(centerUrl(baseURL, label)).host;
 
@@ -226,6 +238,7 @@ test.describe("API route discovery", () => {
     );
     for (const r of ROUTES) expect(r.methods.length, `${r.pattern} exports no HTTP method we recognise`).toBeGreaterThan(0);
     for (const pattern of Object.keys(PUBLIC_ROUTES)) expect(ROUTES.map((r) => r.pattern), `stale PUBLIC_ROUTES entry`).toContain(pattern);
+    for (const pattern of Object.keys(LISTING_ROUTES)) expect(ROUTES.map((r) => r.pattern), `stale LISTING_ROUTES entry`).toContain(pattern);
     for (const r of SCOPED) expect(() => urlFor(r, B_SEEDED)).not.toThrow();
     for (const key of Object.keys(BODIES)) {
       expect(CALLS.map((c) => `${c.method} ${c.route.pattern}`), `stale BODIES entry`).toContain(key);
@@ -275,7 +288,7 @@ test.describe("tenant isolation: center A's session against center B's ids", () 
       const fresh = await preparedJob(ownerB, SEED.B.branches[1].id);
       await ownerB.close();
       for (const target of [B_SEEDED, fresh]) {
-        for (const { route, method } of CALLS) {
+        for (const { route, method } of ID_CALLS) {
           // B's branch cannot be stored on A's audit entry (it is not A's branch): no branch check.
           const res = await expectRefused(ownerA, SEED.A, userA, route, method, target, null);
           expect(res.text).not.toContain(SEED.B.name);
@@ -327,9 +340,66 @@ test.describe("branch restriction: a user of branch 1 against branch 2", () => {
         const res = await call(bm, route, method, inBranch1);
         expect(ownTargetRefused(res.status), `${method} ${route.pattern} in branch 1: ${res.status} ${res.text}`).toBe(false);
       }
-      for (const { route, method } of CALLS) {
+      for (const { route, method } of ID_CALLS) {
         await expectRefused(bm, SEED.A, BM, route, method, inBranch2, CENTER_A.branch2);
       }
+    } finally {
+      await bm.close();
+    }
+  });
+});
+
+// Listing routes (LISTING_ROUTES): the answer holds the session's own tenant and branches only.
+test.describe("listing routes: own tenant and branches only", () => {
+  const LEDGER = "/api/tuition/ledger/export";
+  const get = (c: Caller, query = "", ua = auditMarker()) =>
+    c.api.fetch(`${LEDGER}${query}`, { method: "GET", headers: { host: c.host, cookie: c.cookie, "user-agent": ua }, maxRedirects: 0 });
+  const textOf = async (bytes: Buffer) => {
+    const { unzipSync, strFromU8 } = await import("fflate");
+    return strFromU8(unzipSync(new Uint8Array(bytes))["xl/sharedStrings.xml"]);
+  };
+
+  test("the ledger export of center A's owner holds none of center B's students or names", async ({ browser, baseURL }, info) => {
+    apiOnly(info);
+    const owner = await callerFor(browser, baseURL, CENTER_A.label, "owner");
+    try {
+      const res = await get(owner, "?enrolment=all");
+      expect(res.status()).toBe(200);
+      const text = await textOf(await res.body());
+      for (const s of SEED.B.records.students) expect(text).not.toContain(s.fullName);
+      expect(text).not.toContain(SEED.B.name);
+
+      // Naming one of center B's branches is refused, never read as "all my branches".
+      const theirs = await get(owner, `?enrolment=all&branch=${SEED.B.branches[0].id}`);
+      expect(theirs.status()).toBe(403);
+      expect(await theirs.json()).toEqual({ error: { code: "auth.forbidden" } });
+      // A malformed branch is a validation error, not a silent widening to every branch.
+      const malformed = await get(owner, "?enrolment=all&branch=not-a-uuid");
+      expect(malformed.status()).toBe(422);
+      expect(await malformed.json()).toEqual({ error: { code: "validation.invalid" } });
+    } finally {
+      await owner.close();
+    }
+  });
+
+  test("a branch manager of branch 1 naming branch 2 gets 403 (audited); without it only branch 1 rows", async ({ browser, baseURL }, info) => {
+    apiOnly(info);
+    const bm = await callerFor(browser, baseURL, CENTER_A.label, "branch_manager");
+    const user = seedUser(SEED.A, "branch_manager");
+    try {
+      const ua = auditMarker();
+      const before = await deniedEntriesTagged(SEED.A, user.id, ua);
+      const res = await get(bm, `?branch=${CENTER_A.branch2}`, ua);
+      expect(res.status()).toBe(403);
+      expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
+      const fresh = newEntries(before, await deniedEntriesTagged(SEED.A, user.id, ua));
+      expect(fresh).toHaveLength(1);
+      expect(fresh[0].branch_id).toBe(CENTER_A.branch2);
+
+      const own = await get(bm, "?enrolment=all");
+      expect(own.status()).toBe(200);
+      const text = await textOf(await own.body());
+      for (const s of SEED.A.records.students.filter((x) => x.branchId === CENTER_A.branch2)) expect(text).not.toContain(s.fullName);
     } finally {
       await bm.close();
     }

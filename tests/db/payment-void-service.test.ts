@@ -207,6 +207,20 @@ describe("voidEnrolmentPayment (AC1, AC3, AC6)", () => {
   });
 });
 
+describe("canCorrect (issue #86 follow-up)", () => {
+  it("is not offered to a role that may void but is not in payments.record_roles", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'payments.record_roles', '["owner"]'::jsonb)
+                           on conflict (tenant_id, key) do update set value = excluded.value`);
+      const settings = await readPaymentSettings(tx, A.id);
+      const lines = (await listEnrolmentPayments(tx, [PAY1.enrolmentId])).get(PAY1.enrolmentId)!;
+      return { accountant: toPaymentItems(lines, ctx("accountant"), settings)[0], owner: toPaymentItems(lines, ctx("owner"), settings)[0] };
+    });
+    expect(r.accountant).toMatchObject({ canVoid: true, canCorrect: false });
+    expect(r.owner).toMatchObject({ canVoid: true, canCorrect: true });
+  });
+});
+
 /** Like `refused`, but returns the service result when it does not throw. */
 async function refusedOrResult<T>(tx: Tx, fn: () => Promise<T>): Promise<T | unknown> {
   try {

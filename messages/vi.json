@@ -73,7 +73,8 @@
         "tuition": "Học phí",
         "promotions": "Ưu đãi",
         "reports": "Báo cáo",
-        "settings": "Cài đặt"
+        "settings": "Cài đặt",
+        "tuitionLedger": "Sổ học phí"
       }
     },
     "teacher": {
@@ -2104,7 +2105,7 @@
       "dismiss": "Không hủy",
       "doneTitle": "Đã hủy thanh toán",
       "done": "Khoản thanh toán đã được hủy. Số đã đóng của ghi danh đã được tính lại.",
-      "forbidden": "Bạn không thể hủy khoản thanh toán này. Nhân viên kinh doanh chỉ hủy được khoản do mình ghi nhận trong ngày hôm nay; khoản cũ hơn cần kế toán, quản lý chi nhánh hoặc chủ trung tâm hủy.",
+      "forbidden": "Bạn không thể hủy khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được hủy khoản do mình ghi nhận trong ngày hôm nay; hãy nhờ người có quyền hủy khoản thanh toán.",
       "close": "Đóng"
     },
     "correctDialog": {
@@ -2118,7 +2119,7 @@
       "submitting": "Đang lưu…",
       "doneTitle": "Đã sửa thanh toán",
       "newReceipt": "Phiếu thu mới số {number}",
-      "forbidden": "Bạn không thể sửa khoản thanh toán này. Nhân viên kinh doanh chỉ sửa được khoản do mình ghi nhận trong ngày hôm nay; khoản cũ hơn cần kế toán, quản lý chi nhánh hoặc chủ trung tâm sửa."
+      "forbidden": "Bạn không thể sửa khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được sửa khoản do mình ghi nhận trong ngày hôm nay; hãy nhờ người có quyền sửa khoản thanh toán."
     }
   },
   "receipt": {
@@ -2144,5 +2145,84 @@
       "balance": "Sau thanh toán"
     },
     "balance": "{state, select, credit {Đóng dư: {amount}} settled {Đã đóng đủ học phí áp dụng} due {Còn phải đóng: {amount}} other {Chưa có học phí áp dụng}}"
+  },
+  "tuitionLedger": {
+    "title": "Sổ học phí",
+    "intro": "Học phí áp dụng, số tiền đã đóng và còn phải đóng của từng ghi danh. Bấm vào một dòng để xem các khoản thanh toán và lịch đóng học phí.",
+    "filters": {
+      "label": "Bộ lọc sổ học phí",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "status": "Trạng thái học phí",
+      "enrolmentStatus": "Trạng thái ghi danh",
+      "enrolmentAll": "Tất cả trạng thái",
+      "course": "Khóa học",
+      "salesperson": "Nhân viên kinh doanh",
+      "any": "Tất cả",
+      "dueFrom": "Hạn đóng từ ngày",
+      "dueTo": "Hạn đóng đến ngày",
+      "datePlaceholder": "dd/mm/yyyy",
+      "dateProblem": "Ngày không hợp lệ hoặc ngày bắt đầu sau ngày kết thúc. Hãy nhập theo dạng dd/mm/yyyy.",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+      "apply": "Lọc",
+      "clear": "Xóa bộ lọc"
+    },
+    "tuitionStatus": {
+      "unpaid": "Chưa đóng",
+      "partly_paid": "Đóng một phần",
+      "paid": "Đã đóng đủ",
+      "no_price": "Chưa có học phí áp dụng"
+    },
+    "enrolmentStatus": {
+      "active": "Đang học",
+      "finished": "Đã hoàn thành",
+      "cancelled": "Đã hủy"
+    },
+    "columns": {
+      "student": "Học viên",
+      "code": "Mã học viên",
+      "course": "Khóa học",
+      "branch": "Chi nhánh",
+      "salesperson": "Nhân viên kinh doanh",
+      "enrolmentStatus": "Trạng thái ghi danh",
+      "agreedPrice": "Học phí áp dụng",
+      "paid": "Đã đóng",
+      "balance": "Còn phải đóng",
+      "credit": "Đóng dư",
+      "status": "Trạng thái học phí",
+      "statusShort": "Trạng thái",
+      "nextDue": "Hạn đóng tiếp theo",
+      "nextDueAmount": "Số tiền đợt tiếp theo"
+    },
+    "totals": {
+      "label": "Tổng cộng của danh sách đã lọc",
+      "rows": "Số ghi danh",
+      "agreedPrice": "Học phí áp dụng",
+      "paid": "Đã đóng",
+      "balance": "Còn phải đóng sau khi trừ đóng dư",
+      "outstanding": "Còn phải đóng",
+      "credit": "Đóng dư"
+    },
+    "balanceCredit": "Đóng dư: {amount}",
+    "nextDueOpen": "còn {amount}",
+    "noNextDue": "—",
+    "rowLink": "Xem thanh toán và lịch đóng học phí của {name}",
+    "unknownStudent": "Học viên ở chi nhánh khác",
+    "empty": {
+      "title": "Chưa có ghi danh nào",
+      "description": "Ghi danh sẽ hiện ở đây sau khi học viên được ghi danh vào khóa học."
+    },
+    "noResults": {
+      "title": "Không có ghi danh phù hợp",
+      "description": "Hãy bỏ bớt bộ lọc hoặc đổi khoảng ngày."
+    },
+    "nextPage": "Xem thêm",
+    "firstPage": "Về đầu danh sách",
+    "exportButton": "Xuất Excel",
+    "export": {
+      "sheet": "Sổ học phí",
+      "totals": "Tổng cộng",
+      "truncated": "Chỉ có {max, number} dòng đầu trong tổng số {total, number} dòng. Hãy lọc thêm để xuất phần còn lại. Dòng tổng cộng vẫn tính cho toàn bộ danh sách."
+    }
   }
 }
