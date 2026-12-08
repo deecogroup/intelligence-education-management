@@ -6,6 +6,7 @@ import {
   draftTotals,
   initialDrafts,
   parseDisplayDate,
+  paidInstalmentsLocked,
   parseScheduleDraft,
   readMaxInstalments,
   readScheduleRoles,
@@ -121,6 +122,16 @@ describe("parseScheduleDraft", () => {
         3: { amount: "payment_schedule.below_paid" },
       },
     });
+  });
+
+  it("AC3 (#84): once the payments cover the agreed price, an instalment may go below what it shows paid", () => {
+    const drafts = [draft({ id: KEPT, amount: "1.000.000", paidVnd: 3_000_000 }), draft({ amount: "5.000.000", paidVnd: 3_000_000 })];
+    expect(parseScheduleDraft(drafts, rules).ok).toBe(false);
+    expect(parseScheduleDraft(drafts, { ...rules, paidVnd: 5_999_999 }).ok).toBe(false);
+    expect(parseScheduleDraft(drafts, { ...rules, paidVnd: 6_000_000 }).ok).toBe(true);
+    expect(parseScheduleDraft(drafts, { ...rules, paidVnd: 6_500_000 }).ok).toBe(true);
+    expect(paidInstalmentsLocked(5_999_999, 6_000_000)).toBe(true);
+    expect(paidInstalmentsLocked(6_000_000, 6_000_000)).toBe(false);
   });
 
   it("AC3: an instalment may stay at exactly what was paid", () => {

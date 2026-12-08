@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   draftTotals,
+  paidInstalmentsLocked,
   parseScheduleDraft,
   toDisplayAmount,
   type DraftFieldErrors,
@@ -24,7 +25,8 @@ import { savePaymentScheduleAction } from "../../../actions";
 // Payment schedule editor (issue #83). Rows of due date (`dd/MM/yyyy`, typed, so the browser's
 // locale never shows MM/dd: issue #206) and amount (digits, with or without thousand
 // separators). The live summary shows the total and the difference from the agreed price (AC2);
-// an instalment with payments cannot be removed and shows what was paid (AC3); at most
+// an instalment with payments cannot be removed and shows what was paid (AC3) while the payments
+// do not cover the agreed price (#84: once everything is paid any split is accepted); at most
 // `maxInstalments` rows (tenant setting payments.max_instalments). The server checks it all again.
 
 /** Meta figures ending in `Vnd` are formatted as money for the message (`agreedVnd` → `{agreed}`). */
@@ -43,12 +45,15 @@ export function ScheduleEditor({
   enrolmentId,
   stamp,
   agreedPriceVnd,
+  paidVnd,
   maxInstalments,
   initial,
 }: {
   enrolmentId: string;
   stamp: string;
   agreedPriceVnd: number;
+  /** What the enrolment's payments add up to (not voided). */
+  paidVnd: number;
   maxInstalments: number;
   initial: InstalmentDraft[];
 }) {
@@ -62,6 +67,7 @@ export function ScheduleEditor({
   const [formError, setFormError] = useState<FormError | null>(null);
   const { totalVnd, differenceVnd } = draftTotals(drafts, agreedPriceVnd);
   const atMax = drafts.length >= maxInstalments;
+  const paidLocks = paidInstalmentsLocked(paidVnd, agreedPriceVnd);
   const message = (e: FormError) => te(e.code as never, messageValues(e.meta) as never);
 
   function update(index: number, patch: Partial<InstalmentDraft>) {
@@ -84,7 +90,7 @@ export function ScheduleEditor({
   }
 
   function remove(index: number) {
-    if (drafts[index].paidVnd > 0) return;
+    if (paidLocks && drafts[index].paidVnd > 0) return;
     setDrafts((d) => d.filter((_, i) => i !== index));
     setRowErrors({});
     setFormError(null);
@@ -92,7 +98,7 @@ export function ScheduleEditor({
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = parseScheduleDraft(drafts, { agreedPriceVnd, maxInstalments });
+    const parsed = parseScheduleDraft(drafts, { agreedPriceVnd, maxInstalments, paidVnd });
     if (!parsed.ok) {
       setRowErrors(parsed.rows);
       setFormError(parsed.form);
@@ -126,7 +132,7 @@ export function ScheduleEditor({
           const e = rowErrors[i] ?? {};
           const dateId = `${ids}-${d.key}-dueDate`;
           const amountId = `${ids}-${d.key}-amount`;
-          const locked = d.paidVnd > 0;
+          const locked = paidLocks && d.paidVnd > 0;
           return (
             <li key={d.key} className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-start" data-testid="schedule-draft-row">
               <p className="text-sm font-medium sm:col-span-3">{t("instalment", { n: i + 1 })}</p>
@@ -157,7 +163,9 @@ export function ScheduleEditor({
                   onChange={(ev) => update(i, { amount: ev.target.value })}
                   {...(e.amount ? { "aria-invalid": true, "aria-describedby": `${amountId}-error` } : {})}
                 />
-                {locked && <p className="text-xs text-muted-foreground">{t("paidNote", { amount: formatVnd(d.paidVnd) })}</p>}
+                {d.paidVnd > 0 && (
+                  <p className="text-xs text-muted-foreground">{t(locked ? "paidNote" : "paidNoteUnlocked", { amount: formatVnd(d.paidVnd) })}</p>
+                )}
                 {e.amount && (
                   <p className="text-sm text-destructive" id={`${amountId}-error`}>
                     {te(e.amount as never)}
