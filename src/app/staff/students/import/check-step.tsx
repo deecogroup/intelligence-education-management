@@ -249,12 +249,12 @@ export function CheckStep({
           <p className="text-sm">{t("check.counts", { ready: summary.ready, warning: summary.warning, error: summary.error, duplicate: summary.duplicate })}</p>
           <dl
             aria-label={t("check.summary.title")}
-            className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${enrolments || payments ? "lg:grid-cols-7" : syllabus ? "lg:grid-cols-5" : "lg:grid-cols-6"}`}
+            className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${payments ? "lg:grid-cols-4" : enrolments ? "lg:grid-cols-7" : syllabus ? "lg:grid-cols-5" : "lg:grid-cols-6"}`}
           >
             {summaryItems.map(([key, value]) => (
               <div key={key} className="rounded-md border p-3" data-summary={key}>
                 <dt className="text-xs text-muted-foreground">{text(`check.summary.${key}`)}</dt>
-                <dd className="text-xl font-semibold tabular-nums">{value}</dd>
+                <dd className="text-xl font-semibold tabular-nums break-words">{value}</dd>
               </div>
             ))}
           </dl>
