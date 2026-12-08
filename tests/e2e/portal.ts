@@ -85,5 +85,26 @@ export async function portalSignIn(page: Page, baseURL: string | undefined, cent
   await requestPortalCode(page, phone);
   const code = await readCodeFromOutbox(page, baseURL, center, phone);
   await submitPortalCode(page, code);
-  await expect(page).toHaveURL(centerUrl(baseURL, center, "/portal"));
+  // With FEATURE_PORTAL_CONSENT on, a parent whose child has no granted portal consent lands on
+  // the consent screen first (#45).
+  const home = centerUrl(baseURL, center, "/portal");
+  await expect(page).toHaveURL(new RegExp(`^${home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(/consent)?$`));
+}
+
+/**
+ * With FEATURE_PORTAL_CONSENT on (#45), a seeded parent may be sent to the consent screen first:
+ * agree to everything for every child so tests about other portal screens can go on. The
+ * redirect happens while the page streams, so open the consent page itself: it sends a parent
+ * with nothing to confirm on to the portal home.
+ */
+export async function grantPortalConsentIfAsked(page: Page) {
+  const consent = new URL("/portal/consent", page.url()).toString();
+  await page.goto(consent);
+  const form = page.getByRole("button", { name: "Xác nhận" });
+  const home = page.locator('[data-shell="portal"] nav a[aria-current="page"]');
+  await expect(form.or(home).first()).toBeVisible();
+  if (!(await form.isVisible())) return;
+  for (const radio of await page.getByRole("radio", { name: "Đồng ý", exact: true }).all()) await radio.check();
+  await form.click();
+  await expect(page).not.toHaveURL(/\/portal\/consent$/);
 }

@@ -1,9 +1,10 @@
 -- Rollback of 0021_manual_enrolment. Applied by `pnpm db:rollback` as the owner role.
 -- Drops enrolment_price_fee_guard (revision 1 of a manual enrolment is again unchecked against
 -- the fee, an application-level rule) and the enrolment_records_insert policy (the accountant
--- may again insert enrolments), and restores the 0019 list of audit actions. Refuses to run
--- while audit_log holds enrolment.created entries: audit history is never deleted or rewritten,
--- so such entries must be exported and removed by hand (an owner decision) before rolling back.
+-- may again insert enrolments), and restores the 0020 list of audit actions (0020 added none,
+-- so it equals 0019's). Refuses to run while audit_log holds enrolment.created entries: audit
+-- history is never deleted or rewritten, so such entries must be exported and removed by hand
+-- (an owner decision) before rolling back.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
 ALTER TABLE "audit_log" NO FORCE ROW LEVEL SECURITY;
 DO $$

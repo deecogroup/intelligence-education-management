@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { guardianPhone, portalSignIn } from "./portal";
+import { grantPortalConsentIfAsked, guardianPhone, portalSignIn } from "./portal";
 import { randomTestIp, signIn } from "./sign-in";
 
 // Issue #8: shells at 375 px (project "phone") and 1280 px (project "desktop").
@@ -106,6 +106,7 @@ for (const shell of [
       // Parents sign in with a phone and a one-time code (#43).
       await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
       await portalSignIn(page, baseURL, CENTER_A.label, guardianPhone("mau-a", 4, info.project.name));
+      await grantPortalConsentIfAsked(page);
     } else {
       await signIn(page, baseURL, CENTER_A.label, "teacher");
     }
