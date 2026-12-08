@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ABSENCE_REPORT_SOURCES,
   ATTENDANCE_STATUSES,
   CLASS_STATUSES,
   EMPLOYMENT_TYPES,
@@ -393,6 +394,10 @@ export const AUDIT_METADATA_SCHEMAS = {
     mergedIds: z.array(z.uuid()).max(100),
     /** Scheduled sessions (lessons) of the student in the range when it was saved (AC1); not "session…": the sanitiser drops such keys. */
     lessonCount: COUNT,
+    /** Where the report came from (#97: `portal`); absent on staff entries written before #97. */
+    source: z.enum(ABSENCE_REPORT_SOURCES),
+    /** The portal account that sent a `portal` report (#97); the actor is anonymous. */
+    portalAccountId: z.uuid(),
   },
   "absence.deleted": { studentId: z.uuid(), fromDate: DATE, toDate: DATE },
   "syllabus.changed": {

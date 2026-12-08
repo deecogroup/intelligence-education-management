@@ -2749,8 +2749,12 @@ export type MessageTemplateChannel = (typeof MESSAGE_TEMPLATE_CHANNELS)[number];
  * `forwarded` (0033, ADR 0011 §3a): a student-kind request the worker handed on to the
  * student's guardians (one guardian row each) instead of sending it to the student; nothing was
  * rendered or sent for the row itself (CHECK message_forwarded_check).
- * `sent`, `failed`, `skipped_no_consent`, `skipped_disabled` and `forwarded` are final (trigger
- * message_guard).
+ * `cancelled` (0037, ADR 0011 §3b): the worker found, when it picked the message up, that it is
+ * no longer due (app_message_render_values.cancelled: an absent notice whose student is no
+ * longer marked absent, or is covered by a recorded absence report); nothing was sent or
+ * charged (CHECK message_cancelled_check).
+ * `sent`, `failed`, `skipped_no_consent`, `skipped_disabled`, `forwarded` and `cancelled` are
+ * final (trigger message_guard).
  */
 export const MESSAGE_STATUSES = [
   "queued",
@@ -2762,6 +2766,7 @@ export const MESSAGE_STATUSES = [
   "skipped_no_consent",
   "skipped_disabled",
   "forwarded",
+  "cancelled",
 ] as const;
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 export const MESSAGE_FINAL_STATUSES = [
@@ -2770,6 +2775,7 @@ export const MESSAGE_FINAL_STATUSES = [
   "skipped_no_consent",
   "skipped_disabled",
   "forwarded",
+  "cancelled",
 ] as const satisfies readonly MessageStatus[];
 /**
  * Error codes stored on a message (never provider text). The send-log codes plus: `rejected`
@@ -3124,6 +3130,12 @@ export const message = pgTable(
     check(
       "message_forwarded_check",
       sql`${t.status} <> 'forwarded' or (${t.recipientKind} = 'student' and ${t.channel} is null and ${t.templateId} is null and ${t.defaultTemplateId} is null and ${t.renderedText} is null and ${t.providerMessageId} is null and ${t.costVnd} is null and ${t.lastErrorCode} is null and ${t.attempts} = 0)`,
+    ),
+    // A cancelled message (0037) was withdrawn by the worker before delivery: nothing sent or
+    // charged (it may carry an earlier failed attempt's text and error).
+    check(
+      "message_cancelled_check",
+      sql`${t.status} <> 'cancelled' or (${t.providerMessageId} is null and ${t.costVnd} is null)`,
     ),
   ],
 );
