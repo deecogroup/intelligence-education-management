@@ -3351,3 +3351,510 @@ export const portalLinkToken = pgTable(
     ),
   ],
 );
+
+// ===== Slice D: leads, lead sources and promotions (issue #75, migration 0051) ===============
+
+/**
+ * Lead pipeline stages (defaults row 6). The order is the pipeline order. `enquiry` is the first
+ * stage of a new lead; `enrolled` and `lost` end it (a lead may be reopened). Whether a center
+ * uses the placement-test and trial stages is a tenant setting (`leads.placement_test_stage`,
+ * `leads.trial_stages`, src/lib/settings/registry.ts); the stored values are always these keys.
+ */
+export const LEAD_STAGES = [
+  "enquiry",
+  "placement_test",
+  "trial",
+  "trial_done",
+  "enrolled",
+  "lost",
+] as const;
+export type LeadStage = (typeof LEAD_STAGES)[number];
+/** Why a lead was lost; required when the stage is `lost` (defaults row 114). */
+export const LEAD_LOST_REASONS = [
+  "price",
+  "schedule",
+  "location",
+  "competitor",
+  "no_response",
+  "not_ready",
+  "other",
+] as const;
+export type LeadLostReason = (typeof LEAD_LOST_REASONS)[number];
+/** What a lead history row records: the lead was created, its stage moved, or its salesperson changed. */
+export const LEAD_EVENT_KINDS = ["created", "stage", "assignment"] as const;
+export type LeadEventKind = (typeof LEAD_EVENT_KINDS)[number];
+/**
+ * Built-in lead sources (defaults row 58), created for every center by the trigger
+ * `tenant_default_lead_sources` (0051) and shown with i18n labels unless the owner renames them.
+ * `referral` is the source the referral story (#149) links to.
+ */
+export const LEAD_SOURCE_KEYS = [
+  "walk_in",
+  "phone",
+  "facebook",
+  "zalo",
+  "website",
+  "referral",
+  "other",
+] as const;
+export type LeadSourceKey = (typeof LEAD_SOURCE_KEYS)[number];
+export const LEAD_SOURCE_STATUSES = ["active", "retired"] as const;
+export type LeadSourceStatus = (typeof LEAD_SOURCE_STATUSES)[number];
+/** Most characters of a lead note, a stage-event note or a custom source name. */
+export const LEAD_NOTE_MAX = 1000;
+export const LEAD_SOURCE_NAME_MAX = 100;
+
+/**
+ * Where leads come from (defaults row 58): an editable list per center. Built-in rows carry a
+ * `system_key` and no `name` (the screen shows the i18n label `leads.sources.<key>`) until the
+ * owner renames them; custom rows have a `name` and no key. Retired rows stay for history.
+ * Tenant-level: every role that sees leads reads the list; only the owner edits it (0051).
+ */
+export const leadSource = pgTable(
+  "lead_source",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    systemKey: text("system_key").$type<LeadSourceKey>(),
+    name: text("name"),
+    status: text("status").$type<LeadSourceStatus>().notNull().default("active"),
+    sortOrder: smallint("sort_order").notNull().default(0),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("lead_source_tenant_id_id_key").on(t.tenantId, t.id),
+    uniqueIndex("lead_source_tenant_system_key_key")
+      .on(t.tenantId, t.systemKey)
+      .where(sql`${t.systemKey} is not null`),
+    uniqueIndex("lead_source_tenant_name_key")
+      .on(t.tenantId, sql`lower(${t.name})`)
+      .where(sql`${t.name} is not null`),
+    check(
+      "lead_source_system_key_check",
+      sql`${t.systemKey} is null or ${t.systemKey} in (${inList(LEAD_SOURCE_KEYS)})`,
+    ),
+    check("lead_source_label_check", sql`${t.systemKey} is not null or ${t.name} is not null`),
+    check(
+      "lead_source_name_check",
+      sql`${t.name} is null or char_length(btrim(${t.name})) between 1 and ${sql.raw(String(LEAD_SOURCE_NAME_MAX))}`,
+    ),
+    check("lead_source_status_check", sql`${t.status} in (${inList(LEAD_SOURCE_STATUSES)})`),
+  ],
+);
+
+/**
+ * The pipeline side of a lead (slice D). A lead is a `student` (slice A) in an early status;
+ * this row, keyed by the student, holds its stage, salesperson, source and follow-up date, so
+ * its history stays when the student enrols (architecture.md §4). One row per student.
+ * Branch-scoped (the student's branch when created or moved); read by the student-records roles,
+ * written by owner, branch manager and sales (0051). `stage`, `lost_reason` and
+ * `assigned_user_id` change only through app_lead_move(), app_lead_assign() and
+ * app_lead_assign_round_robin(), which also write `lead_stage_event`.
+ */
+export const lead = pgTable(
+  "lead",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    studentId: uuid("student_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    stage: text("stage").$type<LeadStage>().notNull().default("enquiry"),
+    lostReason: text("lost_reason").$type<LeadLostReason>(),
+    /** The salesperson; NULL = unassigned. */
+    assignedUserId: uuid("assigned_user_id"),
+    leadSourceId: uuid("lead_source_id"),
+    /** Calendar date in the tenant's time zone (ADR 0005 "Time"). */
+    nextFollowUpDate: date("next_follow_up_date"),
+    /** Set by the database when the lead is created and on every stage move. */
+    stageChangedAt: timestamp("stage_changed_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: "lead_pkey", columns: [t.tenantId, t.studentId] }),
+    // No cascade: a student with a pipeline history is a used record (defaults row 18).
+    foreignKey({
+      name: "lead_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }),
+    foreignKey({
+      name: "lead_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "lead_assigned_user_fk",
+      columns: [t.tenantId, t.assignedUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "lead_source_fk",
+      columns: [t.tenantId, t.leadSourceId],
+      foreignColumns: [leadSource.tenantId, leadSource.id],
+    }),
+    foreignKey({
+      name: "lead_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("lead_tenant_branch_stage_idx").on(t.tenantId, t.branchId, t.stage),
+    index("lead_tenant_assigned_user_idx")
+      .on(t.tenantId, t.assignedUserId)
+      .where(sql`${t.assignedUserId} is not null`),
+    index("lead_tenant_source_idx")
+      .on(t.tenantId, t.leadSourceId)
+      .where(sql`${t.leadSourceId} is not null`),
+    index("lead_tenant_branch_follow_up_idx")
+      .on(t.tenantId, t.branchId, t.nextFollowUpDate)
+      .where(sql`${t.nextFollowUpDate} is not null`),
+    index("lead_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check("lead_stage_check", sql`${t.stage} in (${inList(LEAD_STAGES)})`),
+    check(
+      "lead_lost_reason_check",
+      sql`(${t.stage} = 'lost') = (${t.lostReason} is not null) and (${t.lostReason} is null or ${t.lostReason} in (${inList(LEAD_LOST_REASONS)}))`,
+    ),
+  ],
+);
+
+/**
+ * A lead's history (#108 AC3, #109 AC3): creation, every stage move and every change of
+ * salesperson, append-only. Written only by the database (the lead's insert trigger and the
+ * app_lead_* functions, 0051); the app reads it. No branch column: a history row is visible
+ * exactly when its lead is (policy), so it follows the lead to a new branch.
+ */
+export const leadStageEvent = pgTable(
+  "lead_stage_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    studentId: uuid("student_id").notNull(),
+    kind: text("kind").$type<LeadEventKind>().notNull(),
+    fromStage: text("from_stage").$type<LeadStage>(),
+    toStage: text("to_stage").$type<LeadStage>(),
+    lostReason: text("lost_reason").$type<LeadLostReason>(),
+    fromUserId: uuid("from_user_id"),
+    toUserId: uuid("to_user_id"),
+    note: text("note"),
+    /** Who made the change (the context's user); NULL for a system actor. */
+    byUserId: uuid("by_user_id"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "lead_stage_event_lead_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [lead.tenantId, lead.studentId],
+    }),
+    foreignKey({
+      name: "lead_stage_event_from_user_fk",
+      columns: [t.tenantId, t.fromUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "lead_stage_event_to_user_fk",
+      columns: [t.tenantId, t.toUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "lead_stage_event_by_user_fk",
+      columns: [t.tenantId, t.byUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("lead_stage_event_tenant_student_idx").on(t.tenantId, t.studentId, t.occurredAt),
+    index("lead_stage_event_tenant_from_user_idx")
+      .on(t.tenantId, t.fromUserId)
+      .where(sql`${t.fromUserId} is not null`),
+    index("lead_stage_event_tenant_to_user_idx")
+      .on(t.tenantId, t.toUserId)
+      .where(sql`${t.toUserId} is not null`),
+    index("lead_stage_event_tenant_by_user_idx")
+      .on(t.tenantId, t.byUserId)
+      .where(sql`${t.byUserId} is not null`),
+    check("lead_stage_event_kind_check", sql`${t.kind} in (${inList(LEAD_EVENT_KINDS)})`),
+    check(
+      "lead_stage_event_stages_check",
+      sql`(${t.fromStage} is null or ${t.fromStage} in (${inList(LEAD_STAGES)}))
+          and (${t.toStage} is null or ${t.toStage} in (${inList(LEAD_STAGES)}))`,
+    ),
+    check(
+      "lead_stage_event_shape_check",
+      sql`(${t.kind} = 'created' and ${t.fromStage} is null and ${t.toStage} is not null and ${t.fromUserId} is null)
+          or (${t.kind} = 'stage' and ${t.fromStage} is not null and ${t.toStage} is not null
+              and ${t.fromStage} <> ${t.toStage} and ${t.fromUserId} is null and ${t.toUserId} is null)
+          or (${t.kind} = 'assignment' and ${t.fromStage} is null and ${t.toStage} is null
+              and ${t.fromUserId} is distinct from ${t.toUserId})`,
+    ),
+    check(
+      "lead_stage_event_lost_reason_check",
+      sql`(${t.lostReason} is null or (${t.toStage} = 'lost' and ${t.lostReason} in (${inList(LEAD_LOST_REASONS)})))
+          and (${t.toStage} is distinct from 'lost' or ${t.lostReason} is not null)`,
+    ),
+    check(
+      "lead_stage_event_note_check",
+      sql`${t.note} is null or char_length(${t.note}) between 1 and ${sql.raw(String(LEAD_NOTE_MAX))}`,
+    ),
+  ],
+);
+
+/**
+ * Round-robin pointer per branch (defaults row 7, #109): the salesperson who got the branch's
+ * last automatic assignment. Written only by app_lead_assign_round_robin() (SECURITY DEFINER,
+ * 0051), which locks the row, so two leads assigned at the same time never get the same turn;
+ * the app may read it.
+ */
+export const leadAssignmentPointer = pgTable(
+  "lead_assignment_pointer",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    lastUserId: uuid("last_user_id"),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: "lead_assignment_pointer_pkey", columns: [t.tenantId, t.branchId] }),
+    foreignKey({
+      name: "lead_assignment_pointer_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "lead_assignment_pointer_last_user_fk",
+      columns: [t.tenantId, t.lastUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("lead_assignment_pointer_tenant_last_user_idx")
+      .on(t.tenantId, t.lastUserId)
+      .where(sql`${t.lastUserId} is not null`),
+  ],
+);
+
+export const PROMOTION_KINDS = ["standard", "sibling", "early_renewal"] as const;
+export type PromotionKind = (typeof PROMOTION_KINDS)[number];
+export const PROMOTION_DISCOUNT_TYPES = ["percent", "amount"] as const;
+export type PromotionDiscountType = (typeof PROMOTION_DISCOUNT_TYPES)[number];
+/** `draft`: proposed (a branch manager's draft, #110 AC4), never applied; `withdrawn`: ended early, kept for history. */
+export const PROMOTION_STATUSES = ["draft", "active", "withdrawn"] as const;
+export type PromotionStatus = (typeof PROMOTION_STATUSES)[number];
+export const PROMOTION_NAME_MAX = 200;
+
+/**
+ * A promotion (spec 05, #110-#112). Restricted like list prices (defaults row 36, ADR 0006 §2
+ * "promotion family"): read by owner, branch manager, accountant and sales whose branches it is
+ * offered at (sales: not drafts), never by HR or teachers (app_can_read_promotion); written by
+ * the owner, and as drafts by a branch manager for their own branches (app_can_manage_promotion).
+ * Tenant-level header (a promotion spans branches) with its branches in `promotion_branch` and
+ * courses in `promotion_course` (or `all_courses`). `times_used` is maintained by the database
+ * when a discount line is written or removed (0051), never by the app.
+ */
+export const promotion = pgTable(
+  "promotion",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind").$type<PromotionKind>().notNull().default("standard"),
+    discountType: text("discount_type").$type<PromotionDiscountType>().notNull(),
+    /** Percent off in basis points (1250 = 12.5 %), when discount_type = 'percent' (ADR 0005). */
+    percentBp: integer("percent_bp"),
+    /** Amount off in whole đồng, when discount_type = 'amount'. */
+    amountVnd: bigint("amount_vnd", { mode: "number" }),
+    allCourses: boolean("all_courses").notNull().default(false),
+    /** Calendar dates in the tenant's time zone, inclusive; valid_to NULL = no end date. */
+    validFrom: date("valid_from").notNull(),
+    validTo: date("valid_to"),
+    /** Defaults row 56: combines with other promotions only when marked. */
+    combinable: boolean("combinable").notNull().default(false),
+    /** NULL = no limit. */
+    usageLimit: integer("usage_limit"),
+    timesUsed: integer("times_used").notNull().default(0),
+    /** Early renewal only (#112 AC2): the window before the current enrolment ends, in days. */
+    renewalWindowDays: smallint("renewal_window_days"),
+    status: text("status").$type<PromotionStatus>().notNull().default("draft"),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    /** Written-by transaction (app_stamp_write_xact): a branch manager's new draft before its branches. */
+    lastWriteXact: lastWriteXact(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("promotion_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "promotion_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("promotion_tenant_status_valid_idx").on(t.tenantId, t.status, t.validFrom),
+    index("promotion_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check(
+      "promotion_name_check",
+      sql`char_length(btrim(${t.name})) between 1 and ${sql.raw(String(PROMOTION_NAME_MAX))}`,
+    ),
+    check("promotion_kind_check", sql`${t.kind} in (${inList(PROMOTION_KINDS)})`),
+    check(
+      "promotion_discount_type_check",
+      sql`${t.discountType} in (${inList(PROMOTION_DISCOUNT_TYPES)})`,
+    ),
+    check(
+      "promotion_value_check",
+      sql`(${t.discountType} = 'percent' and ${t.amountVnd} is null and ${t.percentBp} between 1 and 10000)
+          or (${t.discountType} = 'amount' and ${t.percentBp} is null and ${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000)`,
+    ),
+    check("promotion_valid_dates_check", sql`${t.validTo} is null or ${t.validTo} >= ${t.validFrom}`),
+    check(
+      "promotion_usage_check",
+      sql`${t.timesUsed} >= 0 and (${t.usageLimit} is null or (${t.usageLimit} > 0 and ${t.timesUsed} <= ${t.usageLimit}))`,
+    ),
+    check(
+      "promotion_renewal_window_check",
+      sql`(${t.kind} = 'early_renewal') = (${t.renewalWindowDays} is not null)
+          and (${t.renewalWindowDays} is null or ${t.renewalWindowDays} between 1 and 365)`,
+    ),
+    check("promotion_status_check", sql`${t.status} in (${inList(PROMOTION_STATUSES)})`),
+  ],
+);
+
+/**
+ * Branches where a promotion applies (#110 AC1; "all branches" = one row per branch). Visible to
+ * the tuition-family roles of the whole center (no figures), so a branch manager's right to edit
+ * a draft can check that every branch is theirs; added and removed by whoever may manage the
+ * promotion, at branches they hold (0051).
+ */
+export const promotionBranch = pgTable(
+  "promotion_branch",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    promotionId: uuid("promotion_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "promotion_branch_pkey", columns: [t.tenantId, t.promotionId, t.branchId] }),
+    foreignKey({
+      name: "promotion_branch_promotion_fk",
+      columns: [t.tenantId, t.promotionId],
+      foreignColumns: [promotion.tenantId, promotion.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "promotion_branch_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    index("promotion_branch_tenant_branch_idx").on(t.tenantId, t.branchId),
+  ],
+);
+
+/** Courses a promotion applies to, unless promotion.all_courses (#110 AC1). Visible with the promotion. */
+export const promotionCourse = pgTable(
+  "promotion_course",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    promotionId: uuid("promotion_id").notNull(),
+    courseId: uuid("course_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "promotion_course_pkey", columns: [t.tenantId, t.promotionId, t.courseId] }),
+    foreignKey({
+      name: "promotion_course_promotion_fk",
+      columns: [t.tenantId, t.promotionId],
+      foreignColumns: [promotion.tenantId, promotion.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "promotion_course_course_fk",
+      columns: [t.tenantId, t.courseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
+    index("promotion_course_tenant_course_idx").on(t.tenantId, t.courseId),
+  ],
+);
+
+/**
+ * A discount applied to an enrolment's price (#25, #111): one row per promotion applied to one
+ * price revision, with the amount in whole đồng. Restricted (tuition family, ADR 0006 §2) and
+ * strictly append-only (ADR 0005). Written by slice A only as part of a price decision: a line
+ * is accepted only in the transaction that inserted its `enrolment_price` revision, for an
+ * active promotion valid today at the enrolment's branch and course, within its usage limit and
+ * the combinable rule; the promotion's `times_used` goes up in the same statement (trigger
+ * enrolment_discount_guard, 0051). Removed only with its enrolment (cascade), which gives the
+ * use back.
+ */
+export const enrolmentDiscount = pgTable(
+  "enrolment_discount",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    /** The enrolment_price revision this discount is part of. */
+    priceRevision: smallint("price_revision").notNull(),
+    promotionId: uuid("promotion_id").notNull(),
+    amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
+    /** Set by the database (the context's user). */
+    createdBy: uuid("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("enrolment_discount_tenant_price_promotion_key").on(
+      t.tenantId,
+      t.enrolmentId,
+      t.priceRevision,
+      t.promotionId,
+    ),
+    foreignKey({
+      name: "enrolment_discount_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "enrolment_discount_price_fk",
+      columns: [t.tenantId, t.enrolmentId, t.priceRevision],
+      foreignColumns: [enrolmentPrice.tenantId, enrolmentPrice.enrolmentId, enrolmentPrice.revision],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "enrolment_discount_promotion_fk",
+      columns: [t.tenantId, t.promotionId],
+      foreignColumns: [promotion.tenantId, promotion.id],
+    }),
+    foreignKey({
+      name: "enrolment_discount_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("enrolment_discount_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt),
+    index("enrolment_discount_tenant_promotion_idx").on(t.tenantId, t.promotionId),
+    index("enrolment_discount_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check(
+      "enrolment_discount_amount_vnd_check",
+      sql`${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000`,
+    ),
+  ],
+);

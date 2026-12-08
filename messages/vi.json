@@ -2537,6 +2537,24 @@
         "help": "Mã học viên mới bắt đầu bằng tiền tố này, ví dụ HV. Dùng 1 đến 10 ký tự: chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang. Mã đã có không đổi."
       }
     },
+    "leads": {
+      "placement_test_stage": {
+        "label": "Có giai đoạn Kiểm tra đầu vào",
+        "help": "Tắt nếu trung tâm không kiểm tra đầu vào học viên tiềm năng; giai đoạn này sẽ không hiện trong quy trình tư vấn."
+      },
+      "trial_stages": {
+        "label": "Có giai đoạn Học thử và Đã học thử",
+        "help": "Tắt nếu trung tâm không cho học viên tiềm năng học thử; hai giai đoạn này sẽ không hiện trong quy trình tư vấn."
+      },
+      "assignment_mode": {
+        "label": "Phân công người phụ trách học viên tiềm năng mới",
+        "help": "Lần lượt: học viên tiềm năng chưa có người phụ trách được giao lần lượt cho từng tư vấn viên của chi nhánh. Thủ công: quản lý tự giao.",
+        "options": {
+          "round_robin": "Lần lượt",
+          "manual": "Thủ công"
+        }
+      }
+    },
     "portal": {
       "students_see_payments": {
         "label": "Học viên xem được học phí",

@@ -470,6 +470,8 @@ describe("listCenterRules (AC2, AC6)", () => {
       "tuition",
       "schedule",
       "student_care",
+      // Slice D's lead settings (#75): stages and assignment mode.
+      "sales",
       "portal",
     ]);
     const all = view.groups.flatMap((g) => g.rules);

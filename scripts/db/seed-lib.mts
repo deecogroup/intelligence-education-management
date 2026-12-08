@@ -25,6 +25,7 @@ import {
   courseBranch,
   courseFee,
   enrolment,
+  enrolmentDiscount,
   enrolmentPrice,
   exercise,
   guardian,
@@ -32,6 +33,8 @@ import {
   importJob,
   importMapping,
   importRow,
+  lead,
+  leadSource,
   lessonReport,
   loginAttempt,
   message,
@@ -42,6 +45,9 @@ import {
   portalAccount,
   portalAccountStudent,
   portalLinkToken,
+  promotion,
+  promotionBranch,
+  promotionCourse,
   room,
   schoolClass,
   student,
@@ -120,6 +126,9 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
       { tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) },
       async (tx) => {
         await seedRecords(tx, t);
+        // In the same transaction as the enrolment prices: a discount line is accepted only with
+        // the price revision it belongs to (enrolment_discount_guard, 0051).
+        await seedGrowth(tx, t);
         await seedPayments(tx, t);
         await seedSchedule(tx, t);
         await seedMessages(tx, t);
@@ -281,6 +290,55 @@ async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
   await tx
     .insert(portalAccountStudent)
     .values(pa.studentIds.map((studentId) => ({ tenantId, portalAccountId: pa.id, studentId })));
+}
+
+/**
+ * Slice D (#75): promotions with their branches and courses, the discount lines of the seeded
+ * price decisions (which raise the promotion's times_used), and leads. Leads are created as the
+ * app creates them; stage moves and round-robin assignment go through app_lead_move() and
+ * app_lead_assign_round_robin(), the only writers of those columns and of the history. Every
+ * center already has the built-in lead sources (trigger tenant_default_lead_sources).
+ */
+async function seedGrowth(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const g = t.records.growth;
+  await tx.insert(promotion).values(
+    g.promotions.map((p) => ({
+      id: p.id,
+      tenantId,
+      name: p.name,
+      discountType: p.discountType,
+      percentBp: p.percentBp,
+      amountVnd: p.amountVnd,
+      allCourses: p.allCourses,
+      validFrom: p.validFrom,
+      combinable: p.combinable,
+      status: p.status,
+    })),
+  );
+  await tx
+    .insert(promotionBranch)
+    .values(g.promotions.flatMap((p) => p.branchIds.map((branchId) => ({ tenantId, promotionId: p.id, branchId }))));
+  const courseRows = g.promotions.flatMap((p) => p.courseIds.map((courseId) => ({ tenantId, promotionId: p.id, courseId })));
+  if (courseRows.length > 0) await tx.insert(promotionCourse).values(courseRows);
+  if (g.discounts.length > 0) {
+    await tx.insert(enrolmentDiscount).values(g.discounts.map((d) => ({ ...d, tenantId, priceRevision: 1 })));
+  }
+  const sources = await tx.select({ id: leadSource.id, key: leadSource.systemKey }).from(leadSource);
+  const sourceId = (key: string) => sources.find((s) => s.key === key)!.id;
+  for (const l of g.leads) {
+    await tx.insert(lead).values({
+      tenantId,
+      studentId: l.studentId,
+      branchId: l.branchId,
+      leadSourceId: sourceId(l.sourceKey),
+      nextFollowUpDate: l.nextFollowUpDate,
+    });
+    if (l.moveTo) {
+      await tx.execute(sql`select app_lead_move(${l.studentId}::uuid, ${l.moveTo}, null, 'Hẹn kiểm tra đầu vào (mẫu)')`);
+    }
+    if (l.roundRobin) await tx.execute(sql`select app_lead_assign_round_robin(${l.studentId}::uuid)`);
+  }
 }
 
 /**

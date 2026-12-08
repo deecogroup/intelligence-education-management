@@ -374,7 +374,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -2953,7 +2953,105 @@ app_registration_form_detail(p_enrolment_id uuid)   -- SECURITY INVOKER, STABLE;
   sees the placeholder mark, the owner edits the policy text and a newly opened form shows it,
   HR and a teacher get 403.
 
+### Migrated: leads, lead sources and promotions (issue #75, `drizzle/0051_leads_promotions.sql`)
+
+Journal idx 47, tag `0051_leads_promotions` (`when` 1796744000000, after `0049_registration_form`;
+snapshot `0051_snapshot.json` chained after `0049_snapshot.json`). `0050` is claimed by another
+thread: whichever merges second re-stamps its `when` above the other's and rechains its snapshot
+(`prevId`). Rollback `drizzle/down/0051_leads_promotions.sql` refuses while any lead, promotion or
+discount exists or a center changed its lead sources (tested). No audit action is added: #108-#112
+add theirs (promotion changes carrying values go into the `tuition` category of
+`app_audit_action_category`). Tested as `iem_app` per role in `tests/db/leads-promotions.test.ts`.
+
+| Table | Scope (RLS) | Extra restriction | App grants |
+|---|---|---|---|
+| `lead_source` | tenant | read `app_can_see_student_records()`; writes owner only (`TO iem_app`): insert custom rows only (`system_key IS NULL`), delete custom rows only | S I D, U on `name`, `status`, `sort_order`, `version`, `updated_at` |
+| `lead` (PK `tenant_id, student_id`) | branch | read `app_can_see_student_records()`; insert/update `app_can_write_student_records()` (PUBLIC, so the definers are bound too); delete false for every role | S I, U on `branch_id`, `lead_source_id`, `next_follow_up_date`, `version`, `updated_at` |
+| `lead_stage_event` (no branch column) | tenant | read: records roles and the lead visible (`EXISTS lead`), so history follows the lead; insert: lead writers (definers only); update/delete false for every role | S |
+| `lead_assignment_pointer` (PK `tenant_id, branch_id`) | branch | read records roles; insert/update lead writers (definer only); delete false | S |
+| `promotion` (tenant-level, restricted) | tenant | read `app_can_read_promotion(id, status) OR app_xact_wrote(last_write_xact)`; insert/update owner, or branch manager with `status = 'draft'`; update/delete `app_can_manage_promotion(id)` (writes `TO iem_app`) | S I D, U on every column but `times_used`, `created_by`, `created_at`, `last_write_xact` |
+| `promotion_branch` | tenant-wide read (catalog allowlist, branch-checked writes) | read: owner, branch manager, accountant, sales; insert/delete `app_branch_allowed(branch_id) AND app_can_manage_promotion(promotion_id)` | S I D |
+| `promotion_course` | tenant | read: the promotion visible; insert/delete `app_can_manage_promotion(promotion_id)` | S I D |
+| `enrolment_discount` (restricted, append-only) | branch | read `app_can_read_tuition`, insert `app_can_write_tuition`; update/delete false for every role (removed only by the enrolment cascade) | S I |
+
+**Lead contract (slice D, #108, #109).**
+- A lead is a `student` (slice A) plus one `lead` row keyed by the student. Creating a lead = A's
+  student insert, then `INSERT INTO lead (tenant_id, student_id, branch_id, assigned_user_id,
+  lead_source_id, next_follow_up_date[, stage])` in the same transaction. The database sets
+  `created_by`, `created_at`, `stage_changed_at` and writes the `created` history row
+  (`lead_created_event`, definer). Students imported or entered before #108 have no `lead` row:
+  the pipeline lists `student` (status `lead`) left-joined to `lead` and creates the row on the
+  first action (no backfill in `0051`).
+- Checks after row security (trigger `lead_guard`, 23514 unless noted): `lead_student_branch`
+  (the lead is at its student's current branch, on insert and when `branch_id` changes; a
+  transfer moves the student, then the lead), `lead_assignee` (`app_lead_assignee_ok`: active
+  owner, or active sales user or branch manager assigned to the branch; also re-checked when the
+  branch changes, so unassign first), `lead_assign_self_only` (42501: sales may name only
+  themselves on a new lead), `lead_source_retired`, `lead_immutable`, `lead_lost_reason_check`.
+- `app_lead_move(student_id, to_stage, lost_reason, note) → event id`: any stage to any other;
+  `lost` requires a reason from `LEAD_LOST_REASONS` (defaults row 114), others none. Which stages a
+  center uses is the settings `leads.placement_test_stage` and `leads.trial_stages` (registry,
+  ADR 0013; TypeScript only), checked by the lead service. Slice A's enrolment flow calls D's
+  `markLeadEnrolled` (to be written in #108), which calls `app_lead_move(..., 'enrolled', ...)`
+  when the student has a lead row in another stage (#108 AC4).
+- `app_lead_assign(student_id, user_id | null, note) → event id`: owner and branch manager assign,
+  reassign or unassign; sales only take an unassigned lead for themselves (`lead_assign_self_only`,
+  42501; #109 AC6). `lead_assignee_unchanged` when nothing changes.
+- `app_lead_assign_round_robin(student_id) → user id | null` (defaults rows 7, 115): next active
+  `sales` user of the lead's branch after the branch pointer, ordered by user id, wrapping; NULL
+  (nothing written) when the branch has none. Locks the lead, then the pointer row (created on
+  first use with `ON CONFLICT DO NOTHING`), so concurrent calls take turns (two-connection test).
+  Sales may call it only for an unassigned lead. The service calls it only when
+  `leads.assignment_mode` is `round_robin` (#109 AC5).
+- All three are `SECURITY DEFINER` with a pinned `search_path`, bound by the PUBLIC policies in
+  the caller's context: P0002 for a lead the caller cannot see, 42501 for roles that do not write
+  leads (accountant, HR, teacher, portal, system). History rows carry `clock_timestamp()`.
+- `student.lead_source` (free text, `0018`) stays slice A's column for imports and the student
+  form; `lead.lead_source_id` is the pipeline's source. Reports by source read `lead`.
+
+**Lead sources** (defaults row 58): rows, not a registry setting (`0005` "Enumerations": leads
+reference them by id, renames and retirement keep history, reports group by them). Built-in rows
+(`system_key` in `LEAD_SOURCE_KEYS`, `name` NULL: the screen shows `leads.sources.<key>` from
+i18n until the owner renames one) are created by the migration for existing centers and by trigger
+`tenant_default_lead_sources` (AFTER INSERT on `tenant`) for new ones, so provisioning needs no
+extra step. Custom rows have a `name` (unique per center, case-insensitive).
+
+**Promotion contract (slice D, #110-#112).**
+- Header `promotion` (name, `kind` standard / sibling / early_renewal, `discount_type` percent
+  (`percent_bp`, 1-10000) or amount (`amount_vnd`), `all_courses`, `valid_from`/`valid_to`
+  inclusive dates in the tenant zone, `combinable` (defaults row 56), `usage_limit`, `times_used`,
+  `renewal_window_days` for early renewal only, `status` draft / active / withdrawn, `created_by`),
+  branches in `promotion_branch` ("all branches" = one row per branch, defaults row 116), courses
+  in `promotion_course` unless `all_courses`. "Scheduled" and "expired" (#110 AC5) are derived from
+  the dates. `promotion_guard` sets `times_used = 0`, `created_by`, `created_at` on insert.
+- A branch manager creates a draft and adds its branches in one transaction (the row is visible
+  to its writer through `app_xact_wrote(last_write_xact)` until it has a branch); afterwards they
+  edit or delete it only while it is a draft and all its branches are theirs. Only the owner sets
+  `active`.
+
+**Discount lines (AC4; slice A writes, D computes).** In the transaction that inserts an
+`enrolment_price` revision, slice A inserts one `enrolment_discount (branch_id, enrolment_id,
+price_revision, promotion_id, amount_vnd)` per promotion from D's quote. Trigger
+`enrolment_discount_guard` (AFTER INSERT, definer) refuses with 23514 and a constraint name:
+`enrolment_discount_price_decision` (revision not written by this transaction),
+`enrolment_discount_promotion_unavailable` (not active, not valid today in the tenant zone, not at
+the branch or not for the course, or not readable by the caller), `enrolment_discount_usage_limit`,
+`enrolment_discount_not_combinable`, `enrolment_discount_over_list_price`; on success it raises
+`times_used` (promotion row locked, so the last use cannot be taken twice). Deleting the enrolment
+(owner, a mistake) cascades and gives the use back (`enrolment_discount_release`).
+- **Follow-up for #111 (price calculator):** `enrolment_price_fee_guard` (`0021`) still requires a
+  non-owner's revision 1 to equal the fee. #111 needs a migration that lets a non-owner insert
+  `agreed = list - Σ discount lines` (a deferred constraint trigger checked at commit) and
+  extends `app_registration_form_detail` with the itemised discounts (`0049` note). Request it in
+  #111.
+
 ## 5. Open items
+
+- **Lead lost reasons** (`0051`, defaults row 114): a fixed `CHECK` list, while the glossary says
+  the reason list is a tenant setting. If the owner wants per-center reasons, a migration turns it
+  into rows like `lead_source` (codes kept as built-in keys).
+- **Price decisions with promotions** (`0051`, #111): see "Migrated: leads, lead sources and
+  promotions", follow-up for `enrolment_price_fee_guard`.
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
   the old class's branch do not see the excused pre-fill (the `system` actor does). Revisit with the

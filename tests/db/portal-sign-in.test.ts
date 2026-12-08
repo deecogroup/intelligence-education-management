@@ -1263,6 +1263,12 @@ describe("SECURITY DEFINER inventory", () => {
       "app_import_payment(p_import_row_id uuid, p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_external_receipt_number text)",
       "app_import_undo_payments(p_job_id uuid)",
       "app_import_used_records(p_job_id uuid)",
+      // 0051_leads_promotions (#75): the only writers of a lead's stage, salesperson, history and
+      // round-robin pointer (the app has no UPDATE on those columns, no INSERT on the history or
+      // pointer); bound by the tables' policies in the caller's context.
+      "app_lead_assign(p_student_id uuid, p_user_id uuid, p_note text)",
+      "app_lead_assign_round_robin(p_student_id uuid)",
+      "app_lead_move(p_student_id uuid, p_to_stage text, p_lost_reason text, p_note text)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
       // 0033_message_render: the worker's fan-out targets and render values (system actor only).
@@ -1312,6 +1318,12 @@ describe("SECURITY DEFINER inventory", () => {
       "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
       "class_session_busy_sync()",
+      // 0051_leads_promotions (#75): a discount line's checks raise the promotion's usage count
+      // (no app grant on times_used), and its removal gives the use back.
+      "enrolment_discount_guard()",
+      "enrolment_discount_release()",
+      // 0051_leads_promotions (#75): the `created` history row of a new lead.
+      "lead_created_event()",
       "lesson_report_relink()",
       "resolve_tenant(p_subdomain text)",
     ]);
