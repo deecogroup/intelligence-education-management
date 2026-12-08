@@ -37,12 +37,15 @@ jobs:
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: 1
+      # Pack with tar: upload-artifact follows symlinks and would copy pnpm's symlinked packages
+      # (pdfkit) out of node_modules/.pnpm, so their dependencies (fontkit) no longer resolve.
+      - name: Pack build
+        run: tar -cf next-build.tar .next
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
           name: next-build
-          path: .next
-          include-hidden-files: true
+          path: next-build.tar
           retention-days: 1
 
   db:
@@ -131,7 +134,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: next-build
-          path: .next
+      - name: Unpack build
+        run: tar -xf next-build.tar && rm next-build.tar
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e --trace off
       - name: Upload Playwright report on failure
