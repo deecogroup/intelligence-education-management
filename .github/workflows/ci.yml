@@ -180,6 +180,14 @@ jobs:
           before=$(count)
           docker compose run --rm migrate
           test "$(count)" = "$before"
+      - name: Message queue worker is running (#80)
+        run: |
+          for i in $(seq 1 20); do
+            if docker compose logs worker | grep -q "message worker started"; then exit 0; fi
+            sleep 3
+          done
+          echo "The worker did not start" >&2
+          exit 1
       - name: App role sees no tenants without tenant context (RLS)
         run: |
           docker compose exec -T -e PGPASSWORD=dev_app_pw db \
