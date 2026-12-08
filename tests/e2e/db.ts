@@ -151,3 +151,11 @@ export async function deleteTeachersNamed(t: SeedCenter, names: string[]): Promi
     }
   });
 }
+
+/** Removes classes an end-to-end test created (exact codes; their patterns go with them). */
+export async function deleteClassesCoded(t: SeedCenter, codes: string[]): Promise<void> {
+  if (codes.length === 0) return;
+  await asOwner(t, async (tx) => {
+    for (const code of codes) await tx.execute(sql`delete from class where tenant_id = ${t.id} and code = ${code}`);
+  });
+}
