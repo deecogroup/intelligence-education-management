@@ -1253,6 +1253,10 @@ describe("SECURITY DEFINER inventory", () => {
       "app_import_used_records(p_job_id uuid)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
+      // 0030_message_queue: recipient resolution and the enqueue checks (architecture.md §4).
+      "app_message_recipient(p_message_id uuid)",
+      "app_message_recipient_in_branch(p_student_id uuid, p_guardian_id uuid, p_branch_id uuid)",
+      "app_message_related_belongs(p_related_type text, p_related_id uuid, p_student_id uuid, p_branch_id uuid)",
       // 0029_next_session_day: the exercise due date default (same gate and switch as the pre-fill).
       "app_next_session_day(p_class_session_id uuid)",
       "app_next_student_codes(p_count integer)",
@@ -1305,6 +1309,14 @@ describe("SECURITY DEFINER inventory", () => {
     for (const f of r.filter((x) => ["app_class_roster", "app_session_roster", "app_session_absences"].some((n) => x.name.startsWith(n)))) {
       expect([f.config, f.app, f.volatility], f.name).toEqual([pinned, true, "s"]);
     }
+    // Added by 0030_message_queue, all read-only: the message worker's recipient lookup (system
+    // actor only), and the boolean recipient-in-branch and related-record checks of the message
+    // INSERT policy.
+    expect(r.filter((x) => x.name.startsWith("app_message_re")).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      ["app_message_recipient", pinned, true, "s"],
+      ["app_message_recipient_in_branch", pinned, true, "s"],
+      ["app_message_related_belongs", pinned, true, "s"],
+    ]);
     // Trigger functions are not callable by the app.
     for (const f of r.filter((x) => x.name.endsWith("_guard()") || x.name.endsWith("_sync()"))) {
       expect(f.app, f.name).toBe(false);

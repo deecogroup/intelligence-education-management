@@ -739,6 +739,11 @@ describe("rollback of 0015", () => {
   it("runs down and up again cleanly (inside one rolled-back transaction)", async () => {
     const seen: Record<string, unknown> = {};
     await ownerRolledBack(async (tx) => {
+      // Other test files commit audit rows with actions of later migrations (e.g. import.undone from
+      // syllabus-import-service); the down script restores an older action list, so the log is
+      // cleared inside this rolled-back transaction.
+      await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY; DELETE FROM audit_log;
+        ALTER TABLE audit_log FORCE ROW LEVEL SECURITY;`);
       await tx.unsafe(downSql);
       const [d] = await tx`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'audit_log_action_check'`;
       seen.downHasRoom = String(d.def).includes("room.created");

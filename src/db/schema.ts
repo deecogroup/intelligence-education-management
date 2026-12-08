@@ -2343,3 +2343,525 @@ export const messageSendLog = pgTable(
     ),
   ],
 );
+
+// ---------------------------------------------------------------------------------------------
+// Message queue, templates and portal links (issue #74, drizzle/0030_message_queue.sql, ADR 0011)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Automatic message types (#80, #82). Code-defined (the code that triggers them), so a CHECK
+ * list, not rows. The weekly owner summary goes to staff, not families, and arrives with its
+ * own recipient kind in week 5.
+ */
+export const MESSAGE_TYPES = [
+  "absent_notice",
+  "absence_confirmation",
+  "lesson_report_ready",
+  "homework_reminder",
+  "payment_reminder",
+  "overdue_reminder",
+  "renewal_reminder",
+  "makeup_confirmation",
+  "makeup_reminder",
+  "schedule_change",
+  "consent_request",
+] as const;
+export type MessageType = (typeof MESSAGE_TYPES)[number];
+/** Types sent without recorded `messages` consent (defaults row 27). One-time codes never queue. */
+export const CONSENT_EXEMPT_MESSAGE_TYPES = ["consent_request"] as const satisfies readonly MessageType[];
+/** message_setting.sending_mode (defaults row 53: every type `automatic` until the owner says). */
+export const MESSAGE_SENDING_MODES = ["automatic", "staff_approval"] as const;
+export type MessageSendingMode = (typeof MESSAGE_SENDING_MODES)[number];
+/** Who a message goes to: a guardian of the student, or the student. */
+export const MESSAGE_RECIPIENT_KINDS = ["guardian", "student"] as const;
+export type MessageRecipientKind = (typeof MESSAGE_RECIPIENT_KINDS)[number];
+/**
+ * message.related_type: the record a message is about (no foreign key; related_id is its id).
+ * A CHECK list, extended by the migration that adds a new kind of record (e.g. a payment
+ * schedule). For a staff request the database checks that the record exists, is in the
+ * message's branch and belongs to the student (app_message_related_belongs, 0030); the worker
+ * re-checks before rendering and records `related_mismatch` (ADR 0011 §3).
+ * `student`: the student themselves (consent request); `enrolment`; `class_session`,
+ * `lesson_report` and `exercise` (the student is on the class roster); `absence_report`.
+ */
+export const MESSAGE_RELATED_TYPES = [
+  "student",
+  "enrolment",
+  "class_session",
+  "lesson_report",
+  "exercise",
+  "absence_report",
+] as const;
+export type MessageRelatedType = (typeof MESSAGE_RELATED_TYPES)[number];
+/**
+ * The related record each message type is about (message_type_related_check, 0030, review of
+ * #74): a tuition reminder names an enrolment, never a session or the student, so the worker
+ * renders amounts only from an enrolment, and a care message never names an enrolment.
+ */
+export const MESSAGE_RELATED_TYPE_OF = {
+  absent_notice: "class_session",
+  absence_confirmation: "absence_report",
+  lesson_report_ready: "lesson_report",
+  homework_reminder: "exercise",
+  payment_reminder: "enrolment",
+  overdue_reminder: "enrolment",
+  renewal_reminder: "enrolment",
+  makeup_confirmation: "class_session",
+  makeup_reminder: "class_session",
+  schedule_change: "class_session",
+  consent_request: "student",
+} as const satisfies Record<MessageType, MessageRelatedType>;
+/**
+ * Which message types a signed-in staff role may enqueue (message_insert through
+ * app_message_type_allowed, 0030, ADR 0011 §3; roles.md). Tuition messages (payment, overdue,
+ * renewal) only for roles that see tuition; a teacher only the care messages of their own
+ * sessions; HR none. The system actor (jobs) is not limited by role. Change together with
+ * app_message_type_allowed (tests/db/message-queue.test.ts compares them).
+ */
+export const MESSAGE_TYPES_BY_ROLE = {
+  owner: MESSAGE_TYPES,
+  branch_manager: MESSAGE_TYPES,
+  accountant: ["payment_reminder", "overdue_reminder"],
+  sales: [
+    "absence_confirmation",
+    "makeup_confirmation",
+    "makeup_reminder",
+    "payment_reminder",
+    "overdue_reminder",
+    "renewal_reminder",
+    "consent_request",
+  ],
+  hr: [],
+  teacher: [
+    "absent_notice",
+    "lesson_report_ready",
+    "homework_reminder",
+    "makeup_confirmation",
+    "makeup_reminder",
+    "schedule_change",
+  ],
+} as const satisfies Record<StaffRole, readonly MessageType[]>;
+/** Channels a template is written for; the fake channel renders the `sms` template. */
+export const MESSAGE_TEMPLATE_CHANNELS = ["zalo", "sms"] as const;
+export type MessageTemplateChannel = (typeof MESSAGE_TEMPLATE_CHANNELS)[number];
+/**
+ * message.status. `queued` waits for the worker (also after quiet hours end); `sending` is set
+ * just before the channel call, so a crash leaves a visible unknown outcome instead of a resend.
+ * `sent`, `failed`, `skipped_no_consent` and `skipped_disabled` are final (trigger message_guard).
+ */
+export const MESSAGE_STATUSES = [
+  "queued",
+  "waiting_approval",
+  "held_quiet_hours",
+  "sending",
+  "sent",
+  "failed",
+  "skipped_no_consent",
+  "skipped_disabled",
+] as const;
+export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
+export const MESSAGE_FINAL_STATUSES = [
+  "sent",
+  "failed",
+  "skipped_no_consent",
+  "skipped_disabled",
+] as const satisfies readonly MessageStatus[];
+/**
+ * Error codes stored on a message (never provider text). The send-log codes plus: `rejected`
+ * (permanent provider refusal), `channel_not_configured`, `no_address` (no phone on record),
+ * `not_linked` (the guardian is no longer linked to the student, or the student no longer
+ * belongs to the message's branch), `recipient_not_allowed` (the student's `message_recipient`
+ * excludes this recipient kind), `template_missing`, `related_mismatch` (the related record is
+ * gone or no longer belongs to the message's student and branch; nothing is rendered).
+ */
+export const MESSAGE_ERRORS = [
+  ...MESSAGE_SEND_ERRORS,
+  "rejected",
+  "channel_not_configured",
+  "no_address",
+  "not_linked",
+  "recipient_not_allowed",
+  "template_missing",
+  "related_mismatch",
+] as const;
+export type MessageError = (typeof MESSAGE_ERRORS)[number];
+/** Named template parameters: `{ten_hoc_vien}` is stored as `ten_hoc_vien`. */
+export const MESSAGE_PARAMETER_PATTERN = "^[a-z][a-z0-9_]{0,39}$";
+/** Longest template body and rendered text (an SMS of 3 segments is far below). */
+export const MESSAGE_TEXT_MAX = 2000;
+/** Quiet hours (defaults row 2): minutes after local midnight, tenant settings read by app_message_rules. */
+export const MESSAGE_QUIET_HOURS_START_SETTING = "messaging.quiet_hours_start_minute";
+export const MESSAGE_QUIET_HOURS_END_SETTING = "messaging.quiet_hours_end_minute";
+export const MESSAGE_QUIET_HOURS_DEFAULTS = { startMinute: 21 * 60, endMinute: 7 * 60 } as const;
+
+const templateChecks = (
+  name: string,
+  t: {
+    messageType: AnyColumn;
+    channel: AnyColumn;
+    revision: AnyColumn;
+    body: AnyColumn;
+    parameters: AnyColumn;
+    zaloTemplateId: AnyColumn;
+  },
+) => [
+  check(`${name}_message_type_check`, sql`${t.messageType} in (${inList(MESSAGE_TYPES)})`),
+  check(`${name}_channel_check`, sql`${t.channel} in (${inList(MESSAGE_TEMPLATE_CHANNELS)})`),
+  check(`${name}_revision_check`, sql`${t.revision} >= 1`),
+  check(
+    `${name}_body_check`,
+    sql`btrim(${t.body}) <> '' and char_length(${t.body}) <= ${sql.raw(String(MESSAGE_TEXT_MAX))}`,
+  ),
+  // At most 20 names, no NULL element (array_to_string would skip it), each a parameter name;
+  // an empty array passes.
+  check(
+    `${name}_parameters_check`,
+    sql`cardinality(${t.parameters}) <= 20 and array_position(${t.parameters}, null) is null and coalesce(array_to_string(${t.parameters}, ','), '') ~ '^([a-z][a-z0-9_]{0,39}(,[a-z][a-z0-9_]{0,39})*)?$'`,
+  ),
+  check(
+    `${name}_zalo_template_id_check`,
+    sql`${t.zaloTemplateId} is null or (${t.channel} = 'zalo' and ${t.zaloTemplateId} ~ '^[A-Za-z0-9_-]{1,64}$')`,
+  ),
+];
+
+/**
+ * Built-in templates, shared by every center (platform data, no tenant_id). Written only by the
+ * template sync (owner role, no tenant context: generated from docs/content/messages by #82);
+ * readable by every app context with a tenant. A new wording is a new revision; the previous
+ * one is deactivated, never edited, so a message's template_revision stays meaningful.
+ */
+export const messageTemplateDefault = pgTable(
+  "message_template_default",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    messageType: text("message_type").$type<MessageType>().notNull(),
+    channel: text("channel").$type<MessageTemplateChannel>().notNull(),
+    revision: integer("revision").notNull(),
+    /** Vietnamese text with named parameters in braces (`{ten_hoc_vien}`). */
+    body: text("body").notNull(),
+    /** The named parameters the body uses, without braces. */
+    parameters: text("parameters").array().notNull().default(sql`'{}'::text[]`),
+    /** A Zalo ZNS template id is registered per Official Account, so usually set on overrides. */
+    zaloTemplateId: text("zalo_template_id"),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("message_template_default_type_channel_revision_key").on(t.messageType, t.channel, t.revision),
+    uniqueIndex("message_template_default_active_key")
+      .on(t.messageType, t.channel)
+      .where(sql`${t.active}`),
+    ...templateChecks("message_template_default", t),
+  ],
+);
+
+/**
+ * A center's own template for a type and channel, overriding the built-in one while active
+ * (#74 AC1). Tenant-level: every staff role and the system actor read it; only the owner writes
+ * (template editor, week 4). Rows are never edited: a change is a new revision, and only
+ * `active` changes on an existing row (column grant).
+ */
+export const messageTemplate = pgTable(
+  "message_template",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    messageType: text("message_type").$type<MessageType>().notNull(),
+    channel: text("channel").$type<MessageTemplateChannel>().notNull(),
+    revision: integer("revision").notNull(),
+    body: text("body").notNull(),
+    parameters: text("parameters").array().notNull().default(sql`'{}'::text[]`),
+    zaloTemplateId: text("zalo_template_id"),
+    active: boolean("active").notNull().default(true),
+    createdBy: uuid("created_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("message_template_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("message_template_tenant_type_channel_revision_key").on(
+      t.tenantId,
+      t.messageType,
+      t.channel,
+      t.revision,
+    ),
+    uniqueIndex("message_template_tenant_active_key")
+      .on(t.tenantId, t.messageType, t.channel)
+      .where(sql`${t.active}`),
+    foreignKey({
+      name: "message_template_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("message_template_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    ...templateChecks("message_template", t),
+  ],
+);
+
+/**
+ * Per message type: sending mode and on/off (#74 AC2). No row = the default (defaults row 53:
+ * automatic, enabled). Read through app_message_rules(), which adds the quiet hours. Written by
+ * the owner only (like tenant_setting).
+ */
+export const messageSetting = pgTable(
+  "message_setting",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    messageType: text("message_type").$type<MessageType>().notNull(),
+    sendingMode: text("sending_mode").$type<MessageSendingMode>().notNull().default("automatic"),
+    enabled: boolean("enabled").notNull().default(true),
+    version: version(),
+    updatedBy: uuid("updated_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: "message_setting_pkey", columns: [t.tenantId, t.messageType] }),
+    foreignKey({
+      name: "message_setting_updated_by_fk",
+      columns: [t.tenantId, t.updatedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("message_setting_tenant_updated_by_idx")
+      .on(t.tenantId, t.updatedBy)
+      .where(sql`${t.updatedBy} is not null`),
+    check("message_setting_message_type_check", sql`${t.messageType} in (${inList(MESSAGE_TYPES)})`),
+    check(
+      "message_setting_sending_mode_check",
+      sql`${t.sendingMode} in (${inList(MESSAGE_SENDING_MODES)})`,
+    ),
+  ],
+);
+
+/**
+ * One outgoing message to one recipient (#74 AC3, #80). Branch-scoped. Read by the owner and
+ * branch managers of the branch and by the system actor; inserted by staff (queued, nothing
+ * rendered, requested_by = themselves) or the system actor; updated by the system actor only
+ * (the worker renders, sends and records the outcome). The idempotency key (#80 AC6) is the
+ * unique constraint on related record, type, recipient and occasion.
+ */
+export const message = pgTable(
+  "message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    messageType: text("message_type").$type<MessageType>().notNull(),
+    recipientKind: text("recipient_kind").$type<MessageRecipientKind>().notNull(),
+    /** The student the message is about; also the recipient when recipient_kind = 'student'. */
+    studentId: uuid("student_id").notNull(),
+    /** The recipient guardian (recipient_kind = 'guardian'), else NULL. */
+    guardianId: uuid("guardian_id"),
+    /** What triggered it (MESSAGE_RELATED_TYPES), e.g. `class_session` + id (no foreign key). */
+    relatedType: text("related_type").$type<MessageRelatedType>().notNull(),
+    relatedId: uuid("related_id").notNull(),
+    /** Distinguishes repeated messages about one record (`d14`, `d7`); '' for one-off messages. */
+    occasion: text("occasion").notNull().default(""),
+    /** Named template parameters given at enqueue (ids, dates, amounts as text). */
+    params: jsonb("params").notNull().default(sql`'{}'::jsonb`),
+    status: text("status").$type<MessageStatus>().notNull().default("queued"),
+    /** Earliest send time (UTC); moved to the end of quiet hours when held. */
+    sendAfter: timestamp("send_after", { withTimezone: true }).notNull().defaultNow(),
+    /** Set by the worker: channel used (last one tried), template and the rendered text. */
+    channel: text("channel"),
+    templateId: uuid("template_id"),
+    defaultTemplateId: uuid("default_template_id"),
+    templateRevision: integer("template_revision"),
+    renderedText: text("rendered_text"),
+    attempts: smallint("attempts").notNull().default(0),
+    lastErrorCode: text("last_error_code").$type<MessageError>(),
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    providerMessageId: text("provider_message_id"),
+    /** What the provider charged, whole đồng (0 for the fake channel). */
+    costVnd: bigint("cost_vnd", { mode: "number" }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    /** Staff user on whose action it was queued; NULL for system jobs. */
+    requestedBy: uuid("requested_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("message_tenant_id_id_key").on(t.tenantId, t.id),
+    // Idempotency (#80 AC6): one message per related record, type, recipient and occasion.
+    unique("message_idempotency_key")
+      .on(
+        t.tenantId,
+        t.relatedType,
+        t.relatedId,
+        t.messageType,
+        t.occasion,
+        t.recipientKind,
+        t.studentId,
+        t.guardianId,
+      )
+      .nullsNotDistinct(),
+    foreignKey({
+      name: "message_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // Cascades: students and guardians are hard-deleted only when created by mistake (import
+    // undo); their messages go with them instead of blocking the undo.
+    foreignKey({
+      name: "message_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_guardian_fk",
+      columns: [t.tenantId, t.guardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_template_fk",
+      columns: [t.tenantId, t.templateId],
+      foreignColumns: [messageTemplate.tenantId, messageTemplate.id],
+    }),
+    foreignKey({
+      name: "message_default_template_fk",
+      columns: [t.defaultTemplateId],
+      foreignColumns: [messageTemplateDefault.id],
+    }),
+    foreignKey({
+      name: "message_requested_by_fk",
+      columns: [t.tenantId, t.requestedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    // Log screen (week 4) per branch, newest first.
+    index("message_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt.desc()),
+    // Worker pickup and the hourly sweep of held messages.
+    index("message_tenant_status_send_after_idx")
+      .on(t.tenantId, t.status, t.sendAfter)
+      .where(sql`${t.status} in ('queued', 'held_quiet_hours', 'waiting_approval', 'sending')`),
+    // A student's messages (profile, week 4).
+    index("message_tenant_student_created_idx").on(t.tenantId, t.studentId, t.createdAt.desc()),
+    index("message_tenant_guardian_idx")
+      .on(t.tenantId, t.guardianId)
+      .where(sql`${t.guardianId} is not null`),
+    index("message_tenant_template_idx")
+      .on(t.tenantId, t.templateId)
+      .where(sql`${t.templateId} is not null`),
+    index("message_default_template_idx")
+      .on(t.defaultTemplateId)
+      .where(sql`${t.defaultTemplateId} is not null`),
+    index("message_tenant_requested_by_idx")
+      .on(t.tenantId, t.requestedBy)
+      .where(sql`${t.requestedBy} is not null`),
+    check("message_message_type_check", sql`${t.messageType} in (${inList(MESSAGE_TYPES)})`),
+    check(
+      "message_recipient_kind_check",
+      sql`${t.recipientKind} in (${inList(MESSAGE_RECIPIENT_KINDS)})`,
+    ),
+    check(
+      "message_recipient_check",
+      sql`(${t.recipientKind} = 'guardian') = (${t.guardianId} is not null)`,
+    ),
+    // The consent request goes to a guardian: the parent consents (defaults row 27).
+    check(
+      "message_consent_request_check",
+      sql`${t.messageType} <> 'consent_request' or ${t.recipientKind} = 'guardian'`,
+    ),
+    check("message_related_type_check", sql`${t.relatedType} in (${inList(MESSAGE_RELATED_TYPES)})`),
+    // Each type names its own kind of record (MESSAGE_RELATED_TYPE_OF): a payment or overdue
+    // reminder an enrolment, a lesson-report message a lesson report, and so on.
+    check(
+      "message_type_related_check",
+      sql`(${t.messageType} || ':' || ${t.relatedType}) in (${inList(
+        Object.entries(MESSAGE_RELATED_TYPE_OF).map(([type, related]) => `${type}:${related}`),
+      )})`,
+    ),
+    check("message_occasion_check", sql`${t.occasion} ~ '^[a-z0-9_]{0,32}$'`),
+    check(
+      "message_params_check",
+      sql`jsonb_typeof(${t.params}) = 'object' and octet_length(${t.params}::text) <= 4000`,
+    ),
+    check("message_status_check", sql`${t.status} in (${inList(MESSAGE_STATUSES)})`),
+    check("message_channel_check", sql`${t.channel} is null or ${t.channel} in (${inList(MESSAGE_CHANNELS)})`),
+    check(
+      "message_template_check",
+      sql`(${t.templateId} is null or ${t.defaultTemplateId} is null) and ((${t.templateId} is null and ${t.defaultTemplateId} is null) = (${t.templateRevision} is null))`,
+    ),
+    check(
+      "message_rendered_text_check",
+      sql`${t.renderedText} is null or (btrim(${t.renderedText}) <> '' and char_length(${t.renderedText}) <= ${sql.raw(String(MESSAGE_TEXT_MAX))})`,
+    ),
+    check("message_attempts_check", sql`${t.attempts} between 0 and 20`),
+    check(
+      "message_last_error_code_check",
+      sql`${t.lastErrorCode} is null or ${t.lastErrorCode} in (${inList(MESSAGE_ERRORS)})`,
+    ),
+    check(
+      "message_provider_message_id_check",
+      sql`${t.providerMessageId} is null or (btrim(${t.providerMessageId}) <> '' and char_length(${t.providerMessageId}) <= 200)`,
+    ),
+    check("message_cost_vnd_check", sql`${t.costVnd} is null or ${t.costVnd} >= 0`),
+    // A sent message says how, what and for how much; a failed one says why.
+    check(
+      "message_sent_check",
+      sql`(${t.status} = 'sent') = (${t.sentAt} is not null) and (${t.status} <> 'sent' or (${t.channel} is not null and ${t.renderedText} is not null and ${t.costVnd} is not null))`,
+    ),
+    check("message_failed_check", sql`${t.status} <> 'failed' or ${t.lastErrorCode} is not null`),
+  ],
+);
+
+/**
+ * Signed one-time link into the portal (#74 AC4), e.g. `{lien_ket}` in a lesson-report message.
+ * Only sha256 of the random token is stored (as session.token_hash). Created by the system actor
+ * (the worker, when rendering); looked up and used by the anonymous actor (sign-in tables,
+ * ADR 0010), deleted by its cleanup. No staff context reads it.
+ */
+export const portalLinkToken = pgTable(
+  "portal_link_token",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    portalAccountId: uuid("portal_account_id").notNull(),
+    /** Portal path to open after sign-in: relative, starting with one `/` (no open redirect). */
+    targetPath: text("target_path").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    /** The message that carried the link, when there is one. */
+    messageId: uuid("message_id"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("portal_link_token_tenant_token_hash_key").on(t.tenantId, t.tokenHash),
+    foreignKey({
+      name: "portal_link_token_portal_account_fk",
+      columns: [t.tenantId, t.portalAccountId],
+      foreignColumns: [portalAccount.tenantId, portalAccount.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "portal_link_token_message_fk",
+      columns: [t.tenantId, t.messageId],
+      foreignColumns: [message.tenantId, message.id],
+    }).onDelete("cascade"),
+    index("portal_link_token_tenant_account_idx").on(t.tenantId, t.portalAccountId),
+    index("portal_link_token_tenant_message_idx")
+      .on(t.tenantId, t.messageId)
+      .where(sql`${t.messageId} is not null`),
+    index("portal_link_token_tenant_expires_idx").on(t.tenantId, t.expiresAt),
+    check("portal_link_token_token_hash_check", sql`${t.tokenHash} ~ '${sql.raw(SESSION_TOKEN_HASH_PATTERN)}'`),
+    check(
+      "portal_link_token_target_path_check",
+      sql`${t.targetPath} ~ '^/([A-Za-z0-9._~-][A-Za-z0-9._~/-]*)?([?][A-Za-z0-9._~=&%-]*)?$' and char_length(${t.targetPath}) <= 500`,
+    ),
+    // A link lives at most 30 days (the portal-link story picks the actual lifetime, shorter).
+    check(
+      "portal_link_token_expires_check",
+      sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '30 days'`,
+    ),
+  ],
+);

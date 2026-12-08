@@ -112,6 +112,8 @@ a single server.
 - Week 3's message queue keeps its queue in its own table and writes each delivery attempt
   here, adding a nullable reference, purposes and channel values in its migration. A Zalo
   recipient that is not a phone needs a new masked form then.
+  **Amended 2026-12-08 by ADR `0011` (#74):** withdrawn. The queue keeps each message's
+  delivery state in its own `message` row; `message_send_log` stays for one-time codes only.
 
 ### 6. Message text
 
