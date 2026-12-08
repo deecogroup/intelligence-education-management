@@ -1,0 +1,63 @@
+// The message queue worker process (issue #80, ADR 0011 §1, §7). Started by `pnpm worker`
+// (scripts/worker.mts) and the `worker` image stage. Connects as the app role (DATABASE_URL),
+// starts pg-boss with its migration off (the migrate step owns the `pgboss` schema), and runs:
+//   - message.deliver: one job per message, `{ tenantId, messageId }` only (deliver.ts);
+//   - message.sweep: every minute, per active tenant, a new job for due messages that lost
+//     theirs (sweep.ts).
+// Fake channels only until the Zalo and SMS stories (MESSAGE_CHANNEL).
+import { PgBoss } from "pg-boss";
+import { listActiveTenantIds } from "@/db/platform";
+import { env } from "@/lib/env";
+import { getQueueChannels, type QueueChannel } from "@/lib/messaging/queue/channels";
+import { deliverMessage } from "@/lib/messaging/queue/deliver";
+import { appBossOptions, bossJobSender } from "@/lib/messaging/queue/jobs";
+import { DELIVER_QUEUE, SWEEP_CRON, SWEEP_QUEUE, parseDeliverPayload } from "@/lib/messaging/queue/queues";
+import { sweepTenant } from "@/lib/messaging/queue/sweep";
+
+export type MessageWorker = { boss: PgBoss; stop: () => Promise<void> };
+
+export type MessageWorkerOptions = {
+  connectionString?: string;
+  channels?: QueueChannel[];
+  /** Parallel delivery jobs in this process. */
+  concurrency?: number;
+  log?: (line: string) => void;
+};
+
+export async function startMessageWorker(options: MessageWorkerOptions = {}): Promise<MessageWorker> {
+  const config = env();
+  const url = options.connectionString ?? config.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is not set (the worker connects as the app role)");
+  const log = options.log ?? ((line: string) => console.log(line));
+  const channels = options.channels ?? getQueueChannels(config);
+
+  const boss = new PgBoss({ ...appBossOptions(url), instanceName: "message-worker" });
+  // Errors carry no payloads (ids only) but may carry SQL; log the message only.
+  boss.on("error", (e: Error) => log(`pg-boss error: ${e.message}`));
+  await boss.start();
+  const jobs = bossJobSender(() => boss);
+
+  await boss.work(DELIVER_QUEUE, { localConcurrency: options.concurrency ?? 4 }, async ([job]) => {
+    const payload = parseDeliverPayload(job.data);
+    if (!payload) {
+      // Never log the data: a malformed job is dropped, not retried.
+      log(`message.deliver: job ${job.id} refused (payload is not { tenantId, messageId })`);
+      return;
+    }
+    const outcome = await deliverMessage(payload, { channels, jobs });
+    log(`message.deliver: ${payload.messageId} ${outcome}`);
+  });
+
+  await boss.work(SWEEP_QUEUE, async () => {
+    let total = 0;
+    for (const tenantId of await listActiveTenantIds()) total += await sweepTenant(tenantId, { jobs });
+    if (total > 0) log(`message.sweep: ${total} due message(s) re-queued`);
+  });
+  await boss.schedule(SWEEP_QUEUE, SWEEP_CRON);
+
+  log(`message worker started (channels: ${channels.map((c) => `${c.name}/${c.route}`).join(", ") || "none"})`);
+  return {
+    boss,
+    stop: () => boss.stop({ graceful: true, timeout: 20_000 }),
+  };
+}

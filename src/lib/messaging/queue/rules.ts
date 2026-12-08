@@ -1,0 +1,60 @@
+// The sending rules applied to one message after fan-out (issue #80 AC2–AC4, ADR 0011 §3a, §4):
+// type switched off, staff approval, recipient still valid, consent, address, quiet hours.
+// Pure, so the order and every outcome are unit-tested.
+import { CONSENT_EXEMPT_MESSAGE_TYPES, type MessageError, type MessageSendingMode, type MessageType } from "@/db/schema";
+
+/** What app_message_rules(type, now) returned. */
+export type MessageRules = {
+  enabled: boolean;
+  sendingMode: MessageSendingMode;
+  timeZone: string;
+  /** End of quiet hours when now is inside them, else null. */
+  quietUntil: Date | null;
+};
+
+/** What app_message_recipient(id) returned. */
+export type MessageRecipientFacts = {
+  phone: string | null;
+  linked: boolean;
+  inBranch: boolean;
+  recipientAllowed: boolean;
+  messageRecipient: "parent" | "student" | "both" | null;
+  messagesConsent: "granted" | "withdrawn" | null;
+};
+
+export type RulesDecision =
+  | { kind: "skip"; status: "skipped_disabled" | "skipped_no_consent" }
+  | { kind: "approval" }
+  | { kind: "fail"; error: Extract<MessageError, "not_linked" | "recipient_not_allowed" | "no_address"> }
+  | { kind: "hold"; until: Date }
+  | { kind: "deliver" };
+
+const CONSENT_EXEMPT: ReadonlySet<MessageType> = new Set(CONSENT_EXEMPT_MESSAGE_TYPES);
+
+/**
+ * In this order (first match wins):
+ * 1. the type is switched off → `skipped_disabled` (kept so the owner sees why nothing went out);
+ * 2. the type needs staff approval → `waiting_approval` (defaults row 53: every type is
+ *    automatic until the owner says otherwise; the approval screen comes in week 4);
+ * 3. the guardian is no longer linked or the student no longer in the branch → `not_linked`;
+ *    the student's choice excludes this recipient → `recipient_not_allowed`;
+ * 4. no `messages` consent granted (none recorded, or withdrawn) → `skipped_no_consent`, except
+ *    the consent request (defaults row 27; one-time codes never queue);
+ * 5. no phone on record → `no_address`;
+ * 6. inside quiet hours (defaults row 2, tenant time zone) → held until they end. Replies to a
+ *    parent's own message are exempt, but they arrive with inbound messages (week 4): until then
+ *    every queued message is subject to quiet hours (ADR 0011 §4);
+ * 7. otherwise deliver.
+ */
+export function decideRules(type: MessageType, rules: MessageRules, recipient: MessageRecipientFacts): RulesDecision {
+  if (!rules.enabled) return { kind: "skip", status: "skipped_disabled" };
+  if (rules.sendingMode === "staff_approval") return { kind: "approval" };
+  if (!recipient.linked || !recipient.inBranch) return { kind: "fail", error: "not_linked" };
+  if (!recipient.recipientAllowed) return { kind: "fail", error: "recipient_not_allowed" };
+  if (!CONSENT_EXEMPT.has(type) && recipient.messagesConsent !== "granted") {
+    return { kind: "skip", status: "skipped_no_consent" };
+  }
+  if (!recipient.phone) return { kind: "fail", error: "no_address" };
+  if (rules.quietUntil) return { kind: "hold", until: rules.quietUntil };
+  return { kind: "deliver" };
+}

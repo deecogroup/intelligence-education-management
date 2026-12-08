@@ -140,6 +140,22 @@ describe("parseEnv", () => {
     });
   });
 
+  describe("MESSAGE_CHANNEL (#80)", () => {
+    const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: HMAC_KEY };
+
+    it("uses the fake channel everywhere but production, where no channel is configured", () => {
+      expect(parseEnv({}).MESSAGE_CHANNEL).toBe("fake");
+      expect(parseEnv({ DEPLOY_ENV: "test" }).MESSAGE_CHANNEL).toBe("fake");
+      expect(parseEnv({ ...prod, DEPLOY_ENV: "staging" }).MESSAGE_CHANNEL).toBe("fake");
+      expect(parseEnv(prod).MESSAGE_CHANNEL).toBeNull();
+    });
+
+    it("refuses the fake channel in production and unknown values", () => {
+      expect(() => parseEnv({ ...prod, MESSAGE_CHANNEL: "fake" })).toThrow(/MESSAGE_CHANNEL=fake/);
+      expect(() => parseEnv({ MESSAGE_CHANNEL: "zalo" })).toThrow();
+    });
+  });
+
   describe("portal one-time code settings (#43)", () => {
     const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: HMAC_KEY };
     const OTP_KEY = "test-only-otp-hmac-key-0123456789abcdef";
