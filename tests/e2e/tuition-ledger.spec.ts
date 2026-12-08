@@ -120,7 +120,8 @@ test("AC1, AC2: columns, filters in the URL, totals of the filtered set, credit 
   await expect(partly).toContainText(vnd(1_000_000));
   await expect(partly).toContainText(vnd(5_000_000));
   await expect(partly).toContainText("Đóng một phần");
-  await expect(partly).toContainText(`10/${month(info)}/2031 (còn ${vnd(5_000_000)})`);
+  await expect(partly).toContainText(`10/${month(info)}/2031`);
+  await expect(partly).toContainText(`còn ${vnd(5_000_000)}`);
   await expect(rows(page).filter({ hasText: f.credit.name })).toContainText(new RegExp(`Đóng dư:?\\s*${vnd(500_000)}`));
   await expect(rows(page).filter({ hasText: f.unpaid.name })).toContainText("Chưa đóng");
   await noOverflow(page);

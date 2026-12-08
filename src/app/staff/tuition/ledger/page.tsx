@@ -103,11 +103,11 @@ async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tui
         action="/staff/tuition/ledger"
         role="search"
         aria-label={t("filters.label")}
-        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
         data-testid="ledger-filters"
       >
         {showBranch ? (
-          <div className="flex flex-col gap-1.5">
+          <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
             <Label htmlFor="ledger-branch">{t("filters.branch")}</Label>
             <select id="ledger-branch" name="branch" defaultValue={params.branchId ?? ""} className={nativeSelect}>
               <option value="">{t("filters.branchAny")}</option>
@@ -119,7 +119,7 @@ async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tui
             </select>
           </div>
         ) : null}
-        <div className="flex flex-col gap-1.5">
+        <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
           <Label htmlFor="ledger-status">{t("filters.status")}</Label>
           <select id="ledger-status" name="status" defaultValue={params.status ?? ""} className={nativeSelect}>
             <option value="">{t("filters.any")}</option>
@@ -130,7 +130,7 @@ async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tui
             ))}
           </select>
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
           <Label htmlFor="ledger-enrolment">{t("filters.enrolmentStatus")}</Label>
           <select id="ledger-enrolment" name="enrolment" defaultValue={enrolmentFilterValue(params)} className={nativeSelect}>
             {/* The empty value is the default set (DEFAULT_LEDGER_ENROLMENT_STATUSES). */}
@@ -143,7 +143,7 @@ async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tui
             <option value={ENROLMENT_FILTER_ALL}>{t("filters.enrolmentAll")}</option>
           </select>
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
           <Label htmlFor="ledger-course">{t("filters.course")}</Label>
           <select id="ledger-course" name="course" defaultValue={params.courseId ?? ""} className={nativeSelect}>
             <option value="">{t("filters.any")}</option>
@@ -154,7 +154,7 @@ async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tui
             ))}
           </select>
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
           <Label htmlFor="ledger-salesperson">{t("filters.salesperson")}</Label>
           <select id="ledger-salesperson" name="salesperson" defaultValue={params.salespersonId ?? ""} className={nativeSelect}>
             <option value="">{t("filters.any")}</option>
@@ -173,7 +173,7 @@ async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tui
           <Label htmlFor="ledger-to">{t("filters.dueTo")}</Label>
           <Input id="ledger-to" name="to" inputMode="numeric" placeholder={t("filters.datePlaceholder")} defaultValue={params.dueTo ? formatDate(params.dueTo) : ""} />
         </div>
-        <div className="flex items-end gap-2">
+        <div className="col-span-2 flex items-end gap-2 lg:col-span-1">
           <Button type="submit">{t("filters.apply")}</Button>
           {filtered ? (
             <Button asChild variant="outline">

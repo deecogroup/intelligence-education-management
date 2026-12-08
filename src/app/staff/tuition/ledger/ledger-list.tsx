@@ -29,12 +29,12 @@ export function LedgerList({ rows, showBranch }: { rows: TuitionLedgerRow[]; sho
   const studentName = (r: TuitionLedgerRow) => r.studentName ?? t("unknownStudent");
   const balance = (r: TuitionLedgerRow) =>
     r.balanceVnd === null ? "—" : r.balanceVnd < 0 ? t("balanceCredit", { amount: formatVnd(-r.balanceVnd) }) : formatVnd(r.balanceVnd);
-  const nextDue = (r: TuitionLedgerRow) =>
-    r.nextDueDate ? `${formatDate(r.nextDueDate)}${r.nextDueVnd !== null ? ` (${t("nextDueOpen", { amount: formatVnd(r.nextDueVnd) })})` : ""}` : t("noNextDue");
+  const nextDueAmount = (r: TuitionLedgerRow) => (r.nextDueDate && r.nextDueVnd !== null ? t("nextDueOpen", { amount: formatVnd(r.nextDueVnd) }) : null);
+  const nextDue = (r: TuitionLedgerRow) => (r.nextDueDate ? formatDate(r.nextDueDate) : t("noNextDue"));
   const status = (r: TuitionLedgerRow) => <Badge variant={STATUS_BADGE[r.status]}>{t(`tuitionStatus.${r.status}`)}</Badge>;
   return (
     <>
-      <div className="hidden lg:block" data-testid="ledger-table">
+      <div className="hidden lg:block [&_td]:px-2 [&_th]:px-2" data-testid="ledger-table">
         <Table>
           <TableHeader>
             <TableRow>
@@ -43,8 +43,8 @@ export function LedgerList({ rows, showBranch }: { rows: TuitionLedgerRow[]; sho
               <TableHead className="text-right">{t("columns.agreedPrice")}</TableHead>
               <TableHead className="text-right">{t("columns.paid")}</TableHead>
               <TableHead className="text-right">{t("columns.balance")}</TableHead>
-              <TableHead>{t("columns.status")}</TableHead>
-              <TableHead>{t("columns.nextDue")}</TableHead>
+              <TableHead>{t("columns.statusShort")}</TableHead>
+              <TableHead className="whitespace-nowrap">{t("columns.nextDue")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -58,13 +58,13 @@ export function LedgerList({ rows, showBranch }: { rows: TuitionLedgerRow[]; sho
                   if (!(e.target as HTMLElement).closest("a")) router.push(enrolmentHref(r));
                 }}
               >
-                <TableCell className="min-w-48">
+                <TableCell className="min-w-40">
                   <Link href={enrolmentHref(r)} className="font-medium text-primary-text underline-offset-4 hover:underline" aria-label={t("rowLink", { name: studentName(r) })}>
                     {studentName(r)}
                   </Link>
                   <div className="text-xs text-muted-foreground tabular-nums">{r.studentCode ?? ""}</div>
                 </TableCell>
-                <TableCell className="min-w-44">
+                <TableCell className="min-w-36">
                   <div>{r.courseName}</div>
                   {showBranch ? <div className="text-xs text-muted-foreground">{r.branchName}</div> : null}
                 </TableCell>
@@ -74,7 +74,10 @@ export function LedgerList({ rows, showBranch }: { rows: TuitionLedgerRow[]; sho
                   {balance(r)}
                 </TableCell>
                 <TableCell>{status(r)}</TableCell>
-                <TableCell className="whitespace-nowrap tabular-nums">{nextDue(r)}</TableCell>
+                <TableCell className="whitespace-nowrap tabular-nums">
+                  {nextDue(r)}
+                  {nextDueAmount(r) ? <div className="text-xs text-muted-foreground">{nextDueAmount(r)}</div> : null}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -105,7 +108,10 @@ export function LedgerList({ rows, showBranch }: { rows: TuitionLedgerRow[]; sho
                 <dt className="text-muted-foreground">{r.balanceVnd !== null && r.balanceVnd < 0 ? t("columns.credit") : t("columns.balance")}</dt>
                 <dd className="text-right tabular-nums">{r.balanceVnd !== null && r.balanceVnd < 0 ? formatVnd(-r.balanceVnd) : balance(r)}</dd>
                 <dt className="text-muted-foreground">{t("columns.nextDue")}</dt>
-                <dd className="text-right tabular-nums">{nextDue(r)}</dd>
+                <dd className="text-right tabular-nums">
+                  {nextDue(r)}
+                  {nextDueAmount(r) ? <div className="text-xs text-muted-foreground">{nextDueAmount(r)}</div> : null}
+                </dd>
               </dl>
             </Link>
           </li>

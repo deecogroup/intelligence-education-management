@@ -2131,7 +2131,7 @@
       "datePlaceholder": "dd/mm/yyyy",
       "dateProblem": "Ngày không hợp lệ hoặc ngày bắt đầu sau ngày kết thúc. Hãy nhập theo dạng dd/mm/yyyy.",
       "apply": "Lọc",
-      "clear": "Bỏ lọc"
+      "clear": "Xóa bộ lọc"
     },
     "tuitionStatus": {
       "unpaid": "Chưa đóng",
@@ -2156,16 +2156,17 @@
       "balance": "Còn phải đóng",
       "credit": "Đóng dư",
       "status": "Trạng thái học phí",
+      "statusShort": "Trạng thái",
       "nextDue": "Hạn đóng tiếp theo",
-      "nextDueAmount": "Số tiền cần đóng đợt tiếp theo"
+      "nextDueAmount": "Số tiền đợt tiếp theo"
     },
     "totals": {
       "label": "Tổng cộng của danh sách đã lọc",
       "rows": "Số ghi danh",
       "agreedPrice": "Học phí áp dụng",
       "paid": "Đã đóng",
-      "balance": "Còn phải đóng (đã trừ đóng dư)",
-      "outstanding": "Công nợ",
+      "balance": "Còn phải đóng sau khi trừ đóng dư",
+      "outstanding": "Còn phải đóng",
       "credit": "Đóng dư"
     },
     "balanceCredit": "Đóng dư: {amount}",
