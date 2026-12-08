@@ -1261,8 +1261,9 @@ app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)
 
 - **Deferred (§5):** portal reads of lesson reports, exercises and syllabus progress (#95), the
   portal absence form (#97) and automatic (Zalo, email) absence reports (week 4).
-- **Left to slice code:** one report per session (`lesson_report_tenant_session_key`, upsert);
-  carrying a partly covered lesson over to the next session's pre-fill (#92 AC3); default due
+- **Left to slice code:** one report per session (`lesson_report_tenant_session_key`; lock
+  then insert or update, not upsert, since `0027`); the next session's pre-fill is
+  `app_lesson_report_prefill` (`0027`, #92 AC3); default due
   date (next session); merging overlapping absence reports (#96 AC4: widen one, delete the
   other, one transaction); "no sessions in the range" messages; audit entries with reasons for
   late corrections.
@@ -1382,6 +1383,84 @@ app_relink_class_lessons(p_class_id uuid) RETURNS integer    -- invoker; 42501, 
 app_relink_course_lessons(p_course_id uuid) RETURNS integer  -- invoker; 42501; sum over classes
 ```
 
+### Migrated: lesson report save (issue #92, `drizzle/0027_lesson_report_save.sql`)
+
+What the teacher's lesson report needs from the database: the two audit actions, a report only
+for a taught session, the lesson links re-linked when a report's coverage changes, and the
+pre-fill read. No table or column changes. Journal idx 26, tag `0027_lesson_report_save`
+(snapshot chained to 0026's). Rollback `drizzle/down/0027_lesson_report_save.sql` drops the
+triggers and functions, restores the 0022 `lesson_report_guard` and the 0026 action list; it
+refuses while `audit_log` holds either new action; links already written stay. Tested as
+`iem_app` in `tests/db/lesson-report-save.test.ts`. Report contents stay generic while defaults
+row 50 is open (0022).
+
+- **Taught session first (AC1):** `lesson_report_guard` now also refuses an INSERT unless the
+  session's status is `taught` (`23514`, "needs the session's attendance first"). Saving
+  attendance marks a started session taught (#41, defaults row 8); the 0026 walk reads coverage
+  only for taught sessions, so a partial report on an untaught session would be ignored and
+  never re-linked. Updates (corrections) are unchanged. The guard fires before row security,
+  so a caller outside the window on an untaught session gets `23514`, not `42501`.
+- **Re-link (AC3), trigger, not service:** `lesson_report_relink()` (SECURITY DEFINER, pinned
+  `search_path`, not executable by PUBLIC) runs as two row triggers on `lesson_report`:
+  `lesson_report_lock_plan` (BEFORE) and `lesson_report_relink` (AFTER), both on INSERT, UPDATE
+  OF `coverage` and DELETE. They act only when the walk can change: an INSERT with `partial`,
+  an UPDATE that changes `coverage` (either way), a DELETE of a `partial` report. Every writer is
+  covered (teacher and substitute in the window, owner and branch managers at any time, their
+  deletes). A teacher cannot run `app_relink_class_lessons` nor write session links, so the
+  function switches context the way `app_course_has_class_outside` does (0024): it keeps the
+  caller's user id, sets role `branch_manager` and `branch_ids` = the class's branch only, does
+  one thing (BEFORE: lock the class row; AFTER: `app_relink_class_lessons(class)`), and restores
+  the caller's settings (an error aborts the (sub)transaction, which restores them too). It
+  switches only after the caller's own context shows the write is theirs: a signed-in `user`
+  of the row's tenant who sees the session; on INSERT (before row security runs) also
+  `app_branch_allowed` and `app_can_write_lesson_report`. Contexts without a user (the seed's
+  system actor, tenant offboarding cascades) never re-link.
+- **Lock order:** course → class → sessions → lessons, as in 0026. A report INSERT key-shares
+  its session and lesson in the foreign-key checks (AFTER triggers that fire before
+  `lesson_report_relink` by name), so the class lock is taken in the BEFORE trigger, before the
+  lesson. Otherwise a syllabus writer holding the course plan and renumbering that lesson
+  deadlocks with the save (`40P01`; the test reproduces it with the BEFORE trigger dropped). The
+  report row is outside the order: an UPDATE or DELETE locks it before the class, while
+  `INSERT ... ON CONFLICT DO UPDATE` takes the class (BEFORE INSERT) before the existing row. The
+  service must therefore lock an existing report first (`select ... for update`, which also
+  serves the `version` check) and then INSERT or UPDATE, never upsert. The service must also
+  not write the session (mark it taught) earlier in the same transaction: that locks a session
+  before the class. Mark it taught in the attendance transaction (#41) or a separate one.
+- **Pre-fill (AC1, AC3, AC5):** `app_lesson_report_prefill(p_class_session_id)` (SECURITY
+  DEFINER, VOLATILE, EXECUTE for `iem_app` only) returns one row: the session's syllabus lesson
+  (all NULL without a lesson, AC5) and, from the nearest earlier non-cancelled session of the
+  class in walk order (`starts_at`, `sequence_no`, `id`), its session id, report lesson and
+  `carry_over`, only when that session is taught and its report is `partial`. The previous
+  session may be another teacher's (a substitute, or the class teacher of a covered session),
+  which the caller cannot read (`class_session_teacher_select`, `app_can_read_lesson_report`),
+  so that one read runs in the same switched context as the trigger. Callers:
+  `app_can_read_lesson_report` (student-records roles, the teacher or substitute of the
+  session) for a session visible to them; no row for HR, other teachers, other branches or
+  tenants, system or anonymous actors (the service answers 404, and 403 for HR from its own
+  check, #92 AC6). It returns only lesson content and the structured `carry_over` object,
+  never the previous report's note or other fields.
+- **Audit:** the triggers write none; the service writes them (with its save, same transaction).
+  `lesson_report.saved`: the teacher's or substitute's save in the window; entity = the
+  `lesson_report`; metadata `classId`, `syllabusLessonId` (nullable), `coverage`, `created`,
+  `fields` (LESSON_REPORT_AUDIT_FIELDS: names, never texts). `lesson_report.corrected`: an owner's
+  or branch manager's create or change, inside or after the window; the same keys plus
+  `previousCoverage` (null when created), `afterWindow` and `reasonCode` (OVERRIDE_REASON_CODES,
+  as `attendance.corrected`; required after the window). The reason is a code, never free text
+  (the allowlist and the sanitiser drop `reason`, `teacherNote` and the like).
+- **Left to the service:** the "save attendance first" message before the INSERT; the window
+  (`app_can_write_lesson_report` is the UI's "can edit"); topic required when there is no lesson
+  (the column is NOT NULL, AC5); the reason code after the window; the shapes of
+  `covered_content`, `carry_over` and `materials` (zod); picking the audit action by role; the
+  parent message event (#94); the lock order above.
+
+```sql
+app_lesson_report_prefill(p_class_session_id uuid)  -- SECURITY DEFINER; no row unless the caller may read the report
+  RETURNS TABLE (syllabus_lesson_id uuid, sequence_no smallint, title text, vocabulary text, grammar text,
+                 skills text, materials jsonb, planned_exercises jsonb, extra_content jsonb,
+                 carry_over_class_session_id uuid, carry_over_syllabus_lesson_id uuid, carry_over jsonb)
+lesson_report_relink() RETURNS trigger              -- SECURITY DEFINER; triggers lesson_report_lock_plan (BEFORE), lesson_report_relink (AFTER)
+```
+
 ## 5. Open items
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
@@ -1439,14 +1518,10 @@ app_relink_course_lessons(p_course_id uuid) RETURNS integer  -- invoker; 42501; 
 - **HR and attendance** (defaults row 42 vs `0015`): row 42 says HR sees no attendance, but
   `0015` (#41 AC7) lets HR read attendance and session rosters. `0022` keeps HR out of lesson
   and absence reports as row 42 says; whether HR keeps attendance reads is for the owner.
-- **Lesson links after a teacher's report** (#92, `0026`): a partly covered lesson shifts the
-  next sessions, but a teacher may not run `app_relink_class_lessons` (`42501`) nor write
-  `class_session` links (`class_session_guard`). #92 asks for a narrow definer (for example
-  `app_relink_after_report(p_class_session_id)`: the caller must pass
-  `app_can_write_lesson_report` for that session; it then re-links that class only) in its own
-  schema PR. Note that a definer owned by `iem_owner` is still bound by FORCE RLS and the guards
-  read the caller's role, so it needs the context switch pattern of `0024` or a dedicated
-  policy clause; until then a planner's next relink (or generation) catches up.
+- **A taught session set back after its report** (`0027`): the owner or a branch manager may
+  set a taught session back to scheduled; its report stays and the 0026 walk then ignores its
+  coverage until it is taught again, and nothing re-links on that status change. Decide with
+  session cancel/move (slice C) whether a session with a report may leave `taught`.
 - **Make-up and trial roster tags**: `class_enrolment.tag` allows `regular` only; make-up and
   trial stories add values (and a one-day roster row per make-up).
 - **Own statements from former branches** (`0006` §2): teachers and sales see their own pay or
@@ -1467,3 +1542,5 @@ Closed: `system` actor in `RequestContext` (issue #50) and busy-slot / taught-se
 hardening (issue #56), in `drizzle/0008_job_context_and_schedule_hardening.sql`, which also
 narrows the `message_send_log` INSERT policy of `0007_message_send_log` to `anonymous` and
 `system`.
+Closed: lesson links after a teacher's report (#92): the `lesson_report_relink` triggers of
+`drizzle/0027_lesson_report_save.sql` re-link the class whenever a report's coverage changes.
