@@ -504,6 +504,8 @@ describe("agreed price: append-only revisions, changes by the owner only (defaul
   }
 
   it("a branch manager can record the first price of a new enrolment in its branch", async () => {
+    // Since 0021 a non-owner's revision 1 of a manual enrolment is the course fee (defaults row
+    // 21, enrolment_price_fee_guard; tests/db/manual-enrolment.test.ts).
     const r = await inRolledBack(branchOneOnly(), async (tx) => {
       const [n] = await rows<{ id: string }>(
         tx,
@@ -512,8 +514,9 @@ describe("agreed price: append-only revisions, changes by the owner only (defaul
       );
       return rows(
         tx,
-        sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, agreed_price_vnd)
-            values (${A.id}, ${B1}, ${n.id}, 1500000) returning 1`,
+        sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, list_price_vnd, agreed_price_vnd)
+            select ${A.id}, ${B1}, ${n.id}, f.fee_vnd, f.fee_vnd from course_fee f
+             where f.course_id = ${e().courseId} and f.branch_id = ${B1} returning 1`,
       );
     });
     expect(r).toHaveLength(1);
@@ -935,7 +938,8 @@ describe("B2: only the owner deletes an enrolment, except while undoing an impor
       }));
       expect(r.deleted).toHaveLength(0);
       expect(r.prices).toBe(1);
-      // Re-entering the same id is refused too: the row is still there.
+      // Re-entering the same id is refused too: the row is still there (and since 0021 the
+      // accountant inserts no enrolment at all).
       expect(
         await firstErrorIn(
           c(),
@@ -943,7 +947,7 @@ describe("B2: only the owner deletes an enrolment, except while undoing an impor
           sql`insert into enrolment (id, tenant_id, branch_id, student_id, course_id, start_date)
               values (${e.id}, ${A.id}, ${e.branchId}, ${e.studentId}, ${e.courseId}, '2026-12-01')`,
         ),
-      ).toMatch(/enrolment_pkey/);
+      ).toMatch(role === "accountant" ? /row-level security policy "enrolment_records_insert"/ : /enrolment_pkey/);
     });
   }
 
@@ -1019,10 +1023,12 @@ describe("B2: only the owner deletes an enrolment, except while undoing an impor
         reenterImported,
       ),
     ).toMatch(/must be written by its import job/);
-    // Outside its commit, the seed job (committed earlier) takes no new rows, for any role.
-    for (const c of [branchOneOnly(), ctx("accountant"), ctx("owner")]) {
+    // Outside its commit, the seed job (committed earlier) takes no new rows, for any role (the
+    // accountant inserts no enrolment at all since 0021).
+    for (const c of [branchOneOnly(), ctx("owner")]) {
       expect(await failsIn(c, reenterImported), c.role!).toMatch(/must be written by its import job/);
     }
+    expect(await failsIn(ctx("accountant"), reenterImported)).toMatch(/row-level security policy "enrolment_records_insert"/);
     expect(
       await failsIn(
         ctx("owner"),

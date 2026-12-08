@@ -399,8 +399,8 @@ Notes on the hub:
 | `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
-| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`; DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1 and the row is unedited (`0019`); must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
-| `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only | S I |
+| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`, inserts also `app_can_write_student_records()` (restrictive, `TO iem_app`, `0021`: not the accountant); DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1 and the row is unedited (`0019`); must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
+| `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only; revision 1 of a manual enrolment: list price = current fee, agreed price = fee unless owner (`0021`) | S I |
 | `portal_account` | tenant | `anonymous` actor: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible; `system` none. Inserts by the app need a staff role (`TO iem_app`, `0009`); accounts are created at sign-in by `app_portal_open_account` (owner role), which may also move an account to its holder's current phone or detach (phone NULL, `0010`) an account whose holder no longer has its phone | S I U D |
 | `portal_account_student` | tenant | `anonymous` actor: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible and the student in its family; `system` none (all `TO iem_app` since `0009`). Owner role (`portal_account_student_owner`): anonymous or a records role that sees the student, new links in the family only; the sign-in syncs links | S I D |
 | `one_time_code` | tenant | the `anonymous` actor only (`0008` migration; was "no user in context") | S I U D |
@@ -469,17 +469,16 @@ Notes on the hub:
   cannot), changes nothing else and is stamped `undone_at`/`undone_by`. Undo runs in one
   transaction: set `undone`, then delete the job's rows. `undone` is final. A committed or
   undone job stays in the history; only the owner deletes it.
-- **Revision 1 is not checked against the fee** (N4 of the #51 review). The database cannot
-  tell a promotion (slice D, `applyPromotions`) or an imported price from a free-typed one, so
-  slice A must default revision 1 to the course fee at the branch (`listCourses`) and accept
-  another amount only from `quotePrice`/`applyPromotions`, an import row, or the owner. Until
-  discount approval exists, a non-owner entering a price other than the fee is an
-  application-level rule, tested in slice A. **This rule is mandatory, not a nicety:** a
-  records role may cancel an enrolment (status) and enrol the student again, and undo an
-  import and enter its rows again, so revision 1 of the new enrolment is the only place where
-  a non-owner could set an arbitrary price. Slice A must enforce "revision 1 = course fee
-  unless a promotion, an import row or the owner says otherwise" in its server action and
-  cover cancel-and-re-enrol and undo-and-re-enter with tests.
+- **Revision 1 of a manual enrolment is checked against the fee** (`0021`, issue #34, defaults
+  row 21; replaces the application-only rule of N4 of the #51 review). Trigger
+  `enrolment_price_fee_guard`: `list_price_vnd` must be the course's current `course_fee` at the
+  enrolment's branch (NULL when there is none); a non-owner must insert `agreed_price_vnd` = that
+  fee and cannot price a course without a fee; the owner sets any agreed price. Imported
+  enrolments (`source = 'import'`) are not checked: their revision 1 comes from the file, or is
+  added later by a tuition writer when the file had none (still an application-level rule).
+  Since a non-owner can neither delete a manual enrolment nor choose its first price,
+  cancel-and-re-enrol no longer lets them set a price. When slice D adds promotions and discount
+  approval, this trigger must learn to accept their prices (a later migration).
 - **An enrolment is made at the student's own branch** (`00-overview`: each student belongs
   to one branch; moving branch is a transfer). Trigger `enrolment_student_branch_guard`
   checks it on insert, under the caller's policies, so a branch-1 user cannot enrol a branch-2
@@ -1163,6 +1162,28 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
   anonymous actor; `audit_log_insert` is tenant-only, so no policy change was needed and no
   action was added.
 
+### Migrated: manual enrolment (issue #34, `drizzle/0021_manual_enrolment.sql`)
+
+- Journal order: 0021 runs after 0020_portal_consent (idx 20; snapshot `prevId` = 0020's).
+  0020 added no audit action, so 0021's `audit_log_action_check` is 0020's list plus
+  `enrolment.created`, and its down script restores 0020's list. The two migrations touch
+  different tables (0020: `consent_record` policy and two portal definers; 0021: `enrolment`,
+  `enrolment_price`) and 0021 adds no SECURITY DEFINER function.
+- Restrictive `enrolment_records_insert` (`TO iem_app`): only `app_can_write_student_records()`
+  (owner, branch manager, sales) insert enrolments; the accountant keeps reading them with prices
+  and keeps the status/start-date UPDATE. HR and teachers were already refused.
+- Trigger `enrolment_price_fee_guard` (BEFORE INSERT on `enrolment_price`, SECURITY INVOKER): see
+  "Revision 1 of a manual enrolment" above. A caller without `app_can_write_tuition(branch_id)`
+  is left to the row policy. Errors, with `constraint_name` set so the app can tell them apart:
+  `23514` `enrolment_price_list_price_fee` (list price is not the current fee), `42501`
+  `enrolment_price_fee_required` (non-owner, no fee) and `42501`
+  `enrolment_price_owner_override` (non-owner, agreed price other than the fee). The fee is read
+  without a lock, so the price is the fee as the inserting statement saw it.
+- Audit: `enrolment.created` (entity type `enrolment`), metadata ids, start date,
+  `purchasedCount` (not `sessionsPurchased`: the sanitiser drops keys containing `session`),
+  list and agreed price, `priceOverridden`, `reasonCode` (`PRICE_OVERRIDE_REASON_CODES`, a code
+  only), `previousStatus`, `duplicateOverridden`. The rollback refuses while such entries exist.
+- Tested as `iem_app` in `tests/db/manual-enrolment.test.ts`.
 ### Migrated: student care (issue #73, `drizzle/0022_student_care.sql`)
 
 Schema v3 part 2 for slice B (#90-#97). Generated DDL plus hand-written policies, guards and
@@ -1170,7 +1191,7 @@ two definer functions. No audit actions (the slice stories add theirs with their
 migration: `syllabus.changed` #90, lesson report and absence actions #92/#96). Rollback
 `drizzle/down/0022_student_care.sql` is reversible; the five tables' rows and the
 session-to-lesson links are lost (the links are cleared first so 0022 can be re-applied).
-Journal: idx 20, tag `0022_student_care` (0021 is reserved for another thread).
+Journal: idx 21, tag `0022_student_care`, after `0021_manual_enrolment` (snapshot chained to 0021's).
 
 | Table | Owner | Scope (RLS) | Extra restriction | App grants |
 |---|---|---|---|---|

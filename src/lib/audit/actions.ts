@@ -175,6 +175,14 @@ export const AUDIT_ACTIONS = [
    * Entity = the `student`; metadata: scope, decision, source and the guardian's id.
    */
   "consent.recorded",
+  /**
+   * Office staff enrolled a student in a course by hand (issue #34). Entity = the `enrolment`.
+   * Metadata: ids, start date, sessions purchased, the list and agreed price in VND (restricted
+   * tuition figures, like `course.fee_changed`), whether the owner set a price other than the
+   * fee and why (PRICE_OVERRIDE_REASON_CODES, defaults row 21), the student's status before (a
+   * lead becomes enrolled) and whether an active enrolment in the same course was overridden.
+   */
+  "enrolment.created",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -202,6 +210,7 @@ export const AUDIT_ENTITY_TYPES = [
   "class_enrolment",
   "attendance",
   "guardian",
+  "enrolment",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -230,6 +239,15 @@ export const OVERRIDE_REASON_CODES = [
 ] as const;
 
 export type OverrideReasonCode = (typeof OVERRIDE_REASON_CODES)[number];
+
+/**
+ * Why an agreed price differs from the course fee (`enrolment.created` metadata.reasonCode,
+ * issue #34 AC3, defaults row 21). A code, never free text; TypeScript only (no migration to
+ * change it); labels come from the glossary (ux-content).
+ */
+export const PRICE_OVERRIDE_REASON_CODES = ["agreed_discount", "entry_error", "manager_decision", "other"] as const;
+
+export type PriceOverrideReasonCode = (typeof PRICE_OVERRIDE_REASON_CODES)[number];
 
 /**
  * Course fields named in `course.updated` metadata.fields (issue #29). `branches` = the set of
