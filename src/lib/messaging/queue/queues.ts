@@ -1,0 +1,60 @@
+// pg-boss queues of the message queue (issue #80, ADR 0011 §1, §7). Shared by the migrate step
+// (scripts/db/pgboss.mts creates and updates them as the owner role), the web app (enqueue) and
+// the worker (src/jobs). No server-only import: the worker and the migrate step run outside Next.
+import { z } from "zod";
+import type { Queue } from "pg-boss";
+
+/** pg-boss schema, created and upgraded only by the migrate step (iem_owner). */
+export const PGBOSS_SCHEMA = "pgboss";
+
+/** One job per message: render, check and deliver it. */
+export const DELIVER_QUEUE = "message.deliver";
+/** Scheduled every minute: re-sends jobs for due messages that lost theirs. */
+export const SWEEP_QUEUE = "message.sweep";
+export const SWEEP_CRON = "* * * * *";
+
+/**
+ * Queue options. Retries of a channel failure (1, 5, 30 minutes, #80 AC5) are NOT pg-boss
+ * retries: the worker records the attempt on the message row and sends a new job with
+ * `startAfter` (./backoff.ts), so the row stays the record. pg-boss's own retry only covers an
+ * unexpected error in the handler (database down, a bug), after which the sweeper takes over.
+ *
+ * `stately` with the message id as singleton key: at most one waiting and one running job per
+ * message, so the sweeper and a retry can never make two jobs deliver one message at once (the
+ * worker also locks the row and checks its status).
+ */
+export const QUEUES = {
+  [DELIVER_QUEUE]: {
+    policy: "stately",
+    retryLimit: 2,
+    retryDelay: 60,
+    expireInSeconds: 300,
+    deleteAfterSeconds: 7 * 24 * 3600,
+  },
+  [SWEEP_QUEUE]: {
+    policy: "singleton",
+    retryLimit: 0,
+    expireInSeconds: 300,
+    deleteAfterSeconds: 24 * 3600,
+  },
+} as const satisfies Record<string, Omit<Queue, "name">>;
+
+/**
+ * The only payload of a delivery job (ADR 0006 §4, ADR 0011 §1): ids, never names, phones, text
+ * or amounts, because pg-boss keeps payloads in its tables (no RLS) and archive. Strict: a job
+ * with any other key is refused by the worker, and the db tests check every stored job.
+ */
+export const DELIVER_PAYLOAD_KEYS = ["tenantId", "messageId"] as const;
+export const deliverPayloadSchema = z.object({ tenantId: z.uuid(), messageId: z.uuid() }).strict();
+export type DeliverPayload = z.infer<typeof deliverPayloadSchema>;
+
+/** Builds the payload; throws for anything but two uuids. */
+export function deliverPayload(tenantId: string, messageId: string): DeliverPayload {
+  return deliverPayloadSchema.parse({ tenantId, messageId });
+}
+
+/** Reads a job's data; null when it is not exactly `{ tenantId, messageId }`. */
+export function parseDeliverPayload(data: unknown): DeliverPayload | null {
+  const r = deliverPayloadSchema.safeParse(data);
+  return r.success ? r.data : null;
+}

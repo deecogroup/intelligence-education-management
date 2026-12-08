@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // The message queue (#80) only sends jobs from the app; keep pg-boss and its pg driver unbundled.
+  serverExternalPackages: ["pg-boss"],
   turbopack: {
     rules: {
       "*.css": {
