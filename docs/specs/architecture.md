@@ -362,7 +362,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`), message queue (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise`, `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
 
@@ -399,8 +399,8 @@ Notes on the hub:
 | `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
-| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`; DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1 and the row is unedited (`0019`); must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
-| `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only | S I |
+| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`, inserts also `app_can_write_student_records()` (restrictive, `TO iem_app`, `0021`: not the accountant); DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1 and the row is unedited (`0019`); must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
+| `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only; revision 1 of a manual enrolment: list price = current fee, agreed price = fee unless owner (`0021`) | S I |
 | `portal_account` | tenant | `anonymous` actor: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible; `system` none. Inserts by the app need a staff role (`TO iem_app`, `0009`); accounts are created at sign-in by `app_portal_open_account` (owner role), which may also move an account to its holder's current phone or detach (phone NULL, `0010`) an account whose holder no longer has its phone | S I U D |
 | `portal_account_student` | tenant | `anonymous` actor: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible and the student in its family; `system` none (all `TO iem_app` since `0009`). Owner role (`portal_account_student_owner`): anonymous or a records role that sees the student, new links in the family only; the sign-in syncs links | S I D |
 | `one_time_code` | tenant | the `anonymous` actor only (`0008` migration; was "no user in context") | S I U D |
@@ -469,17 +469,16 @@ Notes on the hub:
   cannot), changes nothing else and is stamped `undone_at`/`undone_by`. Undo runs in one
   transaction: set `undone`, then delete the job's rows. `undone` is final. A committed or
   undone job stays in the history; only the owner deletes it.
-- **Revision 1 is not checked against the fee** (N4 of the #51 review). The database cannot
-  tell a promotion (slice D, `applyPromotions`) or an imported price from a free-typed one, so
-  slice A must default revision 1 to the course fee at the branch (`listCourses`) and accept
-  another amount only from `quotePrice`/`applyPromotions`, an import row, or the owner. Until
-  discount approval exists, a non-owner entering a price other than the fee is an
-  application-level rule, tested in slice A. **This rule is mandatory, not a nicety:** a
-  records role may cancel an enrolment (status) and enrol the student again, and undo an
-  import and enter its rows again, so revision 1 of the new enrolment is the only place where
-  a non-owner could set an arbitrary price. Slice A must enforce "revision 1 = course fee
-  unless a promotion, an import row or the owner says otherwise" in its server action and
-  cover cancel-and-re-enrol and undo-and-re-enter with tests.
+- **Revision 1 of a manual enrolment is checked against the fee** (`0021`, issue #34, defaults
+  row 21; replaces the application-only rule of N4 of the #51 review). Trigger
+  `enrolment_price_fee_guard`: `list_price_vnd` must be the course's current `course_fee` at the
+  enrolment's branch (NULL when there is none); a non-owner must insert `agreed_price_vnd` = that
+  fee and cannot price a course without a fee; the owner sets any agreed price. Imported
+  enrolments (`source = 'import'`) are not checked: their revision 1 comes from the file, or is
+  added later by a tuition writer when the file had none (still an application-level rule).
+  Since a non-owner can neither delete a manual enrolment nor choose its first price,
+  cancel-and-re-enrol no longer lets them set a price. When slice D adds promotions and discount
+  approval, this trigger must learn to accept their prices (a later migration).
 - **An enrolment is made at the student's own branch** (`00-overview`: each student belongs
   to one branch; moving branch is a transfer). Trigger `enrolment_student_branch_guard`
   checks it on insert, under the caller's policies, so a branch-1 user cannot enrol a branch-2
@@ -650,8 +649,8 @@ active `teacher` profile (NULL for any other role), and the policies compare it 
   the class `cancelled`, set `left_on`). Teacher links do not cascade from `teacher`.
   An enrolment placed in a class cannot be deleted (the roster key does not cascade), which
   is also what defaults row 18 means by "used" for import undo.
-- `class_session.syllabus_lesson_id` has no foreign key yet; slice B adds it with
-  `syllabus_lesson` (week 3, architect migration).
+- `class_session.syllabus_lesson_id` is a foreign key to `syllabus_lesson` since `0022`
+  (issue #73; see "Migrated: student care").
 
 **Session generation (slice C, #38).** `class_pattern` stores ISO `weekday` (1 = Monday),
 local `start_time` and `end_time`, and `time_zone` (filled from `tenant.time_zone` on insert).
@@ -1163,8 +1162,119 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
   anonymous actor; `audit_log_insert` is tenant-only, so no policy change was needed and no
   action was added.
 
+### Migrated: manual enrolment (issue #34, `drizzle/0021_manual_enrolment.sql`)
+
+- Journal order: 0021 runs after 0020_portal_consent (idx 20; snapshot `prevId` = 0020's).
+  0020 added no audit action, so 0021's `audit_log_action_check` is 0020's list plus
+  `enrolment.created`, and its down script restores 0020's list. The two migrations touch
+  different tables (0020: `consent_record` policy and two portal definers; 0021: `enrolment`,
+  `enrolment_price`) and 0021 adds no SECURITY DEFINER function.
+- Restrictive `enrolment_records_insert` (`TO iem_app`): only `app_can_write_student_records()`
+  (owner, branch manager, sales) insert enrolments; the accountant keeps reading them with prices
+  and keeps the status/start-date UPDATE. HR and teachers were already refused.
+- Trigger `enrolment_price_fee_guard` (BEFORE INSERT on `enrolment_price`, SECURITY INVOKER): see
+  "Revision 1 of a manual enrolment" above. A caller without `app_can_write_tuition(branch_id)`
+  is left to the row policy. Errors, with `constraint_name` set so the app can tell them apart:
+  `23514` `enrolment_price_list_price_fee` (list price is not the current fee), `42501`
+  `enrolment_price_fee_required` (non-owner, no fee) and `42501`
+  `enrolment_price_owner_override` (non-owner, agreed price other than the fee). The fee is read
+  without a lock, so the price is the fee as the inserting statement saw it.
+- Audit: `enrolment.created` (entity type `enrolment`), metadata ids, start date,
+  `purchasedCount` (not `sessionsPurchased`: the sanitiser drops keys containing `session`),
+  list and agreed price, `priceOverridden`, `reasonCode` (`PRICE_OVERRIDE_REASON_CODES`, a code
+  only), `previousStatus`, `duplicateOverridden`. The rollback refuses while such entries exist.
+- Tested as `iem_app` in `tests/db/manual-enrolment.test.ts`.
+### Migrated: student care (issue #73, `drizzle/0022_student_care.sql`)
+
+Schema v3 part 2 for slice B (#90-#97). Generated DDL plus hand-written policies, guards and
+two definer functions. No audit actions (the slice stories add theirs with their own
+migration: `syllabus.changed` #90, lesson report and absence actions #92/#96). Rollback
+`drizzle/down/0022_student_care.sql` is reversible; the five tables' rows and the
+session-to-lesson links are lost (the links are cleared first so 0022 can be re-applied).
+Journal: idx 21, tag `0022_student_care`, after `0021_manual_enrolment` (snapshot chained to 0021's).
+
+| Table | Owner | Scope (RLS) | Extra restriction | App grants |
+|---|---|---|---|---|
+| `syllabus` (one per course) | B | tenant (every actor of the tenant reads, like `course`) | writes `app_can_manage_course(course_id)`: owner; branch manager for a course offered only at their branches (defaults row 30, #90) | S I D, U on `version`, `updated_at` |
+| `syllabus_lesson` | B | tenant | as `syllabus` (the lesson carries its syllabus's `course_id`, composite key); removed with its syllabus; a lesson referenced by a session or a lesson report cannot be deleted (`23503`) | S I D, U on `sequence_no`, `title`, `vocabulary`, `grammar`, `skills`, `materials`, `planned_exercises`, `extra_content`, `version`, `updated_at` |
+| `lesson_report` (one per session) | B | branch | reads `app_can_read_lesson_report(class_session_id)`: student-records roles, teacher or substitute of the session; **not HR** (defaults row 42, #73 AC5). Inserts and updates `app_can_write_lesson_report(class_session_id)`: owner, branch manager at any time; the effective teacher inside the attendance window (`app_attendance_teacher_may_write`, defaults rows 22, 40). Delete: owner, branch manager | S I D, U on `syllabus_lesson_id`, `coverage`, `topic`, `covered_content`, `carry_over`, `materials`, `teacher_note`, `version`, `updated_at` |
+| `exercise` | B | branch | same read and write helpers as the report (it carries the report's session and branch); delete also by the effective teacher inside the window (#93 "untick"); removed with its report | S I D, U on `sort_order`, `title`, `instructions`, `link`, `due_date`, `version`, `updated_at` |
+| `absence_report` | B | branch | `TO iem_app`: reads `app_can_see_student_records()`; writes `app_can_write_student_records()` (owner, branch manager, sales; the accountant reads only; HR and teachers nothing, #96 AC6) | S I D, U on `from_date`, `to_date`, `class_session_id`, `reason`, `status`, `version`, `updated_at` |
+
+- **Content fields are generic** while owner questions defaults rows 49 (syllabus format) and
+  50 (lesson report contents) are open: `syllabus_lesson` has text `vocabulary`, `grammar`,
+  `skills`, JSON arrays `materials` and `planned_exercises`, and a JSON object `extra_content`
+  for further columns of a center's file; `lesson_report` has `topic`, `coverage`
+  (`full`/`partial`), JSON objects `covered_content` and `carry_over` (only when partial),
+  `materials` (array) and `teacher_note`. The database checks only the JSON type; slice B owns
+  the element shapes (zod) and must render links as http(s) only (`exercise.link` is checked
+  `^https?://`, links inside JSON are not).
+- **Lesson numbers** are unique per syllabus and the key is not deferrable (Drizzle cannot
+  declare it): reorder in two statements (move the affected rows above the highest number,
+  then to their final numbers).
+- **Session links** (#73 AC2): `class_session_syllabus_lesson_fk` (`(tenant_id,
+  syllabus_lesson_id)`, no cascade) plus trigger `class_session_syllabus_guard` (AFTER INSERT
+  OR UPDATE OF `syllabus_lesson_id`): the lesson must belong to the syllabus of the class's
+  course. Teachers still cannot change the link (`class_session_guard`). Deleting a lesson
+  that a session points at fails, so the syllabus editor (#90 AC3) first clears or re-links
+  the untaught sessions through slice C's function; a lesson of a taught session is only
+  edited. Changing a class's course while its sessions are linked is slice C's to prevent.
+- **Guards** (SECURITY INVOKER, revoked from PUBLIC): `lesson_report_guard` (BEFORE INSERT OR
+  UPDATE) stamps `saved_by` (the signed-in user) and `saved_at` on every save, refuses a
+  session the writer cannot see (`42501`) or a cancelled one, and a lesson of another course;
+  `exercise_guard` (BEFORE INSERT OR UPDATE OF `due_date`) refuses a due date before the
+  session's local date (#93 AC3); `absence_report_stamp` (BEFORE) stamps `recorded_by` on
+  insert and keeps it; `absence_report_guard` (AFTER, so RLS refuses other branches first)
+  requires the student to be visible to the writer **at the report's branch**, and a
+  one-session report (`class_session_id`) to cover exactly that session's local date. If the
+  session is deleted (regeneration), `class_session_id` is set NULL and the report falls back
+  to its dates.
+- **Excused pre-fill (#73 AC4): a database read function, not stored state.**
+  `app_session_absences(p_class_session_id)` returns, per student on the session's roster that
+  day, the absence report that applies (its one session, or a date range containing the
+  session's local date; a `recorded` report before a `needs_review` one, newest first). Slice B's
+  attendance sheet pre-marks `recorded` rows as excused with the reason and flags
+  `needs_review` rows; the absent-notice job (#98) skips students with a `recorded` row.
+  Nothing writes `attendance` automatically: the teacher confirms every student (spec 01),
+  and a report recorded after the sheet was saved shows on the next load. Callers: student-records
+  roles, the session's teacher or substitute, the `system` actor; HR and anonymous get nothing.
+  It is the only way teachers see absence data (they cannot read `absence_report`).
+- **Not HR** (defaults row 42, #73 AC5): HR reads no lesson report, exercise or absence report
+  and gets no rows from `app_session_absences`. Note that `0015` (#41 AC7) let HR read
+  `attendance` and session rosters, which row 42's default ("HR sees none") contradicts; that
+  is unchanged here and is an open question for the owner (§5).
+- **Functions** (STABLE; definers owned by `iem_owner`, `search_path` pinned, EXECUTE for
+  `iem_app` only):
+
+```sql
+app_can_read_lesson_report(p_class_session_id uuid) RETURNS boolean   -- invoker
+app_can_write_lesson_report(p_class_session_id uuid) RETURNS boolean  -- invoker; the UI's "can edit"
+app_session_absences(p_class_session_id uuid)                         -- SECURITY DEFINER
+  RETURNS TABLE (student_id uuid, absence_report_id uuid, status text, reason text)
+-- Portal (anonymous actor of the tenant with the signed-in account, like 0015; 42501 otherwise):
+app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)
+  RETURNS TABLE (course_id uuid, course_name text, syllabus_lesson_id uuid, sequence_no smallint,
+                 title text, vocabulary text, grammar text, skills text, materials jsonb,
+                 planned_exercises jsonb, extra_content jsonb)
+  -- lessons of the courses of the student's current classes (as app_portal_student_classes)
+```
+
+- **Deferred (§5):** portal reads of lesson reports, exercises and syllabus progress (#95), the
+  portal absence form (#97) and automatic (Zalo, email) absence reports (week 4).
+- **Left to slice code:** one report per session (`lesson_report_tenant_session_key`, upsert);
+  carrying a partly covered lesson over to the next session's pre-fill (#92 AC3); default due
+  date (next session); merging overlapping absence reports (#96 AC4: widen one, delete the
+  other, one transaction); "no sessions in the range" messages; audit entries with reasons for
+  late corrections.
+
 ## 5. Open items
 
+- **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
+  the old class's branch do not see the excused pre-fill (the `system` actor does). Revisit with the
+  transfer flow (week 4). Also open: staff may insert `source='portal'` rows with any
+  `portal_account_id` of the tenant (traceable through `recorded_by`); narrow it to the portal
+  definer when #97 lands. Whether viewing an absence reason (possibly health details of a minor)
+  is audited is for slice B (#96).
 - **v1 schema gaps** (`0005`, issue #49): closed in `0004_schema_v2_records` (updated_at
   trigger, `version`, `tenant_setting.created_at` and its `updated_by` index).
 - **Commission helpers must accept `system`** (slice D, when the first commission table is
@@ -1203,6 +1313,17 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
   branches in its `user_branch` rows, while classes need `teacher_branch`. Decide with the
   user administration story (#5 follow-up) whether `teacher_branch` drives a teacher's
   `branchIds`, or slice C keeps both in one transaction (current rule).
+- **Student care in the portal** (#73, `0022`): `app_portal_student_syllabus` serves the
+  syllabus content. Lesson reports, exercises and syllabus progress (#95) need portal read
+  policies (`TO iem_owner`, anonymous actor, like `*_portal_read`) on `lesson_report` and
+  `exercise` and a definer that checks the roster row covers the session; the portal absence
+  form (#97) needs a definer that inserts `source = 'portal'` with `portal_account_id`, plus an
+  `iem_owner` insert policy on `absence_report` (the anonymous actor has no branch). Automatic
+  absence reports from Zalo or email (week 4) run as the `system` actor, which has no role:
+  `absence_report` writes then need a clause naming `system`.
+- **HR and attendance** (defaults row 42 vs `0015`): row 42 says HR sees no attendance, but
+  `0015` (#41 AC7) lets HR read attendance and session rosters. `0022` keeps HR out of lesson
+  and absence reports as row 42 says; whether HR keeps attendance reads is for the owner.
 - **Make-up and trial roster tags**: `class_enrolment.tag` allows `regular` only; make-up and
   trial stories add values (and a one-day roster row per make-up).
 - **Own statements from former branches** (`0006` §2): teachers and sales see their own pay or

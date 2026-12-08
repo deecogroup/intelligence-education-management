@@ -1656,7 +1656,8 @@ export const classPattern = pgTable(
  * One meeting of a class (spec 03), start and end in UTC. Named `class_session` so it does not
  * clash with the auth `session` table. Teachers see only sessions they teach or substitute;
  * everyone sees other teachers' time only as busy (`teacher_busy_slot`, kept by trigger).
- * `syllabus_lesson_id` gets its foreign key when `syllabus_lesson` exists (week 3, slice B).
+ * `syllabus_lesson_id` links the session to a lesson of its class's course syllabus (issue #73,
+ * migration 0022; the course match is checked by trigger `class_session_syllabus_guard`).
  */
 export const classSession = pgTable(
   "class_session",
@@ -1708,6 +1709,13 @@ export const classSession = pgTable(
       columns: [t.tenantId, t.substituteTeacherId],
       foreignColumns: [teacher.tenantId, teacher.id],
     }),
+    // A lesson linked to any session cannot be deleted (NO ACTION): the syllabus editor first
+    // re-links untaught sessions (issue #73; #90 AC3 keeps lessons of taught sessions).
+    foreignKey({
+      name: "class_session_syllabus_lesson_fk",
+      columns: [t.tenantId, t.syllabusLessonId],
+      foreignColumns: [syllabusLesson.tenantId, syllabusLesson.id],
+    }),
     index("class_session_tenant_branch_starts_idx").on(t.tenantId, t.branchId, t.startsAt),
     index("class_session_tenant_class_seq_idx").on(t.tenantId, t.classId, t.sequenceNo),
     // One session of a class per start instant: a second (or concurrent) generation run fails
@@ -1722,6 +1730,9 @@ export const classSession = pgTable(
     index("class_session_tenant_room_starts_idx")
       .on(t.tenantId, t.roomId, t.startsAt)
       .where(sql`${t.roomId} is not null`),
+    index("class_session_tenant_syllabus_lesson_idx")
+      .on(t.tenantId, t.syllabusLessonId)
+      .where(sql`${t.syllabusLessonId} is not null`),
     check("class_session_status_check", sql`${t.status} in (${inList(CLASS_SESSION_STATUSES)})`),
     check("class_session_sequence_check", sql`${t.sequenceNo} > 0`),
     check("class_session_times_check", sql`${t.endsAt} > ${t.startsAt}`),
@@ -1895,6 +1906,310 @@ export const teacherBusySlot = pgTable(
     index("teacher_busy_slot_tenant_branch_starts_idx").on(t.tenantId, t.branchId, t.startsAt),
     check("teacher_busy_slot_source_type_check", sql`${t.sourceType} in (${inList(BUSY_SLOT_SOURCES)})`),
     check("teacher_busy_slot_times_check", sql`${t.endsAt} > ${t.startsAt}`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Student care: syllabus, lesson reports, exercises and absence reports (issue #73, slice B,
+// drizzle/0022_student_care.sql). Policies, triggers and functions are in that migration; the
+// access model is in docs/specs/architecture.md §4, "Migrated: student care".
+//
+// Content fields are deliberately generic while the owner's answers on the syllabus format
+// (defaults row 49) and the lesson report contents (row 50) are open: plain text for
+// vocabulary, grammar and skills, and jsonb arrays/objects whose shape slice B validates with
+// zod. The database only checks the JSON type (array or object).
+// ---------------------------------------------------------------------------------------------
+
+/** How much of the planned lesson a session covered (#92 AC3). */
+export const LESSON_COVERAGES = ["full", "partial"] as const;
+export type LessonCoverage = (typeof LESSON_COVERAGES)[number];
+/** Where an absence report came from (spec 01, "Pre-announced absences"). */
+export const ABSENCE_REPORT_SOURCES = ["staff", "portal", "zalo", "email"] as const;
+export type AbsenceReportSource = (typeof ABSENCE_REPORT_SOURCES)[number];
+/**
+ * `recorded`: complete; the student is pre-marked excused on the affected sessions
+ * (`app_session_absences()`). `needs_review`: incomplete (e.g. an automatic report with no
+ * clear dates or reason); it goes to the staff review queue and is only flagged on the roster.
+ */
+export const ABSENCE_REPORT_STATUSES = ["recorded", "needs_review"] as const;
+export type AbsenceReportStatus = (typeof ABSENCE_REPORT_STATUSES)[number];
+
+/**
+ * A course's syllabus: one per course (#90). Tenant-level like `course`: every staff role reads
+ * it; the owner, or a branch manager for a course offered only at their branches
+ * (`app_can_manage_course`, defaults row 30), writes it. `version` locks the lesson editor.
+ */
+export const syllabus = pgTable(
+  "syllabus",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("syllabus_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for syllabus_lesson: a lesson carries its syllabus's course.
+    unique("syllabus_tenant_id_id_course_id_key").on(t.tenantId, t.id, t.courseId),
+    unique("syllabus_tenant_course_key").on(t.tenantId, t.courseId),
+    foreignKey({
+      name: "syllabus_course_fk",
+      columns: [t.tenantId, t.courseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
+  ],
+);
+
+/**
+ * One planned lesson of a syllabus (#90, #91; defaults row 49). `sequence_no` is unique per
+ * syllabus and not deferrable: reorder in two steps (move the affected rows above the highest
+ * number, then to their final numbers). `materials` and `planned_exercises` are JSON arrays,
+ * `extra_content` a JSON object for further columns of a center's syllabus file; their element
+ * shapes are slice B's (zod). Links must be http(s): renderers must not trust them.
+ */
+export const syllabusLesson = pgTable(
+  "syllabus_lesson",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    syllabusId: uuid("syllabus_id").notNull(),
+    /** Copied from the syllabus (composite key), so policies and lookups need no join. */
+    courseId: uuid("course_id").notNull(),
+    sequenceNo: smallint("sequence_no").notNull(),
+    title: text("title").notNull(),
+    vocabulary: text("vocabulary"),
+    grammar: text("grammar"),
+    skills: text("skills"),
+    materials: jsonb("materials").notNull().default(sql`'[]'::jsonb`),
+    plannedExercises: jsonb("planned_exercises").notNull().default(sql`'[]'::jsonb`),
+    extraContent: jsonb("extra_content").notNull().default(sql`'{}'::jsonb`),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("syllabus_lesson_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("syllabus_lesson_tenant_syllabus_sequence_key").on(t.tenantId, t.syllabusId, t.sequenceNo),
+    // Lines of the syllabus: removed with it (same writers). Lessons referenced by a session or
+    // a lesson report cannot be removed (their foreign keys do not cascade).
+    foreignKey({
+      name: "syllabus_lesson_syllabus_fk",
+      columns: [t.tenantId, t.syllabusId, t.courseId],
+      foreignColumns: [syllabus.tenantId, syllabus.id, syllabus.courseId],
+    }).onDelete("cascade"),
+    index("syllabus_lesson_tenant_course_sequence_idx").on(t.tenantId, t.courseId, t.sequenceNo),
+    check("syllabus_lesson_sequence_check", sql`${t.sequenceNo} > 0`),
+    check("syllabus_lesson_title_check", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
+    check("syllabus_lesson_materials_check", sql`jsonb_typeof(${t.materials}) = 'array'`),
+    check("syllabus_lesson_planned_exercises_check", sql`jsonb_typeof(${t.plannedExercises}) = 'array'`),
+    check("syllabus_lesson_extra_content_check", sql`jsonb_typeof(${t.extraContent}) = 'object'`),
+  ],
+);
+
+/**
+ * What a session covered (#92; defaults row 50): at most one per session. Branch-scoped; read by
+ * the student-records roles and the teacher or substitute of the session, never by HR (defaults
+ * row 42); written by the owner and branch managers, and by the session's effective teacher
+ * inside the attendance window (`app_attendance_teacher_may_write`, defaults rows 22 and 40).
+ * `saved_by`/`saved_at` are stamped by the database on every save. `covered_content` (e.g.
+ * vocabulary, grammar, skills) and `carry_over` (what was not covered, `partial` only) are JSON
+ * objects whose shape is slice B's.
+ */
+export const lessonReport = pgTable(
+  "lesson_report",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    classSessionId: uuid("class_session_id").notNull(),
+    classId: uuid("class_id").notNull(),
+    /** The syllabus lesson covered (pre-filled from the session's); NULL when there is none. */
+    syllabusLessonId: uuid("syllabus_lesson_id"),
+    coverage: text("coverage").$type<LessonCoverage>().notNull().default("full"),
+    topic: text("topic").notNull(),
+    coveredContent: jsonb("covered_content").notNull().default(sql`'{}'::jsonb`),
+    carryOver: jsonb("carry_over"),
+    materials: jsonb("materials").notNull().default(sql`'[]'::jsonb`),
+    teacherNote: text("teacher_note"),
+    savedBy: uuid("saved_by"),
+    savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("lesson_report_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("lesson_report_tenant_session_key").on(t.tenantId, t.classSessionId),
+    // Target for exercise: an exercise carries its report's session and branch.
+    unique("lesson_report_tenant_id_id_session_branch_key").on(t.tenantId, t.id, t.classSessionId, t.branchId),
+    // A session with a report cannot be deleted (cancel it instead).
+    foreignKey({
+      name: "lesson_report_session_fk",
+      columns: [t.tenantId, t.classSessionId, t.classId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.classId, classSession.branchId],
+    }),
+    foreignKey({
+      name: "lesson_report_syllabus_lesson_fk",
+      columns: [t.tenantId, t.syllabusLessonId],
+      foreignColumns: [syllabusLesson.tenantId, syllabusLesson.id],
+    }),
+    foreignKey({
+      name: "lesson_report_saved_by_fk",
+      columns: [t.tenantId, t.savedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("lesson_report_tenant_branch_idx").on(t.tenantId, t.branchId),
+    index("lesson_report_tenant_syllabus_lesson_idx")
+      .on(t.tenantId, t.syllabusLessonId)
+      .where(sql`${t.syllabusLessonId} is not null`),
+    index("lesson_report_tenant_saved_by_idx").on(t.tenantId, t.savedBy).where(sql`${t.savedBy} is not null`),
+    check("lesson_report_coverage_check", sql`${t.coverage} in (${inList(LESSON_COVERAGES)})`),
+    check("lesson_report_topic_check", sql`btrim(${t.topic}) <> '' and char_length(${t.topic}) <= 200`),
+    check("lesson_report_covered_content_check", sql`jsonb_typeof(${t.coveredContent}) = 'object'`),
+    check(
+      "lesson_report_carry_over_check",
+      sql`${t.carryOver} is null or (${t.coverage} = 'partial' and jsonb_typeof(${t.carryOver}) = 'object')`,
+    ),
+    check("lesson_report_materials_check", sql`jsonb_typeof(${t.materials}) = 'array'`),
+  ],
+);
+
+/**
+ * Homework set in a lesson report (#93): lines of the report, removed with it. Same readers and
+ * writers as the report (a teacher may also remove an exercise inside the window). The due date
+ * is a local date not before the session's local date (trigger `exercise_guard`).
+ */
+export const exercise = pgTable(
+  "exercise",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    lessonReportId: uuid("lesson_report_id").notNull(),
+    classSessionId: uuid("class_session_id").notNull(),
+    sortOrder: smallint("sort_order").notNull().default(1),
+    title: text("title").notNull(),
+    instructions: text("instructions"),
+    link: text("link"),
+    dueDate: date("due_date").notNull(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("exercise_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "exercise_lesson_report_fk",
+      columns: [t.tenantId, t.lessonReportId, t.classSessionId, t.branchId],
+      foreignColumns: [lessonReport.tenantId, lessonReport.id, lessonReport.classSessionId, lessonReport.branchId],
+    }).onDelete("cascade"),
+    index("exercise_tenant_report_sort_idx").on(t.tenantId, t.lessonReportId, t.sortOrder),
+    index("exercise_tenant_session_idx").on(t.tenantId, t.classSessionId),
+    // Homework reminders (spec 01): exercises due soon, per branch.
+    index("exercise_tenant_branch_due_idx").on(t.tenantId, t.branchId, t.dueDate),
+    check("exercise_sort_order_check", sql`${t.sortOrder} > 0`),
+    check("exercise_title_check", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
+    check("exercise_link_check", sql`${t.link} is null or ${t.link} ~ '^https?://[^[:space:]]+$'`),
+  ],
+);
+
+/**
+ * A pre-announced absence (#96, #97; spec 01): a student, a local date range (both included)
+ * or one session (`class_session_id`, then the range is that session's local date), a reason,
+ * where it came from and the original message. Branch-scoped, at the student's branch when
+ * written (trigger). Read by the student-records roles; written by the owner, branch managers
+ * and sales; HR and teachers read no rows (defaults row 42). Teachers and the absent-notice job
+ * get the excused marks of a session from `app_session_absences()`; nothing writes attendance
+ * automatically (the teacher confirms every student, spec 01).
+ */
+export const absenceReport = pgTable(
+  "absence_report",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    /** Local dates in the tenant's time zone, both included. */
+    fromDate: date("from_date").notNull(),
+    toDate: date("to_date").notNull(),
+    /** One session only; NULL = every session of the student in the date range. */
+    classSessionId: uuid("class_session_id"),
+    reason: text("reason"),
+    source: text("source").$type<AbsenceReportSource>().notNull(),
+    status: text("status").$type<AbsenceReportStatus>().notNull().default("recorded"),
+    /** The parent's message as received (portal, Zalo, email); NULL for staff entries. */
+    originalMessage: text("original_message"),
+    /** Staff user who recorded it; stamped by the database (NULL for portal and automatic reports). */
+    recordedBy: uuid("recorded_by"),
+    /** Portal account that sent it (source `portal`). */
+    portalAccountId: uuid("portal_account_id"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("absence_report_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "absence_report_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "absence_report_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }),
+    // Regenerating sessions deletes future untaught ones: the report falls back to its dates.
+    // The migration narrows this to `ON DELETE SET NULL (class_session_id)` (see tenant_setting).
+    foreignKey({
+      name: "absence_report_session_fk",
+      columns: [t.tenantId, t.classSessionId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.branchId],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "absence_report_recorded_by_fk",
+      columns: [t.tenantId, t.recordedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "absence_report_portal_account_fk",
+      columns: [t.tenantId, t.portalAccountId],
+      foreignColumns: [portalAccount.tenantId, portalAccount.id],
+    }),
+    // Review queue and branch lists.
+    index("absence_report_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status, t.fromDate),
+    // Pre-fill: a student's reports covering a date.
+    index("absence_report_tenant_student_dates_idx").on(t.tenantId, t.studentId, t.fromDate, t.toDate),
+    index("absence_report_tenant_session_idx")
+      .on(t.tenantId, t.classSessionId)
+      .where(sql`${t.classSessionId} is not null`),
+    index("absence_report_tenant_recorded_by_idx")
+      .on(t.tenantId, t.recordedBy)
+      .where(sql`${t.recordedBy} is not null`),
+    index("absence_report_tenant_portal_account_idx")
+      .on(t.tenantId, t.portalAccountId)
+      .where(sql`${t.portalAccountId} is not null`),
+    check("absence_report_dates_check", sql`${t.toDate} >= ${t.fromDate}`),
+    check("absence_report_source_check", sql`${t.source} in (${inList(ABSENCE_REPORT_SOURCES)})`),
+    check("absence_report_status_check", sql`${t.status} in (${inList(ABSENCE_REPORT_STATUSES)})`),
+    // Excused means "absent with a reason the center accepted" (spec 01).
+    check(
+      "absence_report_reason_check",
+      sql`${t.status} <> 'recorded' or (${t.reason} is not null and btrim(${t.reason}) <> '')`,
+    ),
+    check("absence_report_portal_account_check", sql`${t.portalAccountId} is null or ${t.source} = 'portal'`),
   ],
 );
 

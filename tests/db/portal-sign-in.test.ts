@@ -1259,6 +1259,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_sign_in_eligible(p_phone text)",
       "app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)",
+      "app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)",
+      "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
       "app_student_codes_taken(p_codes text[])",
       "attendance_guard()",
@@ -1281,9 +1283,12 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_sign_in_eligible", pinned, true, "s"],
       ["app_portal_student_classes", pinned, true, "s"],
       ["app_portal_student_sessions", pinned, true, "s"],
+      // 0022_student_care: a child's course syllabus, read-only.
+      ["app_portal_student_syllabus", pinned, true, "s"],
     ]);
     // Added by 0015_schedule_chain: pinned, callable by the app, read-only.
-    for (const f of r.filter((x) => x.name.startsWith("app_class_roster") || x.name.startsWith("app_session_roster"))) {
+    // ... and app_session_absences by 0022_student_care (excused pre-fill).
+    for (const f of r.filter((x) => ["app_class_roster", "app_session_roster", "app_session_absences"].some((n) => x.name.startsWith(n)))) {
       expect([f.config, f.app, f.volatility], f.name).toEqual([pinned, true, "s"]);
     }
     // Trigger functions are not callable by the app.

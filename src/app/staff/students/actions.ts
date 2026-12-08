@@ -16,6 +16,7 @@ import {
   updateStudent,
   type StudentDeps,
 } from "@/features/students/service";
+import { createEnrolment } from "@/features/enrolments/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { ok, type Result } from "@/lib/errors";
@@ -53,6 +54,10 @@ export async function updateGuardianAction(input: unknown) {
 }
 export async function recordConsentAction(input: unknown) {
   return run(recordConsent, input);
+}
+/** Enrol a student in a course (issue #34). */
+export async function createEnrolmentAction(input: unknown) {
+  return run(createEnrolment, input);
 }
 
 /**

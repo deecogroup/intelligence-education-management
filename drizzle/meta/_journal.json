@@ -141,6 +141,20 @@
       "when": 1796684255006,
       "tag": "0020_portal_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796687924948,
+      "tag": "0021_manual_enrolment",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796690204664,
+      "tag": "0022_student_care",
+      "breakpoints": true
     }
   ]
 }

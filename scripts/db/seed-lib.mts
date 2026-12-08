@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
 import { maskPhone } from "../../src/lib/phone";
 import {
+  absenceReport,
   appUser,
   attendance,
   auditLog,
@@ -24,11 +25,13 @@ import {
   courseFee,
   enrolment,
   enrolmentPrice,
+  exercise,
   guardian,
   holiday,
   importJob,
   importMapping,
   importRow,
+  lessonReport,
   loginAttempt,
   messageSendLog,
   oneTimeCode,
@@ -39,6 +42,8 @@ import {
   student,
   studentCodeCounter,
   studentGuardian,
+  syllabus,
+  syllabusLesson,
   teacher,
   teacherBranch,
   tenant,
@@ -355,6 +360,9 @@ async function seedSchedule(tx: Tx, t: SeedTenant): Promise<void> {
       c.patterns.map((p) => ({ tenantId, branchId: c.branchId, classId: c.id, ...p, timeZone: "Asia/Ho_Chi_Minh" })),
     ),
   );
+  // Syllabi before sessions: sessions link to their lessons (#73).
+  await tx.insert(syllabus).values(sc.syllabi.map((x) => ({ ...x, tenantId })));
+  await tx.insert(syllabusLesson).values(sc.syllabusLessons.map((x) => ({ ...x, tenantId })));
   await tx.insert(classSession).values(
     sc.sessions.map((s) => ({
       ...s,
@@ -366,4 +374,8 @@ async function seedSchedule(tx: Tx, t: SeedTenant): Promise<void> {
   );
   await tx.insert(classEnrolment).values(sc.classEnrolments.map((ce) => ({ ...ce, tenantId })));
   await tx.insert(attendance).values(sc.attendance.map((a) => ({ ...a, tenantId })));
+  // Student care (#73), entered as the owner (saved_by / recorded_by stamped by the database).
+  await tx.insert(lessonReport).values(sc.lessonReports.map((x) => ({ ...x, tenantId })));
+  await tx.insert(exercise).values(sc.exercises.map((x) => ({ ...x, tenantId })));
+  await tx.insert(absenceReport).values(sc.absenceReports.map((x) => ({ ...x, tenantId })));
 }

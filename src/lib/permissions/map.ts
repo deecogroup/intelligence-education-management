@@ -88,9 +88,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // accountant reads student records but never changes them.
   students: { read: OFFICE, write: { owner: "all", branch_manager: "branch", sales: "branch" } },
   // Enrolments carry no money (0006 §2): every staff role may list them in its branches.
+  // Creating one (issue #34 AC7): owner, branch manager, sales; the database checks it again
+  // (enrolment_records_insert, 0021). The accountant reads enrolments and prices only.
   enrolments: {
     read: { ...OFFICE, hr: "branch", teacher: "branch" },
-    write: OFFICE,
+    write: { owner: "all", branch_manager: "branch", sales: "branch" },
   },
   // roles.md "Tuition & payments": owner, branch manager, accountant, sales. Not HR, not
   // teachers. Same as app_can_read_tuition / app_can_write_tuition.
