@@ -13,7 +13,16 @@ export const PORTAL_CONSENT_PATH = "/portal/consent";
  * a child has no granted portal consent, the parent goes to the consent screen first.
  */
 export async function requirePortalConsent(session: PortalSession): Promise<void> {
-  if (!portalConsentEnabled() || session.kind !== "guardian") return;
+  if (await portalConsentPending(session)) redirect(PORTAL_CONSENT_PATH);
+}
+
+/**
+ * The same check without the redirect, for server actions that answer with a Result: true while
+ * a guardian's child has no granted portal consent (the database lets such children through
+ * until a consent row exists, so the actions must refuse).
+ */
+export async function portalConsentPending(session: PortalSession): Promise<boolean> {
+  if (!portalConsentEnabled() || session.kind !== "guardian") return false;
   const children = await withTenant(anonymousContext(session.tenantId), (tx) => portalConsentStatus(tx, session.portalAccountId));
-  if (consentPending(children)) redirect(PORTAL_CONSENT_PATH);
+  return consentPending(children);
 }

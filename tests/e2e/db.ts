@@ -646,6 +646,55 @@ export async function deletePortalFamilyFixture(t: SeedCenter, f: PortalFamilyFi
   });
 }
 
+/**
+ * A session of a portal family fixture's class today that has already started (one minute ago,
+ * or at the center's midnight just after it), for the portal absence form's refusal (#97 AC4).
+ * Removed with the fixture's other sessions.
+ */
+export async function insertStartedSession(t: SeedCenter, f: PortalFamilyFixture): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [s] = (await tx.execute(
+      sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status)
+          select c.tenant_id, c.branch_id, c.id, 200, x.at, x.at + interval '90 minutes', ${f.roomId}, ${f.teacherId}, 'scheduled'
+            from class c join tenant tn on tn.id = c.tenant_id
+            cross join lateral (select greatest(((now() at time zone tn.time_zone)::date + time '00:00') at time zone tn.time_zone,
+                                                now() - interval '1 minute') as at) x
+           where c.id = ${f.classId}
+          returning id`,
+    )) as unknown as { id: string }[];
+    return s.id;
+  });
+}
+
+export type PortalAbsenceWritten = {
+  reports: { id: string; from_date: string; to_date: string; reason: string; source: string; status: string }[];
+  /** Confirmations of those reports, with whether a delivery job was sent for each. */
+  messages: { id: string; recipient_kind: string; status: string; job: boolean }[];
+  audits: { actor_type: string; data: Record<string, unknown> | null }[];
+};
+
+/** What the portal absence form (#97) wrote for a student, read as the owner. */
+export async function portalAbsenceOf(t: SeedCenter, studentId: string): Promise<PortalAbsenceWritten> {
+  return asOwner(t, async (tx) => {
+    const reports = (await tx.execute(
+      sql`select id, from_date::text, to_date::text, reason, source, status from absence_report
+           where student_id = ${studentId} order by created_at, id`,
+    )) as unknown as PortalAbsenceWritten["reports"];
+    const messages = (await tx.execute(
+      sql`select m.id, m.recipient_kind, m.status,
+                 exists (select 1 from pgboss.job j where j.name = 'message.deliver' and j.data->>'messageId' = m.id::text) as job
+            from message m
+           where m.student_id = ${studentId} and m.message_type = 'absence_confirmation' and m.related_type = 'absence_report'
+           order by m.created_at, m.id`,
+    )) as unknown as PortalAbsenceWritten["messages"];
+    const audits = (await tx.execute(
+      sql`select actor_type, data from audit_log where action = 'absence.recorded' and data->>'studentId' = ${studentId}
+           order by occurred_at, id`,
+    )) as unknown as PortalAbsenceWritten["audits"];
+    return { reports, messages, audits };
+  });
+}
+
 export type ScheduleFixture = { studentId: string; enrolmentId: string; priceVnd: number; startDate: string };
 
 /**
