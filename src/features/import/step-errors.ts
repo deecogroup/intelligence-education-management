@@ -28,6 +28,8 @@ const FIX_IN_CHECK: ReadonlySet<ErrorCode> = new Set([
   "import.nothing_to_import",
   // Syllabus import: choose append or replace, then commit again (#91).
   "import.mode_required",
+  // Syllabus imports: skip rows or choose replace, then commit again.
+  "import.too_many_lessons",
 ]);
 /** Codes that may pass when simply tried again. */
 const RETRY: ReadonlySet<ErrorCode> = new Set(["rate_limited", "conflict.stale"]);

@@ -30,9 +30,15 @@ const multiLine = (s: string) =>
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-/** Material links of a cell: one per line, http(s) only; other lines are reported and dropped. */
-export function parseMaterials(cell: string | undefined): { materials: Material[]; ignored: number } {
-  if (!cell) return { materials: [], ignored: 0 };
+/** Most materials and exercises kept per lesson (the editor's limits). */
+const MAX_ITEMS = 20;
+
+/**
+ * Material links of a cell: one per line, http(s) only; other lines are dropped (`ignored`), and
+ * links past the first MAX_ITEMS too (`over`).
+ */
+export function parseMaterials(cell: string | undefined): { materials: Material[]; ignored: number; over: number } {
+  if (!cell) return { materials: [], ignored: 0, over: 0 };
   const lines = multiLine(cell)
     .split("\n")
     .filter((l) => l !== "");
@@ -45,17 +51,20 @@ export function parseMaterials(cell: string | undefined): { materials: Material[
     if (parsed.length) materials.push(parsed[0]);
     else ignored++;
   }
-  return { materials: materials.slice(0, 20), ignored: ignored + Math.max(0, materials.length - 20) };
+  return { materials: materials.slice(0, MAX_ITEMS), ignored, over: Math.max(0, materials.length - MAX_ITEMS) };
 }
 
-/** Planned homework of a cell: one exercise per line (title up to 200 characters). */
+const exerciseLines = (cell: string) =>
+  multiLine(cell)
+    .split("\n")
+    .filter((l) => l !== "");
+
+/** Planned homework of a cell: one exercise per line (title up to 200 characters, longer is an error at check). */
 export function parseExercises(cell: string | undefined): PlannedExercise[] {
   if (!cell) return [];
   return readExercises(
-    multiLine(cell)
-      .split("\n")
-      .filter((l) => l !== "")
-      .slice(0, 20)
+    exerciseLines(cell)
+      .slice(0, MAX_ITEMS)
       .map((title) => ({ title: title.slice(0, 200), instructions: null })),
   );
 }
@@ -105,7 +114,14 @@ export function syllabusValues(row: SheetRow, mapping: ColumnMapping): { data: R
   for (const [key, max] of Object.entries(LIMITS) as [ImportFieldKey, number][]) {
     if ((data[key]?.length ?? 0) > max) problem(key, "tooLong", "error");
   }
-  if (parseMaterials(data.lessonMaterials).ignored > 0) problem("lessonMaterials", "linkIgnored", "warning");
+  const materials = parseMaterials(data.lessonMaterials);
+  if (materials.ignored > 0) problem("lessonMaterials", "linkIgnored", "warning");
+  if (materials.over > 0) problem("lessonMaterials", "tooManyItems", "warning");
+  if (data.lessonExercises) {
+    const lines = exerciseLines(data.lessonExercises);
+    if (lines.some((l) => l.length > 200)) problem("lessonExercises", "tooLong", "error");
+    if (lines.length > MAX_ITEMS) problem("lessonExercises", "tooManyItems", "warning");
+  }
   return { data, problems };
 }
 

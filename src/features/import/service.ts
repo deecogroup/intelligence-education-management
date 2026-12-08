@@ -57,6 +57,8 @@ export type ImportAuditEntry =
         lessonsCreated?: number;
         lessonsRemoved?: number;
         syllabusMode?: SyllabusImportMode;
+        courseId?: string;
+        upcomingUpdatedCount?: number;
       };
     }
   | {
@@ -73,6 +75,8 @@ export type ImportAuditEntry =
         rows: number;
         lessonsRemoved?: number;
         lessonsRestored?: number;
+        courseId?: string;
+        upcomingUpdatedCount?: number;
       };
     }
   | {
@@ -182,6 +186,8 @@ export async function saveImportMapping(
   if (!job) return { ok: false, status: 404 };
   // The branch comes from the stored job, never from the client (0007 step 3).
   authorize(ctx, "write", "import", job.branchId, { entity: { type: "import_job", id: job.id } });
+  // Syllabus imports (#91 AC5): mapping the job needs the right to edit the course's syllabus.
+  if (job.kind === "syllabus" && !(await authorizeSyllabusCourse(deps, ctx, job.courseId!))) return { ok: false, status: 404 };
   if (job.status !== "mapping" && job.status !== "validated") return { ok: false, status: 409 };
 
   const problem = checkMapping(job.headers, input.mapping, job.kind);

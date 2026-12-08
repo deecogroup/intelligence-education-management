@@ -13,7 +13,7 @@ import type { StaffRole, SyllabusImportMode } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { commitImport } from "@/features/import/commit";
 import { DbImportRepository } from "@/features/import/repository";
-import { listImportRows, runImportCheck, saveImportMapping, uploadImportFile, type ImportDeps } from "@/features/import/service";
+import { chooseRowAction, listImportRows, runImportCheck, saveImportMapping, uploadImportFile, type ImportDeps } from "@/features/import/service";
 import { previewUndo, undoImport } from "@/features/import/undo";
 import { writeAudit } from "@/lib/audit/write";
 import type { StaffContext } from "@/lib/auth/session";
@@ -85,9 +85,9 @@ const csv = () =>
   );
 const MAPPING = ["lessonNumber", "lessonTitle", "lessonVocabulary", "lessonMaterials"];
 
-async function checkedJob(c: StaffContext, courseId: string, branchId = B1) {
+async function checkedJob(c: StaffContext, courseId: string, branchId = B1, bytes = csv()) {
   const up = await run(c, (d) =>
-    uploadImportFile(d, c, { branchId, kind: "syllabus", courseId, fileName: "giao-trinh.csv", contentType: "text/csv", bytes: csv() }),
+    uploadImportFile(d, c, { branchId, kind: "syllabus", courseId, fileName: "giao-trinh.csv", contentType: "text/csv", bytes }),
   );
   if (!up.ok) throw new Error(`upload failed: ${JSON.stringify(up)}`);
   jobs.push(up.jobId);
@@ -275,6 +275,50 @@ describe("syllabus import in the database (#91)", () => {
         sql`select data from audit_log where entity_id = ${jobId} and action = 'import.undone'`,
       );
       expect(audit.data).toMatchObject({ kind: "syllabus", lessonsRemoved: 3, lessonsRestored: 2 });
+    });
+  });
+
+  it("a same-branch user who may not edit the course gets 403 at every step (AC5)", async () => {
+    // The owner's job for the shared course at branch 2 (sales) and at branch 1 (branch manager).
+    const owner = ctx("owner");
+    for (const [role, branchId] of [["sales", B2], ["branch_manager", B1]] as const) {
+      const { jobId } = await checkedJob(owner, SHARED.id, branchId);
+      const c = ctx(role);
+      await expect(run(c, (d) => saveImportMapping(d, c, { jobId, mapping: MAPPING }))).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(run(c, (d) => runImportCheck(d, c, { jobId }))).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(run(c, (d) => chooseRowAction(d, c, { jobId, rowNumber: 2, action: "skip" }))).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(run(c, (d) => commit(d, c, jobId, "append"))).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(run(c, (d) => undoImport(d, c, { jobId }))).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(run(c, (d) => previewUndo(d, c, { jobId }))).rejects.toBeInstanceOf(ForbiddenError);
+    }
+  });
+
+  it("a refused commit leaves the job checked and the lessons as they were", async () => {
+    const bm = ctx("branch_manager");
+    const { jobId } = await checkedJob(bm, C);
+    // Committed transactions: a returned refusal must have written nothing.
+    expect(await run(bm, (d) => commit(d, bm, jobId))).toEqual({ ok: false, status: 422, reason: "modeRequired" });
+    await run(bm, async (_d, tx) => {
+      const [job] = await rows<{ status: string; syllabus_mode: string | null }>(tx, sql`select status, syllabus_mode from import_job where id = ${jobId}`);
+      expect(job).toEqual({ status: "validated", syllabus_mode: null });
+      expect((await lessonsOf(tx, C)).map((l) => l.title)).toEqual(["Bài cũ 1 (mẫu)", "Bài cũ 2 (mẫu)"]);
+    });
+  });
+
+  it("refuses an append past the editor's 300 lessons; replace still fits", async () => {
+    const lines = ["Tên bài", ...Array.from({ length: 299 }, (_, i) => `Bài ${i + 1} (mẫu)`)];
+    const owner = ctx("owner");
+    const up = await run(owner, (d) =>
+      uploadImportFile(d, owner, { branchId: B1, kind: "syllabus", courseId: C, fileName: "dai.csv", contentType: "text/csv", bytes: strToU8(lines.join("\n")) }),
+    );
+    if (!up.ok) throw new Error("upload");
+    jobs.push(up.jobId);
+    expect(await run(owner, (d) => saveImportMapping(d, owner, { jobId: up.jobId, mapping: ["lessonTitle"] }))).toEqual({ ok: true });
+    const r = await run(owner, (d) => runImportCheck(d, owner, { jobId: up.jobId }));
+    expect(r).toMatchObject({ ok: true, summary: { syllabus: { lessonsToCreate: 299, existingLessons: 2 } } });
+    expect(await run(owner, (d) => commit(d, owner, up.jobId, "append"))).toEqual({ ok: false, status: 422, reason: "tooManyLessons" });
+    await rolledBack(owner, async (d) => {
+      expect(await commit(d, owner, up.jobId, "replace")).toMatchObject({ ok: true, counts: { lessonsCreated: 299, lessonsRemoved: 2 } });
     });
   });
 });

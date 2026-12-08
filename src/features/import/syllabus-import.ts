@@ -16,6 +16,7 @@ import type { CheckSummary } from "./check";
 import type { SheetRow } from "./parse";
 import type { CommitCounts, ImportJob, JobSummary, RowOutcome, SyllabusCourse } from "./repository";
 import { allRows, readJobFile, rowView, toStoredRow, type CheckFailure, type ImportDeps } from "./service";
+import { MAX_LESSONS } from "@/features/syllabus/schema";
 import { checkSyllabusRows, lessonFromData, lessonOrder, summarizeSyllabus } from "./syllabus-check";
 
 /**
@@ -71,7 +72,7 @@ export type SyllabusCommitResult =
   | { ok: true; counts: CommitCounts }
   | CheckFailure
   | { ok: false; status: 409; reason: "checkChanged" | "lessonsTaught" }
-  | { ok: false; status: 422; reason: "blocking" | "nothingToImport" | "modeRequired" };
+  | { ok: false; status: 422; reason: "blocking" | "nothingToImport" | "modeRequired" | "tooManyLessons" };
 
 /**
  * Step 4 for a syllabus job, called by commitImport() once the job is locked. `mode` is the
@@ -83,6 +84,8 @@ export async function commitSyllabusImport(
   ctx: PermissionContext,
   job: ImportJob & { summary: JobSummary },
   mode: SyllabusImportMode | undefined,
+  /** Thrown (rolling the transaction back) when something changed after the first write. */
+  conflict: () => Error,
 ): Promise<SyllabusCommitResult> {
   if (!(await authorizeSyllabusCourse(deps, ctx, job.courseId!))) return { ok: false, status: 404 };
   const stored = await allRows(deps, ctx, job.id);
@@ -102,15 +105,21 @@ export async function commitSyllabusImport(
     if (!now || signature(now) !== signature(r)) return { ok: false, status: 409, reason: "checkChanged" };
   }
 
-  // The course's lessons as they are now (the syllabus row is locked by the commit below).
+  // The course's lessons as they are now. A session marked taught after this count is caught by
+  // the foreign key when a replaced lesson is deleted (23503, rolled back; the commit route
+  // answers import.lessons_taught). With no lessons yet, either mode appends.
   const counts = await deps.repo.syllabusLessonCounts(ctx.tenantId, job.courseId!);
   const chosen = counts.existing === 0 ? "append" : mode;
   if (!chosen) return { ok: false, status: 422, reason: "modeRequired" };
   if (chosen === "replace" && counts.taught > 0) return { ok: false, status: 409, reason: "lessonsTaught" };
+  // The editor saves at most MAX_LESSONS lessons (#90): an import must leave a syllabus it can save.
+  if ((chosen === "append" ? counts.existing : 0) + toImport.length > MAX_LESSONS) {
+    return { ok: false, status: 422, reason: "tooManyLessons" };
+  }
 
   // From here on everything is written; any failure rolls the whole transaction back.
   if (!(await deps.repo.setSyllabusMode(ctx.tenantId, job.id, chosen))) return { ok: false, status: 409, reason: "notEditable" };
-  if (!(await deps.repo.setJobCommitted(ctx.tenantId, job.id))) return { ok: false, status: 409, reason: "notEditable" };
+  if (!(await deps.repo.setJobCommitted(ctx.tenantId, job.id))) throw conflict();
   const ordered = lessonOrder(toImport);
   const written = await deps.repo.commitSyllabus(
     job,
@@ -151,6 +160,8 @@ export async function commitSyllabusImport(
       lessonsCreated: written.created.length,
       lessonsRemoved: written.removed,
       syllabusMode: chosen,
+      courseId: job.courseId!,
+      upcomingUpdatedCount: written.relinked,
     },
   });
   return { ok: true, counts: result };

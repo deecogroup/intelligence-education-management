@@ -88,6 +88,7 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
     if (done.removed !== expected) throw new UndoConflict();
     counts.lessonsRemoved = done.removed;
     counts.lessonsRestored = done.restored;
+    counts.upcomingUpdatedCount = done.relinked;
   } else if (job.kind === "enrolments") {
     const expected = rows.filter((r) => r.undoData?.createdEnrolment === true).length;
     counts.enrolmentsRemoved = await deps.repo.deleteJobEnrolments(ctx.tenantId, job.id);
@@ -114,7 +115,7 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
 
   if ((await deps.repo.markRowsUndone(ctx.tenantId, job.id)) !== rows.length) throw new UndoConflict();
   if (job.summary) await deps.repo.setUndoSummary(ctx.tenantId, job.id, { ...job.summary, undone: counts });
-  await deps.audit({ action: "import.undone", jobId: job.id, branchId: job.branchId, metadata: { kind: job.kind, ...counts } });
+  await deps.audit({ action: "import.undone", jobId: job.id, branchId: job.branchId, metadata: { kind: job.kind, ...counts, ...(job.courseId ? { courseId: job.courseId } : {}) } });
   return { ok: true, counts };
 }
 

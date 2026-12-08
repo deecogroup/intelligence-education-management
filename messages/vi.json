@@ -275,7 +275,8 @@
         "unknownCourseRows": "{name}: {rows, plural, other {# dòng}}",
         "lessonsToCreate": "Bài học sẽ nhập",
         "existingLessons": "Bài học đang có trong giáo trình",
-        "taughtLessons": "Bài học đã được dạy"
+        "taughtLessons": "Bài học đã được dạy",
+        "overLimit": "Giáo trình có tối đa 300 bài học. Nếu thêm vào cuối, số bài học sẽ vượt giới hạn này: hãy bỏ qua bớt dòng hoặc chọn thay thế giáo trình hiện có."
       },
       "result": {
         "ready": "Sẵn sàng",
@@ -348,7 +349,8 @@
         "lessonNumberRepeated": "{field} trùng với dòng {row}.",
         "lessonNumberMissing": "Thiếu {field}. Khi file có cột số bài, mọi dòng đều cần số bài.",
         "tooLong": "{field} quá dài. Vui lòng rút gọn trong file.",
-        "linkIgnored": "Có đường dẫn trong {field} không bắt đầu bằng http:// hoặc https:// nên sẽ không được lưu."
+        "linkIgnored": "Có đường dẫn trong {field} không bắt đầu bằng http:// hoặc https:// nên sẽ không được lưu.",
+        "tooManyItems": "{field} có quá 20 mục; chỉ 20 mục đầu được lưu."
       },
       "commitReady": "Kiểm tra xong. Bấm “Nhập vào hệ thống” để xem lại lần cuối trước khi lưu.",
       "nothingToImport": "Không có dòng nào để nhập: mọi dòng đều đang bỏ qua."
@@ -524,7 +526,8 @@
       "undo_blocked": "Không thể hoàn tác vì {count, plural, other {# hồ sơ}} đã được dùng sau khi nhập. Chưa có gì bị xóa.",
       "lessons_taught": "Không thể thay thế giáo trình vì đã có buổi học được dạy theo giáo trình này. Hãy chọn thêm vào cuối.",
       "mode_required": "Khóa học đã có giáo trình. Vui lòng chọn thêm vào cuối hoặc thay thế giáo trình hiện có.",
-      "undo_changed": "Dữ liệu vừa thay đổi trong lúc hoàn tác nên chưa có gì bị xóa. Vui lòng kiểm tra lại rồi thử lần nữa."
+      "undo_changed": "Dữ liệu vừa thay đổi trong lúc hoàn tác nên chưa có gì bị xóa. Vui lòng kiểm tra lại rồi thử lần nữa.",
+      "too_many_lessons": "Giáo trình chỉ có tối đa 300 bài học. Vui lòng bỏ qua bớt dòng hoặc chọn thay thế giáo trình hiện có."
     },
     "rooms": {
       "name_taken": "Chi nhánh đã có phòng học với tên này.",

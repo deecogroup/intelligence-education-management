@@ -12,6 +12,7 @@ import { describeProblem } from "@/features/import/problem-text";
 import type { ImportFieldKey } from "@/features/import/fields";
 import type { CommitCounts } from "@/features/import/repository";
 import type { RowView } from "@/features/import/service";
+import { MAX_LESSONS } from "@/features/syllabus/schema";
 import { checkErrorText, type StepErrorText } from "@/features/import/step-errors";
 import { ConfirmStep, ResultStep } from "./commit-step";
 import { useImportErrorText } from "./use-error-text";
@@ -242,6 +243,11 @@ export function CheckStep({
               </div>
             ))}
           </dl>
+          {syllabus && summary.syllabus && summary.syllabus.lessonsToCreate + summary.syllabus.existingLessons > MAX_LESSONS && (
+            <p className="rounded-md border border-warning/40 p-3 text-sm" data-syllabus-over-limit>
+              {t("check.summary.overLimit")}
+            </p>
+          )}
           {unknownCourses.length > 0 && (
             <section aria-labelledby={`${ids}-unknown`} className="rounded-md border border-warning/40 p-3 text-sm" data-unknown-courses>
               <h3 id={`${ids}-unknown`} className="font-medium">{t("check.summary.unknownCourses")}</h3>

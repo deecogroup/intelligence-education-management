@@ -111,6 +111,10 @@ export const AUDIT_METADATA_SCHEMAS = {
     lessonsRemoved: COUNT,
     /** Syllabus imports: appended after the course's lessons, or replaced them. */
     syllabusMode: z.enum(SYLLABUS_IMPORT_MODES),
+    /** Syllabus imports: the course whose syllabus changed (as in syllabus.changed). */
+    courseId: z.uuid(),
+    /** Syllabus imports: sessions not yet taught whose lesson changed (as in syllabus.changed). */
+    upcomingUpdatedCount: COUNT,
   },
   "import.student_filled": {
     importJobId: z.uuid(),
@@ -144,6 +148,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Syllabus imports (#91): lessons the job created that were deleted, and replaced lessons put back. */
     lessonsRemoved: COUNT,
     lessonsRestored: COUNT,
+    courseId: z.uuid(),
+    upcomingUpdatedCount: COUNT,
   },
   "course.created": { branchCount: COUNT },
   "course.updated": {

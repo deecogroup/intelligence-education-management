@@ -52,7 +52,8 @@ export type ProblemCode =
   | "lessonNumberRepeated"
   | "lessonNumberMissing"
   | "tooLong"
-  | "linkIgnored";
+  | "linkIgnored"
+  | "tooManyItems";
 
 export type Problem = {
   code: ProblemCode;

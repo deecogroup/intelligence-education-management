@@ -59,6 +59,7 @@ describe("syllabus import check (#91)", () => {
         { label: "", url: "http://example.com/c" },
       ],
       ignored: 1,
+      over: 0,
     });
     const [r] = checkSyllabusRows([row(2, "", "A (mẫu)", "", "javascript:alert(1)")], MAPPING);
     expect(r.result).toBe("warning");
@@ -66,8 +67,16 @@ describe("syllabus import check (#91)", () => {
     expect(lessonFromData(r.data).materials).toEqual([]);
   });
 
-  it("keeps at most 20 exercises per lesson", () => {
-    expect(parseExercises(Array.from({ length: 25 }, (_, i) => `Bài ${i}`).join("\n"))).toHaveLength(20);
+  it("keeps at most 20 exercises and links per lesson, with a warning; a long exercise is an error", () => {
+    const many = Array.from({ length: 25 }, (_, i) => `Bài ${i}`).join("\n");
+    expect(parseExercises(many)).toHaveLength(20);
+    const links = Array.from({ length: 22 }, (_, i) => `https://example.com/${i}`).join("\n");
+    expect(parseMaterials(links)).toMatchObject({ ignored: 0, over: 2 });
+    const [r] = checkSyllabusRows([row(2, "", "A (mẫu)", "", links, many)], MAPPING);
+    expect(codes(r)).toEqual(["tooManyItems", "tooManyItems"]);
+    expect(r.result).toBe("warning");
+    const [long] = checkSyllabusRows([row(2, "", "A (mẫu)", "", "", "x".repeat(201))], MAPPING);
+    expect(codes(long)).toEqual(["tooLong"]);
   });
 
   it("orders lessons by number when the file has them, else by row", () => {

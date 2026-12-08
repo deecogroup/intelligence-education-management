@@ -44,7 +44,7 @@ const FILL_FIELDS: readonly [ImportFieldKey, ImportFillableField][] = [
 export type CommitFailure =
   | CheckFailure
   | { ok: false; status: 409; reason: "checkChanged" | "lessonsTaught" }
-  | { ok: false; status: 422; reason: "blocking" | "nothingToImport" | "modeRequired" };
+  | { ok: false; status: 422; reason: "blocking" | "nothingToImport" | "modeRequired" | "tooManyLessons" };
 
 export type CommitResult = { ok: true; counts: CommitCounts } | CommitFailure;
 
@@ -79,7 +79,9 @@ export async function commitImport(
   if (!job) return { ok: false, status: 404 };
   if (job.status !== "validated" || !job.mapping || !job.summary) return { ok: false, status: 409, reason: "checkFirst" };
   if (job.kind === "enrolments") return commitEnrolmentImport(deps, ctx, { ...job, summary: job.summary }, () => new CommitConflict());
-  if (job.kind === "syllabus") return commitSyllabusImport(deps, ctx, { ...job, summary: job.summary }, input.syllabusMode);
+  if (job.kind === "syllabus") {
+    return commitSyllabusImport(deps, ctx, { ...job, summary: job.summary }, input.syllabusMode, () => new CommitConflict());
+  }
 
   const stored = await allRows(deps, ctx, job.id);
   if (stored.some((r) => r.action === null)) return { ok: false, status: 422, reason: "blocking" };

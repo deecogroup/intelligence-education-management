@@ -134,6 +134,8 @@ export type UndoCounts = {
   /** Syllabus imports (#91). */
   lessonsRemoved?: number;
   lessonsRestored?: number;
+  /** Syllabus imports: sessions not yet taught whose lesson changed. */
+  upcomingUpdatedCount?: number;
 };
 
 export type JobSummary = CheckSummary & { committed?: CommitCounts; undone?: UndoCounts };
@@ -327,9 +329,9 @@ export interface ImportRepository {
     job: Pick<ImportJob, "id" | "tenantId" | "courseId">,
     mode: SyllabusImportMode,
     lessons: NewImportedLesson[],
-  ): Promise<{ created: { rowNumber: number; id: string }[]; removed: number }>;
+  ): Promise<{ created: { rowNumber: number; id: string }[]; removed: number; relinked: number }>;
   /** Removes an undone syllabus job's lessons and restores the ones it replaced. */
-  undoSyllabus(job: Pick<ImportJob, "id" | "tenantId" | "courseId">): Promise<{ removed: number; restored: number }>;
+  undoSyllabus(job: Pick<ImportJob, "id" | "tenantId" | "courseId">): Promise<{ removed: number; restored: number; relinked: number }>;
 }
 
 const EDITABLE: readonly ImportJob["status"][] = ["mapping", "validated"];
@@ -344,10 +346,10 @@ export class MemoryImportRepository implements ImportRepository {
   async setSyllabusMode(): Promise<boolean> {
     throw new Error("syllabus imports need the database");
   }
-  async commitSyllabus(): Promise<{ created: { rowNumber: number; id: string }[]; removed: number }> {
+  async commitSyllabus(): Promise<{ created: { rowNumber: number; id: string }[]; removed: number; relinked: number }> {
     throw new Error("syllabus imports need the database");
   }
-  async undoSyllabus(): Promise<{ removed: number; restored: number }> {
+  async undoSyllabus(): Promise<{ removed: number; restored: number; relinked: number }> {
     throw new Error("syllabus imports need the database");
   }
 
@@ -1346,7 +1348,7 @@ export class DbImportRepository implements ImportRepository {
           .returning({ id: syllabusLesson.id, sequenceNo: syllabusLesson.sequenceNo })
       : [];
     const bySequence = new Map(created.map((c) => [c.sequenceNo, c.id]));
-    await relinkSessions(this.tx, syllabusId, courseId);
+    const relinked = await relinkSessions(this.tx, syllabusId, courseId);
     let removed = 0;
     if (mode === "replace" && existing.length) {
       const gone = await this.tx
@@ -1355,7 +1357,7 @@ export class DbImportRepository implements ImportRepository {
         .returning({ id: syllabusLesson.id });
       removed = gone.length;
     }
-    return { created: lessons.map((l, i) => ({ rowNumber: l.rowNumber, id: bySequence.get(first + i)! })), removed };
+    return { created: lessons.map((l, i) => ({ rowNumber: l.rowNumber, id: bySequence.get(first + i)! })), removed, relinked };
   }
 
   async undoSyllabus(job: Pick<ImportJob, "id" | "tenantId" | "courseId">) {
@@ -1386,11 +1388,11 @@ export class DbImportRepository implements ImportRepository {
                as x(id uuid, sequence_no smallint, title text, vocabulary text, grammar text, skills text, materials jsonb,
                     planned_exercises jsonb, extra_content jsonb, version int, created_at timestamptz)`);
     }
-    await relinkSessions(this.tx, syllabusId, courseId);
+    const relinked = await relinkSessions(this.tx, syllabusId, courseId);
     const gone = createdIds.length
       ? await this.tx.delete(syllabusLesson).where(inArray(syllabusLesson.id, createdIds)).returning({ id: syllabusLesson.id })
       : [];
-    return { removed: gone.length, restored: removed.length };
+    return { removed: gone.length, restored: removed.length, relinked };
   }
 }
 
