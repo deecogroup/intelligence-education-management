@@ -9,6 +9,7 @@
 // * Transfers (course and branch), pauses, overdue follow-up tasks.
 // * Portal: family A against family B, the student-account setting (defaults row 31).
 // * Rollback of 0050: refuses while rows exist; down and up again inside one transaction.
+// * 0053: transfers checked as of their date (app_transfer_carry_limit), no future date; rollback.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -39,6 +40,10 @@ const SECOND1 = PAY1.instalments[1].amountVnd;
 const PLACE1 = rec.schedule.classEnrolments.find((c) => c.enrolmentId === E1.id)!;
 const STARTERS = rec.courses.find((c) => c.branchIds.length === 2)!;
 const NOW = new Date(Date.now() - 3600_000).toISOString();
+/** Calendar days in the seeded tenants' time zone (a transfer may not be dated later than today, 0053). */
+const localDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
+const TODAY = localDay(new Date());
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 let app: { db: Db; close: () => Promise<void> };
 beforeAll(() => {
@@ -127,8 +132,8 @@ const transfer = (
   toBranch: string | null,
   o: { carried?: number; released?: number; key?: string; on?: string } = {},
 ) =>
-  sql`select * from app_transfer_enrolment(${fromId}::uuid, ${courseId}::uuid, ${toBranch}::uuid, ${o.on ?? "2027-03-01"}::date,
-        ${o.on ?? "2027-03-01"}::date, null::integer, null::bigint, null::uuid, ${o.carried ?? 0}::bigint, ${o.released ?? 0}::bigint,
+  sql`select * from app_transfer_enrolment(${fromId}::uuid, ${courseId}::uuid, ${toBranch}::uuid, ${o.on ?? TODAY}::date,
+        ${o.on ?? TODAY}::date, null::integer, null::bigint, null::uuid, ${o.carried ?? 0}::bigint, ${o.released ?? 0}::bigint,
         null::integer, 'Chuyển theo nguyện vọng (mẫu)', ${o.key ?? randomUUID()}::uuid)`;
 /**
  * Approves as the branch-1 manager, a second person (the owner requested it; defaults row 122),
@@ -438,8 +443,8 @@ describe("transfers (#122)", () => {
     expect(r.old).toMatchObject({ paid_vnd: "0", released_vnd: String(E1.agreedPriceVnd), due_vnd: "0", balance_vnd: "0" });
     expect(r.neu).toMatchObject({ paid_vnd: String(FIRST1), released_vnd: "0" });
     expect(r.student).toEqual({ branch_id: B2 });
-    expect(r.e).toEqual({ status: "finished", end_date: "2027-02-28" });
-    expect(r.place).toEqual({ left_on: "2027-02-28" });
+    expect(r.e).toEqual({ status: "finished", end_date: addDays(TODAY, -1) });
+    expect(r.place).toEqual({ left_on: addDays(TODAY, -1) });
     expect(r.bm).toEqual({ student: 0, oldEnrolment: 1, transfer: 1, newEnrolment: 0 });
   });
 
@@ -484,6 +489,105 @@ describe("transfers (#122)", () => {
     });
     expect(r.t).toMatchObject({ kind: "course", branch_id: B1, to_branch_id: B1, replayed: false });
     expect(r.again).toMatchObject({ transfer_id: r.t.transfer_id, to_enrolment_id: r.t.to_enrolment_id, replayed: true });
+  });
+});
+
+// ===== Transfers as of their date (0053) ==========================================================
+describe("transfers as of their date (#122, 0053)", () => {
+  /** A fresh student at branch 1 with a 10 000 000 đ enrolment on STARTERS from 2026-03-02. */
+  async function fresh(tx: Tx): Promise<string> {
+    const code = `TA${randomUUID().slice(0, 8)}`;
+    const [s] = await rows<{ id: string }>(
+      tx,
+      sql`insert into student (tenant_id, branch_id, student_code, full_name)
+          values (${A.id}, ${B1}, ${code}, ${`Học Viên Chuyển ${code} (Mẫu)`}) returning id`,
+    );
+    const [e] = await rows<{ id: string }>(
+      tx,
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+          values (${A.id}, ${B1}, ${s.id}, ${STARTERS.id}, '2026-03-02') returning id`,
+    );
+    await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, list_price_vnd, agreed_price_vnd, created_by)
+                         values (${A.id}, ${B1}, ${e.id},
+                                 (select f.fee_vnd from course_fee f where f.course_id = ${STARTERS.id} and f.branch_id = ${B1}),
+                                 10000000, ${userId("owner")})`);
+    return e.id;
+  }
+  const pay = (enrolmentId: string, amount: number, day: string) =>
+    sql`select * from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash', ${`${day}T09:00:00+07:00`}::timestamptz,
+          'Nhập bù phiếu thu cũ (mẫu)', false, ${randomUUID()}::uuid)`;
+  const limit = async (tx: Tx, enrolmentId: string, day: string) =>
+    (await one<{ v: string | null }>(tx, sql`select app_transfer_carry_limit(${enrolmentId}::uuid, ${day}::date)::text as v`)).v;
+
+  it("a back-dated transfer cannot carry payments dated after it", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const id = await fresh(tx);
+      await tx.execute(pay(id, 4_000_000, "2026-03-01"));
+      await tx.execute(pay(id, 3_000_000, "2026-03-20"));
+      const limits = {
+        before: await limit(tx, id, "2026-02-28"),
+        mid: await limit(tx, id, "2026-03-10"),
+        sameDay: await limit(tx, id, "2026-03-20"),
+        today: await limit(tx, id, TODAY),
+      };
+      const over = await fails(tx, transfer(id, STARTERS.id, B2, { on: "2026-03-10", carried: 4_000_001 }));
+      const [t] = await rows<Transferred>(tx, transfer(id, STARTERS.id, B2, { on: "2026-03-10", carried: 4_000_000 }));
+      return { limits, over, t, old: await money(tx, id), after: await limit(tx, id, TODAY) };
+    });
+    expect(r.limits).toEqual({ before: "0", mid: "4000000", sameDay: "7000000", today: "7000000" });
+    expect(r.over).toMatchObject({ code: "23514", constraint: "transfer_carried_exceeds_paid", detail: "paid_vnd=4000000" });
+    expect(r.t).toMatchObject({ kind: "branch", replayed: false });
+    // The payment of 2026-03-20 stays with the old enrolment (a credit staff refund or leave).
+    expect(r.old).toMatchObject({ paid_vnd: "3000000" });
+    expect(r.after).toBe("3000000");
+  });
+
+  it("money paid back after the transfer date counts against it; never below zero", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      await setSetting(tx, "refunds.approval_required", false);
+      const id = await fresh(tx);
+      await tx.execute(pay(id, 4_000_000, "2026-03-01"));
+      const [q] = await rows<Requested>(
+        tx,
+        request(id, { amount: 3_000_000, on: "2026-03-15", method: "cash", paidAt: "2026-03-15T09:00:00+07:00" }),
+      );
+      await tx.execute(pay(id, 5_000_000, "2026-03-25"));
+      const mid = await limit(tx, id, "2026-03-10"); // 4M then, but only 1M held on 03-15
+      const over = await fails(tx, transfer(id, STARTERS.id, B2, { on: "2026-03-10", carried: 1_000_001 }));
+      const late = await limit(tx, id, "2026-03-25");
+      const none = await limit(tx, id, "2026-02-01");
+      return { status: q.status, mid, over, late, none };
+    });
+    expect(r).toMatchObject({ status: "approved", mid: "1000000", late: "6000000", none: "0" });
+    expect(r.over).toMatchObject({ constraint: "transfer_carried_exceeds_paid", detail: "paid_vnd=1000000" });
+  });
+
+  it("refuses a date later than today or before 2000; today and earlier are accepted", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const id = await fresh(tx);
+      return {
+        tomorrow: await fails(tx, transfer(id, STARTERS.id, B2, { on: addDays(TODAY, 1) })),
+        old: await fails(tx, transfer(id, STARTERS.id, B2, { on: "1999-12-31" })),
+        today: (await rows<Transferred>(tx, transfer(id, STARTERS.id, B2, { on: TODAY })))[0].kind,
+      };
+    });
+    expect(r.tomorrow).toMatchObject({ code: "23514", constraint: "transfer_on_check", detail: `today=${TODAY}` });
+    expect(r.old).toMatchObject({ code: "23514", constraint: "transfer_on_check" });
+    expect(r.today).toBe("branch");
+  });
+
+  it("the carry limit is NULL without tuition rights at the enrolment's branch, in another tenant and for a NULL date", async () => {
+    const out: Record<string, string | null> = {};
+    out.owner = await inRollback(seeded("owner"), (tx) => limit(tx, E2.id, TODAY));
+    out.nullDate = await inRollback(seeded("owner"), async (tx) =>
+      (await one<{ v: string | null }>(tx, sql`select app_transfer_carry_limit(${E2.id}::uuid, null::date)::text as v`)).v,
+    );
+    out.bmOtherBranch = await inRollback(seeded("branch_manager"), (tx) => limit(tx, E2.id, TODAY));
+    for (const role of ["hr", "teacher"] as const) out[role] = await inRollback(seeded(role), (tx) => limit(tx, E1.id, TODAY));
+    out.otherTenant = await inRollback(seeded("owner", B), (tx) => limit(tx, E1.id, TODAY));
+    out.system = await asSystem((tx) => limit(tx, E1.id, TODAY));
+    expect(out.owner).not.toBeNull();
+    expect(out).toMatchObject({ nullDate: null, bmOtherBranch: null, hr: null, teacher: null, otherTenant: null, system: null });
   });
 });
 
@@ -958,5 +1062,50 @@ describe("rollback of 0050 (owner role, rolled back)", () => {
     expect(r.down.policies).toContain("class_enrolment.class_enrolment_plan_update:public");
     expect(r.down.src).not.toBe(r.before.src);
     expect(r.up).toEqual(r.before);
+  });
+});
+
+// ===== Rollback of 0053 ===========================================================================
+describe("rollback of 0053 (owner role, rolled back)", () => {
+  const DIR = path.resolve(import.meta.dirname, "../../drizzle");
+  const upSql = readFileSync(path.join(DIR, "0053_transfer_as_of.sql"), "utf8");
+  const downSql = readFileSync(path.join(DIR, "down", "0053_transfer_as_of.sql"), "utf8");
+  // 0052's body of app_transfer_enrolment, as written in its migration.
+  const up52 = readFileSync(path.join(DIR, "0052_earned_tuition.sql"), "utf8");
+  const block = up52.slice(up52.indexOf("CREATE OR REPLACE FUNCTION app_transfer_enrolment"));
+  const body52 = block.slice(block.indexOf("AS $$") + "AS $$".length, block.indexOf("\n$$;") + 1);
+  let pg: postgres.Sql;
+  beforeAll(() => {
+    pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+  });
+  afterAll(async () => {
+    await pg?.end({ timeout: 5 });
+  });
+  class Done extends Error {}
+
+  it("restores 0052's app_transfer_enrolment exactly, drops the reader, and applies again", async () => {
+    const state = async (tx: postgres.TransactionSql) =>
+      (
+        await tx`select (select prosrc from pg_proc where proname = 'app_transfer_enrolment') as src,
+                        (select count(*)::int from pg_proc where proname = 'app_transfer_carry_limit') as reader,
+                        (select has_function_privilege('iem_app', 'app_transfer_enrolment(uuid, uuid, uuid, date, date, integer, bigint, uuid, bigint, bigint, integer, text, uuid)', 'EXECUTE')) as app_exec`
+      )[0] as { src: string; reader: number; app_exec: boolean };
+    let out: { before: Awaited<ReturnType<typeof state>>; down: Awaited<ReturnType<typeof state>>; up: Awaited<ReturnType<typeof state>> } | undefined;
+    await pg
+      .begin(async (tx) => {
+        const before = await state(tx);
+        await tx.unsafe(downSql);
+        const down = await state(tx);
+        await tx.unsafe(upSql);
+        out = { before, down, up: await state(tx) };
+        throw new Done();
+      })
+      .catch((e) => {
+        if (!(e instanceof Done)) throw e;
+      });
+    expect(out!.before).toMatchObject({ reader: 1, app_exec: true });
+    expect(out!.before.src).toContain("transfer_on_check");
+    expect(out!.down).toEqual({ src: body52, reader: 0, app_exec: true });
+    expect(out!.up).toEqual(out!.before);
   });
 });
