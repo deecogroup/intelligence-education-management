@@ -19,7 +19,7 @@ describe("portal link contract (issue #79)", () => {
   });
 
   it("accepts portal pages only (no open redirect, no dot segments)", () => {
-    for (const ok of ["/portal", "/portal/", "/portal/learning", "/portal/learning/3f2a-1c4e", "/portal/consent?student=x&y=1"]) {
+    for (const ok of ["/portal", "/portal/", "/portal/learning", "/portal/learning/3f2a-1c4e", "/portal/consent?student=x&y=1", "/portal/learning/3f2a-1c4e?child=9b1d-77aa"]) {
       expect(isPortalLinkTargetPath(ok), ok).toBe(true);
     }
     for (const bad of [

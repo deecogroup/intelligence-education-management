@@ -266,7 +266,7 @@ export const AUDIT_ACTIONS = [
    */
   "receipt.downloaded",
   /**
-   * Office staff exported the tuition ledger to Excel (issue #89 AC4, migration 0043). Entity =
+   * Office staff exported the tuition ledger to Excel (issue #89 AC4, migration 0044). Entity =
    * the branch exported, or the tenant for several branches. Metadata: the filter (tuition and
    * enrolment statuses, course and salesperson ids, due date range, how many branches), how many
    * rows the file has and whether the export cap cut it short. Never amounts, names or student

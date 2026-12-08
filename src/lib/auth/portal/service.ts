@@ -282,21 +282,12 @@ export async function verifyPortalCode(
       }
 
       const accountId = opened.portal_account_id;
-      const token = generateSessionToken();
-      const [times] = (await tx.execute(
-        sql`select now() as now, now() + make_interval(secs => ${SESSION_ABSOLUTE_MS / 1000}) as expires_at,
-                   now() + make_interval(secs => ${SESSION_IDLE_MS / 1000}) as idle_expires_at`,
-      )) as unknown as [{ now: Date | string; expires_at: Date | string; idle_expires_at: Date | string }];
-      const expiresAt = new Date(times.expires_at);
-      await tx.insert(session).values({
-        tokenHash: hashSessionToken(token),
+      const { token, expiresAt } = await insertPortalSession(tx, {
         tenantId,
         portalAccountId: accountId,
-        authMethod: method,
-        idleExpiresAt: new Date(times.idle_expires_at),
-        expiresAt,
+        method,
         ip,
-        userAgent: cleanUserAgent(input.userAgent ?? input.request.userAgent),
+        userAgent: input.userAgent ?? input.request.userAgent,
       });
       // Phone changes made by app_portal_open_account (0010, #64), for takeover investigations.
       if (opened.detached_account_id) {
@@ -331,6 +322,34 @@ export async function verifyPortalCode(
     },
     options.db,
   );
+}
+
+/**
+ * Inserts a portal session for an account and returns its token (shown once, stored as a hash)
+ * and absolute expiry. The one place a portal session is created: code sign-in and signed
+ * links (`method` `portal_link`) share the lifetimes and the row shape. Caller's transaction.
+ */
+export async function insertPortalSession(
+  tx: Tx,
+  input: { tenantId: string; portalAccountId: string; method: SignInMethod; ip: string | null; userAgent?: string | null },
+): Promise<{ token: string; expiresAt: Date }> {
+  const token = generateSessionToken();
+  const [times] = (await tx.execute(
+    sql`select now() as now, now() + make_interval(secs => ${SESSION_ABSOLUTE_MS / 1000}) as expires_at,
+               now() + make_interval(secs => ${SESSION_IDLE_MS / 1000}) as idle_expires_at`,
+  )) as unknown as [{ now: Date | string; expires_at: Date | string; idle_expires_at: Date | string }];
+  const expiresAt = new Date(times.expires_at);
+  await tx.insert(session).values({
+    tokenHash: hashSessionToken(token),
+    tenantId: input.tenantId,
+    portalAccountId: input.portalAccountId,
+    authMethod: input.method,
+    idleExpiresAt: new Date(times.idle_expires_at),
+    expiresAt,
+    ip: input.ip,
+    userAgent: cleanUserAgent(input.userAgent),
+  });
+  return { token, expiresAt };
 }
 
 function cleanUserAgent(value: string | null | undefined): string | null {

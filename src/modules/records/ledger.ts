@@ -11,7 +11,7 @@ import {
   type TuitionLedgerFilter,
 } from "./ledger-params";
 
-// Slice A tuition ledger contract (issue #89, migration 0043; architecture.md §4 "Migrated:
+// Slice A tuition ledger contract (issue #89, migration 0044; architecture.md §4 "Migrated:
 // tuition ledger"). Thin wrappers over SECURITY INVOKER database functions, which are the real
 // control: app_tuition_ledger() and app_tuition_ledger_totals() return rows only where
 // app_can_read_tuition(branch) is true (owner, branch manager, accountant, sales of the branch);

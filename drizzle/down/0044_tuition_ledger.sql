@@ -1,15 +1,15 @@
--- Rollback of 0043_tuition_ledger. Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0044_tuition_ledger. Applied by `pnpm db:rollback` as the owner role.
 -- Drops the ledger functions and app_enrolment_next_due, restores 0032's app_tuition_status and
 -- 0038's app_payment_allocation (same results; they read the tables themselves again), drops the
 -- two internal readers, restores 0008's app_current_actor_type (same result, not inlinable),
--- 0039's app_audit_action_category and the 0041 list of audit actions (no data change). Refuses while audit_log holds ledger.exported entries: audit history is never
+-- 0039's app_audit_action_category and the 0041 list of audit actions, unchanged by 0042 and 0043 (no data change). Refuses while audit_log holds ledger.exported entries: audit history is never
 -- deleted by a rollback, so they must be exported and removed by hand (an owner decision) first.
 -- FORCE RLS applies to the owner too; lifted for the check.
 ALTER TABLE "audit_log" NO FORCE ROW LEVEL SECURITY;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "audit_log" WHERE "action" = 'ledger.exported') THEN
-    RAISE EXCEPTION 'audit_log has ledger.exported entries; remove them by hand before rolling back 0043';
+    RAISE EXCEPTION 'audit_log has ledger.exported entries; remove them by hand before rolling back 0044';
   END IF;
 END $$;
 ALTER TABLE "audit_log" FORCE ROW LEVEL SECURITY;

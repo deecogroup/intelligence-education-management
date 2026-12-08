@@ -81,7 +81,7 @@ describe("proxy()", () => {
     const sampleLogo = await proxy(request("localhost:3000", "/sample/logo.svg"));
     expect(sampleLogo.headers.get("x-middleware-next")).toBe("1");
 
-    for (const path of ["/sample", "/samplex/logo.svg", "/dang-nhap", "/login", "/staff", "/teacher", "/portal"]) {
+    for (const path of ["/sample", "/samplex/logo.svg", "/dang-nhap", "/login", "/staff", "/teacher", "/portal", `/l/${"a".repeat(43)}`]) {
       const other = await proxy(request("localhost:3000", path));
       expect(new URL(other.headers.get("x-middleware-rewrite")!).pathname, path).toBe(NOT_FOUND_PATH);
     }
@@ -92,6 +92,23 @@ describe("proxy()", () => {
     const res = await proxy(request("mau-a.localhost:3000", "/design-system"));
     expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe(NOT_FOUND_PATH);
     expect(res.headers.get("x-middleware-next")).toBeNull();
+  });
+});
+
+describe("proxy(): signed portal links (#79)", () => {
+  const LINK = "Ab_-".repeat(10) + "xyz";
+  beforeEach(() => {
+    mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+  });
+
+  it("lets a link with a token of the right shape through without any cookie", async () => {
+    const res = await proxy(request("mau-a.localhost:3000", `/l/${LINK}`));
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it.each(["/l/short", `/l/${"a".repeat(44)}`, `/l/${"a".repeat(42)}!`, "/l/"])("answers 404 for %s before anything renders", async (path) => {
+    const res = await proxy(request("mau-a.localhost:3000", path));
+    expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe(NOT_FOUND_PATH);
   });
 });
 

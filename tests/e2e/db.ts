@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { createDb } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
+import { generatePortalLinkToken, hashPortalLinkToken } from "../../src/lib/auth/portal/link-contract";
 import { withTenant } from "../../src/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -790,6 +791,29 @@ export async function absentNoticesOf(t: SeedCenter, sessionId: string): Promise
   }
 }
 
+export type LessonReportMessageRow = { student_id: string; status: string; recipient_kind: string; requested_by: string | null };
+
+/** The lesson_report_ready messages filed for a session's report (#94), read as the database owner. */
+export async function lessonReportMessagesOf(t: SeedCenter, sessionId: string): Promise<LessonReportMessageRow[]> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to read messages (see .env.example)");
+  // The report's id first (lesson_report is read under the tenant context), then its messages.
+  const [report] = await asOwner(t, async (tx) => (await tx.execute(sql`select id from lesson_report where class_session_id = ${sessionId}`)) as unknown as { id: string }[]);
+  if (!report) return [];
+  const q = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    return await q.begin(async (tx) => {
+      await tx`alter table message no force row level security`;
+      const found = await tx<LessonReportMessageRow[]>`select student_id, status, recipient_kind, requested_by from message
+        where tenant_id = ${t.id} and related_id = ${report.id} and message_type = 'lesson_report_ready' order by created_at`;
+      await tx`alter table message force row level security`;
+      return found;
+    });
+  } finally {
+    await q.end();
+  }
+}
+
 /** Removes the messages of fake students (a message references its student), as the database owner. */
 export async function deleteMessagesOf(t: SeedCenter, studentIds: string[]): Promise<void> {
   if (studentIds.length === 0) return;
@@ -909,6 +933,65 @@ export async function recordPaymentFixture(
 export async function voidPaymentFixture(t: SeedCenter, paymentId: string, reason: string): Promise<void> {
   await asOwner(t, async (tx) => {
     await tx.execute(sql`select * from app_void_payment(${paymentId}::uuid, ${reason})`);
+  });
+}
+
+/**
+ * A signed portal link as the message worker would mint it (issue #79): a queued message to the
+ * guardian with `guardianPhone` about `studentId`, then app_portal_link_create as the system
+ * actor. Returns the token (the path is `/l/<token>`) or null when the database mints none (no
+ * portal account for that phone yet: the parent must have signed in once). The message stays; it
+ * goes with the family fixture's student.
+ */
+export async function mintPortalLink(
+  t: SeedCenter,
+  input: { guardianPhone: string; studentId: string; targetPath: string },
+): Promise<string | null> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const owner = seedUser(t, "owner");
+    const branchIds = t.branches.map((b) => b.id);
+    const found = await withTenant({ tenantId: t.id, userId: owner.id, role: "owner", branchIds }, async (tx) => {
+      const [row] = (await tx.execute(
+        sql`select s.branch_id::text as branch_id, g.id::text as guardian_id
+              from student s, guardian g
+             where s.id = ${input.studentId} and g.phone = ${input.guardianPhone} and g.tenant_id = ${t.id}`,
+      )) as unknown as { branch_id: string; guardian_id: string }[];
+      return row;
+    }, db);
+    const token = generatePortalLinkToken();
+    const occasion = `e2e_${Math.random().toString(36).slice(2, 12)}`;
+    const created = await withTenant({ actorType: "system", tenantId: t.id, userId: null, role: null, branchIds }, async (tx) => {
+      const [m] = (await tx.execute(
+        sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id, occasion)
+            values (${t.id}, ${found.branch_id}, 'consent_request', 'guardian', ${input.studentId}, ${found.guardian_id}, 'student', ${input.studentId}, ${occasion})
+            returning id::text as id`,
+      )) as unknown as { id: string }[];
+      return (await tx.execute(
+        sql`select portal_account_id from app_portal_link_create(${m.id}, ${hashPortalLinkToken(token)}, ${input.targetPath})`,
+      )) as unknown as unknown[];
+    }, db);
+    return created.length > 0 ? token : null;
+  } finally {
+    await close();
+  }
+}
+
+/** Audit entries with `action` since `since` whose request carried user agent `userAgent` (auditMarker()), oldest first. */
+export async function auditEntriesTagged(t: SeedCenter, action: string, userAgent: string, since: Date): Promise<AuditEntry[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select action, entity_type, entity_id, branch_id, data from audit_log
+      where action = ${action} and user_agent = ${userAgent} and occurred_at >= ${since.toISOString()}::timestamptz
+      order by id`)) as unknown as AuditEntry[],
+  );
+}
+
+/** The students leave the center (portal access ends for their parents, defaults row 43). */
+export async function markStudentsLeft(t: SeedCenter, studentIds: string[]): Promise<void> {
+  await asOwner(t, async (tx) => {
+    for (const id of studentIds) await tx.execute(sql`update student set status = 'left', leaving_reason = 'other' where id = ${id}`);
   });
 }
 

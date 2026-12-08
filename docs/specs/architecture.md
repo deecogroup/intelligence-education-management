@@ -371,7 +371,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0043`) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
@@ -1832,7 +1832,9 @@ app_message_render_values(p_message_id uuid)
                  branch_name text, session_starts_at timestamptz, previous_starts_at timestamptz,
                  due_date date, absence_from date, absence_to date, course_name text,
                  amount_due_vnd bigint, payment_due_date date, sessions_left integer,
-                 portal_account_id uuid)
+                 portal_account_id uuid, cancelled boolean, class_session_id uuid)
+  -- cancelled: 0037 (app_message_obsolete); class_session_id: 0043 (lesson_report_ready,
+  -- homework_reminder only; the portal lesson page's id)
   -- related_ok false: every value NULL. Else only what the type's templates use (catalog.ts):
   -- absent_notice        student, class, session start
   -- absence_confirmation student, absence_from/_to
@@ -2412,13 +2414,40 @@ Errors of `app_correct_payment()`, in check order (`PAYMENT_DB_ERRORS`):
 - Tested in `tests/db/auth.test.ts` (invited user) and `tests/db/auth-tables.test.ts`
   (constraint equals the constant, rollback).
 
-### Migrated: tuition ledger (issue #89, `drizzle/0043_tuition_ledger.sql`)
+### Migrated: lesson report messages (issue #94, `drizzle/0043_lesson_report_message.sql`, ADR `0011` §3d)
 
-Journal idx 41, tag `0043_tuition_ledger` (`when` 1796740000000, runs after
-`0042_sign_in_not_active_reason`; snapshot `0043_snapshot.json` chained after `0042_snapshot.json`,
-the snapshot chain tip). No object overlap with 0042 (`login_attempt_reason_check` only).
-Drizzle-visible change: `ledger.exported` in `audit_log_action_check`. No table, column or index
-change. Rollback `drizzle/down/0043_tuition_ledger.sql` drops the new functions, restores
+- Journal order: idx 41 after 0042_sign_in_not_active_reason (`when` 1796734000000; snapshot
+  `0043_snapshot.json`, a copy of 0042's chained after it: no schema change). No audit action,
+  table, column, index, CHECK or policy change; no new definer (the inventories are unchanged).
+- **Enqueue contract (slice B, lesson report save):** in the transaction that saves the report
+  (teacher save and owner / branch manager correction alike), for each `student_id` of
+  `app_session_roster(class_session_id)`:
+  `enqueueMessage(tx, ctx, { type: "lesson_report_ready", branchId: report.branch_id, studentId,
+  recipient: { kind: "student" }, relatedId: report.id }, jobs)`. Every save calls it; the
+  idempotency key makes repeats no-ops (one message per report = session and student). Absent
+  students are on the roster; students off the roster that day are not. Consent, quiet hours,
+  the type's switch, the recipient choice and the fan-out to guardians are the worker's.
+- `app_message_render_values` gains `class_session_id` (last column; see the 0033 section).
+  Worker contract: for `lesson_report_ready` and `homework_reminder` with a non-NULL
+  `class_session_id`, the link target is `/portal/learning/<class_session_id>?child=<student_id>`
+  (`message.student_id`), else `PORTAL_LINK_TARGET_PATHS`.
+- `app_message_obsolete`: `lesson_report_ready` is cancelled once the student's status is `left`.
+  A roster entry ended before the session, or a missing report, fails `related_ok`.
+- Rollback `drizzle/down/0043_lesson_report_message.sql`: exact (the 0037 functions). Tested in
+  `tests/db/lesson-report-message.test.ts` as `iem_app` (teacher, owner and branch manager
+  enqueue, repeats, attacks: guardian recipient, student off the class, another teacher's
+  report, the wrong related kind, reading rows back, the worker's read from staff and anonymous
+  contexts; render values, fan-out, cancel, mismatch, link path; rollback).
+
+### Migrated: tuition ledger (issue #89, `drizzle/0044_tuition_ledger.sql`)
+
+Journal idx 42, tag `0044_tuition_ledger` (`when` 1796736000000, runs after
+`0043_lesson_report_message`; snapshot `0044_snapshot.json` chained after `0043_snapshot.json`,
+the snapshot chain tip). No object overlap with 0042 (`login_attempt_reason_check` only) or 0043
+(`app_message_obsolete`, `app_message_render_values` only; neither touches the audit action list
+or `app_audit_action_category`). Drizzle-visible change: `ledger.exported` in
+`audit_log_action_check`. No table, column or index change. Rollback
+`drizzle/down/0044_tuition_ledger.sql` drops the new functions, restores
 `0032`'s `app_tuition_status`, `0038`'s `app_payment_allocation`, `0008`'s
 `app_current_actor_type`, `0039`'s `app_audit_action_category` and the action list; it refuses
 while `ledger.exported` entries exist (rolled back and re-applied by hand). Tested as `iem_app` in

@@ -37,9 +37,14 @@ jobs:
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: 1
-      # Pack with tar: upload-artifact follows symlinks and would copy pnpm's symlinked packages
-      # (pdfkit) out of node_modules/.pnpm, so their dependencies (fontkit) no longer resolve.
-      - name: Pack build
+      # Guards the standalone/Docker output (.next/standalone). The e2e server runs `pnpm start` from .next,
+      # so it does not exercise this layout.
+      - name: Check the standalone output can load its external packages
+        run: node scripts/check-standalone.mjs
+      # Archive with tar: upload-artifact follows symlinks, and pnpm's node_modules layout (and the
+      # standalone output's external-package aliases) depend on them. Without this, the e2e job's
+      # server failed with "Cannot find package 'serialize-error'" whenever a request enqueued a message.
+      - name: Archive build (keeps symlinks)
         run: tar -cf next-build.tar .next
       - name: Upload build
         uses: actions/upload-artifact@v4
@@ -134,7 +139,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: next-build
-      - name: Unpack build
+      - name: Unpack build (keeps symlinks)
         run: tar -xf next-build.tar && rm next-build.tar
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e --trace off

@@ -292,8 +292,15 @@
     {
       "idx": 41,
       "version": "7",
-      "when": 1796740000000,
-      "tag": "0043_tuition_ledger",
+      "when": 1796734000000,
+      "tag": "0043_lesson_report_message",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796736000000,
+      "tag": "0044_tuition_ledger",
       "breakpoints": true
     }
   ]

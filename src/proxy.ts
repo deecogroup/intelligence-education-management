@@ -15,6 +15,8 @@
 //     /portal/sign-in) without a portal
 //     session cookie                    -> 307 to /portal/sign-in (requirePortal(), ADR 0010),
 //                                         or 403 if only a staff cookie is set (#44 AC8)
+//   active center, /l/<token> (signed portal link, #79; public, the token is the credential)
+//     with a token of the wrong shape   -> 404; otherwise the request continues
 //   active center, any other path      -> request continues; pages read getCurrentTenant()
 //   suspended center (any path)        -> 503, branded "temporarily unavailable" page, no sign-in
 //   unknown / closed / reserved /
@@ -22,6 +24,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   isPortalPath,
+  portalLinkTokenOf,
   isStaffApiPath,
   isStaffPath,
   LOGIN_PATH,
@@ -31,6 +34,7 @@ import {
   sessionCookieOptions,
   STAFF_HOME,
 } from "@/lib/auth/config";
+import { isWellFormedToken } from "@/lib/auth/token";
 import { env, isDevLike } from "@/lib/env";
 import { APEX_ONLY_PATHS, isApexPath, isDevOnlyPath, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
 import { resolveSite } from "@/lib/tenancy/site";
@@ -61,6 +65,10 @@ export async function proxy(request: NextRequest) {
       const path = request.nextUrl.pathname;
       if (APEX_ONLY_PATHS.has(path)) return notFound(request);
       if (isDevOnlyPath(path) && !isDevLike(env())) return notFound(request);
+      // A portal link (#79) whose token cannot be one of ours: 404 before anything renders, so the
+      // status is right (a notFound() while streaming would be 200) and no query is made.
+      const linkToken = portalLinkTokenOf(path);
+      if (linkToken !== null && !isWellFormedToken(linkToken)) return notFound(request);
       const insecure = env().AUTH_INSECURE_DEV_COOKIE;
       const has = (name: string) => !!request.cookies.get(name)?.value;
       if (isStaffPath(path) && !has(sessionCookieOptions(insecure).name)) {

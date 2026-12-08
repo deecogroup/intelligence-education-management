@@ -743,6 +743,39 @@
       "consent_declined": "Phụ huynh đã chọn không dùng cổng thông tin. Nếu muốn thay đổi, vui lòng liên hệ trung tâm."
     }
   },
+  "portalLink": {
+    "metaTitle": "Mở cổng thông tin",
+    "continue": {
+      "title": "Mở cổng thông tin",
+      "description": "Bấm Tiếp tục để mở cổng thông tin của trung tâm. Bước này giúp liên kết trong tin nhắn chỉ dùng được một lần.",
+      "submit": "Tiếp tục",
+      "submitting": "Đang mở…"
+    },
+    "notFound": {
+      "title": "Liên kết không dùng được",
+      "body": "Liên kết này không mở được. Vui lòng đăng nhập bằng số điện thoại, hoặc liên hệ trung tâm để được hỗ trợ."
+    },
+    "rateLimited": {
+      "title": "Vui lòng thử lại sau ít phút"
+    },
+    "unavailable": {
+      "title": "Chưa mở được liên kết",
+      "body": "Hệ thống đang gặp sự cố. Vui lòng thử lại sau ít phút."
+    },
+    "toSignIn": "Đăng nhập bằng số điện thoại",
+    "notices": {
+      "used": "Liên kết này đã được dùng. Vui lòng nhận mã xác nhận để đăng nhập.",
+      "expired": "Liên kết này đã hết hạn. Vui lòng nhận mã xác nhận để đăng nhập."
+    },
+    "send": {
+      "description": "Trung tâm sẽ gửi mã xác nhận qua tin nhắn tới số đã đăng ký.",
+      "submit": "Gửi mã tới {masked}"
+    },
+    "code": {
+      "description": "Trung tâm đã gửi mã xác nhận gồm 6 chữ số tới số {masked}. Mã có hiệu lực trong {minutes} phút."
+    },
+    "otherNumber": "Đăng nhập bằng số điện thoại khác"
+  },
   "courses": {
     "title": "Khóa học",
     "intro": "Danh sách khóa học của trung tâm: cách tính học phí, thời lượng và các chi nhánh mở khóa.",

@@ -1,4 +1,4 @@
-// Tuition ledger (issue #89, migration 0043), against the seeded database as the APP role (iem_app).
+// Tuition ledger (issue #89, migration 0044), against the seeded database as the APP role (iem_app).
 // Every test runs in a rolled-back transaction.
 // * AC1: one row per enrolment with agreed price, paid (voided excluded), balance (negative =
 //   credit), status and the next due date by the allocation rule (app_payment_allocation).
