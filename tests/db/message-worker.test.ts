@@ -13,6 +13,7 @@ import type { RequestContext } from "@/db/context";
 import { createFakeQueueChannel, type QueueChannel, type QueueChannelResult } from "@/lib/messaging/queue/channels";
 import { hashPortalLinkToken, redactPortalLinkTokens } from "@/lib/auth/portal/link-contract";
 import { deliverMessage, type DeliverDeps } from "@/lib/messaging/queue/deliver";
+import { mintPortalLink } from "@/lib/messaging/queue/portal-link";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
 import { appBossOptions, bossJobSender, type JobSender } from "@/lib/messaging/queue/jobs";
 import { DELIVER_PAYLOAD_KEYS, DELIVER_QUEUE, PGBOSS_SCHEMA, type DeliverPayload } from "@/lib/messaging/queue/queues";
@@ -492,9 +493,11 @@ describe("an unexpected error in the checks or rendering (ADR 0011 §8)", () => 
   it("is recorded as an attempt with the retry schedule, then fails send_failed instead of looping", async () => {
     const r = await scenario(async (tx) => {
       await setRequestContext(tx, staff("owner"));
-      const p = await pick(tx, "class_session");
-      await consent(tx, p.student_id, "granted");
-      const id = await insertMessage(tx, "absent_notice", p);
+      // A consent request: its Zalo text has {lien_ket}, so the root domain is looked up.
+      const studentId = A.records.portalAccount.studentIds[0];
+      const [{ b }] = await rows<{ b: string }>(tx, sql`select branch_id as b from student where id = ${studentId}`);
+      const p = { related_id: studentId, student_id: studentId, branch_id: b, guardian_id: A.records.portalAccount.guardianId };
+      const id = await insertMessage(tx, "consent_request", p);
       // A bug in rendering: the root domain lookup throws every time.
       class RenderBugError extends Error {}
       const rootDomain = () => {
@@ -614,7 +617,30 @@ describe("signed portal links (#79 worker side, #230 item 3)", () => {
     expect(r.texts[1]).toContain(`/l/${r.second}`);
     expect(r.row.rendered_text).not.toContain(r.first);
     expect(r.row.rendered_text).not.toContain(r.second);
-    expect(r.old.outcome).not.toBe("signed_in");
+    // Within one transaction (this scenario) the earlier link is marked used, not expired: the
+    // production answer is checked in the next test.
+    expect(r.old.outcome).toBe("used");
+    expect(r.current.outcome).toBe("signed_in");
+  });
+
+  it("the earlier link of a retried message answers expired (ADR 0010 §4)", async () => {
+    const r = await scenario(async (tx) => {
+      const id = await portalMessage(tx);
+      const zalo = scripted("zalo", [{ ok: false, error: "send_failed" }]);
+      const first = "A".repeat(43);
+      const second = "B".repeat(43);
+      const d1 = deps(tx, { channels: [zalo], generateToken: () => first });
+      await deliverMessage({ tenantId: A.id, messageId: id }, d1);
+      // Production mints the retry's link in a later transaction: make the first link older than
+      // this transaction's clock, as the owner connection (the app role cannot update links).
+      await setRequestContext(tx, system());
+      await tx.execute(sql`alter table portal_link_token disable trigger portal_link_token_guard`);
+      await tx.execute(sql`update portal_link_token set created_at = created_at - interval '1 hour' where message_id = ${id}`);
+      await tx.execute(sql`alter table portal_link_token enable trigger portal_link_token_guard`);
+      await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx, { at: d1.jobs.sent[0].startAfter, channels: [zalo], generateToken: () => second }));
+      return { old: await open(tx, first), current: await open(tx, second) };
+    }, true);
+    expect(r.old.outcome).toBe("expired");
     expect(r.current.outcome).toBe("signed_in");
   });
 
@@ -636,8 +662,9 @@ describe("signed portal links (#79 worker side, #230 item 3)", () => {
 
   it("a center without a subdomain sends the SMS text (no portal address), and mints nothing", async () => {
     const r = await scenario(async (tx) => {
+      // The app role cannot touch tenant_domain (0002) and iem_owner cannot switch to iem_app
+      // (tenancy.test.ts), so the whole scenario runs on the owner connection.
       const id = await portalMessage(tx);
-      // The app role cannot touch tenant_domain (0002): the owner role removes the subdomain.
       await tx.execute(sql`delete from tenant_domain where tenant_id = ${A.id}`);
       const zalo = scripted("zalo", []);
       const sms = scripted("sms", []);
@@ -650,6 +677,136 @@ describe("signed portal links (#79 worker side, #230 item 3)", () => {
     expect(r.row.rendered_text).not.toContain("{lien_ket}");
     expect(r.row.rendered_text).not.toContain("/l/");
     expect(r.opened.outcome).toBe("not_found");
+  });
+
+  it("a failed render of the signed text mints nothing (the length is checked with a placeholder link first)", async () => {
+    // An origin whose plain portal address fits the 200-character limit of {lien_ket} but whose
+    // signed link (/l/ + 43 characters) does not.
+    const root = `${"a".repeat(170 - (ORIGIN.length - ROOT.length) - 5)}.test`;
+    const r = await scenario(async (tx) => {
+      const id = await portalMessage(tx);
+      const zalo = scripted("zalo", []);
+      let minted = 0;
+      const generateToken = () => {
+        minted++;
+        return TOKEN;
+      };
+      const outcome = await deliverMessage(
+        { tenantId: A.id, messageId: id },
+        deps(tx, { channels: [zalo], rootDomain: () => root, generateToken }),
+      );
+      return { outcome, row: await readMessage(tx, id), minted, opened: await open(tx, TOKEN), texts: zalo.texts };
+    });
+    expect(r.outcome).toBe("failed");
+    expect(r.row).toMatchObject({ status: "failed", last_error_code: "value_missing" });
+    expect(r.minted).toBe(0);
+    expect(r.opened.outcome).toBe("not_found");
+    expect(r.texts).toHaveLength(0);
+  });
+
+  it("a permanent Zalo failure after minting falls back to SMS: no link in the SMS text or the stored text", async () => {
+    const r = await scenario(async (tx) => {
+      const id = await portalMessage(tx);
+      const zalo = scripted("zalo", [{ ok: false, error: "rejected" }]);
+      const sms = scripted("sms", []);
+      const outcome = await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx, { channels: [zalo, sms], generateToken: () => TOKEN }));
+      const row = await readMessage(tx, id);
+      const [t] = await rows<{ channel: string }>(
+        tx,
+        sql`select channel from message_template where id = ${row.template_id ?? row.default_template_id}
+            union all select channel from message_template_default where id = ${row.template_id ?? row.default_template_id}`,
+      );
+      return { outcome, row, zalo: zalo.texts, sms: sms.texts, smsTemplate: t?.channel };
+    });
+    expect(r.outcome).toBe("sent");
+    expect(r.zalo).toHaveLength(1);
+    expect(r.zalo[0]).toContain(`/l/${TOKEN}`);
+    expect(r.sms).toHaveLength(1);
+    expect(r.sms[0]).not.toContain("/l/");
+    expect(r.sms[0]).not.toContain(TOKEN);
+    expect(r.row).toMatchObject({ status: "sent" });
+    // The stored text and template are the SMS ones, not the Zalo text that carried the link.
+    expect(r.smsTemplate).toBe("sms");
+    expect(r.row.rendered_text).toBe(r.sms[0]);
+    expect(r.row.rendered_text).not.toContain("/l/");
+  });
+
+  /** As the owner: a session of a class of the portal student's branch, with the student placed in that class. */
+  async function placedSession(tx: Tx, withReport: boolean) {
+    await setRequestContext(tx, staff("owner"));
+    const studentId = portal.studentIds[0];
+    const [cs] = await rows<{ id: string; class_id: string; branch_id: string; course_id: string; start: string; report_id: string | null }>(
+      tx,
+      sql`select cs.id, cs.class_id, cs.branch_id, c.course_id, cs.starts_at::date::text as start, lr.id as report_id
+            from class_session cs join class c on c.id = cs.class_id
+            join student s on s.branch_id = cs.branch_id and s.id = ${studentId}
+            ${withReport ? sql`join` : sql`left join`} lesson_report lr on lr.class_session_id = cs.id
+           order by cs.starts_at limit 1`,
+    );
+    const [en] = await rows<{ id: string }>(
+      tx,
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+          values (${A.id}, ${cs.branch_id}, ${studentId}, ${cs.course_id}, ${cs.start}::date) returning id`,
+    );
+    await tx.execute(
+      sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+          values (${A.id}, ${cs.branch_id}, ${cs.class_id}, ${en.id}, ${studentId}, ${cs.start}::date)`,
+    );
+    return { studentId, session: cs };
+  }
+
+  it("a lesson_report_ready link opens the lessons page (/portal/learning)", async () => {
+    const r = await scenario(async (tx) => {
+      const { studentId, session: cs } = await placedSession(tx, true);
+      await consent(tx, studentId, "granted");
+      const id = await insertMessage(tx, "lesson_report_ready", { related_id: cs.report_id!, student_id: studentId, branch_id: cs.branch_id, guardian_id: portal.guardianId });
+      const zalo = scripted("zalo", []);
+      const outcome = await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx, { channels: [zalo], generateToken: () => TOKEN }));
+      return { outcome, row: await readMessage(tx, id), texts: zalo.texts, opened: await open(tx, TOKEN) };
+    });
+    expect(r.row.last_error_code).toBeNull();
+    expect(r.outcome).toBe("sent");
+    expect(r.texts[0]).toContain(`/l/${TOKEN}`);
+    expect(r.opened).toEqual({ outcome: "signed_in", target_path: "/portal/learning" });
+  });
+
+  it("a schedule_change link opens the timetable (/portal/schedule)", async () => {
+    // The message itself cannot render yet (the previous start of a moved session is not recorded
+    // until slice C, so it fails value_missing; see 0033), so the link is minted the way the worker
+    // does, for a real schedule_change message, and opened.
+    const r = await scenario(async (tx) => {
+      const { studentId, session: cs } = await placedSession(tx, false);
+      const id = await insertMessage(tx, "schedule_change", { related_id: cs.id, student_id: studentId, branch_id: cs.branch_id, guardian_id: portal.guardianId });
+      await setRequestContext(tx, system());
+      const url = await mintPortalLink(tx, id, "schedule_change", ORIGIN, () => TOKEN);
+      return { url, opened: await open(tx, TOKEN) };
+    });
+    expect(r.url).toBe(`${ORIGIN}/l/${TOKEN}`);
+    expect(r.opened).toEqual({ outcome: "signed_in", target_path: "/portal/schedule" });
+  });
+
+  it("does not read the portal address when no text of the send uses {lien_ket}", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "granted");
+      const id = await insertMessage(tx, "absent_notice", p);
+      const zalo = scripted("zalo", []);
+      let rootReads = 0;
+      const outcome = await deliverMessage(
+        { tenantId: A.id, messageId: id },
+        deps(tx, {
+          channels: [zalo],
+          rootDomain: () => {
+            rootReads++;
+            return ROOT;
+          },
+        }),
+      );
+      return { outcome, rootReads };
+    });
+    expect(r.outcome).toBe("sent");
+    expect(r.rootReads).toBe(0);
   });
 });
 

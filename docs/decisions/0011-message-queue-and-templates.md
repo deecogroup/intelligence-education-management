@@ -567,11 +567,12 @@ Revisit if the worker ever needs a privilege the web app must not have.
   subdomain; the worker builds `portalOrigin(subdomain, APP_ROOT_DOMAIN)` and either a signed
   link (`app_portal_link_create`, §5) or, when the recipient has no eligible account, the plain
   `<origin>/portal`. **Wired (#79 worker side):** `deliver.ts` reads the origin with
-  `app_tenant_subdomain()` and `APP_ROOT_DOMAIN`, renders with the plain `<origin>/portal` for the
+  `app_tenant_subdomain()` and `APP_ROOT_DOMAIN`, renders with a placeholder link of the longest signed form (`<origin>/l/` + 43 characters; the address is read only when a template uses `{lien_ket}`) for the
   checks and the quiet-hours hold (nothing minted, nothing stored), and mints the link
   (`./portal-link.ts`) in the transaction that sets `sending`, one per attempt. The channel gets
   `<origin>/l/<token>`; `message.rendered_text` keeps `/l/***`. A center without a subdomain still
   falls back to the SMS text. Targets per type: `PORTAL_LINK_TARGET_PATHS`. Contract: ADR `0010` §4.
+  `/dev/outbox` shows `/l/***`, so local testers cannot click a real link (by design).
 - **`cancelled` (#98, §3c):** after `related_ok`, the worker reads `cancelled` and records the
   status; implemented with #98.
 - **Not done in #80:** the per-recipient rate check of §3 (staff cannot count messages; needs a

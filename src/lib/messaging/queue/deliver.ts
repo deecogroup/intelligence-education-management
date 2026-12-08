@@ -22,7 +22,7 @@ import { deliverPayload, type DeliverPayload } from "./queues";
 import { decideRules, type MessageRecipientFacts, type MessageRules } from "./rules";
 import { mintPortalLink, readPortalOrigin } from "./portal-link";
 import { renderMessage, templateValues, type RenderValues } from "./values";
-import { PORTAL_HOME_PATH, redactPortalLinkTokens } from "@/lib/auth/portal/link-contract";
+import { PORTAL_LINK_PLACEHOLDER_TOKEN, portalLinkUrl, redactPortalLinkTokens } from "@/lib/auth/portal/link-contract";
 import { env } from "@/lib/env";
 import { placeholders } from "@/lib/messaging/templates/render";
 
@@ -249,7 +249,7 @@ async function prepareAttempts(
   type: MessageType,
   channels: readonly QueueChannel[],
   firstRoute: MessageTemplateChannel | null,
-  values: ReturnType<typeof templateValues>,
+  valuesFor: (usesLink: boolean) => Promise<ReturnType<typeof templateValues>>,
 ): Promise<{ attempts: Attempt[]; error: "template_missing" | "value_missing" | null }> {
   const from = firstRoute ? channels.findIndex((c) => c.route === firstRoute) : 0;
   const attempts: Attempt[] = [];
@@ -260,7 +260,7 @@ async function prepareAttempts(
       error ??= "template_missing";
       continue;
     }
-    const r = renderMessage(template.body, values);
+    const r = renderMessage(template.body, await valuesFor(placeholders(template.body).includes("lien_ket")));
     if (!r.ok) {
       error = "value_missing";
       continue;
@@ -358,15 +358,22 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           await setFailed(tx, messageId, "channel_not_configured");
           return "failed";
         }
-        // The address for `{lien_ket}`: the plain portal page for the render check (and the quiet
-        // hours hold), which stores nothing; the signed link is minted below, right before sending.
-        const origin = await readPortalOrigin(tx, (deps.rootDomain ?? (() => env().APP_ROOT_DOMAIN))());
+        // The address for `{lien_ket}` is read only when a template of this send uses it. The render
+        // check uses a placeholder link of the longest signed form (`<origin>/l/` + 43 characters),
+        // so a length failure is found before anything is minted and stores nothing; the signed link
+        // is minted below, right before sending.
+        let origin: string | null | undefined;
+        const readOrigin = async () =>
+          (origin ??= await readPortalOrigin(tx, (deps.rootDomain ?? (() => env().APP_ROOT_DOMAIN))()));
         const valuesWith = (link: string | null) =>
           templateValues(values, { recipientKind: row.recipient_kind, timeZone: rules.timeZone, params: row.params, link });
-        const vals = valuesWith(origin ? `${origin}${PORTAL_HOME_PATH}` : null);
         // A retry after a fallback goes on with SMS: the fallback happens once per message.
         const prev = row.last_error_code ? await previousRoute(tx, row) : null;
-        const { attempts, error } = await prepareAttempts(tx, row.message_type, deps.channels, prev, vals);
+        const { attempts, error } = await prepareAttempts(tx, row.message_type, deps.channels, prev, async (usesLink) => {
+          if (!usesLink) return valuesWith(null);
+          const o = await readOrigin();
+          return valuesWith(o ? portalLinkUrl(o, PORTAL_LINK_PLACEHOLDER_TOKEN) : null);
+        });
         if (error) {
           await setFailed(tx, messageId, error);
           return "failed";

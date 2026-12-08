@@ -36,6 +36,9 @@ export const PORTAL_LINK_MESSAGE_TYPES = [
 /** Where a link opens when the caller has no more precise page. */
 export const PORTAL_HOME_PATH = "/portal";
 
+/** A stand-in with the length of a real token, for render checks that must not mint anything. */
+export const PORTAL_LINK_PLACEHOLDER_TOKEN = "x".repeat(43);
+
 /** A new link token: 32 random bytes, base64url (43 characters), like a session token. */
 export function generatePortalLinkToken(): string {
   return generateSessionToken();
