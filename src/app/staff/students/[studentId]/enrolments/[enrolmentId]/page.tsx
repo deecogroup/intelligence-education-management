@@ -1,4 +1,4 @@
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, PrinterIcon } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -9,6 +9,7 @@ import { InstalmentTable, ScheduleMismatchWarning } from "@/components/payment-s
 import { TuitionSummary } from "@/components/payments/tuition-summary";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { withTenant } from "@/db";
 import { initialDrafts } from "@/features/payment-schedules/form";
@@ -93,6 +94,15 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
           {s.match === "mismatch" ? <Badge variant="warning">{t("mismatchBadge")}</Badge> : null}
         </div>
         <p className="text-sm break-words text-muted-foreground tabular-nums">{t("subtitle", { name: e.studentName, code: e.studentCode, branch: e.branchName })}</p>
+        {/* The page is already limited to tuition readers (checkPageAccess above). prefetch={false}: opening the form is a print in the audit log. */}
+        <div>
+          <Button asChild variant="outline" className="h-touch md:h-10" data-testid="registration-form-link">
+            <Link href={`/staff/students/${e.studentId}/enrolments/${e.id}/registration-form`} prefetch={false}>
+              <PrinterIcon aria-hidden className="size-4" />
+              {t("registrationForm")}
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <Card data-testid="enrolment-details">

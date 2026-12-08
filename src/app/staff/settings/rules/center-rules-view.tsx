@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toaster";
 import type { AppError, Result } from "@/lib/errors";
 import { formatVnd } from "@/lib/format/money";
@@ -556,6 +557,33 @@ function RuleField({
           />
         );
       case "text":
+        if (def.format === "policy_text") {
+          const text = typeof draft === "string" ? draft : "";
+          return (
+            <div className="flex flex-col gap-1">
+              <Textarea
+                id={inputId}
+                rows={12}
+                maxLength={def.maxLength}
+                className={`${FOCUS_MARGIN}`}
+                disabled={disabled}
+                value={text}
+                onChange={(e) => onChange(e.target.value)}
+                aria-describedby={described}
+                {...invalid}
+              />
+              <p
+                className="text-xs text-muted-foreground tabular-nums"
+                data-testid="policy-text-count"
+              >
+                {t("textCount", {
+                  count: [...text].length,
+                  max: def.maxLength,
+                })}
+              </p>
+            </div>
+          );
+        }
         return (
           <Input
             id={inputId}
@@ -574,6 +602,7 @@ function RuleField({
   })();
 
   const defaultText = formatValue(def, rule.defaultValue, labels);
+  const wide = def.kind === "text" && def.format === "policy_text";
   const multi =
     def.kind === "role_list" ||
     def.kind === "integer_list" ||
@@ -581,7 +610,7 @@ function RuleField({
   return (
     <div
       data-rule={rule.key}
-      className="grid gap-3 border-t py-4 first:border-t-0 first:pt-0 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] md:gap-8"
+      className={`grid gap-3 border-t py-4 first:border-t-0 first:pt-0 md:gap-8 ${wide ? "" : "md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]"}`}
     >
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -617,7 +646,10 @@ function RuleField({
         {editable ? (
           control
         ) : (
-          <p className="text-sm font-medium" data-testid="rule-value">
+          <p
+            className="text-sm font-medium whitespace-pre-wrap break-words"
+            data-testid="rule-value"
+          >
             {formatValue(def, rule.value, labels)}
           </p>
         )}

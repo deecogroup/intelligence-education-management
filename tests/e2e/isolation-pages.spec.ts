@@ -40,6 +40,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // Payment schedule of an enrolment (issue #83): the tuition roles of the branch; HR and
   // teachers are refused (AC6).
   "/staff/students/[studentId]/enrolments/[enrolmentId]": { action: "read", resource: "tuition" },
+  // Registration form (issue #88): the tuition roles of the branch; HR and teachers are refused (AC5).
+  "/staff/students/[studentId]/enrolments/[enrolmentId]/registration-form": { action: "read", resource: "tuition" },
   // Receipt (issue #85): the tuition roles of the branch; HR and teachers are refused (AC5).
   "/staff/receipts/[receiptId]": { action: "read", resource: "tuition" },
   // Tuition ledger (issue #89): the tuition roles; HR and teachers are refused (AC6).
@@ -92,6 +94,7 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   "/staff/courses/[courseId]/syllabus": SEED.A.records.courses[0].id,
   // Sales (branch 2 only) get the 404 page for this branch-1 enrolment.
   "/staff/students/[studentId]/enrolments/[enrolmentId]": [PAID1.studentId, PAID1.id],
+  "/staff/students/[studentId]/enrolments/[enrolmentId]/registration-form": [PAID1.studentId, PAID1.id],
   // The seeded receipt's id is only known from the database: the placeholder is replaced before the tests run.
   "/staff/receipts/[receiptId]": RECEIPT_PLACEHOLDER,
 };
