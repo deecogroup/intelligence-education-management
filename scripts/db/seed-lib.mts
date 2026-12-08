@@ -6,7 +6,7 @@
 // Used by scripts/db/seed.mts and the DB test suite setup.
 import { createHash, randomBytes } from "node:crypto";
 import { hash } from "@node-rs/argon2";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
 import { maskPhone } from "../../src/lib/phone";
 import {
@@ -39,6 +39,7 @@ import {
   messageSetting,
   messageTemplate,
   oneTimeCode,
+  paymentSchedule,
   portalAccount,
   portalAccountStudent,
   portalLinkToken,
@@ -120,6 +121,7 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
       { tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) },
       async (tx) => {
         await seedRecords(tx, t);
+        await seedPayments(tx, t);
         await seedSchedule(tx, t);
         await seedMessages(tx, t);
       },
@@ -280,6 +282,27 @@ async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
   await tx
     .insert(portalAccountStudent)
     .values(pa.studentIds.map((studentId) => ({ tenantId, portalAccountId: pa.id, studentId })));
+}
+
+/**
+ * Instalment plans and one payment per branch (#72). The app writes payments, receipts, receipt
+ * counters and commission accrual requests only through app_record_payment() (it has SELECT
+ * only on those tables), so the seed takes the same path, as the center's owner.
+ */
+async function seedPayments(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  for (const p of t.records.payments) {
+    const plan = await tx
+      .insert(paymentSchedule)
+      .values(p.instalments.map((i) => ({ tenantId, branchId: p.branchId, enrolmentId: p.enrolmentId, ...i })))
+      .returning({ id: paymentSchedule.id, sequence: paymentSchedule.sequence });
+    const first = plan.find((x) => x.sequence === 1)!;
+    const paidAt = new Date(Date.now() - 24 * 3600 * 1000);
+    await tx.execute(
+      sql`select * from app_record_payment(${p.enrolmentId}::uuid, ${p.instalments[0].amountVnd}::bigint, ${p.method},
+                                           ${paidAt.toISOString()}::timestamptz, ${first.id}::uuid, ${p.idempotencyKey}::uuid)`,
+    );
+  }
 }
 
 /** Expired sign-in rows so every table has data; their secrets were never kept. */

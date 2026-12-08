@@ -222,9 +222,54 @@ export const AUDIT_ACTIONS = [
    * (OVERRIDE_REASON_CODES; required after the window). Never the texts or a free-text reason.
    */
   "lesson_report.corrected",
+  /**
+   * Office staff recorded a payment (issue #72, app_record_payment): one payment, its receipt
+   * and a commission accrual request in one transaction. Entity = the `payment`; metadata: the
+   * enrolment, the instalment if any, amount in VND (a restricted tuition figure, like
+   * `enrolment.created`) and method. Not written for an idempotent repeat.
+   */
+  "payment.recorded",
+  /**
+   * A payment was voided (issue #72, app_void_payment; defaults row 45). Entity = the
+   * `payment`; metadata: the enrolment, amount in VND and whether the void used the "own
+   * payment, same day" rule. The free-text reason stays on the payment row, never in the log.
+   */
+  "payment.voided",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/**
+ * Restricted families of ADR 0006 §2 (roles.md): tuition (prices, fees, payments), teacher pay
+ * and sales commission. An audit entry whose metadata carries a figure of a family is readable
+ * only by the roles that read that family (issue #227).
+ */
+export const AUDIT_RESTRICTED_CATEGORIES = ["tuition", "pay", "commission"] as const;
+
+export type AuditRestrictedCategory = (typeof AUDIT_RESTRICTED_CATEGORIES)[number];
+
+/**
+ * Audit actions whose metadata carries restricted figures, with their family. The database has
+ * the same list in app_audit_action_category() (migration 0034), and the RESTRICTIVE policy
+ * audit_log_restricted_read lets only the family's readers see these entries: tuition = owner,
+ * branch manager, accountant and sales of the entry's branch (any branch of theirs for an entry
+ * without a branch); never teacher, HR, portal, anonymous or system contexts.
+ * tests/db/audit-restricted.test.ts fails until both lists agree, and
+ * src/lib/audit/actions.test.ts fails when an action's metadata has a money key (`...Vnd`)
+ * but the action is not listed here. Adding an action here needs a migration (architect).
+ * No pay or commission action exists yet.
+ */
+export const AUDIT_RESTRICTED_ACTIONS = {
+  "course.fee_changed": "tuition",
+  "enrolment.created": "tuition",
+  "payment.recorded": "tuition",
+  "payment.voided": "tuition",
+} as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
+
+/** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
+export function auditActionCategory(action: AuditAction): AuditRestrictedCategory | null {
+  return (AUDIT_RESTRICTED_ACTIONS as Partial<Record<AuditAction, AuditRestrictedCategory>>)[action] ?? null;
+}
 
 /**
  * What an entry is about (`audit_log.entity_type`). Table names for stored records; add a
@@ -253,6 +298,7 @@ export const AUDIT_ENTITY_TYPES = [
   "absence_report",
   "syllabus",
   "lesson_report",
+  "payment",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
