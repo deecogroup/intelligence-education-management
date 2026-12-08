@@ -21,7 +21,9 @@ export default function CenterRulesPage() {
 async function CenterRulesPageContent() {
   const session = await requireStaff();
   const t = await getTranslations("centerRules");
-  const heading = <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>;
+  const heading = (
+    <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>
+  );
   if (!(await checkPageAccess(session, "read", "center_rules"))) {
     return (
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
@@ -30,11 +32,15 @@ async function CenterRulesPageContent() {
       </div>
     );
   }
-  const view = await withTenant(session.ctx, (tx) => listCenterRules(tx, session));
+  const view = await withTenant(session.ctx, (tx) =>
+    listCenterRules(tx, session),
+  );
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       {heading}
-      <p className="text-sm text-muted-foreground">{view.editable ? t("intro") : t("introReadOnly")}</p>
+      <p className="text-sm text-muted-foreground">
+        {view.editable ? t("intro") : t("introReadOnly")}
+      </p>
       <CenterRulesView view={view} />
     </div>
   );

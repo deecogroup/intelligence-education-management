@@ -2,43 +2,88 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
 import type { AppError, Result } from "@/lib/errors";
 import { formatVnd } from "@/lib/format/money";
-import { sameSettingValue, type SettingDefinition } from "@/lib/settings/registry";
-import type { CenterRule, CenterRulesSaved, CenterRulesView as View } from "@/lib/settings/service";
+import {
+  sameSettingValue,
+  type SettingDefinition,
+} from "@/lib/settings/registry";
+import type {
+  CenterRule,
+  CenterRulesSaved,
+  CenterRulesView as View,
+} from "@/lib/settings/service";
 import { saveCenterRulesAction } from "./actions";
-import { draftOf, formatValue, minuteToTime, wireOf, type Draft } from "./draft";
+import {
+  draftOf,
+  formatValue,
+  minuteChoices,
+  splitTime,
+  wireOf,
+  type Draft,
+} from "./draft";
 
 /** Row buttons: at least 44 px on phones, compact on desktop. */
 const SMALL_BUTTON = "min-h-touch min-w-touch md:min-h-0 md:min-w-0";
+/** A focused field scrolls clear of the sticky header (3.5 rem), the group chips and the phone save bar. */
+const FOCUS_MARGIN = "scroll-mt-32 scroll-mb-24";
 
 // Settings → Center rules (issue #78, ADR 0013). One form per group; each saves only the settings
-// that changed, with the version it loaded. Inputs by kind: number (+ "no limit"), time, select,
-// switch, role checkboxes, day chips, text. The server validates (registry types and cross-setting
-// rules); its field errors are shown next to the field. Branch managers get the same screen with
-// disabled inputs and no buttons.
+// that changed, with the version and value it loaded. Inputs by kind: number (+ "no limit"), 24-hour
+// time (hour and minute selects), select, switch, role checkboxes, day chips, text. The server
+// validates (registry types and cross-setting rules); its field errors are shown next to the
+// field. Branch managers get the same screen as plain text rows without buttons.
 export function CenterRulesView({ view }: { view: View }) {
   const t = useTranslations("centerRules");
   const anyNotApplied = view.groups.some((g) => g.rules.some((r) => !r.inUse));
   return (
     <div className="flex flex-col gap-6">
       {anyNotApplied && (
-        <p className="text-sm text-muted-foreground" data-testid="center-rules-not-applied-note">
-          <strong className="font-medium text-foreground">{t("badge.notApplied")}:</strong> {t("notAppliedHint")}
+        <p
+          className="text-sm text-muted-foreground"
+          data-testid="center-rules-not-applied-note"
+        >
+          {t("notAppliedHint")}
         </p>
       )}
+      <nav
+        aria-label={t("groupNav")}
+        data-testid="center-rules-groups"
+        className="sticky top-14 z-30 -mx-4 flex gap-2 overflow-x-auto border-b bg-background/95 px-4 py-2 backdrop-blur lg:-mx-6 lg:px-6"
+      >
+        {view.groups.map(({ group }) => (
+          <a
+            key={group}
+            href={`#group-${group}`}
+            className="inline-flex min-h-touch shrink-0 items-center rounded-full border px-4 text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-9"
+          >
+            {t(`groups.${group}` as never)}
+          </a>
+        ))}
+      </nav>
       {view.groups.map(({ group, rules }) => (
-        // Remounts with fresh drafts after a save or a reload (new versions, new values).
         <GroupForm
-          key={`${group}:${rules.map((r) => `${r.version}/${JSON.stringify(r.value)}`).join("|")}`}
+          key={group}
           group={group}
           rules={rules}
           editable={view.editable}
@@ -48,23 +93,79 @@ export function CenterRulesView({ view }: { view: View }) {
   );
 }
 
-function GroupForm({ group, rules, editable }: { group: string; rules: CenterRule[]; editable: boolean }) {
+const signature = (r: CenterRule) => `${r.version}/${JSON.stringify(r.value)}`;
+const draftsOf = (rules: CenterRule[]) =>
+  new Map<string, Draft>(rules.map((r) => [r.key, draftOf(r)]));
+
+function GroupForm({
+  group,
+  rules,
+  editable,
+}: {
+  group: string;
+  rules: CenterRule[];
+  editable: boolean;
+}) {
   const t = useTranslations("centerRules");
   const te = useTranslations("errors");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [drafts, setDrafts] = useState<Record<string, Draft>>(() => Object.fromEntries(rules.map((r) => [r.key, draftOf(r)])));
+  const [drafts, setDrafts] = useState<Map<string, Draft>>(() =>
+    draftsOf(rules),
+  );
+  const [seen, setSeen] = useState(rules);
   const [error, setError] = useState<AppError | null>(null);
+  const [status, setStatus] = useState("");
   const headingId = useId();
+  const hintId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+  const focusedFor = useRef<AppError | null>(null);
 
-  const dirty = rules.filter((r) => !sameSettingValue(wireOf(r, drafts[r.key]), r.value));
-  const fieldError = (key: string) => error?.fields?.[key];
+  // After a save, a reset or a reload the server sends new versions and values: take them for the
+  // settings that changed and keep what was typed into the others.
+  if (seen !== rules) {
+    setSeen(rules);
+    const fresh = new Map(drafts);
+    for (const r of rules) {
+      const old = seen.find((o) => o.key === r.key);
+      if (!old || signature(old) !== signature(r)) fresh.set(r.key, draftOf(r));
+    }
+    setDrafts(fresh);
+  }
+
+  const draftOfKey = (r: CenterRule) => drafts.get(r.key) ?? draftOf(r);
+  const dirty = rules.filter(
+    (r) => !sameSettingValue(wireOf(r, draftOfKey(r)), r.value),
+  );
+  const fieldError = (key: string) =>
+    error?.fields && Object.hasOwn(error.fields, key)
+      ? error.fields[key]
+      : undefined;
   const known = new Set(rules.map((r) => r.key as string));
-  const generalError = error && (!error.fields || Object.keys(error.fields).some((f) => !known.has(f)));
+  const hasFieldErrors =
+    !!error?.fields && Object.keys(error.fields).some((f) => known.has(f));
+  const generalError =
+    error &&
+    (!error.fields || Object.keys(error.fields).some((f) => !known.has(f)));
   const stale = error?.code === "conflict.stale";
+
+  // A failed save moves focus to the first field that reports an error (or to the summary).
+  useEffect(() => {
+    if (!error || pending || focusedFor.current === error) return;
+    focusedFor.current = error;
+    const invalid = formRef.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    const target = invalid?.matches("fieldset")
+      ? invalid.querySelector<HTMLElement>("input, button, [role=combobox]")
+      : invalid;
+    (target ?? summaryRef.current)?.focus();
+  }, [error, pending]);
 
   function run(changes: unknown[], done: string) {
     setError(null);
+    setStatus("");
     startTransition(async () => {
       let result: Result<CenterRulesSaved>;
       try {
@@ -74,57 +175,125 @@ function GroupForm({ group, rules, editable }: { group: string; rules: CenterRul
       }
       if (!result.ok) return setError(result.error);
       toast.success(done);
+      setStatus(done);
       router.refresh();
     });
+  }
+
+  function change(key: string, d: Draft) {
+    setStatus("");
+    setDrafts((all) => new Map(all).set(key, d));
   }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (dirty.length === 0) return setError(null);
     run(
-      dirty.map((r) => ({ key: r.key, version: r.version, value: wireOf(r, drafts[r.key]) })),
+      dirty.map((r) => ({
+        key: r.key,
+        version: r.version,
+        loadedValue: r.value,
+        value: wireOf(r, draftOfKey(r)),
+      })),
       t("saved"),
     );
   }
 
   return (
-    <Card data-group={group}>
+    <Card id={`group-${group}`} data-group={group} className="scroll-mt-28">
       <section aria-labelledby={headingId}>
-        <CardHeader>
+        <CardHeader className="flex-row flex-wrap items-baseline gap-x-3">
           <CardTitle>
             <h2 id={headingId}>{t(`groups.${group}` as never)}</h2>
           </CardTitle>
+          {editable && dirty.length > 0 && (
+            <p
+              className="text-sm text-warning-foreground"
+              data-testid="unsaved"
+            >
+              <span className="rounded-sm bg-warning px-1.5 py-0.5">
+                {t("unsaved")}
+              </span>
+            </p>
+          )}
         </CardHeader>
-        <form onSubmit={submit} noValidate>
+        <form ref={formRef} onSubmit={submit} noValidate>
           <CardContent className="flex flex-col">
             {rules.map((rule) => (
               <RuleField
                 key={rule.key}
                 rule={rule}
-                draft={drafts[rule.key]}
+                draft={draftOfKey(rule)}
                 editable={editable}
                 busy={pending}
                 error={fieldError(rule.key)}
-                onChange={(d) => setDrafts((all) => ({ ...all, [rule.key]: d }))}
-                onReset={() => run([{ key: rule.key, version: rule.version, useDefault: true }], t("resetDone"))}
+                onChange={(d) => change(rule.key, d)}
+                onReset={() =>
+                  run(
+                    [
+                      {
+                        key: rule.key,
+                        version: rule.version,
+                        loadedValue: rule.value,
+                        useDefault: true,
+                      },
+                    ],
+                    t("resetDone"),
+                  )
+                }
               />
             ))}
           </CardContent>
           {editable && (
-            <CardFooter className="flex flex-col items-stretch gap-3 border-t p-4 md:flex-row md:items-center md:p-6">
-              <Button type="submit" size="lg" className="md:h-10 md:px-4 md:text-sm" disabled={pending || dirty.length === 0}>
+            <CardFooter className="sticky bottom-0 z-20 flex flex-col items-stretch gap-2 rounded-b-lg border-t bg-card p-4 md:static md:flex-row md:flex-wrap md:items-center md:gap-3 md:p-6">
+              <Button
+                type="submit"
+                size="lg"
+                className="md:h-10 md:px-4 md:text-sm"
+                disabled={pending || dirty.length === 0}
+                aria-describedby={dirty.length === 0 ? hintId : undefined}
+              >
                 {pending ? t("saving") : t("save")}
               </Button>
+              {dirty.length === 0 && (
+                <p id={hintId} className="text-sm text-muted-foreground">
+                  {t("nothingToSave")}
+                </p>
+              )}
               {stale && (
-                <Button type="button" variant="outline" size="lg" className="md:h-10 md:px-4 md:text-sm" onClick={() => router.refresh()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="md:h-10 md:px-4 md:text-sm"
+                  onClick={() => router.refresh()}
+                >
                   {t("reload")}
                 </Button>
               )}
-              {(generalError || stale) && (
-                <p role="alert" className="text-sm text-destructive">
-                  {stale ? te("conflict.stale") : te((error!.code === "validation.invalid" ? "validation.invalid" : error!.code) as never)}
+              {error && (
+                <p
+                  ref={summaryRef}
+                  tabIndex={-1}
+                  role="alert"
+                  className="text-sm text-destructive outline-none"
+                >
+                  {stale
+                    ? t("staleHint")
+                    : generalError
+                      ? te(error.code as never)
+                      : hasFieldErrors
+                        ? t("errorSummary")
+                        : te("validation.invalid")}
                 </p>
               )}
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-sm text-muted-foreground empty:hidden"
+              >
+                {status}
+              </p>
             </CardFooter>
           )}
         </form>
@@ -158,11 +327,15 @@ function RuleField({
   const name = t(`${rule.key}.label` as never);
   const inputId = `${ids}-input`;
   const errorId = `${ids}-error`;
-  const disabled = !editable || busy;
-  const described = [`${ids}-help`, error ? errorId : null].filter(Boolean).join(" ");
+  const disabled = busy;
+  const described = [`${ids}-help`, error ? errorId : null]
+    .filter(Boolean)
+    .join(" ");
   const invalid = error ? { "aria-invalid": true } : {};
-  const optionLabel = (value: string) => t(`${rule.key}.options.${value}` as never);
+  const optionLabel = (value: string) =>
+    t(`${rule.key}.options.${value}` as never);
   const roleLabel = (role: string) => tRoot(`shell.roles.${role}` as never);
+  const labels = { t: t as never, roleLabel, optionLabel };
 
   const unit = (u: string) => (u === "count" ? "" : t(`units.${u}` as never));
   const control = (() => {
@@ -177,14 +350,18 @@ function RuleField({
                 type="number"
                 inputMode="numeric"
                 step={1}
-                className="max-w-32"
+                className={`max-w-32 ${FOCUS_MARGIN}`}
                 disabled={disabled || draft === null}
                 value={typeof draft === "string" ? draft : ""}
                 onChange={(e) => onChange(e.target.value)}
                 aria-describedby={described}
                 {...invalid}
               />
-              {unitText && <span className="text-sm text-muted-foreground">{unitText}</span>}
+              {unitText && (
+                <span className="text-sm text-muted-foreground">
+                  {unitText}
+                </span>
+              )}
             </div>
             {def.nullable && (
               <label className="flex min-h-touch items-center gap-2 text-sm md:min-h-0">
@@ -193,32 +370,95 @@ function RuleField({
                   className="size-5 accent-primary md:size-4"
                   disabled={disabled}
                   checked={draft === null}
-                  onChange={(e) => onChange(e.target.checked ? null : String(def.min))}
+                  onChange={(e) =>
+                    onChange(e.target.checked ? null : String(def.min))
+                  }
                 />
                 {t("noLimit")}
               </label>
             )}
-            <p className="text-xs text-muted-foreground">{unitText ? t("rangeUnit", { min: def.min, max: def.max, unit: unitText }) : t("range", { min: def.min, max: def.max })}</p>
+            <p className="text-xs text-muted-foreground">
+              {unitText
+                ? t("rangeUnit", { min: def.min, max: def.max, unit: unitText })
+                : t("range", { min: def.min, max: def.max })}
+            </p>
           </div>
         );
       }
-      case "minute_of_day":
+      case "minute_of_day": {
+        const { hour, minute } = splitTime(
+          typeof draft === "string" ? draft : "",
+          def.default,
+        );
+        const hours = Array.from({ length: 24 }, (_, i) =>
+          String(i).padStart(2, "0"),
+        );
+        const minutes = minuteChoices(rule.value as number);
+        const pick = (
+          label: string,
+          id: string,
+          value: string,
+          options: string[],
+          set: (v: string) => void,
+        ) => (
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={id} className="text-xs">
+              {label}
+            </Label>
+            <Select value={value} onValueChange={set} disabled={disabled}>
+              <SelectTrigger
+                id={id}
+                className={`w-24 ${FOCUS_MARGIN}`}
+                aria-describedby={described}
+                {...invalid}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((o) => (
+                  <SelectItem key={o} value={o}>
+                    {o}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        );
         return (
-          <Input
-            id={inputId}
-            type="time"
-            className="max-w-40"
-            disabled={disabled}
-            value={typeof draft === "string" ? draft : minuteToTime(def.default)}
-            onChange={(e) => onChange(e.target.value)}
+          <fieldset
+            className="flex flex-col gap-2"
             aria-describedby={described}
             {...invalid}
-          />
+          >
+            <legend className="sr-only">{name}</legend>
+            <div className="flex items-end gap-3">
+              {pick(t("hour"), inputId, hour, hours, (v) =>
+                onChange(`${v}:${minute}`),
+              )}
+              <span aria-hidden className="pb-2.5 text-base md:pb-2">
+                :
+              </span>
+              {pick(t("minute"), `${ids}-minute`, minute, minutes, (v) =>
+                onChange(`${hour}:${v}`),
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">{t("timeHint")}</p>
+          </fieldset>
         );
+      }
       case "vnd":
         return (
-          <Select value={String(draft)} onValueChange={(v) => onChange(v)} disabled={disabled}>
-            <SelectTrigger id={inputId} className="max-w-48" aria-describedby={described} {...invalid}>
+          <Select
+            value={String(draft)}
+            onValueChange={(v) => onChange(v)}
+            disabled={disabled}
+          >
+            <SelectTrigger
+              id={inputId}
+              className={`max-w-48 ${FOCUS_MARGIN}`}
+              aria-describedby={described}
+              {...invalid}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -232,8 +472,17 @@ function RuleField({
         );
       case "enum":
         return (
-          <Select value={String(draft)} onValueChange={(v) => onChange(v)} disabled={disabled}>
-            <SelectTrigger id={inputId} className="max-w-48" aria-describedby={described} {...invalid}>
+          <Select
+            value={String(draft)}
+            onValueChange={(v) => onChange(v)}
+            disabled={disabled}
+          >
+            <SelectTrigger
+              id={inputId}
+              className={`max-w-64 ${FOCUS_MARGIN}`}
+              aria-describedby={described}
+              {...invalid}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -252,7 +501,7 @@ function RuleField({
               id={inputId}
               type="checkbox"
               role="switch"
-              className="size-5 accent-primary"
+              className={`size-5 accent-primary ${FOCUS_MARGIN}`}
               disabled={disabled}
               checked={draft === true}
               onChange={(e) => onChange(e.target.checked)}
@@ -264,16 +513,29 @@ function RuleField({
       case "role_list": {
         const chosen = Array.isArray(draft) ? (draft as string[]) : [];
         return (
-          <fieldset className="flex flex-col" aria-describedby={described} {...invalid}>
+          <fieldset
+            className="flex flex-col"
+            aria-describedby={described}
+            {...invalid}
+          >
             <legend className="sr-only">{name}</legend>
             {def.options.map((role) => (
-              <label key={role} className="flex min-h-touch items-center gap-2 text-sm md:min-h-8">
+              <label
+                key={role}
+                className="flex min-h-touch items-center gap-2 text-sm md:min-h-8"
+              >
                 <input
                   type="checkbox"
-                  className="size-5 accent-primary md:size-4"
+                  className={`size-5 accent-primary md:size-4 ${FOCUS_MARGIN}`}
                   disabled={disabled}
                   checked={chosen.includes(role)}
-                  onChange={(e) => onChange(e.target.checked ? [...chosen, role] : chosen.filter((r) => r !== role))}
+                  onChange={(e) =>
+                    onChange(
+                      e.target.checked
+                        ? [...chosen, role]
+                        : chosen.filter((r) => r !== role),
+                    )
+                  }
                 />
                 {roleLabel(role)}
               </label>
@@ -282,14 +544,24 @@ function RuleField({
         );
       }
       case "integer_list":
-        return <DayChips id={inputId} def={def} days={Array.isArray(draft) ? (draft as number[]) : []} disabled={disabled} described={described} invalid={!!error} onChange={onChange} />;
+        return (
+          <DayChips
+            id={inputId}
+            def={def}
+            days={Array.isArray(draft) ? (draft as number[]) : []}
+            disabled={disabled}
+            described={described}
+            invalid={!!error}
+            onChange={onChange}
+          />
+        );
       case "text":
         return (
           <Input
             id={inputId}
             type="text"
             maxLength={def.maxLength}
-            className="max-w-72"
+            className={`max-w-72 ${FOCUS_MARGIN}`}
             disabled={disabled}
             value={typeof draft === "string" ? draft : ""}
             onChange={(e) => onChange(e.target.value)}
@@ -301,41 +573,74 @@ function RuleField({
     }
   })();
 
-  const defaultText = formatValue(rule.definition, rule.defaultValue, { t: t as never, roleLabel, optionLabel });
-  const multi = def.kind === "role_list" || def.kind === "integer_list";
+  const defaultText = formatValue(def, rule.defaultValue, labels);
+  const multi =
+    def.kind === "role_list" ||
+    def.kind === "integer_list" ||
+    def.kind === "minute_of_day";
   return (
-    <div data-rule={rule.key} className="grid gap-3 border-t py-4 first:border-t-0 first:pt-0 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] md:gap-8">
+    <div
+      data-rule={rule.key}
+      className="grid gap-3 border-t py-4 first:border-t-0 first:pt-0 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] md:gap-8"
+    >
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          {multi ? <span className="text-sm font-medium">{name}</span> : <Label htmlFor={inputId}>{name}</Label>}
-          {rule.isDefault ? <Badge variant="secondary">{t("badge.default")}</Badge> : <Badge variant="outline">{t("badge.changed")}</Badge>}
-          {!rule.inUse && (
-            <Badge variant="outline" title={t("notAppliedHint")}>
-              {t("badge.notApplied")}
-            </Badge>
+          {multi || !editable ? (
+            <span className="text-sm font-medium">{name}</span>
+          ) : (
+            <Label htmlFor={inputId}>{name}</Label>
+          )}
+          {!rule.isDefault && (
+            <Badge variant="outline">{t("badge.changed")}</Badge>
           )}
         </div>
         <p id={`${ids}-help`} className="text-sm text-muted-foreground">
           {t(`${rule.key}.help` as never)}
         </p>
+        {!rule.inUse && (
+          <p
+            className="text-xs text-muted-foreground"
+            data-testid="not-applied"
+          >
+            {t("badge.notApplied")}
+          </p>
+        )}
         {rule.storedInvalid && (
           <p role="status" className="text-sm text-warning-foreground">
-            <span className="rounded-sm bg-warning px-1.5 py-0.5">{t("storedInvalid")}</span>
+            <span className="rounded-sm bg-warning px-1.5 py-0.5">
+              {t("storedInvalid")}
+            </span>
           </p>
         )}
       </div>
       <div className="flex flex-col gap-2">
-        {control}
-        {error && (
+        {editable ? (
+          control
+        ) : (
+          <p className="text-sm font-medium" data-testid="rule-value">
+            {formatValue(def, rule.value, labels)}
+          </p>
+        )}
+        {editable && error && (
           <p id={errorId} role="alert" className="text-sm text-destructive">
-            {te(error as never)}
+            {error === "conflict.stale" ? t("staleHint") : te(error as never)}
           </p>
         )}
         {(!rule.isDefault || rule.version !== null) && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground">{t("currentDefault", { value: defaultText })}</span>
+            <span className="text-xs text-muted-foreground">
+              {t("currentDefault", { value: defaultText })}
+            </span>
             {editable && (rule.version !== null || rule.storedInvalid) && (
-              <Button type="button" variant="outline" size="sm" className={SMALL_BUTTON} disabled={busy} aria-label={t("useDefaultLabel", { name })} onClick={onReset}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className={SMALL_BUTTON}
+                disabled={busy}
+                aria-label={t("useDefaultLabel", { name })}
+                onClick={onReset}
+              >
                 {t("useDefault")}
               </Button>
             )}
@@ -377,13 +682,22 @@ function DayChips({
       {sorted.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("days.none")}</p>
       ) : (
-        <ul className="flex flex-wrap gap-2" aria-label={t("days.chip", { days: "…" })}>
+        <ul className="flex flex-wrap gap-2" aria-label={t("days.listLabel")}>
           {sorted.map((d) => (
             <li key={d}>
-              <Badge variant="secondary" className="gap-1 py-1 text-sm" data-chip={d}>
+              <Badge
+                variant="secondary"
+                className="gap-1 py-0 ps-3 pe-0 text-sm md:py-1 md:pe-1"
+                data-chip={d}
+              >
                 {t("days.chip", { days: d })}
                 {!disabled && (
-                  <button type="button" className="inline-flex size-6 items-center justify-center rounded-full hover:bg-background/60 md:size-5" aria-label={t("days.remove", { days: d })} onClick={() => onChange(days.filter((x) => x !== d))}>
+                  <button
+                    type="button"
+                    className="inline-flex size-touch items-center justify-center rounded-full hover:bg-background/60 md:size-6"
+                    aria-label={t("days.remove", { days: d })}
+                    onClick={() => onChange(days.filter((x) => x !== d))}
+                  >
                     <span aria-hidden>×</span>
                   </button>
                 )}
@@ -398,7 +712,7 @@ function DayChips({
             id={id}
             type="number"
             inputMode="numeric"
-            className="max-w-28"
+            className={`max-w-28 ${FOCUS_MARGIN}`}
             value={text}
             placeholder={t("days.add")}
             aria-label={t("days.add")}
@@ -412,12 +726,24 @@ function DayChips({
               }
             }}
           />
-          <Button type="button" variant="outline" size="sm" className={SMALL_BUTTON} onClick={add}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={SMALL_BUTTON}
+            onClick={add}
+          >
             {t("days.addButton")}
           </Button>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">{t("days.limit", { maxItems: def.maxItems, min: def.min, max: def.max })}</p>
+      <p className="text-xs text-muted-foreground">
+        {t("days.limit", {
+          maxItems: def.maxItems,
+          min: def.min,
+          max: def.max,
+        })}
+      </p>
     </div>
   );
 }

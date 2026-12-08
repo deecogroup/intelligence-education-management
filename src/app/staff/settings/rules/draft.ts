@@ -11,6 +11,25 @@ export function minuteToTime(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 }
 
+/** "HH:mm" split for the hour and minute selects (a draft that is not a time gives the default's). */
+export function splitTime(
+  text: string,
+  fallbackMinute: number,
+): { hour: string; minute: string } {
+  const m =
+    /^(\d{2}):(\d{2})$/.exec(text) ??
+    /^(\d{2}):(\d{2})$/.exec(minuteToTime(fallbackMinute))!;
+  return { hour: m[1], minute: m[2] };
+}
+
+/** Minutes offered by the minute select: every 5 minutes, or all 60 when the stored value is off that grid. */
+export function minuteChoices(storedMinuteOfDay: number): string[] {
+  const step = storedMinuteOfDay % 5 === 0 ? 5 : 1;
+  return Array.from({ length: Math.floor(60 / step) }, (_, i) =>
+    String(i * step).padStart(2, "0"),
+  );
+}
+
 /** "HH:mm" to minutes after midnight; anything else is returned as typed, so the server refuses it. */
 function timeToMinute(text: string): number | string {
   const m = /^(\d{2}):(\d{2})$/.exec(text);
@@ -62,10 +81,18 @@ export function wireOf(rule: CenterRule, draft: Draft): unknown {
   }
 }
 
-type Labels = { t: (key: string, values?: Record<string, string | number>) => string; roleLabel: (role: string) => string; optionLabel: (value: string) => string };
+type Labels = {
+  t: (key: string, values?: Record<string, string | number>) => string;
+  roleLabel: (role: string) => string;
+  optionLabel: (value: string) => string;
+};
 
 /** A value as text, for "Mặc định: …". */
-export function formatValue(def: SettingDefinition, value: unknown, { t, roleLabel, optionLabel }: Labels): string {
+export function formatValue(
+  def: SettingDefinition,
+  value: unknown,
+  { t, roleLabel, optionLabel }: Labels,
+): string {
   switch (def.kind) {
     case "integer": {
       if (value === null) return t("noLimit");
@@ -83,7 +110,9 @@ export function formatValue(def: SettingDefinition, value: unknown, { t, roleLab
     case "role_list":
       return (value as string[]).map(roleLabel).join(", ");
     case "integer_list":
-      return (value as number[]).length === 0 ? t("days.none") : `${(value as number[]).join(", ")} ${t("units.days")}`;
+      return (value as number[]).length === 0
+        ? t("days.none")
+        : `${(value as number[]).join(", ")} ${t("units.days")}`;
     case "text":
       return String(value);
   }

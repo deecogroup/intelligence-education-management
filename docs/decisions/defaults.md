@@ -109,5 +109,6 @@ Maintained by the `analyst`. Builders use the default when a rule is not yet con
 | 103 | Payments on finished or cancelled enrolments (#84, see row 98) | Accepted with a warning only, not blocked | Not yet (could become a setting) | Should a payment on a finished or cancelled enrolment be refused, or need a manager's approval? | open |
 | 104 | Commission on a payment with surplus (#84, see rows 9, 98) | Commission accrual is queued for the full payment amount, including any surplus that stays as credit | Yes (commission rules) | Should commission be earned on the surplus credit, or only on the part that pays the balance? | open |
 | 105 | Payment date (#84, see row 98) | The chosen date is stored as the start of that local day (tenant time zone) and shown as a date only; the time of entry is kept separately | No | Do you need the time of day on payments, or is the date enough? | open |
+| 106 | Center rules screen: payment role lists (#78, see rows 45, 46) | The owner may untick every role in "record", "void" or "schedule" payments; the screen does not force at least one role | No | Should the screen refuse an empty role list, or always keep the owner in it? | open |
 
 Add new rows as questions come up. Never change a status to confirmed without the owner.

@@ -54,7 +54,10 @@ export type CenterRulesView = {
   groups: { group: SettingGroup; rules: CenterRule[] }[];
 };
 
-function toRule(key: SettingKey, stored: StoredSetting | undefined): CenterRule {
+function toRule(
+  key: SettingKey,
+  stored: StoredSetting | undefined,
+): CenterRule {
   const definition: SettingDefinition = TENANT_SETTINGS[key];
   const { value, storedInvalid } = effectiveValue(key, stored);
   const defaultValue = settingDefault(key);
@@ -77,15 +80,25 @@ function toRule(key: SettingKey, stored: StoredSetting | undefined): CenterRule 
  * settings marked `managerVisible`, read-only. Other roles: ForbiddenError (the section is
  * hidden for them; a direct request answers 403).
  */
-export async function listCenterRules(tx: Tx, ctx: PermissionContext): Promise<CenterRulesView> {
-  authorize(ctx, "read", "center_rules", null, { entity: { type: "tenant", id: ctx.tenantId } });
+export async function listCenterRules(
+  tx: Tx,
+  ctx: PermissionContext,
+): Promise<CenterRulesView> {
+  authorize(ctx, "read", "center_rules", null, {
+    entity: { type: "tenant", id: ctx.tenantId },
+  });
   const editable = can(ctx, "write", "center_rules");
   const stored = await readStoredSettings(tx);
-  const keys = SETTING_KEYS.filter((k) => editable || TENANT_SETTINGS[k].managerVisible);
+  const keys = SETTING_KEYS.filter(
+    (k) => editable || TENANT_SETTINGS[k].managerVisible,
+  );
   const rules = keys.map((k) => toRule(k, stored.get(k)));
   return {
     editable,
-    groups: SETTING_GROUPS.map((group) => ({ group, rules: rules.filter((r) => r.group === group) })).filter((g) => g.rules.length > 0),
+    groups: SETTING_GROUPS.map((group) => ({
+      group,
+      rules: rules.filter((r) => r.group === group),
+    })).filter((g) => g.rules.length > 0),
   };
 }
 
@@ -97,11 +110,14 @@ const changeSchema = z.union([
     key: z.string().max(80),
     /** The version the screen loaded (null: nothing was stored). */
     version: z.int().min(1).nullable(),
+    /** The value the screen loaded (see LoadedGuard): a row removed and re-created restarts at version 1. */
+    loadedValue: z.json(),
     value: z.json(),
   }),
   z.strictObject({
     key: z.string().max(80),
     version: z.int().min(1).nullable(),
+    loadedValue: z.json(),
     /** Back to the default: the stored row is removed. */
     useDefault: z.literal(true),
   }),
@@ -117,12 +133,22 @@ export type CenterRulesSaved = {
   changed: CenterRule[];
 };
 
+class StaleWrite extends Error {
+  constructor(readonly key: string) {
+    super("tenant setting changed during the save");
+  }
+}
+
 export type SettingsDeps = { tx: Tx; request?: AuditRequest };
 
 /** A value as it may appear in the audit entry, or undefined when it would be dropped. */
 function auditable(value: unknown): unknown {
   const strings = Array.isArray(value) ? value : [value];
-  return strings.some((v) => typeof v === "string" && isForbiddenMetadataString(v)) ? undefined : value;
+  return strings.some(
+    (v) => typeof v === "string" && isForbiddenMetadataString(v),
+  )
+    ? undefined
+    : value;
 }
 
 /**
@@ -132,109 +158,197 @@ function auditable(value: unknown): unknown {
  * - each value validated by its registry type, then the cross-setting rules on the values as
  *   they would be stored; any failure refuses the whole save with field errors
  *   (`validation.invalid`, `fields[<setting key>] = settings.*`);
- * - optimistic locking per setting: `version` must be the stored row's (null when none), else
- *   `conflict.stale` with the stale keys as fields; saves of one center are serialised by a
+ * - optimistic locking per setting: `version` must be the stored row's (null when none) and
+ *   `loadedValue` the value now in effect (a row removed by a reset and re-created restarts at
+ *   version 1), else `conflict.stale` with the stale keys as fields; the save is all or nothing; saves of one center are serialised by a
  *   transaction-scoped advisory lock so the cross-setting rules see a stable state;
  * - a value equal to the default removes the row (the center follows the default again);
  * - one `setting.changed` audit entry per setting whose effective value changed.
  */
-export async function saveCenterRules(deps: SettingsDeps, ctx: PermissionContext, raw: unknown): Promise<Result<CenterRulesSaved>> {
-  authorize(ctx, "write", "center_rules", null, { entity: { type: "tenant", id: ctx.tenantId } });
+export async function saveCenterRules(
+  deps: SettingsDeps,
+  ctx: PermissionContext,
+  raw: unknown,
+): Promise<Result<CenterRulesSaved>> {
+  authorize(ctx, "write", "center_rules", null, {
+    entity: { type: "tenant", id: ctx.tenantId },
+  });
   const parsed = saveCenterRulesSchema.safeParse(raw);
   if (!parsed.success) return fail("validation.invalid");
   const { tx } = deps;
 
-  const fields: Record<string, ErrorCode> = {};
-  const next = new Map<SettingKey, { version: number | null; value: unknown }>();
+  // Maps, not plain objects: a posted key such as "__proto__" must stay an ordinary key.
+  const fields = new Map<string, ErrorCode>();
+  const next = new Map<
+    SettingKey,
+    { version: number | null; loaded: unknown; value: unknown }
+  >();
   for (const change of parsed.data.changes) {
     if (!isSettingKey(change.key)) {
-      fields[change.key] = "settings.unknown_setting";
+      fields.set(change.key, "settings.unknown_setting");
       continue;
     }
     if (next.has(change.key)) return fail("validation.invalid");
     if ("useDefault" in change) {
-      next.set(change.key, { version: change.version, value: settingDefault(change.key) });
+      next.set(change.key, {
+        version: change.version,
+        loaded: change.loadedValue,
+        value: settingDefault(change.key),
+      });
       continue;
     }
     const value = parseSettingValue(change.key, change.value);
-    if (!value.ok) fields[change.key] = value.code;
-    else next.set(change.key, { version: change.version, value: value.value });
+    if (!value.ok) fields.set(change.key, value.code);
+    else
+      next.set(change.key, {
+        version: change.version,
+        loaded: change.loadedValue,
+        value: value.value,
+      });
   }
-  if (Object.keys(fields).length > 0) return fail("validation.invalid", { fields });
+  if (fields.size > 0)
+    return fail("validation.invalid", { fields: Object.fromEntries(fields) });
 
   // One save at a time per center: the rules below compare settings across rows.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`tenant_setting:${ctx.tenantId}`}, 0))`);
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`tenant_setting:${ctx.tenantId}`}, 0))`,
+  );
   const stored = await readStoredSettings(tx);
 
-  const stale: Record<string, ErrorCode> = {};
+  const stale = new Map<string, ErrorCode>();
   for (const [key, change] of next) {
-    if ((stored.get(key)?.version ?? null) !== change.version) stale[key] = "conflict.stale";
+    const row = stored.get(key);
+    // The version alone is not enough: resetting to the default deletes the row, and the next
+    // insert restarts at version 1. A stale tab also has to find the value it loaded.
+    if (
+      (row?.version ?? null) !== change.version ||
+      !sameSettingValue(effectiveValue(key, row).value, change.loaded)
+    )
+      stale.set(key, "conflict.stale");
   }
-  if (Object.keys(stale).length > 0) return fail("conflict.stale", { fields: stale });
+  if (stale.size > 0)
+    return fail("conflict.stale", { fields: Object.fromEntries(stale) });
 
-  const before = Object.fromEntries(SETTING_KEYS.map((k) => [k, effectiveValue(k, stored.get(k)).value])) as unknown as SettingValues;
+  const before = Object.fromEntries(
+    SETTING_KEYS.map((k) => [k, effectiveValue(k, stored.get(k)).value]),
+  ) as unknown as SettingValues;
   const after = { ...before } as Record<SettingKey, unknown>;
   for (const [key, change] of next) after[key] = change.value;
   // Only rules that involve a setting being saved: a pair made invalid by a hand edit must not
   // block unrelated saves.
   for (const rule of SETTING_RULES) {
-    if (rule.keys.some((k) => next.has(k)) && !rule.holds(after as unknown as SettingValues) && !fields[rule.field]) {
-      fields[rule.field] = rule.code;
+    if (
+      rule.keys.some((k) => next.has(k)) &&
+      !rule.holds(after as unknown as SettingValues) &&
+      !fields.has(rule.field)
+    ) {
+      fields.set(rule.field, rule.code);
     }
   }
-  if (Object.keys(fields).length > 0) return fail("validation.invalid", { fields });
+  if (fields.size > 0)
+    return fail("validation.invalid", { fields: Object.fromEntries(fields) });
 
   const changed: CenterRule[] = [];
-  for (const [key, change] of next) {
-    const row = stored.get(key);
-    const oldValue = before[key];
-    const toDefault = sameSettingValue(change.value, settingDefault(key));
-    // Nothing to do when the effective value and the storage form stay the same.
-    if (sameSettingValue(oldValue, change.value) && (toDefault ? row === undefined : row !== undefined && !effectiveValue(key, row).storedInvalid)) {
-      continue;
-    }
-    const where = and(eq(tenantSetting.tenantId, ctx.tenantId), eq(tenantSetting.key, key), eq(tenantSetting.version, change.version ?? 0));
-    let written: StoredSetting | undefined;
-    if (toDefault) {
-      if (row) {
-        const gone = await tx.delete(tenantSetting).where(where).returning({ key: tenantSetting.key });
-        if (gone.length === 0) return fail("conflict.stale", { fields: { [key]: "conflict.stale" } });
+  // All or nothing: withTenant commits on a normal return, so a write that finds its row changed
+  // (only possible for writers that bypass the advisory lock) rolls back the savepoint, earlier
+  // writes and audit entries included.
+  try {
+    await tx.transaction(async (sp) => {
+      for (const [key, change] of next) {
+        const row = stored.get(key);
+        const oldValue = before[key];
+        const toDefault = sameSettingValue(change.value, settingDefault(key));
+        // Nothing to do when the effective value and the storage form stay the same.
+        if (
+          sameSettingValue(oldValue, change.value) &&
+          (toDefault
+            ? row === undefined
+            : row !== undefined && !effectiveValue(key, row).storedInvalid)
+        ) {
+          continue;
+        }
+        const where = and(
+          eq(tenantSetting.tenantId, ctx.tenantId),
+          eq(tenantSetting.key, key),
+          eq(tenantSetting.version, change.version ?? 0),
+        );
+        let written: StoredSetting | undefined;
+        if (toDefault) {
+          if (row) {
+            const gone = await sp
+              .delete(tenantSetting)
+              .where(where)
+              .returning({ key: tenantSetting.key });
+            if (gone.length === 0) throw new StaleWrite(key);
+          }
+        } else if (row) {
+          const [r] = await sp
+            .update(tenantSetting)
+            .set({
+              value: change.value,
+              updatedBy: ctx.userId,
+              version: sql`${tenantSetting.version} + 1`,
+            })
+            .where(where)
+            .returning({
+              version: tenantSetting.version,
+              updatedAt: tenantSetting.updatedAt,
+            });
+          if (!r) throw new StaleWrite(key);
+          written = {
+            key,
+            value: change.value,
+            version: r.version,
+            updatedAt: r.updatedAt,
+          };
+        } else {
+          const [r] = await sp
+            .insert(tenantSetting)
+            .values({
+              tenantId: ctx.tenantId,
+              key,
+              value: change.value,
+              updatedBy: ctx.userId,
+            })
+            .onConflictDoNothing()
+            .returning({
+              version: tenantSetting.version,
+              updatedAt: tenantSetting.updatedAt,
+            });
+          if (!r) throw new StaleWrite(key);
+          written = {
+            key,
+            value: change.value,
+            version: r.version,
+            updatedAt: r.updatedAt,
+          };
+        }
+        const rule = toRule(key, written);
+        changed.push(rule);
+        if (sameSettingValue(oldValue, change.value)) continue; // storage form only (e.g. an invalid row replaced by its default)
+        const oldLogged = auditable(oldValue);
+        const newLogged = auditable(change.value);
+        const omitted = oldLogged === undefined || newLogged === undefined;
+        await writeAudit(sp, {
+          action: "setting.changed",
+          entityType: "tenant_setting",
+          entityId: key,
+          metadata: {
+            setting: key,
+            ...(omitted
+              ? { valuesOmitted: true }
+              : { oldValue: oldLogged, newValue: newLogged }),
+            wasDefault: sameSettingValue(oldValue, settingDefault(key)),
+            isDefault: toDefault,
+          },
+          request: deps.request,
+        });
       }
-    } else if (row) {
-      const [r] = await tx
-        .update(tenantSetting)
-        .set({ value: change.value, updatedBy: ctx.userId, version: sql`${tenantSetting.version} + 1` })
-        .where(where)
-        .returning({ version: tenantSetting.version, updatedAt: tenantSetting.updatedAt });
-      if (!r) return fail("conflict.stale", { fields: { [key]: "conflict.stale" } });
-      written = { key, value: change.value, version: r.version, updatedAt: r.updatedAt };
-    } else {
-      const [r] = await tx
-        .insert(tenantSetting)
-        .values({ tenantId: ctx.tenantId, key, value: change.value, updatedBy: ctx.userId })
-        .onConflictDoNothing()
-        .returning({ version: tenantSetting.version, updatedAt: tenantSetting.updatedAt });
-      if (!r) return fail("conflict.stale", { fields: { [key]: "conflict.stale" } });
-      written = { key, value: change.value, version: r.version, updatedAt: r.updatedAt };
-    }
-    const rule = toRule(key, written);
-    changed.push(rule);
-    if (sameSettingValue(oldValue, change.value)) continue; // storage form only (e.g. an invalid row replaced by its default)
-    const oldLogged = auditable(oldValue);
-    const newLogged = auditable(change.value);
-    const omitted = oldLogged === undefined || newLogged === undefined;
-    await writeAudit(tx, {
-      action: "setting.changed",
-      entityType: "tenant_setting",
-      entityId: key,
-      metadata: {
-        setting: key,
-        ...(omitted ? { valuesOmitted: true } : { oldValue: oldLogged, newValue: newLogged }),
-        wasDefault: sameSettingValue(oldValue, settingDefault(key)),
-        isDefault: toDefault,
-      },
-      request: deps.request,
     });
+  } catch (e) {
+    if (e instanceof StaleWrite)
+      return fail("conflict.stale", { fields: { [e.key]: "conflict.stale" } });
+    throw e;
   }
   return ok({ changed });
 }

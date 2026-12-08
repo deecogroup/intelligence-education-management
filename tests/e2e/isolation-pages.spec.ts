@@ -235,14 +235,15 @@ for (const role of STAFF_ROLES) {
 // embedded runtime prefetch); the refusal must still be audited once per visit, whether the
 // page is loaded as a document or reached by a client-side navigation from the menu.
 test("one refused visit writes exactly one permission.denied entry, by document load and by client navigation", async ({ browser, baseURL }, info) => {
+  // A section the teacher is refused and whose menu entry is still shown (Settings is hidden from teachers since #78).
   desktopOnly(info);
   const ua = auditMarker();
   const context = await browser.newContext({ userAgent: ua });
   try {
     const page = await context.newPage();
     const ctx = ctxOf("teacher");
-    const settings = staffSectionPermission("settings");
-    expect(settings && can(ctx, settings.action, settings.resource), "teacher is refused settings").toBe(false);
+    const settings = staffSectionPermission("students");
+    expect(settings && can(ctx, settings.action, settings.resource), "teacher is refused students").toBe(false);
     const key = `${settings!.resource}.${settings!.action}`;
     const before = await deniedEntriesTagged(SEED.A, ctx.userId, ua);
     await signIn(page, baseURL, CENTER_A.label, "teacher");
@@ -250,13 +251,13 @@ test("one refused visit writes exactly one permission.denied entry, by document 
     await settled(page);
     expect(newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua))).toEqual([]);
 
-    await page.getByRole("navigation").getByRole("link", { name: "Cài đặt" }).first().click();
-    await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff/settings"));
+    await page.getByRole("navigation").getByRole("link", { name: "Học viên", exact: true }).first().click();
+    await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff/students"));
     await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();
     const afterClick = newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua));
     expect(afterClick.map((e) => e.data?.permission)).toEqual([key]);
 
-    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/settings"));
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students"));
     await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();
     const afterLoad = newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua));
     expect(afterLoad.map((e) => e.data?.permission)).toEqual([key, key]);

@@ -2,7 +2,12 @@
 // the pure registry from "@/lib/settings/registry".
 import "server-only";
 export * from "./registry";
-export { getTenantSetting, getTenantSettings, readStoredSettings, type StoredSetting } from "./read";
+export {
+  getTenantSetting,
+  getTenantSettings,
+  readStoredSettings,
+  type StoredSetting,
+} from "./read";
 export {
   CENTER_RULES_MAX_CHANGES,
   listCenterRules,

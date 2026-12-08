@@ -12,11 +12,15 @@ import type { Result } from "@/lib/errors";
 import { handleStaffAction } from "@/lib/permissions";
 import { saveCenterRules, type CenterRulesSaved } from "@/lib/settings";
 
-export async function saveCenterRulesAction(input: unknown): Promise<Result<CenterRulesSaved>> {
+export async function saveCenterRulesAction(
+  input: unknown,
+): Promise<Result<CenterRulesSaved>> {
   return handleStaffAction(async () => {
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
-    const result = await withTenant(session.ctx, (tx) => saveCenterRules({ tx, request }, session, input));
+    const result = await withTenant(session.ctx, (tx) =>
+      saveCenterRules({ tx, request }, session, input),
+    );
     if (result.ok) revalidatePath("/staff/settings/rules");
     return result;
   });
