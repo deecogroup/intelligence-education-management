@@ -197,7 +197,7 @@ export async function recordEnrolmentPayment(deps: PaymentDeps, ctx: PermissionC
 }
 
 // ---------------------------------------------------------------------------------------------
-// Void or correct a payment (issue #86, migration 0040). Order (ADR 0007): authorize(write,
+// Void or correct a payment (issue #86, migration 0041). Order (ADR 0007): authorize(write,
 // tuition) before anything is looked up (HR and teachers: 403), then the payment is re-read under
 // RLS (another branch or center: not_found), then the branch check and the void roles. The
 // database (app_void_payment, app_correct_payment) is the real control and decides again,

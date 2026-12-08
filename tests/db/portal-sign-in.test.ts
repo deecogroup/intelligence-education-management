@@ -1252,7 +1252,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_active_tenant_ids()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",
       "app_class_roster(p_class_id uuid, p_on date)",
-      // 0040_payment_correct (#86): void + corrected payment in one call; calls app_void_payment.
+      // 0041_payment_correct (#86): void + corrected payment in one call; calls app_void_payment.
       "app_correct_payment(p_payment_id uuid, p_reason text, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_allow_overpayment boolean, p_idempotency_key uuid)",
       "app_course_has_class_outside(p_course_id uuid)",
       "app_find_guardian_by_phone(p_phone text)",
@@ -1276,6 +1276,9 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_account_student_ids(p_portal_account_id uuid)",
       "app_portal_children(p_portal_account_id uuid)",
       "app_portal_consent_status(p_portal_account_id uuid)",
+      // 0040_portal_links (#79): the worker mints a link (system actor only); the portal redeems one (anonymous only).
+      "app_portal_link_create(p_message_id uuid, p_token_hash text, p_target_path text)",
+      "app_portal_link_redeem(p_token_hash text, p_ip_bucket text, p_max_failures integer, p_window_minutes integer)",
       "app_portal_open_account(p_one_time_code_id uuid)",
       "app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
@@ -1297,6 +1300,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
       "app_student_codes_taken(p_codes text[])",
+      // 0040_portal_links (#230 item 3): the tenant's subdomain for the portal address (system actor only).
+      "app_tenant_subdomain()",
       "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
       "class_session_busy_sync()",
@@ -1315,6 +1320,10 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_account_student_ids", pinned, true, "s"],
       ["app_portal_children", pinned, true, "s"],
       ["app_portal_consent_status", pinned, true, "s"],
+      // 0040_portal_links: writes one portal_link_token (system actor only).
+      ["app_portal_link_create", pinned, true, "v"],
+      // 0040_portal_links: marks a link used, counts code_check_failure, syncs portal_account_student (anonymous only).
+      ["app_portal_link_redeem", pinned, true, "v"],
       ["app_portal_open_account", pinned, true, "v"],
       // 0037_absence_portal_notice_cancel: writes one portal absence_report and its absence_confirmation message.
       ["app_portal_record_absence", pinned, true, "v"],
@@ -1358,6 +1367,10 @@ describe("SECURITY DEFINER inventory", () => {
     // Added by 0036_payment_schedule_edit: pinned, callable by the app, writing (volatile).
     expect(r.filter((x) => x.name.startsWith("app_replace_payment_schedule(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
       [pinned, true, "v"],
+    ]);
+    // Added by 0040_portal_links: read-only, system actor only.
+    expect(r.filter((x) => x.name.startsWith("app_tenant_subdomain(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
+      [pinned, true, "s"],
     ]);
     // Trigger functions are not callable by the app.
     for (const f of r.filter((x) => x.name.endsWith("_guard()") || x.name.endsWith("_sync()"))) {

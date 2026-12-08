@@ -1303,7 +1303,7 @@ export const payment = pgTable(
      */
     note: text("note"),
     /**
-     * The payment this one corrects (issue #86, migration 0040): set only by app_correct_payment(),
+     * The payment this one corrects (issue #86, migration 0041): set only by app_correct_payment(),
      * which voids that payment and records this one in the same transaction, on the same
      * enrolment. At most one correction per payment (payment_tenant_corrects_payment_key); never
      * changed (payment_guard).
@@ -2991,6 +2991,22 @@ export const messageSetting = pgTable(
 );
 
 /**
+ * Portal paths a signed link may open (0040, issue #79): `/portal`, or `/portal/` followed by
+ * segments of safe characters that never start with a dot (no `.`/`..` segments, no `//`), and
+ * an optional query without percent-escapes (no `%`, so nothing decodes into a `/`, `.` or other
+ * character the pattern refuses). Relative to the center's own host, so a link never leaves the
+ * portal. Checked by portal_link_token_target_path_check and app_portal_link_create().
+ */
+export const PORTAL_LINK_TARGET_PATH_PATTERN =
+  "^/portal(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?([?][A-Za-z0-9._~=&-]*)?$";
+export const PORTAL_LINK_TARGET_PATH_MAX = 500;
+/**
+ * A link token inside a text: `/l/` and 16 or more token characters (a token is 43). Stored
+ * message texts must not match (message_no_link_token_check, 0040).
+ */
+export const PORTAL_LINK_TOKEN_IN_TEXT_PATTERN = "/l/[A-Za-z0-9_-]{16}";
+
+/**
  * One outgoing message to one recipient (#74 AC3, #80). Branch-scoped. Read by the owner and
  * branch managers of the branch and by the system actor; inserted by staff (queued, nothing
  * rendered, requested_by = themselves) or the system actor; updated by the system actor only
@@ -3144,6 +3160,14 @@ export const message = pgTable(
       "message_rendered_text_check",
       sql`${t.renderedText} is null or (btrim(${t.renderedText}) <> '' and char_length(${t.renderedText}) <= ${sql.raw(String(MESSAGE_TEXT_MAX))})`,
     ),
+    // A stored message never carries a portal-link token (0040, issue #79), neither in its text
+    // nor in its parameters: the worker stores the text with the token replaced
+    // (PORTAL_LINK_STORED_TOKEN), so the owner and branch managers, who read message rows,
+    // cannot open a family's portal from the message log.
+    check(
+      "message_no_link_token_check",
+      sql`(${t.renderedText} is null or ${t.renderedText} !~ '${sql.raw(PORTAL_LINK_TOKEN_IN_TEXT_PATTERN)}') and ${t.params}::text !~ '${sql.raw(PORTAL_LINK_TOKEN_IN_TEXT_PATTERN)}'`,
+    ),
     check("message_attempts_check", sql`${t.attempts} between 0 and 20`),
     check(
       "message_last_error_code_check",
@@ -3194,6 +3218,12 @@ export const portalLinkToken = pgTable(
     tokenHash: text("token_hash").notNull(),
     /** The message that carried the link, when there is one. */
     messageId: uuid("message_id"),
+    /**
+     * The phone the link was sent to: the account's phone when it was minted (0040). A link
+     * opens the account only while the account still holds this phone, so a link sent to a
+     * number the account has since moved away from is dead (ADR 0010 §4).
+     */
+    sentToPhone: text("sent_to_phone").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     usedAt: timestamp("used_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -3215,10 +3245,11 @@ export const portalLinkToken = pgTable(
       .on(t.tenantId, t.messageId)
       .where(sql`${t.messageId} is not null`),
     index("portal_link_token_tenant_expires_idx").on(t.tenantId, t.expiresAt),
+    phoneCheck("portal_link_token_sent_to_phone_check", t.sentToPhone),
     check("portal_link_token_token_hash_check", sql`${t.tokenHash} ~ '${sql.raw(SESSION_TOKEN_HASH_PATTERN)}'`),
     check(
       "portal_link_token_target_path_check",
-      sql`${t.targetPath} ~ '^/([A-Za-z0-9._~-][A-Za-z0-9._~/-]*)?([?][A-Za-z0-9._~=&%-]*)?$' and char_length(${t.targetPath}) <= 500`,
+      sql`${t.targetPath} ~ '${sql.raw(PORTAL_LINK_TARGET_PATH_PATTERN)}' and char_length(${t.targetPath}) <= ${sql.raw(String(PORTAL_LINK_TARGET_PATH_MAX))}`,
     ),
     // A link lives at most 30 days (the portal-link story picks the actual lifetime, shorter).
     check(

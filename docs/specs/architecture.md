@@ -90,8 +90,8 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 | `actorType` | `userId` / `role` | `branchIds` | Built by | Reaches |
 |---|---|---|---|---|
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
-| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, `portal_link_token`, §4) and tenant-level rows; no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
-| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (except creating `portal_link_token` rows), no student records, tuition or schedule writes (no role); reads, inserts (fan-out to guardians, ADR `0011` §3a) and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`), `app_message_render_values` and `app_message_family_guardians` (`0033`); creates `portal_link_token` rows but reads, updates or deletes none; commission and other helpers that name `system` (§5) |
+| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, §4; `portal_link_token` only through `app_portal_link_redeem` and the cleanup delete since `0040`) and tenant-level rows; no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
+| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (portal links only through `app_portal_link_create`, `0040`), no student records, tuition or schedule writes (no role); reads, inserts (fan-out to guardians, ADR `0011` §3a) and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`), `app_message_render_values` and `app_message_family_guardians` (`0033`), `app_portal_link_create` and `app_tenant_subdomain` (`0040`); reads, updates or deletes no `portal_link_token` row itself (only `app_portal_link_create`, as the owner role, ends a message's earlier links); commission and other helpers that name `system` (§5) |
 | `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
 
 - A context with `userId: null` **must** say `anonymous` or `system`; there is no implicit
@@ -371,7 +371,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0040`)), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0040`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
@@ -1087,7 +1087,7 @@ and triggers use). No audit actions. Tested as `iem_app` in
 | `message_template` | Platform | tenant | INSERT, UPDATE by the owner (`user` actor), INSERT stamped `created_by` = self; no DELETE (restrictive `USING (false)`); trigger `message_template_guard` (every role, incl. `iem_owner`): a stored revision only switches `active` | S I, U on `active`, `updated_at` |
 | `message_setting` | Platform | tenant | INSERT, UPDATE, DELETE by the owner only, stamped `updated_by` = self | S I D, U on `sending_mode`, `enabled`, `version`, `updated_by`, `updated_at` |
 | `message` | Platform | branch | SELECT: `system`, or owner and branch managers; INSERT: `system`, or owner, branch manager, accountant, sales, teacher, each only for the types of its role (`app_message_type_allowed`, `MESSAGE_TYPES_BY_ROLE`, ADR `0011` §3: no tuition messages from teachers), with `requested_by` = self and only a queued request (`params = '{}'`, `occasion = ''`; no text, status, channel, template, cost, provider id, error, attempt); for every actor the recipient belongs to the branch (`app_message_recipient_in_branch`: student's home branch or an enrolment there; a guardian linked to the student, and only for owner, branch manager, accountant, sales or `system`, so a teacher enqueues student recipients only); for staff the related record exists, is in the branch and belongs to the student (`app_message_related_belongs`); `related_type` in `MESSAGE_RELATED_TYPES`, the related type the message type's own (`message_type_related_check`, `MESSAGE_RELATED_TYPE_OF`) and a consent request only to a guardian (CHECKs, every actor); UPDATE: `system` only; DELETE: nobody (restrictive `USING (false)`); trigger `message_guard` (final statuses frozen, only delivery columns change, attempts never down, provider id and cost never replaced) | S I, U on the delivery columns |
-| `portal_link_token` | Platform (sign-in table) | tenant | SELECT, UPDATE: `anonymous` only; DELETE: `anonymous`, used or expired links only (cleanup); INSERT: `system` only (plain INSERT, no `RETURNING`); `expires_at` at most 30 days after `created_at` (CHECK); trigger `portal_link_token_guard` (new link unused, created now; then only `used_at` NULL to now() once and `expires_at` earlier) | S I D, U on `used_at`, `expires_at` |
+| `portal_link_token` | Platform (sign-in table) | tenant | SELECT, UPDATE: `anonymous` only (since `0040` also `system` when `current_user` is the owner role, i.e. inside `app_portal_link_create`); DELETE: `anonymous`, used or expired links only (cleanup); INSERT: `system` only (plain INSERT, no `RETURNING`); since `0040` these policies bind only the definers `app_portal_link_create`/`app_portal_link_redeem` (the app role keeps DELETE and SELECT of `tenant_id` and `expires_at`, see "Migrated: signed portal links"); `expires_at` at most 30 days after `created_at` (CHECK); trigger `portal_link_token_guard` (new link unused, created now; then only `used_at` NULL to now() once and `expires_at` earlier) | D, S on `tenant_id`, `expires_at` (since `0040`; was S I D, U on `used_at`, `expires_at`) |
 
 - **Idempotency** (#80 AC6): `message_idempotency_key`, `UNIQUE NULLS NOT DISTINCT (tenant_id,
   related_type, related_id, message_type, occasion, recipient_kind, student_id, guardian_id)`.
@@ -2180,7 +2180,7 @@ because the database looks the enrolment up before the role check.
 ### Migrated: receipt view and PDF (issue #85, `drizzle/0039_receipt_view.sql`, ADR `0012`)
 
 Journal idx 37, tag `0039_receipt_view` (`when` 1796722000000, runs after `0038_payment_record`;
-snapshot `0039_snapshot.json` chained after `0038_snapshot.json`, the snapshot chain tip). AC1
+snapshot `0039_snapshot.json` chained after `0038_snapshot.json`). AC1
 (a numbered receipt in the payment's transaction) is `0032`'s; no table or column changes here.
 Drizzle-visible change: `audit_log_action_check` gains `receipt.downloaded`. Rollback
 `drizzle/down/0039_receipt_view.sql` drops `app_receipt_detail`, restores `0036`'s
@@ -2248,14 +2248,40 @@ app_receipt_detail(p_receipt_id uuid)   -- SECURITY INVOKER, STABLE; EXECUTE for
   `assets/fonts/be-vietnam-pro/`, renderer `src/features/receipts/pdf.ts`; amount in words
   `vndInWords(amount)` in `src/lib/format/words.ts`.
 
-### Migrated: voiding and correcting payments (issue #86, `drizzle/0040_payment_correct.sql`)
+### Migrated: signed portal links and the portal address (issues #79, #230 item 3, `drizzle/0040_portal_links.sql`, ADR `0010` §4, ADR `0011` §5, §8)
 
-Journal idx 38, tag `0040_payment_correct` (`when` 1796724000000, runs after `0039_receipt_view`;
-snapshot `0040_snapshot.json` chained after `0039_snapshot.json`, the snapshot chain tip).
+Journal idx 38, tag `0040_portal_links` (`when` 1796730000000, runs after `0039_receipt_view`;
+snapshot `0040_snapshot.json` chained after `0039_snapshot.json`). Drizzle-visible changes: the action
+`portal.link_sign_in` in `audit_log_action_check`, `portal_link_token.sent_to_phone` (NOT NULL,
+phone form: the phone the link was sent to), `portal_link_token_target_path_check` narrowed to
+portal pages without `%` (`PORTAL_LINK_TARGET_PATH_PATTERN`), and `message_no_link_token_check`
+on `rendered_text` and `params::text` (`PORTAL_LINK_TOKEN_IN_TEXT_PATTERN`). Hand-written: the
+deletion of links minted before `0040` (they have no phone; none exist outside tests), grants,
+the SELECT and UPDATE policies widened to `system` as the owner role, and three definers.
+Rollback `drizzle/down/0040_portal_links.sql` restores the shape (0030 grants, policies and
+CHECK back, column and functions dropped; the deleted links are not restored); it refuses while
+`portal.link_sign_in` audit rows exist. Tested as `iem_app` in
+`tests/db/portal-links.test.ts` (and the 0030 table rules in `tests/db/message-queue.test.ts`).
+
+| Object | Who | What |
+|---|---|---|
+| `portal_link_token` grants | app role | DELETE and SELECT of `tenant_id` and `expires_at` only: the anonymous cleanup `DELETE ... WHERE expires_at < now() - 30 days` (`PORTAL_LINK_RETENTION_DAYS`). No direct SELECT of hashes, accounts or paths, no INSERT, no UPDATE, in any context |
+| `app_tenant_subdomain() RETURNS text` | `system` only (else 42501) | The tenant's subdomain (oldest if several; NULL if none). The worker builds `portalOrigin(subdomain, APP_ROOT_DOMAIN)` for `{lien_ket}` |
+| `app_portal_link_create(p_message_id, p_token_hash, p_target_path) RETURNS TABLE (portal_account_id, expires_at)` | `system` only | Mints a link for the message recipient's own eligible account (rule of `app_message_render_values.portal_account_id`), bound to the account's current phone (`sent_to_phone`), lifetime `portal.link_valid_days` (default 7, 1..30); ends the message's earlier unused links (one live link per message); no row = no account, wrong type, final or unknown message; 22023 for a malformed hash or a non-portal path |
+| `app_portal_link_redeem(p_token_hash, p_ip_bucket, p_max_failures, p_window_minutes) RETURNS TABLE (outcome, portal_account_id, kind, student_ids, target_path, phone, phone_masked)` | `anonymous` only | Single use; per-IP throttle shared with code checks (`code_check_failure`, same advisory lock key; bucket only in the exact `ipRateLimitBucket()` spelling, else 22023); refuses accounts that lost access or no longer hold `sent_to_phone`; refreshes `portal_account_student`. `phone` (used/expired only) is for the server; the page gets `phone_masked` only. Outcomes in ADR `0010` §4 |
+
+The worker must store `redactPortalLinkTokens(text)` in `message.rendered_text` (the CHECK refuses
+a token), so the owner and branch managers, who read message rows, never see a working link.
+TypeScript contract: `src/lib/auth/portal/link-contract.ts`.
+
+### Migrated: voiding and correcting payments (issue #86, `drizzle/0041_payment_correct.sql`)
+
+Journal idx 39, tag `0041_payment_correct` (`when` 1796732000000, runs after `0040_portal_links`;
+snapshot `0041_snapshot.json` chained after `0040_snapshot.json`, the snapshot chain tip).
 Drizzle-visible change: `payment.corrects_payment_id uuid` with `payment_corrects_payment_fk`
 (`(tenant_id, corrects_payment_id)` -> `payment (tenant_id, id)`, same tenant) and the partial
 unique index `payment_tenant_corrects_payment_key` (one correction per payment; also the FK's
-index). No audit action is added. Rollback `drizzle/down/0040_payment_correct.sql` drops the two
+index). No audit action is added. Rollback `drizzle/down/0041_payment_correct.sql` drops the two
 new functions, restores `0038`'s `payment_guard` and `app_void_payment`, drops the column; it
 refuses while any payment corrects another (the link is part of the money record). Tested as
 `iem_app` in `tests/db/payment-correct.test.ts` (ACs, receipts, replay, rollback of a failed
@@ -2304,7 +2330,7 @@ correction, two-connection concurrency, down and up).
   `payments.void_roles` or `payments.void_own_same_day_roles` at all; those settings hold
   tuition roles only, so HR and teachers get `42501 payment_void_role` (403) without the payment
   being looked up, and a tuition role of another branch gets `P0002 payment_not_found` (404).
-  Before `0040` HR and teachers got `P0002` (they cannot see payments).
+  Before `0041` HR and teachers got `P0002` (they cannot see payments).
 - **Concurrency**: the per-enrolment advisory lock of `0038`, taken before the idempotency
   lookup, so a double submit replays, a payment recorded meanwhile is counted by the
   overpayment check, and of two corrections of one payment the second gets

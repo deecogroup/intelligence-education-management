@@ -87,6 +87,13 @@ export const AUDIT_ACTIONS = [
    * `portal_account`; masked phone it lost.
    */
   "portal.account_detached",
+  /**
+   * A parent or student opened a signed portal link from a message and a portal session started
+   * (issue #79, migration 0040). Actor = `anonymous`; entity = the `portal_account`. Masked
+   * phone of the account; never the token or its hash. Refusals of a live link (access removed)
+   * are `portal.sign_in_failed` with method `portal_link`.
+   */
+  "portal.link_sign_in",
   // Schedule chain (issues #35-#41, migration 0015_schedule_chain). Entity ids are the row ids;
   // metadata holds ids, dates, counts and enums only (./metadata.ts), never names or notes.
   /** A room was added (issue #35). Entity = the `room`. */

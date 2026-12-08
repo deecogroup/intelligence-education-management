@@ -205,7 +205,9 @@ describe("grants", () => {
     expect(by("message_setting")).toEqual(["DELETE", "INSERT", "SELECT"]);
     expect(by("message_template")).toEqual(["INSERT", "SELECT"]);
     expect(by("message_template_default")).toEqual(["SELECT"]);
-    expect(by("portal_link_token")).toEqual(["DELETE", "INSERT", "SELECT"]);
+    // 0040_portal_links: links are created and used only through definers; DELETE (and SELECT of
+    // tenant_id and expires_at, below) stays for the anonymous cleanup and the isolation suites.
+    expect(by("portal_link_token")).toEqual(["DELETE"]);
     const cols = await rows<{ table_name: string; column_name: string }>(
       owner.db,
       sql`select table_name, column_name from information_schema.column_privileges
@@ -233,7 +235,14 @@ describe("grants", () => {
       ].sort(),
     );
     expect(upd("message_template")).toEqual(["active", "updated_at"]);
-    expect(upd("portal_link_token")).toEqual(["expires_at", "used_at"]);
+    expect(upd("portal_link_token")).toEqual([]);
+    const readable = await rows<{ column_name: string }>(
+      owner.db,
+      sql`select column_name from information_schema.column_privileges
+          where grantee = 'iem_app' and privilege_type = 'SELECT' and table_name = 'portal_link_token'
+          order by 1`,
+    );
+    expect(readable.map((x) => x.column_name)).toEqual(["expires_at", "tenant_id"]);
   });
 });
 
@@ -1168,12 +1177,20 @@ describe("message templates (#74 AC1)", () => {
   });
 });
 
-describe("portal_link_token (#74 AC4)", () => {
+describe("portal_link_token (#74 AC4; access narrowed by 0040)", () => {
+  // Since 0040 the app role neither reads, inserts nor updates link rows: the definers
+  // app_portal_link_create / app_portal_link_redeem do (tests/db/portal-links.test.ts). The table's
+  // CHECKs, guard and policies still bind those definers (owner role, FORCE RLS), so they are
+  // tested here as the owner role in the same request contexts.
   const HASH = "ab".repeat(32);
   const create = (t = A, hash = HASH, extra = sql``, extraValues = sql``) =>
-    sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, expires_at ${extra})
-        values (${t.id}, ${t.records.portalAccount.id}, '/portal/bao-cao', ${hash}, now() + interval '7 days' ${extraValues})`;
+    sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, sent_to_phone, expires_at ${extra})
+        values (${t.id}, ${t.records.portalAccount.id}, '/portal/bao-cao', ${hash}, ${t.records.portalAccount.phone}, now() + interval '7 days' ${extraValues})`;
   const tokenCount = sql`select count(*)::int as n from portal_link_token`;
+  const ownerFailsIn = (c: RequestContext, q: ReturnType<typeof sql>) =>
+    pgError(inRolledBack(c, (tx) => tx.execute(q), owner.db));
+  const ownerCount = async (c: RequestContext, q: ReturnType<typeof sql>) =>
+    (await withTenant(c, (tx) => rows<{ n: number }>(tx, q), owner.db))[0].n;
 
   it("stores only the hash of the token", async () => {
     const r = await rows<{ column_name: string }>(
@@ -1181,138 +1198,126 @@ describe("portal_link_token (#74 AC4)", () => {
       sql`select column_name from information_schema.columns where table_name = 'portal_link_token' order by 1`,
     );
     expect(r.map((x) => x.column_name)).toEqual(
-      ["created_at", "expires_at", "id", "message_id", "portal_account_id", "target_path", "tenant_id", "token_hash", "used_at"],
+      ["created_at", "expires_at", "id", "message_id", "portal_account_id", "sent_to_phone", "target_path", "tenant_id", "token_hash", "used_at"],
     );
-    expect((await failsIn(system(), create(A, "not-a-hash"))).message).toMatch(/portal_link_token_token_hash_check/);
+    expect((await ownerFailsIn(system(), create(A, "not-a-hash"))).message).toMatch(/portal_link_token_token_hash_check/);
   });
 
-  it("no staff context reads or writes links; the system actor only creates them", async () => {
-    for (const role of ["owner", "branch_manager", "teacher"] as const) {
-      expect(await count(staff(role), tokenCount), role).toBe(0);
-      expect((await failsIn(staff(role), create())).message, role).toMatch(/row-level security/);
+  it("the app role reads, creates and changes no link in any context", async () => {
+    for (const c of [staff("owner"), staff("branch_manager"), staff("teacher"), system(), anonymousContext(A.id)]) {
+      const label = c.role ?? c.actorType;
+      expect((await failsIn(c, create())).message, label).toMatch(/permission denied/);
+      expect((await failsIn(c, sql`select token_hash from portal_link_token`)).message, label).toMatch(/permission denied/);
+      expect((await failsIn(c, sql`update portal_link_token set used_at = now()`)).message, label).toMatch(/permission denied/);
     }
-    // The seed's link exists (the anonymous context finds it), but a job reads, changes and
-    // deletes none: it creates links with a plain INSERT, no RETURNING.
-    expect(await count(anonymousContext(A.id), tokenCount)).toBeGreaterThanOrEqual(1);
-    expect(await count(system(), tokenCount)).toBe(0);
-    const r = await inRolledBack(system(), async (tx) => ({
-      created: await affected(tx, create()),
-      updated: await affected(tx, sql`update portal_link_token set expires_at = now() + interval '1 second'`),
-      deleted: await affected(tx, sql`delete from portal_link_token`),
-    }));
-    expect(r).toEqual({ created: 1, updated: 0, deleted: 0 });
-    const returning = await failsIn(system(), sql`${create()} returning id`);
-    expect(returning.message).toMatch(/row-level security/);
-    expect((await failsIn(anonymousContext(A.id), create())).message).toMatch(/row-level security/);
+  });
+
+  it("policies: only the system actor inserts; the anonymous actor and the owner role as system read", async () => {
+    for (const role of ["owner", "branch_manager", "teacher"] as const) {
+      expect(await ownerCount(staff(role), tokenCount), role).toBe(0);
+      expect((await ownerFailsIn(staff(role), create())).message, role).toMatch(/row-level security/);
+    }
+    expect(await ownerCount(anonymousContext(A.id), tokenCount)).toBeGreaterThanOrEqual(1);
+    // Since 0040 the system actor reads and updates links when the current user is the owner
+    // role (app_portal_link_create ends a message's earlier links); the app role has neither
+    // privilege, so a job running as the app role still reads and updates none.
+    expect(await ownerCount(system(), tokenCount)).toBeGreaterThanOrEqual(1);
+    const r = await inRolledBack(
+      system(),
+      async (tx) => ({
+        created: await affected(tx, create()),
+        updated: await affected(tx, sql`update portal_link_token set expires_at = now() + interval '1 second' where token_hash = ${HASH}`),
+        deleted: await affected(tx, sql`delete from portal_link_token`),
+      }),
+      owner.db,
+    );
+    expect(r).toEqual({ created: 1, updated: 1, deleted: 0 });
+    // The system branch names the owner role, so the app role in a system context would see no
+    // row even if it were granted the privileges by mistake.
+    const [pol] = await rows<{ q: string }>(
+      owner.db,
+      sql`select qual as q from pg_policies where tablename = 'portal_link_token' and policyname = 'portal_link_token_update'`,
+    );
+    expect(pol.q).toMatch(/'system'[^]*iem_owner/);
+    expect((await ownerFailsIn(anonymousContext(A.id), create())).message).toMatch(/row-level security/);
   });
 
   it("a link lives at most 30 days", async () => {
-    const long = sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, expires_at)
-                     values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${HASH}, now() + interval '30 days 1 second')`;
-    expect((await failsIn(system(), long)).message).toMatch(/portal_link_token_expires_check/);
-    const max = sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, expires_at)
-                    values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${HASH}, now() + interval '30 days')`;
-    expect(await inRolledBack(system(), (tx) => affected(tx, max))).toBe(1);
+    const long = sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, sent_to_phone, expires_at)
+                     values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${HASH}, ${A.records.portalAccount.phone}, now() + interval '30 days 1 second')`;
+    expect((await ownerFailsIn(system(), long)).message).toMatch(/portal_link_token_expires_check/);
+    const max = sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, sent_to_phone, expires_at)
+                    values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${HASH}, ${A.records.portalAccount.phone}, now() + interval '30 days')`;
+    expect(await inRolledBack(system(), (tx) => affected(tx, max), owner.db)).toBe(1);
   });
 
-  it("the anonymous context finds a link by its hash and uses it once", async () => {
-    await withSystemActor(A.id, (tx) => tx.execute(create()), app.db);
-    try {
-      const found = await withTenant(
-        anonymousContext(A.id),
-        async (tx) => {
-          const [row] = await rows<{ portal_account_id: string; target_path: string }>(
-            tx,
-            sql`select portal_account_id::text, target_path from portal_link_token
-                where token_hash = ${HASH} and used_at is null and expires_at > now()`,
-          );
-          const used = await affected(
-            tx,
-            sql`update portal_link_token set used_at = now() where token_hash = ${HASH} and used_at is null`,
-          );
-          return { row, used };
-        },
-        app.db,
-      );
-      expect(found).toEqual({
-        row: { portal_account_id: A.records.portalAccount.id, target_path: "/portal/bao-cao" },
-        used: 1,
-      });
-      // Used: not found again; cannot be made unused or re-stamped later.
-      const again = await count(
-        anonymousContext(A.id),
-        sql`select count(*)::int as n from portal_link_token where token_hash = ${HASH} and used_at is null`,
-      );
-      expect(again).toBe(0);
-      const reset = await failsIn(
-        anonymousContext(A.id),
-        sql`update portal_link_token set used_at = null where token_hash = ${HASH}`,
-      );
-      expect(reset.message).toMatch(/used now \(once\) or expire sooner/);
-      const restamp = await failsIn(
-        anonymousContext(A.id),
-        sql`update portal_link_token set used_at = now() where token_hash = ${HASH}`,
-      );
-      expect(restamp.message).toMatch(/used now \(once\) or expire sooner/);
-      const later = await failsIn(
-        anonymousContext(A.id),
-        sql`update portal_link_token set expires_at = expires_at + interval '1 day' where token_hash = ${HASH}`,
-      );
-      expect(later.message).toMatch(/used now \(once\) or expire sooner/);
-      // Another center's anonymous context does not find it.
-      expect(await count(anonymousContext(B.id), sql`select count(*)::int as n from portal_link_token where token_hash = ${HASH}`)).toBe(0);
-    } finally {
-      // Cleanup deletes used links only: mark it used first in case the test failed before.
-      await withTenant(
-        anonymousContext(A.id),
-        async (tx) => {
-          await tx.execute(sql`update portal_link_token set used_at = now() where token_hash = ${HASH} and used_at is null`);
-          await tx.execute(sql`delete from portal_link_token where token_hash = ${HASH}`);
-        },
-        app.db,
-      );
-    }
-  });
-
-  it("the anonymous context deletes only used or expired links (cleanup)", async () => {
-    const r = await inRolledBack(anonymousContext(A.id), async (tx) => {
-      await setRequestContext(tx, system());
-      await tx.execute(create());
-      await tx.execute(create(A, "cd".repeat(32)));
-      await setRequestContext(tx, anonymousContext(A.id));
-      const live = await affected(tx, sql`delete from portal_link_token where token_hash in (${HASH}, ${"cd".repeat(32)})`);
-      await tx.execute(sql`update portal_link_token set used_at = now() where token_hash = ${HASH}`);
-      const used = await affected(tx, sql`delete from portal_link_token where token_hash in (${HASH}, ${"cd".repeat(32)})`);
-      return { live, used };
-    });
-    expect(r).toEqual({ live: 0, used: 1 });
-    // An expired link: stored as the owner role with the guard switched off (rolled back), since
-    // a link is always created now and its lifetime must be positive.
-    const expired = await inRolledBack(
+  it("a link is used once and never made unused or extended (guard, every role)", async () => {
+    const r = await inRolledBack(
       system(),
       async (tx) => {
-        await tx.execute(sql`alter table portal_link_token disable trigger portal_link_token_guard`);
-        await tx.execute(
-          sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, created_at, expires_at)
-              values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${"ef".repeat(32)}, now() - interval '2 days', now() - interval '1 day'),
-                     (${A.id}, ${A.records.portalAccount.id}, '/portal', ${"fe".repeat(32)}, now() - interval '2 days', now() + interval '1 day')`,
-        );
+        await tx.execute(create());
         await setRequestContext(tx, anonymousContext(A.id));
-        return affected(tx, sql`delete from portal_link_token where token_hash in (${"ef".repeat(32)}, ${"fe".repeat(32)})`);
+        const used = await affected(tx, sql`update portal_link_token set used_at = now() where token_hash = ${HASH} and used_at is null`);
+        const fail = (q: ReturnType<typeof sql>) => pgError(tx.transaction(async (sp) => sp.execute(q)));
+        return {
+          used,
+          reset: (await fail(sql`update portal_link_token set used_at = null where token_hash = ${HASH}`)).message,
+          later: (await fail(sql`update portal_link_token set expires_at = expires_at + interval '1 day' where token_hash = ${HASH}`)).message,
+          otherCenter: await (async () => {
+            await setRequestContext(tx, anonymousContext(B.id));
+            return (await rows<{ n: number }>(tx, sql`select count(*)::int as n from portal_link_token where token_hash = ${HASH}`))[0].n;
+          })(),
+        };
       },
       owner.db,
     );
-    expect(expired).toBe(1);
+    expect(r.used).toBe(1);
+    // (Re-stamping at a later now() is refused too; one transaction has one now().)
+    for (const m of [r.reset, r.later]) expect(m).toMatch(/used now \(once\) or expire sooner/);
+    expect(r.otherCenter).toBe(0);
   });
 
-  it("a new link starts unused; the target is a relative portal path", async () => {
-    const used = await failsIn(system(), create(A, HASH, sql`, used_at`, sql`, now()`));
+  it("the anonymous cleanup deletes only used or expired links, filtering by expiry", async () => {
+    // The app role's cleanup statement (it can read tenant_id and expires_at only).
+    const cleanup = await inRolledBack(anonymousContext(A.id), (tx) =>
+      affected(tx, sql`delete from portal_link_token where expires_at < now() - interval '30 days'`),
+    );
+    expect(cleanup).toBe(0);
+    expect((await failsIn(anonymousContext(A.id), sql`delete from portal_link_token where token_hash = ${HASH}`)).message).toMatch(
+      /permission denied/,
+    );
+    // The delete policy (every role): live links stay, used and expired ones go.
+    const r = await inRolledBack(
+      system(),
+      async (tx) => {
+        await tx.execute(create());
+        await tx.execute(create(A, "cd".repeat(32)));
+        await tx.execute(sql`alter table portal_link_token disable trigger portal_link_token_guard`);
+        await tx.execute(
+          sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, sent_to_phone, created_at, expires_at)
+              values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${"ef".repeat(32)}, ${A.records.portalAccount.phone}, now() - interval '2 days', now() - interval '1 day')`,
+        );
+        await tx.execute(sql`alter table portal_link_token enable trigger portal_link_token_guard`);
+        await setRequestContext(tx, anonymousContext(A.id));
+        const hashes = sql`(${HASH}, ${"cd".repeat(32)}, ${"ef".repeat(32)})`;
+        const first = await affected(tx, sql`delete from portal_link_token where token_hash in ${hashes}`);
+        await tx.execute(sql`update portal_link_token set used_at = now() where token_hash = ${HASH}`);
+        const second = await affected(tx, sql`delete from portal_link_token where token_hash in ${hashes}`);
+        return { first, second };
+      },
+      owner.db,
+    );
+    expect(r).toEqual({ first: 1, second: 1 });
+  });
+
+  it("a new link starts unused; the target is a portal path", async () => {
+    const used = await ownerFailsIn(system(), create(A, HASH, sql`, used_at`, sql`, now()`));
     expect(used.message).toMatch(/starts unused/);
-    for (const path of ["//evil.example/x", "https://evil.example", "portal", "/a\\b", "/x y"]) {
-      const r = await failsIn(
+    for (const path of ["//evil.example/x", "https://evil.example", "portal", "/a\\b", "/x y", "/staff", "/portal/../staff", "/portal//x"]) {
+      const r = await ownerFailsIn(
         system(),
-        sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, expires_at)
-            values (${A.id}, ${A.records.portalAccount.id}, ${path}, ${HASH}, now() + interval '1 day')`,
+        sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, sent_to_phone, expires_at)
+            values (${A.id}, ${A.records.portalAccount.id}, ${path}, ${HASH}, ${A.records.portalAccount.phone}, now() + interval '1 day')`,
       );
       expect(r.message, path).toMatch(/portal_link_token_target_path_check/);
     }
@@ -1320,8 +1325,9 @@ describe("portal_link_token (#74 AC4)", () => {
 
   it("a job for tenant A cannot create a link of tenant B; tenant A's sign-in context sees none of B", async () => {
     expect(
-      await count(anonymousContext(A.id), sql`select count(*)::int as n from portal_link_token where tenant_id = ${B.id}`),
+      await ownerCount(anonymousContext(A.id), sql`select count(*)::int as n from portal_link_token where tenant_id = ${B.id}`),
     ).toBe(0);
-    expect((await failsIn(system(A), create(B))).message).toMatch(/row-level security|foreign key/);
+    expect((await ownerFailsIn(system(A), create(B))).message).toMatch(/row-level security|foreign key/);
   });
 });
+

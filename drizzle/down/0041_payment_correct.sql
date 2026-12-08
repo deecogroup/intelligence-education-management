@@ -1,4 +1,4 @@
--- Rollback of 0040_payment_correct. Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0041_payment_correct. Applied by `pnpm db:rollback` as the owner role.
 -- Drops app_correct_payment and app_enrolment_payments, restores 0038's payment_guard and
 -- app_void_payment, and drops payment.corrects_payment_id with its foreign key and unique index.
 -- Refuses while any payment corrects another: the link is part of the money record and is never
@@ -8,7 +8,7 @@ ALTER TABLE "payment" NO FORCE ROW LEVEL SECURITY;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "payment" WHERE "corrects_payment_id" IS NOT NULL) THEN
-    RAISE EXCEPTION 'payments correcting other payments exist; they cannot be rolled back past 0040';
+    RAISE EXCEPTION 'payments correcting other payments exist; they cannot be rolled back past 0041';
   END IF;
 END $$;
 ALTER TABLE "payment" FORCE ROW LEVEL SECURITY;

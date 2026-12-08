@@ -1,4 +1,4 @@
-// Voiding and correcting payments (issue #86, migration 0040), against the seeded database as the
+// Voiding and correcting payments (issue #86, migration 0041), against the seeded database as the
 // APP role (iem_app) unless stated otherwise. Tests run in rolled-back transactions, except the
 // concurrency tests, which commit on an enrolment without payments and remove what they wrote
 // again as the owner role.
@@ -617,10 +617,10 @@ describe("concurrency (committed on an enrolment without payments, then removed)
   });
 });
 
-describe("rollback of 0040 (drizzle/down/0040_payment_correct.sql)", () => {
+describe("rollback of 0041 (drizzle/down/0041_payment_correct.sql)", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
-  const upSql = readFileSync(path.join(DIR, "0040_payment_correct.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-  const downSql = readFileSync(path.join(DIR, "down", "0040_payment_correct.sql"), "utf8");
+  const upSql = readFileSync(path.join(DIR, "0041_payment_correct.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
+  const downSql = readFileSync(path.join(DIR, "down", "0041_payment_correct.sql"), "utf8");
 
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });

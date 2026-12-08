@@ -4,7 +4,7 @@ import type { PaymentMethod, TuitionStatus, Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 
 // Slice A payment contract (issue #72, migration 0032; issue #83, migration 0036; issue #84,
-// migration 0038; issue #86, migration 0040; architecture.md §4 "Migrated: payments", "Migrated:
+// migration 0038; issue #86, migration 0041; architecture.md §4 "Migrated: payments", "Migrated:
 // payment schedule editing", "Migrated: recording payments" and "Migrated: voiding and correcting
 // payments").
 // Thin wrappers over the database functions, which are the real control:
@@ -31,7 +31,7 @@ export const PAYMENT_DB_ERRORS = {
   recordRole: "payment_record_role",
   /**
    * 42501: role not in payments.void_roles, nor "own payment, same day" (payments.void_own_same_day_roles).
-   * Since 0040 also for HR and teachers before the payment is looked up (403, #86 AC5); a tuition
+   * Since 0041 also for HR and teachers before the payment is looked up (403, #86 AC5); a tuition
    * role of another branch gets paymentNotFound (404). Voids and corrections.
    */
   voidRole: "payment_void_role",
