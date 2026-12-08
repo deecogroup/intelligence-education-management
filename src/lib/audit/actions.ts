@@ -240,6 +240,38 @@ export const AUDIT_ACTIONS = [
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /**
+ * Restricted families of ADR 0006 §2 (roles.md): tuition (prices, fees, payments), teacher pay
+ * and sales commission. An audit entry whose metadata carries a figure of a family is readable
+ * only by the roles that read that family (issue #227).
+ */
+export const AUDIT_RESTRICTED_CATEGORIES = ["tuition", "pay", "commission"] as const;
+
+export type AuditRestrictedCategory = (typeof AUDIT_RESTRICTED_CATEGORIES)[number];
+
+/**
+ * Audit actions whose metadata carries restricted figures, with their family. The database has
+ * the same list in app_audit_action_category() (migration 0034), and the RESTRICTIVE policy
+ * audit_log_restricted_read lets only the family's readers see these entries: tuition = owner,
+ * branch manager, accountant and sales of the entry's branch (any branch of theirs for an entry
+ * without a branch); never teacher, HR, portal, anonymous or system contexts.
+ * tests/db/audit-restricted.test.ts fails until both lists agree, and
+ * src/lib/audit/actions.test.ts fails when an action's metadata has a money key (`...Vnd`)
+ * but the action is not listed here. Adding an action here needs a migration (architect).
+ * No pay or commission action exists yet.
+ */
+export const AUDIT_RESTRICTED_ACTIONS = {
+  "course.fee_changed": "tuition",
+  "enrolment.created": "tuition",
+  "payment.recorded": "tuition",
+  "payment.voided": "tuition",
+} as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
+
+/** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
+export function auditActionCategory(action: AuditAction): AuditRestrictedCategory | null {
+  return (AUDIT_RESTRICTED_ACTIONS as Partial<Record<AuditAction, AuditRestrictedCategory>>)[action] ?? null;
+}
+
+/**
  * What an entry is about (`audit_log.entity_type`). Table names for stored records; add a
  * table here when its slice first audits it.
  */
