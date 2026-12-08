@@ -26,6 +26,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # pdftotext checks the receipt PDF text (Vietnamese letters); the test fails in CI if it is missing.
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Dependency audit (high and critical)
         run: pnpm audit --prod --audit-level high
       - run: pnpm lint
@@ -135,7 +138,7 @@ jobs:
         with:
           name: next-build
       - name: Unpack build (keeps symlinks)
-        run: tar -xf next-build.tar
+        run: tar -xf next-build.tar && rm next-build.tar
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e --trace off
       - name: Upload Playwright report on failure

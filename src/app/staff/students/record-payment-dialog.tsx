@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle2Icon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
@@ -190,6 +191,13 @@ export function RecordPaymentDialog({
             <p className="text-sm tabular-nums" data-testid="balance-after">
               {t("balanceAfter", { state: balanceState(done.balanceVnd), amount: formatVnd(done.balanceVnd === null ? null : Math.abs(done.balanceVnd)) })}
             </p>
+            <Link
+              href={`/staff/receipts/${done.receiptId}`}
+              className="inline-flex min-h-touch items-center self-start text-sm font-medium text-primary-text underline-offset-4 hover:underline md:min-h-0"
+              data-testid="receipt-link"
+            >
+              {t("viewReceipt")}
+            </Link>
             {done.replayed ? <p className="text-sm text-muted-foreground">{t("replayed")}</p> : null}
             <DialogFooter>
               <Button type="button" className="h-touch md:h-10" onClick={() => openChange(false)}>

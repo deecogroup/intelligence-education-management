@@ -773,3 +773,39 @@ export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | u
   }
   await deleteScheduleFixture(t, f);
 }
+
+/** The receipt of the first payment of an enrolment (issue #85), as stored. */
+export async function receiptOfEnrolment(t: SeedCenter, enrolmentId: string): Promise<{ id: string; number: string; paymentId: string }> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select r.id, r.receipt_number as number, r.payment_id as "paymentId"
+        from receipt r join payment p on p.id = r.payment_id where p.enrolment_id = ${enrolmentId} order by p.created_at, p.id limit 1`)) as unknown as {
+      id: string;
+      number: string;
+      paymentId: string;
+    }[];
+    if (!r) throw new Error(`no receipt for enrolment ${enrolmentId}`);
+    return r;
+  });
+}
+
+/** Records a payment as the owner through app_record_payment() (the only write path), issue #85 fixtures. */
+export async function recordPaymentFixture(
+  t: SeedCenter,
+  enrolmentId: string,
+  input: { amountVnd: number; method?: "cash" | "bank_transfer" | "card" },
+): Promise<{ id: string; number: string; paymentId: string }> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(
+      sql`select * from app_record_payment(${enrolmentId}::uuid, ${input.amountVnd}::bigint, ${input.method ?? "cash"},
+                                           now() - interval '1 hour', null::text, false, gen_random_uuid())`,
+    );
+  });
+  return receiptOfEnrolment(t, enrolmentId);
+}
+
+/** Voids a payment as the owner through app_void_payment() (issue #85 fixtures). */
+export async function voidPaymentFixture(t: SeedCenter, paymentId: string, reason: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`select * from app_void_payment(${paymentId}::uuid, ${reason})`);
+  });
+}
