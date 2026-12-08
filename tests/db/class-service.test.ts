@@ -72,7 +72,7 @@ const one = <T,>(rows: unknown) => (rows as T[])[0];
 /** Hooks that record their calls and do nothing (the real ones are tested separately). */
 function spyHooks() {
   const hooks: ClassSessionHooks = {
-    regenerate: vi.fn(async () => {}),
+    regenerate: vi.fn(async () => ({ created: 0, removed: 0, kept: 0, closedDaysSkipped: 0, plannedEndDate: null })),
     carryTeacherAndRoom: vi.fn(async () => ({ changed: 0 })),
   };
   return hooks;
@@ -157,7 +157,7 @@ describe("create", () => {
       { weekday: 1, s: "18:00", e: "19:30", time_zone: seen.tz },
       { weekday: 3, s: "18:00", e: "19:30", time_zone: seen.tz },
     ]);
-    expect(hooks.regenerate).toHaveBeenCalledWith(expect.anything(), bm, { classId: seen.created.ok && seen.created.data.id, reason: "created" });
+    expect(hooks.regenerate).toHaveBeenCalledWith(expect.anything(), bm, { classId: seen.created.ok && seen.created.data.id, reason: "created", request: undefined });
     expect(seen.audits).toEqual([
       {
         action: "class.created",
@@ -341,7 +341,7 @@ describe("edit", () => {
     expect(seen.regenAfterName).toBe(0);
     expect(seen.pattern).toMatchObject({ ok: true });
     expect(hooks.regenerate).toHaveBeenCalledTimes(1);
-    expect(hooks.regenerate).toHaveBeenCalledWith(expect.anything(), owner, { classId: seen.c3.id, reason: "schedule_changed" });
+    expect(hooks.regenerate).toHaveBeenCalledWith(expect.anything(), owner, { classId: seen.c3.id, reason: "schedule_changed", request: undefined });
     expect(seen.c3).toMatchObject({
       startDate: "2027-01-05",
       status: "open",
@@ -352,7 +352,7 @@ describe("edit", () => {
     });
     expect(seen.back).toMatchObject({ ok: true });
     expect(seen.stale).toEqual({ ok: false, error: { code: "conflict.stale" } });
-    expect(seen.audits.map((a) => a.data?.fields ?? a.action)).toEqual(["class.created", ["name"], ["startDate", "status", "pattern"], ["status"]]);
+    expect(seen.audits.map((a) => a.data?.fields ?? a.action)).toEqual(["class.created", "class.sessions_generated", ["name"], ["startDate", "status", "pattern"], ["status"]]);
   });
 
   it("a branch manager cannot see or edit a class of another branch (404); sales of branch 2 cannot edit branch 1's (404)", async () => {

@@ -1103,6 +1103,8 @@
     "readOnly": "Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên thêm hoặc sửa được lớp học.",
     "edit": "Sửa",
     "editLabel": "Sửa lớp học {code}",
+    "view": "Xem buổi học",
+    "viewLabel": "Xem buổi học của lớp {code}",
     "empty": {
       "title": "Chưa có lớp học nào",
       "body": "Thêm lớp học để xếp lịch học, giáo viên và phòng học."
@@ -1198,6 +1200,59 @@
       "saving": "Đang lưu…",
       "cancel": "Hủy",
       "saved": "Đã lưu lớp học."
+    },
+    "sessionStatus": {
+      "scheduled": "Đã lên lịch",
+      "moved": "Đã dời",
+      "cancelled": "Đã hủy",
+      "taught": "Đã dạy"
+    },
+    "detail": {
+      "back": "Danh sách lớp học",
+      "readOnly": "Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên sửa được lớp học. Các buổi học được tạo tự động từ lịch học hằng tuần, bỏ qua ngày nghỉ.",
+      "teacherNote": "Chỉ hiện các buổi học bạn dạy.",
+      "editHint": "Sửa lớp học ở <link>danh sách lớp học</link>. Khi đổi ngày khai giảng hoặc lịch học hằng tuần, mọi buổi học chưa dạy (kể cả buổi đã dời hoặc đã hủy) sẽ được tạo lại.",
+      "summary": "Thông tin lớp học",
+      "branch": "Chi nhánh",
+      "course": "Khóa học",
+      "teacher": "Giáo viên",
+      "room": "Phòng học",
+      "pattern": "Lịch học hằng tuần",
+      "startDate": "Ngày khai giảng",
+      "plannedEnd": "Ngày kết thúc dự kiến",
+      "plannedEndEmpty": "Chưa có",
+      "sessionCount": "Số buổi học",
+      "sessionCountValue": "{count} buổi",
+      "size": "Sĩ số",
+      "calendar": {
+        "title": "Lịch học theo tuần",
+        "previous": "Tuần trước",
+        "next": "Tuần sau",
+        "week": "Tuần {range}",
+        "noSessions": "Không có buổi học",
+        "session": "Buổi {n}",
+        "today": "Hôm nay"
+      },
+      "sessions": {
+        "title": "Các buổi học",
+        "caption": "Danh sách buổi học của lớp",
+        "number": "Buổi",
+        "date": "Ngày học",
+        "weekday": "Thứ",
+        "time": "Giờ học",
+        "room": "Phòng học",
+        "teacher": "Giáo viên",
+        "status": "Trạng thái",
+        "cardTitle": "Buổi {n}",
+        "cardDate": "{weekday}, {date}",
+        "cardTimeRoom": "{time} · {room}",
+        "cardTeacher": "Giáo viên: {teacher}",
+        "next": "Buổi tiếp theo",
+        "substitute": "{substitute} (dạy thay {teacher})",
+        "empty": "Chưa có buổi học nào",
+        "emptyBody": "Buổi học được tạo khi lưu lớp học có lịch học hằng tuần.",
+        "emptyTeacher": "Bạn chưa có buổi học nào ở lớp này."
+      }
     }
   },
   "portalConsent": {
