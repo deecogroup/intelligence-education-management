@@ -1258,6 +1258,9 @@ describe("SECURITY DEFINER inventory", () => {
       // 0050_refunds_transfers_pauses (#114, #121): decides a requested refund (approve with method
       // and date, or reject with a note); the only UPDATE path of refund.
       "app_decide_refund(p_refund_id uuid, p_approve boolean, p_method text, p_paid_at timestamp with time zone, p_note text)",
+      // 0054_pause_rosters (#123): active pause dates (no reason) of enrolments in the caller's
+      // branches, for any signed-in staff role (pause rows themselves are owner/manager/accountant).
+      "app_enrolment_pause_periods(p_enrolment_ids uuid[])",
       "app_find_guardian_by_phone(p_phone text)",
       // 0050 (#118): creates and closes overdue follow-up tasks (system actor, or owner / branch
       // manager / accountant for their branches); reads overdue amounts through the owner policies.
@@ -1377,8 +1380,8 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_student_tuition", pinned, true, "s"],
     ]);
     // Added by 0015_schedule_chain: pinned, callable by the app, read-only.
-    // ... and app_session_absences by 0022_student_care (excused pre-fill).
-    for (const f of r.filter((x) => ["app_class_roster", "app_session_roster", "app_session_absences"].some((n) => x.name.startsWith(n)))) {
+    // ... and app_session_absences by 0022_student_care (excused pre-fill), app_enrolment_pause_periods by 0054.
+    for (const f of r.filter((x) => ["app_class_roster", "app_session_roster", "app_session_absences", "app_enrolment_pause_periods"].some((n) => x.name.startsWith(n)))) {
       expect([f.config, f.app, f.volatility], f.name).toEqual([pinned, true, "s"]);
     }
     // Added by 0030_message_queue, all read-only: the message worker's recipient lookup (system

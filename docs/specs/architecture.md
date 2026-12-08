@@ -371,7 +371,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
@@ -3077,9 +3077,8 @@ A requested or rejected refund counts nowhere.
     never refused by these two, so a branch manager may shorten a pause the owner made longer;
   - pauses do not overlap (23P01).
 
-  **Not here:** the roster effect (#123 AC1, AC3, defaults row 117). Roster readers
-  (`app_class_roster`, `app_session_roster`, attendance pre-fill, make-up credits) must adopt
-  `app_enrolment_paused_on(enrolment, date)` in #123's own migration.
+  **Not here:** the roster effect (#123 AC1, AC3, defaults row 117). Done in `0054` (§ "Migrated:
+  pause effects"), which also narrows the read to the owner, branch managers and accountants.
 - **Overdue follow-up tasks are created by one definer, `app_follow_up_overdue_sync(as_of)`.** It
   is run daily by the job as `system`, or by owner/branch manager/accountant for their branches
   (e.g. right after a payment).
@@ -3730,6 +3729,86 @@ are all in place (0050, 0052, 0053); the builder adds no SQL.
 - a future-dated transfer would need the roster and status changes deferred, so it is refused
   rather than half-supported.
 
+### Migrated: pause effects (issue #123, `drizzle/0054_pause_rosters.sql`)
+
+Journal idx 51, tag `0054_pause_rosters` (`when` 1796747000000, after `0053_transfer_as_of`;
+snapshot `0054_snapshot.json` chained after `0053_snapshot.json`). Drizzle-visible: one index,
+`pause_tenant_branch_ends_on_idx` (`tenant_id, branch_id, ends_on` where active). Everything else
+is hand-written. Rollback: `drizzle/down/0054_pause_rosters.sql` restores the replaced bodies
+verbatim and the 0050 `pause_select`; no data involved (checked: `pg_get_functiondef` and ACLs
+identical after down, and identical again after up). Defaults rows 136-139.
+
+**The rule (one place, read at query time).** On a local date inside an active pause of an
+enrolment, the student is *not expected* at any session of any class place of that enrolment.
+`class_enrolment` is never written by a pause: the seat is held, and the student is expected
+again from `ends_on + 1` with nothing to undo. Shortening or cancelling a pause changes the
+answer at once. There is no job. Every reader that lists "the students of a session" must use
+`app_session_roster` or add `NOT app_enrolment_paused_on(ce.enrolment_id, <session local date>)`.
+
+| Reader / writer | Effect of a pause |
+|---|---|
+| `app_session_roster` (attendance sheet, teacher session view, lesson report and its message) | paused students left out: never marked absent, so no absent notice and no make-up credit |
+| `attendance_guard` | a mark on a paused day: 23514 `attendance_enrolment_paused` (service: `roster_changed`) |
+| `pause_guard` | a new or longer pause covering a day with attendance of the enrolment: 23514 `pause_attendance_taken` (DETAIL `first_day=`) |
+| `app_class_roster` | still listed; new columns `paused_from`, `paused_to` = the current or next active pause as of `p_on` (today when NULL); DROP + CREATE |
+| `app_session_absences` | paused students left out (no excused pre-mark, no notice skip needed) |
+| `app_absence_sessions` (portal absence form) | paused days have no session |
+| `app_portal_student_sessions` (portal timetable) | paused sessions left out |
+| `app_message_related_holds` | class-session, lesson-report and exercise messages for a paused day no longer hold: a message queued before the pause is dropped as `related_mismatch` |
+| portal past lessons (`0031`) | unchanged: the family still sees what the class learnt (defaults row 136 asks) |
+
+**Concurrency.** `pause_guard` takes the exclusive advisory lock `pause:<tenant>:<enrolment>`
+(as in 0050) before its overlap and attendance checks; `attendance_guard` takes the same key in
+SHARED mode before its pause check. A pause and a mark saved at the same time cannot both
+commit; attendance saves never wait for each other.
+
+**Who reads pauses.** `pause_select` (TO iem_app) is now owner, branch manager, accountant (was
+every student-records role, so sales lose it). The reason stays on the row. Other roles learn the
+dates only through `app_enrolment_pause_periods(enrolment_ids uuid[]) -> (enrolment_id, starts_on,
+ends_on)`: SECURITY DEFINER, any signed-in staff user (actor `user` with a role), bound by the
+tenant and branch policies, active pauses only, at most 1000 ids (54000). Portal definers see
+pauses through `pause_portal_read` (TO iem_owner, anonymous actor of the tenant), like
+`enrolment_portal_read`.
+
+**Returns (AC3).** `app_pause_returns(branch_ids uuid[], from date, to date)`, SECURITY INVOKER:
+
+```
+-> (pause_id, enrolment_id, student_id, branch_id, starts_on, ends_on, return_on,
+    return_state 'returns' | 'class_ended' | 'no_class', class_id, next_session_at)
+```
+
+One row per active pause of an active enrolment ending in `[from, to]` (local dates), by
+`ends_on`. `returns`: a place open on or after `return_on` in a planned or open class has a
+session not cancelled on or after `return_on` (earliest one given). `class_ended`: a place open
+during or after the pause exists but no such session is left. `no_class`: no such place. Errors:
+42501 `pause_returns_role` (not a signed-in owner, branch manager or accountant), 22023
+`pause_returns_filter` (NULL date, from > to, window > 367 days, NULL branch id, > 1000 branches).
+
+**Month courses (AC2), TypeScript only.** Setting `pauses.extend_month_courses` (boolean, true,
+defaults row 137). Planned end of a month course = `start_date + month_count months - 1 day`, plus
+the paused days of active pauses when the setting is on. `enrolment.end_date` is not written by a
+pause (a stored end date from an import or a staff edit is shifted the same way for display).
+The earned-tuition and refund rules (#124, #121) must honour the same setting: when it is off,
+pass no pauses for month courses. Payment due dates never move (row 137).
+
+**Contract for the #123 service** (`src/features/pauses/`, `src/modules/records/pauses.ts`).
+Permission resource `pauses` (to add to `src/lib/permissions/map.ts` and `roles.md`): read owner
+`all`, branch manager and accountant `branch`; write owner `all`, branch manager `branch`.
+
+| Function | Input | Writes | Result errors |
+|---|---|---|---|
+| `pauseEnrolment` | `enrolmentId, startsOn, endsOn, reason` | `pause` insert (`sessions_frozen` = sessions purchased - used as of `startsOn - 1` for courses sold by sessions, from the refund basis; NULL for months), audit `enrolment.paused` | `pause.not_active`, `pause.outside_enrolment`, `pause.owner_required` (`maxDays`), `pause.overlap`, `pause.attendance_taken` (`firstDay`), `validation.invalid`, 403/404 |
+| `changePauseEnd` | `pauseId, endsOn, version` | `ends_on`, audit `enrolment.pause_changed` (`cancelled: false`) | as above, plus `pause.cancelled`, `conflict.version` |
+| `cancelPause` | `pauseId, version` | `status = 'cancelled'`, audit `enrolment.pause_changed` (`cancelled: true`) | `pause.cancelled`, `conflict.version` |
+| `listEnrolmentPauses` | `enrolmentId` | none | 403/404 |
+| `listPauseReturns` | `branchId?`, window | none | 403 |
+
+"End the pause today" = `changePauseEnd` with `endsOn = today - 1`, or `cancelPause` when that
+is before `starts_on`. DB errors: 42501 by row security (role or branch) -> 403;
+`pause_owner_required` 42501 -> `pause.owner_required` (not 403); `pause_outside_enrolment`,
+`pause_enrolment_not_active`, `pause_attendance_taken`, `pause_immutable`,
+`pause_cancelled_final` 23514; `pause_overlap` 23P01.
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
@@ -3846,10 +3925,9 @@ are all in place (0050, 0052, 0053); the builder adds no SQL.
   without an earlier `payment_recorded` one must be a no-op; whether a correction of an imported
   payment earns commission is defaults row 110.
 - **Week-4 follow-ups of `0050`** (#114):
-  - **Pause effect on rosters** (#123, defaults row 117). `app_class_roster`,
-    `app_session_roster`, the attendance pre-fill and make-up credits must treat a paused
-    enrolment as "not expected" through `app_enrolment_paused_on`. This goes in #123's
-    migration, which the architect writes.
+  - **Pause effect on rosters** (#123, defaults row 117): done in `0054` (§ "Migrated: pause
+    effects"). Still open there: slice B's staff absence form (`sessionsInRange`) and the
+    `makeup_credit` migration must adopt the rule.
   - **The receipt's "balance after this payment"** (`app_receipt_detail`, `0039`) still counts
     payments only. With refunds or transfers on the enrolment, it can differ from the money
     rule. Align it with `app_enrolment_money_rows` when #121 shows receipts next to refunds.

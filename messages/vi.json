@@ -2665,6 +2665,10 @@
       "max_days": {
         "label": "Số ngày bảo lưu tối đa",
         "help": "Quản lý chi nhánh được duyệt bảo lưu đến số ngày này. Bảo lưu dài hơn cần chủ trung tâm duyệt."
+      },
+      "extend_month_courses": {
+        "label": "Bảo lưu khóa học theo tháng được dời ngày kết thúc",
+        "help": "Khi bật, khóa học tính theo tháng được cộng thêm số ngày bảo lưu vào ngày kết thúc. Khi tắt, ngày kết thúc giữ nguyên và những ngày bảo lưu vẫn được tính. Khóa học tính theo buổi không bị ảnh hưởng: số buổi còn lại được giữ nguyên trong thời gian bảo lưu."
       }
     }
   },
