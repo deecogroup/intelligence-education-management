@@ -1096,3 +1096,48 @@ export async function putSetting(t: SeedCenter, key: string, value: unknown): Pr
       on conflict (tenant_id, key) do update set value = excluded.value, version = tenant_setting.version + 1`);
   });
 }
+
+/**
+ * Guardians of a fixture student (registration form, issue #88): fake parents with the given fake
+ * phones (0100xxxxxx). Remove with removeGuardiansOf BEFORE deleteScheduleFixture.
+ */
+export async function addGuardiansTo(
+  t: SeedCenter,
+  studentId: string,
+  guardians: { fullName: string; phone: string; relationship: "mother" | "father" | "grandmother" | "grandfather" | "guardian" | "other"; isPrimary: boolean }[],
+): Promise<void> {
+  await asOwner(t, async (tx) => {
+    for (const g of guardians) {
+      const row = ((await tx.execute(sql`insert into guardian (tenant_id, full_name, phone) values (${t.id}, ${g.fullName}, ${g.phone}) returning id`)) as unknown as { id: string }[])[0];
+      await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship, is_primary)
+        values (${t.id}, ${studentId}, ${row.id}, ${g.relationship}, ${g.isPrimary})`);
+    }
+  });
+}
+
+/** Removes the guardians linked to a fixture student (and their links). */
+export async function removeGuardiansOf(t: SeedCenter, studentId: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    const ids = ((await tx.execute(sql`select guardian_id as id from student_guardian where student_id = ${studentId}`)) as unknown as { id: string }[]).map((r) => r.id);
+    await tx.execute(sql`delete from student_guardian where student_id = ${studentId}`);
+    for (const id of ids) await tx.execute(sql`delete from guardian where id = ${id}`);
+  });
+}
+
+/** A fake student with an enrolment that has NO agreed price (registration form blocked state). Remove with deleteScheduleFixture. */
+export async function insertUnpricedEnrolment(
+  t: SeedCenter,
+  input: { code: string; fullName: string; branchId: string; courseId: string; startDate: string },
+): Promise<ScheduleFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const s = await one<{ id: string }>(
+      sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${input.code}, ${input.fullName}) returning id`,
+    );
+    const e = await one<{ id: string }>(
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source)
+          values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, ${input.startDate}, 'manual') returning id`,
+    );
+    return { studentId: s.id, enrolmentId: e.id, priceVnd: 0, startDate: input.startDate };
+  });
+}
