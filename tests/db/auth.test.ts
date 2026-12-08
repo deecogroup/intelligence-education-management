@@ -417,6 +417,31 @@ describe("disabled users", () => {
   });
 });
 
+describe("invited users (issue #54)", () => {
+  it("are refused with the generic answer and recorded as account_not_active, not account_disabled", async () => {
+    await withTestUser(A, {}, async (u) => {
+      await withTenant(
+        ownerCtx(A),
+        (tx) => tx.execute(sql`update app_user set status = 'invited' where id = ${u.id}`),
+        app.db,
+      );
+      const requestId = marker();
+      expect(await signIn(A, u.email, u.password, { requestId })).toEqual({ ok: false, error: "invalid" });
+      expect(await attemptsFor(A, u.email)).toEqual([{ success: false, reason: "account_not_active" }]);
+      expect(await auditFor(A, requestId)).toEqual([
+        expect.objectContaining({
+          action: "auth.sign_in_failed",
+          actor_user_id: u.id,
+          data: { reason: "account_not_active", method: "password" },
+        }),
+      ]);
+      // Same answer as a wrong password: the account state is not revealed.
+      expect(await signIn(A, u.email, "sai-mat-khau")).toEqual({ ok: false, error: "invalid" });
+      expect((await attemptsFor(A, u.email)).map((a) => a.reason)).toEqual(["account_not_active", "wrong_password"]);
+    });
+  });
+});
+
 describe("rate limiting", () => {
   it("after 5 failures from one IP refuses the next attempt, even with the right password", async () => {
     const ip = freshIp();
