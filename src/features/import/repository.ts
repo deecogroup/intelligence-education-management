@@ -15,7 +15,7 @@ import {
   type Tx,
 } from "@/db";
 import type { ImportKind, LeavingReason } from "@/db/schema";
-import type { ImportFillableField } from "@/lib/audit/actions";
+import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
 import type { CheckSummary, EnrolmentStatusValue, ExistingMatch, Problem, RowAction, RowData, StudentStatusValue } from "./check";
 import type { ActiveCourse, BranchStudent } from "./enrolment-check";
 import type { ColumnMapping } from "./mapping";
@@ -75,7 +75,53 @@ export type NewImportedEnrolment = {
 /** A student's status before an enrolment import set it to enrolled (kept for undo, #31). */
 export type PreviousStudentStatus = { status: StudentStatusValue; leavingReason: LeavingReason | null; leavingNote: string | null };
 
-export type JobSummary = CheckSummary & { committed?: CommitCounts };
+/** Why a record created or changed by a job blocks its undo (app_import_used_records, 0019). */
+export const UNDO_BLOCK_REASONS = ["class", "attendance", "consent", "portal_account", "enrolment", "price_changed", "edited"] as const;
+export type UndoBlockReason = (typeof UNDO_BLOCK_REASONS)[number];
+
+/** A used record that blocks an undo (#31), with the student it belongs to when there is one. */
+export type UsedRecord = {
+  recordKind: "student" | "guardian" | "enrolment";
+  recordId: string;
+  studentId: string | null;
+  studentCode: string | null;
+  studentFullName: string | null;
+  reason: UndoBlockReason;
+};
+
+/** An imported row as the undo needs it (import_row results). */
+export type UndoRow = {
+  rowNumber: number;
+  studentId: string | null;
+  guardianId: string | null;
+  enrolmentId: string | null;
+  undoData: Record<string, unknown> | null;
+};
+
+/** A job in the import history (#31). */
+export type ImportHistoryItem = {
+  id: string;
+  branchId: string;
+  kind: ImportKind;
+  fileName: string;
+  status: ImportJob["status"];
+  createdAt: Date;
+  committedAt: Date | null;
+  undoneAt: Date | null;
+  committed: CommitCounts | null;
+};
+
+/** What an undo removed (#31), kept on the job's summary. */
+export type UndoCounts = {
+  recordsRemoved: number;
+  familiesRemoved: number;
+  enrolmentsRemoved: number;
+  fieldsCleared: number;
+  statusesRestored: number;
+  rows: number;
+};
+
+export type JobSummary = CheckSummary & { committed?: CommitCounts; undone?: UndoCounts };
 
 /** A student to create from an import row (#28). */
 export type NewImportedStudent = {
@@ -172,7 +218,11 @@ export interface ImportRepository {
   setJobCommitted(tenantId: string, jobId: string): Promise<boolean>;
   /** Fresh student codes, unique in the tenant (at most 10,000). */
   nextStudentCodes(count: number): Promise<string[]>;
-  insertGuardians(tenantId: string, guardians: { fullName: string; phone: string; email: string | null }[]): Promise<{ id: string; phone: string }[]>;
+  /** Labelled with the job (0019), so undo removes exactly the guardians this import created. */
+  insertGuardians(
+    job: Pick<ImportJob, "id" | "tenantId">,
+    guardians: { fullName: string; phone: string; email: string | null }[],
+  ): Promise<{ id: string; phone: string }[]>;
   insertStudents(job: Pick<ImportJob, "id" | "tenantId" | "branchId">, students: NewImportedStudent[]): Promise<{ id: string; studentCode: string }[]>;
   linkGuardians(tenantId: string, links: { studentId: string; guardianId: string }[]): Promise<void>;
   /**
@@ -206,6 +256,24 @@ export interface ImportRepository {
    * status (unchanged when already enrolled), or null when the student is not visible.
    */
   enrolStudent(tenantId: string, studentId: string): Promise<PreviousStudentStatus | null>;
+
+  // Undo (#31), all in the request's one transaction, in the order of undoImport().
+  /** Recent committed and undone jobs the caller can see (row-level security: their branches). */
+  listHistory(tenantId: string, opts: { limit: number }): Promise<ImportHistoryItem[]>;
+  /** Records of the job that were used since the commit (locks them until the transaction ends). */
+  usedRecords(tenantId: string, jobId: string): Promise<UsedRecord[]>;
+  /** committed -> undone; false when not committed (or refused). */
+  setJobUndone(tenantId: string, jobId: string): Promise<boolean>;
+  undoRows(tenantId: string, jobId: string): Promise<UndoRow[]>;
+  /** Each returns how many rows it removed or changed (row-level security skips refused rows). */
+  deleteJobEnrolments(tenantId: string, jobId: string): Promise<number>;
+  restoreStudentStatus(tenantId: string, studentId: string, previous: PreviousStudentStatus): Promise<boolean>;
+  deleteJobStudents(tenantId: string, jobId: string): Promise<number>;
+  /** Guardians the job created that no student links to any more. */
+  deleteJobGuardians(tenantId: string, jobId: string): Promise<number>;
+  clearStudentFields(tenantId: string, studentId: string, fields: ImportFillableField[]): Promise<boolean>;
+  markRowsUndone(tenantId: string, jobId: string): Promise<number>;
+  setUndoSummary(tenantId: string, jobId: string, summary: JobSummary): Promise<void>;
 }
 
 const EDITABLE: readonly ImportJob["status"][] = ["mapping", "validated"];
@@ -284,7 +352,7 @@ export class MemoryImportRepository implements ImportRepository {
 
   // Commit test double: created records are kept here for the test to read.
   students = new Map<string, NewImportedStudent & { id: string; branchId: string; importJobId: string | null }>();
-  guardians = new Map<string, { id: string; fullName: string; phone: string; email: string | null }>();
+  guardians = new Map<string, { id: string; fullName: string; phone: string; email: string | null; importJobId?: string }>();
   links: { studentId: string; guardianId: string }[] = [];
   outcomes = new Map<string, RowOutcome[]>();
   /** Students the caller may fill (stand-in for row-level security). */
@@ -311,10 +379,10 @@ export class MemoryImportRepository implements ImportRepository {
     }
     return out;
   }
-  async insertGuardians(_t: string, gs: { fullName: string; phone: string; email: string | null }[]) {
+  async insertGuardians(job: Pick<ImportJob, "id">, gs: { fullName: string; phone: string; email: string | null }[]) {
     return gs.map((g) => {
       const id = crypto.randomUUID();
-      this.guardians.set(id, { id, ...g });
+      this.guardians.set(id, { id, ...g, importJobId: job.id });
       return { id, phone: g.phone };
     });
   }
@@ -399,6 +467,75 @@ export class MemoryImportRepository implements ImportRepository {
   async insertEnrolmentPrices(_j: unknown, prices: { enrolmentId: string; agreedPriceVnd: number; listPriceVnd: number | null }[]) {
     this.prices.push(...prices);
   }
+  // Undo test doubles (the database rules are tested in tests/db/import-undo*.test.ts).
+  used: UsedRecord[] = [];
+  async listHistory(tenantId: string) {
+    return [...this.jobs.values()]
+      .filter((j) => j.tenantId === tenantId && (j.status === "committed" || j.status === "undone"))
+      .map((j): ImportHistoryItem => ({
+        id: j.id,
+        branchId: j.branchId,
+        kind: j.kind,
+        fileName: j.fileName,
+        status: j.status,
+        createdAt: j.createdAt,
+        committedAt: null,
+        undoneAt: null,
+        committed: j.summary?.committed ?? null,
+      }));
+  }
+  async usedRecords() {
+    return this.used;
+  }
+  async setJobUndone(tenantId: string, jobId: string) {
+    const job = this.jobs.get(jobId);
+    if (!job || job.tenantId !== tenantId || job.status !== "committed") return false;
+    this.jobs.set(jobId, { ...job, status: "undone" });
+    return true;
+  }
+  async undoRows(_t: string, jobId: string): Promise<UndoRow[]> {
+    return (this.outcomes.get(jobId) ?? [])
+      .filter((o) => o.status === "imported")
+      .map((o) => ({ rowNumber: o.rowNumber, studentId: o.studentId, guardianId: o.guardianId, enrolmentId: o.enrolmentId ?? null, undoData: o.undoData }));
+  }
+  async deleteJobEnrolments(_t: string, jobId: string) {
+    const ids = [...this.enrolments.values()].filter((e) => e.importJobId === jobId).map((e) => e.id);
+    for (const id of ids) this.enrolments.delete(id);
+    return ids.length;
+  }
+  async restoreStudentStatus(_t: string, studentId: string, previous: PreviousStudentStatus) {
+    const st = this.branchStudentList.find((s) => s.id === studentId);
+    if (!st || st.status !== "enrolled") return false;
+    st.status = previous.status;
+    return true;
+  }
+  async deleteJobStudents(_t: string, jobId: string) {
+    const ids = [...this.students.values()].filter((st) => st.importJobId === jobId).map((st) => st.id);
+    for (const id of ids) this.students.delete(id);
+    this.links = this.links.filter((l) => !ids.includes(l.studentId));
+    return ids.length;
+  }
+  async deleteJobGuardians(_t: string, jobId: string) {
+    const ids = [...this.guardians.values()]
+      .filter((g) => g.importJobId === jobId && !this.links.some((l) => l.guardianId === g.id))
+      .map((g) => g.id);
+    for (const id of ids) this.guardians.delete(id);
+    return ids.length;
+  }
+  async clearStudentFields(_t: string, studentId: string, fields: ImportFillableField[]) {
+    const st = this.students.get(studentId);
+    if (!st) return false;
+    for (const f of fields) st[f] = null;
+    return true;
+  }
+  async markRowsUndone(_t: string, jobId: string) {
+    return (this.outcomes.get(jobId) ?? []).filter((o) => o.status === "imported").length;
+  }
+  async setUndoSummary(_t: string, jobId: string, summary: JobSummary) {
+    const job = this.jobs.get(jobId);
+    if (job) this.jobs.set(jobId, { ...job, summary });
+  }
+
   async enrolStudent(_t: string, studentId: string): Promise<PreviousStudentStatus | null> {
     const st = this.branchStudentList.find((s) => s.id === studentId);
     if (!st) return null;
@@ -633,13 +770,15 @@ export class DbImportRepository implements ImportRepository {
     return row?.codes ?? [];
   }
 
-  async insertGuardians(tenantId: string, gs: { fullName: string; phone: string; email: string | null }[]) {
+  async insertGuardians(job: Pick<ImportJob, "id" | "tenantId">, gs: { fullName: string; phone: string; email: string | null }[]) {
     const out: { id: string; phone: string }[] = [];
     for (let i = 0; i < gs.length; i += 500) {
       out.push(
         ...(await this.tx
           .insert(guardian)
-          .values(gs.slice(i, i + 500).map((g) => ({ tenantId, fullName: g.fullName, phone: g.phone, email: g.email })))
+          .values(
+            gs.slice(i, i + 500).map((g) => ({ tenantId: job.tenantId, fullName: g.fullName, phone: g.phone, email: g.email, importJobId: job.id })),
+          )
           .returning({ id: guardian.id, phone: guardian.phone })),
       );
     }
@@ -864,6 +1003,152 @@ export class DbImportRepository implements ImportRepository {
         })),
       );
     }
+  }
+
+  async listHistory(tenantId: string, opts: { limit: number }): Promise<ImportHistoryItem[]> {
+    const rows = await this.tx
+      .select({
+        id: importJob.id,
+        branchId: importJob.branchId,
+        kind: importJob.kind,
+        fileName: importJob.fileName,
+        status: importJob.status,
+        createdAt: importJob.createdAt,
+        committedAt: importJob.committedAt,
+        undoneAt: importJob.undoneAt,
+        summary: importJob.summary,
+      })
+      .from(importJob)
+      .where(and(eq(importJob.tenantId, tenantId), inArray(importJob.status, ["committed", "undone"])))
+      .orderBy(sql`${importJob.committedAt} desc nulls last`, asc(importJob.id))
+      .limit(opts.limit);
+    return rows.map(({ summary, ...r }) => ({ ...r, committed: (summary as JobSummary | null)?.committed ?? null }));
+  }
+
+  async usedRecords(tenantId: string, jobId: string): Promise<UsedRecord[]> {
+    // Its own statement: the function widens the branch list for its one query (0019).
+    const rows = (await this.tx.execute(sql`select * from app_import_used_records(${jobId}::uuid)`)) as unknown as {
+      record_kind: UsedRecord["recordKind"];
+      record_id: string;
+      student_id: string | null;
+      reason: UndoBlockReason;
+    }[];
+    const ids = [...new Set(rows.flatMap((r) => (r.student_id ? [r.student_id] : [])))];
+    const names = ids.length
+      ? await this.tx
+          .select({ id: student.id, code: student.studentCode, fullName: student.fullName })
+          .from(student)
+          .where(and(eq(student.tenantId, tenantId), inArray(student.id, ids)))
+      : [];
+    const byId = new Map(names.map((n) => [n.id, n]));
+    return rows.map((r) => ({
+      recordKind: r.record_kind,
+      recordId: r.record_id,
+      studentId: r.student_id,
+      studentCode: r.student_id ? (byId.get(r.student_id)?.code ?? null) : null,
+      studentFullName: r.student_id ? (byId.get(r.student_id)?.fullName ?? null) : null,
+      reason: r.reason,
+    }));
+  }
+
+  async setJobUndone(tenantId: string, jobId: string) {
+    // The status guard stamps undone_at / undone_by; the undo exceptions need this transaction's write.
+    const updated = await this.tx
+      .update(importJob)
+      .set({ status: "undone" })
+      .where(and(eq(importJob.tenantId, tenantId), eq(importJob.id, jobId), eq(importJob.status, "committed")))
+      .returning({ id: importJob.id });
+    return updated.length === 1;
+  }
+
+  async undoRows(tenantId: string, jobId: string): Promise<UndoRow[]> {
+    const rows = await this.tx
+      .select({
+        rowNumber: importRow.rowNumber,
+        studentId: importRow.studentId,
+        guardianId: importRow.guardianId,
+        enrolmentId: importRow.enrolmentId,
+        undoData: importRow.undoData,
+      })
+      .from(importRow)
+      .where(and(eq(importRow.tenantId, tenantId), eq(importRow.importJobId, jobId), eq(importRow.status, "imported")))
+      .orderBy(asc(importRow.rowNumber));
+    return rows.map((r) => ({ ...r, undoData: (r.undoData as Record<string, unknown> | null) ?? null }));
+  }
+
+  async deleteJobEnrolments(tenantId: string, jobId: string) {
+    // Price rows go with them (cascade).
+    const deleted = await this.tx
+      .delete(enrolment)
+      .where(and(eq(enrolment.tenantId, tenantId), eq(enrolment.importJobId, jobId), eq(enrolment.source, "import")))
+      .returning({ id: enrolment.id });
+    return deleted.length;
+  }
+
+  async restoreStudentStatus(tenantId: string, studentId: string, previous: PreviousStudentStatus) {
+    const updated = await this.tx
+      .update(student)
+      .set({
+        status: previous.status,
+        leavingReason: previous.leavingReason,
+        leavingNote: previous.leavingNote,
+        version: sql`${student.version} + 1`,
+      })
+      .where(and(eq(student.tenantId, tenantId), eq(student.id, studentId), eq(student.status, "enrolled")))
+      .returning({ id: student.id });
+    return updated.length === 1;
+  }
+
+  async deleteJobStudents(tenantId: string, jobId: string) {
+    // Links to guardians go with them (cascade); import_row keeps its history (student_id set to null).
+    const deleted = await this.tx
+      .delete(student)
+      .where(and(eq(student.tenantId, tenantId), eq(student.importJobId, jobId)))
+      .returning({ id: student.id });
+    return deleted.length;
+  }
+
+  async deleteJobGuardians(tenantId: string, jobId: string) {
+    // A guardian the job created that another student (e.g. a sibling from a later import) still
+    // links to is kept: it is that family's contact now.
+    const deleted = await this.tx
+      .delete(guardian)
+      .where(
+        and(
+          eq(guardian.tenantId, tenantId),
+          eq(guardian.importJobId, jobId),
+          sql`not exists (select 1 from ${studentGuardian} sg where sg.tenant_id = ${guardian.tenantId} and sg.guardian_id = ${guardian.id})`,
+        ),
+      )
+      .returning({ id: guardian.id });
+    return deleted.length;
+  }
+
+  async clearStudentFields(tenantId: string, studentId: string, fields: ImportFillableField[]) {
+    const known = fields.filter((f) => (IMPORT_FILLABLE_FIELDS as readonly string[]).includes(f));
+    if (known.length === 0) return true;
+    const updated = await this.tx
+      .update(student)
+      .set({ ...Object.fromEntries(known.map((f) => [f, null])), version: sql`${student.version} + 1` })
+      .where(and(eq(student.tenantId, tenantId), eq(student.id, studentId)))
+      .returning({ id: student.id });
+    return updated.length === 1;
+  }
+
+  async markRowsUndone(tenantId: string, jobId: string) {
+    const updated = await this.tx
+      .update(importRow)
+      .set({ status: "undone" })
+      .where(and(eq(importRow.tenantId, tenantId), eq(importRow.importJobId, jobId), eq(importRow.status, "imported")))
+      .returning({ rowNumber: importRow.rowNumber });
+    return updated.length;
+  }
+
+  async setUndoSummary(tenantId: string, jobId: string, summary: JobSummary) {
+    await this.tx
+      .update(importJob)
+      .set({ summary })
+      .where(and(eq(importJob.tenantId, tenantId), eq(importJob.id, jobId), eq(importJob.status, "undone")));
   }
 
   async enrolStudent(tenantId: string, studentId: string): Promise<PreviousStudentStatus | null> {

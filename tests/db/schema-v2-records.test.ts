@@ -118,6 +118,7 @@ const NARROW_GRANTS: Record<string, string> = {
   import_job: "DELETE,INSERT,SELECT", // UPDATE is column-level: not kind nor stamped columns (0016)
   course_branch: "DELETE,INSERT,SELECT", // key columns only
   portal_account_student: "DELETE,INSERT,SELECT", // key columns only
+  student_guardian: "DELETE,INSERT,SELECT", // UPDATE only on relationship, is_primary: links move by delete and insert (0019)
   session: "DELETE,INSERT,SELECT", // UPDATE only on last_seen_at, idle_expires_at (0006_auth_sessions)
 };
 

@@ -71,6 +71,9 @@ export const ERROR_CODES = [
   "import.nothing_to_import",
   "import.action_not_allowed",
   "import.commit_failed",
+  "import.not_undoable",
+  "import.undo_blocked",
+  "import.undo_changed",
   "import.length_required",
 ] as const;
 
@@ -140,6 +143,9 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "import.nothing_to_import": 422,
   "import.action_not_allowed": 422,
   "import.commit_failed": 500,
+  "import.not_undoable": 409,
+  "import.undo_blocked": 409,
+  "import.undo_changed": 409,
   "import.length_required": 411,
 };
 
