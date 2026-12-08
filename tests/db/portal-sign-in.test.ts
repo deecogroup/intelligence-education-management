@@ -1273,9 +1273,13 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)",
       "app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid)",
+      // 0032_payments: the only writers of payment, receipt, receipt_counter and payment accrual
+      // requests (the app has SELECT only on them); bound by the tables' policies in the caller's context.
+      "app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_payment_schedule_id uuid, p_idempotency_key uuid)",
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
       "app_student_codes_taken(p_codes text[])",
+      "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
       "class_session_busy_sync()",
       "lesson_report_relink()",
@@ -1316,6 +1320,11 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_message_recipient", pinned, true, "s"],
       ["app_message_recipient_in_branch", pinned, true, "s"],
       ["app_message_related_belongs", pinned, true, "s"],
+    ]);
+    // Added by 0032_payments: pinned, callable by the app, writing (volatile).
+    expect(r.filter((x) => /^app_(record|void)_payment\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      ["app_record_payment", pinned, true, "v"],
+      ["app_void_payment", pinned, true, "v"],
     ]);
     // Trigger functions are not callable by the app.
     for (const f of r.filter((x) => x.name.endsWith("_guard()") || x.name.endsWith("_sync()"))) {

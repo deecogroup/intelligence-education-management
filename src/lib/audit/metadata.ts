@@ -11,6 +11,7 @@ import {
   LESSON_COVERAGES,
   SYLLABUS_IMPORT_MODES,
   MESSAGE_RECIPIENTS,
+  PAYMENT_METHODS,
   STAFF_ROLES,
   STUDENT_STATUSES,
 } from "@/db/schema";
@@ -428,6 +429,19 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Saved after the teacher's edit window (defaults row 22): the reason code is then required. */
     afterWindow: z.boolean(),
     reasonCode: z.enum(OVERRIDE_REASON_CODES),
+  },
+  "payment.recorded": {
+    enrolmentId: z.uuid(),
+    /** The instalment paid (payment_schedule id); null when the payment names none. */
+    paymentScheduleId: z.uuid().nullable(),
+    amountVnd: VND,
+    method: z.enum(PAYMENT_METHODS),
+  },
+  "payment.voided": {
+    enrolmentId: z.uuid(),
+    amountVnd: VND,
+    /** Allowed only by the "own payment, same day" rule (setting payments.void_own_same_day_roles). */
+    ownSameDay: z.boolean(),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

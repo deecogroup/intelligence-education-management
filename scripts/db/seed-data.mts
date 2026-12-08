@@ -93,6 +93,23 @@ export type SeedEnrolment = {
   source: "manual" | "import";
   importJobId: string | null;
 };
+/**
+ * A sample payment (#72): an enrolment's two-instalment plan and a payment of the first
+ * instalment, recorded through app_record_payment() so the receipt and the commission accrual
+ * request are the database's. Amounts are made up and add up to the agreed price.
+ */
+export type SeedPayment = {
+  enrolmentId: string;
+  branchId: string;
+  /**
+   * ADR 0007 idempotency key, fixed so seeded data is predictable. The seed records each payment
+   * once; it is not a replay guard: paid_at is relative to the time of seeding, so the same call
+   * made later would differ in input and raise payment_idempotency_mismatch.
+   */
+  idempotencyKey: string;
+  method: "cash" | "bank_transfer";
+  instalments: { sequence: number; dueDate: string; amountVnd: number }[];
+};
 export type SeedConsent = {
   studentId: string;
   guardianId: string;
@@ -249,6 +266,7 @@ export type SeedRecords = {
   students: SeedStudent[];
   studentGuardians: SeedStudentGuardian[];
   enrolments: SeedEnrolment[];
+  payments: SeedPayment[];
   consents: SeedConsent[];
   importJob: SeedImport;
   draftImport: SeedDraftImport;
@@ -680,6 +698,25 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
       : [{ ...base, scope: "messages", decision: "granted" }, { ...base, scope: "data_use", decision: "granted" }];
   });
 
+  // One paid instalment per branch (#72), on the branch's last manual enrolment: imported
+  // enrolments stay without payments so the sample import can still be undone (defaults row 18).
+  const payments: SeedPayment[] = [b1, b2].map((b, i) => {
+    const e = enrolments.filter((x) => x.branchId === b && x.source === "manual").at(-1)!;
+    const first = Math.floor(e.agreedPriceVnd / 2 / 1000) * 1000;
+    const later = new Date(`${e.startDate}T00:00:00Z`);
+    later.setUTCDate(later.getUTCDate() + 30);
+    return {
+      enrolmentId: e.id,
+      branchId: b,
+      idempotencyKey: `00000000-0000-4000-800c-0000000${t}${String(i + 1).padStart(4, "0")}`,
+      method: i === 0 ? "cash" : "bank_transfer",
+      instalments: [
+        { sequence: 1, dueDate: e.startDate, amountVnd: first },
+        { sequence: 2, dueDate: later.toISOString().slice(0, 10), amountVnd: e.agreedPriceVnd - first },
+      ],
+    };
+  });
+
   const portalGuardian = guardians[0];
   const schedule = makeSchedule(
     createRng(deriveSeed(rng.int(0, 2 ** 31), `schedule-${t}`)),
@@ -697,6 +734,7 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
     students,
     studentGuardians,
     enrolments,
+    payments,
     consents,
     importJob: {
       job: {

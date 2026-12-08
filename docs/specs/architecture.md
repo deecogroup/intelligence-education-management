@@ -362,10 +362,10 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()`), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -1617,6 +1617,133 @@ app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid
   http(s) links only, in a new tab (AC2); 404 for an empty result; the Vietnamese labels of
   attendance statuses and marks.
 
+### Migrated: payments (issue #72, `drizzle/0032_payments.sql`)
+
+Schema v3 part 1 for slice A (#83-#88): instalments, payments, receipts and receipt numbers,
+plus the commission accrual outbox for slice D. Journal idx 30, tag `0032_payments` (`when`
+1796708000000, snapshot chained after `0031_portal_lessons`). `audit_log_action_check` is 0031's
+list plus `payment.recorded` and `payment.voided`. Rollback `drizzle/down/0032_payments.sql`
+refuses while any payment or payment audit entry exists (money rows and audit history are
+never dropped by a rollback); otherwise it drops the functions and the five tables and restores
+the action list (tested). Tested as `iem_app` in `tests/db/payments.test.ts`.
+
+| Table | Scope (RLS) | Extra restriction | App grants |
+|---|---|---|---|
+| `payment_schedule` (instalments) | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition`; trigger `payment_schedule_guard`: new rows `due`, `created_by`/`created_at` stamped from the context; only `due` -> `cancelled`; amount, date, sequence never change (binds the owner role too) | S I, U on `status`, `version`, `updated_at` |
+| `payment` (strictly append-only) | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition` (for the definers); restrictive DELETE `false`; trigger `payment_guard`: `created_at`/`last_write_xact` stamped, inserted unvoided, an update may only set the three void columns once | S |
+| `receipt` (strictly append-only) | branch | read `app_can_read_tuition`; insert `app_can_write_tuition`; restrictive UPDATE and DELETE `false` | S |
+| `receipt_counter` | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition`; restrictive DELETE `false` | S |
+| `commission_accrual_job` (outbox, ids only) | branch | read: `system` actor or `app_can_read_tuition`; insert `app_can_write_tuition` (the definers); update: `system` actor only; trigger `commission_accrual_job_guard`: new rows `pending`, only `pending` -> `done` with `processed_at` stamped | S, U on `status`, `processed_at`, `updated_at` |
+
+- **Restricted as whole tables** (`0006` §2, AC1-AC2): every table has `branch_id NOT NULL`, the
+  `tenant_branch_isolation` policy and restrictive per-command tuition policies. Teacher, HR,
+  anonymous (pre-sign-in and portal) and `system` contexts read zero rows of the four tuition
+  tables; the `system` actor reads only `commission_accrual_job`. Portal tuition comes with
+  its own definer helper (week 4).
+- **Writers** (AC4-AC5). The app role has SELECT only on `payment`, `receipt`, `receipt_counter`;
+  the only writers are two SECURITY DEFINER functions (pinned `search_path`, EXECUTE for
+  `iem_app`, in the definer inventory of `tests/db/portal-sign-in.test.ts`). None of the
+  tables' policies is `TO iem_app`, so inside the definers the owner role is bound by the same
+  policies, evaluated in the caller's context: the caller still needs tuition write rights at
+  the branch. Instalments are written by the app directly (rows only; the plan rules are slice
+  A's, defaults row 46: at most `payments.max_instalments`, default 6, amounts adding up to the
+  agreed price; a new plan cancels the `due` rows and inserts new ones in one transaction).
+
+```sql
+app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamptz,
+                   p_payment_schedule_id uuid, p_idempotency_key uuid)
+  RETURNS TABLE (payment_id uuid, receipt_id uuid, receipt_number text, branch_id uuid, replayed boolean)
+  -- signed-in staff (actor 'user') with app_can_write_tuition at the enrolment's branch and a
+  -- role in payments.record_roles; inserts payment, receipt (number from app_receipt_number)
+  -- and a 'payment_recorded' commission_accrual_job row in the caller's transaction
+app_void_payment(p_payment_id uuid, p_reason text)
+  RETURNS TABLE (payment_id uuid, enrolment_id uuid, branch_id uuid, amount_vnd bigint,
+                 voided_at timestamptz, own_same_day boolean)
+  -- role in payments.void_roles, or in payments.void_own_same_day_roles for a payment the
+  -- caller recorded on the same day (tenant time zone); reason 1-500 characters after trim;
+  -- enqueues 'payment_voided'; the receipt stays
+app_tuition_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at most 1000 ids
+  RETURNS TABLE (enrolment_id uuid, branch_id uuid, agreed_price_vnd bigint, paid_vnd bigint,
+                 balance_vnd bigint, status text)
+  -- agreed price = highest enrolment_price revision; paid = payments not voided; balance =
+  -- price - paid (negative when overpaid); status 'paid' | 'partly_paid' | 'unpaid' |
+  -- 'no_price' (no price row, issue #30: price and balance NULL). Only enrolments where
+  -- app_can_read_tuition(branch_id): teacher, HR and non-staff contexts get zero rows
+```
+
+  Errors carry the SQLSTATE and a constraint name (`PAYMENT_DB_ERRORS` in
+  `src/modules/records/payments.ts`): `42501` `payment_record_role` / `payment_void_role`,
+  `23503` `payment_enrolment_fk` / `payment_schedule_fk`, `23514` `payment_schedule_cancelled`,
+  `payment_amount_vnd_check` (amount not 1 to 999 999 999 999; also on
+  `payment_schedule`), `payment_method_check`, `payment_paid_at_check` (before 2000 or more
+  than five minutes in the future), `payment_already_voided`, `payment_void_reason_check`,
+  `23505` `payment_idempotency_mismatch`, `payment_tenant_idempotency_key_key` (race, below),
+  `receipt_tenant_receipt_number_key` (no free receipt number after 1000 attempts), `P0002`
+  `payment_not_found`, `22023` for a malformed setting. `recordPayment` throws a `RangeError`
+  before calling the database when `amountVnd` is not a safe integer; `getTuitionStatus`
+  drops ids that are not UUIDs (they are absent from the result, like invisible ones) and
+  binds one parameter per id. Overpayment and payments on finished or cancelled enrolments are not refused (no
+  rule yet; slice A may warn).
+- **TypeScript contract** (`@/modules/records`): `recordPayment(tx, input, request?)`,
+  `voidPayment(tx, { paymentId, reason }, request?)` (both write their audit entry in the same
+  transaction; a replay writes none) and `getTuitionStatus(tx, enrolmentIds)`. Slice A builds
+  validation, `can()` checks, screens and error copy on top.
+- **Idempotency** (ADR `0007`): stored on the row, `payment.idempotency_key` unique per tenant.
+  A repeat with the same input by the same user returns the first payment (`replayed = true`);
+  different input raises `payment_idempotency_mismatch`; two concurrent calls with one key:
+  the second fails on `payment_tenant_idempotency_key_key` and a retry returns the first. If
+  the first payment is not visible to the caller (another branch, or no longer readable), the
+  retry raises the same race error again, because the lookup runs under row security: the
+  client retries at most once and then reports `idempotency.mismatch` (a fresh key starts a
+  new payment). A generic idempotency table for other commands is still to come (ADR `0007`,
+  amended).
+- **Stamps**: `payment.last_write_xact` is set on INSERT only. A void does not stamp it
+  (`payment_guard` keeps it unchanged), so `app_xact_wrote(last_write_xact)` means "recorded
+  in this transaction", never "voided in this transaction"; read `voided_at`/`voided_by` for
+  voids.
+- **Receipt numbers** (AC3, defaults row 47). `app_receipt_number(branch, issued_at)` (internal,
+  no app EXECUTE) renders the tenant setting `payments.receipt_number_format` (JSON string;
+  tokens `{branch}` = branch code, `{yyyy}`/`{yy}` = year of issue in the tenant's time zone,
+  `{seq}`/`{seq:N}` = counter zero-padded to N digits and never truncated; default
+  `{branch}-{yyyy}-{seq:5}`; literal text is the prefix) with the per-branch counter for that
+  year (`payments.receipt_number_reset` `"yearly"`, default) or a single per-branch counter
+  (`"never"`, stored as year 0). The format must contain `{seq}` and `{branch}` once; a year
+  token when yearly and none when `"never"` (a counter that never restarts next to the year of
+  issue would render this year's numbers again, so the default format is refused with
+  `"never"`); and `{branch}` must start or end the format or be set off by a literal character
+  that is not a letter or digit on each side (`{branch}{yy}{seq}` is refused: `CS1`+`26`+`4`
+  and `CS12`+`6`+`4` both read `CS1264`). The counter row is taken with `INSERT ... ON CONFLICT DO UPDATE`, so
+  concurrent payments of a branch serialise on it until commit: distinct consecutive numbers,
+  and a rolled-back payment gives its number back (tested with two connections).
+  `receipt_tenant_receipt_number_key` backs uniqueness per tenant whatever the format, and
+  `app_record_payment()` skips a number that is already taken (a format or reset change, or a
+  branch code containing the separator) and draws the next one, up to 1000 times: numbers in
+  the caller's branches by a lookup, others by catching the unique key in a subtransaction
+  (nothing else about the other receipt is disclosed). Skipped counter values stay used. So a
+  settings change never locks a branch out of recording payments (tested).
+- **Commission accrual** (AC6, `0006` §2). The payment's transaction only inserts a
+  `commission_accrual_job` row (`payment_recorded` or `payment_voided`, unique per payment and
+  event, ids only). Smallest reversible option until #117: a plain outbox table, no pg-boss
+  call from SQL. #117's worker runs as the `system` actor, reads pending rows per tenant
+  (index `commission_accrual_job_tenant_pending_idx`), writes commission rows and marks the
+  request `done`. It will also need the payment amount: either the commission read helpers
+  get a `system` clause on `payment` or a definer returns the figures (decide with #117; today
+  `system` reads no payment row).
+- **Who records and voids** (defaults row 45, an owner question): tenant settings
+  `payments.record_roles` (default owner, branch_manager, accountant, sales),
+  `payments.void_roles` (default owner, branch_manager, accountant) and
+  `payments.void_own_same_day_roles` (default sales), JSON arrays of tuition roles, read by
+  the definers through the internal `app_payment_roles_setting()`. A setting can narrow the
+  tuition roles, never add teacher or HR (22023).
+- **Rounding** (defaults row 33): nothing here rounds; amounts are entered in whole đồng.
+  Splitting an agreed price into instalments uses slice A's shared rounding function.
+- **Deletion**: an enrolment with payments cannot be deleted (`payment_enrolment_fk` NO
+  ACTION), so an import with paid enrolments cannot be undone (defaults row 18: a payment
+  "uses" the record). Instalments are lines of the enrolment and cascade with it, like
+  `enrolment_price`.
+- **Seed**: each seed tenant has a two-instalment plan and one paid instalment per branch,
+  recorded through `app_record_payment()` (receipt `<branch code>-<year>-00001`).
+
 ## 5. Open items
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
@@ -1690,6 +1817,12 @@ app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid
   have `occasion = ''`); teacher-triggered guardian messages (absent notice) need either a
   definer that enqueues for a student's linked guardians or the worker fanning out a student
   request (#80 asks the architect).
+- **Payments follow-ups** (`0032`, #72): the commission job (#117) needs to read payment
+  amounts as the `system` actor (a `system` clause or a definer, see "Migrated: payments");
+  portal tuition reads (week 4); refunds, transfers, pauses and overdue (week 4 schema); a
+  payment-history import (#87) must write through `app_record_payment()` or a sibling definer,
+  and decides whether such payments may be undone with their import; a generic idempotency
+  store for other commands (ADR `0007`).
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.
