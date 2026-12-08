@@ -2925,7 +2925,7 @@ app_registration_form_detail(p_enrolment_id uuid)   -- SECURITY INVOKER, STABLE;
   `getRegistrationForm`; null or `form.student.id !== studentId` → `notFound()` (404);
   `blockedBy` → an error state with `t(\`errors.${blockedBy}\`)` (HTTP-equivalent 409) and a
   link back to the enrolment page, no audit; else `recordRegistrationFormPrint(tx, form,
-  auditRequestFromHeaders(...))` and render. `export const dynamic = "force-dynamic"`.
+  auditRequestFromHeaders(...))` and render. `await connection()` (from `next/server`) at the top of the page, so a prefetch render never reaches the audit write; the project uses `cacheComponents`, so no `dynamic` export.
 - **Entry point**: on the enrolment page, a "In phiếu ghi danh" link (shown only when
   `can(ctx, "read", "tuition")` at the enrolment's branch) with `prefetch={false}`.
 - **Print layout**: `@page { size: A4; margin: 15mm }`; screen chrome, the print button

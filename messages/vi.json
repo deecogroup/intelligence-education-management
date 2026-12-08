@@ -2244,6 +2244,9 @@
     "noGuardians": "Chưa có phụ huynh nào được liên kết.",
     "primary": "Liên hệ chính",
     "guardianLine": "{relationship}: {name} · {phone}",
+    "guardianLinePrimary": "{relationship}: {name} · {phone} (Liên hệ chính)",
+    "courseWithLevel": "{name} ({level})",
+    "discountValue": "-{amount}",
     "instalmentOf": "Đợt {n}/{count}",
     "columns": {
       "instalment": "Đợt đóng",
@@ -2563,6 +2566,7 @@
         "help": "Văn bản thường, tối đa 4000 ký tự. Xuống dòng được giữ nguyên; để một dòng trống giữa các đoạn; dòng bắt đầu bằng \"- \" là một mục liệt kê. Để trống thì phiếu in nội dung mẫu. Thay đổi áp dụng cho các phiếu in sau đó."
       }
     },
-    "textCount": "{count}/{max} ký tự"
+    "textCount": "{count}/{max} ký tự",
+    "textOverLimit": "Vượt quá giới hạn, hãy rút gọn trước khi lưu."
   }
 }

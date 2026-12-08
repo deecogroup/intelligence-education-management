@@ -90,7 +90,7 @@ async function RegistrationFormView({
     form.quantity.unit === "months" ? t("monthsCount", { count: form.quantity.count }) : t("sessionsCount", { count: form.quantity.count });
   const rows: { key: string; label: string; value: string }[] = [
     { key: "branch", label: t("fields.branch"), value: form.branch.name },
-    { key: "course", label: t("fields.course"), value: form.course.level ? `${form.course.name} (${form.course.level})` : form.course.name },
+    { key: "course", label: t("fields.course"), value: form.course.level ? t("courseWithLevel", { name: form.course.name, level: form.course.level }) : form.course.name },
     { key: "startDate", label: t("fields.startDate"), value: formatDate(form.startDate) },
     { key: "quantity", label: form.quantity.unit === "months" ? t("fields.months") : t("fields.sessions"), value: unitCount },
     ...(form.salespersonName ? [{ key: "salesperson", label: t("fields.salesperson"), value: form.salespersonName }] : []),
@@ -99,7 +99,7 @@ async function RegistrationFormView({
     ...(price.discountVnd !== null && price.listPriceVnd !== null
       ? [
           { key: "listPrice", label: t("fields.listPrice"), value: formatVnd(price.listPriceVnd) },
-          { key: "discount", label: t("fields.discount"), value: `-${formatVnd(price.discountVnd)}` },
+          { key: "discount", label: t("fields.discount"), value: t("discountValue", { amount: formatVnd(price.discountVnd) }) },
         ]
       : []),
     { key: "agreedPrice", label: t("fields.agreedPrice"), value: formatVnd(price.agreedPriceVnd), strong: true },
@@ -177,8 +177,7 @@ async function RegistrationFormView({
             <ul className="flex flex-col gap-1 text-sm" data-testid="registration-form-guardians">
               {form.guardians.map((g) => (
                 <li key={g.id} className="break-words">
-                  {t("guardianLine", { relationship: t(`relationship.${g.relationship}`), name: g.fullName, phone: formatVnPhone(g.phone) })}
-                  {g.isPrimary ? ` (${t("primary")})` : ""}
+                  {t(g.isPrimary ? "guardianLinePrimary" : "guardianLine", { relationship: t(`relationship.${g.relationship}`), name: g.fullName, phone: formatVnPhone(g.phone) })}
                 </li>
               ))}
             </ul>
@@ -259,7 +258,7 @@ async function RegistrationFormView({
               ) : (
                 <p key={i} className="break-words">
                   {b.lines.map((line, j) => (
-                    <span key={j}>
+                    <span key={j} className="whitespace-pre-wrap">
                       {j > 0 ? <br /> : null}
                       {line}
                     </span>

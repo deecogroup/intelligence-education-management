@@ -559,12 +559,12 @@ function RuleField({
       case "text":
         if (def.format === "policy_text") {
           const text = typeof draft === "string" ? draft : "";
+          const over = [...text.normalize("NFC")].length > def.maxLength!;
           return (
             <div className="flex flex-col gap-1">
               <Textarea
                 id={inputId}
                 rows={12}
-                maxLength={def.maxLength}
                 className={`${FOCUS_MARGIN}`}
                 disabled={disabled}
                 value={text}
@@ -573,13 +573,15 @@ function RuleField({
                 {...invalid}
               />
               <p
-                className="text-xs text-muted-foreground tabular-nums"
+                className={`text-xs tabular-nums ${over ? "font-medium text-destructive" : "text-muted-foreground"}`}
                 data-testid="policy-text-count"
+                data-over={over ? "true" : undefined}
               >
                 {t("textCount", {
-                  count: [...text].length,
+                  count: [...text.normalize("NFC")].length,
                   max: def.maxLength,
                 })}
+                {over ? ` ${t("textOverLimit")}` : ""}
               </p>
             </div>
           );

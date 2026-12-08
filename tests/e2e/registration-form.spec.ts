@@ -285,9 +285,9 @@ test("AC3: the owner edits the policy text; the next form shows it without the p
     // Over the limit is refused next to the field.
     await owner.page.goto(rulesUrl);
     await expect(row.getByText("Đã thay đổi")).toBeVisible();
-    // The browser limits typing to 4000; lift the limit to prove the server refuses more.
-    await area.evaluate((el: HTMLTextAreaElement) => el.removeAttribute("maxlength"));
+    // No client-side truncation: the counter warns and the server refuses on save.
     await area.fill("a".repeat(4001));
+    await expect(row.getByTestId("policy-text-count")).toHaveAttribute("data-over", "true");
     await row.locator("xpath=ancestor::form").getByRole("button", { name: "Lưu" }).click();
     await expect(row.getByRole("alert").or(row.locator("[aria-invalid=true]")).first()).toBeVisible();
 

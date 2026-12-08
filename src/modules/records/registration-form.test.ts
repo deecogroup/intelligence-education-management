@@ -40,6 +40,11 @@ const row = (over: Partial<RegistrationFormRow> = {}): RegistrationFormRow => ({
 });
 
 describe("policyBlocks", () => {
+  it("keeps leading spaces of indented lines for the page to render", () => {
+    const blocks = policyBlocks("Rules:\n    - indented item\n  two spaces");
+    expect(blocks).toEqual([{ type: "paragraph", lines: ["Rules:", "    - indented item", "  two spaces"] }]);
+  });
+
   it("splits paragraphs on blank lines and keeps line breaks", () => {
     expect(policyBlocks("A1\nA2\n\n\nB")).toEqual([
       { type: "paragraph", lines: ["A1", "A2"] },
