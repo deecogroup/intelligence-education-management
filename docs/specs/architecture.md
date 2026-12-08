@@ -1638,7 +1638,7 @@ the action list (tested). Tested as `iem_app` in `tests/db/payments.test.ts`.
 
 | Table | Scope (RLS) | Extra restriction | App grants |
 |---|---|---|---|
-| `payment_schedule` (instalments) | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition`; trigger `payment_schedule_guard`: new rows `due`, `created_by`/`created_at` stamped from the context; only `due` -> `cancelled`; amount, date, sequence never change (binds the owner role too) | S I, U on `status`, `version`, `updated_at` |
+| `payment_schedule` (instalments) | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition`; trigger `payment_schedule_guard`: new rows `due`, `created_by`/`created_at` stamped from the context; only `due` -> `cancelled`. Since `0036` (#83): written only by `app_replace_payment_schedule()` (see "Migrated: payment schedule editing") | S (was S I, U on `status`, `version`, `updated_at` until `0036`) |
 | `payment` (strictly append-only) | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition` (for the definers); restrictive DELETE `false`; trigger `payment_guard`: `created_at`/`last_write_xact` stamped, inserted unvoided, an update may only set the three void columns once | S |
 | `receipt` (strictly append-only) | branch | read `app_can_read_tuition`; insert `app_can_write_tuition`; restrictive UPDATE and DELETE `false` | S |
 | `receipt_counter` | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition`; restrictive DELETE `false` | S |
@@ -1654,9 +1654,8 @@ the action list (tested). Tested as `iem_app` in `tests/db/payments.test.ts`.
   `iem_app`, in the definer inventory of `tests/db/portal-sign-in.test.ts`). None of the
   tables' policies is `TO iem_app`, so inside the definers the owner role is bound by the same
   policies, evaluated in the caller's context: the caller still needs tuition write rights at
-  the branch. Instalments are written by the app directly (rows only; the plan rules are slice
-  A's, defaults row 46: at most `payments.max_instalments`, default 6, amounts adding up to the
-  agreed price; a new plan cancels the `due` rows and inserts new ones in one transaction).
+  the branch. Instalments: since `0036` (#83) written only by `app_replace_payment_schedule()`,
+  which enforces the plan rules (see "Migrated: payment schedule editing").
 
 ```sql
 app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamptz,
@@ -1683,7 +1682,8 @@ app_tuition_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at mos
   Errors carry the SQLSTATE and a constraint name (`PAYMENT_DB_ERRORS` in
   `src/modules/records/payments.ts`): `42501` `payment_record_role` / `payment_void_role`,
   `23503` `payment_enrolment_fk` / `payment_schedule_fk`, `23514` `payment_schedule_cancelled`,
-  `payment_amount_vnd_check` (amount not 1 to 999 999 999 999; also on
+  `payment_schedule_mismatch` (since `0036`: the instalment's schedule no longer adds up to the
+  current agreed price), `payment_amount_vnd_check` (amount not 1 to 999 999 999 999; also on
   `payment_schedule`), `payment_method_check`, `payment_paid_at_check` (before 2000 or more
   than five minutes in the future), `payment_already_voided`, `payment_void_reason_check`,
   `23505` `payment_idempotency_mismatch`, `payment_tenant_idempotency_key_key` (race, below),
@@ -1862,6 +1862,96 @@ app_message_family_guardians(p_message_id uuid) RETURNS TABLE (guardian_id uuid)
   plain portal address when `portal_account_id` is NULL, `value_missing` when a used value is
   NULL, pg-boss setup and grants, and refreshing `portal_account_student` at portal-link
   sign-in.
+
+### Migrated: payment schedule editing (issue #83, `drizzle/0036_payment_schedule_edit.sql`)
+
+Journal idx 33, tag `0036_payment_schedule_edit` (`when` 1796716000000, snapshot
+`0036_snapshot.json` chained after `0033_message_render`; number 0036 is claimed by #218; the only Drizzle-visible change
+is `audit_log_action_check` plus `payment_schedule.changed`). Rollback
+`drizzle/down/0036_payment_schedule_edit.sql` restores 0032's `app_record_payment` and
+`payment_schedule_guard`, the app's INSERT and status UPDATE grants, 0034's
+`app_audit_action_category` and action list, and drops the three functions; rows edited in place
+stay valid 0032 rows; it refuses while `payment_schedule.changed` entries exist (tested). Tested
+as `iem_app` in `tests/db/payment-schedule.test.ts` (AC2-AC6, roles, concurrency with two
+connections, rollback).
+
+**Design decisions.**
+
+- **One writer, whole schedule.** The app role lost INSERT/UPDATE on `payment_schedule`;
+  `app_replace_payment_schedule()` (SECURITY DEFINER, in the definer inventory) saves the whole
+  schedule in one call. `payment_schedule_guard` now refuses any INSERT or UPDATE without the
+  transaction-local marker `app.payment_schedule_replace = 'on'`, which only the definer sets
+  (42501 `payment_schedule_writer`, binds the owner role too; the app could set the marker but
+  has no table privilege).
+- **Kept instalments are edited in place**, not cancelled and re-inserted: an element with an
+  `id` keeps that row, so payments (whose `payment_schedule_id` never changes) stay attached and
+  "paid per instalment" stays a plain sum. Date, amount and position may change while the row
+  is `due` (`version` + 1). Left-out rows are cancelled (kept as history). The 0032 promise
+  "amounts never change" is dropped for instalments (never for payments); the audit entry
+  records each save.
+- **AC3 in the guard** (binds every writer): a row with payments that are not voided is never
+  cancelled (`payment_schedule_paid_removed`); its amount never drops below the paid sum
+  (`payment_schedule_below_paid`). The rule is "not lowered below paid", so an overpaid
+  instalment keeps its amount and may move. Voided payments do not count.
+- **AC2**: sum of the saved instalments = current agreed price (highest `enrolment_price`
+  revision), exactly; no price row = refused (`payment_schedule_no_price`). An empty array is a
+  valid input and only matches a price of 0.
+- **AC4**: no stored flag. `app_payment_schedule_status()` compares the `due` sum with the current
+  price on every read (`mismatch`), and `app_record_payment()` refuses a payment that names an
+  instalment while the enrolment's schedule does not match (`payment_schedule_mismatch`). A
+  payment naming no instalment is still accepted.
+- **Settings** (defaults row 46, owner question): `payments.max_instalments` (JSON integer
+  1-99, default 6; counts all instalments of the saved schedule) and `payments.schedule_roles`
+  (JSON array of tuition roles, default owner, branch_manager, accountant, sales; read with
+  `app_payment_roles_setting`, so it can narrow, never add teacher or HR). Malformed: 22023.
+- **Concurrency**: optimistic, on a schedule stamp = md5 of the `due` rows' `id:version`
+  (`app_payment_schedule_stamp`, md5('') when empty). The definer takes a transaction advisory
+  lock on the enrolment (serialises saves, also of empty schedules), then `FOR UPDATE` on the
+  `due` rows, then compares the stamp (40001 `payment_schedule_stale`). `app_record_payment()`
+  takes `FOR SHARE` on the named instalment, so a payment and a save of the same schedule run one
+  after the other and the second sees the first (tested both ways with committed transactions).
+  A concurrent price change is not locked: the schedule then shows `mismatch` and is adjusted.
+
+```sql
+app_replace_payment_schedule(p_enrolment_id uuid, p_expected_stamp text, p_instalments jsonb)
+  RETURNS TABLE (enrolment_id uuid, branch_id uuid, schedule_stamp text, instalment_count integer,
+                 total_vnd bigint, added integer, changed integer, removed integer)
+  -- SECURITY DEFINER, VOLATILE. p_instalments: JSON array in instalment order of
+  -- {"id"?: uuid|null, "dueDate": "YYYY-MM-DD", "amountVnd": integer}; sequence = position.
+  -- An unchanged save writes nothing (zeros, same stamp).
+app_payment_schedule_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at most 1000 ids
+  RETURNS TABLE (enrolment_id uuid, branch_id uuid, agreed_price_vnd bigint, scheduled_vnd bigint,
+                 instalment_count integer, status text, schedule_stamp text)
+  -- status 'matches' | 'mismatch' | 'none' (no instalments) | 'no_price'; rows only where
+  -- app_can_read_tuition(branch_id): teacher, HR and non-staff contexts get zero rows
+app_payment_schedule_stamp(p_enrolment_id uuid) RETURNS text   -- SECURITY INVOKER, STABLE
+```
+
+Errors (`PAYMENT_SCHEDULE_DB_ERRORS` in `src/modules/records/payments.ts`), in check order:
+`42501` `payment_schedule_role` (not a staff user, role not in `payments.schedule_roles`, or no
+tuition write right: checked before the lookup, so teacher/HR get 403 not 404); `22004` null
+argument; `22023` `payment_schedule_input` (not an array, unknown key, id not a UUID, date not a
+calendar `YYYY-MM-DD`, amount not a JSON integer, id given twice); `23514`
+`payment_schedule_max_instalments`, `payment_schedule_amount_vnd_check` (1 to 999 999 999 999),
+`payment_schedule_due_date_check` (2000-2099), `payment_schedule_due_date_order` (non-decreasing);
+`23503` `payment_schedule_enrolment_fk` (enrolment not visible: 404); `40001`
+`payment_schedule_stale` (reload; not a retry case); `23503` `payment_schedule_fk` (kept id is
+not a `due` instalment of the enrolment); `23514` `payment_schedule_no_price`,
+`payment_schedule_sum_mismatch` (DETAIL `agreed_price_vnd=<n> total_vnd=<n>`),
+`payment_schedule_paid_removed`, `payment_schedule_below_paid` (DETAIL `paid_vnd=<n>`).
+`paymentScheduleErrorFigures(err)` parses the DETAIL figures for the AC2 message.
+
+- **TypeScript contract** (`@/modules/records`): `getPaymentScheduleStatus(tx, enrolmentIds)`,
+  `getPaymentSchedule(tx, enrolmentId)` (status plus `due` instalments with `paidVnd` and
+  `paid` = `paid` | `partly_paid` | `unpaid`; null when not readable) and
+  `replacePaymentSchedule(tx, { enrolmentId, expectedStamp, instalments }, request?)` (writes
+  `payment_schedule.changed` in the same transaction unless nothing changed; `RangeError` for an
+  amount that is not a safe integer). AC1's proposal (one instalment of the full price due on the
+  start date) is built by the screen when `match = 'none'`.
+- **Audit** `payment_schedule.changed`: entity the `enrolment`, branch the enrolment's; metadata
+  `instalmentCount`, `added`, `changed`, `removed`, `totalVnd` (never dates or per-instalment
+  amounts). Restricted as `tuition` (`app_audit_action_category` and `AUDIT_RESTRICTED_ACTIONS`).
+- **Seed**: the sample plans are written through `app_replace_payment_schedule()`.
 
 ## 5. Open items
 

@@ -18,6 +18,7 @@ import {
   type StudentDeps,
 } from "@/features/students/service";
 import { createEnrolment } from "@/features/enrolments/service";
+import { savePaymentSchedule } from "@/features/payment-schedules/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { ok, type Result } from "@/lib/errors";
@@ -81,4 +82,9 @@ export async function recordAbsenceAction(input: unknown) {
 /** Issue #96 AC5: delete an announced absence before it starts. */
 export async function deleteAbsenceAction(input: unknown) {
   return run(deleteAbsence, input);
+}
+
+/** Issue #83: save an enrolment's payment schedule (the whole schedule, with the loaded stamp). */
+export async function savePaymentScheduleAction(input: unknown) {
+  return run(savePaymentSchedule, input);
 }

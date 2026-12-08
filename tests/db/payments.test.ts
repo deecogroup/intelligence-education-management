@@ -4,7 +4,8 @@
 // * payment_schedule, payment, receipt, receipt_counter: tuition family, restricted as whole
 //   tables (ADR 0006 §2); teacher, HR, anonymous and system contexts read nothing.
 // * app_record_payment() / app_void_payment() are the only writers of payments, receipts and
-//   counters; amounts never change (void plus new payment).
+//   counters; amounts never change (void plus new payment). Instalments are written only by
+//   app_replace_payment_schedule() (#83, tests/db/payment-schedule.test.ts).
 // * Receipt numbers: per branch and year, format a tenant setting, unique per tenant.
 // * Commission accrual is only enqueued (commission_accrual_job), for the system actor.
 import { readFileSync } from "node:fs";
@@ -255,59 +256,39 @@ describe("the app role cannot write payments, receipts or counters directly (AC4
   });
 });
 
-describe("payment_schedule (instalments)", () => {
+describe("payment_schedule (instalments): written only by app_replace_payment_schedule (#83)", () => {
+  // The schedule rules themselves are tested in tests/db/payment-schedule.test.ts.
   const insertPlan = (enrolmentId: string, branchId: string, sequence: number, amount = 100_000) =>
-    sql`insert into payment_schedule (tenant_id, branch_id, enrolment_id, sequence, due_date, amount_vnd, created_by)
-        values (${A.id}, ${branchId}, ${enrolmentId}, ${sequence}, '2027-02-01', ${amount}, ${userId("teacher")}) returning id, created_by, status`;
+    sql`insert into payment_schedule (tenant_id, branch_id, enrolment_id, sequence, due_date, amount_vnd)
+        values (${A.id}, ${branchId}, ${enrolmentId}, ${sequence}, '2027-02-01', ${amount}) returning id`;
 
-  it.each(["owner", "branch_manager", "accountant"] as const)("%s adds instalments; created_by is the database's", async (role) => {
-    const r = await inRollback(ctx(role, [B1]), (tx) => rows<{ created_by: string; status: string }>(tx, insertPlan(PAY1.enrolmentId, B1, 3)));
-    expect(r).toEqual([{ id: expect.any(String), created_by: userId(role), status: "due" }]);
-  });
-
-  it.each(["teacher", "hr"] as const)("%s cannot add instalments (row security)", async (role) => {
-    const f = await inRollback(ctx(role, [B1]), (tx) => fails(tx, insertPlan(PAY1.enrolmentId, B1, 3)));
-    expect(f.message).toMatch(/row-level security/);
-  });
-
-  it("sales of branch 2 cannot add an instalment at branch 1", async () => {
-    const f = await inRollback(ctx("sales", [B2]), (tx) => fails(tx, insertPlan(PAY1.enrolmentId, B1, 3)));
-    expect(f.message).toMatch(/row-level security/);
-  });
-
-  it("an instalment amount is 1 to 999 999 999 999 VND", async () => {
-    const r = await inRollback(ctx("owner"), async (tx) => ({
-      tooLarge: await fails(tx, insertPlan(PAY1.enrolmentId, B1, 3, 1_000_000_000_000)),
-      zero: await fails(tx, insertPlan(PAY1.enrolmentId, B1, 3, 0)),
-      largest: (await rows(tx, insertPlan(PAY1.enrolmentId, B1, 3, 999_999_999_999))).length,
+  it.each(["owner", "accountant", "sales", "teacher"] as const)("%s: the app role cannot insert or update instalments (42501)", async (role) => {
+    const r = await inRollback(ctx(role, [B1]), async (tx) => ({
+      insert: await fails(tx, insertPlan(PAY1.enrolmentId, B1, 3)),
+      cancel: await fails(tx, sql`update payment_schedule set status = 'cancelled' where enrolment_id = ${PAY1.enrolmentId}`),
     }));
-    expect(r.tooLarge).toMatchObject({ code: "23514", constraint: "payment_schedule_amount_vnd_check" });
-    expect(r.zero).toMatchObject({ code: "23514", constraint: "payment_schedule_amount_vnd_check" });
-    expect(r.largest).toBe(1);
+    expect(r.insert.code).toBe("42501");
+    expect(r.cancel.code).toBe("42501");
   });
 
-  it("an instalment cannot point at another tenant's enrolment", async () => {
-    const other = B.records.payments[0];
-    const f = await inRollback(ctx("owner"), (tx) => fails(tx, insertPlan(other.enrolmentId, B1, 3)));
-    expect(f.code).toBe("23503");
+  it("the owner role outside the definer is refused too (payment_schedule_guard, payment_schedule_writer)", async () => {
+    const r = await inRollback(
+      ctx("owner"),
+      async (tx) => ({
+        insert: await fails(tx, insertPlan(PAY1.enrolmentId, B1, 3)),
+        cancel: await fails(tx, sql`update payment_schedule set status = 'cancelled' where enrolment_id = ${PAY1.enrolmentId}`),
+        amount: await fails(tx, sql`update payment_schedule set amount_vnd = amount_vnd + 1 where enrolment_id = ${PAY1.enrolmentId}`),
+      }),
+      owner.db,
+    );
+    for (const f of Object.values(r)) expect(f).toMatchObject({ code: "42501", constraint: "payment_schedule_writer" });
   });
 
-  it("a new plan cancels the old rows; cancelled stays cancelled; sequences are unique among due rows", async () => {
-    const r = await inRollback(ctx("accountant"), async (tx) => {
-      const dup = await fails(tx, insertPlan(PAY1.enrolmentId, B1, 1));
-      const cancelled = await rows<{ status: string; version: number }>(
-        tx,
-        sql`update payment_schedule set status = 'cancelled', version = version + 1
-            where enrolment_id = ${PAY1.enrolmentId} and sequence = 2 returning status, version`,
-      );
-      const reopened = await fails(tx, sql`update payment_schedule set status = 'due' where enrolment_id = ${PAY1.enrolmentId} and sequence = 2`);
-      const replaced = await rows(tx, insertPlan(PAY1.enrolmentId, B1, 2, 50_000));
-      return { dup, cancelled, reopened, replaced: replaced.length };
-    });
-    expect(r.dup).toMatchObject({ code: "23505", constraint: "payment_schedule_tenant_enrolment_sequence_key" });
-    expect(r.cancelled).toEqual([{ status: "cancelled", version: 2 }]);
-    expect(r.reopened).toMatchObject({ code: "23514", constraint: "payment_schedule_status_transition" });
-    expect(r.replaced).toBe(1);
+  it("an instalment amount is 1 to 999 999 999 999 VND (table CHECK, kept)", async () => {
+    const r = await inRollback(ctx("owner"), (tx) =>
+      rows<{ def: string }>(tx, sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'payment_schedule_amount_vnd_check'`),
+    );
+    expect(r[0].def).toMatch(/amount_vnd > 0.*amount_vnd < '?1000000000000/);
   });
 });
 
@@ -369,10 +350,19 @@ describe("app_record_payment (AC3, AC5, AC6)", () => {
   it("checks the instalment, the amount, the method and the paid-at time", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const [other] = await rows<{ id: string }>(tx, sql`select id from payment_schedule where enrolment_id = ${PAY2.enrolmentId} limit 1`);
-      const [mine] = await rows<{ id: string }>(
+      // Replace instalment 2 by a new one of the same amount and date: the old row is cancelled.
+      const plan = await rows<{ id: string; sequence: number; due_date: string; amount_vnd: string }>(
         tx,
-        sql`update payment_schedule set status = 'cancelled' where enrolment_id = ${PAY1.enrolmentId} and sequence = 2 returning id`,
+        sql`select id, sequence, due_date::text, amount_vnd from payment_schedule
+             where enrolment_id = ${PAY1.enrolmentId} and status = 'due' order by sequence`,
       );
+      const [st] = await rows<{ s: string }>(tx, sql`select app_payment_schedule_stamp(${PAY1.enrolmentId}::uuid) as s`);
+      const items = [
+        { id: plan[0].id, dueDate: plan[0].due_date, amountVnd: Number(plan[0].amount_vnd) },
+        { dueDate: plan[1].due_date, amountVnd: Number(plan[1].amount_vnd) },
+      ];
+      await tx.execute(sql`select * from app_replace_payment_schedule(${PAY1.enrolmentId}::uuid, ${st.s}, ${JSON.stringify(items)}::jsonb)`);
+      const mine = plan[1];
       return {
         otherEnrolment: await fails(tx, record(PAY1.enrolmentId, 100_000, { scheduleId: other.id })),
         cancelled: await fails(tx, record(PAY1.enrolmentId, 100_000, { scheduleId: mine.id })),

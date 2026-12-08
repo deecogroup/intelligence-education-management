@@ -362,7 +362,7 @@ export const ENROLMENT_STATUSES = ["active", "finished", "cancelled"] as const;
 export type EnrolmentStatus = (typeof ENROLMENT_STATUSES)[number];
 export const ENROLMENT_SOURCES = ["manual", "import"] as const;
 /**
- * Instalment rows (issue #72): `due` until a new plan replaces it (`cancelled`). Whether an
+ * Instalment rows (issue #72): `due` until a schedule save removes it (`cancelled`). Whether an
  * instalment is paid is derived from payments, never stored (no row to keep in sync).
  */
 export const PAYMENT_SCHEDULE_STATUSES = ["due", "cancelled"] as const;
@@ -396,8 +396,16 @@ export const PAYMENT_SETTINGS = {
   voidRoles: "payments.void_roles",
   /** JSON array of roles that void only their own payments, on the day recorded. Default: sales. */
   voidOwnSameDayRoles: "payments.void_own_same_day_roles",
-  /** JSON integer, read by slice A (not the database): most instalments per enrolment. Default 6. */
+  /**
+   * JSON integer 1 to 99: most `due` instalments per enrolment, enforced by
+   * app_replace_payment_schedule() (migration 0036, issue #83). Default 6.
+   */
   maxInstalments: "payments.max_instalments",
+  /**
+   * JSON array of roles that save payment schedules (migration 0036, issue #83). Default: owner,
+   * branch_manager, accountant, sales.
+   */
+  scheduleRoles: "payments.schedule_roles",
 } as const;
 export const IMPORT_JOB_STATUSES = [
   "mapping",
@@ -1190,11 +1198,13 @@ export const enrolmentPrice = pgTable(
 
 /**
  * Instalment plan of an enrolment (issue #72; ADR 0006 §2: restricted as a whole table, tuition
- * family). Amounts, dates and sequence never change after insert: a new plan cancels the old
- * rows (status `due` -> `cancelled`, the only UPDATE the app may make) and inserts new ones.
- * How many instalments and whether they must add up to the agreed price are slice A rules read
- * from tenant settings (defaults row 46), not database constraints. Paid or not is derived
- * from `payment`, never stored. Removed only with its enrolment (lines of the enrolment).
+ * family). Written only by app_replace_payment_schedule() (SECURITY DEFINER, migration 0036,
+ * issue #83; the app role has SELECT only): it saves the whole schedule at once, adding up to
+ * the current agreed price, at most `payments.max_instalments` rows. A kept instalment is
+ * updated in place (date, amount, position; `version` + 1) so its payments stay attached; a
+ * removed one is cancelled (`due` -> `cancelled`, never back), and never while it has payments
+ * that are not voided; its amount never drops below what was paid (payment_schedule_guard).
+ * Paid or not is derived from `payment`, never stored. Removed only with its enrolment.
  */
 export const paymentSchedule = pgTable(
   "payment_schedule",

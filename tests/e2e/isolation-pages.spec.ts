@@ -37,6 +37,9 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/students/[studentId]/edit": { action: "write", resource: "students" },
   "/staff/students/[studentId]/enrol": { action: "write", resource: "enrolments" },
   "/staff/students/[studentId]/absences": { action: "write", resource: "students" },
+  // Payment schedule of an enrolment (issue #83): the tuition roles of the branch; HR and
+  // teachers are refused (AC6).
+  "/staff/students/[studentId]/enrolments/[enrolmentId]": { action: "read", resource: "tuition" },
   "/staff/courses/[courseId]/syllabus": { action: "read", resource: "courses" },
   // Teacher shell (issue #40): the timetable screens are for teachers, the owner and branch
   // managers (who get a pointer to the teacher list); sales, accountant and HR are refused.
@@ -54,6 +57,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/classes/[classId]/sessions/[sessionId]/report": { action: "read", resource: "lesson_reports" },
 };
 
+/** The branch-1 seed enrolment with a two-instalment schedule and one payment (#72, #83). */
+const PAID1 = SEED.A.records.enrolments.find((e) => e.id === SEED.A.records.payments.find((p) => p.branchId === SEED.A.branches[0].id)!.enrolmentId)!;
 const TN1A = SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!;
 const TN1A_SESSION = SEED.A.records.schedule.sessions.find((s) => s.classId === TN1A.id)!;
 
@@ -78,6 +83,8 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   "/staff/students/[studentId]/enrol": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/absences": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/courses/[courseId]/syllabus": SEED.A.records.courses[0].id,
+  // Sales (branch 2 only) get the 404 page for this branch-1 enrolment.
+  "/staff/students/[studentId]/enrolments/[enrolmentId]": [PAID1.studentId, PAID1.id],
 };
 
 type StaffPage = { path: string; permission: SectionPermission; shell: ShellKind };

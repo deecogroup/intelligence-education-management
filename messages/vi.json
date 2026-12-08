@@ -617,6 +617,18 @@
       "carry_over_required": "Học chưa hết bài: hãy chọn phần chưa dạy hoặc ghi chú phần còn lại.",
       "session_cancelled": "Buổi học này đã hủy nên không có báo cáo buổi học.",
       "due_before_session": "Hạn nộp không được trước ngày học ({date})."
+    },
+    "payment_schedule": {
+      "empty": "Lịch đóng học phí cần ít nhất một đợt đóng.",
+      "too_many": "Lịch đóng học phí chỉ được có tối đa {max} đợt đóng.",
+      "invalid_date": "Hạn đóng không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
+      "invalid_amount": "Số tiền phải là số đồng lớn hơn 0, ví dụ 1.500.000.",
+      "sum_mismatch": "Tổng các đợt đóng ({total}) không khớp học phí áp dụng ({agreed}): {direction, select, short {còn thiếu {difference}} other {thừa {difference}}}.",
+      "sum_mismatch_plain": "Tổng các đợt đóng không khớp học phí áp dụng. Vui lòng kiểm tra lại số tiền.",
+      "below_paid": "Số tiền không được thấp hơn số đã đóng cho đợt này.",
+      "below_paid_amount": "Số tiền của một đợt đóng không được thấp hơn số đã đóng ({paid}).",
+      "paid_removed": "Không thể xóa đợt đóng đã có thanh toán. Vui lòng tải lại trang.",
+      "no_price": "Ghi danh này chưa có học phí áp dụng nên chưa thể lập lịch đóng học phí."
     }
   },
   "messageTemplates": {
@@ -1040,7 +1052,6 @@
         "none": "Chưa có xác nhận đồng ý"
       },
       "consentAt": "ngày {date}",
-      "payments": "Học phí",
       "attendance": "Điểm danh",
       "messages": "Tin nhắn",
       "comingSoon": "Phần này sẽ có trong các bản cập nhật tới.",
@@ -1845,6 +1856,69 @@
         "child": "Chương trình học sẽ hiện ở đây khi lớp của học viên có chương trình học.",
         "self": "Chương trình học sẽ hiện ở đây khi lớp của bạn có chương trình học."
       }
+    }
+  },
+  "paymentSchedule": {
+    "title": "Lịch đóng học phí",
+    "subtitle": "{name} · {code} · {branch}",
+    "enrolment": "Ghi danh",
+    "fields": {
+      "course": "Khóa học",
+      "branch": "Chi nhánh",
+      "startDate": "Ngày bắt đầu",
+      "status": "Trạng thái",
+      "sessions": "Số buổi",
+      "agreedPrice": "Học phí áp dụng",
+      "scheduled": "Tổng các đợt đóng"
+    },
+    "sessionsCount": "{count} buổi",
+    "enrolmentStatus": {
+      "active": "Đang học",
+      "finished": "Đã hoàn thành",
+      "cancelled": "Đã hủy"
+    },
+    "columns": {
+      "instalment": "Đợt đóng",
+      "dueDate": "Hạn đóng",
+      "amount": "Số tiền",
+      "paid": "Số tiền đã đóng",
+      "status": "Trạng thái"
+    },
+    "instalmentOf": "Đợt {n}/{count}",
+    "paidStatus": {
+      "unpaid": "Chưa đóng",
+      "partly_paid": "Đóng một phần",
+      "paid": "Đã đóng đủ"
+    },
+    "none": "Chưa có lịch đóng học phí.",
+    "proposal": "Chưa có lịch đóng học phí. Đề xuất: một đợt đóng toàn bộ học phí áp dụng, hạn đóng là ngày bắt đầu. Bấm Lưu để áp dụng, hoặc chia thành nhiều đợt.",
+    "noPrice": "Ghi danh này chưa có học phí áp dụng nên chưa thể lập lịch đóng học phí.",
+    "mismatchTitle": "Lịch đóng học phí không khớp học phí áp dụng",
+    "mismatchBody": "Học phí áp dụng hiện là {agreed}, nhưng tổng các đợt đóng là {scheduled}. Vui lòng điều chỉnh lịch đóng học phí trước khi ghi nhận thanh toán mới.",
+    "mismatchBadge": "Không khớp học phí áp dụng",
+    "readOnly": "Bạn chỉ được xem lịch đóng học phí, không được sửa.",
+    "open": "Lịch đóng học phí",
+    "profileEmpty": "Chưa có ghi danh nào để xem lịch đóng học phí.",
+    "form": {
+      "heading": "Sửa lịch đóng học phí",
+      "instalment": "Đợt {n}",
+      "dueDate": "Hạn đóng",
+      "amount": "Số tiền (đồng)",
+      "datePlaceholder": "dd/mm/yyyy",
+      "add": "Thêm đợt đóng",
+      "remove": "Xóa đợt {n}",
+      "removeLocked": "Đợt đóng đã có thanh toán nên không thể xóa.",
+      "paidNote": "Đã đóng {amount}. Số tiền không được thấp hơn số này.",
+      "maxHint": "Tối đa {max} đợt đóng.",
+      "total": "Tổng các đợt đóng",
+      "agreed": "Học phí áp dụng",
+      "difference": "Chênh lệch",
+      "differenceValue": "{direction, select, short {Còn thiếu {amount}} over {Thừa {amount}} other {Đã khớp}}",
+      "save": "Lưu lịch đóng học phí",
+      "saved": "Đã lưu lịch đóng học phí.",
+      "unchanged": "Lịch đóng học phí không có thay đổi.",
+      "reset": "Hoàn tác thay đổi",
+      "reload": "Tải lại trang"
     }
   }
 }
