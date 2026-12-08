@@ -18,8 +18,8 @@ import { getCurrentSite } from "@/lib/tenancy/current";
 /** What the landing page shows. Codes only; the page maps them to messages/vi.json. */
 export type PortalLinkState =
   | undefined
-  /** The link cannot be used here: not valid (unknown, another center's), or throttled. */
-  | { step: "refused"; error: "not_found" | "rate_limited" }
+  /** The link cannot be used here: not valid (unknown, another center's), throttled, or the lookup failed. */
+  | { step: "refused"; error: "not_found" | "rate_limited" | "unavailable" }
   /**
    * The sign-in page of the link. `masked` is the number the link was sent to with only its last
    * three digits ("*******123"); null shows the ordinary phone field (the account lost access).
@@ -66,11 +66,24 @@ export async function portalLinkStep(_prev: PortalLinkState, formData: FormData)
       return { step: "refused", error: "not_found" };
     case "rate_limited":
       return { step: "refused", error: "rate_limited" };
+    case "unavailable":
+      return { step: "refused", error: "unavailable" };
     case "refused":
-      return { step: "sign_in", masked: null, phase: "send", notice: "cannot_sign_in" };
+      return {
+        step: "sign_in",
+        masked: null,
+        phase: "send",
+        notice: "cannot_sign_in",
+      };
     case "used":
     case "expired": {
-      if (!result.phone) return { step: "sign_in", masked: null, phase: "send", notice: result.outcome };
+      if (!result.phone)
+        return {
+          step: "sign_in",
+          masked: null,
+          phase: "send",
+          notice: result.outcome,
+        };
       const masked = result.phoneMasked;
       if (intent.data === "request") {
         const sent = await requestCodeStep({
@@ -80,7 +93,15 @@ export async function portalLinkStep(_prev: PortalLinkState, formData: FormData)
           resend: formData.get("resend") === "1",
           request,
         });
-        if (sent?.step === "code") return { step: "sign_in", masked, phase: "code", resent: sent.resent };
+        if (sent?.step === "code") {
+          return {
+            step: "sign_in",
+            masked,
+            phase: "code",
+            resent: sent.resent,
+            ...(sent.error ? { error: sent.error } : {}),
+          };
+        }
         const error = sent?.step === "phone" && sent.error === "rate_limited" ? "rate_limited" : "unavailable";
         return { step: "sign_in", masked, phase: "send", error };
       }

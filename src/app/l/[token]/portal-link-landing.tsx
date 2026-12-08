@@ -27,10 +27,18 @@ export function PortalLinkLanding({ token }: { token: string }) {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h1 className="text-xl">{state.error === "not_found" ? t("notFound.title") : t("rateLimited.title")}</h1>
+            <h1 className="text-xl">
+              {t(
+                `${state.error === "not_found" ? "notFound" : state.error === "unavailable" ? "unavailable" : "rateLimited"}.title`,
+              )}
+            </h1>
           </CardTitle>
           <CardDescription data-testid="portal-link-refused" data-reason={state.error}>
-            {state.error === "not_found" ? t("notFound.body") : tSignIn("errors.rate_limited")}
+            {state.error === "not_found"
+              ? t("notFound.body")
+              : state.error === "unavailable"
+                ? t("unavailable.body")
+                : tSignIn("errors.rate_limited")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -44,7 +52,8 @@ export function PortalLinkLanding({ token }: { token: string }) {
 
   if (state?.step === "sign_in") {
     const { masked, phase, notice, error, resent } = state;
-    const notices = notice === "cannot_sign_in" ? tSignIn("errors.not_allowed") : notice ? t(`notices.${notice}`) : null;
+    const notices =
+      notice === "cannot_sign_in" ? tSignIn("errors.not_allowed") : notice ? t(`notices.${notice}`) : null;
     return (
       <Card>
         <CardHeader>
@@ -55,7 +64,12 @@ export function PortalLinkLanding({ token }: { token: string }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
           {notices && (
-            <p role="status" data-testid="portal-link-notice" data-notice={notice} className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+            <p
+              role="status"
+              data-testid="portal-link-notice"
+              data-notice={notice}
+              className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm"
+            >
               {notices}
             </p>
           )}
@@ -79,7 +93,13 @@ export function PortalLinkLanding({ token }: { token: string }) {
                   <p className="text-sm text-muted-foreground" data-testid="portal-link-phone">
                     {t("send.description", { masked })}
                   </p>
-                  <Button type="submit" size="lg" className="w-full" disabled={pending} aria-busy={pending || undefined}>
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={pending}
+                    aria-busy={pending || undefined}
+                  >
                     {pending ? tSignIn("phoneStep.submitting") : t("send.submit", { masked })}
                   </Button>
                 </form>
@@ -89,7 +109,10 @@ export function PortalLinkLanding({ token }: { token: string }) {
                     <input type="hidden" name="token" value={token} />
                     <input type="hidden" name="intent" value="verify" />
                     <p id="portal-code-sent" className="text-sm text-muted-foreground" data-testid="portal-code-sent">
-                      {t("code.description", { masked, minutes: PORTAL_CODE_TTL_MINUTES })}
+                      {t("code.description", {
+                        masked,
+                        minutes: PORTAL_CODE_TTL_MINUTES,
+                      })}
                     </p>
                     {!error && resent && (
                       <p role="status" className="text-sm">
@@ -111,7 +134,13 @@ export function PortalLinkLanding({ token }: { token: string }) {
                         aria-describedby="portal-code-sent"
                       />
                     </div>
-                    <Button type="submit" size="lg" className="w-full" disabled={pending} aria-busy={pending || undefined}>
+                    <Button
+                      type="submit"
+                      size="lg"
+                      className="w-full"
+                      disabled={pending}
+                      aria-busy={pending || undefined}
+                    >
                       {pending ? tSignIn("codeStep.submitting") : tSignIn("codeStep.submit")}
                     </Button>
                   </form>

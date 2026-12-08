@@ -21,14 +21,21 @@ import { deletePortalSession, insertPortalSession } from "./service";
 
 type DbOption = Parameters<typeof withTenant>[2];
 
-/** What the page may know. `phone` exists only on `RedeemedLink`, which never leaves the server. */
+/** What the page may know. `phone` is for the server-side action only and must never reach the page or the client. */
 export type PortalLinkResult =
   | { outcome: "signed_in"; token: string; expiresAt: Date; targetPath: string }
   /** Used or expired link of an account that still has access; `phone` is server-side only. */
-  | { outcome: "used" | "expired"; targetPath: string; phoneMasked: string | null; phone: string | null }
+  | {
+      outcome: "used" | "expired";
+      targetPath: string;
+      phoneMasked: string | null;
+      phone: string | null;
+    }
   | { outcome: "refused"; reason: "not_eligible" | "account_disabled" }
   | { outcome: "not_found" }
-  | { outcome: "rate_limited" };
+  | { outcome: "rate_limited" }
+  /** The database call failed; nothing is known about the link. The cause is not logged (it holds the hash). */
+  | { outcome: "unavailable" };
 
 /** A path the link may send the browser to: re-checked here, whatever the database returned. */
 function safeTarget(path: string | null): string {
@@ -58,68 +65,90 @@ export async function redeemPortalLink(
   const { tenantId } = input;
   const e = env();
 
-  return withTenant(
-    anonymousContext(tenantId),
-    async (tx: Tx) => {
-      const [r] = (await tx.execute(
-        sql`select outcome, portal_account_id::text, kind, student_ids::text[] as student_ids, target_path, phone, phone_masked
+  // A failed query's error carries its parameters (the token hash, the IP bucket) and Next logs
+  // an uncaught Server Action error: catch here, log a fixed line, keep the cause out (ADR 0010 §4).
+  try {
+    return await redeem();
+  } catch {
+    console.error("portal link redeem failed");
+    return { outcome: "unavailable" };
+  }
+
+  function redeem(): Promise<PortalLinkResult> {
+    return withTenant(
+      anonymousContext(tenantId),
+      async (tx: Tx) => {
+        const [r] = (await tx.execute(
+          sql`select outcome, portal_account_id::text, kind, student_ids::text[] as student_ids, target_path, phone, phone_masked
               from public.app_portal_link_redeem(${hash}, ${bucket}, ${e.OTP_MAX_CHECK_FAILURES_PER_IP}::int, ${e.OTP_WINDOW_MINUTES}::int)`,
-      )) as unknown as PortalLinkRedeemRow[];
-      switch (r.outcome) {
-        case "signed_in": {
-          if (!r.portal_account_id) return { outcome: "not_found" as const };
-          if (isWellFormedToken(input.previousSessionToken)) {
-            const previous = await deletePortalSession(tx, input.previousSessionToken);
-            if (previous) {
-              await audit(anonymousContext(tenantId), "portal.sign_out", "portal_account", previous, undefined, {
-                tx,
-                request,
-                actor: { type: "anonymous" },
-              });
+        )) as unknown as PortalLinkRedeemRow[];
+        switch (r.outcome) {
+          case "signed_in": {
+            if (!r.portal_account_id) return { outcome: "not_found" as const };
+            if (isWellFormedToken(input.previousSessionToken)) {
+              const previous = await deletePortalSession(tx, input.previousSessionToken);
+              if (previous) {
+                await audit(anonymousContext(tenantId), "portal.sign_out", "portal_account", previous, undefined, {
+                  tx,
+                  request,
+                  actor: { type: "anonymous" },
+                });
+              }
             }
+            const session = await insertPortalSession(tx, {
+              tenantId,
+              portalAccountId: r.portal_account_id,
+              method: "portal_link",
+              ip,
+              userAgent: request.userAgent,
+            });
+            await audit(
+              anonymousContext(tenantId),
+              "portal.link_sign_in",
+              "portal_account",
+              r.portal_account_id,
+              {
+                method: "portal_link",
+                recipientMasked: r.phone_masked ?? undefined,
+              },
+              { tx, request, actor: { type: "anonymous" } },
+            );
+            return {
+              outcome: "signed_in" as const,
+              ...session,
+              targetPath: safeTarget(r.target_path),
+            };
           }
-          const session = await insertPortalSession(tx, {
-            tenantId,
-            portalAccountId: r.portal_account_id,
-            method: "portal_link",
-            ip,
-            userAgent: request.userAgent,
-          });
-          await audit(
-            anonymousContext(tenantId),
-            "portal.link_sign_in",
-            "portal_account",
-            r.portal_account_id,
-            { method: "portal_link", recipientMasked: r.phone_masked ?? undefined },
-            { tx, request, actor: { type: "anonymous" } },
-          );
-          return { outcome: "signed_in" as const, ...session, targetPath: safeTarget(r.target_path) };
+          case "used":
+          case "expired":
+            return {
+              outcome: r.outcome,
+              targetPath: safeTarget(r.target_path),
+              phoneMasked: r.phone ? r.phone_masked : null,
+              phone: r.phone,
+            };
+          case "not_eligible":
+          case "account_disabled":
+            await audit(
+              anonymousContext(tenantId),
+              "portal.sign_in_failed",
+              "portal_account",
+              r.portal_account_id,
+              {
+                reason: r.outcome,
+                method: "portal_link",
+                recipientMasked: r.phone_masked ?? undefined,
+              },
+              { tx, request, actor: { type: "anonymous" } },
+            );
+            return { outcome: "refused" as const, reason: r.outcome };
+          case "rate_limited":
+            return { outcome: "rate_limited" as const };
+          default:
+            return { outcome: "not_found" as const };
         }
-        case "used":
-        case "expired":
-          return {
-            outcome: r.outcome,
-            targetPath: safeTarget(r.target_path),
-            phoneMasked: r.phone ? r.phone_masked : null,
-            phone: r.phone,
-          };
-        case "not_eligible":
-        case "account_disabled":
-          await audit(
-            anonymousContext(tenantId),
-            "portal.sign_in_failed",
-            "portal_account",
-            r.portal_account_id,
-            { reason: r.outcome, method: "portal_link", recipientMasked: r.phone_masked ?? undefined },
-            { tx, request, actor: { type: "anonymous" } },
-          );
-          return { outcome: "refused" as const, reason: r.outcome };
-        case "rate_limited":
-          return { outcome: "rate_limited" as const };
-        default:
-          return { outcome: "not_found" as const };
-      }
-    },
-    options.db,
-  );
+      },
+      options.db,
+    );
+  }
 }

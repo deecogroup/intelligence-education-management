@@ -20,7 +20,7 @@ import { randomTestIp, SESSION_COOKIE, signIn } from "./sign-in";
 
 const B1 = SEED.A.branches[0].id;
 const COURSE = SEED.A.records.courses.find((c) => c.branchIds.includes(B1))!;
-const NOT_VALID = "Liên kết không hợp lệ";
+const NOT_VALID = "Liên kết không dùng được";
 const TARGET = "/portal/learning";
 
 let fixture: PortalFamilyFixture | undefined;
@@ -112,7 +112,8 @@ test("a used link shows the sign-in page with the masked number, and a code reac
   await page.getByRole("button", { name: "Tiếp tục" }).click();
   const masked = `*******${fixture!.guardianPhone.slice(-3)}`;
   await expect(page.getByTestId("portal-link-notice")).toHaveAttribute("data-notice", "used");
-  await expect(page.getByTestId("portal-link-phone")).toContainText(masked);
+  await expect(page.getByTestId("portal-link-notice")).toHaveAttribute("role", "status");
+  await expect(page.getByRole("button", { name: `Gửi mã tới ${masked}` })).toBeVisible();
   // The full number is nowhere on the page.
   expect(await page.content()).not.toContain(fixture!.guardianPhone);
   expect(await page.content()).not.toContain(fixture!.guardianPhone.slice(1));
@@ -120,7 +121,7 @@ test("a used link shows the sign-in page with the masked number, and a code reac
   await expectNoHorizontalScroll(page);
   await shot(page, info, "used-link-sign-in");
 
-  await page.getByRole("button", { name: `Gửi mã xác nhận tới ${masked}` }).click();
+  await page.getByRole("button", { name: `Gửi mã tới ${masked}` }).click();
   await expect(page.getByTestId("portal-code-sent")).toContainText(masked);
   const code = await readCodeFromOutbox(page, baseURL, CENTER_A.label, fixture!.guardianPhone);
   await page.getByLabel("Mã xác nhận").fill(code);
