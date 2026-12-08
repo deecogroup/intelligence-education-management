@@ -2008,10 +2008,19 @@ the concurrency cases in `tests/db/payment-schedule.test.ts`.
   schedule saves and price changes; no story needs "which payment paid which instalment").
   `payment.payment_schedule_id` stays as legacy history; legacy payments count in the total like
   any other (the pilot has none yet).
-- **AC3 of #83 under the allocation.** `app_replace_payment_schedule()` computes the current
-  allocation under the enrolment lock, before writing: while paid total < new schedule total, a
-  removed instalment must show 0 paid (`payment_schedule_paid_removed`) and a kept one may not go
-  below what it shows paid (`payment_schedule_below_paid`, DETAIL `paid_vnd=<n>`). When the
+- **AC3 of #83 under the allocation.** `app_replace_payment_schedule()` checks, under the
+  enrolment lock, before writing, "paid now" (`app_payment_allocation()` over the current
+  schedule) against "paid after" (the same rule over the new list: paid total spread oldest first
+  over the submitted instalments in their order). While paid total < new schedule total, a
+  removed instalment must have paid now = 0 (`payment_schedule_paid_removed`) and a kept one must
+  have paid after >= paid now (`payment_schedule_below_paid`, DETAIL `paid_vnd=<paid now>`, the
+  first such instalment by current sequence). So money never moves off an instalment that shows
+  it, whether by lowering it, inserting a new instalment before it or raising an earlier one
+  (review B1 of PR 234). The window `least(amount, greatest(0, total - earlier))` is one internal
+  SQL function, `app_payment_allocated(paid_total, earlier, amount)`, used by both, so the read
+  rule and the check cannot drift. Screens mirror it: for each kept instalment i in the form,
+  `paidAfter_i = min(amount_i, max(0, paidTotal - sum(amounts before i in the form)))`, refuse if
+  `paidAfter_i < paidVnd_i` or a removed row has `paidVnd > 0`, unless `paidTotal >= new total`. When the
   payments cover the whole new schedule (overpaid, then a discount lowered the price) any shape
   that adds up to the price is accepted, because every instalment shows paid anyway; otherwise
   such a schedule could never be matched to the price again. The guard keeps the writer marker and
@@ -2054,6 +2063,9 @@ app_payment_allocation(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at
                  amount_vnd bigint, paid_vnd bigint, status text)
   -- status 'paid' | 'partly_paid' | 'unpaid'; rows only where app_can_read_tuition(branch_id)
 app_payment_backdate_note_days() RETURNS integer   -- internal, no app EXECUTE
+app_payment_allocated(p_paid_total bigint, p_earlier bigint, p_amount bigint) RETURNS bigint
+  -- IMMUTABLE arithmetic, the allocation window; EXECUTE for iem_app (app_payment_allocation
+  -- runs as the invoker)
 ```
 
 Errors of `app_record_payment()` in check order (`PAYMENT_DB_ERRORS`): `42501`

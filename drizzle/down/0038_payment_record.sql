@@ -1,8 +1,8 @@
 -- Rollback of 0038_payment_record. Applied by `pnpm db:rollback` as the owner role.
 -- Restores 0036's six-argument app_record_payment, payment_schedule_guard and
 -- app_replace_payment_schedule, and 0032's payment_guard and app_void_payment; drops
--- app_payment_allocation, app_payment_backdate_note_days and the payment.note column. Payments
--- recorded under 0038 name no instalment, which is a valid 0032/0036 row (they then count for
+-- app_payment_allocation, app_payment_allocated, app_payment_backdate_note_days and the
+-- payment.note column. Payments recorded under 0038 name no instalment, which is a valid 0032/0036 row (they then count for
 -- the enrolment's balance but for no instalment). Refuses while any payment has a note: a note
 -- is part of a money record and is never dropped by a rollback (export and decide by hand).
 -- FORCE RLS applies to the owner too; lifted for the check.
@@ -433,6 +433,7 @@ END
 $$;
 
 DROP FUNCTION IF EXISTS app_payment_allocation(uuid[]);
+DROP FUNCTION IF EXISTS app_payment_allocated(bigint, bigint, bigint);
 
 -- 0032's payment_guard, verbatim.
 CREATE OR REPLACE FUNCTION payment_guard() RETURNS trigger

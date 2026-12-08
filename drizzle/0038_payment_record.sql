@@ -62,6 +62,19 @@ $$;
 -- SECURITY INVOKER, STABLE: rows only for enrolments the caller sees and whose branch passes
 -- app_can_read_tuition (teacher, HR, anonymous and system contexts get zero rows). At most 1000
 -- ids (54000). Ordered by enrolment, then sequence.
+-- The window itself, shared by app_payment_allocation() and app_replace_payment_schedule()'s
+-- AC3 check so the two cannot drift: the part of p_paid_total that reaches an instalment of
+-- p_amount whose earlier instalments add up to p_earlier. Pure arithmetic.
+CREATE FUNCTION app_payment_allocated(p_paid_total bigint, p_earlier bigint, p_amount bigint)
+  RETURNS bigint
+  LANGUAGE sql IMMUTABLE STRICT
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$ SELECT LEAST(p_amount, GREATEST(0, p_paid_total - p_earlier)) $$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_payment_allocated(bigint, bigint, bigint) FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_payment_allocated(bigint, bigint, bigint) TO iem_app;
+--> statement-breakpoint
 CREATE FUNCTION app_payment_allocation(p_enrolment_ids uuid[])
   RETURNS TABLE (enrolment_id uuid, payment_schedule_id uuid, sequence smallint, due_date date,
                  amount_vnd bigint, paid_vnd bigint, status text)
@@ -79,10 +92,10 @@ BEGIN
               WHEN a.paid > 0 THEN 'partly_paid'
               ELSE 'unpaid' END
     FROM (SELECT s.enrolment_id, s.id, s.sequence, s.due_date, s.amount_vnd,
-                 LEAST(s.amount_vnd,
-                       GREATEST(0, pd.paid - coalesce(pg_catalog.sum(s.amount_vnd) OVER (
+                 public.app_payment_allocated(pd.paid::bigint, coalesce(pg_catalog.sum(s.amount_vnd) OVER (
                                      PARTITION BY s.enrolment_id ORDER BY s.sequence, s.id
-                                     ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)))::bigint AS paid
+                                     ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)::bigint,
+                                   s.amount_vnd) AS paid
             FROM public.enrolment e
             JOIN public.payment_schedule s
               ON s.tenant_id = e.tenant_id AND s.enrolment_id = e.id AND s.status = 'due'
@@ -143,11 +156,14 @@ END
 $$;
 --> statement-breakpoint
 -- 4. app_replace_payment_schedule, replaced: as in 0036, with AC3 of #83 checked against the
--- allocation rule, under the enrolment lock, after the sum check and before writing:
--- while the payments (not voided) do not cover the whole new schedule (paid total < new total),
--- an instalment that the allocation shows as paid or partly paid is not removed (23514
--- payment_schedule_paid_removed) and a kept instalment is not set below what the allocation
--- shows as paid on it (23514 payment_schedule_below_paid, DETAIL 'paid_vnd=<n>'). When the
+-- allocation rule, under the enrolment lock, after the sum check and before writing. "Paid now"
+-- is app_payment_allocation() over the current schedule; "paid after" is the same rule
+-- (app_payment_allocated) applied to the paid total over the NEW list, in its order. While the
+-- payments (not voided) do not cover the whole new schedule (paid total < new total), an
+-- instalment with paid now > 0 is not removed (23514 payment_schedule_paid_removed) and a kept
+-- instalment's paid after is not below its paid now (23514 payment_schedule_below_paid, DETAIL
+-- 'paid_vnd=<paid now>'), so no save moves money off an instalment that shows it, whether by
+-- lowering it, by inserting or raising an earlier instalment. When the
 -- payments cover the whole new schedule (an overpaid enrolment whose price went down), every
 -- instalment of it shows paid anyway, so any shape that adds up to the price is accepted (else
 -- the schedule could never be brought back to the price). Signature, grants and the other
@@ -312,10 +328,17 @@ BEGIN
       RAISE EXCEPTION 'an instalment with payments cannot be removed'
         USING ERRCODE = 'check_violation', CONSTRAINT = 'payment_schedule_paid_removed';
     END IF;
+    -- Paid after the save: the paid total spread oldest first over the new list, in order.
     SELECT a.paid_vnd INTO v_paid
       FROM public.app_payment_allocation(ARRAY[p_enrolment_id]) a
-      JOIN unnest(v_ids, v_amounts) AS n(id, amount) ON n.id = a.payment_schedule_id
-     WHERE n.amount < a.paid_vnd
+      JOIN (SELECT n.id,
+                   public.app_payment_allocated(v_paid_total,
+                     coalesce(pg_catalog.sum(n.amount) OVER (ORDER BY n.pos
+                       ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)::bigint,
+                     n.amount) AS paid_after
+              FROM unnest(v_ids, v_amounts) WITH ORDINALITY AS n(id, amount, pos)) n
+        ON n.id = a.payment_schedule_id
+     WHERE n.paid_after < a.paid_vnd
      ORDER BY a.sequence
      LIMIT 1;
     IF FOUND THEN

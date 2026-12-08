@@ -159,8 +159,13 @@ describe("app_replace_payment_schedule: saving (AC2)", () => {
   it("left-out instalments are cancelled; positions are re-numbered (moved through the unique index)", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const s = await seeded(tx);
+      // Void the seed payment first: a new instalment before a paid one would take its money
+      // (payment_schedule_below_paid; tested under AC3).
+      for (const p of await rows<{ id: string }>(tx, sql`select id from payment where enrolment_id = ${PAY1.enrolmentId} and voided_at is null`)) {
+        await rows(tx, sql`select * from app_void_payment(${p.id}::uuid, 'Nhập sai')`);
+      }
       const newFirst = { dueDate: s.items[0].dueDate, amountVnd: 1000 };
-      // New instalment first (same date as the paid one), then the paid one, then the rest.
+      // New instalment first (same date as the first one), then the first one, then the rest.
       const [out] = await rows<Replaced>(
         tx,
         replace(PAY1.enrolmentId, s.stamp, [newFirst, s.items[0], { dueDate: s.items[1].dueDate, amountVnd: SECOND1 - 1000 }]),
@@ -170,7 +175,7 @@ describe("app_replace_payment_schedule: saving (AC2)", () => {
     expect(r.out).toMatchObject({ added: 2, changed: 1, removed: 1, instalment_count: 3 });
     const due = r.all.filter((x) => x.status === "due");
     expect(due.map((x) => x.sequence)).toEqual([1, 2, 3]);
-    expect(due[1].id).toBe(r.s.rows[0].id); // the paid one moved to position 2
+    expect(due[1].id).toBe(r.s.rows[0].id); // the first one moved to position 2
     expect(r.all.filter((x) => x.status === "cancelled").map((x) => x.id)).toEqual([r.s.rows[1].id]);
   });
 
@@ -364,6 +369,68 @@ describe("instalments with payments (AC3)", () => {
     expect(r.removed2).toMatchObject({ code: "23514", constraint: "payment_schedule_paid_removed" });
     expect(r.below2).toMatchObject({ code: "23514", constraint: "payment_schedule_below_paid", detail: "paid_vnd=1000" });
     expect(r.after).toEqual([FIRST1, 0]);
+  });
+
+  // Review B1 of #84: the check is on the allocation AFTER the save (the paid total spread oldest
+  // first over the new list), not only on the amounts of the kept instalments.
+  const dayBefore = (d: string) => {
+    const x = new Date(`${d}T00:00:00Z`);
+    x.setUTCDate(x.getUTCDate() - 1);
+    return x.toISOString().slice(0, 10);
+  };
+
+  it("a new instalment before a paid one cannot take its money (below_paid); one after it may", async () => {
+    const r = await inRollback(ctx("accountant"), async (tx) => {
+      const s = await seeded(tx);
+      // Instalment 1 is paid (FIRST1). A new earlier instalment would take the money first.
+      const inserted = await fails(
+        tx,
+        replace(PAY1.enrolmentId, s.stamp, [
+          { dueDate: dayBefore(s.items[0].dueDate), amountVnd: 1000 },
+          s.items[0],
+          { ...s.items[1], amountVnd: SECOND1 - 1000 },
+        ]),
+      );
+      // The reviewer's case: a new earlier instalment of FIRST1, instalment 1 kept (date kept),
+      // the unpaid instalment 2 removed. Instalment 1 would show 0 paid.
+      const sameAmount = await fails(
+        tx,
+        replace(PAY1.enrolmentId, s.stamp, [
+          { dueDate: dayBefore(s.items[0].dueDate), amountVnd: FIRST1 },
+          { ...s.items[0], amountVnd: SECOND1 },
+        ]),
+      );
+      const [after] = await rows<Replaced>(
+        tx,
+        replace(PAY1.enrolmentId, s.stamp, [s.items[0], { dueDate: s.items[1].dueDate, amountVnd: 1000 }, { ...s.items[1], amountVnd: SECOND1 - 1000 }]),
+      );
+      const paid = (await getPaymentSchedule(tx, PAY1.enrolmentId))!.instalments.map((i) => i.paidVnd);
+      return { inserted, sameAmount, after, paid };
+    });
+    expect(r.inserted).toMatchObject({ code: "23514", constraint: "payment_schedule_below_paid", detail: `paid_vnd=${FIRST1}` });
+    expect(r.sameAmount).toMatchObject({ code: "23514", constraint: "payment_schedule_below_paid", detail: `paid_vnd=${FIRST1}` });
+    expect(r.after).toMatchObject({ added: 1, changed: 1 });
+    expect(r.paid).toEqual([FIRST1, 0, 0]);
+  });
+
+  it("raising an earlier instalment cannot starve a partly paid later one (below_paid)", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const s = await seeded(tx);
+      await rows(tx, record(PAY1.enrolmentId, 1000));
+      // Instalment 2 shows 1000 paid. Raising 1 by 500 would leave it 500.
+      const raised = await fails(
+        tx,
+        replace(PAY1.enrolmentId, s.stamp, [{ ...s.items[0], amountVnd: FIRST1 + 500 }, { ...s.items[1], amountVnd: SECOND1 - 500 }]),
+      );
+      // Moving instalment 1's date earlier changes nothing in the allocation: accepted.
+      const [moved] = await rows<Replaced>(
+        tx,
+        replace(PAY1.enrolmentId, s.stamp, [{ ...s.items[0], dueDate: dayBefore(s.items[0].dueDate) }, s.items[1]]),
+      );
+      return { raised, moved };
+    });
+    expect(r.raised).toMatchObject({ code: "23514", constraint: "payment_schedule_below_paid", detail: "paid_vnd=1000" });
+    expect(r.moved).toMatchObject({ changed: 1 });
   });
 });
 
