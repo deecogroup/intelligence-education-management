@@ -1,0 +1,756 @@
+// Message queue, templates, settings and portal links (issue #74, drizzle/0027_message_queue.sql,
+// ADR 0011). Runs as the APP role unless stated otherwise. The generic checks (forced RLS,
+// tenant_id NOT NULL, tenant-led index, rows in both tenants and none of the other, branch
+// isolation of `message`, foreign-key indexes) run in tenancy.test.ts, branch-isolation.test.ts
+// and schema-conventions.test.ts.
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDb, type Db, type Tx } from "@/db/client";
+import { MESSAGE_TYPES, type StaffRole } from "@/db/schema";
+import { withSystemActor, withTenant } from "@/db/tenant";
+import { anonymousContext, type RequestContext } from "@/db/context";
+import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { sentMessageSeedId } from "../../scripts/db/seed-lib.mts";
+
+const [A, B] = SEED_TENANTS;
+const [B1, B2] = A.branches.map((b) => b.id);
+
+const userOf = (role: StaffRole, t = A) => t.users.find((x) => x.role === role)!;
+function staff(role: StaffRole, t = A, branchIds?: string[]): RequestContext {
+  const u = userOf(role, t);
+  return {
+    tenantId: t.id,
+    userId: u.id,
+    role,
+    branchIds: branchIds ?? (role === "owner" ? t.branches.map((b) => b.id) : u.branchIds),
+  };
+}
+const system = (t = A): RequestContext => ({
+  actorType: "system",
+  tenantId: t.id,
+  userId: null,
+  role: null,
+  branchIds: t.branches.map((b) => b.id),
+});
+
+let app: { db: Db; close: () => Promise<void> };
+let owner: { db: Db; close: () => Promise<void> };
+
+beforeAll(() => {
+  app = createDb(process.env.DATABASE_URL!, { max: 1 });
+  owner = createDb(process.env.DATABASE_OWNER_URL!, { max: 1 });
+});
+afterAll(async () => {
+  await app?.close();
+  await owner?.close();
+});
+
+async function rows<T>(db: Db | Tx, query: ReturnType<typeof sql>): Promise<T[]> {
+  return (await db.execute(query)) as unknown as T[];
+}
+/** Rows written by an INSERT/UPDATE/DELETE without RETURNING (postgres.js result count). */
+async function affected(db: Db | Tx, query: ReturnType<typeof sql>): Promise<number> {
+  return ((await db.execute(query)) as unknown as { count: number }).count;
+}
+
+type PgErr = { code?: string; message: string };
+async function pgError(p: Promise<unknown>): Promise<PgErr> {
+  try {
+    await p;
+  } catch (e) {
+    const err = e as { message: string; code?: string; cause?: { message?: string; code?: string } };
+    return { code: err.cause?.code ?? err.code, message: err.cause?.message ?? err.message };
+  }
+  throw new Error("expected the query to fail");
+}
+
+class Rollback extends Error {}
+/** Run `fn` inside withTenant and roll back, so tests leave the seed intact. */
+async function inRolledBack<T>(c: RequestContext, fn: (tx: Tx) => Promise<T>, db: Db = app.db): Promise<T> {
+  let result: T | undefined;
+  try {
+    await withTenant(
+      c,
+      async (tx) => {
+        result = await fn(tx);
+        throw new Rollback();
+      },
+      db,
+    );
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
+  }
+  return result as T;
+}
+const failsIn = (c: RequestContext, q: ReturnType<typeof sql>) => pgError(inRolledBack(c, (tx) => tx.execute(q)));
+const count = async (c: RequestContext, q: ReturnType<typeof sql>) =>
+  (await withTenant(c, (tx) => rows<{ n: number }>(tx, q), app.db))[0].n;
+
+/** A student of `branchId` with a linked guardian. */
+function recipientIn(branchId: string, t = A) {
+  const r = t.records;
+  const link = r.studentGuardians.find((l) => r.students.find((s) => s.id === l.studentId)?.branchId === branchId)!;
+  return { studentId: link.studentId, guardianId: link.guardianId };
+}
+
+/** The enqueue statement slice code runs on behalf of a staff member (#80), idempotent. */
+function enqueue(
+  t: typeof A,
+  role: StaffRole,
+  branchId: string,
+  {
+    relatedId = "00000000-0000-4000-8000-0000000f0001",
+    type = "absent_notice",
+    extra = sql``,
+    extraValues = sql``,
+    requestedBy = userOf(role, t).id,
+    onConflict = true,
+  } = {},
+) {
+  const { studentId, guardianId } = recipientIn(branchId, t);
+  return sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id,
+                                  related_type, related_id, params, requested_by ${extra})
+             values (${t.id}, ${branchId}, ${type}, 'guardian', ${studentId}, ${guardianId},
+                     'class_session', ${relatedId}, '{"ngay": "2026-12-01"}'::jsonb, ${requestedBy} ${extraValues})
+             ${onConflict ? sql`on conflict do nothing` : sql``}`;
+}
+
+const messageCount = sql`select count(*)::int as n from message`;
+
+describe("grants", () => {
+  it("gives the app role only the verbs each table needs", async () => {
+    const r = await rows<{ table_name: string; privilege_type: string }>(
+      owner.db,
+      sql`select table_name, privilege_type from information_schema.role_table_grants
+          where grantee = 'iem_app' and table_name in
+            ('message', 'message_setting', 'message_template', 'message_template_default', 'portal_link_token')
+          order by 1, 2`,
+    );
+    const by = (t: string) => r.filter((x) => x.table_name === t).map((x) => x.privilege_type);
+    expect(by("message")).toEqual(["INSERT", "SELECT"]);
+    expect(by("message_setting")).toEqual(["DELETE", "INSERT", "SELECT"]);
+    expect(by("message_template")).toEqual(["INSERT", "SELECT"]);
+    expect(by("message_template_default")).toEqual(["SELECT"]);
+    expect(by("portal_link_token")).toEqual(["DELETE", "INSERT", "SELECT"]);
+    const cols = await rows<{ table_name: string; column_name: string }>(
+      owner.db,
+      sql`select table_name, column_name from information_schema.column_privileges
+          where grantee = 'iem_app' and privilege_type = 'UPDATE' and table_name in
+            ('message', 'message_template', 'portal_link_token')
+          order by 1, 2`,
+    );
+    const upd = (t: string) => cols.filter((x) => x.table_name === t).map((x) => x.column_name);
+    expect(upd("message")).toEqual(
+      [
+        "attempts",
+        "channel",
+        "cost_vnd",
+        "default_template_id",
+        "last_attempt_at",
+        "last_error_code",
+        "provider_message_id",
+        "rendered_text",
+        "send_after",
+        "sent_at",
+        "status",
+        "template_id",
+        "template_revision",
+        "updated_at",
+      ].sort(),
+    );
+    expect(upd("message_template")).toEqual(["active", "updated_at"]);
+    expect(upd("portal_link_token")).toEqual(["expires_at", "used_at"]);
+  });
+});
+
+describe("message: who reads (#74 AC3)", () => {
+  it("the owner reads every branch, a branch manager only their branch", async () => {
+    const all = await count(staff("owner"), messageCount);
+    expect(all).toBeGreaterThanOrEqual(3);
+    const bm = staff("branch_manager");
+    expect(bm.branchIds).toEqual([B1]);
+    const r = await withTenant(
+      bm,
+      (tx) => rows<{ branch_id: string }>(tx, sql`select distinct branch_id::text from message`),
+      app.db,
+    );
+    expect(r.map((x) => x.branch_id)).toEqual([B1]);
+    // A manager narrowed to branch 2 sees branch 2 only.
+    const other = await withTenant(
+      { ...bm, branchIds: [B2] },
+      (tx) => rows<{ branch_id: string }>(tx, sql`select distinct branch_id::text from message`),
+      app.db,
+    );
+    expect(other.map((x) => x.branch_id)).toEqual([B2]);
+  });
+
+  it.each(["teacher", "hr", "accountant", "sales"] as const)("%s reads no message, even of their own branch", async (role) => {
+    expect(await count(staff(role), messageCount)).toBe(0);
+  });
+
+  it("the anonymous actor reads no message", async () => {
+    expect(await count(anonymousContext(A.id), messageCount)).toBe(0);
+  });
+
+  it("the system actor reads every message of its tenant, none of another", async () => {
+    const mine = await count(system(), messageCount);
+    expect(mine).toBe(await count(staff("owner"), messageCount));
+    const leak = await withSystemActor(
+      A.id,
+      (tx) =>
+        rows<{ n: number }>(
+          tx,
+          sql`select count(*)::int as n from message where tenant_id = ${B.id} or id = ${sentMessageSeedId(B)}`,
+        ),
+      app.db,
+    );
+    expect(leak[0].n).toBe(0);
+  });
+});
+
+describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
+  it.each(["owner", "branch_manager", "accountant", "sales", "teacher"] as const)(
+    "%s inserts a queued message for their branch, without reading it back",
+    async (role) => {
+      const ctx = staff(role);
+      const branchId = ctx.branchIds[0];
+      const r = await inRolledBack(ctx, async (tx) => ({
+        first: await affected(tx, enqueue(A, role, branchId)),
+        // Attendance saved twice: the same related record, type and recipient is skipped.
+        second: await affected(tx, enqueue(A, role, branchId)),
+      }));
+      expect(r).toEqual({ first: 1, second: 0 });
+    },
+  );
+
+  it("the duplicate is refused by the idempotency key without ON CONFLICT, also with no guardian", async () => {
+    const { code } = await pgError(
+      inRolledBack(staff("teacher"), async (tx) => {
+        await tx.execute(enqueue(A, "teacher", B1, { onConflict: false }));
+        await tx.execute(enqueue(A, "teacher", B1, { onConflict: false }));
+      }),
+    );
+    expect(code).toBe("23505");
+    const { studentId } = recipientIn(B1);
+    const student = sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id,
+                                             related_type, related_id)
+                        values (${A.id}, ${B1}, 'lesson_report_ready', 'student', ${studentId}, 'lesson_report',
+                                '00000000-0000-4000-8000-0000000f0002')`;
+    const r = await pgError(
+      inRolledBack(system(), async (tx) => {
+        await tx.execute(student);
+        await tx.execute(student);
+      }),
+    );
+    expect(r.code).toBe("23505");
+    // Another occasion of the same record (a reminder 7 days after the 14-day one) is a new message.
+    const reminders = await inRolledBack(system(), async (tx) => {
+      const ins = (occasion: string) =>
+        affected(
+          tx,
+          sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id, occasion)
+              values (${A.id}, ${B1}, 'payment_reminder', 'student', ${studentId}, 'payment_schedule',
+                      '00000000-0000-4000-8000-0000000f0003', ${occasion}) on conflict do nothing`,
+        );
+      return [await ins("d14"), await ins("d7"), await ins("d14")];
+    });
+    expect(reminders).toEqual([1, 1, 0]);
+  });
+
+  it("HR cannot enqueue", async () => {
+    const r = await failsIn(staff("hr"), enqueue(A, "hr", B1));
+    expect(r.message).toMatch(/row-level security/);
+  });
+
+  it("a staff member cannot enqueue for a branch outside their list", async () => {
+    const bm = staff("branch_manager");
+    const r = await failsIn(bm, enqueue(A, "branch_manager", B2));
+    expect(r.message).toMatch(/row-level security/);
+  });
+
+  it("staff cannot store text, a status, a cost or another requester (no arbitrary text to families)", async () => {
+    const ctx = staff("teacher");
+    const cases = [
+      { extra: sql`, rendered_text`, extraValues: sql`, 'Nội dung tùy ý'` },
+      { extra: sql`, status`, extraValues: sql`, 'sent'` },
+      { extra: sql`, status`, extraValues: sql`, 'waiting_approval'` },
+      { extra: sql`, channel`, extraValues: sql`, 'sms'` },
+      { extra: sql`, cost_vnd`, extraValues: sql`, 0` },
+      { extra: sql`, attempts`, extraValues: sql`, 1` },
+      { extra: sql`, provider_message_id`, extraValues: sql`, 'x'` },
+      { extra: sql`, template_id, template_revision`, extraValues: sql`, ${"00000000-0000-4000-800a-" + A.id.slice(-12)}::uuid, 1` },
+      { requestedBy: userOf("owner").id },
+    ];
+    for (const c of cases) {
+      const r = await failsIn(ctx, enqueue(A, "teacher", B1, c));
+      expect(r.message, JSON.stringify(c.requestedBy ?? "")).toMatch(/row-level security/);
+    }
+  });
+
+  it("staff cannot update or delete messages, not even the owner", async () => {
+    for (const role of ["owner", "branch_manager", "teacher"] as const) {
+      const n = await inRolledBack(staff(role), (tx) =>
+        affected(tx, sql`update message set status = 'skipped_disabled', last_error_code = null`),
+      );
+      expect(n, role).toBe(0);
+      const del = await failsIn(staff(role), sql`delete from message`);
+      expect(del.code, role).toBe("42501");
+    }
+    // Nor the recipient, type or params, for anyone using the app role (column grants).
+    const r = await failsIn(system(), sql`update message set params = '{}'::jsonb`);
+    expect(r.code).toBe("42501");
+    const sys = await failsIn(system(), sql`delete from message`);
+    expect(sys.code).toBe("42501");
+  });
+});
+
+describe("message: the worker (system actor, #80 AC5, AC7, AC8)", () => {
+  it("sends a queued message and records channel, text, cost and provider id", async () => {
+    const r = await inRolledBack(system(), async (tx) => {
+      const [m] = await rows<{ id: string }>(
+        tx,
+        sql`select id from message where status = 'queued' and branch_id = ${B2} limit 1`,
+      );
+      await tx.execute(sql`update message set status = 'sending', attempts = attempts + 1, last_attempt_at = now() where id = ${m.id}`);
+      await tx.execute(
+        sql`update message set status = 'sent', channel = 'fake', rendered_text = 'Nội dung mẫu', cost_vnd = 0,
+                               provider_message_id = 'fake-1', sent_at = now() where id = ${m.id}`,
+      );
+      return rows<{ status: string; attempts: number; cost_vnd: number }>(
+        tx,
+        sql`select status, attempts, cost_vnd::int from message where id = ${m.id}`,
+      );
+    });
+    expect(r).toEqual([{ status: "sent", attempts: 1, cost_vnd: 0 }]);
+  });
+
+  it("a sent message is final; a sent message needs its channel, text and cost", async () => {
+    const id = sentMessageSeedId(A);
+    for (const set of [sql`status = 'queued', sent_at = null`, sql`cost_vnd = 100`, sql`attempts = 2`]) {
+      const r = await failsIn(system(), sql`update message set ${set} where id = ${id}`);
+      expect(r.message).toMatch(/is final/);
+    }
+    const missing = await failsIn(
+      system(),
+      sql`update message set status = 'sent', sent_at = now() where status = 'queued' and branch_id = ${B1}`,
+    );
+    expect(missing.message).toMatch(/message_sent_check/);
+    const failed = await failsIn(system(), sql`update message set status = 'failed' where status = 'queued'`);
+    expect(failed.message).toMatch(/message_failed_check/);
+  });
+
+  it("attempts never go down; a stored provider id is never replaced", async () => {
+    const twice = (first: ReturnType<typeof sql>, second: ReturnType<typeof sql>) =>
+      pgError(
+        inRolledBack(system(), async (tx) => {
+          await tx.execute(sql`update message set ${first} where status = 'queued' and branch_id = ${B1}`);
+          await tx.execute(sql`update message set ${second} where status = 'queued' and branch_id = ${B1}`);
+        }),
+      );
+    expect((await twice(sql`attempts = 2`, sql`attempts = 1`)).message).toMatch(/only change its delivery state/);
+    expect((await twice(sql`provider_message_id = 'a'`, sql`provider_message_id = 'b'`)).message).toMatch(
+      /only change its delivery state/,
+    );
+  });
+
+  it("the owner role (definer functions, the seed) cannot change a message's recipient either", async () => {
+    const r = await pgError(
+      withTenant(
+        system(),
+        (tx) => tx.execute(sql`update message set params = '{"x": "y"}'::jsonb where status = 'queued'`),
+        owner.db,
+      ),
+    );
+    expect(r.message).toMatch(/only change its delivery state/);
+  });
+
+  it("a job for tenant A cannot read or write tenant B's messages", async () => {
+    const id = sentMessageSeedId(B);
+    const r = await inRolledBack(system(A), async (tx) => ({
+      read: (await rows<{ n: number }>(tx, sql`select count(*)::int as n from message where id = ${id}`))[0].n,
+      updated: await affected(tx, sql`update message set send_after = now() where tenant_id = ${B.id}`),
+    }));
+    expect(r).toEqual({ read: 0, updated: 0 });
+    const ins = await failsIn(system(A), enqueue(B, "owner", B.branches[0].id, { requestedBy: null as unknown as string }));
+    expect(ins.message).toMatch(/row-level security/);
+  });
+});
+
+describe("app_message_recipient (system actor only)", () => {
+  it("returns the guardian's phone, the link and the latest messages consent", async () => {
+    const id = sentMessageSeedId(A);
+    const [got] = await withTenant(
+      system(),
+      (tx) => rows<Record<string, unknown>>(tx, sql`select * from app_message_recipient(${id})`),
+      app.db,
+    );
+    // The same facts read the staff way, as the owner.
+    const [want] = await withTenant(
+      staff("owner"),
+      (tx) =>
+        rows<Record<string, unknown>>(
+          tx,
+          sql`select 'guardian' as recipient_kind, g.phone, true as linked, s.status as student_status,
+                     (select c.decision from consent_record c where c.student_id = m.student_id and c.scope = 'messages'
+                       order by c.occurred_at desc, c.id desc limit 1) as messages_consent
+              from message m join guardian g on g.id = m.guardian_id join student s on s.id = m.student_id
+              where m.id = ${id}`,
+        ),
+      app.db,
+    );
+    expect(got).toEqual(want);
+    expect(got.phone).toEqual(expect.any(String));
+  });
+
+  it("reports an unlinked guardian and a student recipient", async () => {
+    const r = await inRolledBack(system(), async (tx) => {
+      const { studentId } = recipientIn(B1);
+      const otherGuardian = A.records.guardians.find(
+        (g) => !A.records.studentGuardians.some((l) => l.studentId === studentId && l.guardianId === g.id),
+      )!;
+      await tx.execute(
+        sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id)
+            values ('00000000-0000-4000-800c-000000000001', ${A.id}, ${B1}, 'schedule_change', 'guardian', ${studentId}, ${otherGuardian.id},
+                    'class', ${studentId}),
+                   ('00000000-0000-4000-800c-000000000002', ${A.id}, ${B1}, 'schedule_change', 'student', ${studentId}, null,
+                    'class', ${studentId})`,
+      );
+      return rows<{ recipient_kind: string; linked: boolean }>(
+        tx,
+        sql`select r.recipient_kind, r.linked from unnest(array['00000000-0000-4000-800c-000000000001',
+                    '00000000-0000-4000-800c-000000000002']::uuid[]) as m(id)
+            cross join lateral app_message_recipient(m.id) r order by 1`,
+      );
+    });
+    expect(r).toEqual([
+      { recipient_kind: "guardian", linked: false },
+      { recipient_kind: "student", linked: true },
+    ]);
+  });
+
+  it("refuses every other actor, and finds nothing of another tenant", async () => {
+    const id = sentMessageSeedId(A);
+    for (const c of [staff("owner"), staff("branch_manager"), staff("teacher"), anonymousContext(A.id)]) {
+      const r = await failsIn(c, sql`select * from app_message_recipient(${id})`);
+      expect(r.code, c.role ?? "anonymous").toBe("42501");
+    }
+    const other = await count(system(B), sql`select count(*)::int as n from app_message_recipient(${id})`);
+    expect(other).toBe(0);
+  });
+
+  it("does not widen what the app role reads as the system actor", async () => {
+    for (const table of ["student", "guardian", "student_guardian", "consent_record"]) {
+      expect(await count(system(), sql`select count(*)::int as n from ${sql.identifier(table)}`), table).toBe(0);
+    }
+  });
+});
+
+describe("message_setting and app_message_rules (#74 AC2, defaults rows 2 and 53)", () => {
+  const rules = (type: string, at: string) =>
+    sql`select message_type, sending_mode, enabled, quiet_hours_start::text, quiet_hours_end::text, time_zone,
+               to_char(quiet_until at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as quiet_until
+          from app_message_rules(${type}, ${at}::timestamptz)`;
+  type Rule = {
+    message_type: string;
+    sending_mode: string;
+    enabled: boolean;
+    quiet_hours_start: string;
+    quiet_hours_end: string;
+    time_zone: string;
+    quiet_until: string | null;
+  };
+  const read = (c: RequestContext, type: string, at: string) =>
+    withTenant(c, async (tx) => (await rows<Rule>(tx, rules(type, at)))[0], app.db);
+
+  it("defaults: automatic, enabled, quiet 21:00-07:00 in the tenant's time zone", async () => {
+    const r = await read(staff("teacher"), "absent_notice", "2026-12-08T05:00:00Z"); // 12:00 local
+    expect(r).toEqual({
+      message_type: "absent_notice",
+      sending_mode: "automatic",
+      enabled: true,
+      quiet_hours_start: "21:00:00",
+      quiet_hours_end: "07:00:00",
+      time_zone: "Asia/Ho_Chi_Minh",
+      quiet_until: null,
+    });
+  });
+
+  it("a stored setting wins (the seed holds homework reminders for approval)", async () => {
+    const r = await read(system(), "homework_reminder", "2026-12-08T05:00:00Z");
+    expect([r.sending_mode, r.enabled]).toEqual(["staff_approval", true]);
+  });
+
+  it("inside quiet hours, quiet_until is when they end (across midnight)", async () => {
+    // 22:30 local on 8 Dec -> 07:00 local on 9 Dec = 00:00 UTC on 9 Dec.
+    expect((await read(system(), "absent_notice", "2026-12-08T15:30:00Z")).quiet_until).toEqual(
+      "2026-12-09T00:00:00Z",
+    );
+    // 06:59 local on 9 Dec -> 07:00 local the same day.
+    expect((await read(system(), "absent_notice", "2026-12-08T23:59:00Z")).quiet_until).toEqual(
+      "2026-12-09T00:00:00Z",
+    );
+    // 21:00 sharp is quiet, 07:00 sharp is not.
+    expect((await read(system(), "absent_notice", "2026-12-08T14:00:00Z")).quiet_until).not.toBeNull();
+    expect((await read(system(), "absent_notice", "2026-12-09T00:00:00Z")).quiet_until).toBeNull();
+  });
+
+  it("reads the quiet-hours tenant settings; equal start and end means no quiet hours", async () => {
+    const r = await inRolledBack(staff("owner"), async (tx) => {
+      await tx.execute(
+        sql`insert into tenant_setting (tenant_id, key, value) values
+              (${A.id}, 'messaging.quiet_hours_start_minute', '780'::jsonb),
+              (${A.id}, 'messaging.quiet_hours_end_minute', '840'::jsonb)`,
+      );
+      const inside = (await rows<Rule>(tx, rules("absent_notice", "2026-12-08T06:30:00Z")))[0]; // 13:30 local
+      const night = (await rows<Rule>(tx, rules("absent_notice", "2026-12-08T15:30:00Z")))[0]; // 22:30 local
+      await tx.execute(sql`update tenant_setting set value = '780'::jsonb where key = 'messaging.quiet_hours_end_minute'`);
+      const none = (await rows<Rule>(tx, rules("absent_notice", "2026-12-08T06:30:00Z")))[0];
+      return { inside: [inside.quiet_hours_start, inside.quiet_until], night: night.quiet_until, none: none.quiet_until };
+    });
+    expect(r).toEqual({ inside: ["13:00:00", "2026-12-08T07:00:00Z"], night: null, none: null });
+  });
+
+  it("knows every message type and refuses an unknown one", async () => {
+    for (const type of MESSAGE_TYPES) {
+      expect((await read(system(), type, "2026-12-08T05:00:00Z")).message_type).toBe(type);
+    }
+    const r = await failsIn(system(), sql`select * from app_message_rules('newsletter')`);
+    expect(r.code).toBe("22023");
+  });
+
+  it("returns nothing without a tenant", async () => {
+    const r = await rows<{ n: number }>(app.db, sql`select count(*)::int as n from app_message_rules('absent_notice')`);
+    expect(r[0].n).toBe(0);
+  });
+
+  it("only the owner writes settings, stamped with their own id", async () => {
+    const ins = (by: string) =>
+      sql`insert into message_setting (tenant_id, message_type, sending_mode, updated_by)
+          values (${A.id}, 'schedule_change', 'staff_approval', ${by})`;
+    expect(await inRolledBack(staff("owner"), (tx) => affected(tx, ins(userOf("owner").id)))).toBe(1);
+    expect((await failsIn(staff("owner"), ins(userOf("branch_manager").id))).message).toMatch(/row-level security/);
+    for (const role of ["branch_manager", "accountant", "sales", "teacher", "hr"] as const) {
+      expect((await failsIn(staff(role), ins(userOf(role).id))).message, role).toMatch(/row-level security/);
+      const n = await inRolledBack(staff(role), (tx) => affected(tx, sql`update message_setting set enabled = false`));
+      expect(n, role).toBe(0);
+    }
+    expect((await failsIn(system(), ins(userOf("owner").id))).message).toMatch(/row-level security/);
+  });
+});
+
+describe("message templates (#74 AC1)", () => {
+  // A built-in row committed for these tests (inactive, so it never competes with real ones)
+  // and removed afterwards, both by the owner role without a tenant context (the template sync).
+  const DEFAULT_ID = "00000000-0000-4000-800d-000000000999";
+  beforeAll(async () => {
+    await owner.db.execute(
+      sql`insert into message_template_default (id, message_type, channel, revision, body, parameters, active)
+          values (${DEFAULT_ID}, 'renewal_reminder', 'sms', 999, 'Mẫu {ten_hoc_vien}', array['ten_hoc_vien'], false)
+          on conflict (id) do nothing`,
+    );
+  });
+  afterAll(async () => {
+    await owner.db.execute(sql`delete from message_template_default where id = ${DEFAULT_ID}`);
+  });
+
+  it("built-in defaults: every app context of a tenant reads them, no context without a tenant", async () => {
+    const q = sql`select count(*)::int as n from message_template_default where id = ${DEFAULT_ID}`;
+    for (const c of [staff("teacher"), system(), anonymousContext(A.id), staff("owner", B)]) {
+      expect(await count(c, q)).toBe(1);
+    }
+    expect((await rows<{ n: number }>(app.db, q))[0].n).toBe(0);
+  });
+
+  it("built-in defaults: the app never writes them; the owner role only outside a tenant", async () => {
+    const ins = sql`insert into message_template_default (message_type, channel, revision, body)
+                    values ('renewal_reminder', 'zalo', 998, 'Mẫu')`;
+    expect((await failsIn(staff("owner"), ins)).code).toBe("42501");
+    expect((await failsIn(system(), sql`update message_template_default set body = 'x'`)).code).toBe("42501");
+    // The owner role inside a tenant context (a definer function, the seed) is refused by RLS.
+    const inTenant = await pgError(withTenant(system(), (tx) => tx.execute(ins), owner.db));
+    expect(inTenant.message).toMatch(/row-level security/);
+    const changed = await withTenant(
+      system(),
+      (tx) => affected(tx, sql`update message_template_default set body = 'x' where id = ${DEFAULT_ID}`),
+      owner.db,
+    );
+    expect(changed).toBe(0);
+  });
+
+  it("a message can name a built-in template with its revision, not a tenant one at the same time", async () => {
+    const r = await inRolledBack(system(), (tx) =>
+      affected(
+        tx,
+        sql`update message set default_template_id = ${DEFAULT_ID}, template_revision = 999
+            where status = 'queued' and branch_id = ${B1}`,
+      ),
+    );
+    expect(r).toBeGreaterThan(0);
+    const both = await failsIn(
+      system(),
+      sql`update message set default_template_id = ${DEFAULT_ID}, template_id = ${"00000000-0000-4000-800a-" + A.id.slice(-12)},
+                             template_revision = 1 where status = 'queued' and branch_id = ${B1}`,
+    );
+    expect(both.message).toMatch(/message_template_check/);
+    const noRevision = await failsIn(
+      system(),
+      sql`update message set default_template_id = ${DEFAULT_ID} where status = 'queued' and branch_id = ${B1}`,
+    );
+    expect(noRevision.message).toMatch(/message_template_check/);
+  });
+
+  const override = (by: string, revision = 2, body = "Mẫu riêng: {ten_hoc_vien}") =>
+    sql`insert into message_template (tenant_id, message_type, channel, revision, body, parameters, created_by, active)
+        values (${A.id}, 'absent_notice', 'sms', ${revision}, ${body}, array['ten_hoc_vien'], ${by}, false)`;
+
+  it("tenant overrides: every staff role and the worker read them; only the owner adds or switches revisions", async () => {
+    for (const c of [staff("teacher"), staff("hr"), system()]) {
+      expect(await count(c, sql`select count(*)::int as n from message_template`)).toBeGreaterThanOrEqual(1);
+    }
+    expect(await inRolledBack(staff("owner"), (tx) => affected(tx, override(userOf("owner").id)))).toBe(1);
+    expect((await failsIn(staff("owner"), override(userOf("branch_manager").id))).message).toMatch(/row-level security/);
+    for (const role of ["branch_manager", "accountant", "sales", "teacher", "hr"] as const) {
+      expect((await failsIn(staff(role), override(userOf(role).id))).message, role).toMatch(/row-level security/);
+      const n = await inRolledBack(staff(role), (tx) => affected(tx, sql`update message_template set active = false`));
+      expect(n, role).toBe(0);
+    }
+    expect((await failsIn(system(), override(userOf("owner").id))).message).toMatch(/row-level security/);
+  });
+
+  it("a stored revision's text never changes; one active revision per type and channel; no deletes", async () => {
+    expect((await failsIn(staff("owner"), sql`update message_template set body = 'Khác'`)).code).toBe("42501");
+    expect((await failsIn(staff("owner"), sql`delete from message_template`)).code).toBe("42501");
+    const second = await pgError(
+      inRolledBack(staff("owner"), async (tx) => {
+        await tx.execute(override(userOf("owner").id));
+        await tx.execute(sql`update message_template set active = true where revision = 2`);
+      }),
+    );
+    expect(second.code).toBe("23505");
+    // Switching: deactivate the old revision, then activate the new one.
+    const switched = await inRolledBack(staff("owner"), async (tx) => {
+      await tx.execute(override(userOf("owner").id));
+      await tx.execute(sql`update message_template set active = false where revision = 1`);
+      return affected(tx, sql`update message_template set active = true where revision = 2`);
+    });
+    expect(switched).toBe(1);
+  });
+
+  it("rejects malformed templates", async () => {
+    const ownerId = userOf("owner").id;
+    for (const [q, check] of [
+      [override(ownerId, 3, "   "), "message_template_body_check"],
+      [override(ownerId, 0), "message_template_revision_check"],
+      [
+        sql`insert into message_template (tenant_id, message_type, channel, revision, body, parameters, created_by)
+            values (${A.id}, 'absent_notice', 'sms', 5, 'Mẫu', array['Tên học viên'], ${ownerId})`,
+        "message_template_parameters_check",
+      ],
+      [
+        sql`insert into message_template (tenant_id, message_type, channel, revision, body, zalo_template_id, created_by)
+            values (${A.id}, 'absent_notice', 'sms', 5, 'Mẫu', '12345', ${ownerId})`,
+        "message_template_zalo_template_id_check",
+      ],
+    ] as const) {
+      expect((await failsIn(staff("owner"), q)).message).toMatch(check);
+    }
+  });
+});
+
+describe("portal_link_token (#74 AC4)", () => {
+  const HASH = "ab".repeat(32);
+  const create = (t = A, hash = HASH, extra = sql``, extraValues = sql``) =>
+    sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, expires_at ${extra})
+        values (${t.id}, ${t.records.portalAccount.id}, '/portal/bao-cao', ${hash}, now() + interval '7 days' ${extraValues})`;
+  const tokenCount = sql`select count(*)::int as n from portal_link_token`;
+
+  it("stores only the hash of the token", async () => {
+    const r = await rows<{ column_name: string }>(
+      owner.db,
+      sql`select column_name from information_schema.columns where table_name = 'portal_link_token' order by 1`,
+    );
+    expect(r.map((x) => x.column_name)).toEqual(
+      ["created_at", "expires_at", "id", "message_id", "portal_account_id", "target_path", "tenant_id", "token_hash", "used_at"],
+    );
+    expect((await failsIn(system(), create(A, "not-a-hash"))).message).toMatch(/portal_link_token_token_hash_check/);
+  });
+
+  it("no staff context reads or writes links; the system actor creates them", async () => {
+    for (const role of ["owner", "branch_manager", "teacher"] as const) {
+      expect(await count(staff(role), tokenCount), role).toBe(0);
+      expect((await failsIn(staff(role), create())).message, role).toMatch(/row-level security/);
+    }
+    expect(await count(system(), tokenCount)).toBeGreaterThanOrEqual(1);
+    expect(await inRolledBack(system(), (tx) => affected(tx, create()))).toBe(1);
+    expect((await failsIn(anonymousContext(A.id), create())).message).toMatch(/row-level security/);
+  });
+
+  it("the anonymous context finds a link by its hash and uses it once", async () => {
+    await withSystemActor(A.id, (tx) => tx.execute(create()), app.db);
+    try {
+      const found = await withTenant(
+        anonymousContext(A.id),
+        async (tx) => {
+          const [row] = await rows<{ portal_account_id: string; target_path: string }>(
+            tx,
+            sql`select portal_account_id::text, target_path from portal_link_token
+                where token_hash = ${HASH} and used_at is null and expires_at > now()`,
+          );
+          const used = await affected(
+            tx,
+            sql`update portal_link_token set used_at = now() where token_hash = ${HASH} and used_at is null`,
+          );
+          return { row, used };
+        },
+        app.db,
+      );
+      expect(found).toEqual({
+        row: { portal_account_id: A.records.portalAccount.id, target_path: "/portal/bao-cao" },
+        used: 1,
+      });
+      // Used: not found again; cannot be made unused or re-stamped later.
+      const again = await count(
+        anonymousContext(A.id),
+        sql`select count(*)::int as n from portal_link_token where token_hash = ${HASH} and used_at is null`,
+      );
+      expect(again).toBe(0);
+      const reset = await failsIn(
+        anonymousContext(A.id),
+        sql`update portal_link_token set used_at = null where token_hash = ${HASH}`,
+      );
+      expect(reset.message).toMatch(/used now \(once\) or expire sooner/);
+      const restamp = await failsIn(
+        anonymousContext(A.id),
+        sql`update portal_link_token set used_at = now() where token_hash = ${HASH}`,
+      );
+      expect(restamp.message).toMatch(/used now \(once\) or expire sooner/);
+      const later = await failsIn(
+        anonymousContext(A.id),
+        sql`update portal_link_token set expires_at = expires_at + interval '1 day' where token_hash = ${HASH}`,
+      );
+      expect(later.message).toMatch(/used now \(once\) or expire sooner/);
+      // Another center's anonymous context does not find it.
+      expect(await count(anonymousContext(B.id), sql`select count(*)::int as n from portal_link_token where token_hash = ${HASH}`)).toBe(0);
+    } finally {
+      await withTenant(anonymousContext(A.id), (tx) => tx.execute(sql`delete from portal_link_token where token_hash = ${HASH}`), app.db);
+    }
+  });
+
+  it("a new link starts unused; the target is a relative portal path", async () => {
+    const used = await failsIn(system(), create(A, HASH, sql`, used_at`, sql`, now()`));
+    expect(used.message).toMatch(/starts unused/);
+    for (const path of ["//evil.example/x", "https://evil.example", "portal", "/a\\b", "/x y"]) {
+      const r = await failsIn(
+        system(),
+        sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, expires_at)
+            values (${A.id}, ${A.records.portalAccount.id}, ${path}, ${HASH}, now() + interval '1 day')`,
+      );
+      expect(r.message, path).toMatch(/portal_link_token_target_path_check/);
+    }
+  });
+
+  it("a job for tenant A sees no link of tenant B and cannot create one there", async () => {
+    expect(await count(system(A), sql`select count(*)::int as n from portal_link_token where tenant_id = ${B.id}`)).toBe(0);
+    expect((await failsIn(system(A), create(B))).message).toMatch(/row-level security|foreign key/);
+  });
+});

@@ -1,6 +1,7 @@
 // Deterministic seed: two obviously fake tenants, two branches each, one user per role, and
 // fake students, guardians, courses, enrolments, an import and a portal account per tenant, plus
-// rooms, holidays, teachers, classes with generated sessions, rosters and attendance (#26).
+// rooms, holidays, teachers, classes with generated sessions, rosters and attendance (#26), and
+// message settings, a template override, queued and sent messages and a portal link (#74).
 // Runs as the migration owner role. Re-running replaces the seed tenants (and only them).
 // Used by scripts/db/seed.mts and the DB test suite setup.
 import { createHash, randomBytes } from "node:crypto";
@@ -33,10 +34,14 @@ import {
   importRow,
   lessonReport,
   loginAttempt,
+  message,
   messageSendLog,
+  messageSetting,
+  messageTemplate,
   oneTimeCode,
   portalAccount,
   portalAccountStudent,
+  portalLinkToken,
   room,
   schoolClass,
   student,
@@ -54,7 +59,7 @@ import {
 } from "../../src/db/schema";
 import type { Tx } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
-import { withTenant } from "../../src/db/tenant";
+import { withSystemActor, withTenant } from "../../src/db/tenant";
 import { SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
 /** argon2id with the 0004-auth parameters (19 MiB, 2 passes, parallelism 1). */
@@ -116,9 +121,12 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
       async (tx) => {
         await seedRecords(tx, t);
         await seedSchedule(tx, t);
+        await seedMessages(tx, t);
       },
       db,
     );
+    // The message worker's part (#74): it marks one message sent and creates a portal link.
+    await withSystemActor(t.id, (tx) => seedMessageDelivery(tx, t), db);
     // Sign-in rows are written as the sign-in flow writes them: before anyone is signed in
     // (one_time_code is closed to signed-in contexts, session to other users' contexts).
     await withTenant(
@@ -378,4 +386,105 @@ async function seedSchedule(tx: Tx, t: SeedTenant): Promise<void> {
   await tx.insert(lessonReport).values(sc.lessonReports.map((x) => ({ ...x, tenantId })));
   await tx.insert(exercise).values(sc.exercises.map((x) => ({ ...x, tenantId })));
   await tx.insert(absenceReport).values(sc.absenceReports.map((x) => ({ ...x, tenantId })));
+}
+
+/** The seeded message that the system actor marks sent (seedMessageDelivery). */
+function sentMessageSeed(t: SeedTenant) {
+  const r = t.records;
+  const session = r.schedule.sessions.find((x) => x.branchId === t.branches[0].id)!;
+  const link = r.studentGuardians.find((l) => r.students.find((s) => s.id === l.studentId)?.branchId === session.branchId)!;
+  return { session, link };
+}
+
+/**
+ * Message settings, a template override and queued messages (#74), entered as the owner: one
+ * consent request per branch (both branches have rows, for the branch-isolation suite) and an
+ * absent notice that seedMessageDelivery marks sent. Fake text, no real numbers.
+ */
+async function seedMessages(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const owner = t.users.find((u) => u.role === "owner")!.id;
+  const r = t.records;
+  await tx.insert(messageSetting).values({
+    tenantId,
+    messageType: "homework_reminder",
+    sendingMode: "staff_approval",
+    enabled: true,
+    updatedBy: owner,
+  });
+  await tx.insert(messageTemplate).values({
+    id: messageTemplateSeedId(t),
+    tenantId,
+    messageType: "absent_notice",
+    channel: "sms",
+    revision: 1,
+    body: "Trung tâm mẫu thông báo: {ten_hoc_vien} vắng mặt buổi học ngày {ngay}.",
+    parameters: ["ten_hoc_vien", "ngay"],
+    createdBy: owner,
+  });
+  const perBranch = t.branches.map((b) => {
+    const link = r.studentGuardians.find((l) => r.students.find((s) => s.id === l.studentId)?.branchId === b.id)!;
+    return {
+      tenantId,
+      branchId: b.id,
+      messageType: "consent_request" as const,
+      recipientKind: "guardian" as const,
+      studentId: link.studentId,
+      guardianId: link.guardianId,
+      relatedType: "student",
+      relatedId: link.studentId,
+      requestedBy: owner,
+    };
+  });
+  const { session, link } = sentMessageSeed(t);
+  await tx.insert(message).values([
+    ...perBranch,
+    {
+      id: sentMessageSeedId(t),
+      tenantId,
+      branchId: session.branchId,
+      messageType: "absent_notice" as const,
+      recipientKind: "guardian" as const,
+      studentId: link.studentId,
+      guardianId: link.guardianId,
+      relatedType: "class_session",
+      relatedId: session.id,
+      params: { ngay: session.startsAt.slice(0, 10) },
+      requestedBy: owner,
+    },
+  ]);
+}
+
+/** Stable ids (unique per tenant) so seedMessageDelivery finds the rows it updates. */
+export const messageTemplateSeedId = (t: SeedTenant) => `00000000-0000-4000-800a-${t.id.slice(-12)}`;
+export const sentMessageSeedId = (t: SeedTenant) => `00000000-0000-4000-800b-${t.id.slice(-12)}`;
+
+/** As the worker would: render and mark the absent notice sent; create one portal link. */
+async function seedMessageDelivery(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const { session } = sentMessageSeed(t);
+  await tx
+    .update(message)
+    .set({
+      status: "sent",
+      channel: "fake",
+      templateId: messageTemplateSeedId(t),
+      templateRevision: 1,
+      renderedText: `Trung tâm mẫu thông báo: Học viên Mẫu vắng mặt buổi học ngày ${session.startsAt.slice(0, 10)}.`,
+      attempts: 1,
+      lastAttemptAt: new Date(),
+      providerMessageId: "fake-seed-1",
+      costVnd: 0,
+      sentAt: new Date(),
+    })
+    .where(eq(message.id, sentMessageSeedId(t)));
+  // A link nobody can use: only the hash of random bytes is stored, and the bytes are dropped.
+  await tx.insert(portalLinkToken).values({
+    tenantId,
+    portalAccountId: t.records.portalAccount.id,
+    targetPath: "/portal",
+    tokenHash: unusableHash(),
+    messageId: sentMessageSeedId(t),
+    expiresAt: new Date(Date.now() + 3600 * 1000),
+  });
 }
