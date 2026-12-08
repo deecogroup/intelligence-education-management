@@ -46,7 +46,7 @@ export function BottomNav({ shell }: { shell: Exclude<ShellKind, "staff"> }) {
       aria-label={t("mainNav")}
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="mx-auto grid max-w-2xl grid-cols-4">
+      <ul className={cn("mx-auto grid max-w-2xl", NAV[shell].length === 5 ? "grid-cols-5" : "grid-cols-4")}>
         {NAV[shell].map(({ segment, labelKey, icon: Icon }) => {
           const active = isActive(pathname, shell, segment);
           return (

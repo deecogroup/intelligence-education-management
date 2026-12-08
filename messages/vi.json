@@ -91,6 +91,7 @@
         "home": "Trang chủ",
         "schedule": "Lịch học",
         "learning": "Học tập",
+        "absence": "Báo vắng",
         "tuition": "Học phí"
       }
     },
@@ -1856,6 +1857,61 @@
         "self": "Chương trình học sẽ hiện ở đây khi lớp của bạn có chương trình học."
       }
     }
+  },
+  "portalAbsence": {
+    "metaTitle": "Báo vắng",
+    "title": "Báo vắng",
+    "introChild": "Báo trước những ngày học viên sẽ vắng. Giáo viên sẽ thấy học viên vắng có phép khi điểm danh.",
+    "introSelf": "Báo trước những ngày bạn sẽ vắng. Giáo viên sẽ thấy bạn vắng có phép khi điểm danh.",
+    "switcherLabel": "Báo vắng cho",
+    "child": "Học viên: {name}",
+    "fromDate": "Từ ngày",
+    "toDate": "Đến ngày",
+    "toDateHint": "Để trống nếu chỉ vắng 1 ngày.",
+    "reason": "Lý do",
+    "reasons": {
+      "sick": "Ốm",
+      "family": "Việc gia đình",
+      "travel": "Đi xa",
+      "other": "Lý do khác"
+    },
+    "reasonWithNote": "{reason}: {note}",
+    "reasonRequired": "Vui lòng chọn lý do.",
+    "note": "Ghi chú thêm",
+    "noteOther": "Lý do cụ thể",
+    "noteHint": "Không bắt buộc. Tối đa {max} ký tự.",
+    "noteOtherHint": "Vui lòng ghi rõ lý do. Tối đa {max} ký tự.",
+    "required": "Bắt buộc",
+    "preview": "Xem buổi học",
+    "previewing": "Đang tải…",
+    "previewHint": "Bấm Xem buổi học để kiểm tra các buổi học sẽ vắng trước khi gửi.",
+    "sessionsTitle": "Buổi học sẽ vắng",
+    "sessionsCount": "{count} buổi học trong những ngày đã chọn.",
+    "sessionDate": "{weekday}, {date}",
+    "marked": "Đã điểm danh",
+    "started": "Đã bắt đầu",
+    "noSessionsChild": "Không có buổi học nào trong những ngày này. Trung tâm vẫn ghi nhận nếu Phụ huynh gửi báo vắng.",
+    "noSessionsSelf": "Không có buổi học nào trong những ngày này. Trung tâm vẫn ghi nhận nếu bạn gửi báo vắng.",
+    "refusalTitle": "Không gửi được báo vắng qua cổng thông tin",
+    "refusal": {
+      "in_past": "Không báo vắng cho ngày đã qua. Vui lòng chọn từ hôm nay trở đi, hoặc liên hệ trung tâm.",
+      "session_marked": "Giáo viên đã điểm danh buổi học trong những ngày này. Vui lòng liên hệ trung tâm để báo vắng.",
+      "session_started": "Buổi học trong những ngày này đã bắt đầu. Vui lòng liên hệ trung tâm để báo vắng."
+    },
+    "submit": "Gửi báo vắng",
+    "submitting": "Đang gửi…",
+    "successTitle": "Đã gửi báo vắng",
+    "successChild": "Trung tâm đã ghi nhận báo vắng của học viên {name} từ ngày {from} đến ngày {to}.",
+    "successChildDay": "Trung tâm đã ghi nhận báo vắng của học viên {name} ngày {date}.",
+    "successSelf": "Trung tâm đã ghi nhận báo vắng của bạn từ ngày {from} đến ngày {to}.",
+    "successSelfDay": "Trung tâm đã ghi nhận báo vắng của bạn ngày {date}.",
+    "successLessons": "{count, plural, =0 {Không có buổi học nào trong thời gian này.} other {Giáo viên sẽ thấy vắng có phép ở # buổi học.}}",
+    "successMessageChild": "Phụ huynh sẽ nhận tin nhắn xác nhận từ trung tâm.",
+    "successMessageSelf": "Bạn sẽ nhận tin nhắn xác nhận từ trung tâm.",
+    "another": "Báo vắng thêm",
+    "backHome": "Về trang chủ",
+    "failed": "Chưa gửi được. Vui lòng kiểm tra mạng rồi thử lại.",
+    "notFound": "Không tìm thấy học viên này. Vui lòng tải lại trang."
   },
   "paymentSchedule": {
     "title": "Lịch đóng học phí",

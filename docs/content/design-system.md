@@ -17,7 +17,7 @@ Living reference: open `/design-system` on the root domain of the running app (l
 | Sign-in | `/login` | `AuthShell`: branded header, centered card |
 | Staff | `/staff/*` | `StaffShell`: header, sidebar with branch switcher and user menu from 1024 px; menu sheet below |
 | Teacher | `/teacher/*` | `MobileShell shell="teacher"`: header, one column, bottom navigation (4 items) |
-| Portal | `/portal/*` | `MobileShell shell="portal"`: as teacher, plus child switcher when a parent has 2+ children |
+| Portal | `/portal/*` | `MobileShell shell="portal"`: as teacher but 5 bottom navigation items (the fifth is "Báo vắng", #97), plus child switcher when a parent has 2+ children |
 
 All shells are center pages: they exist only on a center subdomain (locally `http://mau-a.localhost:3000/login` after `pnpm db:seed`) and answer "not found" on the root domain.
 

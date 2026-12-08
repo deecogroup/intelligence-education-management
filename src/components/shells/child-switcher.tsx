@@ -17,7 +17,18 @@ export type ChildOption = { id: string; name: string };
  * no trusted state. A visible label names the control; while the chosen child's page loads, the
  * trigger is disabled and dimmed.
  */
-export function ChildSwitcher({ items, value, className }: { items: ChildOption[]; value?: string; className?: string }) {
+export function ChildSwitcher({
+  items,
+  value,
+  label,
+  className,
+}: {
+  items: ChildOption[];
+  value?: string;
+  /** The control's visible label; default "Đang xem lịch học của". */
+  label?: string;
+  className?: string;
+}) {
   const t = useTranslations("portalHome");
   const router = useRouter();
   const pathname = usePathname();
@@ -26,7 +37,7 @@ export function ChildSwitcher({ items, value, className }: { items: ChildOption[
   if (items.length < 2) return null;
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
-      <Label htmlFor={id}>{t("switcherLabel")}</Label>
+      <Label htmlFor={id}>{label ?? t("switcherLabel")}</Label>
       <Select
         value={value ?? items[0].id}
         disabled={pending}

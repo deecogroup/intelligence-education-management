@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import vi from "../../../messages/vi.json";
-import { isActive, NAV, navHref, sectionSegments, type ShellKind } from "./nav-config";
+import { BOTTOM_NAV_MAX, isActive, NAV, navHref, sectionSegments, type ShellKind } from "./nav-config";
 
 describe("navigation config", () => {
   it("has a Vietnamese label for every item", () => {
@@ -10,9 +10,10 @@ describe("navigation config", () => {
     }
   });
 
-  it("keeps bottom navigation to four items", () => {
+  it("keeps bottom navigation short: four teacher items, five portal items (#97)", () => {
     expect(NAV.teacher).toHaveLength(4);
-    expect(NAV.portal).toHaveLength(4);
+    expect(NAV.portal).toHaveLength(5);
+    expect(NAV.portal.length).toBeLessThanOrEqual(BOTTOM_NAV_MAX);
   });
 
   it("builds hrefs and active states", () => {
@@ -22,6 +23,6 @@ describe("navigation config", () => {
     expect(isActive("/staff/students", "staff", "")).toBe(false);
     expect(isActive("/staff/students/42", "staff", "students")).toBe(true);
     expect(isActive("/staff/studentsx", "staff", "students")).toBe(false);
-    expect(sectionSegments("portal")).toEqual(["schedule", "learning", "tuition"]);
+    expect(sectionSegments("portal")).toEqual(["schedule", "learning", "absence", "tuition"]);
   });
 });
