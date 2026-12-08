@@ -212,12 +212,12 @@ async function sessionRoster(tx: Tx, sessionId: string): Promise<RosterRow[]> {
  * session (404). Roles without attendance (none today) are refused (403).
  */
 export async function getAttendanceSheet(tx: Tx, ctx: PermissionContext, sessionId: string): Promise<AttendanceSheet | null> {
-  authorize(ctx, "read", "attendance", null, entity(sessionId));
+  authorize(ctx, "read", "attendance", null, { ...entity(sessionId), ownRows: true });
   const s = await loadSession(tx, ctx, sessionId);
   if (!s) return null;
   const kind = kindFor(ctx, s);
   if (!kind) return null;
-  authorize(ctx, "read", "attendance", s.branch_id, entity(s.id));
+  authorize(ctx, "read", "attendance", s.branch_id, { ...entity(s.id), ownRows: true });
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
   const [roster, stored] = [await sessionRoster(tx, s.id), await storedMarks(tx, ctx, s.id)];
   const byStudent = new Map(stored.map((r) => [r.studentId, r]));
@@ -287,10 +287,10 @@ export async function getAttendanceWindow(
   ctx: PermissionContext,
   sessionId: string,
 ): Promise<{ state: WindowState; opensAt: LocalMoment | null; recorded: boolean } | null> {
-  authorize(ctx, "read", "attendance", null, entity(sessionId));
+  authorize(ctx, "read", "attendance", null, { ...entity(sessionId), ownRows: true });
   const s = await loadSession(tx, ctx, sessionId);
   if (!s || s.opens_ms === null) return null;
-  authorize(ctx, "read", "attendance", s.branch_id, entity(s.id));
+  authorize(ctx, "read", "attendance", s.branch_id, { ...entity(s.id), ownRows: true });
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
   const [n] = await tx
     .select({ n: sql<number>`count(*)::int` })
@@ -357,7 +357,7 @@ function writeFailure(e: unknown): Result<never> | null {
  * once started, and the audit entries, in one savepoint of the caller's transaction.
  */
 export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContext, raw: unknown): Promise<Result<AttendanceSaved>> {
-  authorize(ctx, "write", "attendance", null, entity());
+  authorize(ctx, "write", "attendance", null, { ...entity(), ownRows: true });
   const parsed = saveAttendanceSchema.safeParse(raw);
   if (!parsed.success) return fail("validation.invalid");
   const input = parsed.data;
@@ -368,7 +368,7 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
   if (!seen) return fail("not_found");
   const kind = kindFor(ctx, seen);
   if (!kind) return fail("not_found");
-  authorize(ctx, "write", "attendance", seen.branch_id, entity(seen.id));
+  authorize(ctx, "write", "attendance", seen.branch_id, { ...entity(seen.id), ownRows: true });
   // The class teacher of a covered session sees it but does not take its attendance (row 40).
   if (kind === "replaced") {
     throw new ForbiddenError({ ctx, action: "write", resource: "attendance", branchId: seen.branch_id, reason: "own", entity: entity(seen.id).entity });

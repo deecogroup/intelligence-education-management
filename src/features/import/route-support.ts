@@ -75,6 +75,7 @@ export async function importJobRoute(
   fn: (deps: ImportDeps, ctx: StaffContext, tx: Tx) => Promise<Response>,
 ): Promise<Response> {
   // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
+  // This 403 is not audited on purpose (see isSameOriginRequest()).
   if (opts.mutating && !isSameOriginRequest(request.headers)) return errorResponse("auth.forbidden");
   // Roles that never import get 403 before the lookup (row-level security would answer 404).
   // Payment imports (#87) are tuition data: the accountant passes here, HR and teachers do not;

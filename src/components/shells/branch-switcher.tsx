@@ -6,10 +6,9 @@ import { useState, useTransition } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
 import { selectBranch } from "@/lib/permissions/actions";
+import { ALL_BRANCHES } from "@/lib/permissions/branch-constants";
 
 export type BranchOption = { id: string; name: string };
-
-export const ALL_BRANCHES = "all";
 
 /**
  * Branch switcher for staff with two or more branches (issue #6): "Tất cả chi nhánh" plus

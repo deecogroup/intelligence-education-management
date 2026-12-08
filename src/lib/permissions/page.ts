@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { headers } from "next/headers";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { auditForbidden } from "./deny";
-import { authorize, isForbiddenError, type PermissionAction, type PermissionContext, type PermissionResource } from "./map";
+import { authorize, isForbiddenError, type PermissionAction, type PermissionContext, type PermissionResource, type PermissionTarget } from "./map";
 
 /**
  * For pages (Server Components): runs authorize() and, on a denial, writes the
@@ -24,9 +24,10 @@ export async function checkPageAccess(
   action: PermissionAction,
   resource: PermissionResource,
   branchId?: string | null,
+  options: PermissionTarget = {},
 ): Promise<boolean> {
   try {
-    authorize(ctx, action, resource, branchId);
+    authorize(ctx, action, resource, branchId, options);
     return true;
   } catch (e) {
     if (!isForbiddenError(e)) throw e;

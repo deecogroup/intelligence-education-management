@@ -89,7 +89,8 @@ export async function tenantTimeZone(tx: Tx, tenantId: string): Promise<string> 
 
 /** Throws ForbiddenError (403, audited by the caller) unless the role has a timetable screen. */
 export function authorizeTimetable(ctx: PermissionContext, teacherId?: string) {
-  authorize(ctx, "read", "teacher_timetable", null, teacherEntity(teacherId));
+  // ownRows: a teacher reads their own timetable; the profile lookup and RLS decide which.
+  authorize(ctx, "read", "teacher_timetable", null, { ...teacherEntity(teacherId), ownRows: true });
 }
 
 /** The signed-in teacher's own profile (AC1, AC8). */

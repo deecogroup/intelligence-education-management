@@ -15,8 +15,8 @@ import { writeXlsx } from "@/lib/xlsx/write";
 // audited as an export (import.error_file_downloaded).
 export function GET(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/error-file">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
+    if (!importWizardEnabled()) return errorResponse("not_found");
     const { jobId } = await params;
     return importJobRoute(request, session, jobId, { mutating: false }, async (deps, ctx, tx) => {
       const result = await errorFileRows(deps, ctx, { jobId });

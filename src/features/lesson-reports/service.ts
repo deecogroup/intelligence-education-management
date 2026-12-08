@@ -281,12 +281,12 @@ export async function getLessonReport(
   ctx: PermissionContext,
   sessionId: string,
 ): Promise<LessonReportView | null> {
-  authorize(ctx, "read", "lesson_reports", null, entity(sessionId));
+  authorize(ctx, "read", "lesson_reports", null, { ...entity(sessionId), ownRows: true });
   const s = await loadSession(tx, ctx, sessionId);
   if (!s) return null;
   const kind = kindFor(ctx, s);
   if (!kind) return null;
-  authorize(ctx, "read", "lesson_reports", s.branch_id, entity(s.id));
+  authorize(ctx, "read", "lesson_reports", s.branch_id, { ...entity(s.id), ownRows: true });
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
   const stored = await storedReport(tx, ctx, s.id);
 
@@ -455,7 +455,7 @@ export async function saveLessonReport(
   ctx: PermissionContext,
   raw: unknown,
 ): Promise<Result<LessonReportSaved>> {
-  authorize(ctx, "write", "lesson_reports", null, entity());
+  authorize(ctx, "write", "lesson_reports", null, { ...entity(), ownRows: true });
   const parsed = saveLessonReportSchema.safeParse(raw);
   if (!parsed.success)
     return fail("validation.invalid", {
@@ -469,7 +469,7 @@ export async function saveLessonReport(
   if (!s) return fail("not_found");
   const kind = kindFor(ctx, s);
   if (!kind) return fail("not_found");
-  authorize(ctx, "write", "lesson_reports", s.branch_id, entity(s.id));
+  authorize(ctx, "write", "lesson_reports", s.branch_id, { ...entity(s.id), ownRows: true });
   // The class teacher of a covered session reads its report but does not write it (row 40).
   if (kind === "replaced") {
     throw new ForbiddenError({
