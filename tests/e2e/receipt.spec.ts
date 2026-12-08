@@ -95,7 +95,7 @@ test("AC2: the receipt shows the center, branch, number, student, course, amount
   await expect(page.getByTestId("receipt-center")).toHaveText(A.name);
   await expect(paper).toContainText(B1.name);
   await expect(page.getByTestId("receipt-title")).toHaveText("Phiếu thu");
-  await expect(page.getByTestId("receipt-number")).toHaveText(`Số: ${receipt.number}`);
+  await expect(page.getByTestId("receipt-number")).toHaveText(`Số phiếu thu: ${receipt.number}`);
   await expect(page.getByTestId("receipt-student")).toContainText(name);
   await expect(page.getByTestId("receipt-course")).toContainText(courseAt(B1.id).name);
   await expect(page.getByTestId("receipt-amount")).toHaveText(vnd(1_500_000));
@@ -168,7 +168,7 @@ test("AC4: a voided payment's receipt is marked Đã hủy, keeps its number, an
   const voided = page.getByTestId("receipt-voided");
   await expect(voided).toContainText("Đã hủy");
   await expect(voided).toContainText("Lý do: Nhập nhầm số tiền");
-  await expect(page.getByTestId("receipt-number")).toHaveText(`Số: ${receipt.number}`);
+  await expect(page.getByTestId("receipt-number")).toHaveText(`Số phiếu thu: ${receipt.number}`);
   await noOverflow(page);
   await shot(page, info, "receipt-voided");
   const pdf = await fetchPdf(page, receipt.id);
@@ -252,5 +252,5 @@ test("AC5: HR and teachers get 403 on the page and the PDF; sales of another bra
   // Sales read receipts of their own branch.
   const own = await paid(info, "Q", { branchId: B2.id });
   await page.goto(receiptUrl(baseURL, own.receipt.id));
-  await expect(page.getByTestId("receipt-number")).toHaveText(`Số: ${own.receipt.number}`);
+  await expect(page.getByTestId("receipt-number")).toHaveText(`Số phiếu thu: ${own.receipt.number}`);
 });

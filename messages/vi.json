@@ -1981,7 +1981,7 @@
   "receipt": {
     "title": "Phiếu thu",
     "heading": "Phiếu thu số {number}",
-    "number": "Số: {number}",
+    "number": "Số phiếu thu: {number}",
     "back": "Quay lại ghi danh",
     "print": "In phiếu thu",
     "download": "Tải PDF",
@@ -1998,7 +1998,7 @@
       "amountInWords": "Bằng chữ",
       "method": "Hình thức thanh toán",
       "recordedBy": "Người ghi nhận",
-      "balance": "Sau khoản thanh toán này"
+      "balance": "Sau thanh toán"
     },
     "balance": "{state, select, credit {Đóng dư: {amount}} settled {Đã đóng đủ học phí áp dụng} due {Còn phải đóng: {amount}} other {Chưa có học phí áp dụng}}"
   }
