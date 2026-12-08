@@ -391,9 +391,18 @@ async function seedSchedule(tx: Tx, t: SeedTenant): Promise<void> {
 /** The seeded message that the system actor marks sent (seedMessageDelivery). */
 function sentMessageSeed(t: SeedTenant) {
   const r = t.records;
-  const session = r.schedule.sessions.find((x) => x.branchId === t.branches[0].id)!;
-  const link = r.studentGuardians.find((l) => r.students.find((s) => s.id === l.studentId)?.branchId === session.branchId)!;
-  return { session, link };
+  const sc = r.schedule;
+  // A session of branch 1 and a guardian of a student on its class roster (0027 checks that a
+  // staff request's related record belongs to the student).
+  for (const session of sc.sessions.filter((x) => x.branchId === t.branches[0].id)) {
+    const link = r.studentGuardians.find(
+      (l) =>
+        r.students.find((s) => s.id === l.studentId)?.branchId === session.branchId &&
+        sc.classEnrolments.some((ce) => ce.classId === session.classId && ce.studentId === l.studentId),
+    );
+    if (link) return { session, link };
+  }
+  throw new Error("seed: no branch-1 session with a linked student on its roster");
 }
 
 /**
@@ -431,7 +440,7 @@ async function seedMessages(tx: Tx, t: SeedTenant): Promise<void> {
       recipientKind: "guardian" as const,
       studentId: link.studentId,
       guardianId: link.guardianId,
-      relatedType: "student",
+      relatedType: "student" as const,
       relatedId: link.studentId,
       requestedBy: owner,
     };
@@ -447,7 +456,7 @@ async function seedMessages(tx: Tx, t: SeedTenant): Promise<void> {
       recipientKind: "guardian" as const,
       studentId: link.studentId,
       guardianId: link.guardianId,
-      relatedType: "class_session",
+      relatedType: "class_session" as const,
       relatedId: session.id,
       // No params: staff enqueue requests only (0027); the worker derives the values.
       requestedBy: owner,

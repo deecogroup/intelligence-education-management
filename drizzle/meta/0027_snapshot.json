@@ -6125,9 +6125,13 @@
           "name": "message_recipient_check",
           "value": "(\"message\".\"recipient_kind\" = 'guardian') = (\"message\".\"guardian_id\" is not null)"
         },
+        "message_consent_request_check": {
+          "name": "message_consent_request_check",
+          "value": "\"message\".\"message_type\" <> 'consent_request' or \"message\".\"recipient_kind\" = 'guardian'"
+        },
         "message_related_type_check": {
           "name": "message_related_type_check",
-          "value": "\"message\".\"related_type\" ~ '^[a-z][a-z_]{0,39}$'"
+          "value": "\"message\".\"related_type\" in ('student', 'enrolment', 'class_session', 'lesson_report', 'exercise', 'absence_report')"
         },
         "message_occasion_check": {
           "name": "message_occasion_check",
@@ -6159,7 +6163,7 @@
         },
         "message_last_error_code_check": {
           "name": "message_last_error_code_check",
-          "value": "\"message\".\"last_error_code\" is null or \"message\".\"last_error_code\" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'recipient_not_allowed', 'template_missing')"
+          "value": "\"message\".\"last_error_code\" is null or \"message\".\"last_error_code\" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'recipient_not_allowed', 'template_missing', 'related_mismatch')"
         },
         "message_provider_message_id_check": {
           "name": "message_provider_message_id_check",

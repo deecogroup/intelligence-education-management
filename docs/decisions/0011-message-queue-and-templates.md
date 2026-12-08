@@ -80,14 +80,19 @@ only** / have the queue write one log row per attempt there as well (the plan in
   confirmation and reminder, schedule change, consent request. The weekly owner summary goes
   to staff and comes with its own recipient kind (week 5).
 - **Message row:** recipient (`recipient_kind` guardian or student, `student_id` always,
+  a consent request always to a guardian: `CHECK message_type <> 'consent_request' OR
+  recipient_kind = 'guardian'`,
   `guardian_id` for guardians), `message_type`, related record (`related_type`, `related_id`,
-  no foreign key: it may be a session, a lesson report, a payment schedule), `occasion`
+  no foreign key; `related_type` is a `CHECK` list, `MESSAGE_RELATED_TYPES`: `student`,
+  `enrolment`, `class_session`, `lesson_report`, `exercise`, `absence_report`; the migration
+  that adds a new kind of record, e.g. a payment schedule, adds its type), `occasion`
   (`''`, or e.g. `d14`/`d7` for repeated reminders about one record, set by system jobs only),
   `params` (named template parameters, JSON object; empty on every staff request, filled only
   by system jobs), `status`, `send_after`, and the worker's columns:
   `channel` (`fake`/`sms`/`zalo`, the last one tried), `template_id` or `default_template_id`
   with `template_revision`, `rendered_text`, `attempts`, `last_error_code`
-  (`MESSAGE_ERRORS`, never provider text), `last_attempt_at`, `provider_message_id`,
+  (`MESSAGE_ERRORS`, never provider text; `related_mismatch` when the related record fails the
+  worker's check of §3), `last_attempt_at`, `provider_message_id`,
   `cost_vnd` (bigint đồng, `0005`), `sent_at`, plus `requested_by` (the staff user, NULL for
   jobs).
 - **Statuses:** `queued`, `waiting_approval`, `held_quiet_hours`, `sending` (set just before
@@ -109,7 +114,9 @@ only** / have the queue write one log row per attempt there as well (the plan in
   requires the student's home branch to be the message's branch or an enrolment of the student
   there (enrolments are made at the home branch and keep their branch after a transfer, so the
   old branch can still remind about its own enrolment), and a guardian recipient to be linked
-  to the student.
+  to the student. Later refinement: the enrolment that keeps a student "in" a branch may have
+  any status (also finished or cancelled); restricting it to active or recent enrolments is
+  left for the queue stories, once it is clear which reminders an old branch still sends.
 - **Deletion:** none by the app. Messages go with their tenant, student or guardian
   (`ON DELETE CASCADE`: students and guardians are hard-deleted only when created by mistake,
   e.g. by an import undo, which a message must not block). Retention of old messages is a
@@ -129,6 +136,30 @@ context that may see family records (owner, branch manager, accountant, sales) o
 teacher contexts see no family links, so a teacher enqueues student recipients only. Staff
 cannot read the row back (no `RETURNING`; `ON CONFLICT DO NOTHING` needs no read) nor update or
 delete it.
+
+**The related record is checked (review of #74).** Without a check, a teacher could insert 50
+payment reminders for one student under random `related_id`s, and, worse, a message for
+student Y naming student X's enrolment would make the worker render X's data (names, amounts,
+dates) to Y's family. So:
+
+- `related_type` is a `CHECK` list (§2) for every actor.
+- For a staff request, `message_insert` also calls `app_message_related_belongs(related_type,
+  related_id, student_id, branch_id)` (a boolean `SECURITY DEFINER`, pinned `search_path`):
+  the record exists in the current tenant, is in the message's branch and belongs to the
+  student: `student` is the student themselves; `enrolment` and `absence_report` carry the
+  student; for `class_session`, `lesson_report` and `exercise` the student is on the class
+  roster (a `class_enrolment` of the class, any dates). It reads under the caller's context, so
+  a teacher names only their own sessions, lesson reports and exercises.
+- System jobs are not checked at insert: they take the record from their own query, and the
+  `system` actor cannot see lesson reports or exercises (their read policies need a staff role),
+  so the check would wrongly refuse them.
+- **The worker must verify, before rendering any message, that the related record still
+  exists, is of `related_type`, is in the message's branch and belongs to the message's student
+  (the same rules as above), for every message, staff or system.** Records can change after
+  enqueue (a student leaves a class, an absence report is deleted) and system rows were not
+  checked. If the check fails it records `failed` with `related_mismatch`, renders and sends
+  nothing. The worker reads the record it renders through a narrow read path designed with #80
+  (as `app_message_recipient`), not through wider `system` policies.
 
 **No free values from staff (#80 "no staff role can send arbitrary text to families").** A
 staff request carries no `params`: the worker, as `system`, derives every template value
@@ -172,7 +203,8 @@ code in #80.
   the student), `in_branch` (the student still belongs to the message's branch),
   `message_recipient` (the student's choice: `parent`, `student` or `both`, default `parent`)
   and `recipient_allowed` (that choice admits this recipient kind; the consent request always
-  goes to a guardian, since the parent consents, row 27), `student_status`, and
+  goes to a guardian, since the parent consents, row 27; a consent request to the student is
+  refused by a `CHECK` and, defensively, reported as not allowed), `student_status`, and
   `messages_consent` (latest `messages` consent decision of the student, NULL if none; consent
   request is exempt, row 27, `CONSENT_EXEMPT_MESSAGE_TYPES`). The worker records `not_linked`
   (link gone or student no longer in the branch) or `recipient_not_allowed` and sends nothing.
@@ -190,7 +222,9 @@ used_at)`. The token is 32 random bytes in the URL; only `sha256` hex is stored 
 leading `/`, no `//`, no scheme, safe characters only), so a link cannot redirect elsewhere.
 It is a sign-in table (`0010`): the worker (`system`) creates links when it renders
 `{lien_ket}`, with a plain INSERT (it generates id and token itself and reads nothing back);
-the anonymous context looks one up by hash, marks it used and later deletes expired ones; no
+the anonymous context looks one up by hash, marks it used and later deletes used or expired
+ones (the delete policy admits only rows with `expires_at < now()` or `used_at` set: a live
+link is revoked by moving `expires_at` earlier, not deleted); no
 staff context and no job reads, changes or deletes a link. A link lives at most 30 days
 (CHECK); the story picks the actual, shorter lifetime. Trigger `portal_link_token_guard` keeps a new link
 unused and created now, and afterwards allows only `used_at` NULL → `now()` once and

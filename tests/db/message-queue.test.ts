@@ -101,14 +101,14 @@ function recipientIn(branchId: string, t = A, enrolled?: boolean) {
 /**
  * The enqueue statement slice code runs on behalf of a staff member (#80), idempotent: a request
  * only, no params and no occasion. A teacher context enqueues student recipients only (it may
- * not see family links), so `kind` defaults to `student` for teachers.
+ * not see family links), so `kind` defaults to `student` for teachers. The related record
+ * defaults to the student themselves (always theirs); `related` names another one.
  */
 function enqueue(
   t: typeof A,
   role: StaffRole,
   branchId: string,
   {
-    relatedId = "00000000-0000-4000-8000-0000000f0001",
     type = "absent_notice",
     kind = (role === "teacher" ? "student" : "guardian") as "guardian" | "student",
     recipient = recipientIn(branchId, t),
@@ -116,13 +116,15 @@ function enqueue(
     extraValues = sql``,
     requestedBy = userOf(role, t).id,
     onConflict = true,
+    related = undefined as { type: string; id: string } | undefined,
   } = {},
 ) {
   const { studentId, guardianId } = recipient;
+  const rel = related ?? { type: "student", id: studentId };
   return sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id,
                                   related_type, related_id, requested_by ${extra})
              values (${t.id}, ${branchId}, ${type}, ${kind}, ${studentId}, ${kind === "guardian" ? guardianId : null},
-                     'class_session', ${relatedId}, ${requestedBy} ${extraValues})
+                     ${rel.type}, ${rel.id}, ${requestedBy} ${extraValues})
              ${onConflict ? sql`on conflict do nothing` : sql``}`;
 }
 
@@ -260,7 +262,7 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
         affected(
           tx,
           sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id, occasion)
-              values (${A.id}, ${B1}, 'payment_reminder', 'student', ${studentId}, 'payment_schedule',
+              values (${A.id}, ${B1}, 'payment_reminder', 'student', ${studentId}, 'enrolment',
                       '00000000-0000-4000-8000-0000000f0003', ${occasion}) on conflict do nothing`,
         );
       return [await ins("d14"), await ins("d7"), await ins("d14")];
@@ -320,10 +322,18 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
   it("after a transfer, the old branch may still message the student about its enrolment there", async () => {
     // A student of branch 1 with an enrolment there moves to branch 2 (enrolments keep their branch).
     const moved = recipientIn(B1, A, true);
+    const enrolmentThere = A.records.enrolments.find((e) => e.studentId === moved.studentId && e.branchId === B1)!;
     const r = await inRolledBack(staff("owner"), async (tx) => {
       await tx.execute(sql`update student set branch_id = ${B2} where id = ${moved.studentId}`);
       await setRequestContext(tx, staff("branch_manager")); // branch 1 only
-      const oldBranch = await affected(tx, enqueue(A, "branch_manager", B1, { type: "overdue_reminder", recipient: moved }));
+      const oldBranch = await affected(
+        tx,
+        enqueue(A, "branch_manager", B1, {
+          type: "overdue_reminder",
+          recipient: moved,
+          related: { type: "enrolment", id: enrolmentThere.id },
+        }),
+      );
       await setRequestContext(tx, staff("sales")); // branch 2 only: the new home branch
       const newBranch = await affected(tx, enqueue(A, "sales", B2, { type: "payment_reminder", recipient: moved }));
       return { oldBranch, newBranch };
@@ -339,6 +349,113 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
       }),
     );
     expect(refused.message).toMatch(/row-level security/);
+  });
+
+  it("the related record is of a known type, for every actor", async () => {
+    const { studentId } = recipientIn(B1);
+    for (const type of ["class", "payment_schedule", "Student", ""]) {
+      const q = sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id)
+                    values (${A.id}, ${B1}, 'payment_reminder', 'student', ${studentId}, ${type}, ${studentId})`;
+      expect((await failsIn(system(), q)).message, type).toMatch(/message_related_type_check/);
+    }
+  });
+
+  describe("a staff request names a related record of the student, in the message's branch (review of #74)", () => {
+    const sc = A.records.schedule;
+    const homeB1 = (id: string) => A.records.students.find((s) => s.id === id)?.branchId === B1;
+    const onRoster = (classId: string, id: string) => sc.classEnrolments.some((ce) => ce.classId === classId && ce.studentId === id);
+    // X: a branch-1 student on the roster of a class with a lesson report and an exercise.
+    const exercise = sc.exercises.find((x) => {
+      const lr = sc.lessonReports.find((l) => l.id === x.lessonReportId)!;
+      return x.branchId === B1 && sc.classEnrolments.some((ce) => ce.classId === lr.classId && homeB1(ce.studentId));
+    })!;
+    const report = sc.lessonReports.find((l) => l.id === exercise.lessonReportId)!;
+    const session = sc.sessions.find((x) => x.id === report.classSessionId)!;
+    const X = sc.classEnrolments.find((ce) => ce.classId === report.classId && homeB1(ce.studentId))!.studentId;
+    const xEnrolment = A.records.enrolments.find((e) => e.studentId === X && e.branchId === B1)!;
+    // Y: another branch-1 student, not on that class's roster, with an absence report of their own.
+    const absence = sc.absenceReports.find((a) => a.branchId === B1 && a.studentId !== X && homeB1(a.studentId) && !onRoster(report.classId, a.studentId))!;
+    const Y = absence.studentId;
+    const as = (studentId: string, related: { type: string; id: string }, role: StaffRole = "owner") =>
+      enqueue(A, role, B1, { kind: "student", recipient: { studentId, guardianId: "" }, related });
+    const own: [string, string, { type: string; id: string }][] = [
+      ["X", X, { type: "student", id: X }],
+      ["X", X, { type: "enrolment", id: xEnrolment.id }],
+      ["X", X, { type: "class_session", id: session.id }],
+      ["X", X, { type: "lesson_report", id: report.id }],
+      ["X", X, { type: "exercise", id: exercise.id }],
+      ["Y", Y, { type: "absence_report", id: absence.id }],
+    ];
+
+    it("the seed fixture has what the cases need", () => {
+      expect([X, Y, xEnrolment, absence].every(Boolean)).toBe(true);
+      expect(X).not.toBe(Y);
+    });
+
+    it.each(own)("accepts %s's own %j", async (_who, studentId, related) => {
+      expect(await inRolledBack(staff("owner"), (tx) => affected(tx, as(studentId, related)))).toBe(1);
+    });
+
+    it("refuses made-up ids of every type (no 50 reminders under random ids)", async () => {
+      const made = "00000000-0000-4000-8000-0000000f0001";
+      for (const type of ["student", "enrolment", "class_session", "lesson_report", "exercise", "absence_report"]) {
+        const r = await failsIn(staff("owner"), as(X, { type, id: made }));
+        expect(r.message, type).toMatch(/row-level security/);
+      }
+    });
+
+    it("refuses another student's record (X's data would be rendered to Y's family)", async () => {
+      for (const [, owner, related] of own) {
+        const other = owner === X ? Y : X;
+        for (const role of ["owner", "branch_manager", "accountant"] as const) {
+          const q = enqueue(A, role, B1, { kind: "student", recipient: { studentId: other, guardianId: "" }, related });
+          const r = await failsIn(staff(role), q);
+          expect(r.message, `${role} ${JSON.stringify(related)}`).toMatch(/row-level security/);
+        }
+      }
+    });
+
+    it("refuses a record of the student in another branch than the message's", async () => {
+      // X's enrolment of branch 1 named on a message filed under branch 2 by the owner (all branches).
+      const r = await failsIn(
+        staff("owner"),
+        enqueue(A, "owner", B2, { kind: "student", recipient: { studentId: X, guardianId: "" }, related: { type: "enrolment", id: xEnrolment.id } }),
+      );
+      expect(r.message).toMatch(/row-level security/);
+    });
+
+    it("a teacher names only their own sessions, lesson reports and exercises", async () => {
+      const me = sc.teachers.find((t) => t.appUserId === userOf("teacher").id)!.id;
+      const mine = (x: { teacherId: string; substituteTeacherId: string | null }) => me === x.teacherId || me === x.substituteTeacherId;
+      const pick = (isMine: boolean) => {
+        const s = sc.sessions.find((x) => x.branchId === B1 && mine(x) === isMine && sc.classEnrolments.some((ce) => ce.classId === x.classId))!;
+        return { session: s, studentId: sc.classEnrolments.find((ce) => ce.classId === s.classId)!.studentId };
+      };
+      const ok = pick(true);
+      const other = pick(false);
+      const ask = (p: typeof ok) =>
+        enqueue(A, "teacher", B1, { recipient: { studentId: p.studentId, guardianId: "" }, related: { type: "class_session", id: p.session.id } });
+      expect(await inRolledBack(staff("teacher"), (tx) => affected(tx, ask(ok)))).toBe(1);
+      expect((await failsIn(staff("teacher"), ask(other))).message).toMatch(/row-level security/);
+      // The owner may name the other teacher's session.
+      const byOwner = enqueue(A, "owner", B1, { kind: "student", recipient: { studentId: other.studentId, guardianId: "" }, related: { type: "class_session", id: other.session.id } });
+      expect(await inRolledBack(staff("owner"), (tx) => affected(tx, byOwner))).toBe(1);
+    });
+
+    it("the system actor is not checked at insert (the worker re-checks before rendering, ADR 0011 §3)", async () => {
+      const q = sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id)
+                    values (${A.id}, ${B1}, 'lesson_report_ready', 'student', ${Y}, 'lesson_report', ${report.id})`;
+      expect(await inRolledBack(system(), (tx) => affected(tx, q))).toBe(1);
+    });
+  });
+
+  it("a consent request goes to a guardian, never to the student", async () => {
+    const { studentId } = recipientIn(B1);
+    const q = sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id)
+                  values (${A.id}, ${B1}, 'consent_request', 'student', ${studentId}, 'student', ${studentId})`;
+    expect((await failsIn(system(), q)).message).toMatch(/message_consent_request_check/);
+    const r = await failsIn(staff("owner"), enqueue(A, "owner", B1, { type: "consent_request", kind: "student" }));
+    expect(r.message).toMatch(/message_consent_request_check/);
   });
 
   it("staff cannot store text, params, an occasion, a status, a cost or another requester (no arbitrary text to families)", async () => {
@@ -500,8 +617,8 @@ describe("app_message_recipient (system actor only)", () => {
       const ownerId = userOf("owner").id;
       await tx.execute(
         sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id, requested_by)
-            values (${ids[0]}, ${A.id}, ${B1}, 'schedule_change', 'guardian', ${studentId}, ${guardianId}, 'class', ${studentId}, ${ownerId}),
-                   (${ids[1]}, ${A.id}, ${B1}, 'schedule_change', 'student', ${studentId}, null, 'class', ${studentId}, ${ownerId})`,
+            values (${ids[0]}, ${A.id}, ${B1}, 'schedule_change', 'guardian', ${studentId}, ${guardianId}, 'student', ${studentId}, ${ownerId}),
+                   (${ids[1]}, ${A.id}, ${B1}, 'schedule_change', 'student', ${studentId}, null, 'student', ${studentId}, ${ownerId})`,
       );
       await change(tx, studentId, guardianId);
       const [phones] = await rows<{ guardian: string | null; student: string | null }>(
@@ -567,6 +684,30 @@ describe("app_message_recipient (system actor only)", () => {
     });
     expect(r.length).toBeGreaterThan(0);
     for (const x of r) expect(x).toEqual({ recipient_allowed: true, phone: expect.any(String) });
+  });
+
+  it("never allows a consent request to the student, even if the CHECK were gone", async () => {
+    // As the owner role in a rolled-back transaction: drop the CHECK, store the row the CHECK
+    // forbids, and ask the worker's function.
+    const { studentId } = recipientIn(B1);
+    const id = "00000000-0000-4000-800c-000000000003";
+    const r = await inRolledBack(
+      system(),
+      async (tx) => {
+        await tx.execute(sql`alter table message drop constraint message_consent_request_check`);
+        await tx.execute(sql`update student set message_recipient = 'both', phone = coalesce(phone, '0900000001') where id = ${studentId}`);
+        await tx.execute(
+          sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id)
+              values (${id}, ${A.id}, ${B1}, 'consent_request', 'student', ${studentId}, 'student', ${studentId})`,
+        );
+        return rows<{ recipient_allowed: boolean; phone: string | null }>(
+          tx,
+          sql`select recipient_allowed, phone from app_message_recipient(${id})`,
+        );
+      },
+      owner.db,
+    );
+    expect(r).toEqual([{ recipient_allowed: false, phone: null }]);
   });
 
   it("reports a student who left the message's branch, and gives no phone", async () => {
@@ -928,8 +1069,47 @@ describe("portal_link_token (#74 AC4)", () => {
       // Another center's anonymous context does not find it.
       expect(await count(anonymousContext(B.id), sql`select count(*)::int as n from portal_link_token where token_hash = ${HASH}`)).toBe(0);
     } finally {
-      await withTenant(anonymousContext(A.id), (tx) => tx.execute(sql`delete from portal_link_token where token_hash = ${HASH}`), app.db);
+      // Cleanup deletes used links only: mark it used first in case the test failed before.
+      await withTenant(
+        anonymousContext(A.id),
+        async (tx) => {
+          await tx.execute(sql`update portal_link_token set used_at = now() where token_hash = ${HASH} and used_at is null`);
+          await tx.execute(sql`delete from portal_link_token where token_hash = ${HASH}`);
+        },
+        app.db,
+      );
     }
+  });
+
+  it("the anonymous context deletes only used or expired links (cleanup)", async () => {
+    const r = await inRolledBack(anonymousContext(A.id), async (tx) => {
+      await setRequestContext(tx, system());
+      await tx.execute(create());
+      await tx.execute(create(A, "cd".repeat(32)));
+      await setRequestContext(tx, anonymousContext(A.id));
+      const live = await affected(tx, sql`delete from portal_link_token where token_hash in (${HASH}, ${"cd".repeat(32)})`);
+      await tx.execute(sql`update portal_link_token set used_at = now() where token_hash = ${HASH}`);
+      const used = await affected(tx, sql`delete from portal_link_token where token_hash in (${HASH}, ${"cd".repeat(32)})`);
+      return { live, used };
+    });
+    expect(r).toEqual({ live: 0, used: 1 });
+    // An expired link: stored as the owner role with the guard switched off (rolled back), since
+    // a link is always created now and its lifetime must be positive.
+    const expired = await inRolledBack(
+      system(),
+      async (tx) => {
+        await tx.execute(sql`alter table portal_link_token disable trigger portal_link_token_guard`);
+        await tx.execute(
+          sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, created_at, expires_at)
+              values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${"ef".repeat(32)}, now() - interval '2 days', now() - interval '1 day'),
+                     (${A.id}, ${A.records.portalAccount.id}, '/portal', ${"fe".repeat(32)}, now() - interval '2 days', now() + interval '1 day')`,
+        );
+        await setRequestContext(tx, anonymousContext(A.id));
+        return affected(tx, sql`delete from portal_link_token where token_hash in (${"ef".repeat(32)}, ${"fe".repeat(32)})`);
+      },
+      owner.db,
+    );
+    expect(expired).toBe(1);
   });
 
   it("a new link starts unused; the target is a relative portal path", async () => {

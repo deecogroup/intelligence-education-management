@@ -1076,8 +1076,8 @@ and triggers use). No audit actions. Tested as `iem_app` in
 | `message_template_default` | Platform (integrations, content from ux-content #82) | none: platform data, no `tenant_id`, RLS forced | read by any app context with a tenant; written only by the owner role with no tenant context (`message_template_default_sync`, the template sync); trigger `message_template_default_guard`: a stored revision only switches `active` | S |
 | `message_template` | Platform | tenant | INSERT, UPDATE by the owner (`user` actor), INSERT stamped `created_by` = self; no DELETE (restrictive `USING (false)`); trigger `message_template_guard` (every role, incl. `iem_owner`): a stored revision only switches `active` | S I, U on `active`, `updated_at` |
 | `message_setting` | Platform | tenant | INSERT, UPDATE, DELETE by the owner only, stamped `updated_by` = self | S I D, U on `sending_mode`, `enabled`, `version`, `updated_by`, `updated_at` |
-| `message` | Platform | branch | SELECT: `system`, or owner and branch managers; INSERT: `system`, or owner, branch manager, accountant, sales, teacher with `requested_by` = self and only a queued request (`params = '{}'`, `occasion = ''`; no text, status, channel, template, cost, provider id, error, attempt); for every actor the recipient belongs to the branch (`app_message_recipient_in_branch`: student's home branch or an enrolment there; a guardian linked to the student, and only for owner, branch manager, accountant, sales or `system`, so a teacher enqueues student recipients only); UPDATE: `system` only; DELETE: nobody (restrictive `USING (false)`); trigger `message_guard` (final statuses frozen, only delivery columns change, attempts never down, provider id and cost never replaced) | S I, U on the delivery columns |
-| `portal_link_token` | Platform (sign-in table) | tenant | SELECT, UPDATE, DELETE: `anonymous` only; INSERT: `system` only (plain INSERT, no `RETURNING`); `expires_at` at most 30 days after `created_at` (CHECK); trigger `portal_link_token_guard` (new link unused, created now; then only `used_at` NULL to now() once and `expires_at` earlier) | S I D, U on `used_at`, `expires_at` |
+| `message` | Platform | branch | SELECT: `system`, or owner and branch managers; INSERT: `system`, or owner, branch manager, accountant, sales, teacher with `requested_by` = self and only a queued request (`params = '{}'`, `occasion = ''`; no text, status, channel, template, cost, provider id, error, attempt); for every actor the recipient belongs to the branch (`app_message_recipient_in_branch`: student's home branch or an enrolment there; a guardian linked to the student, and only for owner, branch manager, accountant, sales or `system`, so a teacher enqueues student recipients only); for staff the related record exists, is in the branch and belongs to the student (`app_message_related_belongs`); `related_type` in `MESSAGE_RELATED_TYPES` and a consent request only to a guardian (CHECKs, every actor); UPDATE: `system` only; DELETE: nobody (restrictive `USING (false)`); trigger `message_guard` (final statuses frozen, only delivery columns change, attempts never down, provider id and cost never replaced) | S I, U on the delivery columns |
+| `portal_link_token` | Platform (sign-in table) | tenant | SELECT, UPDATE: `anonymous` only; DELETE: `anonymous`, used or expired links only (cleanup); INSERT: `system` only (plain INSERT, no `RETURNING`); `expires_at` at most 30 days after `created_at` (CHECK); trigger `portal_link_token_guard` (new link unused, created now; then only `used_at` NULL to now() once and `expires_at` earlier) | S I D, U on `used_at`, `expires_at` |
 
 - **Idempotency** (#80 AC6): `message_idempotency_key`, `UNIQUE NULLS NOT DISTINCT (tenant_id,
   related_type, related_id, message_type, occasion, recipient_kind, student_id, guardian_id)`.
@@ -1095,7 +1095,11 @@ and triggers use). No audit actions. Tested as `iem_app` in
   `system` actor only; `phone` is NULL unless linked, in the branch and allowed by the student's
   `message_recipient`; the consent request always goes to a guardian);
   `app_message_recipient_in_branch(p_student_id, p_guardian_id, p_branch_id) RETURNS boolean`
-  (definer, boolean only, used by `message_insert`). For the definers the
+  (definer, boolean only, used by `message_insert`);
+  `app_message_related_belongs(p_related_type, p_related_id, p_student_id, p_branch_id) RETURNS
+  boolean` (definer, boolean only, read under the caller's context, used by `message_insert` for
+  staff; the worker re-checks every message before rendering and records `related_mismatch`,
+  ADR `0011` §3). For the definers the
   owner-role policies `guardian_owner_select`, `student_guardian_owner_select`,
   `consent_record_owner_select` admit `system` as well as `anonymous`; `iem_app` policies are
   unchanged.
@@ -1103,7 +1107,7 @@ and triggers use). No audit actions. Tested as `iem_app` in
   mistake) and its tenant; `portal_link_token` with its portal account or message.
 - **TypeScript lists** (`schema.ts`): `MESSAGE_TYPES`, `CONSENT_EXEMPT_MESSAGE_TYPES`,
   `MESSAGE_SENDING_MODES`, `MESSAGE_RECIPIENT_KINDS`, `MESSAGE_TEMPLATE_CHANNELS`,
-  `MESSAGE_STATUSES`, `MESSAGE_FINAL_STATUSES`, `MESSAGE_ERRORS`,
+  `MESSAGE_RELATED_TYPES`, `MESSAGE_STATUSES`, `MESSAGE_FINAL_STATUSES`, `MESSAGE_ERRORS`,
   `MESSAGE_QUIET_HOURS_*_SETTING`, `MESSAGE_QUIET_HOURS_DEFAULTS`.
 
 ### Migrated: student list and profile (issue #32, `drizzle/0014_student_list_and_profile.sql`)

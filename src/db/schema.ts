@@ -2375,6 +2375,24 @@ export type MessageSendingMode = (typeof MESSAGE_SENDING_MODES)[number];
 /** Who a message goes to: a guardian of the student, or the student. */
 export const MESSAGE_RECIPIENT_KINDS = ["guardian", "student"] as const;
 export type MessageRecipientKind = (typeof MESSAGE_RECIPIENT_KINDS)[number];
+/**
+ * message.related_type: the record a message is about (no foreign key; related_id is its id).
+ * A CHECK list, extended by the migration that adds a new kind of record (e.g. a payment
+ * schedule). For a staff request the database checks that the record exists, is in the
+ * message's branch and belongs to the student (app_message_related_belongs, 0027); the worker
+ * re-checks before rendering and records `related_mismatch` (ADR 0011 §3).
+ * `student`: the student themselves (consent request); `enrolment`; `class_session`,
+ * `lesson_report` and `exercise` (the student is on the class roster); `absence_report`.
+ */
+export const MESSAGE_RELATED_TYPES = [
+  "student",
+  "enrolment",
+  "class_session",
+  "lesson_report",
+  "exercise",
+  "absence_report",
+] as const;
+export type MessageRelatedType = (typeof MESSAGE_RELATED_TYPES)[number];
 /** Channels a template is written for; the fake channel renders the `sms` template. */
 export const MESSAGE_TEMPLATE_CHANNELS = ["zalo", "sms"] as const;
 export type MessageTemplateChannel = (typeof MESSAGE_TEMPLATE_CHANNELS)[number];
@@ -2405,7 +2423,8 @@ export const MESSAGE_FINAL_STATUSES = [
  * (permanent provider refusal), `channel_not_configured`, `no_address` (no phone on record),
  * `not_linked` (the guardian is no longer linked to the student, or the student no longer
  * belongs to the message's branch), `recipient_not_allowed` (the student's `message_recipient`
- * excludes this recipient kind), `template_missing`.
+ * excludes this recipient kind), `template_missing`, `related_mismatch` (the related record is
+ * gone or no longer belongs to the message's student and branch; nothing is rendered).
  */
 export const MESSAGE_ERRORS = [
   ...MESSAGE_SEND_ERRORS,
@@ -2415,6 +2434,7 @@ export const MESSAGE_ERRORS = [
   "not_linked",
   "recipient_not_allowed",
   "template_missing",
+  "related_mismatch",
 ] as const;
 export type MessageError = (typeof MESSAGE_ERRORS)[number];
 /** Named template parameters: `{ten_hoc_vien}` is stored as `ten_hoc_vien`. */
@@ -2593,8 +2613,8 @@ export const message = pgTable(
     studentId: uuid("student_id").notNull(),
     /** The recipient guardian (recipient_kind = 'guardian'), else NULL. */
     guardianId: uuid("guardian_id"),
-    /** What triggered it, e.g. `class_session` + id, `payment_schedule` + id (no foreign key). */
-    relatedType: text("related_type").notNull(),
+    /** What triggered it (MESSAGE_RELATED_TYPES), e.g. `class_session` + id (no foreign key). */
+    relatedType: text("related_type").$type<MessageRelatedType>().notNull(),
     relatedId: uuid("related_id").notNull(),
     /** Distinguishes repeated messages about one record (`d14`, `d7`); '' for one-off messages. */
     occasion: text("occasion").notNull().default(""),
@@ -2697,7 +2717,12 @@ export const message = pgTable(
       "message_recipient_check",
       sql`(${t.recipientKind} = 'guardian') = (${t.guardianId} is not null)`,
     ),
-    check("message_related_type_check", sql`${t.relatedType} ~ '^[a-z][a-z_]{0,39}$'`),
+    // The consent request goes to a guardian: the parent consents (defaults row 27).
+    check(
+      "message_consent_request_check",
+      sql`${t.messageType} <> 'consent_request' or ${t.recipientKind} = 'guardian'`,
+    ),
+    check("message_related_type_check", sql`${t.relatedType} in (${inList(MESSAGE_RELATED_TYPES)})`),
     check("message_occasion_check", sql`${t.occasion} ~ '^[a-z0-9_]{0,32}$'`),
     check(
       "message_params_check",

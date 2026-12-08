@@ -16,15 +16,17 @@
 --   (not HR) insert queued rows on their own name with nothing rendered, no params and no
 --   occasion; only the system actor updates (the worker). Final statuses are frozen by
 --   message_guard. Every insert names a recipient of the message's branch
---   (app_message_recipient_in_branch).
+--   (app_message_recipient_in_branch); a staff insert names a related record of a known type
+--   (CHECK) that belongs to that student and branch (app_message_related_belongs). A consent
+--   request goes to a guardian only (CHECK).
 -- * portal_link_token: sign-in table, token hash only: the system actor creates links, the
---   anonymous actor reads, uses and deletes them; at most 30 days.
+--   anonymous actor reads and uses them and deletes used or expired ones; at most 30 days.
 -- * app_message_recipient(): SECURITY DEFINER, system actor only: phone, link, branch,
 --   recipient choice and consent of a message's recipient for the worker, which reads no
 --   student records itself.
--- * app_message_recipient_in_branch(): SECURITY DEFINER, boolean only, for message_insert. For it the
---   owner-role read policies on guardian, student_guardian and consent_record (0009) also
---   admit the system actor.
+-- * app_message_recipient_in_branch(), app_message_related_belongs(): SECURITY DEFINER, boolean
+--   only, for message_insert. For the first the owner-role read policies on guardian,
+--   student_guardian and consent_record (0009) also admit the system actor.
 -- No audit actions. Rollback: drizzle/down/0027_message_queue.sql (reversible; the five tables
 -- and their rows are dropped).
 CREATE TABLE "message" (
@@ -60,7 +62,8 @@ CREATE TABLE "message" (
 	CONSTRAINT "message_message_type_check" CHECK ("message"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request')),
 	CONSTRAINT "message_recipient_kind_check" CHECK ("message"."recipient_kind" in ('guardian', 'student')),
 	CONSTRAINT "message_recipient_check" CHECK (("message"."recipient_kind" = 'guardian') = ("message"."guardian_id" is not null)),
-	CONSTRAINT "message_related_type_check" CHECK ("message"."related_type" ~ '^[a-z][a-z_]{0,39}$'),
+	CONSTRAINT "message_consent_request_check" CHECK ("message"."message_type" <> 'consent_request' or "message"."recipient_kind" = 'guardian'),
+	CONSTRAINT "message_related_type_check" CHECK ("message"."related_type" in ('student', 'enrolment', 'class_session', 'lesson_report', 'exercise', 'absence_report')),
 	CONSTRAINT "message_occasion_check" CHECK ("message"."occasion" ~ '^[a-z0-9_]{0,32}$'),
 	CONSTRAINT "message_params_check" CHECK (jsonb_typeof("message"."params") = 'object' and octet_length("message"."params"::text) <= 4000),
 	CONSTRAINT "message_status_check" CHECK ("message"."status" in ('queued', 'waiting_approval', 'held_quiet_hours', 'sending', 'sent', 'failed', 'skipped_no_consent', 'skipped_disabled')),
@@ -68,7 +71,7 @@ CREATE TABLE "message" (
 	CONSTRAINT "message_template_check" CHECK (("message"."template_id" is null or "message"."default_template_id" is null) and (("message"."template_id" is null and "message"."default_template_id" is null) = ("message"."template_revision" is null))),
 	CONSTRAINT "message_rendered_text_check" CHECK ("message"."rendered_text" is null or (btrim("message"."rendered_text") <> '' and char_length("message"."rendered_text") <= 2000)),
 	CONSTRAINT "message_attempts_check" CHECK ("message"."attempts" between 0 and 20),
-	CONSTRAINT "message_last_error_code_check" CHECK ("message"."last_error_code" is null or "message"."last_error_code" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'recipient_not_allowed', 'template_missing')),
+	CONSTRAINT "message_last_error_code_check" CHECK ("message"."last_error_code" is null or "message"."last_error_code" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'recipient_not_allowed', 'template_missing', 'related_mismatch')),
 	CONSTRAINT "message_provider_message_id_check" CHECK ("message"."provider_message_id" is null or (btrim("message"."provider_message_id") <> '' and char_length("message"."provider_message_id") <= 200)),
 	CONSTRAINT "message_cost_vnd_check" CHECK ("message"."cost_vnd" is null or "message"."cost_vnd" >= 0),
 	CONSTRAINT "message_sent_check" CHECK (("message"."status" = 'sent') = ("message"."sent_at" is not null) and ("message"."status" <> 'sent' or ("message"."channel" is not null and "message"."rendered_text" is not null and "message"."cost_vnd" is not null))),
@@ -319,6 +322,9 @@ GRANT UPDATE (sending_mode, enabled, version, updated_by, updated_at) ON message
 -- enrolment's branch), and that a guardian recipient is linked to that student. A guardian
 -- recipient needs a context that may see family records (owner, branch manager, accountant,
 -- sales) or the system actor: a teacher context enqueues student recipients only.
+-- The related record of a staff request must exist and belong to the student and branch
+-- (app_message_related_belongs, a boolean definer, below), so staff cannot multiply a message
+-- under made-up related ids nor name another student's record.
 -- The system actor inserts (reminder jobs) and is the only one who updates (the worker); the
 -- column grant keeps the recipient, type, related record, params and requester fixed for every
 -- caller of the app role, and message_guard does so for every role.
@@ -358,6 +364,67 @@ REVOKE ALL ON FUNCTION app_message_recipient_in_branch(uuid, uuid, uuid) FROM PU
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app_message_recipient_in_branch(uuid, uuid, uuid) TO iem_app;
 --> statement-breakpoint
+-- app_message_related_belongs: true when, in the current tenant, the related record of a staff
+-- request exists, is in p_branch_id and belongs to p_student_id (review of #74: a staff member
+-- must not file 50 reminders under made-up ids, nor name another student's record, which the
+-- worker would render to this family). Per type (MESSAGE_RELATED_TYPES):
+--   student         the student themselves;
+--   enrolment       the enrolment is the student's, in the branch;
+--   absence_report  the report is the student's, in the branch;
+--   class_session   the session is in the branch and the student is on its class roster
+--                   (a class_enrolment of that class, any dates);
+--   lesson_report   likewise, through the report's class;
+--   exercise        likewise, through the exercise's session's class.
+-- Any other type: false. Boolean only, like app_message_recipient_in_branch, and read under the
+-- caller's context (the definer runs as iem_owner, whose policies on these tables follow the
+-- caller): a teacher sees only their own sessions, lesson reports and exercises, so a teacher
+-- enqueues only about those. Applied to staff requests only: system jobs derive the record from
+-- their own query, and the system actor cannot see lesson reports, so the worker re-checks every
+-- message before rendering (ADR 0011 §3) and records `related_mismatch`. EXECUTE to iem_app only.
+CREATE FUNCTION app_message_related_belongs(p_related_type text, p_related_id uuid, p_student_id uuid,
+                                            p_branch_id uuid)
+  RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$ SELECT public.app_current_tenant_id() IS NOT NULL
+         AND p_related_id IS NOT NULL AND p_student_id IS NOT NULL AND p_branch_id IS NOT NULL
+         AND coalesce(public.app_branch_allowed(p_branch_id), false)
+         AND CASE p_related_type
+           WHEN 'student' THEN p_related_id = p_student_id
+           WHEN 'enrolment' THEN EXISTS (
+             SELECT 1 FROM public.enrolment e
+              WHERE e.tenant_id = public.app_current_tenant_id() AND e.id = p_related_id
+                AND e.student_id = p_student_id AND e.branch_id = p_branch_id)
+           WHEN 'absence_report' THEN EXISTS (
+             SELECT 1 FROM public.absence_report a
+              WHERE a.tenant_id = public.app_current_tenant_id() AND a.id = p_related_id
+                AND a.student_id = p_student_id AND a.branch_id = p_branch_id)
+           WHEN 'class_session' THEN EXISTS (
+             SELECT 1 FROM public.class_session cs
+               JOIN public.class_enrolment ce
+                 ON ce.tenant_id = cs.tenant_id AND ce.class_id = cs.class_id AND ce.student_id = p_student_id
+              WHERE cs.tenant_id = public.app_current_tenant_id() AND cs.id = p_related_id
+                AND cs.branch_id = p_branch_id)
+           WHEN 'lesson_report' THEN EXISTS (
+             SELECT 1 FROM public.lesson_report lr
+               JOIN public.class_enrolment ce
+                 ON ce.tenant_id = lr.tenant_id AND ce.class_id = lr.class_id AND ce.student_id = p_student_id
+              WHERE lr.tenant_id = public.app_current_tenant_id() AND lr.id = p_related_id
+                AND lr.branch_id = p_branch_id)
+           WHEN 'exercise' THEN EXISTS (
+             SELECT 1 FROM public.exercise x
+               JOIN public.class_session cs ON cs.tenant_id = x.tenant_id AND cs.id = x.class_session_id
+               JOIN public.class_enrolment ce
+                 ON ce.tenant_id = cs.tenant_id AND ce.class_id = cs.class_id AND ce.student_id = p_student_id
+              WHERE x.tenant_id = public.app_current_tenant_id() AND x.id = p_related_id
+                AND x.branch_id = p_branch_id)
+           ELSE false
+         END $$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_message_related_belongs(text, uuid, uuid, uuid) FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_message_related_belongs(text, uuid, uuid, uuid) TO iem_app;
+--> statement-breakpoint
 CREATE POLICY tenant_branch_isolation ON message
   USING (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id))
   WITH CHECK (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id));
@@ -377,7 +444,8 @@ CREATE POLICY message_insert ON message AS RESTRICTIVE FOR INSERT
         AND channel IS NULL AND template_id IS NULL AND default_template_id IS NULL
         AND template_revision IS NULL AND rendered_text IS NULL AND last_error_code IS NULL
         AND last_attempt_at IS NULL AND provider_message_id IS NULL AND cost_vnd IS NULL
-        AND sent_at IS NULL), false)
+        AND sent_at IS NULL
+        AND app_message_related_belongs(related_type, related_id, student_id, branch_id)), false)
     AND coalesce(app_message_recipient_in_branch(student_id, guardian_id, branch_id), false));
 --> statement-breakpoint
 CREATE POLICY message_update ON message AS RESTRICTIVE FOR UPDATE
@@ -432,7 +500,7 @@ CREATE TRIGGER message_guard BEFORE UPDATE ON message
 -- Like one_time_code and session (ADR 0010): the system actor creates links (the worker, when it
 -- renders `{lien_ket}`) with a plain INSERT (no RETURNING: it reads nothing back, its id and
 -- token are generated by the caller); the anonymous actor looks a link up by the sha256 of the
--- token from the URL, marks it used and deletes expired ones (cleanup). No staff context reads
+-- token from the URL, marks it used and deletes used or expired ones (cleanup only, policy). No staff context reads
 -- or writes it, and a job reads, changes or deletes none (architecture.md actor table). A link
 -- lives at most 30 days (CHECK).
 -- portal_link_token_guard (every role): a new link is created now and unused; afterwards only
@@ -455,8 +523,10 @@ CREATE POLICY portal_link_token_update ON portal_link_token AS RESTRICTIVE FOR U
   USING (coalesce(app_current_actor_type() = 'anonymous', false))
   WITH CHECK (coalesce(app_current_actor_type() = 'anonymous', false));
 --> statement-breakpoint
+-- Delete is cleanup only: a link that has expired or been used (a live link is revoked by
+-- moving expires_at earlier, never by deleting it, so its use stays on record until cleanup).
 CREATE POLICY portal_link_token_delete ON portal_link_token AS RESTRICTIVE FOR DELETE
-  USING (coalesce(app_current_actor_type() = 'anonymous', false));
+  USING (coalesce(app_current_actor_type() = 'anonymous' AND (expires_at < now() OR used_at IS NOT NULL), false));
 --> statement-breakpoint
 GRANT SELECT, INSERT, DELETE ON portal_link_token TO iem_app;
 --> statement-breakpoint
@@ -630,7 +700,8 @@ BEGIN
     recipient_allowed := v_type = 'consent_request' OR message_recipient IN ('parent', 'both');
   ELSE
     linked := true;
-    recipient_allowed := message_recipient IN ('student', 'both');
+    -- Never the consent request (the parent consents; also a CHECK on message).
+    recipient_allowed := v_type <> 'consent_request' AND message_recipient IN ('student', 'both');
   END IF;
   phone := CASE WHEN linked AND in_branch AND coalesce(recipient_allowed, false) THEN v_phone END;
   SELECT c.decision INTO messages_consent
