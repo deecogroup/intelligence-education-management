@@ -51,17 +51,6 @@ BEGIN
 END
 $$;
 --> statement-breakpoint
--- 2. The allocation rule (AC1), the single definition of "paid per instalment". For each
--- enrolment: total paid = the sum of its payments that are not voided (whatever instalment a
--- legacy payment named); the `due` instalments in sequence order (= due date order, 0036) take
--- that total oldest first: paid_vnd = least(amount, greatest(0, total - amounts of the earlier
--- instalments)). So the order in which payments arrived does not matter, a void gives the money
--- back to the latest instalments first, and no instalment is ever paid above its amount; money
--- beyond the schedule is the enrolment's credit (app_tuition_status: negative balance).
--- status: 'paid' (paid = amount), 'partly_paid' or 'unpaid'.
--- SECURITY INVOKER, STABLE: rows only for enrolments the caller sees and whose branch passes
--- app_can_read_tuition (teacher, HR, anonymous and system contexts get zero rows). At most 1000
--- ids (54000). Ordered by enrolment, then sequence.
 -- The window itself, shared by app_payment_allocation() and app_replace_payment_schedule()'s
 -- AC3 check so the two cannot drift: the part of p_paid_total that reaches an instalment of
 -- p_amount whose earlier instalments add up to p_earlier. Pure arithmetic.
@@ -75,6 +64,17 @@ REVOKE ALL ON FUNCTION app_payment_allocated(bigint, bigint, bigint) FROM PUBLIC
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app_payment_allocated(bigint, bigint, bigint) TO iem_app;
 --> statement-breakpoint
+-- 2. The allocation rule (AC1), the single definition of "paid per instalment". For each
+-- enrolment: total paid = the sum of its payments that are not voided (whatever instalment a
+-- legacy payment named); the `due` instalments in sequence order (= due date order, 0036) take
+-- that total oldest first: paid_vnd = least(amount, greatest(0, total - amounts of the earlier
+-- instalments)). So the order in which payments arrived does not matter, a void gives the money
+-- back to the latest instalments first, and no instalment is ever paid above its amount; money
+-- beyond the schedule is the enrolment's credit (app_tuition_status: negative balance).
+-- status: 'paid' (paid = amount), 'partly_paid' or 'unpaid'.
+-- SECURITY INVOKER, STABLE: rows only for enrolments the caller sees and whose branch passes
+-- app_can_read_tuition (teacher, HR, anonymous and system contexts get zero rows). At most 1000
+-- ids (54000). Ordered by enrolment, then sequence.
 CREATE FUNCTION app_payment_allocation(p_enrolment_ids uuid[])
   RETURNS TABLE (enrolment_id uuid, payment_schedule_id uuid, sequence smallint, due_date date,
                  amount_vnd bigint, paid_vnd bigint, status text)

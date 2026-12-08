@@ -7,7 +7,7 @@
 //   recordPaymentSchema. The database (app_record_payment, migration 0038) is the real control:
 //   rights, overpayment, future dates, the note rule, idempotency.
 // - AC5: a date after today (tenant time zone) is refused; a date more than
-//   payments.backdate_note_days (default 30, defaults row 97) days before today needs a note.
+//   payments.backdate_note_days (default 30, defaults row 98) days before today needs a note.
 // - AC7: the idempotency key is created once when the dialog opens; a repeat replays.
 import { z } from "zod";
 import type { ErrorCode } from "@/lib/errors";
@@ -22,7 +22,7 @@ export type PaymentMethodOption = (typeof PAYMENT_METHOD_OPTIONS)[number];
 export const MAX_PAYMENT_AMOUNT_VND = 999_999_999_999;
 /** Longest note after trimming (payment_note_check). */
 export const PAYMENT_NOTE_MAX = 500;
-/** Default of payments.backdate_note_days (defaults row 97). */
+/** Default of payments.backdate_note_days (defaults row 98). */
 export const DEFAULT_BACKDATE_NOTE_DAYS = 30;
 /** The database's upper bound for payments.backdate_note_days. */
 export const MAX_BACKDATE_NOTE_DAYS = 3650;

@@ -184,9 +184,11 @@ export const AUDIT_ACTIONS = [
    */
   "enrolment.created",
   /**
-   * Staff recorded an absence a parent announced (issue #96). Entity = the `absence_report`
-   * kept; metadata: its dates after any merge, how many existing reports were merged into it
-   * and how many sessions it covers. Never the reason (it may describe a minor's health).
+   * Staff recorded an absence a parent announced (issue #96), or a parent or student reported
+   * one in the portal (issue #97, anonymous actor, `source: "portal"` and the portal account's
+   * id). Entity = the `absence_report` kept; metadata: its dates after any merge, how many
+   * existing reports were merged into it and how many sessions it covers. Never the reason (it
+   * may describe a minor's health).
    */
   "absence.recorded",
   /** Staff deleted an announced absence before it started (issue #96 AC5). Entity = the `absence_report`. */

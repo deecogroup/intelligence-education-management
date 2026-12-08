@@ -1,6 +1,6 @@
 {
-  "id": "2c71c00e-fab8-4ab3-bc78-c4e0eaec8bb1",
-  "prevId": "6b8ea14c-3d3e-40e7-80ed-98936a98c0ef",
+  "id": "08a2b26d-a225-41ae-80e7-4d23eeb1c5b3",
+  "prevId": "6a6eb1ef-1bea-4578-a041-3a95e0939424",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6295,7 +6295,7 @@
         },
         "message_status_check": {
           "name": "message_status_check",
-          "value": "\"message\".\"status\" in ('queued', 'waiting_approval', 'held_quiet_hours', 'sending', 'sent', 'failed', 'skipped_no_consent', 'skipped_disabled', 'forwarded')"
+          "value": "\"message\".\"status\" in ('queued', 'waiting_approval', 'held_quiet_hours', 'sending', 'sent', 'failed', 'skipped_no_consent', 'skipped_disabled', 'forwarded', 'cancelled')"
         },
         "message_channel_check": {
           "name": "message_channel_check",
@@ -6336,6 +6336,10 @@
         "message_forwarded_check": {
           "name": "message_forwarded_check",
           "value": "\"message\".\"status\" <> 'forwarded' or (\"message\".\"recipient_kind\" = 'student' and \"message\".\"channel\" is null and \"message\".\"template_id\" is null and \"message\".\"default_template_id\" is null and \"message\".\"rendered_text\" is null and \"message\".\"provider_message_id\" is null and \"message\".\"cost_vnd\" is null and \"message\".\"last_error_code\" is null and \"message\".\"attempts\" = 0)"
+        },
+        "message_cancelled_check": {
+          "name": "message_cancelled_check",
+          "value": "\"message\".\"status\" <> 'cancelled' or (\"message\".\"provider_message_id\" is null and \"message\".\"cost_vnd\" is null)"
         }
       },
       "isRLSEnabled": false

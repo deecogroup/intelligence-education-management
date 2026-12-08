@@ -1269,10 +1269,13 @@ describe("SECURITY DEFINER inventory", () => {
       // 0029_next_session_day: the exercise due date default (same gate and switch as the pre-fill).
       "app_next_session_day(p_class_session_id uuid)",
       "app_next_student_codes(p_count integer)",
+      // 0037_absence_portal_notice_cancel: the portal absence form (#97): the sessions a report covers, and the report with its confirmation.
+      "app_portal_absence_sessions(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date)",
       "app_portal_account_student_ids(p_portal_account_id uuid)",
       "app_portal_children(p_portal_account_id uuid)",
       "app_portal_consent_status(p_portal_account_id uuid)",
       "app_portal_open_account(p_one_time_code_id uuid)",
+      "app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
       "app_portal_sign_in_eligible(p_phone text)",
       "app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)",
@@ -1305,11 +1308,15 @@ describe("SECURITY DEFINER inventory", () => {
     }
     const portal = r.filter((f) => f.name.startsWith("app_portal_"));
     expect(portal.map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      // 0037_absence_portal_notice_cancel: read-only list of the sessions a report would cover.
+      ["app_portal_absence_sessions", pinned, true, "s"],
       ["app_portal_account_student_ids", pinned, true, "s"],
       ["app_portal_children", pinned, true, "s"],
       ["app_portal_consent_status", pinned, true, "s"],
       ["app_portal_open_account", pinned, true, "v"],
-      // 0020_portal_consent: the only portal definer besides sign-in that writes (consent_record).
+      // 0037_absence_portal_notice_cancel: writes one portal absence_report and its absence_confirmation message.
+      ["app_portal_record_absence", pinned, true, "v"],
+      // 0020_portal_consent: writes consent_record.
       ["app_portal_record_consent", pinned, true, "v"],
       ["app_portal_sign_in_eligible", pinned, true, "s"],
       ["app_portal_student_classes", pinned, true, "s"],
@@ -1333,7 +1340,8 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_message_recipient", pinned, true, "s"],
       ["app_message_recipient_in_branch", pinned, true, "s"],
       ["app_message_related_belongs", pinned, true, "s"],
-      // 0033_message_render: the worker's render values (system actor only, read-only).
+      // 0033_message_render: the worker's render values (system actor only, read-only);
+      // 0037 added the `cancelled` column (#98).
       ["app_message_render_values", pinned, true, "s"],
     ]);
     // 0033_message_render: the worker's fan-out targets (system actor only, read-only).

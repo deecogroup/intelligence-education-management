@@ -35,7 +35,7 @@ export type PaymentSettings = {
   today: string;
 };
 
-/** The tenant's payment recording settings (defaults rows 45 and 97) and today's date. */
+/** The tenant's payment recording settings (defaults rows 45 and 98) and today's date. */
 export async function readPaymentSettings(tx: Tx, tenantId: string, now: Date = new Date()): Promise<PaymentSettings> {
   const rows = await tx
     .select({ key: tenantSetting.key, value: tenantSetting.value })

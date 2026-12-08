@@ -688,6 +688,9 @@ describe("rollback of 0022", () => {
   // 0025 (syllabus import) references syllabus_lesson: rolled back first and re-applied last.
   const up25 = readFileSync(path.join(DIR, "0025_syllabus_import.sql"), "utf8");
   const down25 = readFileSync(path.join(DIR, "down", "0025_syllabus_import.sql"), "utf8");
+  // 0037 (#97) has a message policy that reads absence_report: rolled back first, re-applied last.
+  const up37 = readFileSync(path.join(DIR, "0037_absence_portal_notice_cancel.sql"), "utf8");
+  const down37 = readFileSync(path.join(DIR, "down", "0037_absence_portal_notice_cancel.sql"), "utf8");
 
   it("runs down and up again cleanly with seeded data (inside one rolled-back transaction)", async () => {
     const seen: Record<string, unknown> = {};
@@ -706,6 +709,7 @@ describe("rollback of 0022", () => {
         seen.linksBefore = (await tx`select count(*)::int as n from class_session where syllabus_lesson_id is not null`)[0].n;
         await tx`alter table class_session force row level security`;
         seen.before = await state();
+        await tx.unsafe(down37);
         await tx.unsafe(down25);
         await tx.unsafe(downSql);
         seen.down = await state();
@@ -715,6 +719,7 @@ describe("rollback of 0022", () => {
         await tx.unsafe(upSql);
         seen.up = await state();
         await tx.unsafe(up25);
+        await tx.unsafe(up37);
         throw new Rollback();
       });
     } catch (e) {
