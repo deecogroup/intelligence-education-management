@@ -16,6 +16,11 @@ Amended for #94 (migration `0043_lesson_report_message`, same delegation): lesso
 messages are filed by the save as student requests (no new enqueue path), the worker's read
 returns the session whose portal lesson page a link opens, and a student who left the center is
 no longer due (§3d).
+Amended for #230 items 1, 2 and 4 (migration `0045_message_queue_followups`, same delegation):
+rows stuck in `sending` become `failed` / `send_unknown` and are never re-sent, unexpected worker
+errors are `internal_error`, the per-recipient rate check of §3 runs in the worker, and two
+`message.*` audit actions record the outcomes a person should look at (§8a); business defaults
+in rows 106 and 107.
 
 ## Context
 
@@ -578,8 +583,8 @@ Revisit if the worker ever needs a privilege the web app must not have.
   setting would otherwise run every minute for ever): the worker records it on the row as a
   delivery attempt with the same schedule (back to `queued` after 1, 5, 30 minutes, then
   `failed`), with code `send_failed`, because the 0030/0033 CHECK list has no code for an internal
-  error; a dedicated `internal_error` code needs a migration (follow-up). Only the error's class
-  name is logged. A student request that hits such an error before its fan-out can no longer be
+  error; a dedicated `internal_error` code needs a migration (follow-up; **since `0045` the code
+  is `internal_error`, §8a**). Only the error's class name is logged. A student request that hits such an error before its fan-out can no longer be
   `forwarded` (that needs `attempts = 0`); it then goes through the rules as a student message.
 - **The sweep goes tenant by tenant with its own error handling:** one tenant's error is logged
   with the tenant id and error class only, and the later tenants are still swept.
@@ -591,7 +596,8 @@ Revisit if the worker ever needs a privilege the web app must not have.
   waiting and one running job per message, so the sweeper (every minute, `message.sweep`) can
   send a job for every due `queued`/`held_quiet_hours` row without doubling deliveries. The
   worker also locks the row (`FOR UPDATE`) and acts only on `queued`/`held_quiet_hours` rows that
-  are due. Rows left in `sending` (crash during a channel call) are not swept.
+  are due. Rows left in `sending` (crash during a channel call) are not swept (since `0045` the
+  sweeper marks them `failed` / `send_unknown` after a while, never re-sending them, §8a).
 - **Jobs are written in the caller's transaction** (pg-boss's drizzle adapter on the same `tx`),
   for staff enqueue, fan-out, holds and retries: a committed row always has its job.
 - **Order of the rules** after the related-record check and fan-out: switched off, staff
@@ -624,6 +630,109 @@ Revisit if the worker ever needs a privilege the web app must not have.
   definer), audit entries for deliveries (no `message.*` audit actions; the row is the log), the
   quiet-hours exemption for replies (inbound messages, week 4), and approval of
   `waiting_approval` rows (week 4; the approved row must not be held for approval again).
+  The first two are done by `0045` (§8a).
+
+### 8a. Follow-ups of #230 (migration `0045_message_queue_followups`)
+
+**1. Rows stuck in `sending`.** The worker sets `sending` (with `last_attempt_at`, now a CHECK:
+`message_sending_check`) and commits before the channel call, so a crash or forced stop during
+the call leaves the row there; resending could deliver twice, so the worker never does.
+
+*Options:* (a) leave such rows and only show them / (b) the owner marks each one sent or failed
+by hand (an UPDATE path for staff, a screen) / **(c) the sweeper marks them `failed` with code
+`send_unknown` after N minutes, never re-sending, and the call's late outcome may still be
+recorded** / (d) re-send automatically (rejected: double sends to families).
+
+*Decision: (c).* `markSendUnknown` (`src/lib/messaging/queue/sweep.ts`) runs in every sweep per
+tenant, after the due jobs and in its own transaction, as `system`: rows `sending` whose
+`last_attempt_at` is at least `messaging.send_unknown_after_minutes` ago (tenant setting, integer
+5 to 1440, default 10, defaults row 106; read with `app_setting_int`, so a value out of range
+raises 22023 and the sweep logs that tenant's error) become `failed` / `send_unknown`, at most 500
+per sweep, `FOR UPDATE SKIP LOCKED` (a worker recording an outcome right now wins), with one audit
+entry `message.send_unknown` each (point 4). The worker logs the count per tenant.
+
+Why this is the most reversible choice: nothing is ever re-sent, the row stays honest ("unknown",
+not "failed to send"), and the truth can still win: `message_guard` admits exactly one more
+change of a `failed` / `send_unknown` row, to the outcome its own channel call reports late
+(`sent` with sent_at, cost and provider id, or `failed` with a channel error code), with attempt,
+channel, template and text unchanged. The worker's phase 2 does that when it finds its row
+already marked (no fallback, no retry; a late success keeps `last_error_code = 'send_unknown'` as
+the trace that the answer came late). Manual resolution by the owner, (b), can be added later on
+the same transition (a definer for owners and branch managers, e.g.
+`app_message_resolve_unknown(id, outcome)`; "sent" by hand has no cost to record, so it may want
+its own code; a migration either way), and "send again" belongs to the retry path of
+Consequences; both wait for row 106. Not a new status: `failed` + code needs no change to the
+status CHECK, the final-status lists or a log filter, and the future retry path for failed
+messages covers it too.
+
+Channel adapters (Zalo, SMS stories) must time out their call well below the setting's minimum
+(contract: at most 60 seconds), so only a stopped worker leaves a row past the limit.
+
+**2. `internal_error`.** Added to `message_last_error_code_check` (`MESSAGE_ERRORS`); the
+worker's `recordUnexpectedError` records it instead of `send_failed` (same 1, 5, 30 minute
+schedule, then final).
+
+**3. Per-recipient rate check (§3).** *Where:* in the enqueue helper (§3's first plan; staff
+contexts cannot count other messages, and system jobs, most of the volume, would need their own
+check) / **in the worker, right before the channel call**. *Over the cap:* hold until the window
+frees a place / **fail, final, code `rate_limited`** / a new status.
+
+*Decision:* after the quiet-hours hold and the render checks, before minting a link and setting
+`sending` (so a held or unrenderable message never counts), the worker calls
+`app_message_recipient_rate(message_id, at)` (`SECURITY DEFINER`, `STABLE`, pinned
+`search_path`, system actor of the tenant only, else 42501; EXECUTE to `iem_app` only; returns a
+count and the two settings, never a phone or an id). It counts the tenant's other messages to the
+**same phone number** (the recipient's phone of record now: a guardian's, or the student's own;
+so siblings' messages to one parent, or a student sharing the parent's number, are one
+recipient) that were `sent` within the window, or whose call started within it and is open or
+unknown (`sending`, `failed` / `send_unknown`). When that count is at least
+`messaging.max_per_recipient` (integer 1 to 1000, default 20) within
+`messaging.recipient_window_hours` (rolling, integer 1 to 168, default 24; defaults row 107), the
+row becomes `failed` / `rate_limited`, nothing is minted or sent, and the worker writes
+`message.rate_limited`. The decision is the pure `rateLimited()` in `rules.ts`.
+
+Failing rather than holding: the guard exists for enqueue loops (a bug filing messages under
+ever new related records), and a held flood would trickle out at the cap every day for days; a
+dropped notice is visible in the log, and the owner can ask for the hold variant (row 107). It
+is a soft cap: two jobs for one phone running at the same moment may both pass (worker
+concurrency 4), enough for a loop guard. Index `message_tenant_sent_at_idx (tenant_id, sent_at)
+WHERE sent_at IS NOT NULL` serves the count; the `sending` part uses
+`message_tenant_status_send_after_idx`. Every type is counted and capped, the consent request
+included (row 107 asks about exemptions). Counting uses each recipient's current phone: messages
+to a number that has since changed count under the new number (the record keeps no history).
+
+**4. Audit entries.** *Options:* one entry per outcome (`message.sent`, `.failed`,
+`.cancelled`, ...) / failures only / **only the outcomes a person should look at**.
+
+*Decision:* two actions, actor `system`, entity type `message` (new in `AUDIT_ENTITY_TYPES`),
+entity id = the message, branch = the message's branch:
+- `message.send_unknown`: metadata `channel` (`fake`/`sms`/`zalo`) and `attempt` (1 to 20);
+- `message.rate_limited`: metadata `recentCount`, `maxCount`, `windowHours`.
+
+The message row is already the delivery log (status, code, times, cost, text) for owners and
+branch managers; an entry per message would double the writes of the busiest table and copy the
+row, and every entry about a minor's message is one more place holding a reference to them.
+Metadata never holds the recipient, phone, text or **message type**: a type such as
+`overdue_reminder` would tell every audit reader that an enrolment is overdue (a tuition fact).
+With ids, codes and counts only, the actions are **not** in `AUDIT_RESTRICTED_ACTIONS` (no change
+to `app_audit_action_category`); opening the message itself needs `message` read rights (owner,
+branch managers). Later manual actions on messages (approve a `waiting_approval` row, resend,
+resolve an unknown outcome; week 4) add their own `message.*` actions with the staff user as
+actor, in their migrations; one that puts an amount or a type into metadata must be classified
+`tuition` there.
+
+The worker writes entries with `writeAudit` (`src/lib/audit/write.ts`), which no longer carries
+the `server-only` marker (the module index `src/lib/audit/index.ts` keeps it), so the worker,
+run by `tsx` outside Next, can import it.
+
+**Rollback** (`drizzle/down/0045_message_queue_followups.sql`): refuses while messages use the
+new codes or `audit_log` holds the new actions (history is not rewritten, as in `0037` and
+`0040`); otherwise exact.
+
+**Left for builders** (no migration needed): the message log screen (week 4) shows the three
+codes with glossary labels (ux-content) and lets owners and branch managers filter
+`failed` / `send_unknown`; the tenant settings screen exposes the three integer settings with
+their ranges; the Zalo and SMS channel adapters keep their call timeout at 60 seconds or less.
 
 ## Consequences
 
@@ -651,6 +760,8 @@ Revisit if the worker ever needs a privilege the web app must not have.
 - Staff cannot resend a message about the same record (`occasion = ''`); a resend from the log
   screen (week 4) comes with its own path.
 - Message types, statuses and error codes are `CHECK` lists: adding one is a migration.
+- A message whose outcome is unknown is never re-sent automatically (§8a): until the owner
+  decides otherwise (row 106), a family may miss a notice rather than get it twice.
 - Approval of `waiting_approval` messages (week 4) needs an UPDATE path for owners and branch
   managers (a status-only policy or a definer); retrying a `failed` message from the log
   screen needs `message_guard` relaxed for that transition. Both are later migrations.

@@ -8,7 +8,7 @@ import { EnqueueRefusedError, enqueueMessage } from "./enqueue";
 import { bossJobSender } from "./jobs";
 import { DELIVER_PAYLOAD_KEYS, DELIVER_QUEUE, QUEUES, deliverPayload, parseDeliverPayload } from "./queues";
 import { sweepTenants } from "./sweep";
-import { decideRules, type MessageRecipientFacts, type MessageRules } from "./rules";
+import { decideRules, rateLimited, type MessageRecipientFacts, type MessageRules } from "./rules";
 import { renderMessage, templateValues, type RenderValues } from "./values";
 
 const T = "00000000-0000-4000-8000-0000000000a1";
@@ -290,5 +290,17 @@ describe("sweep of all tenants (ADR 0011 §1)", () => {
     expect(swept).toEqual([T, T2, T3]);
     expect(total).toBe(4);
     expect(errors).toEqual([[T2, "BrokenRowError"]]);
+  });
+});
+
+describe("per-recipient rate check (ADR 0011 §3, #230)", () => {
+  it("refuses once the phone already had the cap within the window", () => {
+    const rate = { maxPerRecipient: 20, windowHours: 24 };
+    expect(rateLimited({ ...rate, recentCount: 0 })).toBe(false);
+    expect(rateLimited({ ...rate, recentCount: 19 })).toBe(false);
+    expect(rateLimited({ ...rate, recentCount: 20 })).toBe(true);
+    expect(rateLimited({ ...rate, recentCount: 25 })).toBe(true);
+    expect(rateLimited({ recentCount: 0, maxPerRecipient: 1, windowHours: 1 })).toBe(false);
+    expect(rateLimited({ recentCount: 1, maxPerRecipient: 1, windowHours: 1 })).toBe(true);
   });
 });

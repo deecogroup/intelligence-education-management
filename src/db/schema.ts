@@ -2822,6 +2822,13 @@ export const MESSAGE_FINAL_STATUSES = [
  * `value_missing` (0033: a value the template needs is not available from
  * app_message_render_values, e.g. a tuition amount before payment schedules exist, or the
  * previous time of a moved session; nothing is rendered).
+ * Since 0045 (#230, ADR 0011 §8a): `internal_error` (an unexpected error in the worker's checks
+ * or rendering, retried 1, 5, 30 minutes later, then final; until 0045 recorded as
+ * `send_failed`), `send_unknown` (the row stayed `sending` longer than
+ * `messaging.send_unknown_after_minutes`: the worker stopped during a channel call and does not
+ * know whether the message went out; never re-sent) and `rate_limited` (the recipient's phone
+ * already had `messaging.max_per_recipient` messages within `messaging.recipient_window_hours`;
+ * nothing is sent).
  */
 export const MESSAGE_ERRORS = [
   ...MESSAGE_SEND_ERRORS,
@@ -2833,6 +2840,9 @@ export const MESSAGE_ERRORS = [
   "template_missing",
   "related_mismatch",
   "value_missing",
+  "internal_error",
+  "send_unknown",
+  "rate_limited",
 ] as const;
 export type MessageError = (typeof MESSAGE_ERRORS)[number];
 /** Named template parameters: `{ten_hoc_vien}` is stored as `ten_hoc_vien`. */
@@ -2843,6 +2853,22 @@ export const MESSAGE_TEXT_MAX = 2000;
 export const MESSAGE_QUIET_HOURS_START_SETTING = "messaging.quiet_hours_start_minute";
 export const MESSAGE_QUIET_HOURS_END_SETTING = "messaging.quiet_hours_end_minute";
 export const MESSAGE_QUIET_HOURS_DEFAULTS = { startMinute: 21 * 60, endMinute: 7 * 60 } as const;
+/**
+ * Rows left in `sending` (0045, ADR 0011 §8a, defaults row 106): after this many minutes since
+ * the last channel call started, the sweeper marks the row `failed` / `send_unknown` and never
+ * re-sends it. Integer tenant setting, 5 to 1440, default 10.
+ */
+export const MESSAGE_SEND_UNKNOWN_SETTING = "messaging.send_unknown_after_minutes";
+export const MESSAGE_SEND_UNKNOWN_DEFAULTS = { minutes: 10, min: 5, max: 1440 } as const;
+/**
+ * Per-recipient rate check (0045, ADR 0011 §3 and §8a, defaults row 107): at most
+ * `messaging.max_per_recipient` messages to one phone number within
+ * `messaging.recipient_window_hours` (rolling); a message over the cap fails `rate_limited`.
+ * Integer tenant settings read by app_message_recipient_rate().
+ */
+export const MESSAGE_RATE_MAX_SETTING = "messaging.max_per_recipient";
+export const MESSAGE_RATE_WINDOW_SETTING = "messaging.recipient_window_hours";
+export const MESSAGE_RATE_DEFAULTS = { maxPerRecipient: 20, maxMin: 1, maxMax: 1000, windowHours: 24, windowMin: 1, windowMax: 168 } as const;
 
 const templateChecks = (
   name: string,
@@ -3108,6 +3134,10 @@ export const message = pgTable(
     index("message_tenant_status_send_after_idx")
       .on(t.tenantId, t.status, t.sendAfter)
       .where(sql`${t.status} in ('queued', 'held_quiet_hours', 'waiting_approval', 'sending')`),
+    // Per-recipient rate check (0045, app_message_recipient_rate): messages sent in a window.
+    index("message_tenant_sent_at_idx")
+      .on(t.tenantId, t.sentAt)
+      .where(sql`${t.sentAt} is not null`),
     // A student's messages (profile, week 4).
     index("message_tenant_student_created_idx").on(t.tenantId, t.studentId, t.createdAt.desc()),
     index("message_tenant_guardian_idx")
@@ -3184,6 +3214,9 @@ export const message = pgTable(
       sql`(${t.status} = 'sent') = (${t.sentAt} is not null) and (${t.status} <> 'sent' or (${t.channel} is not null and ${t.renderedText} is not null and ${t.costVnd} is not null))`,
     ),
     check("message_failed_check", sql`${t.status} <> 'failed' or ${t.lastErrorCode} is not null`),
+    // A row in `sending` says when its channel call started (0045): the sweeper marks rows older
+    // than messaging.send_unknown_after_minutes `failed` / `send_unknown` (ADR 0011 §8a).
+    check("message_sending_check", sql`${t.status} <> 'sending' or ${t.lastAttemptAt} is not null`),
     // A forwarded request (0033) was a student-kind row handed on to guardians before any
     // delivery: nothing rendered, sent, charged or failed for it.
     check(

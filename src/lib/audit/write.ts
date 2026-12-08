@@ -1,4 +1,5 @@
-import "server-only";
+// No "server-only" marker here (the module index ./index.ts keeps it): the message worker
+// (src/jobs, run by tsx outside Next) writes its audit entries with writeAudit (#230).
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { AUDIT_USER_AGENT_MAX, actorTypeOf, auditLog, withTenant, type RequestContext, type Tx } from "@/db";
