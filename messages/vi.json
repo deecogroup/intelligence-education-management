@@ -1976,6 +1976,31 @@
     "receipt": "Phiếu thu số {number}",
     "balanceAfter": "{state, select, credit {Đóng dư: {amount}} settled {Đã đóng đủ học phí áp dụng.} due {Còn phải đóng: {amount}} other {Chưa có học phí áp dụng.}}",
     "replayed": "Khoản thanh toán này đã được ghi nhận trước đó, không ghi nhận thêm lần nữa.",
-    "close": "Đóng"
+    "close": "Đóng",
+    "viewReceipt": "Xem phiếu thu"
+  },
+  "receipt": {
+    "title": "Phiếu thu",
+    "heading": "Phiếu thu số {number}",
+    "number": "Số phiếu thu: {number}",
+    "back": "Quay lại ghi danh",
+    "print": "In phiếu thu",
+    "download": "Tải PDF",
+    "voidedMark": "Đã hủy",
+    "voidedOn": "Đã hủy ngày {date}",
+    "voidReason": "Lý do: {reason}",
+    "voidedBy": "Người hủy: {name}",
+    "fields": {
+      "branch": "Chi nhánh",
+      "date": "Ngày thanh toán",
+      "student": "Học viên",
+      "course": "Khóa học",
+      "amount": "Số tiền",
+      "amountInWords": "Bằng chữ",
+      "method": "Hình thức thanh toán",
+      "recordedBy": "Người ghi nhận",
+      "balance": "Sau thanh toán"
+    },
+    "balance": "{state, select, credit {Đóng dư: {amount}} settled {Đã đóng đủ học phí áp dụng} due {Còn phải đóng: {amount}} other {Chưa có học phí áp dụng}}"
   }
 }
