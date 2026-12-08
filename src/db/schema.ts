@@ -402,6 +402,12 @@ export const TRANSFER_DIRECTIONS = ["out", "in"] as const;
 export type TransferDirection = (typeof TRANSFER_DIRECTIONS)[number];
 export const PAUSE_STATUSES = ["active", "cancelled"] as const;
 export type PauseStatus = (typeof PAUSE_STATUSES)[number];
+/**
+ * Why an enrolment stops earning tuition (#124, app_earned_tuition_inputs in migration 0052, no
+ * table): an approved refund that ends it (its effective date) or a transfer away (its date).
+ */
+export const EARNED_TUITION_END_REASONS = ["refund", "transfer"] as const;
+export type EarnedTuitionEndReason = (typeof EARNED_TUITION_END_REASONS)[number];
 /** Follow-up tasks (#118 overdue, renewals later in slice B). */
 export const FOLLOW_UP_TASK_KINDS = ["overdue", "renewal"] as const;
 export type FollowUpTaskKind = (typeof FOLLOW_UP_TASK_KINDS)[number];
@@ -1739,6 +1745,8 @@ export const transfer = pgTable(
     unique("transfer_tenant_from_enrolment_key").on(t.tenantId, t.fromEnrolmentId),
     unique("transfer_tenant_to_enrolment_key").on(t.tenantId, t.toEnrolmentId),
     unique("transfer_tenant_idempotency_key_key").on(t.tenantId, t.idempotencyKey),
+    // Target of transfer_amount_transfer_fk: each amount row repeats the transfer date (0052).
+    unique("transfer_tenant_id_transfer_on_key").on(t.tenantId, t.id, t.transferOn),
     foreignKey({
       name: "transfer_from_enrolment_fk",
       columns: [t.tenantId, t.fromEnrolmentId, t.branchId],
@@ -1791,14 +1799,19 @@ export const transferAmount = pgTable(
     direction: text("direction").$type<TransferDirection>().notNull(),
     amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
     priceReleasedVnd: bigint("price_released_vnd", { mode: "number" }).notNull().default(0),
+    /**
+     * The transfer's date, repeated (0052) so a finance reader at either branch dates the money
+     * without reading `transfer` (visible at the old branch only). The FK keeps it equal.
+     */
+    transferOn: date("transfer_on").notNull(),
     createdAt: createdAt(),
   },
   (t) => [
     unique("transfer_amount_tenant_transfer_direction_key").on(t.tenantId, t.transferId, t.direction),
     foreignKey({
       name: "transfer_amount_transfer_fk",
-      columns: [t.tenantId, t.transferId],
-      foreignColumns: [transfer.tenantId, transfer.id],
+      columns: [t.tenantId, t.transferId, t.transferOn],
+      foreignColumns: [transfer.tenantId, transfer.id, transfer.transferOn],
     }),
     foreignKey({
       name: "transfer_amount_enrolment_fk",

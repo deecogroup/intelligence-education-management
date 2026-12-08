@@ -12,14 +12,23 @@ const ID = "00000000-0000-4000-8000-0000000000aa";
 
 describe("parseStudentListParams", () => {
   it("keeps valid filters and drops malformed ones", () => {
-    expect(parseStudentListParams({ q: "  an  ", status: "enrolled", course: ID, branch: "x" })).toEqual({
+    expect(
+      parseStudentListParams({
+        q: "  an  ",
+        status: "enrolled",
+        course: ID,
+        branch: "x",
+      }),
+    ).toEqual({
       q: "an",
       status: "enrolled",
       courseId: ID,
       branchId: null,
       cursor: null,
     });
-    expect(parseStudentListParams({ q: "a", status: "paused", course: "1" })).toMatchObject({
+    expect(
+      parseStudentListParams({ q: "a", status: "paused", course: "1" }),
+    ).toMatchObject({
       q: null,
       status: null,
       courseId: null,
@@ -27,15 +36,29 @@ describe("parseStudentListParams", () => {
   });
 
   it("takes the first of repeated params and cuts long terms", () => {
-    const p = parseStudentListParams({ q: ["xx".repeat(80), "b"], status: ["left", "lead"] });
+    const p = parseStudentListParams({
+      q: ["xx".repeat(80), "b"],
+      status: ["left", "lead"],
+    });
     expect(p.q).toHaveLength(100);
     expect(p.status).toBe("left");
   });
 
   it("round-trips through the URL query", () => {
-    const q = studentListQuery({ q: "Ân", status: "lead", courseId: ID, branchId: ID, after: "abc" });
+    const q = studentListQuery({
+      q: "Ân",
+      status: "lead",
+      courseId: ID,
+      branchId: ID,
+      after: "abc",
+    });
     const params = Object.fromEntries(new URLSearchParams(q.slice(1)));
-    expect(parseStudentListParams(params)).toMatchObject({ q: "Ân", status: "lead", courseId: ID, branchId: ID });
+    expect(parseStudentListParams(params)).toMatchObject({
+      q: "Ân",
+      status: "lead",
+      courseId: ID,
+      branchId: ID,
+    });
     expect(studentListQuery({})).toBe("");
   });
 });
@@ -72,7 +95,11 @@ describe("student cursor", () => {
     const c = { name: "nguyễn văn an", id: ID };
     expect(decodeStudentCursor(encodeStudentCursor(c))).toEqual(c);
     expect(decodeStudentCursor("not-base64")).toBeNull();
-    expect(decodeStudentCursor(Buffer.from('["a","not-a-uuid"]').toString("base64url"))).toBeNull();
+    expect(
+      decodeStudentCursor(
+        Buffer.from('["a","not-a-uuid"]').toString("base64url"),
+      ),
+    ).toBeNull();
     expect(decodeStudentCursor(undefined)).toBeNull();
   });
 });

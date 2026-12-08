@@ -27,6 +27,13 @@ export const PERMISSION_RESOURCES = [
   "teacher_pay",
   /** Sales figures and commission. Restricted. */
   "commission",
+  /**
+   * Finance reports (issue #124 onward): earned tuition and tuition received but not yet earned,
+   * later the monthly finance reports and the dashboard's money figures. Tuition roles without
+   * sales (roles.md "Typical use": the accountant's finance reports; #124 "roles denied"). Same
+   * roles as app_can_read_finance() (migration 0052).
+   */
+  "finance_reports",
   /** Sales leaderboard: ranks without amounts (roles.md "plus leaderboard rank"). */
   "sales_leaderboard",
   /** Classes, rooms, sessions and schedules. */
@@ -135,6 +142,13 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   commission: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
     write: { owner: "all", accountant: "branch" },
+  },
+  // Issue #124 "roles allowed" / "roles denied": owner, branch managers and accountants of the
+  // branch; not sales (no finance totals), HR or teachers. Same as app_can_read_finance (0052);
+  // tests/db/earned-tuition.test.ts keeps them in agreement. Nothing is written.
+  finance_reports: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch" },
+    write: {},
   },
   // Ranks without amounts: those who may see commission, and every salesperson of the branch.
   sales_leaderboard: {
