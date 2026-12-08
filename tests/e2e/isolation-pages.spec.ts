@@ -29,6 +29,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/holidays": { action: "read", resource: "holidays" },
   "/staff/teachers": { action: "read", resource: "teachers" },
   "/staff/classes": { action: "read", resource: "classes" },
+  "/staff/classes/[classId]": { action: "read", resource: "classes" },
   "/staff/students": { action: "read", resource: "students" },
   "/staff/students/[studentId]": { action: "read", resource: "students" },
   "/staff/students/new": { action: "write", resource: "students" },
@@ -37,9 +38,11 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
 
 /**
  * Values for dynamic segments other than `/<shell>/[section]`. A branch-1 seed student: roles
- * without branch 1 get the 404 page (no hint it exists), which is not a refusal.
+ * without branch 1 get the 404 page (no hint it exists), which is not a refusal. A branch-1
+ * seed class of the teacher login (TN1-A): sales (branch 2) get the 404 page.
  */
 const DYNAMIC_FILLS: Record<string, string> = {
+  "/staff/classes/[classId]": SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!.id,
   "/staff/students/[studentId]": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/edit": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
 };
