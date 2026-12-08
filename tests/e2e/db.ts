@@ -1388,3 +1388,57 @@ export async function deleteTransfersFrom(t: SeedCenter, f: ScheduleFixture | un
     }
   });
 }
+
+/** An enrolment as stored (issue #122 QA): where it is, what it costs, since when, and its price revisions. */
+export async function enrolmentRowOf(
+  t: SeedCenter,
+  enrolmentId: string,
+): Promise<{ branch_id: string; course_id: string; start_date: string; status: string; agreed_price_vnd: string | null; list_price_vnd: string | null; fee_vnd: string | null }> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select e.branch_id, e.course_id, e.start_date::text as start_date, e.status,
+        (select agreed_price_vnd::text from enrolment_price p where p.enrolment_id = e.id order by revision desc limit 1) as agreed_price_vnd,
+        (select list_price_vnd::text from enrolment_price p where p.enrolment_id = e.id order by revision desc limit 1) as list_price_vnd,
+        (select fee_vnd::text from course_fee f where f.course_id = e.course_id and f.branch_id = e.branch_id) as fee_vnd
+      from enrolment e where e.id = ${enrolmentId}`)) as unknown as {
+      branch_id: string; course_id: string; start_date: string; status: string; agreed_price_vnd: string | null; list_price_vnd: string | null; fee_vnd: string | null;
+    }[];
+    return r;
+  });
+}
+
+const openClasses: { classId: string; roomId: string }[] = [];
+
+/** An open class of `courseId` at `branchId` with no sessions and no students (placement target, issue #122). Remove with deleteOpenClasses(). */
+export async function insertOpenClass(t: SeedCenter, input: { code: string; branchId: string; courseId: string; teacherId: string }): Promise<{ classId: string; name: string }> {
+  const r = await asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const room = await one<{ id: string }>(sql`insert into room (tenant_id, branch_id, name, capacity) values (${t.id}, ${input.branchId}, ${`Phòng ${input.code}`}, 12) returning id`);
+    const name = `Lớp ${input.code} (Mẫu)`;
+    const cls = await one<{ id: string }>(
+      sql`insert into class (tenant_id, branch_id, course_id, code, name, teacher_id, room_id, start_date, max_students, status)
+          values (${t.id}, ${input.branchId}, ${input.courseId}, ${input.code}, ${name}, ${input.teacherId}, ${room.id},
+                  (now() at time zone (select time_zone from tenant where id = ${t.id}))::date - 1, 12, 'open') returning id`,
+    );
+    return { classId: cls.id, roomId: room.id, name };
+  });
+  openClasses.push({ classId: r.classId, roomId: r.roomId });
+  return { classId: r.classId, name: r.name };
+}
+
+/** Removes the classes made by insertOpenClass (run after deleteTransfersFrom, which removes the roster places). */
+export async function deleteOpenClasses(t: SeedCenter): Promise<void> {
+  const mine = openClasses.splice(0);
+  if (mine.length === 0) return;
+  await asOwner(t, async (tx) => {
+    for (const c of mine) {
+      await tx.execute(sql`delete from class_enrolment where class_id = ${c.classId}`);
+      await tx.execute(sql`delete from class where id = ${c.classId}`);
+      await tx.execute(sql`delete from room where id = ${c.roomId}`);
+    }
+  });
+}
+
+/** Number of active class places of an enrolment (left_on null), issue #122. */
+export async function activePlacesOf(t: SeedCenter, enrolmentId: string): Promise<number> {
+  return asOwner(t, async (tx) => ((await tx.execute(sql`select count(*)::int as n from class_enrolment where enrolment_id = ${enrolmentId} and left_on is null`)) as unknown as { n: number }[])[0].n);
+}
