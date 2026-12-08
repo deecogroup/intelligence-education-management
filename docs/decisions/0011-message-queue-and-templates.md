@@ -407,7 +407,16 @@ Revisit if the worker ever needs a privilege the web app must not have.
   with that `startAfter`, in one transaction; after the fourth attempt the row is `failed`. So
   the schedule is exact (pg-boss's backoff is exponential with jitter) and the row, not the job,
   says what happened. pg-boss's own retry (2, after 60 s) only covers an unexpected handler
-  error; after it the sweeper takes over.
+  error that could not be recorded (database down); after it the sweeper takes over.
+- **An unexpected error in the checks or rendering is bounded** (a render bug, a bad time zone
+  setting would otherwise run every minute for ever): the worker records it on the row as a
+  delivery attempt with the same schedule (back to `queued` after 1, 5, 30 minutes, then
+  `failed`), with code `send_failed`, because the 0030/0033 CHECK list has no code for an internal
+  error; a dedicated `internal_error` code needs a migration (follow-up). Only the error's class
+  name is logged. A student request that hits such an error before its fan-out can no longer be
+  `forwarded` (that needs `attempts = 0`); it then goes through the rules as a student message.
+- **The sweep goes tenant by tenant with its own error handling:** one tenant's error is logged
+  with the tenant id and error class only, and the later tenants are still swept.
 - **`attempts` counts delivery attempts, not channel calls:** a permanent Zalo failure
   (`rejected`, `invalid_phone`, `fake_phone_refused`) hands the same attempt to SMS, once per
   message; a retry after that fallback starts with SMS (the route of the last template used).
@@ -424,7 +433,9 @@ Revisit if the worker ever needs a privilege the web app must not have.
   (`no_address`), then rendering (`value_missing`, `template_missing`, checked before a quiet-hours
   hold so a message that cannot render fails at once), then quiet hours.
 - **Channels:** `MESSAGE_CHANNEL` (`fake` only; default `fake` outside production, none in
-  production, where rows fail `channel_not_configured`). The fake channel stores `channel =
+  production, where rows fail `channel_not_configured`). Such a failure is final: those messages
+  are not retried or re-sent once a channel is configured later; they stay in the send log as
+  failed. The fake channel stores `channel =
   'fake'`, cost 0 and a `fake-<route>-<uuid>` provider id; `/dev/outbox` reads these rows (the
   worker is a separate process).
 - **`{lien_ket}`:** the app role cannot read a tenant's subdomain (`tenant_domain`, `0002`), so the

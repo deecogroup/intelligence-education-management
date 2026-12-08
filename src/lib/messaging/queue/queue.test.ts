@@ -7,6 +7,7 @@ import { PERMANENT_CHANNEL_ERRORS, createFakeQueueChannel, getQueueChannels } fr
 import { EnqueueRefusedError, enqueueMessage } from "./enqueue";
 import { bossJobSender } from "./jobs";
 import { DELIVER_PAYLOAD_KEYS, DELIVER_QUEUE, QUEUES, deliverPayload, parseDeliverPayload } from "./queues";
+import { sweepTenants } from "./sweep";
 import { decideRules, type MessageRecipientFacts, type MessageRules } from "./rules";
 import { renderMessage, templateValues, type RenderValues } from "./values";
 
@@ -265,5 +266,27 @@ describe("enqueueMessage refuses what the actor may not file (ADR 0011 §3)", ()
       enqueueMessage(tx, { actorType: "anonymous", tenantId: T, userId: null, role: null, branchIds: [] }, input, jobs),
     ).rejects.toBeInstanceOf(EnqueueRefusedError);
     expect(jobs.sendDeliver).not.toHaveBeenCalled();
+  });
+});
+
+describe("sweep of all tenants (ADR 0011 §1)", () => {
+  it("goes on with the next tenant after one tenant's error, reporting only its id and error class", async () => {
+    const T2 = "00000000-0000-4000-8000-0000000000a2";
+    const T3 = "00000000-0000-4000-8000-0000000000a3";
+    class BrokenRowError extends Error {}
+    const errors: [string, string][] = [];
+    const swept: string[] = [];
+    const total = await sweepTenants(
+      [T, T2, T3],
+      async (tenantId) => {
+        swept.push(tenantId);
+        if (tenantId === T2) throw new BrokenRowError("select ... where phone = '0100000001'");
+        return 2;
+      },
+      (tenantId, name) => errors.push([tenantId, name]),
+    );
+    expect(swept).toEqual([T, T2, T3]);
+    expect(total).toBe(4);
+    expect(errors).toEqual([[T2, "BrokenRowError"]]);
   });
 });

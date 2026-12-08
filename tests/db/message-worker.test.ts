@@ -100,6 +100,7 @@ function deps(tx: Tx, over: Partial<DeliverDeps> & { at?: Date } = {}): DeliverD
     jobs: (over.jobs as ReturnType<typeof recordingJobs>) ?? recordingJobs(),
     now: () => at,
     portalAddress: over.portalAddress,
+    onUnexpectedError: over.onUnexpectedError,
     db: tx as unknown as Db,
   };
 }
@@ -466,6 +467,46 @@ describe("retries and fallback (#80 AC5)", () => {
       return { outcome: await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx, { channels: [] })), row: await readMessage(tx, id) };
     });
     expect(r.row).toMatchObject({ status: "failed", last_error_code: "channel_not_configured" });
+  });
+});
+
+describe("an unexpected error in the checks or rendering (ADR 0011 §8)", () => {
+  it("is recorded as an attempt with the retry schedule, then fails send_failed instead of looping", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "granted");
+      const id = await insertMessage(tx, "absent_notice", p);
+      // A bug in rendering: the portal address lookup throws every time.
+      class RenderBugError extends Error {}
+      const portalAddress = () => {
+        throw new RenderBugError("boom");
+      };
+      const zalo = scripted("zalo", []);
+      const errors: string[] = [];
+      const steps: { outcome: string; status: string; attempts: number; code: string | null; next: string | null }[] = [];
+      let at = MORNING;
+      for (let i = 0; i < 4; i++) {
+        const d = deps(tx, { at, channels: [zalo], portalAddress, onUnexpectedError: (n) => errors.push(n) });
+        const outcome = await deliverMessage({ tenantId: A.id, messageId: id }, d);
+        const row = await readMessage(tx, id);
+        const next = d.jobs.sent[0]?.startAfter ?? null;
+        steps.push({ outcome, status: row.status, attempts: row.attempts, code: row.last_error_code, next: next && `${(next.getTime() - at.getTime()) / 60_000}` });
+        if (next) at = next;
+      }
+      // A later job (the sweeper) finds a final row and does nothing.
+      const after = await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx, { at, channels: [zalo], portalAddress }));
+      return { steps, after, errors, calls: zalo.texts.length };
+    });
+    expect(r.steps).toEqual([
+      { outcome: "retry_scheduled", status: "queued", attempts: 1, code: "send_failed", next: "1" },
+      { outcome: "retry_scheduled", status: "queued", attempts: 2, code: "send_failed", next: "5" },
+      { outcome: "retry_scheduled", status: "queued", attempts: 3, code: "send_failed", next: "30" },
+      { outcome: "failed", status: "failed", attempts: 4, code: "send_failed", next: null },
+    ]);
+    expect(r.after).toBe("not_pending");
+    expect(r.errors).toEqual(["RenderBugError", "RenderBugError", "RenderBugError", "RenderBugError"]);
+    expect(r.calls).toBe(0);
   });
 });
 

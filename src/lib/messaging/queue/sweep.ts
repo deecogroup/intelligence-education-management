@@ -39,3 +39,25 @@ export async function sweepTenant(
     throw e;
   }
 }
+
+/**
+ * Sweeps every tenant in turn. One tenant's error (a broken row, a lost connection) must not stop
+ * the sweep for the tenants after it: it is reported with the tenant id and the error's class
+ * name only (the message may carry SQL values), and the next tenant is swept. Returns the number
+ * of jobs sent in total.
+ */
+export async function sweepTenants(
+  tenantIds: readonly string[],
+  sweepOne: (tenantId: string) => Promise<number>,
+  onError: (tenantId: string, errorName: string) => void,
+): Promise<number> {
+  let total = 0;
+  for (const tenantId of tenantIds) {
+    try {
+      total += await sweepOne(tenantId);
+    } catch (e) {
+      onError(tenantId, e instanceof Error ? e.constructor.name : typeof e);
+    }
+  }
+  return total;
+}

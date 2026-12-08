@@ -37,6 +37,11 @@ export type DeliverDeps = {
    * messages go by their SMS text, which has no link (see the PR / open points).
    */
   portalAddress?: (tenantId: string) => string | null;
+  /**
+   * Told the class name of an unexpected error in the checks or rendering (never its message,
+   * which may carry SQL values or text), after the error was recorded as an attempt.
+   */
+  onUnexpectedError?: (errorName: string) => void;
   /** Tests only: the database (defaults to the app pool). */
   db?: Db;
 };
@@ -362,15 +367,24 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           return "held_quiet_hours";
         }
 
+        // decideRules fails `no_address` without a phone; guard it here rather than assume it.
+        const phone = recipient.phone;
+        if (!phone) {
+          await setFailed(tx, messageId, "no_address");
+          return "failed";
+        }
         const attemptNo = row.attempts + 1;
         await setSending(tx, messageId, attempts[0], attemptNo, at);
-        return { attempts, attemptNo, phone: recipient.phone! };
+        return { attempts, attemptNo, phone };
       },
       deps.db,
     );
   } catch (e) {
     if (e instanceof TenantNotActiveError) return "tenant_inactive";
-    throw e;
+    const recorded = await recordUnexpectedError(payload, deps, now).catch(() => null);
+    if (!recorded) throw e;
+    deps.onUnexpectedError?.(e instanceof Error ? e.constructor.name : typeof e);
+    return recorded;
   }
   if (typeof planned === "string") return planned;
 
@@ -423,5 +437,53 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
     );
     if (outcome !== "fallback") return outcome;
   }
+  // Unreachable: the last attempt never gets a fallback (`attempts[i + 1]` is undefined), so the
+  // loop always returns. Kept for the type checker.
   return "not_pending";
+}
+
+/**
+ * Bounds a message whose checks or rendering always throw (a render bug, a bad time zone
+ * setting): without this, pg-boss's retry and then the sweeper would run it every minute for
+ * ever. The error is recorded as a delivery attempt on the row, with the channel-failure
+ * schedule (./backoff.ts): back to `queued` 1, 5 and 30 minutes later, and `failed` after
+ * MAX_DELIVERY_ATTEMPTS. The code is `send_failed` because the 0030/0033 CHECK list has no code
+ * for an internal error (a dedicated `internal_error` needs a migration; ADR 0011 §8). Only rows
+ * still `queued`/`held_quiet_hours` are touched; returns null when nothing was recorded (row
+ * gone or not pending, tenant inactive, database down), and the caller rethrows the original.
+ */
+async function recordUnexpectedError(
+  payload: DeliverPayload,
+  deps: DeliverDeps,
+  now: () => Date,
+): Promise<"retry_scheduled" | "failed" | null> {
+  const { tenantId, messageId } = payload;
+  return withSystemActor(
+    tenantId,
+    async (tx) => {
+      const at = now();
+      const row = await lockRow(tx, messageId);
+      if (!row || (row.status !== "queued" && row.status !== "held_quiet_hours")) return null;
+      const attemptNo = row.attempts + 1;
+      const retryAt = attemptNo < MAX_DELIVERY_ATTEMPTS ? nextRetryAt(attemptNo, at) : null;
+      if (retryAt) {
+        await tx.execute(
+          sql`update message
+                 set status = 'queued', send_after = ${ts(retryAt)}, attempts = ${attemptNo},
+                     last_attempt_at = ${ts(at)}, last_error_code = 'send_failed'
+               where id = ${messageId}`,
+        );
+        await deps.jobs.sendDeliver(tx, payload, retryAt);
+        return "retry_scheduled";
+      }
+      await tx.execute(
+        sql`update message
+               set status = 'failed', attempts = ${attemptNo}, last_attempt_at = ${ts(at)},
+                   last_error_code = 'send_failed'
+             where id = ${messageId}`,
+      );
+      return "failed";
+    },
+    deps.db,
+  );
 }

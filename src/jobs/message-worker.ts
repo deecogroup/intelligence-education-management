@@ -12,7 +12,7 @@ import { getQueueChannels, type QueueChannel } from "@/lib/messaging/queue/chann
 import { deliverMessage } from "@/lib/messaging/queue/deliver";
 import { appBossOptions, bossJobSender } from "@/lib/messaging/queue/jobs";
 import { DELIVER_QUEUE, SWEEP_CRON, SWEEP_QUEUE, parseDeliverPayload } from "@/lib/messaging/queue/queues";
-import { sweepTenant } from "@/lib/messaging/queue/sweep";
+import { sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
 
 export type MessageWorker = { boss: PgBoss; stop: () => Promise<void> };
 
@@ -44,13 +44,20 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
       log(`message.deliver: job ${job.id} refused (payload is not { tenantId, messageId })`);
       return;
     }
-    const outcome = await deliverMessage(payload, { channels, jobs });
+    const outcome = await deliverMessage(payload, {
+      channels,
+      jobs,
+      onUnexpectedError: (name) => log(`message.deliver: ${payload.messageId} unexpected error (${name}), recorded as an attempt`),
+    });
     log(`message.deliver: ${payload.messageId} ${outcome}`);
   });
 
   await boss.work(SWEEP_QUEUE, async () => {
-    let total = 0;
-    for (const tenantId of await listActiveTenantIds()) total += await sweepTenant(tenantId, { jobs });
+    const total = await sweepTenants(
+      await listActiveTenantIds(),
+      (tenantId) => sweepTenant(tenantId, { jobs }),
+      (tenantId, name) => log(`message.sweep: tenant ${tenantId} failed (${name}), next tenant`),
+    );
     if (total > 0) log(`message.sweep: ${total} due message(s) re-queued`);
   });
   await boss.schedule(SWEEP_QUEUE, SWEEP_CRON);
