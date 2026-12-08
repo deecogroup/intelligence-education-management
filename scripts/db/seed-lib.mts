@@ -6,7 +6,7 @@
 // Used by scripts/db/seed.mts and the DB test suite setup.
 import { createHash, randomBytes } from "node:crypto";
 import { hash } from "@node-rs/argon2";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
 import { maskPhone } from "../../src/lib/phone";
 import {
@@ -285,17 +285,25 @@ async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
 }
 
 /**
- * Instalment plans and one payment per branch (#72). The app writes payments, receipts, receipt
- * counters and commission accrual requests only through app_record_payment() (it has SELECT
- * only on those tables), so the seed takes the same path, as the center's owner.
+ * Instalment plans and one payment per branch (#72). The app writes instalments only through
+ * app_replace_payment_schedule() (#83), and payments, receipts, receipt counters and commission
+ * accrual requests only through app_record_payment() (it has SELECT only on those tables), so
+ * the seed takes the same path, as the center's owner.
  */
 async function seedPayments(tx: Tx, t: SeedTenant): Promise<void> {
-  const tenantId = t.id;
   for (const p of t.records.payments) {
+    const ordered = [...p.instalments].sort((a, b) => a.sequence - b.sequence);
+    const instalments = ordered.map((i) => ({ dueDate: i.dueDate, amountVnd: i.amountVnd }));
+    const [{ stamp }] = (await tx.execute(
+      sql`select schedule_stamp as stamp from app_payment_schedule_status(array[${p.enrolmentId}]::uuid[])`,
+    )) as unknown as { stamp: string }[];
+    await tx.execute(
+      sql`select * from app_replace_payment_schedule(${p.enrolmentId}::uuid, ${stamp}, ${JSON.stringify(instalments)}::jsonb)`,
+    );
     const plan = await tx
-      .insert(paymentSchedule)
-      .values(p.instalments.map((i) => ({ tenantId, branchId: p.branchId, enrolmentId: p.enrolmentId, ...i })))
-      .returning({ id: paymentSchedule.id, sequence: paymentSchedule.sequence });
+      .select({ id: paymentSchedule.id, sequence: paymentSchedule.sequence })
+      .from(paymentSchedule)
+      .where(and(eq(paymentSchedule.enrolmentId, p.enrolmentId), eq(paymentSchedule.status, "due")));
     const first = plan.find((x) => x.sequence === 1)!;
     const paidAt = new Date(Date.now() - 24 * 3600 * 1000);
     await tx.execute(
