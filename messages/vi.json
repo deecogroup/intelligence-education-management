@@ -74,7 +74,8 @@
         "promotions": "Ưu đãi",
         "reports": "Báo cáo",
         "settings": "Cài đặt",
-        "tuitionLedger": "Sổ học phí"
+        "tuitionLedger": "Sổ học phí",
+        "centerRules": "Quy định của trung tâm"
       }
     },
     "teacher": {
@@ -2234,6 +2235,197 @@
       "sheet": "Sổ học phí",
       "totals": "Tổng cộng",
       "truncated": "Chỉ có {max, number} dòng đầu trong tổng số {total, number} dòng. Hãy lọc thêm để xuất phần còn lại. Dòng tổng cộng vẫn tính cho toàn bộ danh sách."
+    }
+  },
+  "centerRules": {
+    "title": "Quy định của trung tâm",
+    "intro": "Các quy định chung của trung tâm. Giá trị mặc định áp dụng cho đến khi chủ trung tâm thay đổi.",
+    "introReadOnly": "Chỉ xem. Chỉ chủ trung tâm được thay đổi các quy định này.",
+    "groups": {
+      "messages": "Tin nhắn",
+      "tuition": "Học phí",
+      "schedule": "Lịch học",
+      "student_care": "Chăm sóc học viên",
+      "sales": "Tư vấn và bán hàng",
+      "portal": "Cổng phụ huynh và học viên"
+    },
+    "badge": {
+      "default": "Mặc định",
+      "notApplied": "Chưa áp dụng",
+      "changed": "Đã thay đổi"
+    },
+    "notAppliedHint": "Chưa có tính năng nào dùng quy định này. Giá trị vẫn được lưu để dùng sau.",
+    "storedInvalid": "Giá trị đã lưu không hợp lệ nên đang dùng mặc định. Vui lòng nhập lại giá trị.",
+    "currentDefault": "Mặc định: {value}",
+    "noLimit": "Không giới hạn",
+    "on": "Bật",
+    "off": "Tắt",
+    "useDefault": "Dùng mặc định",
+    "useDefaultLabel": "Dùng mặc định cho: {name}",
+    "save": "Lưu",
+    "saving": "Đang lưu…",
+    "saved": "Đã lưu quy định.",
+    "resetDone": "Đã dùng mặc định.",
+    "nothingToSave": "Chưa có thay đổi nào để lưu.",
+    "reload": "Tải lại",
+    "staleHint": "Quy định này vừa được thay đổi ở nơi khác. Vui lòng tải lại trang rồi nhập lại.",
+    "range": "Từ {min} đến {max}",
+    "rangeUnit": "Từ {min} đến {max} {unit}",
+    "units": {
+      "days": "ngày",
+      "minutes": "phút",
+      "day_of_month": "ngày"
+    },
+    "time": "Giờ (HH:mm)",
+    "days": {
+      "limit": "Tối đa {maxItems} mốc, mỗi mốc từ {min} đến {max} ngày.",
+      "chip": "{days} ngày",
+      "remove": "Bỏ mốc {days} ngày",
+      "add": "Thêm mốc (ngày)",
+      "addButton": "Thêm mốc",
+      "none": "Chưa có mốc nào."
+    },
+    "roleHint": "Chọn các vai trò được phép.",
+    "errorGeneral": "Chưa lưu được. Vui lòng thử lại.",
+    "empty": "Chưa có quy định nào trong nhóm này.",
+    "messaging": {
+      "quiet_hours_start_minute": {
+        "label": "Giờ bắt đầu không gửi tin",
+        "help": "Từ giờ này trung tâm không gửi tin nhắn tự động cho phụ huynh và học viên."
+      },
+      "quiet_hours_end_minute": {
+        "label": "Giờ kết thúc không gửi tin",
+        "help": "Từ giờ này trở đi tin nhắn tự động được gửi lại. Phải khác giờ bắt đầu."
+      },
+      "payment_reminder_days_before": {
+        "label": "Nhắc đóng học phí trước hạn",
+        "help": "Số ngày trước hạn đóng mà trung tâm nhắc phụ huynh. Ví dụ 14, 7 và 3 ngày trước hạn."
+      }
+    },
+    "payments": {
+      "overdue_grace_days": {
+        "label": "Thời gian ân hạn",
+        "help": "Số ngày sau hạn đóng mà khoản học phí chưa bị tính là quá hạn."
+      },
+      "overdue_escalate_days": {
+        "label": "Báo quản lý chi nhánh sau",
+        "help": "Số ngày sau hạn đóng mà khoản quá hạn được báo cho quản lý chi nhánh. Không nhỏ hơn thời gian ân hạn."
+      },
+      "record_roles": {
+        "label": "Vai trò ghi nhận thanh toán",
+        "help": "Những vai trò được ghi nhận thanh toán học phí."
+      },
+      "void_roles": {
+        "label": "Vai trò hủy hoặc sửa thanh toán",
+        "help": "Những vai trò được hủy hoặc sửa mọi khoản thanh toán."
+      },
+      "void_own_same_day_roles": {
+        "label": "Vai trò hủy thanh toán do chính mình ghi trong ngày",
+        "help": "Những vai trò chỉ được hủy khoản thanh toán do chính mình ghi nhận trong cùng ngày."
+      },
+      "schedule_roles": {
+        "label": "Vai trò lập lịch đóng học phí",
+        "help": "Những vai trò được lập và sửa lịch đóng học phí của ghi danh."
+      },
+      "max_instalments": {
+        "label": "Số đợt đóng tối đa",
+        "help": "Số đợt đóng nhiều nhất cho một ghi danh."
+      },
+      "backdate_note_days": {
+        "label": "Ngày thanh toán lùi cần ghi chú",
+        "help": "Khoản thanh toán có ngày sớm hơn hôm nay quá số ngày này thì phải có ghi chú."
+      },
+      "receipt_number_format": {
+        "label": "Mẫu số phiếu thu",
+        "help": "Dùng '{branch}' cho mã chi nhánh, '{yyyy}' hoặc '{yy}' cho năm và '{seq:5}' cho số thứ tự 5 chữ số. Ví dụ: '{branch}-{yyyy}-{seq:5}'."
+      },
+      "receipt_number_reset": {
+        "label": "Đánh số lại phiếu thu",
+        "help": "Khi nào số thứ tự phiếu thu của mỗi chi nhánh bắt đầu lại từ 1. Đánh số lại hằng năm cần có năm trong mẫu.",
+        "options": {
+          "yearly": "Hằng năm",
+          "never": "Không đánh số lại"
+        }
+      }
+    },
+    "money": {
+      "rounding_unit_vnd": {
+        "label": "Làm tròn số tiền đến",
+        "help": "Các khoản tiền được tính (ví dụ sau khi giảm giá) làm tròn đến bội số của số tiền này."
+      },
+      "rounding_mode": {
+        "label": "Cách làm tròn",
+        "help": "Làm tròn gần nhất, làm tròn lên hoặc làm tròn xuống.",
+        "options": {
+          "nearest": "Gần nhất",
+          "up": "Lên",
+          "down": "Xuống"
+        }
+      }
+    },
+    "schedule": {
+      "travel_buffer_minutes": {
+        "label": "Thời gian di chuyển giữa chi nhánh",
+        "help": "Khoảng cách tối thiểu giữa hai buổi dạy của một giáo viên ở hai chi nhánh khác nhau."
+      }
+    },
+    "classes": {
+      "max_override_roles": {
+        "label": "Vai trò được xếp vượt sĩ số tối đa",
+        "help": "Những vai trò được xếp thêm học viên vào lớp đã đủ sĩ số, kèm lý do."
+      }
+    },
+    "pay": {
+      "period_start_day": {
+        "label": "Ngày bắt đầu kỳ lương",
+        "help": "Kỳ lương tính theo tháng. Chọn 1 để tính theo tháng dương lịch."
+      }
+    },
+    "attendance": {
+      "opens_minutes_before": {
+        "label": "Mở điểm danh trước giờ học",
+        "help": "Giáo viên được điểm danh từ số phút này trước giờ bắt đầu buổi học."
+      },
+      "teacher_edit_days_after": {
+        "label": "Giáo viên sửa điểm danh trong",
+        "help": "Giáo viên được sửa điểm danh đến 23:59 sau số ngày này kể từ ngày học. Sau đó chỉ quản lý chi nhánh và chủ trung tâm được sửa."
+      }
+    },
+    "makeup": {
+      "credit_for_excused": {
+        "label": "Vắng có phép được lượt học bù",
+        "help": "Học viên vắng có phép được cấp một lượt học bù."
+      },
+      "credit_valid_days": {
+        "label": "Hạn dùng lượt học bù",
+        "help": "Số ngày lượt học bù còn dùng được. Chọn không giới hạn nếu lượt học bù không hết hạn."
+      },
+      "max_credits_held": {
+        "label": "Số lượt học bù giữ tối đa",
+        "help": "Số lượt học bù chưa dùng nhiều nhất của một ghi danh. Chọn không giới hạn nếu không giới hạn số lượt."
+      }
+    },
+    "students": {
+      "code_prefix": {
+        "label": "Tiền tố mã học viên",
+        "help": "Mã học viên mới bắt đầu bằng tiền tố này, ví dụ HV. Chỉ dùng chữ cái không dấu, chữ số, dấu chấm, gạch dưới hoặc gạch ngang."
+      }
+    },
+    "portal": {
+      "students_see_payments": {
+        "label": "Học viên xem học phí trong cổng",
+        "help": "Tài khoản học viên được xem học phí và các khoản thanh toán. Phụ huynh luôn được xem."
+      },
+      "link_valid_days": {
+        "label": "Hạn dùng liên kết đăng nhập",
+        "help": "Liên kết đăng nhập trong tin nhắn chỉ dùng được một lần và hết hạn sau số ngày này."
+      }
+    },
+    "absence": {
+      "portal_max_days_ahead": {
+        "label": "Báo vắng trước tối đa",
+        "help": "Phụ huynh và học viên được báo vắng cho ngày học cách hôm nay không quá số ngày này."
+      }
     }
   }
 }

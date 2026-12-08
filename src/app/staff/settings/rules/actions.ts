@@ -1,0 +1,23 @@
+"use server";
+
+// Settings → Center rules (issue #78, ADR 0013): the owner's save. 0007 order: requireStaff,
+// then the service (zod, authorize write center_rules, withTenant transaction, audit). A refusal
+// is `auth.forbidden` with a permission.denied audit entry (handleStaffAction).
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { withTenant } from "@/db";
+import { auditRequestFromHeaders } from "@/lib/audit";
+import { requireStaff } from "@/lib/auth";
+import type { Result } from "@/lib/errors";
+import { handleStaffAction } from "@/lib/permissions";
+import { saveCenterRules, type CenterRulesSaved } from "@/lib/settings";
+
+export async function saveCenterRulesAction(input: unknown): Promise<Result<CenterRulesSaved>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => saveCenterRules({ tx, request }, session, input));
+    if (result.ok) revalidatePath("/staff/settings/rules");
+    return result;
+  });
+}
