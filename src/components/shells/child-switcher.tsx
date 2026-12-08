@@ -1,29 +1,53 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useId, useTransition } from "react";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { childHref } from "@/features/portal-timetable/selection";
+import { cn } from "@/lib/utils";
 
 export type ChildOption = { id: string; name: string };
 
 /**
- * Portal child switcher for parents with several children. Hidden when there is
- * only one. TODO: load the parent's children once portal sign-in exists.
+ * Portal child switcher for parents with several children (issue #44 AC1); hidden when there is
+ * only one. Choosing a child opens the same page with `?child=<id>` (childHref): the server checks
+ * that id against the account's children on every request (unlinked = 404), so the browser holds
+ * no trusted state. A visible label names the control; while the chosen child's page loads, the
+ * trigger is disabled and dimmed.
  */
-export function ChildSwitcher({ items, value }: { items: ChildOption[]; value?: string }) {
-  const t = useTranslations("shell.portal.child");
+export function ChildSwitcher({ items, value, className }: { items: ChildOption[]; value?: string; className?: string }) {
+  const t = useTranslations("portalHome");
+  const router = useRouter();
+  const pathname = usePathname();
+  const [pending, startTransition] = useTransition();
+  const id = useId();
   if (items.length < 2) return null;
   return (
-    <Select defaultValue={value ?? items[0].id}>
-      <SelectTrigger aria-label={t("label")} className="w-40 bg-background text-foreground">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="end">
-        {items.map((c) => (
-          <SelectItem key={c.id} value={c.id}>
-            {c.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className={cn("flex flex-col gap-1.5", className)}>
+      <Label htmlFor={id}>{t("switcherLabel")}</Label>
+      <Select
+        value={value ?? items[0].id}
+        disabled={pending}
+        onValueChange={(child) => startTransition(() => router.push(childHref(pathname, child)))}
+      >
+        <SelectTrigger
+          id={id}
+          aria-busy={pending || undefined}
+          className="bg-background text-foreground md:h-touch disabled:opacity-60"
+          data-testid="child-switcher"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {items.map((c) => (
+            <SelectItem key={c.id} value={c.id}>
+              {c.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }

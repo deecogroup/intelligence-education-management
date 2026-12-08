@@ -87,9 +87,6 @@
     },
     "portal": {
       "title": "Trang chủ",
-      "child": {
-        "label": "Học viên"
-      },
       "nav": {
         "home": "Trang chủ",
         "schedule": "Lịch học",
@@ -1549,6 +1546,45 @@
       "note": "Buổi học ở chi nhánh khác chỉ hiện giờ bận, không hiện chi tiết.",
       "noteOwner": "Hiện mọi buổi học của giáo viên ở tất cả chi nhánh."
     }
+  },
+  "portalHome": {
+    "metaTitle": "Trang chủ",
+    "titleChild": "Lịch học của {name}",
+    "titleSelf": "Lịch học của bạn",
+    "titleMany": "Lịch học",
+    "switcherLabel": "Đang xem lịch học của",
+    "classes": {
+      "title": "Lớp đang học",
+      "course": "Khóa học",
+      "branch": "Chi nhánh",
+      "room": "Phòng học",
+      "teacher": "Giáo viên",
+      "emptyTitle": "Chưa có lớp đang học",
+      "emptyChild": "Lớp học sẽ hiện ở đây khi trung tâm xếp lớp cho học viên. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
+      "emptySelf": "Lớp học sẽ hiện ở đây khi trung tâm xếp lớp cho bạn."
+    },
+    "sessions": {
+      "title": "Buổi học sắp tới",
+      "note": "{count} buổi học tiếp theo, giờ theo giờ của trung tâm.",
+      "date": "{weekday}, {date}",
+      "cancelled": "Đã hủy",
+      "teacher": "Giáo viên: {name}",
+      "emptyTitle": "Chưa có buổi học sắp tới",
+      "emptyChild": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
+      "emptySelf": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
+    },
+    "noRoom": "Chưa có phòng",
+    "noTeacher": "Chưa có giáo viên",
+    "noChildren": {
+      "title": "Chưa xem được thông tin học viên",
+      "body": "Tài khoản này hiện chưa liên kết với học viên nào. Vui lòng liên hệ trung tâm để được hỗ trợ."
+    }
+  },
+  "staffOnPortalForbidden": {
+    "title": "Trang này dành cho phụ huynh và học viên",
+    "description": "Cổng thông tin chỉ dành cho phụ huynh và học viên, đăng nhập bằng số điện thoại đã đăng ký với trung tâm. Tài khoản nhân viên không dùng được ở đây.",
+    "backToStaff": "Về trang nhân viên",
+    "portalSignIn": "Đăng nhập cổng thông tin"
   },
   "attendance": {
     "title": "Điểm danh",
