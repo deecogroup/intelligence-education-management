@@ -1444,3 +1444,45 @@ export async function deleteOpenClasses(t: SeedCenter): Promise<void> {
 export async function activePlacesOf(t: SeedCenter, enrolmentId: string): Promise<number> {
   return asOwner(t, async (tx) => ((await tx.execute(sql`select count(*)::int as n from class_enrolment where enrolment_id = ${enrolmentId} and left_on is null`)) as unknown as { n: number }[])[0].n);
 }
+
+/** Issue #123: a pause as the owner (an active one the page can show), for tests that do not click through the dialog. */
+export async function insertPauseFixture(t: SeedCenter, input: { enrolmentId: string; branchId: string; startsOn: string; endsOn: string; reason?: string }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(
+      sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason)
+          values (${t.id}, ${input.branchId}, ${input.enrolmentId}, ${input.startsOn}, ${input.endsOn}, ${input.reason ?? "Gia đình đi xa (mẫu)"}) returning id`,
+    )) as unknown as { id: string }[];
+    return r.id;
+  });
+}
+
+/** Issue #123: the pauses of an enrolment as stored, newest first, with the audit entries about them. */
+export async function pausesOf(
+  t: SeedCenter,
+  enrolmentId: string,
+): Promise<{ id: string; starts_on: string; ends_on: string; reason: string; sessions_frozen: number | null; status: string; version: number }[]> {
+  return asOwner(
+    t,
+    async (tx) =>
+      (await tx.execute(sql`select id, starts_on::text, ends_on::text, reason, sessions_frozen, status, version from pause where enrolment_id = ${enrolmentId} order by starts_on desc`)) as unknown as {
+        id: string;
+        starts_on: string;
+        ends_on: string;
+        reason: string;
+        sessions_frozen: number | null;
+        status: string;
+        version: number;
+      }[],
+  );
+}
+
+/** Issue #123: removes the pauses of an enrolment and their audit entries (before the enrolment fixture goes). */
+export async function deletePausesOf(t: SeedCenter, enrolmentId: string | undefined): Promise<void> {
+  if (!enrolmentId) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove pause fixtures (see .env.example)");
+  await withRlsLifted(ownerUrl, ["pause", "audit_log"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and action in ('enrolment.paused', 'enrolment.pause_changed') and data->>'enrolmentId' = ${enrolmentId}`;
+    await q`delete from pause where tenant_id = ${t.id} and enrolment_id = ${enrolmentId}`;
+  });
+}

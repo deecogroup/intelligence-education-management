@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { tenant, withTenant } from "@/db";
 import { requireStaff } from "@/lib/auth";
 import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
-import { formatDate, formatDateTime } from "@/lib/format/date";
+import { formatDate, formatDateRange, formatDateTime, todayIn } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { can, checkPageAccess } from "@/lib/permissions";
 import { formatVnPhone } from "@/lib/phone";
@@ -98,6 +98,21 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
   );
 }
 
+/** Pauses still ahead or running (issue #123, defaults row 138): the dates only; sales and every staff role see them, never the reason. */
+function PausedNote({ pauses, today, t }: { pauses: { startsOn: string; endsOn: string }[]; today: string; t: T }) {
+  const ahead = pauses.filter((p) => p.endsOn >= today);
+  if (ahead.length === 0) return null;
+  return (
+    <span className="mt-1 flex flex-col items-start gap-1" data-testid="profile-paused">
+      {ahead.map((p) => (
+        <Badge key={`${p.startsOn}-${p.endsOn}`} variant="warning" className="tabular-nums">
+          {t("profile.paused", { range: formatDateRange(p.startsOn, p.endsOn) })}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
 type TP = Awaited<ReturnType<typeof getTranslations<"payments.list">>>;
 type TS = Awaited<ReturnType<typeof getTranslations<"paymentSchedule">>>;
 
@@ -133,6 +148,7 @@ function Profile({
   tp: TP;
 }) {
   const showPrice = p.enrolments.some((e) => "agreedPriceVnd" in e);
+  const today = todayIn(timeZone);
   const scheduled = p.enrolments.filter((e) => schedules.has(e.id));
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
@@ -262,7 +278,10 @@ function Profile({
                         <TableCell className="tabular-nums">
                           {e.sessionsPurchased !== null ? t("profile.sessionsCount", { count: e.sessionsPurchased }) : ""}
                         </TableCell>
-                        <TableCell>{t(`profile.enrolmentStatus.${e.endedBy === "transfer" ? "transferred" : e.endedBy === "refund" ? "refunded" : e.status}`)}</TableCell>
+                        <TableCell>
+                          {t(`profile.enrolmentStatus.${e.endedBy === "transfer" ? "transferred" : e.endedBy === "refund" ? "refunded" : e.status}`)}
+                          <PausedNote pauses={e.pauses} today={today} t={t} />
+                        </TableCell>
                         {showPrice ? (
                           <TableCell className="text-right tabular-nums">
                             {e.agreedPriceVnd != null ? formatVnd(e.agreedPriceVnd) : ""}
@@ -286,6 +305,7 @@ function Profile({
                       {t(`profile.enrolmentStatus.${e.endedBy === "transfer" ? "transferred" : e.endedBy === "refund" ? "refunded" : e.status}`)}
                       {e.sessionsPurchased !== null ? ` · ${t("profile.sessionsCount", { count: e.sessionsPurchased })}` : ""}
                     </span>
+                    <PausedNote pauses={e.pauses} today={today} t={t} />
                     {e.agreedPriceVnd != null ? <span className="text-sm tabular-nums">{formatVnd(e.agreedPriceVnd)}</span> : null}
                   </li>
                 ))}

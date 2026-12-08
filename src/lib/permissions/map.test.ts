@@ -209,6 +209,16 @@ describe("other resources", () => {
     expect(can(ctx("branch_manager", [X]), "write", "transfers", Y)).toBe(false);
   });
 
+  it("pauses (issue #123): owner and branch managers write, the accountant views, sales, HR and teachers nothing", () => {
+    expect(allowed("pauses", "write")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("pauses", "read")).toEqual(["owner", "branch_manager", "accountant"]);
+    expect(can(ctx("branch_manager", [X]), "write", "pauses", X)).toBe(true);
+    expect(can(ctx("branch_manager", [X]), "write", "pauses", Y)).toBe(false);
+    expect(can(ctx("accountant", [X]), "read", "pauses", X)).toBe(true);
+    expect(can(ctx("accountant", [X]), "write", "pauses", X)).toBe(false);
+    for (const role of ["sales", "hr", "teacher"] as const) expect(can(ctx(role, [X]), "read", "pauses", X)).toBe(false);
+  });
+
   it("branches: every role in its own branches only", () => {
     expect(allowed("branches", "read")).toEqual([...STAFF_ROLES]);
     for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {

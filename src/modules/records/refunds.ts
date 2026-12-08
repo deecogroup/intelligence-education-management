@@ -5,6 +5,8 @@ import { appUser, refund, type PaymentMethod, type RefundStatus, type Tx } from 
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { getVndRoundingRule } from "@/lib/money/round";
 import { can, type PermissionContext } from "@/lib/permissions/map";
+import { getTenantSetting } from "@/lib/settings/read";
+import { pausesForMoneyRules } from "./pause-model";
 import { dayNumber } from "./earned-tuition-model";
 import { proposeRefund, type RefundProposal } from "./refund-model";
 
@@ -268,12 +270,14 @@ export async function readProposalBasis(
     if (later && later.start_date > asOf) r = { ...later, attended_close: 0, expired_credits_close: 0 };
   }
   if (!r) return null;
+  // Defaults row 137: with `pauses.extend_month_courses` off, paused days of a month course count as used (no pauses passed).
+  const extend = await getTenantSetting(tx, "pauses.extend_month_courses");
   return {
     billingUnit: r.billing_unit,
     startDate: r.start_date,
     sessionsPurchased: r.sessions_purchased,
     periodDays: r.period_days,
-    pauses: r.pauses ?? [],
+    pauses: pausesForMoneyRules(r.billing_unit, r.pauses ?? [], extend),
     attended: r.attended_close,
     expiredCredits: r.expired_credits_close,
   };

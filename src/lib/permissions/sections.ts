@@ -20,6 +20,7 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   "tuition/ledger": { action: "read", resource: "tuition" },
   "tuition/overdue": { action: "read", resource: "tuition" },
   "tuition/tasks": { action: "read", resource: "tuition" },
+  "tuition/pause-returns": { action: "read", resource: "pauses" },
   promotions: null,
   reports: null,
   settings: { action: "read", resource: "settings" },
