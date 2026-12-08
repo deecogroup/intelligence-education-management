@@ -9,7 +9,7 @@
 // - Candidates (AC1): enrolments of the class's branch and course, status active, with no
 //   roster row in this class and none in another class that is open or not left by today.
 //   Search by name (accent- and case-insensitive, app_fold_text) or student code.
-// - Joined date (AC2, defaults row 88): default today or the class start date, whichever is
+// - Joined date (AC2, defaults row 89): default today or the class start date, whichever is
 //   later (./roster-rules.ts). Owners and branch managers may back-date it down to the class
 //   start; sales not before today. Not after the class's planned end date (no end date: one
 //   year after today or the class start). app_session_roster puts the student on every session
@@ -71,7 +71,7 @@ export type ClassRoster = {
   namesOnly: boolean;
   /** Default joined date for the add dialog. */
   defaultJoinedOn: string;
-  /** Joined dates this user may choose (defaults row 88). */
+  /** Joined dates this user may choose (defaults row 89). */
   joinedOnMin: string;
   joinedOnMax: string;
   /** Whether this user may go past the class maximum with a reason. */

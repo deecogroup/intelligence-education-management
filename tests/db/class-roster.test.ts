@@ -217,7 +217,7 @@ describe("add (AC2)", () => {
     expect(out.closed).toMatchObject({ ok: false, error: { code: "classes.class_closed" } });
   });
 
-  it("joined date bounds (defaults row 88): sales from today, a manager back to the class start, never after the planned end", async () => {
+  it("joined date bounds (defaults row 89): sales from today, a manager back to the class start, never after the planned end", async () => {
     const out = await rolledBack(owner(), async (tx) => {
       const classId = await newClass(tx, { max: 10, room: 12, start: "2026-11-02", branchId: B2 });
       await tx.execute(sql`update class set planned_end_date = '2027-03-01' where id = ${classId}`);
