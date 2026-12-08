@@ -124,9 +124,15 @@ export function ImportHistory({ items, branchNames }: { items: HistoryRow[]; bra
               <ul className="flex max-h-64 list-disc flex-col gap-1 overflow-y-auto pl-5 break-words">
                 {used.map((u, i) => (
                   <li key={`${u.recordId}-${u.reason}-${i}`}>
-                    {u.studentCode || u.studentFullName
-                      ? t("dialog.usedStudent", { code: u.studentCode ?? "—", name: u.studentFullName ?? "—", reason: t(`reasons.${u.reason}`) })
-                      : t("dialog.usedFamily", { reason: t(`reasons.${u.reason}`) })}
+                    {u.recordKind === "syllabus_lesson"
+                      ? t("dialog.usedLesson", { reason: t(`reasons.${u.reason}`) })
+                      : u.recordKind === "syllabus"
+                        ? t("dialog.usedSyllabus", { reason: t(`reasons.${u.reason}`) })
+                        : u.recordKind === "course"
+                          ? t("dialog.usedCourse", { reason: t(`reasons.${u.reason}`) })
+                          : u.studentCode || u.studentFullName
+                            ? t("dialog.usedStudent", { code: u.studentCode ?? "—", name: u.studentFullName ?? "—", reason: t(`reasons.${u.reason}`) })
+                            : t("dialog.usedFamily", { reason: t(`reasons.${u.reason}`) })}
                   </li>
                 ))}
               </ul>

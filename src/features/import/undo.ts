@@ -13,6 +13,7 @@ import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/ac
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import type { ImportHistoryItem, PreviousStudentStatus, UndoCounts, UsedRecord } from "./repository";
 import type { ImportDeps } from "./service";
+import { authorizeSyllabusCourse } from "./syllabus-import";
 
 /** Thrown inside the undo to roll it back when the records changed under it. */
 export class UndoConflict extends Error {
@@ -37,6 +38,8 @@ async function undoableJob(deps: ImportDeps, ctx: PermissionContext, jobId: stri
   // The branch comes from the stored job (0007 step 3). Row-level security already hides another
   // branch's job (404); this check is the backstop.
   authorize(ctx, "write", "import", job.branchId, { entity: { type: "import_job", id: job.id } });
+  // Syllabus imports (#91 AC5): undoing needs the right to edit the course's syllabus.
+  if (job.kind === "syllabus" && !(await authorizeSyllabusCourse(deps, ctx, job.courseId!))) return null;
   return job;
 }
 
@@ -79,7 +82,14 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
   if (!(await deps.repo.setJobUndone(ctx.tenantId, job.id))) return { ok: false, status: 409, reason: "notUndoable" };
 
   const counts: UndoCounts = { recordsRemoved: 0, familiesRemoved: 0, enrolmentsRemoved: 0, fieldsCleared: 0, statusesRestored: 0, rows: rows.length };
-  if (job.kind === "enrolments") {
+  if (job.kind === "syllabus") {
+    const expected = rows.filter((r) => r.undoData?.createdLesson === true).length;
+    const done = await deps.repo.undoSyllabus(job);
+    if (done.removed !== expected) throw new UndoConflict();
+    counts.lessonsRemoved = done.removed;
+    counts.lessonsRestored = done.restored;
+    counts.upcomingUpdatedCount = done.relinked;
+  } else if (job.kind === "enrolments") {
     const expected = rows.filter((r) => r.undoData?.createdEnrolment === true).length;
     counts.enrolmentsRemoved = await deps.repo.deleteJobEnrolments(ctx.tenantId, job.id);
     if (counts.enrolmentsRemoved !== expected) throw new UndoConflict();
@@ -105,7 +115,7 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
 
   if ((await deps.repo.markRowsUndone(ctx.tenantId, job.id)) !== rows.length) throw new UndoConflict();
   if (job.summary) await deps.repo.setUndoSummary(ctx.tenantId, job.id, { ...job.summary, undone: counts });
-  await deps.audit({ action: "import.undone", jobId: job.id, branchId: job.branchId, metadata: { kind: job.kind, ...counts } });
+  await deps.audit({ action: "import.undone", jobId: job.id, branchId: job.branchId, metadata: { kind: job.kind, ...counts, ...(job.courseId ? { courseId: job.courseId } : {}) } });
   return { ok: true, counts };
 }
 

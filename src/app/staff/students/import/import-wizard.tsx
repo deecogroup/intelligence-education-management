@@ -17,8 +17,16 @@ import { CheckStep } from "./check-step";
 import { useImportErrorText } from "./use-error-text";
 
 type Branch = { id: string; name: string };
-type Uploaded = { jobId: string; kind: ImportKind; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" };
-const KINDS: readonly ImportKind[] = ["students", "enrolments"];
+type Course = { id: string; name: string };
+type Uploaded = {
+  jobId: string;
+  kind: ImportKind;
+  preview: Preview;
+  mapping: ColumnMapping;
+  mappingSource: "saved" | "suggested";
+  /** Syllabus imports (#91): the course chosen at upload (kept on the client for the texts). */
+  course?: Course;
+};
 
 // Radix Select cannot use "" as a value.
 const IGNORE = "__ignore";
@@ -41,16 +49,21 @@ export function ImportWizard({
   branches,
   defaultBranchId,
   branchNames,
+  courses = [],
 }: {
   branches: Branch[];
   defaultBranchId?: string;
   branchNames: Record<string, string>;
+  /** Courses whose syllabus the user may import (#91); empty hides the syllabus kind. */
+  courses?: Course[];
 }) {
   const t = useTranslations("import");
   const errorText = useImportErrorText();
   const ids = useId();
   const [branchId, setBranchId] = useState(defaultBranchId ?? branches[0]?.id ?? "");
   const [kind, setKind] = useState<ImportKind>("students");
+  const [courseId, setCourseId] = useState(courses[0]?.id ?? "");
+  const kinds: readonly ImportKind[] = courses.length > 0 ? ["students", "enrolments", "syllabus"] : ["students", "enrolments"];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
@@ -62,6 +75,8 @@ export function ImportWizard({
     const form = new FormData(event.currentTarget);
     form.set("branchId", branchId);
     form.set("kind", kind);
+    const course = kind === "syllabus" ? courses.find((c) => c.id === courseId) : undefined;
+    if (course) form.set("courseId", course.id);
     const file = form.get("file");
     if (!(file instanceof File) || file.size === 0) return setError(t("errors.noFile"));
     setBusy(true);
@@ -74,7 +89,7 @@ export function ImportWizard({
         if (res.status === 403) return setError(t("errors.forbidden"));
         return setError(errorText(appErrorOf(body), t("errors.generic")));
       }
-      setUploaded(body as Uploaded);
+      setUploaded({ ...(body as Uploaded), course });
       setMapping((body as Uploaded).mapping);
     } catch {
       setError(t("errors.generic"));
@@ -132,7 +147,7 @@ export function ImportWizard({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {KINDS.map((k) => (
+                {kinds.map((k) => (
                   <SelectItem key={k} value={k}>{t(`upload.kinds.${k}`)}</SelectItem>
                 ))}
               </SelectContent>
@@ -141,6 +156,22 @@ export function ImportWizard({
               <p id={`${ids}-kind-hint`} className="text-sm text-muted-foreground">{t("upload.kindHint")}</p>
             )}
           </div>
+          {kind === "syllabus" && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${ids}-course`}>{t("upload.course")}</Label>
+              <Select value={courseId} onValueChange={setCourseId}>
+                <SelectTrigger id={`${ids}-course`} aria-describedby={`${ids}-course-hint`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {courses.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p id={`${ids}-course-hint`} className="text-sm text-muted-foreground">{t("upload.courseHint")}</p>
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${ids}-file`}>{t("upload.file")}</Label>
             <Input
@@ -167,6 +198,7 @@ export function ImportWizard({
       <CheckStep
         jobId={uploaded.jobId}
         kind={uploaded.kind}
+        course={uploaded.course}
         totalRows={uploaded.preview.totalRows}
         branchNames={branchNames}
         branchName={branches.find((b) => b.id === branchId)?.name ?? branchNames[branchId] ?? "—"}

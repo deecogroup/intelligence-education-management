@@ -5,7 +5,8 @@ import { branch, withTenant, type Tx } from "@/db";
 import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
 import type { StaffContext, StaffSession } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { allowedBranchIdsFor } from "@/lib/permissions";
+import { allowedBranchIdsFor, can } from "@/lib/permissions";
+import { listCourses } from "@/features/courses/service";
 import { fileStorage } from "@/lib/storage";
 import type { ImportKind } from "@/db/schema";
 import { formatDateTime } from "@/lib/format/date";
@@ -32,6 +33,16 @@ export async function importBranches(session: StaffSession): Promise<{ id: strin
       .where(and(inArray(branch.id, allowed), eq(branch.status, "active")))
       .orderBy(asc(branch.name)),
   );
+}
+
+/**
+ * Courses whose syllabus the user may replace by import (#91): the ones they may edit (owner,
+ * or a branch manager for a course of their branches only, 0024). Empty for other roles.
+ */
+export async function syllabusImportCourses(session: StaffSession): Promise<{ id: string; name: string }[]> {
+  if (!can(session, "write", "courses")) return [];
+  const courses = await withTenant(session.ctx, (tx) => listCourses(tx, session.ctx));
+  return courses.filter((c) => c.canEdit && c.status === "active").map((c) => ({ id: c.id, name: c.name }));
 }
 
 /** Names of every branch of the center (problems name the branch of an existing student). */

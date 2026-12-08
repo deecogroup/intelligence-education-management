@@ -12,10 +12,12 @@
 // - Status (AC2, defaults row 44): "left" when the file says so, with leaving reason "other"
 //   (no leaving reason or leaving date column yet); otherwise "lead", because "enrolled" needs
 //   a current course and enrolments are imported by a later story.
+import type { SyllabusImportMode } from "@/db/schema";
 import type { ImportFillableField } from "@/lib/audit/actions";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { checkRows, checkValues, type ExistingMatch, type Problem } from "./check";
 import { commitEnrolmentImport } from "./enrolment-import";
+import { commitSyllabusImport } from "./syllabus-import";
 import type { ImportFieldKey } from "./fields";
 import type { CommitCounts, CommittedRow, FillValues, ImportJob, JobSummary, NewImportedStudent, RowOutcome, StoredRow } from "./repository";
 import {
@@ -41,8 +43,8 @@ const FILL_FIELDS: readonly [ImportFieldKey, ImportFillableField][] = [
 
 export type CommitFailure =
   | CheckFailure
-  | { ok: false; status: 409; reason: "checkChanged" }
-  | { ok: false; status: 422; reason: "blocking" | "nothingToImport" };
+  | { ok: false; status: 409; reason: "checkChanged" | "lessonsTaught" }
+  | { ok: false; status: 422; reason: "blocking" | "nothingToImport" | "modeRequired" | "tooManyLessons" };
 
 export type CommitResult = { ok: true; counts: CommitCounts } | CommitFailure;
 
@@ -67,7 +69,7 @@ function signature(problems: readonly Problem[]): string {
 export async function commitImport(
   deps: ImportDeps,
   ctx: PermissionContext,
-  input: { jobId: string },
+  input: { jobId: string; syllabusMode?: SyllabusImportMode },
   labels: CommitLabels,
 ): Promise<CommitResult> {
   const found = await jobForCheck(deps, ctx, input.jobId, { editable: true });
@@ -77,6 +79,9 @@ export async function commitImport(
   if (!job) return { ok: false, status: 404 };
   if (job.status !== "validated" || !job.mapping || !job.summary) return { ok: false, status: 409, reason: "checkFirst" };
   if (job.kind === "enrolments") return commitEnrolmentImport(deps, ctx, { ...job, summary: job.summary }, () => new CommitConflict());
+  if (job.kind === "syllabus") {
+    return commitSyllabusImport(deps, ctx, { ...job, summary: job.summary }, input.syllabusMode, () => new CommitConflict());
+  }
 
   const stored = await allRows(deps, ctx, job.id);
   if (stored.some((r) => r.action === null)) return { ok: false, status: 422, reason: "blocking" };

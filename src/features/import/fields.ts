@@ -34,8 +34,19 @@ export const enrolmentOnlyFieldKeys = [
   "enrolmentStatus",
 ] as const;
 
+/** Fields of a syllabus import (issue #91): one row per lesson of one course. */
+export const syllabusFieldKeys = [
+  "lessonNumber",
+  "lessonTitle",
+  "lessonVocabulary",
+  "lessonGrammar",
+  "lessonSkills",
+  "lessonMaterials",
+  "lessonExercises",
+] as const;
+
 /** Every field of every import kind. */
-export const importFieldKeys = [...studentFieldKeys, ...enrolmentOnlyFieldKeys] as const;
+export const importFieldKeys = [...studentFieldKeys, ...enrolmentOnlyFieldKeys, ...syllabusFieldKeys] as const;
 
 export type ImportFieldKey = (typeof importFieldKeys)[number];
 
@@ -121,8 +132,26 @@ export const enrolmentFields: readonly ImportField[] = [
   { key: "enrolmentStatus", required: false, synonyms: ["trang thai", "tinh trang", "trang thai hoc", "status"] },
 ];
 
+// Syllabus files (issue #91, defaults row 49). GUESS (no sample files yet): one row per lesson,
+// headings below. Only the title is required; without a lesson number the file order counts.
+export const syllabusFields: readonly ImportField[] = [
+  { key: "lessonNumber", required: false, synonyms: ["bai so", "so bai", "bai", "stt", "so thu tu", "buoi", "buoi so", "lesson", "lesson no", "no"] },
+  {
+    key: "lessonTitle",
+    required: true,
+    synonyms: ["ten bai", "ten bai hoc", "bai hoc", "chu de", "chu de bai hoc", "noi dung", "tieu de", "title", "topic", "unit"],
+    fallbackSynonyms: ["ten"],
+  },
+  { key: "lessonVocabulary", required: false, synonyms: ["tu vung", "tu moi", "vocabulary", "vocab"] },
+  { key: "lessonGrammar", required: false, synonyms: ["ngu phap", "cau truc", "grammar"] },
+  { key: "lessonSkills", required: false, synonyms: ["ky nang", "ki nang", "skills", "skill"] },
+  { key: "lessonMaterials", required: false, synonyms: ["tai lieu", "hoc lieu", "link tai lieu", "duong dan", "materials", "link"] },
+  { key: "lessonExercises", required: false, synonyms: ["bai tap", "bai tap ve nha", "btvn", "homework", "exercises"] },
+];
+
 /** The fields offered for an import kind, in the order the mapping step lists them. */
 export function fieldsFor(kind: ImportKind): readonly ImportField[] {
+  if (kind === "syllabus") return syllabusFields;
   return kind === "enrolments" ? enrolmentFields : importFields;
 }
 

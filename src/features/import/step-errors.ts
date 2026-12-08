@@ -16,9 +16,21 @@ export type CommitErrorView = {
 };
 
 /** Codes after which staff go back, check again and can then commit. */
-const RECHECK: ReadonlySet<ErrorCode> = new Set(["import.check_changed", "import.check_first"]);
+const RECHECK: ReadonlySet<ErrorCode> = new Set([
+  "import.check_changed",
+  "import.check_first",
+  // A syllabus lesson was taught since the check: the new check offers append only (#91).
+  "import.lessons_taught",
+]);
 /** Codes that staff fix in step 3 (choose skip / create / fill) before committing again. */
-const FIX_IN_CHECK: ReadonlySet<ErrorCode> = new Set(["import.blocking", "import.nothing_to_import"]);
+const FIX_IN_CHECK: ReadonlySet<ErrorCode> = new Set([
+  "import.blocking",
+  "import.nothing_to_import",
+  // Syllabus import: choose append or replace, then commit again (#91).
+  "import.mode_required",
+  // Syllabus imports: skip rows or choose replace, then commit again.
+  "import.too_many_lessons",
+]);
 /** Codes that may pass when simply tried again. */
 const RETRY: ReadonlySet<ErrorCode> = new Set(["rate_limited", "conflict.stale"]);
 

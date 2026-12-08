@@ -249,6 +249,30 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
   }
 }
 
+/** Adds a course offered at one branch, with no syllabus, for a syllabus import test (#91). Returns its id. */
+export async function insertCourse(t: SeedCenter, input: { name: string; branchId: string }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [c] = (await tx.execute(
+      sql`insert into course (tenant_id, name, billing_unit, session_count, session_minutes)
+          values (${t.id}, ${input.name}, 'sessions', 12, 90) returning id`,
+    )) as unknown as { id: string }[];
+    await tx.execute(sql`insert into course_branch (tenant_id, course_id, branch_id) values (${t.id}, ${c.id}, ${input.branchId})`);
+    return c.id;
+  });
+}
+
+/** Removes a course made by insertCourse() with its syllabus, its import jobs and the saved syllabus mappings. */
+export async function deleteSyllabusImportCourse(t: SeedCenter, courseId: string | undefined): Promise<void> {
+  if (!courseId) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from import_job where tenant_id = ${t.id} and course_id = ${courseId}`);
+    await tx.execute(sql`delete from import_mapping where tenant_id = ${t.id} and kind = 'syllabus'`);
+    await tx.execute(sql`delete from syllabus where tenant_id = ${t.id} and course_id = ${courseId}`);
+    await tx.execute(sql`delete from course_branch where course_id = ${courseId}`);
+    await tx.execute(sql`delete from course where tenant_id = ${t.id} and id = ${courseId}`);
+  });
+}
+
 /**
  * Teacher timetable fixture (issue #40): a roster fixture (see insertRosterFixture, every student
  * placed) whose class has the given sessions (UTC instants, numbered in order). Remove with

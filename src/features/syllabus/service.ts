@@ -78,7 +78,7 @@ async function courseWithBranches(tx: Tx, ctx: PermissionContext, courseId: stri
 }
 
 /** Ids of the course's lessons that a taught session or a lesson report points at (AC3). */
-async function taughtLessonIds(tx: Tx, courseId: string): Promise<Set<string>> {
+export async function taughtLessonIds(tx: Tx, courseId: string): Promise<Set<string>> {
   const rows = (await tx.execute(sql`
     select l.id from syllabus_lesson l
      where l.course_id = ${courseId}
@@ -248,7 +248,7 @@ const MAX_PARK_BASE = 10_000;
  * Links every session of the course's classes that is not taught to the lesson with its
  * number, or to none past the last lesson. Returns how many sessions changed.
  */
-async function relinkSessions(tx: Tx, syllabusId: string, courseId: string): Promise<number> {
+export async function relinkSessions(tx: Tx, syllabusId: string, courseId: string): Promise<number> {
   const rows = (await tx.execute(sql`
     with target as (
       select cs.id, l.id as lesson_id

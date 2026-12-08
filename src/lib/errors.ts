@@ -114,6 +114,9 @@ export const ERROR_CODES = [
   "import.undo_blocked",
   "import.undo_changed",
   "import.length_required",
+  "import.lessons_taught",
+  "import.mode_required",
+  "import.too_many_lessons",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -222,6 +225,9 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "import.undo_blocked": 409,
   "import.undo_changed": 409,
   "import.length_required": 411,
+  "import.lessons_taught": 409,
+  "import.mode_required": 422,
+  "import.too_many_lessons": 422,
 };
 
 export type AppError = {

@@ -31,6 +31,9 @@ const REASON_CODES = {
   actionNotAllowed: "import.action_not_allowed",
   notUndoable: "import.not_undoable",
   undoBlocked: "import.undo_blocked",
+  lessonsTaught: "import.lessons_taught",
+  modeRequired: "import.mode_required",
+  tooManyLessons: "import.too_many_lessons",
 } as const satisfies Record<string, ErrorCode>;
 
 export type ImportFailureReason = keyof typeof REASON_CODES;
