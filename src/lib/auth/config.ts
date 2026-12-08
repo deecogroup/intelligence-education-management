@@ -92,6 +92,18 @@ export function isStaffApiPath(pathname: string): boolean {
   return under(pathname, "/api") && !under(pathname, "/api/health") && !under(pathname, "/api/portal");
 }
 
+/**
+ * Signed portal links (issue #79): `/l/<token>` on a center's host. Public: the token is the
+ * credential. Returns the token part when `pathname` is exactly `/l/<one segment>`, else null
+ * (proxy.ts answers 404 for a link path whose token is not of the right shape, without a render).
+ */
+export const PORTAL_LINK_PATH_PREFIX = "/l/";
+export function portalLinkTokenOf(pathname: string): string | null {
+  if (!pathname.startsWith(PORTAL_LINK_PATH_PREFIX)) return null;
+  const rest = pathname.slice(PORTAL_LINK_PATH_PREFIX.length);
+  return rest.includes("/") ? null : rest;
+}
+
 /** Any path that needs a signed-in person (staff or portal). */
 export function isProtectedPath(pathname: string): boolean {
   return isStaffPath(pathname) || isPortalPath(pathname);
