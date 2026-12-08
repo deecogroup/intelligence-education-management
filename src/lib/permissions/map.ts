@@ -236,10 +236,18 @@ export type PermissionTarget = {
   /**
    * The person the row belongs to (`teacher_user_id`, `sales_user_id`) for `own`-scoped
    * permissions. When given, `own` is allowed only if it is the caller. When omitted, can()
-   * answers whether the role may see its own rows at all: list loaders must then filter by
-   * `ctx.userId` whenever permissionScope() is `own` (RLS does too).
+   * answers whether the role may see its own rows at all (menus, "does this role have a
+   * screen"). authorize() does NOT accept that for `own` scope without `ownRows`.
    */
   subjectUserId?: string | null;
+  /**
+   * authorize() only. For an `own`-scoped permission with no `subjectUserId`, the caller says
+   * explicitly that "own rows" is enforced elsewhere: the rows are filtered with listFilter()
+   * or decided per row by the database (attendance and lesson reports of a session the teacher
+   * teaches). Without it, authorize() refuses, so a new pay or commission loader cannot forget
+   * the filter by accident (issue #62).
+   */
+  ownRows?: boolean;
 };
 
 /** `<resource>.<action>`, the key written to the audit log on a denial. */
@@ -308,6 +316,32 @@ export function allowedBranchIdsFor(
   return ctx.branchIds.filter((id) => can(ctx, action, resource, id));
 }
 
+export type ListFilter = {
+  /** Branches to query: the user's branches where the action is allowed (never empty). */
+  branchIds: string[];
+  /** For `own` scope, the user id the rows must belong to; null for `all` and `branch`. */
+  ownUserId: string | null;
+};
+
+/**
+ * What a list loader must filter by (issue #62): the allowed branch ids and, for `own` scope,
+ * the caller's user id (`teacher_user_id`, `sales_user_id`). Throws ForbiddenError when the
+ * role has no permission or no allowed branch. RLS filters the same way as a second layer.
+ */
+export function listFilter(
+  ctx: PermissionContext,
+  action: PermissionAction,
+  resource: PermissionResource,
+  entity?: ForbiddenEntity,
+): ListFilter {
+  const scope = permissionScope(ctx, action, resource);
+  const branchIds = allowedBranchIdsFor(ctx, action, resource);
+  if (scope === null || branchIds.length === 0) {
+    throw new ForbiddenError({ ctx, action, resource, reason: scope === null ? "role" : "branch", entity });
+  }
+  return { branchIds, ownUserId: scope === "own" ? ctx.userId : null };
+}
+
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
   type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "holiday" | "teacher" | "class" | "class_session";
@@ -356,7 +390,11 @@ export function isForbiddenError(e: unknown): e is ForbiddenError {
   return e instanceof ForbiddenError;
 }
 
-/** can(), throwing ForbiddenError on a denial. */
+/**
+ * can(), throwing ForbiddenError on a denial. Stricter than can() for `own` scope: without a
+ * `subjectUserId` and without `ownRows: true` it refuses (reason `own`). List loaders of
+ * own-scoped data use listFilter() instead, which returns the user id to filter by.
+ */
 export function authorize(
   ctx: PermissionContext,
   action: PermissionAction,
@@ -364,7 +402,15 @@ export function authorize(
   branchId?: string | null,
   options: PermissionTarget & { entity?: ForbiddenEntity } = {},
 ): void {
-  const reason = denyReason(ctx, action, resource, branchId, options);
+  let reason = denyReason(ctx, action, resource, branchId, options);
+  if (
+    reason === null &&
+    permissionScope(ctx, action, resource) === "own" &&
+    options.subjectUserId === undefined &&
+    options.ownRows !== true
+  ) {
+    reason = "own";
+  }
   if (reason !== null) {
     throw new ForbiddenError({ ctx, action, resource, branchId, reason, entity: options.entity });
   }

@@ -18,6 +18,7 @@ export function PUT(request: Request, { params }: RouteContext<"/api/import/jobs
     if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
     // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
+    // Not audited on purpose (see isSameOriginRequest()).
     if (!isSameOriginRequest(request.headers)) return errorResponse("auth.forbidden");
     authorizeImportAnywhere(session, "write", { type: "import_job" });
 

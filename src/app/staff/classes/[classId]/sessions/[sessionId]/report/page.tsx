@@ -29,7 +29,7 @@ async function SessionLessonReport({ params }: Pick<PageProps<"/staff/classes/[c
   const session = await requireStaff();
   const t = await getTranslations("lessonReport");
   const tt = await getTranslations("timetable");
-  if (!(await checkPageAccess(session, "read", "lesson_reports"))) {
+  if (!(await checkPageAccess(session, "read", "lesson_reports", undefined, { ownRows: true }))) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
         <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>

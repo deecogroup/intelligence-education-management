@@ -30,7 +30,7 @@ async function StaffTeacherTimetable({ params, searchParams }: Pick<PageProps<"/
   const session = await requireStaff();
   const t = await getTranslations("timetable");
   const heading = <h1 className="text-xl font-semibold lg:text-2xl">{t("staff.title")}</h1>;
-  if (!(await checkPageAccess(session, "read", "teacher_timetable"))) {
+  if (!(await checkPageAccess(session, "read", "teacher_timetable", undefined, { ownRows: true }))) {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         {heading}

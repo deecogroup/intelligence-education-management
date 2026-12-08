@@ -83,7 +83,8 @@ export async function proxy(request: NextRequest) {
         return NextResponse.redirect(new URL(LOGIN_PATH, request.url));
       }
       if (isStaffApiPath(path) && !has(sessionCookieOptions(insecure).name) && has(portalCookieOptions(insecure).name)) {
-        return NextResponse.json({ error: "forbidden" }, { status: FORBIDDEN_STATUS, headers: { "Cache-Control": "no-store" } });
+        // The 0007 error shape, like every Route Handler answer (issue #62).
+        return NextResponse.json({ error: { code: "auth.forbidden" } }, { status: FORBIDDEN_STATUS, headers: { "Cache-Control": "no-store" } });
       }
       if (isPortalPath(path) && !has(portalCookieOptions(insecure).name)) {
         // Signed in as staff only: portal pages are for parents and students (403, #44 AC8).

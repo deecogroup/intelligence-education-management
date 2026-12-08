@@ -77,12 +77,20 @@ Every entry point, read or write, in this order:
    bodies. Unknown keys are rejected (`z.strictObject`). Never accept `tenantId`, `role`, actor
    ids, branch lists, computed prices or totals from the client; send references (ids) plus
    the user's change and re-read the rest.
-3. Permission check (for an existing row, steps 3 and 4 swap order, see below): `can(session, "<slice>.<action>", { branchId })` from the platform's
-   permission module, encoding `roles.md`. `branchId` comes from the session (the branch
+3. Permission check (for an existing row, steps 3 and 4 swap order, see below): `authorize(ctx, action, resource, branchId?, options?)` (throws `ForbiddenError`,
+   answered as `auth.forbidden`) or its boolean form `can(ctx, action, resource, branchId?,
+   target?)`, from `src/lib/permissions` (`action` is `"read"` or `"write"`, `resource` a
+   name from the permission map such as `"tuition"`), encoding `roles.md`. `branchId` comes from the session (the branch
    being listed must be one of `session.ctx.branchIds`) or from the target row as re-read on
    the server inside the transaction, **never** from the client. For an existing row the order
    inside `withTenant` is: re-read the row, `can()` with its `branchId`, then write. Fails with
-   `auth.forbidden` before any write.
+   `auth.forbidden` before any write. Permissions with `own` scope (teacher pay for teachers,
+   commission for sales) need more: `authorize()` refuses unless the call names the row's
+   owner (`{ subjectUserId }`) or says `{ ownRows: true }` because the rows are filtered or
+   decided per row elsewhere. List loaders get their filter from `listFilter(ctx, action,
+   resource)`: the allowed branch ids and, for `own` scope, the user id to filter by (issue
+   #62). Same-origin refusals of mutating Route Handlers (403) are not audited on purpose;
+   only `permission.denied` is.
 4. `withTenant(session.ctx, (tx) => ...)` runs the query or command. RLS (`0003`, `0006`)
    backstops tenant, branch and the restricted families (tuition, pay, commission) for reads
    **and** writes; finer action rules (who may approve a discount or a refund) exist only in

@@ -31,7 +31,7 @@ export function ImportHistory({ items, branchNames }: { items: HistoryRow[]; bra
     try {
       const res = await fetch(`/api/import/jobs/${encodeURIComponent(job.id)}/undo`);
       const body = await res.json().catch(() => null);
-      if (!res.ok) return setError(errorText(res.status === 403 ? "forbidden" : appErrorOf(body), t("failed")));
+      if (!res.ok) return setError(errorText(res.status === 403 ? "forbidden" : res.status === 401 ? { code: "auth.unauthenticated" } : appErrorOf(body), t("failed")));
       setPreview(body as Preview);
     } catch {
       setError(t("failed"));
@@ -57,7 +57,7 @@ export function ImportHistory({ items, branchNames }: { items: HistoryRow[]; bra
         return;
       }
       const error = appErrorOf(body);
-      setError(errorText(res.status === 403 ? "forbidden" : error, t("failed")));
+      setError(errorText(res.status === 403 ? "forbidden" : res.status === 401 ? { code: "auth.unauthenticated" } : error, t("failed")));
       // Blocked or changed meanwhile: show what blocks it now.
       if (error?.code === "import.undo_blocked" || error?.code === "import.undo_changed") await load(open);
     } catch {

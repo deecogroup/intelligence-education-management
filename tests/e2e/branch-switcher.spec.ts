@@ -63,6 +63,33 @@ test("an edited branch cookie never selects a branch outside the user's list", a
   }
 });
 
+// Issue #62 AC4: the cookie is a preference, never a grant. The branch manager of branch 1 holds a
+// cookie naming branch 2, a branch of the same center they are not assigned to.
+test("a branch cookie naming a same-center branch the user is not assigned to shows only their own branches", async ({ page, baseURL, context }, info) => {
+  const A = SEED.A;
+  const manager = seedUser(A, "branch_manager");
+  expect(manager.branchIds).toEqual([BRANCH_1.id]);
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  const host = new URL(centerUrl(baseURL, CENTER_A.label)).hostname;
+  await context.addCookies([{ name: BRANCH_COOKIE, value: BRANCH_2.id, domain: host, path: "/", secure: true, httpOnly: true, sameSite: "Lax" }]);
+
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students"));
+  await expect(page.getByRole("heading", { level: 1, name: "Học viên" })).toBeVisible();
+  const list = isPhone(info) ? page.getByTestId("student-cards") : page.getByTestId("student-table");
+  const own = A.records.students.filter((x) => x.branchId === BRANCH_1.id).slice(0, 3);
+  const other = A.records.students.filter((x) => x.branchId === BRANCH_2.id);
+  expect(own.length).toBeGreaterThan(0);
+  expect(other.length).toBeGreaterThan(0);
+  for (const st of own) await expect(list.getByRole("link").filter({ hasText: st.fullName })).toHaveCount(1);
+  for (const st of other) await expect(list.getByRole("link").filter({ hasText: st.fullName })).toHaveCount(0);
+  // No switcher, and no branch 2 anywhere in the shell.
+  await expect(page.getByTestId("branch-switcher")).toHaveCount(0);
+
+  // A page of a branch-2 student answers as if it did not exist.
+  await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${other[0].id}`));
+  await expect(page.getByText(other[0].fullName)).toHaveCount(0);
+});
+
 test("sections with restricted data are refused for roles without access, and audited", async ({ page, baseURL }) => {
   const since = new Date(Date.now() - 1000);
   await signIn(page, baseURL, CENTER_A.label, "hr");

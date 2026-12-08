@@ -34,7 +34,7 @@ export default function TeacherSessionPage({ params }: PageProps<"/teacher/sessi
 async function TeacherSession({ params }: Pick<PageProps<"/teacher/sessions/[sessionId]">, "params">) {
   const session = await requireStaff();
   const t = await getTranslations("timetable");
-  if (!(await checkPageAccess(session, "read", "teacher_timetable"))) {
+  if (!(await checkPageAccess(session, "read", "teacher_timetable", undefined, { ownRows: true }))) {
     return (
       <div className="flex flex-col gap-4">
         <h1 className="text-xl font-semibold lg:text-2xl">{t("week.title")}</h1>
