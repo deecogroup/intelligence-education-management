@@ -448,6 +448,17 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Allowed only by the "own payment, same day" rule (setting payments.void_own_same_day_roles). */
     ownSameDay: z.boolean(),
   },
+  "payment_schedule.changed": {
+    /** Instalments of the saved schedule (1 to payments.max_instalments). */
+    instalmentCount: COUNT,
+    added: COUNT,
+    /** Kept instalments whose date, amount or position changed. */
+    changed: COUNT,
+    /** Instalments cancelled (never one with payments). */
+    removed: COUNT,
+    /** Sum of the instalments = the agreed price when saved. */
+    totalVnd: VND,
+  },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

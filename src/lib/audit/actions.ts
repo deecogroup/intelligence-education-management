@@ -237,6 +237,14 @@ export const AUDIT_ACTIONS = [
    * payment, same day" rule. The free-text reason stays on the payment row, never in the log.
    */
   "payment.voided",
+  /**
+   * Sales, a branch manager, an accountant or the owner saved an enrolment's payment schedule
+   * (issue #83, app_replace_payment_schedule, migration 0036): the instalments now add up to the
+   * agreed price. Entity = the `enrolment`; metadata: how many instalments the schedule has and
+   * how many were added, changed and removed, and their total in VND (= the agreed price at the
+   * time: a restricted tuition figure). Never dates or per-instalment amounts.
+   */
+  "payment_schedule.changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -266,6 +274,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "enrolment.created": "tuition",
   "payment.recorded": "tuition",
   "payment.voided": "tuition",
+  "payment_schedule.changed": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */

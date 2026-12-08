@@ -236,6 +236,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `paymentSchedule` | Lịch đóng học phí | | |
 | `instalment` | Đợt đóng | Kỳ, trả góp | "Đợt 1/3". |
 | `paymentDueDate` | Hạn đóng | | |
+| `scheduledTotal` | Tổng các đợt đóng | | Sum of an enrolment's instalments (issue #83). |
+| `scheduleMismatch` | Không khớp học phí áp dụng | Sai lệch | The instalments no longer add up to the agreed price (issue #83 AC4). |
 | `gracePeriod` | Thời gian ân hạn ⚠️ | Gia hạn | Q8. Never "gia hạn", which means renewal. |
 | `overdueList` | Danh sách quá hạn | | |
 | `followUpTask` | Việc cần làm | Task | |
@@ -245,7 +247,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `unearnedTuition` | Học phí thu trước ⚠️ | | Received but not yet earned. Q9. |
 | `teachingMargin` | Lãi gộp giảng dạy ⚠️ | Lợi nhuận | Must not read as profit. Q9. |
 
-**Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn. `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
+**Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn. An instalment shows the same words for what was paid against it (`unpaid`, `partly_paid`, `paid`; issue #83). `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
 
 ## 8. Promotions and discounts
 
@@ -284,7 +286,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `fullTime` / `partTime` | Toàn thời gian / Bán thời gian | | |
 | `employmentType` | Hình thức làm việc | Loại hợp đồng | Teacher profile: full time or part time. |
 | `branchesTaught` | Chi nhánh dạy | | Branches a teacher teaches at; always includes the home branch. |
-| `displayName` | Tên hiển thị với phụ huynh | Biệt danh | How parents and students see a teacher in the portal; empty = full name. |
+| `displayName` | Tên hiển thị với phụ huynh | Biệt danh | How parents and students see a teacher in the portal; empty = no teacher name in the portal (never the full name, #218). |
 | `linkedUser` | Người dùng liên kết | Tài khoản giáo viên | The staff login (role Giáo viên) linked to a teacher profile. |
 | `teacherActive` / `teacherInactive` | Đang dạy / Ngừng dạy | Đã xóa, nghỉ việc | Teacher profile status. Inactive teachers cannot be chosen for new classes. |
 
