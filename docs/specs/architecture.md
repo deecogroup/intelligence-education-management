@@ -1038,7 +1038,8 @@ by the owner, a branch manager or sales at the job's branch. Tested as `iem_app`
   deleted (RLS): the service compares counts.
 - **Used check:** `app_import_used_records(p_job_id uuid) RETURNS TABLE (record_kind text,
   record_id uuid, student_id uuid, reason text)`; `record_kind` `student | guardian | enrolment`,
-  `reason` `class | attendance | consent | portal_account | enrolment | price_changed | edited`.
+  `reason` `class | attendance | consent | portal_account | enrolment | price_changed | edited`
+  (`lead` since `0051`: a created student that now has a pipeline row, #75).
   `SECURITY DEFINER`; owner, branch manager, sales (`user` actor) only, else `42501`; a job the
   caller cannot see raises `P0002`. Reads every branch of the tenant (the 0011 widening, context
   restored) and returns the job's own record ids and codes only. It **locks** the job's students,
@@ -2977,23 +2978,31 @@ add theirs (promotion changes carrying values go into the `tuition` category of
 **Lead contract (slice D, #108, #109).**
 - A lead is a `student` (slice A) plus one `lead` row keyed by the student. Creating a lead = A's
   student insert, then `INSERT INTO lead (tenant_id, student_id, branch_id, assigned_user_id,
-  lead_source_id, next_follow_up_date[, stage])` in the same transaction. The database sets
+  lead_source_id, next_follow_up_date)` in the same transaction; a new lead is always in the
+  first stage, `enquiry` (any other `stage` is refused, `lead_initial_stage`), and later stages,
+  `enrolled` and `lost` included, are reached only through `app_lead_move`. The database sets
   `created_by`, `created_at`, `stage_changed_at` and writes the `created` history row
   (`lead_created_event`, definer). Students imported or entered before #108 have no `lead` row:
   the pipeline lists `student` (status `lead`) left-joined to `lead` and creates the row on the
   first action (no backfill in `0051`).
 - Checks after row security (trigger `lead_guard`, 23514 unless noted): `lead_student_branch`
   (the lead is at its student's current branch, on insert and when `branch_id` changes; a
-  transfer moves the student, then the lead), `lead_assignee` (`app_lead_assignee_ok`: active
+  transfer moves the student, then the lead; see "Branch transfer moves the lead" in §5), `lead_assignee` (`app_lead_assignee_ok`: active
   owner, or active sales user or branch manager assigned to the branch; also re-checked when the
   branch changes, so unassign first), `lead_assign_self_only` (42501: sales may name only
   themselves on a new lead), `lead_source_retired`, `lead_immutable`, `lead_lost_reason_check`.
 - `app_lead_move(student_id, to_stage, lost_reason, note) → event id`: any stage to any other;
-  `lost` requires a reason from `LEAD_LOST_REASONS` (defaults row 114), others none. Which stages a
+  `lost` requires a reason from `LEAD_LOST_REASONS` (defaults row 114), others none; `enrolled`
+  requires an `active` enrolment of the student visible to the caller
+  (`lead_enrolled_needs_enrolment`, 23514). Which stages a
   center uses is the settings `leads.placement_test_stage` and `leads.trial_stages` (registry,
   ADR 0013; TypeScript only), checked by the lead service. Slice A's enrolment flow calls D's
-  `markLeadEnrolled` (to be written in #108), which calls `app_lead_move(..., 'enrolled', ...)`
-  when the student has a lead row in another stage (#108 AC4).
+  `markLeadEnrolled` (to be written in #108) after inserting the enrolment, in the same
+  transaction; it calls `app_lead_move(..., 'enrolled', ...)` when the student has a lead row in
+  another stage (#108 AC4).
+- An imported student who became a lead blocks the undo of the import that created them
+  (`app_import_used_records` reason `lead`, `0051`; Vietnamese `import.undo.reasons.lead`),
+  instead of the delete failing on `lead_student_fk`.
 - `app_lead_assign(student_id, user_id | null, note) → event id`: owner and branch manager assign,
   reassign or unassign; sales only take an unassigned lead for themselves (`lead_assign_self_only`,
   42501; #109 AC6). `lead_assignee_unchanged` when nothing changes.
@@ -3034,16 +3043,43 @@ extra step. Custom rows have a `name` (unique per center, case-insensitive).
 price_revision, promotion_id, amount_vnd)` per promotion from D's quote. Trigger
 `enrolment_discount_guard` (AFTER INSERT, definer) refuses with 23514 and a constraint name:
 `enrolment_discount_price_decision` (revision not written by this transaction),
+`enrolment_discount_no_list_price` (the revision has no list price),
 `enrolment_discount_promotion_unavailable` (not active, not valid today in the tenant zone, not at
 the branch or not for the course, or not readable by the caller), `enrolment_discount_usage_limit`,
-`enrolment_discount_not_combinable`, `enrolment_discount_over_list_price`; on success it raises
-`times_used` (promotion row locked, so the last use cannot be taken twice). Deleting the enrolment
-(owner, a mistake) cascades and gives the use back (`enrolment_discount_release`).
-- **Follow-up for #111 (price calculator):** `enrolment_price_fee_guard` (`0021`) still requires a
-  non-owner's revision 1 to equal the fee. #111 needs a migration that lets a non-owner insert
-  `agreed = list - Σ discount lines` (a deferred constraint trigger checked at commit) and
-  extends `app_registration_form_detail` with the itemised discounts (`0049` note). Request it in
-  #111.
+`enrolment_discount_over_promotion_value` (DETAIL `amount_vnd=<n> max_vnd=<n>`: an amount
+promotion gives at most `least(amount_vnd, list)`; a percent promotion at most
+`ceil(list × percent_bp / 10000)` capped at the list, i.e. the exact value rounded up to whole
+đồng, defaults row 33's default unit, so the app's whole-đồng rounding in any mode passes, at
+most 1 đồng above exact), `enrolment_discount_not_combinable`, `enrolment_discount_over_list_price`
+(sum of the revision's lines); on success it raises `times_used` (promotion row locked, so the last
+use cannot be taken twice; two-connection test). Deleting the enrolment (owner, a mistake)
+cascades and gives the use back (`enrolment_discount_release`; it runs in the caller's context, so
+in one that reads no promotion, e.g. a tenant's offboarding, nothing is given back and nothing
+fails).
+- **Agreed price = list price − Σ lines, checked at commit.** Constraint trigger
+`enrolment_discount_agreed_price` (`DEFERRABLE INITIALLY DEFERRED`, AFTER INSERT on
+`enrolment_discount`) refuses the commit (23514, DETAIL `list_price_vnd=<n> agreed_price_vnd=<n>
+discounts_vnd=<n>`) when a price revision that has discount lines does not satisfy
+`agreed_price_vnd = list_price_vnd − Σ amount_vnd`. Revisions without lines are not checked (the
+owner's override, imports). Services that want the error at the statement run
+`SET CONSTRAINTS enrolment_discount_agreed_price IMMEDIATE` after the last line.
+- **Who records discount lines today: the owner only, as a consequence.** `enrolment_price_fee_guard`
+  (`0021`) is unchanged: a non-owner's revision 1 of a manual enrolment must equal the fee, so with
+  a line it fails the commit check, and `agreed = list − lines` fails the fee guard
+  (`enrolment_price_owner_override`). Chosen over a separate "owner only" rule because the
+  invariant then holds for every role, including the owner, and #111 only has to relax the fee
+  guard (tested both ways).
+- **Follow-up for #111 (price calculator):** the deferred check (`enrolment_discount_agreed_price`)
+  is in place since `0051`. #111 needs a migration that (1) relaxes `enrolment_price_fee_guard`
+  (`0021`) so a non-owner's revision 1 may have `agreed = fee − Σ lines` when the same transaction
+  adds discount lines. A BEFORE INSERT guard cannot see lines inserted after the price, so the
+  non-owner rule moves to commit time too: deferred, "a non-owner's revision 1 without lines has
+  agreed = fee" (with lines, list = fee and `enrolment_discount_agreed_price` already hold it to
+  fee − Σ lines);
+  (2) makes the percent cap read `money.rounding_unit_vnd` / `money.rounding_mode` if the owner
+  may choose a unit coarser than 1 đồng by then (today the cap allows rounding to whole đồng
+  only); (3) extends `app_registration_form_detail` with the itemised discounts (`0049` note).
+  Request it in #111.
 
 ## 5. Open items
 
@@ -3051,7 +3087,21 @@ the branch or not for the course, or not readable by the caller), `enrolment_dis
   the reason list is a tenant setting. If the owner wants per-center reasons, a migration turns it
   into rows like `lead_source` (codes kept as built-in keys).
 - **Price decisions with promotions** (`0051`, #111): see "Migrated: leads, lead sources and
-  promotions", follow-up for `enrolment_price_fee_guard`.
+  promotions", follow-up for `enrolment_price_fee_guard`. Until then only the owner records
+  discount lines.
+- **Draft promotions' branch rows** (`0051`): accountants and sales read every `promotion_branch`
+  row, drafts' included (promotion id, branch, time; never a name or value). Hiding a draft's
+  rows from sales needs the promotion's status in that policy, and a `promotion_branch` policy
+  reading `promotion` recurses (promotion's policy reads `promotion_branch` through
+  `app_can_read_promotion`). Closing it means copying `status` onto `promotion_branch` (kept in
+  step by a trigger), if the owner treats a draft's existence as sensitive.
+- **Branch transfer moves the lead** (`0051`, for the week-4 transfer story, slice A): the
+  transfer updates `student.branch_id`, then `lead.branch_id` in the same transaction (the app
+  has UPDATE on `lead.branch_id`; `lead_student_branch` requires the lead at the student's
+  branch). Unassign first (`app_lead_assign(student, null)`) when the salesperson does not work
+  at the new branch (`lead_assignee` is re-checked on a branch change). History rows have no
+  branch and follow the lead. Nothing forces the lead to move with the student: the transfer
+  contract must include this step and its test.
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
   the old class's branch do not see the excused pre-fill (the `system` actor does). Revisit with the

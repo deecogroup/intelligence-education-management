@@ -7,9 +7,12 @@
 -- (ADR 0005 "Enumerations"), with the built-in list created for every center by a trigger.
 -- Journal: idx 47, after 0049_registration_form (0050 is claimed by another thread; whichever
 -- merges second re-stamps `when` above the other and rechains its snapshot).
+-- Also replaces app_import_used_records() (0048) so a student with a lead row blocks the undo of
+-- the import that created it (reason 'lead', §9).
 -- Rollback: drizzle/down/0051_leads_promotions.sql (reversible; it refuses while leads,
 -- promotions or discounts exist, because pipeline history and money rows are never deleted by
--- a rollback). architecture.md §4, "Migrated: leads, lead sources and promotions".
+-- a rollback, and restores 0048's app_import_used_records()). architecture.md §4, "Migrated:
+-- leads, lead sources and promotions".
 CREATE TABLE "enrolment_discount" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"tenant_id" uuid NOT NULL,
@@ -400,8 +403,12 @@ CREATE TRIGGER lead_stamp BEFORE INSERT OR UPDATE ON lead
 --> statement-breakpoint
 -- Cross-row rules, AFTER the row passed row security (so a write into a branch the caller does
 -- not hold is refused by the policy first), SECURITY INVOKER (read under the caller's policies):
+-- * a new lead starts in the first stage, `enquiry` (lead_initial_stage): every later stage,
+--   `enrolled` and `lost` included, is reached through app_lead_move() with its history row
+--   and checks (an active enrolment for `enrolled`, a reason for `lost`);
 -- * the lead's branch is its student's current branch (on insert, and when the branch changes:
---   a lead follows a transferred student; lead_student_branch);
+--   a lead follows a transferred student; lead_student_branch). A transfer (slice A, week 4)
+--   moves the student, then updates lead.branch_id in the same transaction;
 -- * the salesperson passes app_lead_assignee_ok (lead_assignee); sales may only name themselves
 --   when creating a lead (#109 AC2, AC6; lead_assign_self_only, 42501);
 -- * a newly chosen source is active (lead_source_retired).
@@ -410,6 +417,10 @@ CREATE FUNCTION lead_guard() RETURNS trigger
   SET search_path = pg_catalog, public, pg_temp
   AS $$
 BEGIN
+  IF TG_OP = 'INSERT' AND NEW.stage <> 'enquiry' THEN
+    RAISE EXCEPTION 'a new lead starts in the first stage; later stages are reached through app_lead_move'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'lead_initial_stage';
+  END IF;
   IF TG_OP = 'INSERT' OR NEW.branch_id IS DISTINCT FROM OLD.branch_id THEN
     IF NOT EXISTS (SELECT 1 FROM public.student s
                     WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.student_id
@@ -538,8 +549,10 @@ CREATE TRIGGER lead_assignment_pointer_touch_updated_at BEFORE UPDATE ON lead_as
 -- for the caller), 23514 with a constraint name for the app. History rows carry clock_timestamp(),
 -- so several changes in one transaction keep their order.
 
--- Moves a lead to another stage (#108 AC3): `lost` needs a reason, other stages take none.
--- Returns the history row's id. Whether a stage is in use (the settings leads.placement_test_stage
+-- Moves a lead to another stage (#108 AC3): `lost` needs a reason, other stages take none;
+-- `enrolled` needs an active enrolment of the student visible to the caller
+-- (lead_enrolled_needs_enrolment; slice A's enrolment flow calls it after inserting the
+-- enrolment, #108 AC4). Returns the history row's id. Whether a stage is in use (the settings leads.placement_test_stage
 -- and leads.trial_stages) is the lead service's check.
 CREATE FUNCTION app_lead_move(p_student_id uuid, p_to_stage text, p_lost_reason text, p_note text)
   RETURNS uuid
@@ -568,6 +581,13 @@ BEGIN
   IF (p_to_stage = 'lost') <> (p_lost_reason IS NOT NULL) THEN
     RAISE EXCEPTION 'a lost lead needs a reason, and only a lost lead has one'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'lead_lost_reason_check';
+  END IF;
+  IF p_to_stage = 'enrolled'
+     AND NOT EXISTS (SELECT 1 FROM public.enrolment e
+                      WHERE e.tenant_id = public.app_current_tenant_id() AND e.student_id = p_student_id
+                        AND e.status = 'active') THEN
+    RAISE EXCEPTION 'a lead is enrolled only when its student has an active enrolment'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'lead_enrolled_needs_enrolment';
   END IF;
   UPDATE public.lead
      SET stage = p_to_stage, lost_reason = p_lost_reason, stage_changed_at = now(),
@@ -766,6 +786,10 @@ CREATE TRIGGER promotion_guard BEFORE INSERT OR UPDATE ON promotion
 -- Branch rows: readable center-wide by the roles of the promotion family (they hold no figure;
 -- app_can_manage_promotion needs to see a draft's branches outside the caller's own), written at
 -- the caller's own branches by whoever may manage the promotion. No UPDATE (key columns only).
+-- Known gap, kept on purpose: sales also read a draft's branch rows (promotion id, branch, time;
+-- never its name or value). Hiding them needs the promotion's status in this policy, and a
+-- policy here that reads promotion recurses (promotion's own policy reads promotion_branch
+-- through app_can_read_promotion). architecture.md §5 "Draft promotions' branch rows".
 ALTER TABLE promotion_branch ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE promotion_branch FORCE ROW LEVEL SECURITY;
@@ -859,10 +883,19 @@ CREATE TRIGGER enrolment_discount_stamp BEFORE INSERT ON enrolment_discount
 --   tenant's time zone), not offered at the enrolment's branch or not for its course;
 -- * enrolment_discount_usage_limit: the usage limit is reached (the promotion row is locked, so
 --   concurrent enrolments cannot both take the last use);
+-- * enrolment_discount_no_list_price: the revision has no list price (nothing to discount from);
+-- * enrolment_discount_over_promotion_value: the line is more than the promotion gives on this
+--   list price: amount promotions least(amount_vnd, list price); percent promotions the list
+--   price × percent_bp / 10000 rounded UP to whole đồng (defaults row 33's default unit; the
+--   app's rounding to whole đồng, any mode, stays within it: at most 1 đồng above the exact
+--   value). A coarser rounding unit (money.rounding_unit_vnd, not applied yet) needs this cap
+--   to read the setting first (#111 follow-up, architecture.md §4);
 -- * enrolment_discount_not_combinable: another discount on the same price revision, when this
 --   promotion or one already applied is not combinable (defaults row 56);
 -- * enrolment_discount_over_list_price: the discounts would exceed the revision's list price.
--- Several lines in one statement are checked one by one, each seeing the lines before it.
+-- Several lines in one statement are checked one by one, each seeing the lines before it. The
+-- revision's agreed price is checked against its lines at commit (enrolment_discount_agreed_price,
+-- below).
 CREATE FUNCTION enrolment_discount_guard() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp
@@ -876,6 +909,7 @@ DECLARE
   v_others integer;
   v_others_combinable boolean;
   v_sum bigint;
+  v_cap bigint;
 BEGIN
   SELECT p.last_write_xact, p.list_price_vnd INTO v_stamp, v_list
     FROM public.enrolment_price p
@@ -888,6 +922,10 @@ BEGIN
   IF NOT public.app_xact_wrote(v_stamp) THEN
     RAISE EXCEPTION 'a discount is written with its price revision, in the same transaction'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'enrolment_discount_price_decision';
+  END IF;
+  IF v_list IS NULL THEN
+    RAISE EXCEPTION 'a discount needs a list price on its price revision'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'enrolment_discount_no_list_price';
   END IF;
   SELECT e.course_id INTO v_course
     FROM public.enrolment e
@@ -914,6 +952,16 @@ BEGIN
     RAISE EXCEPTION 'the promotion''s usage limit is reached'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'enrolment_discount_usage_limit';
   END IF;
+  -- list < 10^12 and percent_bp <= 10^4: the product fits a bigint.
+  v_cap := CASE v_promo.discount_type
+             WHEN 'amount' THEN least(v_promo.amount_vnd, v_list)
+             ELSE least((v_list * v_promo.percent_bp + 9999) / 10000, v_list)
+           END;
+  IF NEW.amount_vnd > v_cap THEN
+    RAISE EXCEPTION 'the discount is more than the promotion gives on this list price'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'enrolment_discount_over_promotion_value',
+            DETAIL = format('amount_vnd=%s max_vnd=%s', NEW.amount_vnd, v_cap);
+  END IF;
   SELECT count(*), coalesce(bool_and(p.combinable), true), coalesce(sum(d.amount_vnd), 0)
     INTO v_others, v_others_combinable, v_sum
     FROM public.enrolment_discount d
@@ -924,7 +972,7 @@ BEGIN
     RAISE EXCEPTION 'these promotions cannot be combined'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'enrolment_discount_not_combinable';
   END IF;
-  IF v_list IS NOT NULL AND v_sum + NEW.amount_vnd > v_list THEN
+  IF v_sum + NEW.amount_vnd > v_list THEN
     RAISE EXCEPTION 'the discounts exceed the list price'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'enrolment_discount_over_list_price';
   END IF;
@@ -939,9 +987,57 @@ REVOKE ALL ON FUNCTION enrolment_discount_guard() FROM PUBLIC;
 CREATE TRIGGER enrolment_discount_guard AFTER INSERT ON enrolment_discount
   FOR EACH ROW EXECUTE FUNCTION enrolment_discount_guard();
 --> statement-breakpoint
--- A discount line disappears only with its enrolment (cascade: the owner deleting an enrolment
--- made by mistake), which gives the use back. Under a context that cannot read the promotion
--- (a tenant's offboarding cascade) nothing is updated, and the promotion goes too.
+-- The price decision as a whole (deferred to commit, so a revision and all its lines are in
+-- place): a price revision that has discount lines has agreed price = list price - the sum of its
+-- lines (enrolment_discount_agreed_price, 23514, DETAIL with the figures). A revision without
+-- lines is not checked (the owner's override, imports). With enrolment_price_fee_guard (0021)
+-- unchanged, a non-owner's revision 1 must equal the fee, so only the owner can record discount
+-- lines until #111 relaxes that guard (architecture.md §4, follow-up for #111). SECURITY INVOKER:
+-- reads under the caller's policies; a line no longer visible at commit (its enrolment deleted
+-- by the cascade later in the transaction) has nothing left to check.
+CREATE FUNCTION enrolment_discount_agreed_check() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+DECLARE
+  v_list bigint;
+  v_agreed bigint;
+  v_sum bigint;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.enrolment_discount d
+                  WHERE d.tenant_id = NEW.tenant_id AND d.id = NEW.id) THEN
+    RETURN NULL;
+  END IF;
+  SELECT p.list_price_vnd, p.agreed_price_vnd INTO v_list, v_agreed
+    FROM public.enrolment_price p
+   WHERE p.tenant_id = NEW.tenant_id AND p.enrolment_id = NEW.enrolment_id
+     AND p.revision = NEW.price_revision;
+  SELECT coalesce(sum(d.amount_vnd), 0) INTO v_sum
+    FROM public.enrolment_discount d
+   WHERE d.tenant_id = NEW.tenant_id AND d.enrolment_id = NEW.enrolment_id
+     AND d.price_revision = NEW.price_revision;
+  IF v_list IS NULL OR v_agreed IS DISTINCT FROM v_list - v_sum THEN
+    RAISE EXCEPTION 'the agreed price must be the list price less the discount lines'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'enrolment_discount_agreed_price',
+            DETAIL = format('list_price_vnd=%s agreed_price_vnd=%s discounts_vnd=%s', v_list, v_agreed, v_sum);
+  END IF;
+  RETURN NULL;
+END
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION enrolment_discount_agreed_check() FROM PUBLIC;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER enrolment_discount_agreed_price AFTER INSERT ON enrolment_discount
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION enrolment_discount_agreed_check();
+--> statement-breakpoint
+-- A discount line disappears only with its enrolment (the owner deleting an enrolment made by
+-- mistake; the foreign keys cascade), which gives the use back. The cascade's own delete ignores
+-- row security, but this trigger's UPDATE does not: it runs (definer, FORCE RLS, PUBLIC select
+-- policy) in the caller's context, so the use is given back when the caller can read the
+-- promotion, which the owner always can. In a context that reads no promotion (no tenant or an
+-- anonymous context, e.g. a tenant's offboarding, where the promotion goes too) the UPDATE
+-- matches no row and nothing fails (tested).
 CREATE FUNCTION enrolment_discount_release() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp
@@ -957,3 +1053,281 @@ REVOKE ALL ON FUNCTION enrolment_discount_release() FROM PUBLIC;
 --> statement-breakpoint
 CREATE TRIGGER enrolment_discount_release AFTER DELETE ON enrolment_discount
   FOR EACH ROW EXECUTE FUNCTION enrolment_discount_release();
+--> statement-breakpoint
+
+-- 9. app_import_used_records() (0048), extended: a student created by a students job that now
+-- has a lead row returns ('student', id, id, 'lead'), so the undo is refused (409, the record is
+-- in the pipeline) instead of failing on lead_student_fk (23503) when it deletes the student.
+-- The job's students are locked FOR UPDATE first, so a lead inserted concurrently waits for the
+-- undo and then fails on its foreign key. Everything else is 0048's definition unchanged; the
+-- rollback restores it.
+CREATE OR REPLACE FUNCTION app_import_used_records(p_job_id uuid)
+  RETURNS TABLE (record_kind text, record_id uuid, student_id uuid, reason text)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+#variable_conflict use_column
+DECLARE
+  v_tenant uuid := public.app_current_tenant_id();
+  v_role text := public.app_current_role();
+  v_caller_branches text := pg_catalog.current_setting('app.branch_ids', true);
+  v_all_branches text;
+  v_kind text;
+  v_xact xid8;
+  v_course uuid;
+  v_branch uuid;
+  v_enrolment uuid;
+BEGIN
+  IF v_tenant IS NULL THEN
+    RETURN;
+  END IF;
+  IF public.app_current_actor_type() IS DISTINCT FROM 'user'
+     OR v_role IS NULL OR v_role NOT IN ('owner', 'branch_manager', 'sales', 'accountant') THEN
+    RAISE EXCEPTION 'imports are undone by the owner, branch managers and sales only'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- The job, under the caller's own branches (and tuition rights for a payment import, 0048).
+  SELECT j.kind, j.committed_xact, j.course_id, j.branch_id INTO v_kind, v_xact, v_course, v_branch
+    FROM public.import_job j WHERE j.tenant_id = v_tenant AND j.id = p_job_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'import job not found' USING ERRCODE = 'no_data_found';
+  END IF;
+  -- Payment imports (#87): the importer's rights (a tuition writer of the job's branch whose role
+  -- is in payments.record_roles); the accountant for this kind only.
+  IF v_kind = 'payments' THEN
+    IF NOT public.app_can_write_tuition(v_branch)
+       OR NOT (v_role = ANY (public.app_payment_roles_setting('payments.record_roles',
+                                                             ARRAY['owner', 'branch_manager', 'accountant', 'sales']))) THEN
+      RAISE EXCEPTION 'a payment import is undone by the roles that may import payments at its branch'
+        USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'payment_import_role';
+    END IF;
+  ELSIF v_role = 'accountant' THEN
+    RAISE EXCEPTION 'imports are undone by the owner, branch managers and sales only'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- A syllabus job is checked (and so undone) only by its course's syllabus editors (#91 AC5),
+  -- judged with the caller's own branches, before the widening below.
+  IF v_kind = 'syllabus' AND NOT coalesce(public.app_can_manage_course(v_course), false) THEN
+    RAISE EXCEPTION 'a syllabus import is undone only by a user who may edit the course''s syllabus'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  SELECT pg_catalog.string_agg(b.id::text, ',') INTO v_all_branches
+    FROM public.branch b WHERE b.tenant_id = v_tenant;
+  PERFORM pg_catalog.set_config('app.branch_ids', coalesce(v_all_branches, ''), true);
+
+  IF v_kind = 'students' THEN
+    PERFORM 1 FROM public.student s
+      WHERE s.tenant_id = v_tenant
+        AND (s.import_job_id = p_job_id
+             OR s.id IN (SELECT r.student_id FROM public.import_row r
+                         WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+                           AND r.student_id IS NOT NULL
+                           AND pg_catalog.jsonb_typeof(r.undo_data -> 'filled') = 'array'
+                           AND pg_catalog.jsonb_array_length(r.undo_data -> 'filled') > 0))
+      ORDER BY s.id FOR UPDATE;
+    PERFORM 1 FROM public.guardian g
+      WHERE g.tenant_id = v_tenant AND g.import_job_id = p_job_id ORDER BY g.id FOR UPDATE;
+
+    RETURN QUERY
+    WITH
+    created AS (
+      SELECT s.id, s.last_write_xact FROM public.student s
+       WHERE s.tenant_id = v_tenant AND s.import_job_id = p_job_id
+    ),
+    filled AS (
+      SELECT DISTINCT s.id, s.last_write_xact FROM public.import_row r
+        JOIN public.student s ON s.tenant_id = r.tenant_id AND s.id = r.student_id
+       WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+         AND pg_catalog.jsonb_typeof(r.undo_data -> 'filled') = 'array'
+         AND pg_catalog.jsonb_array_length(r.undo_data -> 'filled') > 0
+    ),
+    -- Guardians the undo deletes: created by the job, linked to no student outside it.
+    doomed AS (
+      SELECT g.id, g.last_write_xact FROM public.guardian g
+       WHERE g.tenant_id = v_tenant AND g.import_job_id = p_job_id
+         AND NOT EXISTS (SELECT 1 FROM public.student_guardian sg
+                         WHERE sg.tenant_id = g.tenant_id AND sg.guardian_id = g.id
+                           AND sg.student_id NOT IN (SELECT c.id FROM created c))
+    ),
+    doomed_students AS (
+      SELECT d.id AS guardian_id, sg.student_id FROM doomed d
+        LEFT JOIN public.student_guardian sg ON sg.tenant_id = v_tenant AND sg.guardian_id = d.id
+    ),
+    used AS (
+      SELECT 'student'::text AS k, c.id AS rid, c.id AS sid, 'edited'::text AS why
+        FROM created c
+       WHERE v_xact IS NULL
+          OR NOT public.app_import_student_stamp_excused(v_tenant, p_job_id, c.id, c.last_write_xact)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'edited' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.student_guardian sg
+                     WHERE sg.tenant_id = v_tenant AND sg.student_id = c.id
+                       AND (sg.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL))
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'enrolment' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.enrolment e WHERE e.tenant_id = v_tenant AND e.student_id = c.id)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'class' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.class_enrolment ce WHERE ce.tenant_id = v_tenant AND ce.student_id = c.id)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'attendance' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.attendance a WHERE a.tenant_id = v_tenant AND a.student_id = c.id)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'consent' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.consent_record cr WHERE cr.tenant_id = v_tenant AND cr.student_id = c.id)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'portal_account' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.portal_account pa WHERE pa.tenant_id = v_tenant AND pa.student_id = c.id)
+          OR EXISTS (SELECT 1 FROM public.portal_account_student ps WHERE ps.tenant_id = v_tenant AND ps.student_id = c.id)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'lead' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.lead l WHERE l.tenant_id = v_tenant AND l.student_id = c.id)
+      UNION ALL
+      SELECT 'student', f.id, f.id, 'edited' FROM filled f
+       WHERE v_xact IS NULL
+          OR NOT public.app_import_student_stamp_excused(v_tenant, p_job_id, f.id, f.last_write_xact)
+      UNION ALL
+      SELECT 'guardian', ds.guardian_id, ds.student_id, 'edited' FROM doomed d JOIN doomed_students ds ON ds.guardian_id = d.id
+       WHERE d.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL OR ds.student_id IS NULL
+      UNION ALL
+      SELECT 'guardian', ds.guardian_id, ds.student_id, 'consent' FROM doomed_students ds
+       WHERE EXISTS (SELECT 1 FROM public.consent_record cr WHERE cr.tenant_id = v_tenant AND cr.guardian_id = ds.guardian_id)
+      UNION ALL
+      SELECT 'guardian', ds.guardian_id, ds.student_id, 'portal_account' FROM doomed_students ds
+       WHERE EXISTS (SELECT 1 FROM public.portal_account pa WHERE pa.tenant_id = v_tenant AND pa.guardian_id = ds.guardian_id)
+    )
+    SELECT DISTINCT u.k, u.rid, u.sid, u.why FROM used u ORDER BY 1, 2, 3, 4;
+
+  ELSIF v_kind = 'enrolments' THEN
+    PERFORM 1 FROM public.enrolment e
+      WHERE e.tenant_id = v_tenant AND e.import_job_id = p_job_id ORDER BY e.id FOR UPDATE;
+    PERFORM 1 FROM public.student s
+      WHERE s.tenant_id = v_tenant
+        AND s.id IN (SELECT r.student_id FROM public.import_row r
+                     WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+                       AND r.student_id IS NOT NULL AND r.undo_data ? 'previousStudentStatus')
+      ORDER BY s.id FOR UPDATE;
+
+    RETURN QUERY
+    WITH
+    created AS (
+      SELECT e.id, e.student_id, e.last_write_xact FROM public.enrolment e
+       WHERE e.tenant_id = v_tenant AND e.import_job_id = p_job_id
+    ),
+    restored AS (
+      SELECT DISTINCT s.id, s.last_write_xact FROM public.import_row r
+        JOIN public.student s ON s.tenant_id = r.tenant_id AND s.id = r.student_id
+       WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id AND r.undo_data ? 'previousStudentStatus'
+    ),
+    used AS (
+      SELECT 'enrolment'::text AS k, c.id AS rid, c.student_id AS sid, 'edited'::text AS why
+        FROM created c WHERE c.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL
+      UNION ALL
+      SELECT 'enrolment', c.id, c.student_id, 'price_changed' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.enrolment_price p
+                     WHERE p.tenant_id = v_tenant AND p.enrolment_id = c.id
+                       AND (p.revision > 1 OR p.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL))
+      UNION ALL
+      SELECT 'enrolment', c.id, c.student_id, 'class' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.class_enrolment ce WHERE ce.tenant_id = v_tenant AND ce.enrolment_id = c.id)
+      UNION ALL
+      SELECT 'enrolment', c.id, c.student_id, 'payment' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.payment p WHERE p.tenant_id = v_tenant AND p.enrolment_id = c.id)
+      UNION ALL
+      SELECT 'enrolment', c.id, c.student_id, 'attendance' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.attendance a
+                       JOIN public.class_enrolment ce ON ce.tenant_id = a.tenant_id AND ce.id = a.class_enrolment_id
+                      WHERE a.tenant_id = v_tenant AND ce.enrolment_id = c.id)
+      UNION ALL
+      SELECT 'student', r.id, r.id, 'edited' FROM restored r
+       WHERE v_xact IS NULL
+          OR NOT public.app_import_student_stamp_excused(v_tenant, p_job_id, r.id, r.last_write_xact)
+      UNION ALL
+      SELECT 'student', r.id, r.id, 'enrolment' FROM restored r
+       WHERE EXISTS (SELECT 1 FROM public.enrolment e
+                     WHERE e.tenant_id = v_tenant AND e.student_id = r.id AND e.status = 'active'
+                       AND e.import_job_id IS DISTINCT FROM p_job_id)
+    )
+    SELECT DISTINCT u.k, u.rid, u.sid, u.why FROM used u ORDER BY 1, 2, 3, 4;
+
+  ELSIF v_kind = 'syllabus' THEN
+    -- The syllabus row first (the lock the editor takes too), then the job's lessons.
+    PERFORM 1 FROM public.syllabus s
+      WHERE s.tenant_id = v_tenant AND s.course_id = v_course FOR UPDATE;
+    PERFORM 1 FROM public.syllabus_lesson l
+      WHERE l.tenant_id = v_tenant
+        AND l.id IN (SELECT r.syllabus_lesson_id FROM public.import_row r
+                     WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+                       AND r.syllabus_lesson_id IS NOT NULL)
+      ORDER BY l.id FOR UPDATE;
+
+    RETURN QUERY
+    WITH
+    syl AS (
+      SELECT s.id, s.last_write_xact FROM public.syllabus s
+       WHERE s.tenant_id = v_tenant AND s.course_id = v_course
+    ),
+    created AS (
+      SELECT l.id, l.last_write_xact FROM public.import_row r
+        JOIN public.syllabus_lesson l ON l.tenant_id = r.tenant_id AND l.id = r.syllabus_lesson_id
+       WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+    ),
+    used AS (
+      SELECT 'syllabus'::text AS k, s.id AS rid, NULL::uuid AS sid, 'edited'::text AS why
+        FROM syl s WHERE s.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL
+      UNION ALL
+      SELECT 'syllabus', s.id, NULL, 'edited' FROM syl s
+       WHERE EXISTS (SELECT 1 FROM public.import_row r
+                     WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+                       AND r.status = 'imported' AND r.syllabus_lesson_id IS NULL)
+      UNION ALL
+      SELECT 'course', v_course, NULL, 'edited' WHERE NOT EXISTS (SELECT 1 FROM syl)
+      UNION ALL
+      SELECT 'syllabus_lesson', c.id, NULL, 'edited' FROM created c
+       WHERE c.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL
+      UNION ALL
+      SELECT 'syllabus_lesson', c.id, NULL, 'taught' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.class_session cs
+                     WHERE cs.tenant_id = v_tenant AND cs.syllabus_lesson_id = c.id AND cs.status = 'taught')
+      UNION ALL
+      SELECT 'syllabus_lesson', c.id, NULL, 'lesson_report' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.lesson_report lr
+                     WHERE lr.tenant_id = v_tenant AND lr.syllabus_lesson_id = c.id)
+    )
+    SELECT DISTINCT u.k, u.rid, u.sid, u.why FROM used u ORDER BY 1, 2, 3, 4;
+
+  ELSIF v_kind = 'payments' THEN
+    -- The enrolment locks of 0038 first, in enrolment order (the order every multi-enrolment
+    -- caller uses), then the job's payments, so a concurrent void or correction either finished
+    -- before (and is reported) or waits for the undo.
+    FOR v_enrolment IN SELECT DISTINCT p.enrolment_id FROM public.payment p
+                        WHERE p.tenant_id = v_tenant AND p.import_job_id = p_job_id
+                        ORDER BY p.enrolment_id LOOP
+      PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('payment_schedule:' || v_tenant::text || ':' || v_enrolment::text, 0));
+    END LOOP;
+    PERFORM 1 FROM public.payment p
+      WHERE p.tenant_id = v_tenant AND p.import_job_id = p_job_id ORDER BY p.id FOR UPDATE;
+
+    RETURN QUERY
+    WITH
+    created AS (
+      SELECT p.id, e.student_id, p.voided_at, p.last_write_xact FROM public.payment p
+        JOIN public.enrolment e ON e.tenant_id = p.tenant_id AND e.id = p.enrolment_id
+       WHERE p.tenant_id = v_tenant AND p.import_job_id = p_job_id
+    ),
+    used AS (
+      SELECT 'payment'::text AS k, c.id AS rid, c.student_id AS sid, 'voided'::text AS why
+        FROM created c WHERE c.voided_at IS NOT NULL
+      UNION ALL
+      SELECT 'payment', c.id, c.student_id, 'edited' FROM created c
+       WHERE c.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL
+    )
+    SELECT DISTINCT u.k, u.rid, u.sid, u.why FROM used u ORDER BY 1, 2, 3, 4;
+  END IF;
+
+  PERFORM pg_catalog.set_config('app.branch_ids', coalesce(v_caller_branches, ''), true);
+  RETURN;
+END
+$$;
