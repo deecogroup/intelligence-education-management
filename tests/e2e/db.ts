@@ -1,9 +1,11 @@
 // Database access for end-to-end checks (audit entries) and clean-up of test data, as the APP
 // role with the owner's context of a seed center: RLS applies as in the app. Uses DATABASE_URL from the
 // environment or .env.local (playwright.config.ts loads it).
+import { hash } from "@node-rs/argon2";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { createDb } from "../../src/db/client";
+import { anonymousContext } from "../../src/db/context";
 import { withTenant } from "../../src/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -220,6 +222,8 @@ export async function insertRosterFixture(
 export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | undefined): Promise<void> {
   if (!f) return;
   await asOwner(t, async (tx) => {
+    // Attendance taken in the tests (#41) blocks deleting the roster rows and sessions.
+    await tx.execute(sql`delete from attendance where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class where id = ${f.classId}`);
     await tx.execute(sql`delete from room where id = ${f.roomId}`);
@@ -236,6 +240,8 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
       await q`alter table audit_log no force row level security`;
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('class.student_added', 'class.student_updated', 'class.student_removed')
         and entity_type = 'class_enrolment' and data->>'classId' = ${f.classId}`;
+      await q`delete from audit_log where tenant_id = ${t.id} and action in ('attendance.recorded', 'attendance.corrected')
+        and data->>'classId' = ${f.classId}`;
       await q`alter table audit_log force row level security`;
     });
   } finally {
@@ -264,5 +270,119 @@ export async function deleteSyllabusImportCourse(t: SeedCenter, courseId: string
     await tx.execute(sql`delete from syllabus where tenant_id = ${t.id} and course_id = ${courseId}`);
     await tx.execute(sql`delete from course_branch where course_id = ${courseId}`);
     await tx.execute(sql`delete from course where tenant_id = ${t.id} and id = ${courseId}`);
+  });
+}
+
+/**
+ * Teacher timetable fixture (issue #40): a roster fixture (see insertRosterFixture, every student
+ * placed) whose class has the given sessions (UTC instants, numbered in order). Remove with
+ * deleteRosterFixture (the sessions go with the class).
+ */
+export async function insertTimetableFixture(
+  t: SeedCenter,
+  input: { code: string; branchId: string; courseId: string; teacherId: string; startDate: string; names: string[]; sessions: { startsAt: Date; endsAt: Date; status?: "scheduled" | "cancelled" }[] },
+): Promise<RosterFixture & { sessionIds: string[] }> {
+  const f = await insertRosterFixture(t, { ...input, max: 12, roomCapacity: 12, placed: input.names.length });
+  const sessionIds = await asOwner(t, async (tx) => {
+    const ids: string[] = [];
+    for (const [i, s] of input.sessions.entries()) {
+      const [row] = (await tx.execute(
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status)
+            values (${t.id}, ${input.branchId}, ${f.classId}, ${i + 1}, ${s.startsAt.toISOString()}, ${s.endsAt.toISOString()}, ${f.roomId},
+                    ${input.teacherId}, ${s.status ?? "scheduled"}) returning id`,
+      )) as unknown as { id: string }[];
+      ids.push(row.id);
+    }
+    return ids;
+  });
+  return { ...f, sessionIds };
+}
+
+/** Attendance saved for a fixture session, as the owner (who may write at any time). */
+export async function insertAttendance(t: SeedCenter, sessionId: string, marks: { studentId: string; status: string; note?: string | null }[]): Promise<void> {
+  await asOwner(t, async (tx) => {
+    for (const m of marks) {
+      await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status, note)
+        select s.tenant_id, s.branch_id, s.id, s.class_id, ce.id, ce.student_id, ${m.status}, ${m.note ?? null}
+          from class_session s join class_enrolment ce on ce.tenant_id = s.tenant_id and ce.class_id = s.class_id
+         where s.id = ${sessionId} and ce.student_id = ${m.studentId}`);
+    }
+  });
+}
+
+/** Someone else changes a stored mark (status, version + 1), as the owner. */
+export async function changeAttendance(t: SeedCenter, sessionId: string, studentId: string, status: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update attendance set status = ${status}, version = version + 1 where class_session_id = ${sessionId} and student_id = ${studentId}`);
+  });
+}
+
+/** Stored marks of a session (student id → status and note). */
+export async function attendanceOf(t: SeedCenter, sessionId: string): Promise<Map<string, { status: string; note: string | null }>> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(sql`select student_id, status, note from attendance where class_session_id = ${sessionId}`)) as unknown as {
+      student_id: string;
+      status: string;
+      note: string | null;
+    }[];
+    return new Map(rows.map((r) => [r.student_id, { status: r.status, note: r.note }]));
+  });
+}
+
+/** A session's status. */
+export async function sessionStatusOf(t: SeedCenter, sessionId: string): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(sql`select status from class_session where id = ${sessionId}`)) as unknown as { status: string }[];
+    return row.status;
+  });
+}
+
+export type TeacherLoginFixture = { userId: string; teacherId: string; email: string };
+
+/**
+ * A fake teacher login (role teacher, signs in with `password`) whose only teacher profile is
+ * deactivated (issue #40 AC8: a login without an active profile). Its own email, so it never
+ * shares a session with other tests. Remove with deleteTeacherLoginFixture.
+ */
+export async function insertTeacherLoginFixture(
+  t: SeedCenter,
+  input: { email: string; fullName: string; branchId: string; password: string },
+): Promise<TeacherLoginFixture> {
+  const ids = await asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const user = await one<{ id: string }>(
+      sql`insert into app_user (tenant_id, email, full_name, role) values (${t.id}, ${input.email}, ${input.fullName}, 'teacher') returning id`,
+    );
+    await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${t.id}, ${user.id}, ${input.branchId})`);
+    const profile = await one<{ id: string }>(
+      sql`insert into teacher (tenant_id, full_name, home_branch_id, employment_type, app_user_id, is_active)
+          values (${t.id}, ${input.fullName}, ${input.branchId}, 'part_time', ${user.id}, false) returning id`,
+    );
+    await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${profile.id}, ${input.branchId})`);
+    return { userId: user.id, teacherId: profile.id };
+  });
+  // Credentials are written by the anonymous actor, as the invite flow does (drizzle/0008).
+  const url = process.env.DATABASE_URL!;
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const passwordHash = await hash(input.password, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
+    await withTenant(
+      anonymousContext(t.id),
+      (tx) => tx.execute(sql`insert into user_credential (tenant_id, user_id, password_hash) values (${t.id}, ${ids.userId}, ${passwordHash})`),
+      db,
+    );
+  } finally {
+    await close();
+  }
+  return { ...ids, email: input.email };
+}
+
+/** Removes a teacher login fixture: the profile, then the login (credential, sessions and branches go with it). */
+export async function deleteTeacherLoginFixture(t: SeedCenter, f: TeacherLoginFixture | undefined): Promise<void> {
+  if (!f) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from teacher_branch where tenant_id = ${t.id} and teacher_id = ${f.teacherId}`);
+    await tx.execute(sql`delete from teacher where tenant_id = ${t.id} and id = ${f.teacherId}`);
+    await tx.execute(sql`delete from app_user where tenant_id = ${t.id} and id = ${f.userId}`);
   });
 }

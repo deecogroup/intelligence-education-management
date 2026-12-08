@@ -48,6 +48,19 @@ export const PERMISSION_RESOURCES = [
    * type, linked login. No pay: that is `teacher_pay`.
    */
   "teachers",
+  /**
+   * A teacher's timetable (issue #40): their sessions across branches. A teacher reads their
+   * own; the owner and branch managers read any teacher of their branches (details only in
+   * their branches, busy elsewhere). No pay.
+   */
+  "teacher_timetable",
+  /**
+   * Attendance of a session (issue #41): who came, with optional notes. No tuition. Teachers
+   * read and take attendance of their own sessions (`own`: the session's teacher or substitute,
+   * decided per session by the database); writes are inside the attendance window for a
+   * teacher, any time for the owner and branch managers (defaults row 22).
+   */
+  "attendance",
   /** Center settings (branding, rules, templates). */
   "settings",
   /** Staff accounts, roles and branch assignments. */
@@ -163,6 +176,23 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { owner: "all", hr: "branch", branch_manager: "branch" },
     write: { owner: "all", hr: "branch", branch_manager: "branch" },
   },
+  // Teacher timetable (issue #40 AC7, roles.md "Teacher: Timetable"): a teacher their own
+  // (`own`: the profile linked to the login, app_current_teacher_id()); the owner and branch
+  // managers any teacher of their branches. Sales, accountant and HR have no timetable screen.
+  // The class_session policies decide which sessions show details; the rest show as busy.
+  teacher_timetable: {
+    read: { owner: "all", branch_manager: "branch", teacher: "own" },
+    write: {},
+  },
+  // Attendance (issue #41 AC7, defaults rows 22, 40 and 42 as changed by 0015): the office
+  // roles and HR read the attendance of their branches; a teacher reads the sessions they teach
+  // or substitute. Writes: the effective teacher of the session (substitute if set) inside the
+  // window, the owner and branch managers at any time. Sales, accountant and HR never write.
+  // The database checks the same (attendance_* policies, app_attendance_teacher_may_write).
+  attendance: {
+    read: { ...OFFICE, hr: "branch", teacher: "own" },
+    write: { owner: "all", branch_manager: "branch", teacher: "own" },
+  },
   // roles.md: settings and users belong to the owner.
   settings: { read: OWNER_ONLY, write: OWNER_ONLY },
   users: { read: OWNER_ONLY, write: OWNER_ONLY },
@@ -254,7 +284,7 @@ export function allowedBranchIdsFor(
 
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
-  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "room" | "holiday" | "teacher" | "class";
+  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "room" | "holiday" | "teacher" | "class" | "class_session";
   id?: string | null;
 };
 

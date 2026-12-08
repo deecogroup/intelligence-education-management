@@ -81,7 +81,7 @@
       "nav": {
         "today": "Hôm nay",
         "timetable": "Thời khóa biểu",
-        "reports": "Báo cáo buổi học",
+        "reports": "Báo cáo",
         "me": "Cá nhân"
       }
     },
@@ -599,6 +599,14 @@
       "range_too_long": "Mỗi lần báo vắng tối đa 62 ngày. Vui lòng tách thành nhiều lần.",
       "already_started": "Lần báo vắng này đã bắt đầu nên không xóa được.",
       "in_past": "Không ghi nhận vắng cho ngày đã qua. Hãy chọn từ hôm nay trở đi."
+    },
+    "attendance": {
+      "not_open": "Chưa đến giờ điểm danh. Điểm danh mở lúc {time} ngày {date}.",
+      "closed": "Đã hết thời gian điểm danh buổi này. Vui lòng liên hệ quản lý chi nhánh nếu cần sửa.",
+      "incomplete": "Còn {count} học viên chưa điểm danh. Vui lòng chọn trạng thái cho từng học viên rồi lưu lại.",
+      "roster_changed": "Danh sách học viên của buổi học vừa thay đổi. Vui lòng tải lại trang rồi điểm danh lại.",
+      "reason_required": "Vui lòng chọn lý do sửa điểm danh rồi lưu lại.",
+      "session_cancelled": "Buổi học này đã hủy nên không điểm danh được."
     },
     "syllabus": {
       "lesson_taught": "Có bài học đã được dạy nên không xóa được. Hãy giữ lại bài học đó.",
@@ -1194,7 +1202,9 @@
       "saved": "Đã lưu hồ sơ giáo viên."
     },
     "readOnly": "Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.",
-    "notSet": "—"
+    "notSet": "—",
+    "timetable": "Lịch dạy",
+    "timetableLabel": "Xem lịch dạy của {name}"
   },
   "classes": {
     "title": "Lớp học",
@@ -1352,7 +1362,10 @@
         "substitute": "{substitute} (dạy thay {teacher})",
         "empty": "Chưa có buổi học nào",
         "emptyBody": "Buổi học được tạo khi lưu lớp học có lịch học hằng tuần.",
-        "emptyTeacher": "Bạn chưa có buổi học nào ở lớp này."
+        "emptyTeacher": "Bạn chưa có buổi học nào ở lớp này.",
+        "attendance": "Điểm danh",
+        "attendanceOpen": "Điểm danh",
+        "attendanceLabel": "Điểm danh buổi {n}"
       },
       "tabs": {
         "label": "Nội dung lớp học",
@@ -1458,5 +1471,160 @@
     "submitting": "Đang lưu…",
     "failed": "Chưa lưu được lựa chọn. Vui lòng tải lại trang và thử lại.",
     "child": "Học viên {name}"
+  },
+  "timetable": {
+    "today": {
+      "title": "Hôm nay",
+      "date": "{weekday}, {date}",
+      "empty": "Hôm nay không có buổi học nào.",
+      "emptyBody": "Xem các buổi học khác trong thời khóa biểu tuần.",
+      "weekLink": "Xem thời khóa biểu tuần"
+    },
+    "week": {
+      "title": "Thời khóa biểu",
+      "nav": "Chọn tuần",
+      "previous": "Tuần trước",
+      "next": "Tuần sau",
+      "current": "Tuần này",
+      "range": "Tuần {range}",
+      "noSessions": "Không có buổi học",
+      "today": "Hôm nay"
+    },
+    "weekday": {
+      "1": "Thứ Hai",
+      "2": "Thứ Ba",
+      "3": "Thứ Tư",
+      "4": "Thứ Năm",
+      "5": "Thứ Sáu",
+      "6": "Thứ Bảy",
+      "7": "Chủ nhật"
+    },
+    "entry": {
+      "busyBranch": "Bận · {branch}",
+      "substitute": "Dạy thay",
+      "replaced": "Có giáo viên dạy thay",
+      "noRoom": "Chưa có phòng",
+      "otherBranch": "Chi nhánh khác"
+    },
+    "status": {
+      "scheduled": "Đã lên lịch",
+      "moved": "Đã dời",
+      "cancelled": "Đã hủy",
+      "taught": "Đã dạy"
+    },
+    "closure": "Ngày nghỉ: {name}",
+    "closureBranch": "Ngày nghỉ: {name} ({branch})",
+    "noProfile": {
+      "title": "Tài khoản chưa có hồ sơ giáo viên",
+      "body": "Tài khoản chưa được liên kết với hồ sơ giáo viên nên chưa xem được thời khóa biểu. Vui lòng liên hệ quản lý chi nhánh."
+    },
+    "notTeacher": {
+      "title": "Màn hình dành cho giáo viên",
+      "body": "Để xem lịch dạy của một giáo viên, mở danh sách giáo viên và chọn Lịch dạy.",
+      "link": "Mở danh sách giáo viên"
+    },
+    "session": {
+      "back": "Thời khóa biểu",
+      "summary": "Thông tin buổi học",
+      "course": "Khóa học",
+      "room": "Phòng học",
+      "branch": "Chi nhánh",
+      "cancelled": "Buổi học này đã hủy.",
+      "replaced": "Buổi học này có giáo viên dạy thay.",
+      "roster": "Danh sách lớp",
+      "rosterCount": "{count} học viên",
+      "rosterEmpty": "Chưa có học viên nào trong buổi học này.",
+      "attendance": "Điểm danh",
+      "attendanceEdit": "Sửa điểm danh",
+      "attendanceView": "Xem điểm danh",
+      "attendanceOpensAt": "Điểm danh mở lúc {time} ngày {date}.",
+      "attendanceClosed": "Đã hết thời gian điểm danh. Liên hệ quản lý chi nhánh nếu cần sửa.",
+      "timeLine": "{weekday}, {date} · {time}",
+      "none": "Chưa có"
+    },
+    "staff": {
+      "title": "Lịch dạy",
+      "teacher": "Giáo viên: {name}",
+      "back": "Danh sách giáo viên",
+      "note": "Buổi học ở chi nhánh khác chỉ hiện giờ bận, không hiện chi tiết.",
+      "noteOwner": "Hiện mọi buổi học của giáo viên ở tất cả chi nhánh."
+    }
+  },
+  "attendance": {
+    "title": "Điểm danh",
+    "back": "Buổi học",
+    "staffBack": "Lớp {code}",
+    "staffSubtitle": "{code} · {name}",
+    "status": {
+      "present": "Có mặt",
+      "absent": "Vắng không phép",
+      "late": "Đi trễ",
+      "excused": "Vắng có phép"
+    },
+    "listLabel": "Học viên cần điểm danh",
+    "progress": "Đã điểm danh {marked}/{total} học viên",
+    "markAllPresent": "Đánh dấu tất cả có mặt",
+    "markAllHint": "Chỉ áp dụng cho học viên chưa điểm danh.",
+    "unmarkedRow": "Chưa điểm danh",
+    "unmarked": "Còn {count} học viên chưa điểm danh. Vui lòng chọn trạng thái cho từng học viên rồi lưu.",
+    "addNote": "Ghi chú",
+    "addNoteFor": "Thêm ghi chú cho {name}",
+    "noteLabel": "Ghi chú cho {name}",
+    "notePlaceholder": "Không bắt buộc",
+    "save": "Lưu điểm danh",
+    "saving": "Đang lưu…",
+    "saved": "Đã lưu điểm danh.",
+    "saveFailed": "Chưa lưu được điểm danh. Các lựa chọn vẫn được giữ; vui lòng kiểm tra mạng rồi bấm Thử lại.",
+    "retry": "Thử lại",
+    "reload": "Tải lại",
+    "staleReloaded": "Vừa có người khác lưu điểm danh buổi này. Màn hình đã cập nhật bản mới nhất và vẫn giữ các thay đổi của bạn; vui lòng kiểm tra rồi bấm Lưu điểm danh.",
+    "rosterChanged": "Danh sách học viên của buổi học vừa thay đổi. Bấm Tải lại để cập nhật danh sách; các lựa chọn của bạn vẫn được giữ.",
+    "lastSaved": "Lưu lần cuối lúc {time} ngày {date}.",
+    "notTaughtYet": "Đã lưu trước giờ học. Vui lòng bấm Lưu điểm danh lại từ {time} để buổi học được tính là đã dạy.",
+    "pendingTaught": "Buổi học chưa được tính là đã dạy. Bấm Lưu điểm danh để tính buổi dạy.",
+    "afterWindow": "Đã hết hạn giáo viên sửa điểm danh (lúc {time} ngày {date}). Khi sửa điểm danh đã lưu, cần chọn lý do; lý do được ghi vào nhật ký thao tác.",
+    "rosterEmpty": "Chưa có học viên nào trong buổi học này.",
+    "noneRecorded": "Buổi học này chưa có điểm danh.",
+    "notRecorded": "Chưa điểm danh",
+    "counts": "Có mặt {present} · Vắng không phép {absent} · Đi trễ {late} · Vắng có phép {excused}",
+    "notOpen": {
+      "title": "Chưa đến giờ điểm danh",
+      "body": "Điểm danh mở lúc {time} ngày {date}.",
+      "back": "Quay lại buổi học"
+    },
+    "readOnly": {
+      "role": "Chỉ xem. Giáo viên của buổi học, quản lý chi nhánh và chủ trung tâm mới được điểm danh hoặc sửa điểm danh.",
+      "closed": "Chỉ xem. Đã hết thời gian sửa điểm danh lúc {time} ngày {date}. Để sửa, vui lòng liên hệ quản lý chi nhánh.",
+      "closedEmpty": "Đã hết thời gian điểm danh lúc {time} ngày {date} mà buổi học chưa có điểm danh. Vui lòng liên hệ quản lý chi nhánh để điểm danh.",
+      "replaced": "Chỉ xem. Buổi học này có giáo viên dạy thay; giáo viên dạy thay điểm danh.",
+      "cancelled": "Buổi học này đã hủy nên không điểm danh.",
+      "notOpen": "Chưa đến giờ điểm danh. Điểm danh mở lúc {time} ngày {date}."
+    },
+    "table": {
+      "caption": "Điểm danh buổi học",
+      "number": "STT",
+      "name": "Học viên",
+      "code": "Mã học viên",
+      "status": "Điểm danh",
+      "note": "Ghi chú"
+    },
+    "reasonDialog": {
+      "title": "Lý do sửa điểm danh",
+      "description": "Đã hết hạn giáo viên sửa điểm danh. Chọn lý do cho {count} thay đổi dưới đây; lý do được ghi vào nhật ký thao tác.",
+      "change": "{name}: {from} → {to}",
+      "changeNote": "{name}: sửa ghi chú",
+      "label": "Lý do",
+      "placeholder": "Chọn lý do",
+      "error": "Vui lòng chọn lý do.",
+      "submit": "Lưu điểm danh",
+      "cancel": "Hủy"
+    },
+    "reason": {
+      "entry_error": "Nhập nhầm",
+      "late_report": "Báo muộn",
+      "family_request": "Theo yêu cầu của gia đình",
+      "manager_decision": "Quản lý quyết định",
+      "other": "Lý do khác"
+    }
   }
 }

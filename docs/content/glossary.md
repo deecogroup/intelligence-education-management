@@ -147,6 +147,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `weeklySlot` | Khung giờ học | Ca học, tiết | One weekday and time range of the weekly pattern ("Thêm khung giờ", "Khung giờ 1"). |
 | `schedule` | Lịch học | | |
 | `timetable` | Thời khóa biểu | TKB | Teacher's or student's own view. |
+| `teacherTimetable` | Lịch dạy | | Owner's or branch manager's view of one teacher's timetable. |
 | `today` | Hôm nay | | Teacher home tab. |
 | `roster` | Danh sách lớp | Sĩ số | Students in a class or session. |
 | `classSize` | Sĩ số | | A number. |
@@ -157,6 +158,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `leftOn` | Ngày rời lớp | | Last day on the roster, inclusive (#39). |
 | `removeFromClass` | Cho rời lớp | Xóa khỏi lớp | Sets the left date; attendance is kept (#39). |
 | `capacityOverrideReason` | Lý do xếp vượt sĩ số | | Owner or branch manager going past the class maximum (#39). |
+| `attendanceCorrectionReason` | Lý do sửa điểm danh | | Owner or branch manager changing a saved mark after the teacher's window (#41). Reasons: Nhập nhầm, Báo muộn, Theo yêu cầu của gia đình, Quản lý quyết định, Lý do khác. |
 | `pastMembers` | Đã rời lớp | | Students whose left date has passed (#39). |
 | `waitingList` | Danh sách chờ | | |
 | `roomBooking` | Đặt phòng | | |

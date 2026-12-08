@@ -28,6 +28,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/rooms": { action: "read", resource: "rooms" },
   "/staff/holidays": { action: "read", resource: "holidays" },
   "/staff/teachers": { action: "read", resource: "teachers" },
+  "/staff/teachers/[teacherId]/timetable": { action: "read", resource: "teacher_timetable" },
   "/staff/classes": { action: "read", resource: "classes" },
   "/staff/classes/[classId]": { action: "read", resource: "classes" },
   "/staff/students": { action: "read", resource: "students" },
@@ -37,15 +38,35 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/students/[studentId]/enrol": { action: "write", resource: "enrolments" },
   "/staff/students/[studentId]/absences": { action: "write", resource: "students" },
   "/staff/courses/[courseId]/syllabus": { action: "read", resource: "courses" },
+  // Teacher shell (issue #40): the timetable screens are for teachers, the owner and branch
+  // managers (who get a pointer to the teacher list); sales, accountant and HR are refused.
+  // Teacher pages not listed here (the placeholder sections) are open to all staff.
+  "/teacher": { action: "read", resource: "teacher_timetable" },
+  "/teacher/timetable": { action: "read", resource: "teacher_timetable" },
+  "/teacher/sessions/[sessionId]": { action: "read", resource: "teacher_timetable" },
+  // Attendance (issue #41): the teacher's sheet sits with the session page; a session's
+  // attendance from the class detail is read by every role with attendance (writes by role).
+  "/teacher/sessions/[sessionId]/attendance": { action: "read", resource: "teacher_timetable" },
+  "/staff/classes/[classId]/sessions/[sessionId]": { action: "read", resource: "attendance" },
 };
 
+const TN1A = SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!;
+const TN1A_SESSION = SEED.A.records.schedule.sessions.find((s) => s.classId === TN1A.id)!;
+
 /**
- * Values for dynamic segments other than `/<shell>/[section]`. A branch-1 seed student: roles
+ * Values for dynamic segments other than `/<shell>/[section]`, one per segment in order. A branch-1 seed student: roles
  * without branch 1 get the 404 page (no hint it exists), which is not a refusal. A branch-1
- * seed class of the teacher login (TN1-A): sales (branch 2) get the 404 page.
+ * seed class of the teacher login (TN1-A): sales (branch 2) get the 404 page. The teacher
+ * login's own profile and one of its sessions for the timetable pages (issue #40).
  */
-const DYNAMIC_FILLS: Record<string, string> = {
-  "/staff/classes/[classId]": SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!.id,
+const DYNAMIC_FILLS: Record<string, string | string[]> = {
+  // Teacher 1 (the teacher login, branches 1 and 2): the teacher's own; a branch-1 manager's.
+  "/staff/teachers/[teacherId]/timetable": SEED.A.records.schedule.teachers[0].id,
+  // A session of TN1-A (teacher 1, branch 1).
+  "/teacher/sessions/[sessionId]": TN1A_SESSION.id,
+  "/teacher/sessions/[sessionId]/attendance": TN1A_SESSION.id,
+  "/staff/classes/[classId]": TN1A.id,
+  "/staff/classes/[classId]/sessions/[sessionId]": [TN1A.id, TN1A_SESSION.id],
   "/staff/students/[studentId]": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/edit": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/enrol": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
@@ -79,7 +100,7 @@ function discoverPages(shell: "staff" | "teacher"): Discovery {
   const pages: StaffPage[] = [];
   const unhandled: string[] = [];
   for (const pattern of patterns) {
-    const declared = shell === "staff" ? PAGE_PERMISSIONS[pattern] : null;
+    const declared = PAGE_PERMISSIONS[pattern] ?? null;
     if (pattern === `/${shell}/[section]`) {
       for (const section of sectionSegments(shell)) {
         const p = pattern.replace("[section]", section);
@@ -88,7 +109,9 @@ function discoverPages(shell: "staff" | "teacher"): Discovery {
         pages.push({ path: p, permission: shell === "staff" ? staffSectionPermission(section) : null, shell });
       }
     } else if (pattern.includes("[") && Object.hasOwn(DYNAMIC_FILLS, pattern)) {
-      const p = pattern.replace(/\[[^\]]+\]/, DYNAMIC_FILLS[pattern]);
+      const fills = [DYNAMIC_FILLS[pattern]].flat();
+      let i = 0;
+      const p = pattern.replace(/\[[^\]]+\]/g, () => fills[i++]);
       pages.push({ path: p, permission: declared === "per-section" || declared === undefined ? null : declared, shell });
     } else if (pattern.includes("[")) {
       unhandled.push(pattern);
@@ -126,7 +149,7 @@ test("discovery: every staff page declares its permission, the dynamic sections 
   for (const pattern of STAFF.patterns) {
     expect(Object.hasOwn(PAGE_PERMISSIONS, pattern), `${pattern}: add it to PAGE_PERMISSIONS`).toBe(true);
   }
-  for (const pattern of Object.keys(PAGE_PERMISSIONS)) expect(STAFF.patterns, "stale PAGE_PERMISSIONS entry").toContain(pattern);
+  for (const pattern of Object.keys(PAGE_PERMISSIONS)) expect([...STAFF.patterns, ...TEACHER.patterns], "stale PAGE_PERMISSIONS entry").toContain(pattern);
   expect(STAFF.pages.map((p) => p.path)).toEqual(expect.arrayContaining(["/staff", "/staff/tuition", "/staff/students/import"]));
   expect(TEACHER.pages.length).toBeGreaterThan(1);
   // Every staff role of the schema has a seed user, so the matrix below covers all roles.
@@ -146,7 +169,7 @@ test("center A's session replayed on center B's subdomain opens no staff or teac
 });
 
 // Permission matrix for pages: every staff role (STAFF_ROLES) of center A against every staff
-// page that checks a permission. The refusal is shown in the page and audited
+// and teacher page that checks a permission. The refusal is shown in the page and audited
 // (`permission.denied`) exactly once per refused visit; the entries are those written with this
 // test's own user agent, so the phone and desktop runs cannot satisfy each other's checks.
 for (const role of STAFF_ROLES) {
@@ -160,7 +183,7 @@ for (const role of STAFF_ROLES) {
       expect(before).toEqual([]);
       await signIn(page, baseURL, CENTER_A.label, role);
       const denied: string[] = [];
-      for (const p of STAFF.pages) {
+      for (const p of [...STAFF.pages, ...TEACHER.pages]) {
         const allowed = p.permission === null || can(ctx, p.permission.action, p.permission.resource);
         await page.goto(centerUrl(baseURL, CENTER_A.label, p.path));
         await settled(page);
