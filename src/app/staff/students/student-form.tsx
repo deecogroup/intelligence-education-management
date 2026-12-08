@@ -52,7 +52,11 @@ export function useFieldErrors(error: AppError | null) {
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${ids}-${name}`}>{label}</Label>
         {input}
-        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+        {hint && (
+          <p className="text-xs text-muted-foreground" id={`${ids}-${name}-hint`}>
+            {hint}
+          </p>
+        )}
         {code(name) && (
           <p className="text-sm text-destructive" id={`${ids}-${name}-error`}>
             {te(code(name)! as never)}
@@ -185,13 +189,14 @@ export function StudentForm({
         {field(
           "messageRecipient",
           t("form.messageRecipient"),
-          <select id={`${ids}-messageRecipient`} name="messageRecipient" defaultValue={values?.messageRecipient ?? "parent"} className={nativeSelect}>
+          <select id={`${ids}-messageRecipient`} name="messageRecipient" aria-describedby={`${ids}-messageRecipient-hint`} defaultValue={values?.messageRecipient ?? "parent"} className={nativeSelect}>
             {MESSAGE_RECIPIENTS.map((r) => (
               <option key={r} value={r}>
                 {t(`profile.messageRecipient.${r}`)}
               </option>
             ))}
           </select>,
+          t("form.messageRecipientHint"),
         )}
         {field("phone", t("form.phone"), <Input id={`${ids}-phone`} name="phone" type="tel" inputMode="tel" autoComplete="off" defaultValue={values?.phone} {...invalid("phone")} />)}
         {editing &&

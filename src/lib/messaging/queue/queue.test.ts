@@ -81,6 +81,7 @@ describe("sending rules (#80 AC2–AC4)", () => {
 function renderValuesFor(type: MessageType): RenderValues {
   const none: RenderValues = {
     relatedOk: true,
+    cancelled: false,
     centerName: "Trung tâm Mẫu A",
     studentName: null,
     className: null,

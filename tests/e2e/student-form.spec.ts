@@ -117,6 +117,30 @@ test("owner edits details, adds a parent and records consent; history is kept", 
   await expect(page.getByTestId("profile-consent")).toContainText("Đã đồng ý");
 });
 
+test("the edit form preselects the stored message recipient, so a save never changes it", async ({ page, baseURL }) => {
+  const name = `Học Viên Nhận Tin ${Date.now() % 100000} (Mẫu)`;
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await addStudent(page, baseURL, name, freshPhone());
+  await page.getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  const profileUrl = page.url();
+  const select = () => page.locator("select[name=messageRecipient]").filter({ visible: true });
+  for (const [value, label] of [
+    ["both", "Phụ huynh và học viên"],
+    ["student", "Học viên"],
+    ["parent", "Phụ huynh"],
+  ] as const) {
+    await page.getByRole("link", { name: "Sửa hồ sơ" }).click();
+    await select().selectOption(value);
+    await page.getByRole("button", { name: "Lưu", exact: true }).filter({ visible: true }).first().click();
+    await expect(page.getByTestId("profile-details")).toContainText(label);
+    await page.goto(`${profileUrl}/edit`);
+    await expect(select()).toHaveValue(value);
+    await expect(select()).toHaveAccessibleDescription(/Mặc định là phụ huynh/);
+    await page.goto(profileUrl);
+  }
+});
+
 test("the accountant reads profiles but cannot add or edit", async ({ page, baseURL }) => {
   const s = A.records.students.find((x) => x.branchId === BRANCH_1.id)!;
   await signIn(page, baseURL, CENTER_A.label, "accountant");
