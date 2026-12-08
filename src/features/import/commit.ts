@@ -14,9 +14,11 @@
 //   a current course and enrolments are imported by a later story.
 import type { SyllabusImportMode } from "@/db/schema";
 import type { ImportFillableField } from "@/lib/audit/actions";
-import { authorize, type PermissionContext } from "@/lib/permissions/map";
+import type { PermissionContext } from "@/lib/permissions/map";
+import { authorizeImportAnywhere } from "./rights";
 import { checkRows, checkValues, type ExistingMatch, type Problem } from "./check";
 import { commitEnrolmentImport } from "./enrolment-import";
+import { commitPaymentImport } from "./payment-import";
 import { commitSyllabusImport } from "./syllabus-import";
 import type { ImportFieldKey } from "./fields";
 import type { CommitCounts, CommittedRow, FillValues, ImportJob, JobSummary, NewImportedStudent, RowOutcome, StoredRow } from "./repository";
@@ -79,6 +81,7 @@ export async function commitImport(
   if (!job) return { ok: false, status: 404 };
   if (job.status !== "validated" || !job.mapping || !job.summary) return { ok: false, status: 409, reason: "checkFirst" };
   if (job.kind === "enrolments") return commitEnrolmentImport(deps, ctx, { ...job, summary: job.summary }, () => new CommitConflict());
+  if (job.kind === "payments") return commitPaymentImport(deps, ctx, { ...job, summary: job.summary });
   if (job.kind === "syllabus") {
     return commitSyllabusImport(deps, ctx, { ...job, summary: job.summary }, input.syllabusMode, () => new CommitConflict());
   }
@@ -249,7 +252,7 @@ async function recheck(deps: ImportDeps, ctx: PermissionContext, job: ImportJob)
 
 /** After a failed commit, in a new transaction: the job shows the failure (AC5). */
 export async function markImportFailed(deps: ImportDeps, ctx: PermissionContext, input: { jobId: string }): Promise<void> {
-  authorize(ctx, "write", "import", null, { entity: { type: "import_job", id: input.jobId } });
+  authorizeImportAnywhere(ctx, "write", { type: "import_job", id: input.jobId });
   await deps.repo.setJobFailed(ctx.tenantId, input.jobId);
 }
 

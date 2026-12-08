@@ -7,10 +7,12 @@ import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { uploadImportFile } from "@/features/import/service";
 import { isSameOriginRequest, requireStaffRoute } from "@/lib/auth";
 import { errorResponse } from "@/lib/errors";
-import { authorize, handleStaffRoute } from "@/lib/permissions";
+import { handleStaffRoute } from "@/lib/permissions";
+import { authorizeImportAnywhere, authorizeImportKindSync } from "@/features/import/rights";
 
 // Import wizard step 1: upload a file (multipart: "file", "branchId", optional "kind":
-// "students" (default), "enrolments" (#30) or "syllabus" (#91, with "courseId")).
+// "students" (default), "enrolments" (#30), "syllabus" (#91, with "courseId") or "payments" (#87,
+// tuition rights and payments.record_roles instead of the import right)).
 // 0007 order: signed-in staff (401) → same origin → input → role × branch (403, audited) → work.
 // Never logs the file or its contents.
 export function POST(request: Request) {
@@ -20,7 +22,7 @@ export function POST(request: Request) {
     // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
     if (!isSameOriginRequest(request.headers)) return errorResponse("auth.forbidden");
     // Roles that may not import anywhere are refused before the body is read.
-    authorize(session, "write", "import", undefined, { entity: { type: "import_job" } });
+    authorizeImportAnywhere(session, "write", { type: "import_job" });
 
     // Room for the multipart envelope on top of the file itself. A length is required so
     // that a chunked upload cannot stream an unbounded body into memory.
@@ -48,7 +50,7 @@ export function POST(request: Request) {
       return errorResponse("validation.invalid");
     }
     // The branch sent by the client must be one of the user's (403 even if the UI was bypassed).
-    authorize(session, "write", "import", branchId.data, { entity: { type: "import_job" } });
+    authorizeImportKindSync(session, "write", kind.data, branchId.data, { type: "import_job" });
     if (file.size > MAX_FILE_BYTES) return errorResponse("import.too_large");
 
     const bytes = new Uint8Array(await file.arrayBuffer());

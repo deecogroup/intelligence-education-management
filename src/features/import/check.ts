@@ -47,6 +47,20 @@ export type ProblemCode =
   | "invalidSessions"
   | "sessionsIgnored"
   | "existingEnrolment"
+  // Payment imports (#87, payment-check.ts)
+  | "enrolmentNotFound"
+  | "enrolmentAmbiguous"
+  | "invalidAmount"
+  | "zeroAmount"
+  | "unknownMethod"
+  | "overpayment"
+  | "enrolmentClosed"
+  | "existingPayment"
+  | "likelyDuplicatePayment"
+  | "invalidPaymentDate"
+  | "futurePaymentDate"
+  | "paymentDateTooOld"
+  | "receiptNumberUsed"
   // Syllabus imports (#91, syllabus-check.ts)
   | "invalidLessonNumber"
   | "lessonNumberRepeated"
@@ -91,10 +105,25 @@ export type EnrolmentMatch = {
   listPriceVnd: number | null;
 };
 
+/** Payment imports (#87): the student and enrolment a row was matched to, and the values the commit saves. */
+export type PaymentMatch = {
+  studentId: string;
+  studentCode: string;
+  studentFullName: string;
+  enrolmentId: string;
+  courseName: string;
+  /** Whole VND. */
+  amountVnd: number;
+  method: "cash" | "bank_transfer" | "card" | "other";
+  /** The paid day as written in the file's calendar (YYYY-MM-DD); the commit stores its start in the tenant's time zone. */
+  paidOn: string;
+};
+
 export type RowData = Partial<Record<ImportFieldKey, string>> & {
   studentStatus?: StudentStatusValue;
   enrolmentStatus?: EnrolmentStatusValue;
   match?: EnrolmentMatch;
+  payment?: PaymentMatch;
 };
 
 export type CheckedRow = {
@@ -453,6 +482,22 @@ export type CheckSummary = {
   enrolments?: EnrolmentSummary;
   /** Syllabus imports only (#91). */
   syllabus?: SyllabusSummary;
+  /** Payment imports only (#87). Held on the job, which only tuition roles can read. */
+  payments?: PaymentSummary;
+};
+
+/** What a payment import would save (#87). */
+export type PaymentSummary = {
+  /** Payments the file would create (rows not skipped and without errors). */
+  toCreate: number;
+  /** Their total in VND. */
+  totalVnd: number;
+  /** Distinct enrolments that get a payment. */
+  enrolments: number;
+  /** Payments with a method the file gave that is not known (saved as "Khác"). */
+  unknownMethod: number;
+  /** Payments that take an enrolment past its agreed price. */
+  overpaid: number;
 };
 
 /** What a syllabus import would do to the course (#91 AC3: the preview of the change). */

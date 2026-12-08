@@ -3,9 +3,9 @@ import { z } from "zod";
 import { withTenant, type Tx } from "@/db";
 import { isSameOriginRequest, type StaffContext, type StaffSession } from "@/lib/auth";
 import { errorResponse, type ErrorCode } from "@/lib/errors";
-import { authorize } from "@/lib/permissions";
 import type { MappingProblem } from "./mapping";
 import type { ParseErrorCode } from "./parse";
+import { authorizeImportAnywhere } from "./rights";
 import { importDeps } from "./runtime";
 import type { ImportDeps } from "./service";
 
@@ -77,7 +77,9 @@ export async function importJobRoute(
   // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
   if (opts.mutating && !isSameOriginRequest(request.headers)) return errorResponse("auth.forbidden");
   // Roles that never import get 403 before the lookup (row-level security would answer 404).
-  authorize(session, opts.mutating || opts.write ? "write" : "read", "import", undefined, { entity: { type: "import_job" } });
+  // Payment imports (#87) are tuition data: the accountant passes here, HR and teachers do not;
+  // the service checks the job's kind and branch (and payments.record_roles) after the lookup.
+  authorizeImportAnywhere(session, opts.mutating || opts.write ? "write" : "read", { type: "import_job" });
   if (!z.uuid().safeParse(jobId).success) return errorResponse("not_found");
   const ctx = session.ctx;
   return withTenant(ctx, (tx) => fn(importDeps(tx, request.headers), ctx, tx));

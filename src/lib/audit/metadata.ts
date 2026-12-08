@@ -121,6 +121,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     courseId: z.uuid(),
     /** Syllabus imports: sessions not yet taught whose lesson changed (as in syllabus.changed). */
     upcomingUpdatedCount: COUNT,
+    /** Payment imports (#87): payments created (also in `created`). A count, never an amount. */
+    paymentsCreated: COUNT,
   },
   "import.student_filled": {
     importJobId: z.uuid(),
@@ -156,6 +158,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     lessonsRestored: COUNT,
     courseId: z.uuid(),
     upcomingUpdatedCount: COUNT,
+    /** Payment imports (#87): imported payments that were deleted. A count, never an amount. */
+    paymentsRemoved: COUNT,
   },
   "course.created": { branchCount: COUNT },
   "course.updated": {

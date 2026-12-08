@@ -187,12 +187,14 @@
       "kinds": {
         "students": "Học viên và phụ huynh",
         "enrolments": "Ghi danh (khóa học đang học và đã học)",
-        "syllabus": "Chương trình học của khóa học (danh sách bài học)"
+        "syllabus": "Chương trình học của khóa học (danh sách bài học)",
+        "payments": "Lịch sử thanh toán (các khoản đã đóng)"
       },
       "kindHint": "Với ghi danh, học viên phải có sẵn trong hệ thống (nhập học viên trước) và khóa học phải có trong danh mục Khóa học.",
       "course": "Khóa học",
       "courseHint": "Các bài học trong file sẽ được nhập vào chương trình học của khóa học này. Chỉ hiện các khóa học bạn được sửa chương trình học.",
-      "noCourses": "Bạn chưa được sửa chương trình học của khóa học nào nên chưa thể nhập chương trình học."
+      "noCourses": "Bạn chưa được sửa chương trình học của khóa học nào nên chưa thể nhập chương trình học.",
+      "paymentsHint": "Học viên và ghi danh phải có sẵn trong hệ thống (nhập học viên và ghi danh trước). Mỗi dòng của file là một khoản thanh toán; số tiền được nhập vào phần đã đóng của ghi danh. Chỉ vai trò được ghi nhận thanh toán mới nhập được."
     },
     "errors": {
       "forbidden": "Bạn không có quyền nhập dữ liệu cho chi nhánh này.",
@@ -219,7 +221,8 @@
       "savedOk": "Đã lưu cách ghép cột. Lần sau tải file có cùng tiêu đề, hệ thống sẽ tự áp dụng.",
       "startOver": "Tải file khác",
       "saveAndCheck": "Lưu và kiểm tra dữ liệu",
-      "studentKeyHint": "Để tìm học viên, cần ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh."
+      "studentKeyHint": "Để tìm học viên, cần ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh.",
+      "paymentHint": "Khoản thanh toán được ghép với ghi danh theo học viên và khóa học. Nếu một học viên có hai ghi danh cùng khóa học, hãy ghép thêm cột Ngày bắt đầu khóa học."
     },
     "fields": {
       "studentCode": "Mã học viên",
@@ -249,7 +252,13 @@
       "lessonGrammar": "Ngữ pháp",
       "lessonSkills": "Kỹ năng",
       "lessonMaterials": "Tài liệu",
-      "lessonExercises": "Bài tập về nhà"
+      "lessonExercises": "Bài tập về nhà",
+      "enrolmentStartDate": "Ngày bắt đầu khóa học (ghi danh)",
+      "paidOn": "Ngày thanh toán",
+      "amountVnd": "Số tiền đã đóng",
+      "method": "Hình thức thanh toán",
+      "receiptNumber": "Số phiếu thu trong file",
+      "note": "Ghi chú"
     },
     "check": {
       "intro": "Hệ thống đã kiểm tra từng dòng trước khi nhập. Chưa có dữ liệu nào được lưu.",
@@ -275,7 +284,12 @@
         "lessonsToCreate": "Bài học sẽ nhập",
         "existingLessons": "Bài học đang có trong chương trình học",
         "taughtLessons": "Bài học đã được dạy",
-        "overLimit": "Chương trình học có tối đa 300 bài học. Nếu thêm vào cuối, số bài học sẽ vượt giới hạn này: hãy bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có."
+        "overLimit": "Chương trình học có tối đa 300 bài học. Nếu thêm vào cuối, số bài học sẽ vượt giới hạn này: hãy bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có.",
+        "paymentsToCreate": "Khoản thanh toán sẽ nhập",
+        "paymentsTotal": "Tổng số tiền",
+        "paymentsEnrolments": "Ghi danh được ghi nhận thanh toán",
+        "paymentsUnknownMethod": "Chưa rõ hình thức thanh toán (lưu là “Khác”)",
+        "paymentsOverpaid": "Khoản làm đóng vượt học phí áp dụng"
       },
       "result": {
         "ready": "Sẵn sàng",
@@ -300,7 +314,8 @@
         "more": "Xem thêm",
         "course": "Khóa học",
         "lessonNumber": "Số bài",
-        "lessonTitle": "Tên bài"
+        "lessonTitle": "Tên bài",
+        "payment": "Thanh toán"
       },
       "action": {
         "label": "Xử lý dòng {row}",
@@ -349,7 +364,20 @@
         "lessonNumberMissing": "Thiếu {field}. Khi file có cột số bài, mọi dòng đều cần số bài.",
         "tooLong": "{field} quá dài. Vui lòng rút gọn trong file.",
         "linkIgnored": "Có đường dẫn trong {field} không bắt đầu bằng http:// hoặc https:// nên sẽ không được lưu.",
-        "tooManyItems": "{field} có quá 20 mục; chỉ 20 mục đầu được lưu."
+        "tooManyItems": "{field} có quá 20 mục; chỉ 20 mục đầu được lưu.",
+        "enrolmentNotFound": "Không tìm thấy ghi danh khóa học “{value}” của học viên này ở chi nhánh. Hãy nhập ghi danh trước.",
+        "enrolmentAmbiguous": "Học viên có nhiều ghi danh khóa học “{value}”. Hãy ghép thêm cột Ngày bắt đầu khóa học và ghi ngày bắt đầu của ghi danh.",
+        "invalidAmount": "{field} không đọc được. Ghi số tiền nguyên, ví dụ 1.500.000 (không dùng “1tr5” hay số thập phân).",
+        "zeroAmount": "{field} bằng 0.",
+        "unknownMethod": "Không nhận ra hình thức thanh toán ({value}); sẽ lưu là “Khác”.",
+        "overpayment": "Khoản này làm số đã đóng vượt học phí áp dụng của ghi danh; phần vượt được giữ lại.",
+        "enrolmentClosed": "Ghi danh này đã hoàn thành hoặc đã hủy.",
+        "existingPayment": "Ghi danh của học viên {code} đã có khoản thanh toán cùng ngày và cùng số tiền.",
+        "likelyDuplicatePayment": "Có thể trùng với dòng {row} (cùng ghi danh, ngày và số tiền).",
+        "receiptNumberUsed": "Số phiếu thu “{value}” đã được dùng ở chi nhánh này.",
+        "invalidPaymentDate": "{field} không đọc được.",
+        "futurePaymentDate": "{field} là ngày trong tương lai.",
+        "paymentDateTooOld": "{field} trước năm 2000."
       },
       "commitReady": "Kiểm tra xong. Bấm “Nhập vào hệ thống” để xem lại lần cuối trước khi lưu.",
       "nothingToImport": "Không có dòng nào để nhập: mọi dòng đều đang bỏ qua."
@@ -379,7 +407,12 @@
       "modeAppend": "Thêm vào cuối chương trình học hiện có",
       "modeReplace": "Thay thế toàn bộ chương trình học hiện có (xóa {count, plural, other {# bài học}} cũ)",
       "modeReplaceTaught": "Không thể thay thế vì đã có {count, plural, other {# bài học}} được dạy hoặc có báo cáo buổi học.",
-      "syllabusNote": "Các buổi học chưa dạy của các lớp thuộc khóa học sẽ được gắn lại theo thứ tự bài học. Có thể hoàn tác lần nhập trong mục Lịch sử nhập nếu chương trình học chưa được dùng."
+      "syllabusNote": "Các buổi học chưa dạy của các lớp thuộc khóa học sẽ được gắn lại theo thứ tự bài học. Có thể hoàn tác lần nhập trong mục Lịch sử nhập nếu chương trình học chưa được dùng.",
+      "introPayments": "Hệ thống sẽ lưu cùng lúc các khoản thanh toán dưới đây vào {branch}. Nếu có lỗi khi lưu, sẽ không có dữ liệu nào được lưu.",
+      "willCreatePayments": "{count, plural, other {# khoản thanh toán}} cho {enrolments, plural, other {# ghi danh}}, tổng {total}",
+      "willUnknownMethod": "{count, plural, other {# khoản}} chưa rõ hình thức thanh toán, lưu là “Khác”",
+      "willOverpaid": "{count, plural, other {# khoản}} làm đóng vượt học phí áp dụng; phần vượt được giữ lại",
+      "paymentNote": "Khoản thanh toán nhập từ file không có phiếu thu của hệ thống; số phiếu thu trong file (nếu có) được giữ để tra cứu. Phiếu thu mới vẫn đánh số bình thường và không tính hoa hồng cho các khoản này. Có thể hoàn tác trong mục Lịch sử nhập nếu chưa có khoản nào bị hủy hoặc sửa."
     },
     "result": {
       "done": "Đã nhập xong. Các học viên dưới đây đã được lưu vào {branch}.",
@@ -412,7 +445,9 @@
       "doneSyllabus": "Đã nhập chương trình học cho khóa học {course}.",
       "lessonsCreated": "Bài học đã nhập",
       "lessonsRemoved": "Bài học cũ đã xóa",
-      "openSyllabus": "Mở chương trình học"
+      "openSyllabus": "Mở chương trình học",
+      "donePayments": "Đã nhập xong. Các khoản thanh toán dưới đây đã được lưu vào {branch}.",
+      "paymentsCreated": "Khoản thanh toán đã tạo"
     },
     "history": {
       "title": "Lịch sử nhập",
@@ -429,12 +464,14 @@
       "kinds": {
         "students": "Học viên",
         "enrolments": "Ghi danh",
-        "syllabus": "Chương trình học"
+        "syllabus": "Chương trình học",
+        "payments": "Thanh toán"
       },
       "createdCount": {
         "students": "{count, plural, other {# học viên}}",
         "enrolments": "{count, plural, other {# ghi danh}}",
-        "syllabus": "{count, plural, other {# bài học}}"
+        "syllabus": "{count, plural, other {# bài học}}",
+        "payments": "{count, plural, other {# khoản thanh toán}}"
       },
       "status": {
         "committed": "Đã nhập",
@@ -454,7 +491,8 @@
         "confirm": {
           "students": "Hệ thống sẽ xóa {count, plural, other {# học viên}} do lần nhập này tạo ra, cùng các phụ huynh mới và liên kết anh chị em; các ô đã bổ sung cho hồ sơ có sẵn sẽ được để trống lại. Phụ huynh đã có từ trước được giữ nguyên. Không thể khôi phục sau khi hoàn tác.",
           "enrolments": "Hệ thống sẽ xóa {count, plural, other {# ghi danh}} do lần nhập này tạo ra, cùng học phí áp dụng của các ghi danh đó; học viên được trả lại trạng thái trước khi nhập. Không thể khôi phục sau khi hoàn tác.",
-          "syllabus": "Hệ thống sẽ xóa {count, plural, other {# bài học}} do lần nhập này tạo ra; nếu lần nhập đã thay thế chương trình học, các bài học cũ được khôi phục. Không thể khôi phục sau khi hoàn tác."
+          "syllabus": "Hệ thống sẽ xóa {count, plural, other {# bài học}} do lần nhập này tạo ra; nếu lần nhập đã thay thế chương trình học, các bài học cũ được khôi phục. Không thể khôi phục sau khi hoàn tác.",
+          "payments": "Hệ thống sẽ xóa {count, plural, other {# khoản thanh toán}} do lần nhập này tạo ra; số đã đóng của các ghi danh được tính lại. Không thể khôi phục sau khi hoàn tác."
         },
         "undo": "Hoàn tác lần nhập",
         "undoing": "Đang hoàn tác…",
@@ -472,7 +510,9 @@
         "price_changed": "học phí áp dụng đã được thay đổi",
         "edited": "đã được sửa sau khi nhập",
         "taught": "đã có buổi học được dạy theo bài này",
-        "lesson_report": "đã có báo cáo buổi học"
+        "lesson_report": "đã có báo cáo buổi học",
+        "payment": "đã có thanh toán",
+        "voided": "khoản thanh toán đã bị hủy"
       }
     }
   },
@@ -2093,7 +2133,9 @@
       "correctedBy": "Được thay thế bởi phiếu thu {number}",
       "void": "Hủy thanh toán",
       "correct": "Sửa thanh toán",
-      "viewReceipt": "Xem phiếu thu {number}"
+      "viewReceipt": "Xem phiếu thu {number}",
+      "importedMark": "Nhập từ file",
+      "externalReceipt": "Số phiếu thu trong file: {number}"
     },
     "voidDialog": {
       "title": "Hủy thanh toán",

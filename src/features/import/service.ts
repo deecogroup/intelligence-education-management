@@ -1,7 +1,7 @@
 import type { ImportKind, SyllabusImportMode } from "@/db/schema";
 import type { ImportFillableField } from "@/lib/audit/actions";
 import type { FileStorage } from "@/lib/storage";
-import { authorize, type PermissionContext } from "@/lib/permissions/map";
+import type { PermissionContext } from "@/lib/permissions/map";
 import {
   checkRows,
   checkValues,
@@ -18,6 +18,9 @@ import { NOT_SAVED_FIELDS, type ImportFieldKey } from "./fields";
 import { checkMapping, headerSignature, suggestMapping, type ColumnMapping, type MappingProblem } from "./mapping";
 import { parseAllRows, parsePreview, ParseError, type ParseErrorCode, type Preview } from "./parse";
 import { runEnrolmentCheck } from "./enrolment-import";
+import { runPaymentCheck } from "./payment-import";
+import { summarizePayments } from "./payment-check";
+import { authorizeImportAnywhere, authorizeImportKind } from "./rights";
 import { authorizeSyllabusCourse, runSyllabusCheck, syllabusSummary } from "./syllabus-import";
 import type { ImportJob, ImportRepository, StoredRow } from "./repository";
 
@@ -59,6 +62,8 @@ export type ImportAuditEntry =
         syllabusMode?: SyllabusImportMode;
         courseId?: string;
         upcomingUpdatedCount?: number;
+        /** Payment imports (#87): a count, never an amount. */
+        paymentsCreated?: number;
       };
     }
   | {
@@ -77,6 +82,7 @@ export type ImportAuditEntry =
         lessonsRestored?: number;
         courseId?: string;
         upcomingUpdatedCount?: number;
+        paymentsRemoved?: number;
       };
     }
   | {
@@ -120,7 +126,8 @@ export async function uploadImportFile(
   input: { branchId: string; kind?: ImportKind; courseId?: string; fileName: string; contentType: string; bytes: Uint8Array },
 ): Promise<UploadResult> {
   const kind = input.kind ?? "students";
-  authorize(ctx, "write", "import", input.branchId, { entity: { type: "import_job" } });
+  // Payments (#87): tuition write at the branch plus payments.record_roles; other kinds: import.write.
+  await authorizeImportKind(deps.repo, ctx, "write", kind, input.branchId, { type: "import_job" });
   // Syllabus imports (#91 AC5): only who may edit the course's syllabus (403), for a course that exists (404).
   if (kind === "syllabus" && (!input.courseId || !(await authorizeSyllabusCourse(deps, ctx, input.courseId)))) {
     return { ok: false, status: 404 };
@@ -180,12 +187,12 @@ export async function saveImportMapping(
   input: { jobId: string; mapping: readonly unknown[] },
 ): Promise<SaveMappingResult> {
   // Roles that never import get 403 before the lookup (row-level security would hide the job,
-  // which would answer 404). Without a branch, authorize() checks the role and any branch.
-  authorize(ctx, "write", "import", null, { entity: { type: "import_job", id: input.jobId } });
+  // which would answer 404). Without a branch, this checks the role and any branch.
+  authorizeImportAnywhere(ctx, "write", { type: "import_job", id: input.jobId });
   const job = await deps.repo.getJob(ctx.tenantId, input.jobId);
   if (!job) return { ok: false, status: 404 };
   // The branch comes from the stored job, never from the client (0007 step 3).
-  authorize(ctx, "write", "import", job.branchId, { entity: { type: "import_job", id: job.id } });
+  await authorizeImportKind(deps.repo, ctx, "write", job.kind, job.branchId, { type: "import_job", id: job.id });
   // Syllabus imports (#91 AC5): mapping the job needs the right to edit the course's syllabus.
   if (job.kind === "syllabus" && !(await authorizeSyllabusCourse(deps, ctx, job.courseId!))) return { ok: false, status: 404 };
   if (job.status !== "mapping" && job.status !== "validated") return { ok: false, status: 409 };
@@ -231,11 +238,12 @@ export async function jobForCheck(
 ): Promise<{ ok: true; job: ImportJob } | CheckFailure> {
   const action = opts.editable ? "write" : "read";
   // Roles that never import get 403 before the lookup (RLS would hide the job: 404).
-  authorize(ctx, action, "import", null, { entity: { type: "import_job", id: jobId } });
+  authorizeImportAnywhere(ctx, action, { type: "import_job", id: jobId });
   const job = await deps.repo.getJob(ctx.tenantId, jobId);
   if (!job) return { ok: false, status: 404 };
-  // The branch comes from the stored job, never from the client (0007 step 3).
-  authorize(ctx, action, "import", job.branchId, { entity: { type: "import_job", id: job.id } });
+  // The branch comes from the stored job, never from the client (0007 step 3). A payments job
+  // needs the tuition rights of its branch (AC6), also to read its preview and error file.
+  await authorizeImportKind(deps.repo, ctx, action, job.kind, job.branchId, { type: "import_job", id: job.id });
   if (opts.editable && job.status !== "mapping" && job.status !== "validated") {
     return { ok: false, status: 409, reason: "notEditable" };
   }
@@ -286,6 +294,7 @@ export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, i
   if (!file.ok) return { ok: false, status: 409, reason: file.reason };
   if (job.kind === "enrolments") return runEnrolmentCheck(deps, ctx, job, file.rows);
   if (job.kind === "syllabus") return runSyllabusCheck(deps, ctx, job, file.rows);
+  if (job.kind === "payments") return runPaymentCheck(deps, ctx, job, file.rows);
 
   // Values first, to know which phones and codes to look up.
   const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
@@ -343,6 +352,9 @@ export type RowView = {
   /** Syllabus imports (#91): the lesson number (if the file has one) and title. */
   lessonNumber?: string | null;
   lessonTitle?: string | null;
+  /** Payment imports (#87): the day and amount (VND) of the payment; only for tuition roles (the job is theirs). */
+  paidOn?: string | null;
+  amountVnd?: number | null;
   problems: Problem[];
   actions: RowAction[];
   action: RowAction | null;
@@ -361,6 +373,23 @@ export function rowView(r: StoredRow, viewerBranchIds: readonly string[], kind: 
       lessonTitle: r.data.lessonTitle ?? null,
       problems: r.problems,
       actions: result === "error" ? ["skip"] : ["create", "skip"],
+      action: r.action,
+    };
+  }
+  if (kind === "payments") {
+    const codes = new Set(r.problems.map((p) => p.code));
+    const duplicate = codes.has("existingPayment") || codes.has("likelyDuplicatePayment");
+    return {
+      rowNumber: r.rowNumber,
+      result,
+      studentFullName: r.data.payment?.studentFullName ?? r.data.studentFullName ?? null,
+      parentPhone: r.data.parentPhone ?? null,
+      studentCode: r.data.payment?.studentCode ?? r.data.studentCode ?? null,
+      courseName: r.data.courseName ?? null,
+      paidOn: r.data.paidOn ?? null,
+      amountVnd: r.data.payment?.amountVnd ?? (r.data.amountVnd ? Number(r.data.amountVnd) : null),
+      problems: r.problems,
+      actions: result === "error" ? ["skip"] : duplicate ? ["skip", "create"] : ["create", "skip"],
       action: r.action,
     };
   }
@@ -473,6 +502,12 @@ async function recomputeSummary(deps: ImportDeps, ctx: PermissionContext, job: I
       ctx,
       job,
       rows.map((r) => ({ result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })),
+    );
+    return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
+  }
+  if (job.kind === "payments") {
+    const summary = summarizePayments(
+      rows.map((r) => ({ data: r.data, result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })),
     );
     return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
   }

@@ -5,7 +5,8 @@ import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { saveImportMapping } from "@/features/import/service";
 import { isSameOriginRequest, requireStaffRoute } from "@/lib/auth";
 import { errorResponse } from "@/lib/errors";
-import { authorize, handleStaffRoute } from "@/lib/permissions";
+import { handleStaffRoute } from "@/lib/permissions";
+import { authorizeImportAnywhere } from "@/features/import/rights";
 
 const bodySchema = z.strictObject({ mapping: z.array(z.unknown()).max(500) });
 
@@ -18,7 +19,7 @@ export function PUT(request: Request, { params }: RouteContext<"/api/import/jobs
     const session = await requireStaffRoute();
     // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
     if (!isSameOriginRequest(request.headers)) return errorResponse("auth.forbidden");
-    authorize(session, "write", "import", undefined, { entity: { type: "import_job" } });
+    authorizeImportAnywhere(session, "write", { type: "import_job" });
 
     const jobId = z.uuid().safeParse((await params).jobId);
     if (!jobId.success) return errorResponse("not_found");

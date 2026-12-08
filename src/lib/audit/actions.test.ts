@@ -17,6 +17,8 @@ const SUSPECT_KEY = /price|fee|amount|tuition|salary|wage|pay|commission|rate|bo
  */
 const REVIEWED_NON_FIGURE_KEYS: Record<string, string> = {
   "import.committed.pricesUnknown": "a count of enrolments saved without a price",
+  "import.committed.paymentsCreated": "a count of payments a payment-history import wrote (#87), never an amount",
+  "import.undone.paymentsRemoved": "a count of imported payments an undo deleted (#87), never an amount",
   "student.viewed.tuitionShown": "a boolean: whether prices were in the response, not the prices",
 };
 

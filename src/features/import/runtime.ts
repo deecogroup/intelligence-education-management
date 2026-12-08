@@ -36,6 +36,23 @@ export async function importBranches(session: StaffSession): Promise<{ id: strin
 }
 
 /**
+ * Active branches where the user may import payment history (#87): tuition write there and a role in
+ * payments.record_roles (the accountant is in both; HR and teachers in neither). Names only.
+ */
+export async function paymentImportBranches(session: StaffSession): Promise<{ id: string; name: string }[]> {
+  const allowed = allowedBranchIdsFor(session, "write", "tuition");
+  if (allowed.length === 0) return [];
+  return withTenant(session.ctx, async (tx) => {
+    if (!(await new DbImportRepository(tx).paymentRecordRoles(session.ctx.tenantId)).includes(session.ctx.role)) return [];
+    return tx
+      .select({ id: branch.id, name: branch.name })
+      .from(branch)
+      .where(and(inArray(branch.id, allowed), eq(branch.status, "active")))
+      .orderBy(asc(branch.name));
+  });
+}
+
+/**
  * Courses whose syllabus the user may replace by import (#91): the ones they may edit (owner,
  * or a branch manager for a course of their branches only, 0024). Empty for other roles.
  */

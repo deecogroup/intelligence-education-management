@@ -9,18 +9,25 @@ import {
   importJob,
   importMapping,
   importRow,
+  payment,
+  receipt,
   student,
   studentGuardian,
   syllabus,
   syllabusLesson,
   tenant,
+  tenantSetting,
   type Tx,
 } from "@/db";
+import { readRecordRoles } from "@/features/payments/form";
 import { relinkSessions, taughtLessonIds } from "@/features/syllabus/service";
-import type { ImportKind, LeavingReason, SyllabusImportMode } from "@/db/schema";
+import { getTuitionStatus, importPayment, listEnrolmentPayments, undoImportedPayments } from "@/modules/records";
+import { todayIn } from "@/lib/format/date";
+import { PAYMENT_SETTINGS, type ImportKind, type LeavingReason, type PaymentMethod, type SyllabusImportMode } from "@/db/schema";
 import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
 import type { CheckSummary, EnrolmentStatusValue, ExistingMatch, Problem, RowAction, RowData, StudentStatusValue } from "./check";
 import type { ActiveCourse, BranchStudent } from "./enrolment-check";
+import type { PaymentEnrolment, RecordedPayment } from "./payment-check";
 import type { ColumnMapping } from "./mapping";
 
 // Persistence for import jobs and saved column mappings (tables import_job and
@@ -70,6 +77,28 @@ export type CommitCounts = {
   lessonsCreated?: number;
   lessonsRemoved?: number;
   syllabusMode?: SyllabusImportMode;
+  /** Payment imports (#87): payments created (also in `created`). Counts only, never amounts. */
+  paymentsCreated?: number;
+};
+
+/** A payment to create from an import row (#87). */
+export type NewImportedPayment = {
+  rowNumber: number;
+  enrolmentId: string;
+  amountVnd: number;
+  method: PaymentMethod;
+  /** Start of the paid day in the tenant's time zone. */
+  paidAt: Date;
+  note: string | null;
+  externalReceiptNumber: string | null;
+};
+
+/** What the payment check needs to know about the records now (#87). */
+export type PaymentFacts = {
+  enrolments: PaymentEnrolment[];
+  payments: RecordedPayment[];
+  /** Receipt numbers already used at the branch, lower case. */
+  usedReceiptNumbers: Set<string>;
 };
 
 /** An enrolment to create from an import row (#30). */
@@ -87,13 +116,13 @@ export type NewImportedEnrolment = {
 export type PreviousStudentStatus = { status: StudentStatusValue; leavingReason: LeavingReason | null; leavingNote: string | null };
 
 /** Why a record created or changed by a job blocks its undo (app_import_used_records, 0019). */
-export const UNDO_BLOCK_REASONS = ["class", "attendance", "consent", "portal_account", "enrolment", "price_changed", "edited", "taught", "lesson_report"] as const;
+export const UNDO_BLOCK_REASONS = ["class", "attendance", "consent", "portal_account", "enrolment", "price_changed", "edited", "taught", "lesson_report", "payment", "voided"] as const;
 export type UndoBlockReason = (typeof UNDO_BLOCK_REASONS)[number];
 
 /** A used record that blocks an undo (#31), with the student it belongs to when there is one. */
 export type UsedRecord = {
   /** Syllabus imports (#91, 0025): the syllabus, a lesson, or the course that lost its syllabus. */
-  recordKind: "student" | "guardian" | "enrolment" | "syllabus" | "syllabus_lesson" | "course";
+  recordKind: "student" | "guardian" | "enrolment" | "syllabus" | "syllabus_lesson" | "course" | "payment";
   recordId: string;
   studentId: string | null;
   studentCode: string | null;
@@ -136,6 +165,8 @@ export type UndoCounts = {
   lessonsRestored?: number;
   /** Syllabus imports: sessions not yet taught whose lesson changed. */
   upcomingUpdatedCount?: number;
+  /** Payment imports (#87): payments the job wrote that were deleted. Count only. */
+  paymentsRemoved?: number;
 };
 
 export type JobSummary = CheckSummary & { committed?: CommitCounts; undone?: UndoCounts };
@@ -297,8 +328,8 @@ export interface ImportRepository {
   enrolStudent(tenantId: string, studentId: string): Promise<PreviousStudentStatus | null>;
 
   // Undo (#31), all in the request's one transaction, in the order of undoImport().
-  /** Recent committed and undone jobs the caller can see (row-level security: their branches). */
-  listHistory(tenantId: string, opts: { limit: number }): Promise<ImportHistoryItem[]>;
+  /** Recent committed and undone jobs the caller can see (row-level security: their branches); `kinds` narrows them. */
+  listHistory(tenantId: string, opts: { limit: number; kinds?: readonly ImportKind[] }): Promise<ImportHistoryItem[]>;
   /** Records of the job that were used since the commit (locks them until the transaction ends). */
   usedRecords(tenantId: string, jobId: string): Promise<UsedRecord[]>;
   /** committed -> undone; false when not committed (or refused). */
@@ -313,6 +344,30 @@ export interface ImportRepository {
   clearStudentFields(tenantId: string, studentId: string, fields: ImportFillableField[]): Promise<boolean>;
   markRowsUndone(tenantId: string, jobId: string): Promise<number>;
   setUndoSummary(tenantId: string, jobId: string, summary: JobSummary): Promise<void>;
+
+  // Payment imports (#87, migration 0046), under the caller's row-level security.
+  /** The tenant's payments.record_roles (the default list when the setting is absent). */
+  paymentRecordRoles(tenantId: string): Promise<readonly string[]>;
+  /**
+   * Plain branch-scoped reads for the check (not app_import_match_students, which refuses the
+   * accountant): these students' enrolments at the branch with agreed price and paid so far, their
+   * payments not voided (days in `timeZone`), and which of these receipt numbers the branch already uses.
+   */
+  paymentFacts(
+    tenantId: string,
+    branchId: string,
+    studentIds: string[],
+    receiptNumbers: string[],
+    timeZone: string,
+  ): Promise<PaymentFacts>;
+  /**
+   * Writes the payments of a committed payments job (the job must be set committed first), in the
+   * order given (the caller sorts by enrolment id, then row number), through app_import_payment().
+   * The database also marks each row imported with its payment.
+   */
+  commitPayments(job: Pick<ImportJob, "id" | "tenantId">, payments: NewImportedPayment[]): Promise<{ rowNumber: number; paymentId: string }[]>;
+  /** Deletes the payments of an undone payments job; returns how many (the caller compares). */
+  deleteJobPayments(tenantId: string, jobId: string): Promise<number>;
 
   // Syllabus imports (#91, migration 0025). The database implementation only: the demo wizard
   // (memory repository) offers no syllabus kind.
@@ -337,6 +392,36 @@ export interface ImportRepository {
 const EDITABLE: readonly ImportJob["status"][] = ["mapping", "validated"];
 
 export class MemoryImportRepository implements ImportRepository {
+  // Payment import test doubles: set by the test.
+  recordRoles: readonly string[] = ["owner", "branch_manager", "accountant", "sales"];
+  facts: PaymentFacts = { enrolments: [], payments: [], usedReceiptNumbers: new Set() };
+  importedPayments: (NewImportedPayment & { paymentId: string; importJobId: string })[] = [];
+  async paymentRecordRoles() {
+    return this.recordRoles;
+  }
+  async paymentFacts(_t: string, _b: string, studentIds: string[]): Promise<PaymentFacts> {
+    const enrolments = this.facts.enrolments.filter((e) => studentIds.includes(e.studentId));
+    const ids = new Set(enrolments.map((e) => e.id));
+    return { enrolments, payments: this.facts.payments.filter((p) => ids.has(p.enrolmentId)), usedReceiptNumbers: this.facts.usedReceiptNumbers };
+  }
+  async commitPayments(job: Pick<ImportJob, "id">, payments: NewImportedPayment[]) {
+    if (this.failInsert) throw new Error("insert failed");
+    return payments.map((p) => {
+      const paymentId = crypto.randomUUID();
+      this.importedPayments.push({ ...p, paymentId, importJobId: job.id });
+      this.outcomes.set(job.id, [
+        ...(this.outcomes.get(job.id) ?? []),
+        { rowNumber: p.rowNumber, status: "imported", studentId: null, guardianId: null, enrolmentId: p.enrolmentId, undoData: null },
+      ]);
+      return { rowNumber: p.rowNumber, paymentId };
+    });
+  }
+  async deleteJobPayments(_t: string, jobId: string) {
+    const before = this.importedPayments.length;
+    this.importedPayments = this.importedPayments.filter((p) => p.importJobId !== jobId);
+    return before - this.importedPayments.length;
+  }
+
   async syllabusCourse(): Promise<SyllabusCourse | null> {
     return null;
   }
@@ -543,9 +628,9 @@ export class MemoryImportRepository implements ImportRepository {
   }
   // Undo test doubles (the database rules are tested in tests/db/import-undo*.test.ts).
   used: UsedRecord[] = [];
-  async listHistory(tenantId: string) {
+  async listHistory(tenantId: string, opts?: { kinds?: readonly ImportKind[] }) {
     return [...this.jobs.values()]
-      .filter((j) => j.tenantId === tenantId && (j.status === "committed" || j.status === "undone"))
+      .filter((j) => j.tenantId === tenantId && (j.status === "committed" || j.status === "undone") && (!opts?.kinds || opts.kinds.includes(j.kind)))
       .map((j): ImportHistoryItem => ({
         id: j.id,
         branchId: j.branchId,
@@ -1083,7 +1168,7 @@ export class DbImportRepository implements ImportRepository {
     }
   }
 
-  async listHistory(tenantId: string, opts: { limit: number }): Promise<ImportHistoryItem[]> {
+  async listHistory(tenantId: string, opts: { limit: number; kinds?: readonly ImportKind[] }): Promise<ImportHistoryItem[]> {
     const rows = await this.tx
       .select({
         id: importJob.id,
@@ -1097,7 +1182,13 @@ export class DbImportRepository implements ImportRepository {
         summary: importJob.summary,
       })
       .from(importJob)
-      .where(and(eq(importJob.tenantId, tenantId), inArray(importJob.status, ["committed", "undone"])))
+      .where(
+        and(
+          eq(importJob.tenantId, tenantId),
+          inArray(importJob.status, ["committed", "undone"]),
+          opts.kinds ? inArray(importJob.kind, [...opts.kinds]) : undefined,
+        ),
+      )
       .orderBy(sql`${importJob.committedAt} desc nulls last`, asc(importJob.id))
       .limit(opts.limit);
     return rows.map(({ summary, ...r }) => ({ ...r, committed: (summary as JobSummary | null)?.committed ?? null }));
@@ -1246,6 +1337,103 @@ export class DbImportRepository implements ImportRepository {
       if (updated.length !== 1) return null;
     }
     return current;
+  }
+
+  // ----- Payment imports (#87, migration 0046) --------------------------------------------------
+
+  async paymentRecordRoles(tenantId: string) {
+    const [row] = await this.tx
+      .select({ value: tenantSetting.value })
+      .from(tenantSetting)
+      .where(and(eq(tenantSetting.tenantId, tenantId), eq(tenantSetting.key, PAYMENT_SETTINGS.recordRoles)));
+    return readRecordRoles(row?.value);
+  }
+
+  async paymentFacts(tenantId: string, branchId: string, studentIds: string[], receiptNumbers: string[], timeZone: string): Promise<PaymentFacts> {
+    const rows =
+      studentIds.length === 0
+        ? []
+        : await this.tx
+            .select({
+              id: enrolment.id,
+              studentId: enrolment.studentId,
+              courseName: course.name,
+              startDate: enrolment.startDate,
+              status: enrolment.status,
+            })
+            .from(enrolment)
+            .innerJoin(course, and(eq(course.tenantId, enrolment.tenantId), eq(course.id, enrolment.courseId)))
+            .where(and(eq(enrolment.tenantId, tenantId), eq(enrolment.branchId, branchId), inArray(enrolment.studentId, studentIds)));
+    const ids = rows.map((r) => r.id);
+    const status = new Map<string, { agreed: number | null; paid: number }>();
+    const payments: RecordedPayment[] = [];
+    for (let i = 0; i < ids.length; i += 1000) {
+      const batch = ids.slice(i, i + 1000);
+      for (const t of await getTuitionStatus(this.tx, batch)) status.set(t.enrolmentId, { agreed: t.agreedPriceVnd, paid: t.paidVnd });
+      for (const lines of (await listEnrolmentPayments(this.tx, batch)).values()) {
+        for (const l of lines) {
+          if (l.voidedAt === null) payments.push({ enrolmentId: l.enrolmentId, paidOn: todayIn(timeZone, l.paidAt), amountVnd: l.amountVnd });
+        }
+      }
+    }
+    // Receipt numbers the branch already uses: the file numbers of earlier imports and our own receipts.
+    const used = new Set<string>();
+    if (receiptNumbers.length > 0) {
+      const wanted = sql.join(receiptNumbers.map((n) => sql`${n.toLowerCase()}`), sql`, `);
+      const external = await this.tx
+        .select({ n: payment.externalReceiptNumber })
+        .from(payment)
+        .where(and(eq(payment.tenantId, tenantId), eq(payment.branchId, branchId), sql`lower(${payment.externalReceiptNumber}) in (${wanted})`));
+      const ours = await this.tx
+        .select({ n: receipt.receiptNumber })
+        .from(receipt)
+        .where(and(eq(receipt.tenantId, tenantId), eq(receipt.branchId, branchId), sql`lower(${receipt.receiptNumber}) in (${wanted})`));
+      for (const r of [...external, ...ours]) if (r.n) used.add(r.n.toLowerCase());
+    }
+    return {
+      enrolments: rows.map((r) => ({
+        id: r.id,
+        studentId: r.studentId,
+        courseName: r.courseName,
+        startDate: r.startDate,
+        status: r.status,
+        agreedPriceVnd: status.get(r.id)?.agreed ?? null,
+        paidVnd: status.get(r.id)?.paid ?? 0,
+      })),
+      payments,
+      usedReceiptNumbers: used,
+    };
+  }
+
+  async commitPayments(job: Pick<ImportJob, "id" | "tenantId">, payments: NewImportedPayment[]) {
+    const rowIds = new Map(
+      (
+        await this.tx
+          .select({ id: importRow.id, rowNumber: importRow.rowNumber })
+          .from(importRow)
+          .where(and(eq(importRow.tenantId, job.tenantId), eq(importRow.importJobId, job.id)))
+      ).map((r) => [r.rowNumber, r.id]),
+    );
+    const out: { rowNumber: number; paymentId: string }[] = [];
+    for (const p of payments) {
+      const importRowId = rowIds.get(p.rowNumber);
+      if (!importRowId) throw new Error("import row missing");
+      const { paymentId } = await importPayment(this.tx, {
+        importRowId,
+        enrolmentId: p.enrolmentId,
+        amountVnd: p.amountVnd,
+        method: p.method,
+        paidAt: p.paidAt,
+        note: p.note,
+        externalReceiptNumber: p.externalReceiptNumber,
+      });
+      out.push({ rowNumber: p.rowNumber, paymentId });
+    }
+    return out;
+  }
+
+  async deleteJobPayments(_tenantId: string, jobId: string) {
+    return undoImportedPayments(this.tx, jobId);
   }
 
   // ----- Syllabus imports (#91, migration 0025) -----------------------------------------------

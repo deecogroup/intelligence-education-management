@@ -18,6 +18,9 @@ export type PaymentItem = {
   recordedByName: string | null;
   receiptId: string | null;
   receiptNumber: string | null;
+  /** Payment from a payment-history import (#87): no receipt of ours, the file's number instead. */
+  imported: boolean;
+  externalReceiptNumber: string | null;
   note: string | null;
   voided: boolean;
   voidedOn: string | null;
@@ -34,7 +37,7 @@ export type PaymentItem = {
 
 export function toPaymentItems(lines: readonly PaymentLine[], ctx: PermissionContext, settings: PaymentSettings): PaymentItem[] {
   const byId = new Map(lines.map((l) => [l.paymentId, l]));
-  const link = (id: string | null) => (id === null ? null : { id, receiptNumber: byId.get(id)?.receiptNumber ?? null });
+  const link = (id: string | null) => (id === null ? null : { id, receiptNumber: byId.get(id)?.receiptNumber ?? byId.get(id)?.externalReceiptNumber ?? null });
   return lines.map((l) => {
     const canVoid = canVoidPayment(ctx, l, settings);
     return {
@@ -45,6 +48,8 @@ export function toPaymentItems(lines: readonly PaymentLine[], ctx: PermissionCon
     recordedByName: l.recordedByName,
     receiptId: l.receiptId,
     receiptNumber: l.receiptNumber,
+    imported: l.importJobId !== null,
+    externalReceiptNumber: l.externalReceiptNumber,
     note: l.note,
     voided: l.voidedAt !== null,
     voidedOn: l.voidedAt ? todayIn(settings.timeZone, l.voidedAt) : null,

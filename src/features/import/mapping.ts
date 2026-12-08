@@ -49,7 +49,7 @@ export function suggestMapping(headers: readonly string[], kind: ImportKind = "s
 export type MappingProblem =
   | { code: "missingRequired"; fields: ImportFieldKey[] }
   | { code: "duplicateField"; fields: ImportFieldKey[] }
-  /** Enrolments: neither the student code nor both name and parent phone are mapped. */
+  /** Enrolments and payments: neither the student code nor both name and parent phone are mapped. */
   | { code: "missingStudentKey" }
   | { code: "columnCount" }
   | { code: "unknownField" };
@@ -71,7 +71,7 @@ export function checkMapping(
 
   const missing = requiredFor(kind).filter((f) => !seen.has(f));
   if (missing.length) return { code: "missingRequired", fields: missing };
-  if (kind === "enrolments" && !seen.has("studentCode") && !(seen.has("studentFullName") && seen.has("parentPhone"))) {
+  if ((kind === "enrolments" || kind === "payments") && !seen.has("studentCode") && !(seen.has("studentFullName") && seen.has("parentPhone"))) {
     return { code: "missingStudentKey" };
   }
   return null;

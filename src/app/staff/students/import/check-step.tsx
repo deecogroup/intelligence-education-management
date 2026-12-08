@@ -13,6 +13,8 @@ import type { ImportFieldKey } from "@/features/import/fields";
 import type { CommitCounts } from "@/features/import/repository";
 import type { RowView } from "@/features/import/service";
 import { MAX_LESSONS } from "@/features/syllabus/schema";
+import { formatDate } from "@/lib/format/date";
+import { formatVnd } from "@/lib/format/money";
 import { checkErrorText, type StepErrorText } from "@/features/import/step-errors";
 import { ConfirmStep, ResultStep } from "./commit-step";
 import { useImportErrorText } from "./use-error-text";
@@ -161,23 +163,36 @@ export function CheckStep({
   }
 
   const enrolments = kind === "enrolments";
+  const payments = kind === "payments";
   const syllabus = kind === "syllabus";
   const toImport =
     summary === null
       ? 0
       : syllabus
         ? (summary.syllabus?.lessonsToCreate ?? 0)
-        : enrolments
+        : payments
+          ? (summary.payments?.toCreate ?? 0)
+          : enrolments
           ? (summary.enrolments?.toCreate ?? 0)
           : summary.studentsToCreate + summary.studentsToFill;
   const nothingToImport = summary !== null && toImport === 0;
-  const summaryItems: readonly (readonly [string, number])[] = !summary
+  const summaryItems: readonly (readonly [string, number | string])[] = !summary
     ? []
     : syllabus
       ? [
           ["lessonsToCreate", summary.syllabus?.lessonsToCreate ?? 0],
           ["existingLessons", summary.syllabus?.existingLessons ?? 0],
           ["taughtLessons", summary.syllabus?.taughtLessons ?? 0],
+          ["skipped", summary.skipped],
+          ["errors", summary.blocking],
+        ]
+      : payments
+      ? [
+          ["paymentsToCreate", summary.payments?.toCreate ?? 0],
+          ["paymentsTotal", formatVnd(summary.payments?.totalVnd ?? 0)],
+          ["paymentsEnrolments", summary.payments?.enrolments ?? 0],
+          ["paymentsUnknownMethod", summary.payments?.unknownMethod ?? 0],
+          ["paymentsOverpaid", summary.payments?.overpaid ?? 0],
           ["skipped", summary.skipped],
           ["errors", summary.blocking],
         ]
@@ -202,12 +217,12 @@ export function CheckStep({
   const unknownCourses = summary?.enrolments?.unknownCourses ?? [];
   const columns = syllabus
     ? (["row", "lessonNumber", "lessonTitle", "result", "problems", "action"] as const)
-    : enrolments
+    : enrolments || payments
       ? (["row", "student", "course", "result", "problems", "action"] as const)
       : (["row", "student", "parentPhone", "result", "problems", "action"] as const);
   const grid = syllabus
     ? "sm:grid-cols-[4rem_5rem_1fr_7rem_2fr_14rem]"
-    : enrolments
+    : enrolments || payments
       ? "sm:grid-cols-[4rem_1fr_10rem_7rem_2fr_14rem]"
       : "sm:grid-cols-[4rem_1fr_8rem_7rem_2fr_14rem]";
   const canCommit = summary !== null && summary.blocking === 0 && !nothingToImport;
@@ -234,7 +249,7 @@ export function CheckStep({
           <p className="text-sm">{t("check.counts", { ready: summary.ready, warning: summary.warning, error: summary.error, duplicate: summary.duplicate })}</p>
           <dl
             aria-label={t("check.summary.title")}
-            className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${enrolments ? "lg:grid-cols-7" : syllabus ? "lg:grid-cols-5" : "lg:grid-cols-6"}`}
+            className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${enrolments || payments ? "lg:grid-cols-7" : syllabus ? "lg:grid-cols-5" : "lg:grid-cols-6"}`}
           >
             {summaryItems.map(([key, value]) => (
               <div key={key} className="rounded-md border p-3" data-summary={key}>
@@ -306,11 +321,20 @@ export function CheckStep({
                 ) : (
                   <span role="cell" className="break-words">
                     {r.studentFullName ?? "—"}
-                    {enrolments && r.studentCode ? <span className="block text-xs text-muted-foreground tabular-nums">{r.studentCode}</span> : null}
+                    {(enrolments || payments) && r.studentCode ? <span className="block text-xs text-muted-foreground tabular-nums">{r.studentCode}</span> : null}
                   </span>
                 )}
                 {syllabus ? (
                   <span role="cell" className="break-words">{r.lessonTitle ?? "—"}</span>
+                ) : payments ? (
+                  <span role="cell" className="break-words">
+                    {r.courseName ?? "—"}
+                    {r.paidOn || r.amountVnd ? (
+                      <span className="block text-xs text-muted-foreground tabular-nums">
+                        {[r.paidOn ? formatDate(r.paidOn) : null, r.amountVnd ? formatVnd(r.amountVnd) : null].filter(Boolean).join(" · ")}
+                      </span>
+                    ) : null}
+                  </span>
                 ) : enrolments ? (
                   <span role="cell" className="break-words">{r.courseName ?? "—"}</span>
                 ) : (

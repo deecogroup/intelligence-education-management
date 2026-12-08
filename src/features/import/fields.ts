@@ -45,8 +45,21 @@ export const syllabusFieldKeys = [
   "lessonExercises",
 ] as const;
 
+/**
+ * Fields only a payment-history import has (issue #87); it also uses studentCode, studentFullName,
+ * parentPhone and courseName.
+ */
+export const paymentOnlyFieldKeys = [
+  "enrolmentStartDate",
+  "paidOn",
+  "amountVnd",
+  "method",
+  "receiptNumber",
+  "note",
+] as const;
+
 /** Every field of every import kind. */
-export const importFieldKeys = [...studentFieldKeys, ...enrolmentOnlyFieldKeys, ...syllabusFieldKeys] as const;
+export const importFieldKeys = [...studentFieldKeys, ...enrolmentOnlyFieldKeys, ...syllabusFieldKeys, ...paymentOnlyFieldKeys] as const;
 
 export type ImportFieldKey = (typeof importFieldKeys)[number];
 
@@ -103,16 +116,18 @@ const studentKey = (key: ImportFieldKey, required = false): ImportField => ({ ..
 // per enrolment, headings below. The student is found by code, or by name + parent phone: none
 // of the three is required on its own (checkMapping asks for code, or both name and phone).
 // "Lớp" is left out again: it names a class, not a course.
+const courseNameField: ImportField = {
+  key: "courseName",
+  required: true,
+  synonyms: ["khoa hoc", "ten khoa hoc", "khoa hoc dang ky", "chuong trinh", "chuong trinh hoc", "goi hoc", "course", "course name"],
+  fallbackSynonyms: ["khoa"],
+};
+
 export const enrolmentFields: readonly ImportField[] = [
   studentKey("studentCode"),
   studentKey("studentFullName"),
   studentKey("parentPhone"),
-  {
-    key: "courseName",
-    required: true,
-    synonyms: ["khoa hoc", "ten khoa hoc", "khoa hoc dang ky", "chuong trinh", "chuong trinh hoc", "goi hoc", "course", "course name"],
-    fallbackSynonyms: ["khoa"],
-  },
+  courseNameField,
   {
     key: "startDate",
     required: true,
@@ -149,9 +164,47 @@ export const syllabusFields: readonly ImportField[] = [
   { key: "lessonExercises", required: false, synonyms: ["bai tap", "bai tap ve nha", "btvn", "homework", "exercises"] },
 ];
 
+// Payment history files (issue #87, defaults row 48). GUESS (no sample files yet): one row per
+// payment, headings below. The student is found as in an enrolment file (code, or name + parent
+// phone); the course (and the enrolment's start date when the student has two enrolments of it)
+// finds the enrolment. Receipt number and note are optional.
+export const paymentFields: readonly ImportField[] = [
+  studentKey("studentCode"),
+  studentKey("studentFullName"),
+  studentKey("parentPhone"),
+  courseNameField,
+  {
+    key: "enrolmentStartDate",
+    required: false,
+    synonyms: ["ngay bat dau", "ngay nhap hoc", "ngay vao hoc", "ngay ghi danh", "ngay dang ky", "bat dau", "ngay bat dau khoa", "start date"],
+  },
+  {
+    key: "paidOn",
+    required: true,
+    synonyms: ["ngay thanh toan", "ngay dong", "ngay dong tien", "ngay dong hoc phi", "ngay thu", "ngay thu tien", "ngay nop", "ngay nop tien", "payment date", "paid on", "date"],
+  },
+  {
+    key: "amountVnd",
+    required: true,
+    synonyms: ["so tien", "so tien thanh toan", "so tien dong", "so tien thu", "da dong", "da thu", "thanh toan", "dong", "thu", "amount", "paid"],
+  },
+  {
+    key: "method",
+    required: false,
+    synonyms: ["hinh thuc", "hinh thuc thanh toan", "phuong thuc", "phuong thuc thanh toan", "hinh thuc thu", "payment method", "method"],
+  },
+  {
+    key: "receiptNumber",
+    required: false,
+    synonyms: ["so phieu thu", "phieu thu", "so bien lai", "bien lai", "ma phieu thu", "ma bien lai", "so chung tu", "receipt", "receipt number"],
+  },
+  { key: "note", required: false, synonyms: ["ghi chu", "noi dung", "dien giai", "note", "notes"] },
+];
+
 /** The fields offered for an import kind, in the order the mapping step lists them. */
 export function fieldsFor(kind: ImportKind): readonly ImportField[] {
   if (kind === "syllabus") return syllabusFields;
+  if (kind === "payments") return paymentFields;
   return kind === "enrolments" ? enrolmentFields : importFields;
 }
 
