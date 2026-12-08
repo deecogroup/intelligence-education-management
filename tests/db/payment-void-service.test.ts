@@ -145,8 +145,9 @@ describe("voidEnrolmentPayment (AC1, AC3, AC6)", () => {
   });
 
   it("AC5: another branch or an unknown payment is a 404", async () => {
+    const realB1Id = await inRollback(ctx("owner"), (tx) => seededPaymentId(tx, PAY1.enrolmentId));
     const r = await inRollback(ctx("branch_manager", [B2]), async (tx) => {
-      const other = await seededPaymentId(tx, PAY1.enrolmentId).catch(() => MISSING);
+      const other = realB1Id;
       return { other: await doVoid(tx, ctx("branch_manager", [B2]), other), missing: await doVoid(tx, ctx("branch_manager", [B2]), MISSING) };
     });
     expect(r.other).toEqual({ ok: false, error: { code: "not_found" } });
@@ -315,12 +316,40 @@ describe("correctEnrolmentPayment (AC2, AC3)", () => {
   });
 
   it.each(["hr", "teacher"] as const)("AC5: %s gets 403 before the lookup; another branch is a 404", async (role) => {
-    const r = await inRollback(ctx(role), async (tx) => refused(tx, (sp) => doCorrect(sp, ctx(role), correctBody(MISSING))));
+    const realB1Id = await inRollback(ctx("owner"), (tx) => seededPaymentId(tx, PAY1.enrolmentId));
+    const r = await inRollback(ctx(role), async (tx) => refused(tx, (sp) => doCorrect(sp, ctx(role), correctBody(realB1Id))));
     expect(r).toBeInstanceOf(ForbiddenError);
     const other = await inRollback(ctx("accountant", [B2]), async (tx) => {
-      const id = await rows<{ id: string }>(tx, sql`select id from payment where enrolment_id = ${PAY1.enrolmentId}`);
-      return doCorrect(tx, ctx("accountant", [B2]), correctBody(id[0]?.id ?? MISSING));
+      return doCorrect(tx, ctx("accountant", [B2]), correctBody(realB1Id));
     });
     expect(other).toEqual({ ok: false, error: { code: "not_found" } });
+  });
+});
+
+describe("QA additions (AC3, AC2)", () => {
+  it("AC3: a correction enqueues payment_voided for the original and payment_recorded for the replacement", async () => {
+    const r = await inRollback(ctx("accountant", [B1, B2]), async (tx) => {
+      const id = await seededPaymentId(tx, PAY1.enrolmentId);
+      const out = await doCorrect(tx, ctx("accountant", [B1, B2]), correctBody(id, { amountVnd: FIRST1 - 1000 }));
+      if (!out.ok) throw new Error(JSON.stringify(out));
+      const jobs = await rows<{ payment_id: string; event: string }>(tx, sql`select payment_id, event from commission_accrual_job where payment_id in (${id}, ${out.data.paymentId})`);
+      return { id, newId: out.data.paymentId, jobs };
+    });
+    expect(r.jobs.filter((j) => j.payment_id === r.id && j.event === "payment_voided")).toHaveLength(1);
+    expect(r.jobs.filter((j) => j.payment_id === r.newId && j.event === "payment_recorded")).toHaveLength(1);
+  });
+
+  it("AC2: the corrected payment cannot be corrected again, but its replacement can, with the right balance", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const c = ctx("owner");
+      const id = await seededPaymentId(tx, PAY1.enrolmentId);
+      const first = await doCorrect(tx, c, correctBody(id, { amountVnd: FIRST1 - 1000 }));
+      if (!first.ok) throw new Error("setup failed");
+      const again = await doCorrect(tx, c, correctBody(id, { amountVnd: FIRST1 - 2000 }));
+      const second = await doCorrect(tx, c, correctBody(first.data.paymentId, { amountVnd: FIRST1 - 3000 }));
+      return { again, second };
+    });
+    expect(r.again).toEqual({ ok: false, error: { code: "payments.already_voided" } });
+    expect(r.second).toMatchObject({ ok: true, data: { balanceVnd: PRICE1 - (FIRST1 - 3000) } });
   });
 });
