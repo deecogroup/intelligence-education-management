@@ -128,3 +128,33 @@ export function changedStoredIds(
     return prev.status !== m.status || (prev.note ?? null) !== normalizeNote(m.note);
   });
 }
+
+/** A sheet row as the server returns it (the stored mark, or nulls when none is saved). */
+export type SheetRowSnapshot = { studentId: string; status: AttendanceStatus | null; note: string | null; version: number | null };
+
+/** The stored marks of a sheet's rows, by student (the screen's baseline). */
+export function storedFromRows(rows: readonly SheetRowSnapshot[]): Map<string, StoredMark> {
+  return new Map(rows.flatMap((r) => (r.status && r.version ? [[r.studentId, { status: r.status, note: r.note, version: r.version }] as const] : [])));
+}
+
+/**
+ * The screen's marks after a refused save made it re-read the sheet (conflict.stale,
+ * attendance.roster_changed): what the user changed on screen (differs from the baseline it
+ * loaded) is kept; a student the user did not touch shows the mark as stored now (so a save
+ * does not undo someone else's change unseen); a student new on the roster arrives with their
+ * stored mark or unmarked; a student no longer on the roster is dropped.
+ */
+export function mergeReloaded(
+  marks: ReadonlyMap<string, SheetMark>,
+  baseline: ReadonlyMap<string, Pick<StoredMark, "status" | "note">>,
+  fresh: readonly SheetRowSnapshot[],
+): Map<string, SheetMark> {
+  const next = new Map<string, SheetMark>();
+  for (const r of fresh) {
+    const m = marks.get(r.studentId);
+    const before = baseline.get(r.studentId);
+    const edited = m !== undefined && ((m.status ?? null) !== (before?.status ?? null) || normalizeNote(m.note) !== (before?.note ?? null));
+    next.set(r.studentId, edited ? m : { status: r.status, note: r.note ?? "" });
+  }
+  return next;
+}

@@ -12,6 +12,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import { classSession, type AttendanceStatus, type StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { getAttendanceSheet, getAttendanceWindow, saveAttendance, type AttendanceSheet } from "@/features/attendance/service";
+import { mergeReloaded, storedFromRows, type SheetMark } from "@/features/attendance/sheet";
 import type { StaffContext } from "@/lib/auth/session";
 import type { Result } from "@/lib/errors";
 import { ForbiddenError } from "@/lib/permissions/map";
@@ -287,7 +288,7 @@ describe("corrections (AC5)", () => {
     });
     expect(out.teacherSheet.canSave).toBe(false);
     expect(out.teacherSheet.readOnlyReason).toBe("closed");
-    expect(out.teacherSheet.window.lastEditAt).toMatch(/^\d{2}\/\d{2}\/\d{4} 23:59$/);
+    expect(out.teacherSheet.window.lastEditAt).toMatchObject({ date: expect.stringMatching(/^\d{2}\/\d{2}\/\d{4}$/), time: "23:59" });
     expect(errorCode(out.teacherSave)).toBe("attendance.closed");
     expect(out.direct).toEqual([]);
     expect(out.sheet.canSave).toBe(true);
@@ -302,13 +303,54 @@ describe("corrections (AC5)", () => {
   });
 });
 
+describe("a stale save recovers after the screen re-reads the sheet (review)", () => {
+  it("conflict.stale, then the merged screen (own change kept, the other change taken) saves", async () => {
+    const out = await rolledBack(async (tx) => {
+      const f = await fixture(tx, { teacherId: T1.id, startsIn: -30 });
+      await as(tx, teacher());
+      await saveAttendance({ tx }, teacher(), { sessionId: f.sessionId, marks: allPresent(f) });
+      // The teacher's screen loads version 1 of every mark.
+      const loaded = (await getAttendanceSheet(tx, teacher(), f.sessionId))!;
+      const baseline = storedFromRows(loaded.rows);
+      // Meanwhile the branch manager marks student 1 late.
+      await as(tx, manager());
+      const m = (await getAttendanceSheet(tx, manager(), f.sessionId))!;
+      const byManager = await saveAttendance({ tx }, manager(), {
+        sessionId: f.sessionId,
+        marks: m.rows.map((r) => ({ studentId: r.studentId, status: r.studentId === f.students[1] ? ("late" as const) : r.status!, note: r.note, version: r.version })),
+      });
+      // The teacher changes student 0 and student 1 on the stale screen and saves: refused.
+      await as(tx, teacher());
+      const screen = new Map<string, SheetMark>(loaded.rows.map((r) => [r.studentId, { status: r.status, note: r.note ?? "" }]));
+      screen.set(f.students[0], { status: "absent", note: "" });
+      const toMarks = (marks: Map<string, SheetMark>, stored: ReturnType<typeof storedFromRows>) =>
+        [...marks].map(([studentId, x]) => ({ studentId, status: x.status!, note: x.note || null, version: stored.get(studentId)?.version ?? null }));
+      const stale = await saveAttendance({ tx }, teacher(), { sessionId: f.sessionId, marks: toMarks(screen, baseline) });
+      // The screen re-reads the sheet (reloadAttendanceAction) and merges; the retry succeeds.
+      const fresh = (await getAttendanceSheet(tx, teacher(), f.sessionId))!;
+      const merged = mergeReloaded(screen, baseline, fresh.rows);
+      const retry = await saveAttendance({ tx }, teacher(), { sessionId: f.sessionId, marks: toMarks(merged, storedFromRows(fresh.rows)) });
+      await as(tx, owner());
+      const stored = await rows<{ student_id: string; status: string }>(tx, sql`select student_id, status from attendance where class_session_id = ${f.sessionId}`);
+      return { f, byManager, stale, merged, retry, stored: Object.fromEntries(stored.map((r) => [r.student_id, r.status])) };
+    });
+    expect(errorCode(out.byManager)).toBe("ok");
+    expect(errorCode(out.stale)).toBe("conflict.stale");
+    expect(out.merged.get(out.f.students[0])?.status).toBe("absent");
+    expect(out.merged.get(out.f.students[1])?.status).toBe("late");
+    expect(out.retry.ok && out.retry.data).toMatchObject({ corrected: 1 });
+    expect(out.stored).toEqual({ [out.f.students[0]]: "absent", [out.f.students[1]]: "late", [out.f.students[2]]: "present" });
+  });
+});
+
 describe("before the window (AC6)", () => {
   it("cannot be opened or saved; the sheet and the session page say when it opens", async () => {
     const out = await rolledBack(async (tx) => {
       const f = await fixture(tx, { teacherId: T1.id, startsIn: 7 * 24 * 60 });
-      const [w] = await rows<{ opens: string }>(
+      const [w] = await rows<{ opens: { date: string; time: string } }>(
         tx,
-        sql`select to_char(w.opens_at at time zone 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI') as opens
+        sql`select json_build_object('date', to_char(w.opens_at at time zone 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY'),
+                                     'time', to_char(w.opens_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI')) as opens
               from class_session s, app_attendance_window(s.starts_at) w where s.id = ${f.sessionId}`,
       );
       await as(tx, teacher());
@@ -323,7 +365,7 @@ describe("before the window (AC6)", () => {
     expect(out.sheet.readOnlyReason).toBe("not_open");
     expect(out.sheet.window).toMatchObject({ state: "before", opensAt: out.opens });
     expect(out.save.ok).toBe(false);
-    if (!out.save.ok) expect(out.save.error).toEqual({ code: "attendance.not_open", meta: { time: out.opens } });
+    if (!out.save.ok) expect(out.save.error).toEqual({ code: "attendance.not_open", meta: out.opens });
     expect(out.window).toEqual({ state: "before", opensAt: out.opens, recorded: false });
     expect(errorCode(out.managerSave)).toBe("attendance.not_open");
   });
@@ -365,10 +407,17 @@ describe("who may see and write (AC7, defaults rows 40 and 42)", () => {
     expect(out.written).toBe(0);
   });
 
-  it("sales, accountant and HR read the saved attendance of their branches and are refused writes (403)", async () => {
+  it("sales, accountant and HR read the saved attendance of their branches without notes and are refused writes (403)", async () => {
     const out = await rolledBack(async (tx) => {
       const f = await fixture(tx, { teacherId: T1.id, startsIn: -60 });
-      await recordAsOwner(tx, f);
+      await as(tx, owner());
+      const note = "Nghỉ ốm (ghi chú mẫu)";
+      await saveAttendance({ tx }, owner(), { sessionId: f.sessionId, marks: allPresent(f).map((x, i) => (i === 0 ? { ...x, note } : x)) });
+      const noteReaders: Record<string, AttendanceSheet | null> = {};
+      for (const [name, c] of [["owner", owner()], ["branch_manager", manager()], ["teacher", teacher()]] as const) {
+        await as(tx, c);
+        noteReaders[name] = await getAttendanceSheet(tx, c, f.sessionId);
+      }
       const result: Record<string, { sheet: AttendanceSheet | null; refusal: ForbiddenError }> = {};
       for (const role of ["accountant", "hr", "sales"] as const) {
         const c = role === "sales" ? ctx("sales", A, { branchIds: [B1] }) : ctx(role, A, { branchIds: [B1] });
@@ -381,13 +430,22 @@ describe("who may see and write (AC7, defaults rows 40 and 42)", () => {
       // The database refuses them as well.
       await as(tx, ctx("accountant", A, { branchIds: [B1] }));
       const direct = await rows<{ id: string }>(tx, sql`update attendance set status = 'absent' where class_session_id = ${f.sessionId} returning id`);
-      return { result, direct };
+      return { result, direct, noteReaders, note };
     });
+    // Notes (minors' data, defaults row 92): the owner, the branch manager and the session's
+    // teacher read them; sales, accountant and HR get none from the server.
+    for (const [name, sheet] of Object.entries(out.noteReaders)) {
+      expect(sheet?.notesVisible, name).toBe(true);
+      expect(sheet?.rows.map((x) => x.note).filter(Boolean), name).toEqual([out.note]);
+    }
     for (const role of ["accountant", "hr", "sales"] as const) {
       const r = out.result[role];
       expect(r.sheet?.canSave, role).toBe(false);
       expect(r.sheet?.readOnlyReason, role).toBe("role");
       expect(r.sheet?.rows.map((x) => x.status), role).toEqual(["present", "present", "present"]);
+      expect(r.sheet?.notesVisible, role).toBe(false);
+      expect(r.sheet?.rows.map((x) => x.note), role).toEqual([null, null, null]);
+      expect(JSON.stringify(r.sheet), role).not.toContain("ốm");
       expect(r.refusal.permission).toBe("attendance.write");
       expect(r.refusal.reason).toBe("role");
     }

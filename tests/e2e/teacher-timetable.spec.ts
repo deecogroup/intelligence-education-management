@@ -139,7 +139,7 @@ test("phone: today's sessions, the session page with names, the week view (teach
     await expect(page.getByTestId("attendance-action")).toHaveAttribute("href", `/teacher/sessions/${sessionId}/attendance`);
   } else {
     await expect(page.getByTestId("attendance-action")).toBeDisabled();
-    await expect(page.getByText(`Điểm danh mở lúc ${formatDate(today)} 06:20.`)).toBeVisible();
+    await expect(page.getByText(`Điểm danh mở lúc 06:20 ngày ${formatDate(today)}.`)).toBeVisible();
   }
   await expect(page.getByTestId("session-time")).toHaveText(`${weekdayName(today)}, ${formatDate(today)} · 06:50–07:40`);
   await expectNoHorizontalScroll(page);

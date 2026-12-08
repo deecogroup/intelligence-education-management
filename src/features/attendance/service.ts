@@ -24,17 +24,21 @@
 //   were added or the session was marked taught; one `attendance.corrected` per changed saved
 //   mark (entity attendance; previous and new status, changed fields, afterWindow, reasonCode).
 //   Notes are never logged. No tuition anywhere (names and codes only, defaults row 23).
+// - Notes (defaults row 92): free text about minors (it may name a health reason), so only the
+//   owner, branch managers and the session's teachers (its teacher, or substitute) read them;
+//   the sheet carries `note: null` for every other role (sales, accountant, HR).
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { attendance, classSession, type ClassSessionStatus, type Tx } from "@/db";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { toLocal } from "@/features/classes/plan";
-import { OVERRIDE_REASON_CODES, writeAudit, type AuditRequest } from "@/lib/audit";
+import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format/date";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import {
   ATTENDANCE_STATUSES,
+  CORRECTION_REASONS,
   MAX_ATTENDANCE_MARKS,
   MAX_ATTENDANCE_NOTE,
   normalizeNote,
@@ -48,6 +52,14 @@ export type WindowState = "before" | "open" | "closed";
 
 /** Why the sheet is read-only for this user, or null when they may save. */
 export type ReadOnlyReason = "role" | "not_open" | "closed" | "replaced" | "cancelled";
+
+/** A moment in the tenant's time zone: `dd/MM/yyyy` and `HH:mm`, shown as "lúc {time} ngày {date}". */
+export type LocalMoment = { date: string; time: string };
+
+function localMoment(ms: number, timeZone: string): LocalMoment {
+  const [date = "", time = ""] = formatDateTime(new Date(ms), timeZone).split(" ");
+  return { date, time };
+}
 
 export type AttendanceRow = {
   studentId: string;
@@ -79,14 +91,16 @@ export type AttendanceSheet = {
   };
   window: {
     state: WindowState;
-    /** `dd/MM/yyyy HH:mm` in the tenant's time zone; null without a window (no tenant context). */
-    opensAt: string | null;
-    /** Last minute of the teacher's window (closes_at is exclusive), `dd/MM/yyyy HH:mm`. */
-    lastEditAt: string | null;
+    /** In the tenant's time zone; null without a window (no tenant context). */
+    opensAt: LocalMoment | null;
+    /** Last minute of the teacher's window (closes_at is exclusive). */
+    lastEditAt: LocalMoment | null;
   };
   rows: AttendanceRow[];
-  /** When a mark was last saved (`dd/MM/yyyy HH:mm`), or null when none is saved. */
-  lastSavedAt: string | null;
+  /** The rows carry notes (owner, branch managers, the session's teachers); else every note is null. */
+  notesVisible: boolean;
+  /** When a mark was last saved, or null when none is saved. */
+  lastSavedAt: LocalMoment | null;
   canSave: boolean;
   readOnlyReason: ReadOnlyReason | null;
   /** The owner or a branch manager after the teacher's window: changing a saved mark needs a reason. */
@@ -160,6 +174,15 @@ function windowState(s: SessionRow): WindowState {
 
 const isManager = (ctx: PermissionContext) => ctx.role === "owner" || ctx.role === "branch_manager";
 
+/**
+ * Who reads the free-text notes (defaults row 92): the owner, branch managers and the
+ * session's teachers (the teacher, the substitute, and the class teacher of a covered session,
+ * who teaches the class on other days). Sales, accountants and HR read the statuses only.
+ */
+export function notesVisibleTo(ctx: PermissionContext, kind: AttendanceSheet["session"]["kind"]): boolean {
+  return isManager(ctx) || kind !== "staff";
+}
+
 async function storedMarks(tx: Tx, ctx: PermissionContext, sessionId: string) {
   return tx
     .select({
@@ -196,6 +219,7 @@ export async function getAttendanceSheet(tx: Tx, ctx: PermissionContext, session
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
   const [roster, stored] = [await sessionRoster(tx, s.id), await storedMarks(tx, ctx, s.id)];
   const byStudent = new Map(stored.map((r) => [r.studentId, r]));
+  const notesVisible = notesVisibleTo(ctx, kind);
   const rows: AttendanceRow[] = roster.map((r) => {
     const m = byStudent.get(r.student_id);
     return {
@@ -203,7 +227,7 @@ export async function getAttendanceSheet(tx: Tx, ctx: PermissionContext, session
       studentCode: r.student_code,
       fullName: r.full_name,
       status: m?.status ?? null,
-      note: m?.note ?? null,
+      note: notesVisible ? (m?.note ?? null) : null,
       version: m?.version ?? null,
     };
   });
@@ -240,11 +264,12 @@ export async function getAttendanceSheet(tx: Tx, ctx: PermissionContext, session
     },
     window: {
       state,
-      opensAt: s.opens_ms === null ? null : formatDateTime(new Date(s.opens_ms), timeZone),
-      lastEditAt: s.closes_ms === null ? null : formatDateTime(new Date(s.closes_ms - 60_000), timeZone),
+      opensAt: s.opens_ms === null ? null : localMoment(s.opens_ms, timeZone),
+      lastEditAt: s.closes_ms === null ? null : localMoment(s.closes_ms - 60_000, timeZone),
     },
     rows,
-    lastSavedAt: last ? formatDateTime(last, timeZone) : null,
+    notesVisible,
+    lastSavedAt: last ? localMoment(last.getTime(), timeZone) : null,
     canSave: readOnlyReason === null,
     readOnlyReason,
     correctionNeedsReason: readOnlyReason === null && isManager(ctx) && state === "closed",
@@ -259,15 +284,17 @@ export async function getAttendanceWindow(
   tx: Tx,
   ctx: PermissionContext,
   sessionId: string,
-): Promise<{ state: WindowState; opensAt: string | null; recorded: boolean } | null> {
+): Promise<{ state: WindowState; opensAt: LocalMoment | null; recorded: boolean } | null> {
+  authorize(ctx, "read", "attendance", null, entity(sessionId));
   const s = await loadSession(tx, ctx, sessionId);
   if (!s || s.opens_ms === null) return null;
+  authorize(ctx, "read", "attendance", s.branch_id, entity(s.id));
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
   const [n] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(attendance)
     .where(and(eq(attendance.tenantId, ctx.tenantId), eq(attendance.classSessionId, s.id)));
-  return { state: windowState(s), opensAt: formatDateTime(new Date(s.opens_ms), timeZone), recorded: (n?.n ?? 0) > 0 };
+  return { state: windowState(s), opensAt: localMoment(s.opens_ms, timeZone), recorded: (n?.n ?? 0) > 0 };
 }
 
 export const saveAttendanceSchema = z.strictObject({
@@ -282,7 +309,7 @@ export const saveAttendanceSchema = z.strictObject({
       }),
     )
     .max(MAX_ATTENDANCE_MARKS),
-  reasonCode: z.enum(OVERRIDE_REASON_CODES).nullish(),
+  reasonCode: z.enum(CORRECTION_REASONS).nullish(),
 });
 export type SaveAttendanceInput = z.input<typeof saveAttendanceSchema>;
 
@@ -308,6 +335,8 @@ const pgError = (e: unknown): PgError => {
 function writeFailure(e: unknown): Result<never> | null {
   const c = pgError(e);
   // A teacher's window closed between the check and the write (policy or class_session_guard).
+  // Only a teacher can reach this: the owner's and branch managers' writes are not bound to the
+  // window (policies), and other roles are refused before any write.
   if (c.code === "42501") return fail("attendance.closed");
   // Another save inserted the same student meanwhile.
   if (c.code === "23505") return fail("conflict.stale");
@@ -341,7 +370,8 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
   const state = windowState(seen);
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
   if (state === "before") {
-    return fail("attendance.not_open", { meta: { time: seen.opens_ms === null ? "" : formatDateTime(new Date(seen.opens_ms), timeZone) } });
+    const opens = seen.opens_ms === null ? { date: "", time: "" } : localMoment(seen.opens_ms, timeZone);
+    return fail("attendance.not_open", { meta: opens });
   }
   if (state === "closed" && ctx.role === "teacher") return fail("attendance.closed");
 

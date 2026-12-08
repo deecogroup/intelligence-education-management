@@ -82,7 +82,7 @@ async function TeacherAttendance({ params }: Pick<PageProps<"/teacher/sessions/[
         <EmptyState
           icon={<ClockIcon aria-hidden />}
           title={t("notOpen.title")}
-          description={t("notOpen.body", { time: sheet.window.opensAt ?? "" })}
+          description={t("notOpen.body", { time: sheet.window.opensAt?.time ?? "", date: sheet.window.opensAt?.date ?? "" })}
           action={
             <Button asChild variant="outline" size="lg">
               <Link href={back}>{t("notOpen.back")}</Link>

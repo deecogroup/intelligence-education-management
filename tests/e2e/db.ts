@@ -286,6 +286,13 @@ export async function insertAttendance(t: SeedCenter, sessionId: string, marks: 
   });
 }
 
+/** Someone else changes a stored mark (status, version + 1), as the owner. */
+export async function changeAttendance(t: SeedCenter, sessionId: string, studentId: string, status: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update attendance set status = ${status}, version = version + 1 where class_session_id = ${sessionId} and student_id = ${studentId}`);
+  });
+}
+
 /** Stored marks of a session (student id → status and note). */
 export async function attendanceOf(t: SeedCenter, sessionId: string): Promise<Map<string, { status: string; note: string | null }>> {
   return asOwner(t, async (tx) => {

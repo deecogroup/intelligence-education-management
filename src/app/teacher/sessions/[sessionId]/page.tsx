@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { withTenant } from "@/db";
-import { getAttendanceWindow, type WindowState } from "@/features/attendance/service";
+import { getAttendanceWindow, type LocalMoment, type WindowState } from "@/features/attendance/service";
 import { getOwnTeacher, getSessionPage, tenantTimeZone } from "@/features/teachers/timetable";
 import { mondayOf } from "@/features/classes/plan";
 import { requireStaff } from "@/lib/auth";
@@ -20,8 +20,8 @@ import { cn } from "@/lib/utils";
 
 // Session page (issue #40 AC3, AC7): one of the teacher's sessions with its roster, names only
 // (defaults row 23), and the attendance action (issue #41): open inside the attendance window,
-// disabled before it with the time it opens (AC6), "view" after it. Another teacher's session, or a session of another center or branch, is a 404 with no
-// hint it exists. Phone-first.
+// disabled before it with the time it opens (AC6), "view" after it. Another teacher's session,
+// or a session of another center or branch, is a 404 with no hint it exists. Phone-first.
 export default function TeacherSessionPage({ params }: PageProps<"/teacher/sessions/[sessionId]">) {
   return (
     <Suspense>
@@ -149,7 +149,7 @@ function Field({ label, value }: { label: string; value: string }) {
 }
 
 /** Attendance entry point (issue #41 AC6): open, not yet open (when it opens) or closed (view only). */
-async function AttendanceAction({ sessionId, window }: { sessionId: string; window: { state: WindowState; opensAt: string | null; recorded: boolean } }) {
+async function AttendanceAction({ sessionId, window }: { sessionId: string; window: { state: WindowState; opensAt: LocalMoment | null; recorded: boolean } }) {
   const t = await getTranslations("timetable.session");
   const href = `/teacher/sessions/${sessionId}/attendance`;
   if (window.state === "before") {
@@ -160,7 +160,7 @@ async function AttendanceAction({ sessionId, window }: { sessionId: string; wind
           {t("attendance")}
         </Button>
         <p id="attendance-opens" className="text-sm text-muted-foreground">
-          {t("attendanceOpensAt", { time: window.opensAt ?? "" })}
+          {t("attendanceOpensAt", { time: window.opensAt?.time ?? "", date: window.opensAt?.date ?? "" })}
         </p>
       </div>
     );

@@ -6,6 +6,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import {
   attendanceOf,
   auditEntriesOf,
+  changeAttendance,
   deleteRosterFixture,
   insertAttendance,
   insertTimetableFixture,
@@ -20,11 +21,13 @@ import { signIn } from "./sign-in";
 // branch 1) removed afterwards. Phone (375 px): the teacher opens the sheet from the session
 // page; saving is blocked while students are unmarked and they are highlighted (AC2); "mark all
 // present", one change, a note, save: the rows are stored and the session is taught (AC1, AC3,
-// AC4); a dropped connection keeps the marks and offers a retry (AC8); one-handed layout with
+// AC4); a dropped connection keeps the marks and the save button retries (AC8); a save refused
+// because someone else saved meanwhile re-reads the sheet, keeps the teacher's change and then
+// saves (review); one-handed layout with
 // 44 px buttons and a sticky save bar (AC9); a session next week cannot be opened and says when
 // it opens (AC6). Desktop (1280 px): a branch manager corrects a mark after the teacher's
 // window with a reason code (AC5); the accountant sees the attendance read-only on the class
-// detail (AC7).
+// detail (AC7), without the notes (defaults row 92).
 const VN = "Asia/Ho_Chi_Minh";
 const [B1] = SEED.A.branches;
 const [T1] = SEED.A.records.schedule.teachers;
@@ -104,7 +107,7 @@ test("phone: the teacher marks everyone, is stopped while someone is unmarked, s
   await statusButton(page, NAMES[0], "Có mặt").click();
   await page.getByTestId("attendance-save").click();
   await expect(page.getByTestId("attendance-unmarked")).toHaveText(
-    "Còn 2 học viên chưa điểm danh (đánh dấu đỏ). Vui lòng chọn trạng thái cho từng học viên rồi lưu.",
+    "Còn 2 học viên chưa điểm danh. Vui lòng chọn trạng thái cho từng học viên rồi lưu.",
   );
   await expect(page.locator("[data-unmarked]")).toHaveCount(2);
   await expect(row(page, NAMES[1])).toHaveAttribute("data-unmarked", "true");
@@ -156,30 +159,53 @@ test("phone: the teacher marks everyone, is stopped while someone is unmarked, s
   );
   await statusButton(page, NAMES[0], "Đi trễ").click();
   await page.getByTestId("attendance-save").click();
-  await expect(page.getByTestId("attendance-error")).toContainText("Chưa lưu được điểm danh, có thể do mạng yếu.");
+  await expect(page.getByTestId("attendance-error")).toHaveText(
+    "Chưa lưu được điểm danh. Các lựa chọn vẫn được giữ; vui lòng kiểm tra mạng rồi bấm Thử lại.",
+  );
+  await expect(page.getByTestId("attendance-save")).toHaveText("Thử lại");
+  await expect(page.getByTestId("attendance-retry")).toHaveCount(0);
+  await expect(page.getByText("Đã lưu điểm danh.")).toHaveCount(0);
   await expect(statusButton(page, NAMES[0], "Đi trễ")).toHaveAttribute("aria-checked", "true");
   await expect(statusButton(page, NAMES[1], "Vắng không phép")).toHaveAttribute("aria-checked", "true");
   expect((await attendanceOf(SEED.A, f.sessionId)).get(an.id)?.status).toBe("present");
   await shot(page, info, "retry");
   await page.unroute("**/*");
-  await page.getByTestId("attendance-retry").click();
+  await page.getByTestId("attendance-save").click();
   await expect(page.getByTestId("attendance-error")).toHaveCount(0);
+  await expect(page.getByTestId("attendance-save")).toHaveText("Lưu điểm danh");
   await expect.poll(async () => (await attendanceOf(SEED.A, f.sessionId)).get(an.id)?.status).toBe("late");
+
+  // Someone else marks Bình excused meanwhile; the teacher changes Chi on the stale screen and
+  // saves: refused, the sheet re-reads (Bình excused), Chi's change is kept, and saving again works.
+  await changeAttendance(SEED.A, f.sessionId, binh.id, "excused");
+  await statusButton(page, NAMES[2], "Đi trễ").click();
+  await page.getByTestId("attendance-save").click();
+  await expect(page.getByTestId("attendance-error")).toHaveText(
+    "Vừa có người khác lưu điểm danh buổi này. Màn hình đã cập nhật bản mới nhất và vẫn giữ các thay đổi của bạn; vui lòng kiểm tra rồi bấm Lưu điểm danh.",
+  );
+  await expect(statusButton(page, NAMES[1], "Vắng có phép")).toHaveAttribute("aria-checked", "true");
+  await expect(statusButton(page, NAMES[2], "Đi trễ")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("attendance-save")).toHaveText("Lưu điểm danh");
+  await shot(page, info, "stale");
+  await page.getByTestId("attendance-save").click();
+  await expect(page.getByText("Đã lưu điểm danh.")).toBeVisible();
+  await expect.poll(async () => (await attendanceOf(SEED.A, f.sessionId)).get(chi.id)?.status).toBe("late");
+  expect((await attendanceOf(SEED.A, f.sessionId)).get(binh.id)?.status).toBe("excused");
 });
 
 test("phone: a session next week cannot be opened yet and says when attendance opens", async ({ page, baseURL }, info) => {
   test.skip(isDesktop(info), "phone-first sheet (375 px)");
   const f = await sessionFixture(7 * 24 * 60, "W");
-  const opensAt = formatDateTime(new Date(f.startsAt.getTime() - 30 * 60_000), VN);
+  const [opensDate, opensTime] = formatDateTime(new Date(f.startsAt.getTime() - 30 * 60_000), VN).split(" ");
 
   await signIn(page, baseURL, CENTER_A.label, "teacher");
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/teacher/sessions/${f.sessionId}`));
   await expect(page.getByTestId("attendance-action")).toBeDisabled();
-  await expect(page.getByText(`Điểm danh mở lúc ${opensAt}.`)).toBeVisible();
+  await expect(page.getByText(`Điểm danh mở lúc ${opensTime} ngày ${opensDate}.`)).toBeVisible();
 
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/teacher/sessions/${f.sessionId}/attendance`));
   await expect(page.getByText("Chưa đến giờ điểm danh", { exact: true })).toBeVisible();
-  await expect(page.getByText(`Điểm danh mở lúc ${opensAt}. Vui lòng quay lại từ giờ đó.`)).toBeVisible();
+  await expect(page.getByText(`Điểm danh mở lúc ${opensTime} ngày ${opensDate}.`, { exact: true })).toBeVisible();
   await expect(page.locator("[data-student-id]")).toHaveCount(0);
   await expect(page.getByTestId("attendance-save")).toHaveCount(0);
   await expectNoHorizontalScroll(page);
@@ -193,14 +219,14 @@ test("desktop: a branch manager corrects a mark after the teacher's window, with
   await insertAttendance(SEED.A, f.sessionId, f.students.map((s) => ({ studentId: s.id, status: "present" })));
   const since = new Date(Date.now() - 1000);
   const local = toLocal(f.startsAt, VN);
-  const lastEdit = formatDateTime(localToUtc(addDays(local.date, 1), "23:59", VN), VN);
+  const [lastDate, lastTime] = formatDateTime(localToUtc(addDays(local.date, 1), "23:59", VN), VN).split(" ");
 
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/classes/${f.classId}`));
   await page.getByRole("link", { name: "Điểm danh buổi 1" }).click();
   await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, `/staff/classes/${f.classId}/sessions/${f.sessionId}`));
   await expect(page.getByRole("heading", { level: 1, name: "Điểm danh" })).toBeVisible();
-  await expect(page.getByTestId("attendance-after-window")).toContainText(`Đã hết thời gian giáo viên sửa điểm danh (${lastEdit}).`);
+  await expect(page.getByTestId("attendance-after-window")).toContainText(`Đã hết hạn giáo viên sửa điểm danh (lúc ${lastTime} ngày ${lastDate}).`);
 
   await statusButton(page, NAMES[0], "Vắng có phép").click();
   await page.getByTestId("attendance-save").click();
@@ -241,12 +267,14 @@ test("desktop: the accountant sees the saved attendance read-only on the class d
   await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, `/staff/classes/${f.classId}/sessions/${f.sessionId}`));
   const view = page.getByTestId("attendance-read-only");
   await expect(view.getByTestId("attendance-read-only-note")).toHaveText(
-    "Chỉ xem: chỉ giáo viên của buổi học, quản lý chi nhánh và chủ trung tâm được điểm danh hoặc sửa điểm danh.",
+    "Chỉ xem. Giáo viên của buổi học, quản lý chi nhánh và chủ trung tâm mới được điểm danh hoặc sửa điểm danh.",
   );
   await expect(view.getByTestId("attendance-counts")).toHaveText("Có mặt 1 · Vắng không phép 0 · Đi trễ 1 · Vắng có phép 1");
   const table = view.getByRole("table");
   await expect(table.locator(`[data-student-id="${f.students[1].id}"]`)).toContainText("Đi trễ");
-  await expect(table.locator(`[data-student-id="${f.students[1].id}"]`)).toContainText("Đến sau 15 phút");
+  // Notes are minors' data: not sent to the accountant at all (defaults row 92).
+  await expect(page.getByText("Đến sau 15 phút")).toHaveCount(0);
+  await expect(table.getByRole("columnheader", { name: "Ghi chú" })).toHaveCount(0);
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByTestId("attendance-save")).toHaveCount(0);
   await expect(page.getByText("₫")).toHaveCount(0);

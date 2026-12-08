@@ -12,14 +12,16 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toaster";
-import type { AttendanceSaved, AttendanceSheet } from "@/features/attendance/service";
+import type { AttendanceSaved, AttendanceSheet, LocalMoment } from "@/features/attendance/service";
 import {
   ATTENDANCE_STATUSES,
   changedStoredIds,
   CORRECTION_REASONS,
   markAllPresent,
   MAX_ATTENDANCE_NOTE,
+  mergeReloaded,
   normalizeNote,
+  storedFromRows,
   unmarkedIds,
   type AttendanceStatus,
   type SheetMark,
@@ -27,7 +29,7 @@ import {
 import type { OverrideReasonCode } from "@/lib/audit/actions";
 import type { AppError, Result } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { saveAttendanceAction } from "./actions";
+import { reloadAttendanceAction, saveAttendanceAction } from "./actions";
 
 /** Selected look per status (by meaning: present ok, absent destructive, late and excused warnings). */
 const SELECTED: Record<AttendanceStatus, string> = {
@@ -45,11 +47,29 @@ const BADGE: Record<AttendanceStatus, "success" | "destructive" | "warning" | "d
 
 type Stored = { status: AttendanceStatus; note: string | null; version: number };
 
+/**
+ * What the save bar says after a refused save: `retry` (no answer: the save button retries),
+ * `message` (an error to fix on screen), `reload` (the sheet changed under the user: "Tải lại"
+ * re-reads it and keeps their changes), `refresh` (the sheet is no longer editable for them:
+ * "Tải lại" shows it as it is now).
+ */
+type SaveError =
+  | { kind: "retry" }
+  | { kind: "message"; error: AppError }
+  | { kind: "reloaded" }
+  | { kind: "reload" }
+  | { kind: "refresh"; error: AppError };
+
+/** "lúc {time} ngày {date}" values of a moment (empty without one). */
+const at = (m: LocalMoment | null) => ({ time: m?.time ?? "", date: m?.date ?? "" });
+
 // Attendance sheet (issue #41). Editable (AC1-AC3, AC5, AC8, AC9): one card per student with
 // four status buttons (at least 44 px below md) and an optional note; "mark all present" for the
 // unmarked; saving is blocked while anyone is unmarked (they are highlighted); after the
 // teacher's window, a manager's change of a saved mark asks for a reason first; a failed save
-// keeps every mark on screen and offers a retry. The save bar sticks to the bottom (above the
+// keeps every mark on screen and the save button retries; a save refused because someone else
+// saved, or the roster changed, meanwhile re-reads the sheet and keeps the user's changes
+// (mergeReloaded). The save bar sticks to the bottom (above the
 // teacher shell's bottom navigation). Read-only (AC7): the saved marks, with why it is read-only.
 // No tuition here.
 export function AttendanceSheetView({ sheet, aboveBottomNav = false }: { sheet: AttendanceSheet; aboveBottomNav?: boolean }) {
@@ -66,15 +86,15 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
   const errorMessage = useErrorMessage();
   const router = useRouter();
   const ids = useId();
-  const order = useMemo(() => sheet.rows.map((r) => r.studentId), [sheet.rows]);
-  const names = useMemo(() => new Map(sheet.rows.map((r) => [r.studentId, r.fullName])), [sheet.rows]);
-  const [stored, setStored] = useState<Map<string, Stored>>(
-    () => new Map(sheet.rows.flatMap((r) => (r.status && r.version ? [[r.studentId, { status: r.status, note: r.note, version: r.version }] as const] : []))),
-  );
+  // The roster as last read (the page's, or a reload's after the roster changed).
+  const [rows, setRows] = useState(sheet.rows);
+  const order = useMemo(() => rows.map((r) => r.studentId), [rows]);
+  const names = useMemo(() => new Map(rows.map((r) => [r.studentId, r.fullName])), [rows]);
+  const [stored, setStored] = useState<Map<string, Stored>>(() => storedFromRows(sheet.rows));
   const [marks, setMarks] = useState<Map<string, SheetMark>>(() => new Map(sheet.rows.map((r) => [r.studentId, { status: r.status, note: r.note ?? "" }])));
   const [notesOpen, setNotesOpen] = useState<Set<string>>(() => new Set(sheet.rows.filter((r) => r.note).map((r) => r.studentId)));
   const [showUnmarked, setShowUnmarked] = useState(false);
-  const [error, setError] = useState<{ error: AppError; retry: boolean } | null>(null);
+  const [error, setError] = useState<SaveError | null>(null);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const listRef = useRef<HTMLOListElement>(null);
@@ -92,7 +112,12 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
       next.set(studentId, { ...m, ...patch });
       return next;
     });
-    setError(null);
+    clearError();
+  }
+
+  /** Editing clears an error, except one that needs "Tải lại" first. */
+  function clearError() {
+    setError((e) => (e && (e.kind === "reload" || e.kind === "refresh") ? e : null));
   }
 
   function submit() {
@@ -108,7 +133,44 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
     send(null);
   }
 
+  /**
+   * Re-reads the sheet after a refused save: new versions and roster, the user's changes kept.
+   * False when it could not be read (the user can press "Tải lại" again).
+   */
+  async function reload(baseline: ReadonlyMap<string, Stored>): Promise<boolean> {
+    let res: Result<AttendanceSheet>;
+    try {
+      res = await reloadAttendanceAction(sheet.session.id);
+    } catch {
+      return false;
+    }
+    if (!res.ok) return false;
+    const fresh = res.data;
+    if (!fresh.canSave) {
+      // The window closed or the session changed meanwhile: show it as it is now (read-only).
+      router.refresh();
+      return true;
+    }
+    setMarks((prev) => mergeReloaded(prev, baseline, fresh.rows));
+    setStored(storedFromRows(fresh.rows));
+    setRows(fresh.rows);
+    setNotesOpen((prev) => new Set([...prev, ...fresh.rows.filter((r) => r.note).map((r) => r.studentId)]));
+    router.refresh();
+    return true;
+  }
+
+  function reloadNow() {
+    startTransition(async () => {
+      if (await reload(stored)) {
+        setError(null);
+        setShowUnmarked(true);
+      }
+    });
+  }
+
   function send(reasonCode: OverrideReasonCode | null) {
+    // A toast of an earlier save must not sit next to this save's error.
+    toast.dismiss();
     startTransition(async () => {
       let result: Result<AttendanceSaved>;
       try {
@@ -123,13 +185,28 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
       } catch {
         // Weak connection (AC8): nothing reached the server or the answer was lost; the marks
         // stay on screen and a repeated save writes nothing twice.
-        setError({ error: { code: "internal" }, retry: true });
+        setError({ kind: "retry" });
         return;
       }
       if (!result.ok) {
-        const retry = result.error.code === "internal";
-        setError({ error: result.error, retry });
-        if (result.error.code === "attendance.incomplete") setShowUnmarked(true);
+        const code = result.error.code;
+        if (code === "internal") return setError({ kind: "retry" });
+        if (code === "conflict.stale") {
+          // Someone else saved meanwhile: take their marks and the new versions, keep ours.
+          setReasonOpen(false);
+          return setError((await reload(stored)) ? { kind: "reloaded" } : { kind: "reload" });
+        }
+        // Every student on screen is marked yet the server misses some: the roster grew.
+        if (code === "attendance.roster_changed" || (code === "attendance.incomplete" && unmarked.length === 0)) {
+          setReasonOpen(false);
+          return setError({ kind: "reload" });
+        }
+        if (code === "attendance.closed" || code === "attendance.session_cancelled") {
+          setReasonOpen(false);
+          return setError({ kind: "refresh", error: result.error });
+        }
+        setError({ kind: "message", error: result.error });
+        if (code === "attendance.incomplete") setShowUnmarked(true);
         return;
       }
       setReasonOpen(false);
@@ -146,7 +223,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
     <div className="flex flex-col gap-4" data-testid="attendance-sheet">
       {sheet.correctionNeedsReason && (
         <p className="rounded-md border border-warning bg-warning/10 p-3 text-sm" role="status" data-testid="attendance-after-window">
-          {t("afterWindow", { time: sheet.window.lastEditAt ?? "" })}
+          {t("afterWindow", at(sheet.window.lastEditAt))}
         </p>
       )}
       {awaitingTaught && (
@@ -154,7 +231,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
           {startsLater ? t("notTaughtYet", { time: sheet.session.startTime }) : t("pendingTaught")}
         </p>
       )}
-      {sheet.rows.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("rosterEmpty")}</p>
       ) : (
         <>
@@ -170,7 +247,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
               onClick={() => {
                 setMarks((prev) => markAllPresent(order, prev));
                 setShowUnmarked(false);
-                setError(null);
+                clearError();
               }}
               data-testid="attendance-mark-all"
             >
@@ -178,10 +255,10 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
               {t("markAllPresent")}
             </Button>
           </div>
-          <p className="-mt-2 text-xs text-muted-foreground">{t("markAllHint")}</p>
+          {unmarked.length > 0 && <p className="-mt-2 text-xs text-muted-foreground">{t("markAllHint")}</p>}
           <ol ref={listRef} className="flex flex-col gap-3" aria-label={t("listLabel")}>
-            {sheet.rows.map((r, i) => {
-              const m = marks.get(r.studentId)!;
+            {rows.map((r, i) => {
+              const m = marks.get(r.studentId) ?? { status: null, note: "" };
               const missing = showUnmarked && unmarkedSet.has(r.studentId);
               const noteOpen = notesOpen.has(r.studentId);
               const noteId = `${ids}-note-${i}`;
@@ -287,20 +364,42 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
         )}
         {error && (
           <div role="alert" className="flex flex-col gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" data-testid="attendance-error">
-            <p>{error.retry ? t("saveFailed") : errorMessage(error.error)}</p>
-            {error.retry && (
-              <Button type="button" variant="outline" className="h-touch self-start md:h-10" onClick={submit} disabled={pending} data-testid="attendance-retry">
+            <p>
+              {error.kind === "retry"
+                ? t("saveFailed")
+                : error.kind === "reloaded"
+                  ? t("staleReloaded")
+                  : error.kind === "reload"
+                    ? t("rosterChanged")
+                    : errorMessage(error.error)}
+            </p>
+            {(error.kind === "reload" || error.kind === "refresh") && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-touch self-start md:h-10"
+                onClick={error.kind === "reload" ? reloadNow : () => router.refresh()}
+                disabled={pending}
+                data-testid="attendance-reload"
+              >
                 <RotateCwIcon aria-hidden />
-                {t("retry")}
+                {t("reload")}
               </Button>
             )}
           </div>
         )}
         <div className="flex flex-col gap-1 md:flex-row md:items-center md:gap-4">
-          <Button type="button" size="lg" className="w-full md:h-10 md:w-auto md:text-sm" onClick={submit} disabled={pending || order.length === 0} data-testid="attendance-save">
-            {pending ? t("saving") : t("save")}
+          <Button
+            type="button"
+            size="lg"
+            className="w-full md:h-10 md:w-auto md:text-sm"
+            onClick={submit}
+            disabled={pending || order.length === 0 || error?.kind === "reload" || error?.kind === "refresh"}
+            data-testid="attendance-save"
+          >
+            {pending ? t("saving") : error?.kind === "retry" ? t("retry") : t("save")}
           </Button>
-          {sheet.lastSavedAt && <p className="text-xs text-muted-foreground">{t("lastSaved", { time: sheet.lastSavedAt })}</p>}
+          {sheet.lastSavedAt && <p className="text-xs text-muted-foreground">{t("lastSaved", at(sheet.lastSavedAt))}</p>}
         </div>
       </div>
 
@@ -309,7 +408,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
         onOpenChange={setReasonOpen}
         pending={pending}
         changes={changed.map((id) => ({ id, name: names.get(id) ?? "", from: stored.get(id)!.status, to: marks.get(id)!.status! }))}
-        error={error && !error.retry ? errorMessage(error.error) : null}
+        error={error?.kind === "message" ? errorMessage(error.error) : null}
         onConfirm={(code) => send(code)}
       />
     </div>
@@ -416,8 +515,8 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
   const note =
     reason === "closed"
       ? anyRecorded
-        ? t("readOnly.closed", { time: sheet.window.lastEditAt ?? "" })
-        : t("readOnly.closedEmpty", { time: sheet.window.lastEditAt ?? "" })
+        ? t("readOnly.closed", at(sheet.window.lastEditAt))
+        : t("readOnly.closedEmpty", at(sheet.window.lastEditAt))
       : reason === "role"
         ? t("readOnly.role")
         : reason === "replaced"
@@ -425,7 +524,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
           : reason === "cancelled"
             ? t("readOnly.cancelled")
             : reason === "not_open"
-              ? t("readOnly.notOpen", { time: sheet.window.opensAt ?? "" })
+              ? t("readOnly.notOpen", at(sheet.window.opensAt))
               : null;
   const counts = Object.fromEntries(ATTENDANCE_STATUSES.map((s) => [s, sheet.rows.filter((r) => r.status === s).length]));
   return (
@@ -454,7 +553,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
                 <TableHead>{t("table.name")}</TableHead>
                 <TableHead>{t("table.code")}</TableHead>
                 <TableHead>{t("table.status")}</TableHead>
-                <TableHead>{t("table.note")}</TableHead>
+                {sheet.notesVisible && <TableHead>{t("table.note")}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -464,7 +563,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
                   <TableCell className="font-medium">{r.fullName}</TableCell>
                   <TableCell className="tabular-nums">{r.studentCode}</TableCell>
                   <TableCell>{r.status ? <Badge variant={BADGE[r.status]}>{t(`status.${r.status}`)}</Badge> : <span className="text-muted-foreground">{t("notRecorded")}</span>}</TableCell>
-                  <TableCell className="break-words whitespace-normal">{r.note ?? ""}</TableCell>
+                  {sheet.notesVisible && <TableCell className="break-words whitespace-normal">{r.note ?? ""}</TableCell>}
                 </TableRow>
               ))}
             </TableBody>
@@ -481,7 +580,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
               </li>
             ))}
           </ol>
-          {sheet.lastSavedAt && <p className="text-xs text-muted-foreground">{t("lastSaved", { time: sheet.lastSavedAt })}</p>}
+          {sheet.lastSavedAt && <p className="text-xs text-muted-foreground">{t("lastSaved", at(sheet.lastSavedAt))}</p>}
         </>
       )}
     </div>

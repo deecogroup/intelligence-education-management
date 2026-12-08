@@ -6,9 +6,11 @@ import {
   changedStoredIds,
   CORRECTION_REASONS,
   markAllPresent,
+  mergeReloaded,
   normalizeNote,
   planSave,
   statusCounts,
+  storedFromRows,
   unmarkedIds,
   type SheetMark,
   type StoredMark,
@@ -132,5 +134,38 @@ describe("who may take attendance (permission map, AC7)", () => {
 
   it("correction reasons are override reason codes (never free text)", () => {
     for (const r of CORRECTION_REASONS) expect(OVERRIDE_REASON_CODES).toContain(r);
+  });
+});
+
+describe("re-reading the sheet after a refused save (review)", () => {
+  it("keeps the user's changes, takes others' changes to untouched students, adds new and drops gone students", () => {
+    const baseline = new Map<string, StoredMark>([
+      [A, { status: "present", note: null, version: 1 }],
+      [B, { status: "present", note: null, version: 1 }],
+    ]);
+    const screen = sheet([
+      [A, { status: "absent", note: "" }], // changed by the user
+      [B, { status: "present", note: "" }], // untouched
+      [C, { status: "late", note: "đến muộn" }], // marked by the user, no stored mark
+    ]);
+    const fresh = [
+      { studentId: A, status: "late" as const, note: null, version: 2 },
+      { studentId: B, status: "excused" as const, note: "Phụ huynh báo", version: 2 },
+      { studentId: "d", status: null, note: null, version: null },
+    ];
+    const merged = mergeReloaded(screen, baseline, fresh);
+    expect([...merged]).toEqual([
+      [A, { status: "absent", note: "" }],
+      [B, { status: "excused", note: "Phụ huynh báo" }],
+      ["d", { status: null, note: "" }],
+    ]);
+    expect([...storedFromRows(fresh).keys()]).toEqual([A, B]);
+    expect(storedFromRows(fresh).get(A)).toEqual({ status: "late", note: null, version: 2 });
+  });
+
+  it("a note-only change counts as the user's change", () => {
+    const baseline = new Map<string, StoredMark>([[A, { status: "present", note: null, version: 1 }]]);
+    const merged = mergeReloaded(sheet([[A, { status: "present", note: " ghi chú " }]]), baseline, [{ studentId: A, status: "absent", note: null, version: 2 }]);
+    expect(merged.get(A)).toEqual({ status: "present", note: " ghi chú " });
   });
 });
