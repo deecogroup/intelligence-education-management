@@ -162,6 +162,13 @@
       "when": 1796690742064,
       "tag": "0023_absence_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796692224284,
+      "tag": "0024_syllabus_audit",
+      "breakpoints": true
     }
   ]
 }

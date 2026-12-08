@@ -191,6 +191,28 @@ describe("course catalogue service", () => {
     expect(out.after).toMatchObject({ name: "Khóa Mẫu Có Giá Mới", feeVnd: 2_000_000 });
   });
 
+  it("a branch manager may not edit a course withdrawn from another branch while a class still runs there (0024)", async () => {
+    const owner = ctx("owner");
+    const bm = ctx("branch_manager"); // branch 1 only
+    const cls = A.records.schedule.classes.find((k) => k.courseId === multiBranch.id && k.branchId === B2)!;
+    expect(cls).toBeTruthy();
+    const out = await rolledBack(owner, async (tx) => {
+      await tx.execute(sql`delete from course_fee where course_id = ${multiBranch.id} and branch_id = ${B2}`);
+      await tx.execute(sql`delete from course_branch where course_id = ${multiBranch.id} and branch_id = ${B2}`);
+      await setRequestContext(tx, bm);
+      const v = (await listCourses(tx, bm)).find((c) => c.id === multiBranch.id)!;
+      let refused: unknown = null;
+      try {
+        await updateCourse({ tx }, bm, { ...base, name: multiBranch.name, id: v.id, version: v.version, status: "active", branchIds: [B1] });
+      } catch (e) {
+        refused = e;
+      }
+      return { v, refused };
+    });
+    expect(out.v.canEdit).toBe(false);
+    expect(out.refused).toBeInstanceOf(ForbiddenError);
+  });
+
   it("keeps offers at a closed branch on edit, refuses new ones there, and lets the owner retire a course offered only there", async () => {
     const owner = ctx("owner");
     const seen = await rolledBack(owner, async (tx) => {
