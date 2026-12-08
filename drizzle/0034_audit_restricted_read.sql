@@ -3,7 +3,7 @@
 -- audit_log_select checked the tenant only, so a teacher or HR context could read them. This
 -- migration classifies actions into the restricted families of ADR 0006 §2 and adds one
 -- RESTRICTIVE SELECT policy that applies the family's read rule to the entry's branch.
--- No table or column changes (snapshot unchanged); hand-written. Rollback:
+-- No table or column changes (snapshot = 0032's with a new id); hand-written. Rollback:
 -- drizzle/down/0034_audit_restricted_read.sql (reversible, no data involved).
 -- architecture.md §2 "Audit log" and §4 "Migrated: restricted audit entries".
 
@@ -20,7 +20,7 @@ CREATE FUNCTION app_audit_action_category(p_action text) RETURNS text
 -- May the current context read an audit entry of this family at this branch? Not restricted
 -- (NULL): yes, as before (tenant policy only). An entry with a branch uses the family's branch
 -- rule; an entry without a branch (e.g. course.fee_changed, which spans the course's branches)
--- needs a signed-in staff user whose role reads the family in some branch. Pay and commission
+-- needs a signed-in staff user who holds at least one branch and whose role reads the family. Pay and commission
 -- have no audit actions yet and no read helpers (they come with their first tables); their rule
 -- here is the family's role list without the "own only" clause (an entry names no subject
 -- column), so teachers and sales read none. Any other category: false (fail closed).
@@ -33,6 +33,8 @@ CREATE FUNCTION app_can_read_audit_category(p_category text, p_branch_id uuid) R
            WHEN p_branch_id IS NOT NULL AND NOT coalesce(public.app_branch_allowed(p_branch_id), false)
              THEN false
            WHEN public.app_current_actor_type() IS DISTINCT FROM 'user' THEN false
+           WHEN p_branch_id IS NULL AND coalesce(cardinality(public.app_current_branch_ids()), 0) = 0
+             THEN false
            ELSE coalesce(public.app_current_role() = ANY (CASE p_category
                   WHEN 'tuition' THEN ARRAY['owner', 'branch_manager', 'accountant', 'sales']
                   WHEN 'pay' THEN ARRAY['owner', 'branch_manager', 'accountant', 'hr']

@@ -138,6 +138,8 @@ describe("audit_log_restricted_read", () => {
     expect(await seenBy(ctx("accountant"))).toEqual({ tuition: { b1: N, b2: N, none: N }, other: 2 });
     expect(await seenBy(ctx("branch_manager"))).toEqual({ tuition: { b1: N, b2: 0, none: N }, other: 2 });
     expect(await seenBy(ctx("sales"))).toEqual({ tuition: { b1: 0, b2: N, none: N }, other: 2 });
+    // A tuition role that holds no branch reads no entry without a branch either.
+    expect(await seenBy({ ...ctx("branch_manager"), branchIds: [] })).toEqual({ tuition: { b1: 0, b2: 0, none: 0 }, other: 2 });
   });
 
   it("still needs the tenant: another center reads nothing", async () => {
