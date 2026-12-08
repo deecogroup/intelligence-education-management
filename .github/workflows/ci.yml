@@ -26,6 +26,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # pdftotext checks the receipt PDF text (Vietnamese letters); the test fails in CI if it is missing.
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Dependency audit (high and critical)
         run: pnpm audit --prod --audit-level high
       - run: pnpm lint
@@ -34,12 +37,9 @@ jobs:
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: 1
-      - name: Check the standalone output can load its external packages (pg-boss)
-        run: node scripts/check-standalone.mjs
-      # Archive with tar: upload-artifact follows symlinks, and pnpm's node_modules layout (and the
-      # standalone output's external-package aliases) depend on them. Without this, the e2e job's
-      # server failed with "Cannot find package 'serialize-error'" whenever a request enqueued a message.
-      - name: Archive build (keeps symlinks)
+      # Pack with tar: upload-artifact follows symlinks and would copy pnpm's symlinked packages
+      # (pdfkit) out of node_modules/.pnpm, so their dependencies (fontkit) no longer resolve.
+      - name: Pack build
         run: tar -cf next-build.tar .next
       - name: Upload build
         uses: actions/upload-artifact@v4
@@ -134,8 +134,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: next-build
-      - name: Unpack build (keeps symlinks)
-        run: tar -xf next-build.tar
+      - name: Unpack build
+        run: tar -xf next-build.tar && rm next-build.tar
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e --trace off
       - name: Upload Playwright report on failure

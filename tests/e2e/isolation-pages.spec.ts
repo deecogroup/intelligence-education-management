@@ -6,7 +6,7 @@ import { sectionSegments, type ShellKind } from "../../src/components/shells/nav
 import { can, type PermissionContext } from "../../src/lib/permissions/map";
 import { staffSectionPermission, type SectionPermission } from "../../src/lib/permissions/sections";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser } from "./db";
+import { auditMarker, deniedEntriesTagged, newEntries, receiptOfEnrolment, SEED, seedUser } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
 
 // Tenant-isolation and permission suite for staff and teacher pages (issue #7 AC3, AC4).
@@ -40,6 +40,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // Payment schedule of an enrolment (issue #83): the tuition roles of the branch; HR and
   // teachers are refused (AC6).
   "/staff/students/[studentId]/enrolments/[enrolmentId]": { action: "read", resource: "tuition" },
+  // Receipt (issue #85): the tuition roles of the branch; HR and teachers are refused (AC5).
+  "/staff/receipts/[receiptId]": { action: "read", resource: "tuition" },
   "/staff/courses/[courseId]/syllabus": { action: "read", resource: "courses" },
   // Teacher shell (issue #40): the timetable screens are for teachers, the owner and branch
   // managers (who get a pointer to the teacher list); sales, accountant and HR are refused.
@@ -58,6 +60,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
 };
 
 /** The branch-1 seed enrolment with a two-instalment schedule and one payment (#72, #83). */
+const RECEIPT_PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
 const PAID1 = SEED.A.records.enrolments.find((e) => e.id === SEED.A.records.payments.find((p) => p.branchId === SEED.A.branches[0].id)!.enrolmentId)!;
 const TN1A = SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!;
 const TN1A_SESSION = SEED.A.records.schedule.sessions.find((s) => s.classId === TN1A.id)!;
@@ -85,6 +88,8 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   "/staff/courses/[courseId]/syllabus": SEED.A.records.courses[0].id,
   // Sales (branch 2 only) get the 404 page for this branch-1 enrolment.
   "/staff/students/[studentId]/enrolments/[enrolmentId]": [PAID1.studentId, PAID1.id],
+  // The seeded receipt's id is only known from the database: the placeholder is replaced before the tests run.
+  "/staff/receipts/[receiptId]": RECEIPT_PLACEHOLDER,
 };
 
 type StaffPage = { path: string; permission: SectionPermission; shell: ShellKind };
@@ -136,6 +141,10 @@ function discoverPages(shell: "staff" | "teacher"): Discovery {
 }
 
 const STAFF = discoverPages("staff");
+test.beforeAll(async () => {
+  const { id } = await receiptOfEnrolment(SEED.A, PAID1.id);
+  for (const p of STAFF.pages) p.path = p.path.replace(RECEIPT_PLACEHOLDER, id);
+});
 const TEACHER = discoverPages("teacher");
 const desktopOnly = (info: TestInfo) => test.skip(info.project.name !== "desktop", "runs once (desktop project)");
 

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type TestInfo } from "@playwright/test";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser, type SeedCenter } from "./db";
+import { auditMarker, deniedEntriesTagged, newEntries, receiptOfEnrolment, SEED, seedUser, type SeedCenter } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
 
 // Tenant-isolation and branch suite for Route Handlers (issue #7 AC3, AC4). Every route file
@@ -46,7 +46,7 @@ function discoverApiRoutes(dir = API_DIR, segments: string[] = ["api"]): ApiRout
 }
 
 /** Ids a request is aimed at: another center's, or another branch's, or the caller's own. */
-type Target = { branchId: string; jobId: string; rowNumber: number };
+type Target = { branchId: string; jobId: string; rowNumber: number; receiptId: string };
 
 /**
  * How each dynamic segment is filled from a target. A new route with a new segment fails the
@@ -55,6 +55,8 @@ type Target = { branchId: string; jobId: string; rowNumber: number };
 const PARAMS: Record<string, (t: Target) => string> = {
   jobId: (t) => t.jobId,
   rowNumber: (t) => String(t.rowNumber),
+  // Receipts (issue #85): the seeded receipt of the target branch (see seedReceiptId).
+  receiptId: (t) => t.receiptId,
 };
 
 type RequestBody = { data?: unknown; multipart?: Record<string, string | { name: string; mimeType: string; buffer: Buffer }> };
@@ -125,7 +127,7 @@ async function call(c: Pick<Caller, "api" | "host" | "cookie">, route: ApiRoute,
 /** Uploads, maps and checks a fresh job in `branchId` as the caller; returns it as a target. */
 async function preparedJob(c: Caller, branchId: string): Promise<Target> {
   const headers = { host: c.host, cookie: c.cookie };
-  const up = await c.api.post("/api/import/files", { headers, multipart: BODIES["POST /api/import/files"]({ branchId, jobId: "", rowNumber: 0 }).multipart });
+  const up = await c.api.post("/api/import/files", { headers, multipart: BODIES["POST /api/import/files"]({ branchId, jobId: "", rowNumber: 0, receiptId: "" }).multipart });
   expect(up.status(), await up.text()).toBe(201);
   const { jobId } = (await up.json()) as { jobId: string };
   const map = await c.api.put(`/api/import/jobs/${jobId}/mapping`, {
@@ -139,13 +141,13 @@ async function preparedJob(c: Caller, branchId: string): Promise<Target> {
   expect(rows.status(), await rows.text()).toBe(200);
   const { items } = (await rows.json()) as { items: { rowNumber: number }[] };
   expect(items.length).toBeGreaterThan(0);
-  return { branchId, jobId, rowNumber: items[0].rowNumber };
+  return { branchId, jobId, rowNumber: items[0].rowNumber, receiptId: await seedReceiptId(branchId) };
 }
 
 /** Whether the request names a branch itself (a body field), found by tracing a sentinel id. */
 function namesBranch(route: ApiRoute, method: Method): boolean {
   const sentinel = "00000000-0000-4000-8000-5e9714e10000";
-  const body = BODIES[`${method} ${route.pattern}`]?.({ branchId: sentinel, jobId: "", rowNumber: 0 });
+  const body = BODIES[`${method} ${route.pattern}`]?.({ branchId: sentinel, jobId: "", rowNumber: 0, receiptId: "" });
   return body !== undefined && JSON.stringify(body).includes(sentinel);
 }
 
@@ -193,11 +195,28 @@ async function expectRefused(
 // The API checks do not depend on the viewport: run them once, in the desktop project.
 const apiOnly = (info: TestInfo) => test.skip(info.project.name !== "desktop", "API checks run once (desktop project)");
 
+/**
+ * The receipt the seed made for the payment of `branchId` (each seed center has one payment per
+ * branch, recorded through app_record_payment(), so its id is only known from the database).
+ */
+async function seedReceiptId(branchId: string): Promise<string> {
+  for (const t of [SEED.A, SEED.B]) {
+    const p = t.records.payments.find((x) => x.branchId === branchId);
+    if (p) return (await receiptOfEnrolment(t, p.enrolmentId)).id;
+  }
+  throw new Error(`no seeded payment in branch ${branchId}`);
+}
+
 const B_SEEDED: Target = {
   branchId: SEED.B.branches[0].id,
   jobId: SEED.B.records.importJob.job.id,
   rowNumber: SEED.B.records.importJob.rows[0].rowNumber,
+  receiptId: "00000000-0000-4000-8000-000000000000",
 };
+// Receipt ids come from the database: resolved once per worker before the tests run.
+test.beforeAll(async () => {
+  B_SEEDED.receiptId = await seedReceiptId(SEED.B.branches[0].id);
+});
 
 test.describe("API route discovery", () => {
   test("finds the route files, and every route can be called (resolvers for all segments)", ({}, info) => {
