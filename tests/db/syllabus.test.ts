@@ -84,7 +84,7 @@ const sessionsOfClass = (tx: Tx) =>
   >;
 
 /**
- * The lesson each untaught session should have under the #99 rule (0026, defaults row 93): date
+ * The lesson each untaught session should have under the #99 rule (0026, defaults row 94): date
  * order, taught sessions keep theirs and move the pointer (a partly covered lesson repeats),
  * cancelled ones get none, the others take the next lesson in turn.
  */

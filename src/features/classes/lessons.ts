@@ -1,7 +1,7 @@
 // Lesson links of a class's sessions (issue #99). The rule lives in the database
 // (app_relink_class_lessons / app_relink_course_lessons, migration 0026): sessions in date
 // order, taught ones keep their lesson, cancelled ones get none, a partly covered lesson
-// repeats, the others take the next lessons in turn (defaults row 93). This module is the
+// repeats, the others take the next lessons in turn (defaults row 94). This module is the
 // planners' "re-link" action (AC2) and the one place the services call the functions from.
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";

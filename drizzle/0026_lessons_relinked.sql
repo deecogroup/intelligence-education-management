@@ -20,7 +20,7 @@ ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_lo
 --   next = L.sequence_no when the session's lesson report says coverage 'partial' (AC3: the
 --   partly covered lesson is taught again). Without a lesson (taught before the syllabus
 --   existed, AC2): it counts as having taught lesson "next" (next = next + 1), or as having
---   partly taught it (next unchanged) when its report says 'partial'. Defaults row 93 (a guess).
+--   partly taught it (next unchanged) when its report says 'partial'. Defaults row 94 (a guess).
 -- * cancelled: no lesson (AC4).
 -- * scheduled or moved: the lesson numbered "next" of the course's syllabus, or none past the
 --   last lesson (or without a syllabus) (AC1); next = next + 1.

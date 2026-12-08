@@ -13,7 +13,8 @@
 //                                         does the real check, 0004 §6)
 //   active center, /portal (not
 //     /portal/sign-in) without a portal
-//     session cookie                    -> 307 to /portal/sign-in (requirePortal(), ADR 0010)
+//     session cookie                    -> 307 to /portal/sign-in (requirePortal(), ADR 0010),
+//                                         or 403 if only a staff cookie is set (#44 AC8)
 //   active center, any other path      -> request continues; pages read getCurrentTenant()
 //   suspended center (any path)        -> 503, branded "temporarily unavailable" page, no sign-in
 //   unknown / closed / reserved /
@@ -28,11 +29,12 @@ import {
   PORTAL_SIGN_IN_PATH,
   portalCookieOptions,
   sessionCookieOptions,
+  STAFF_HOME,
 } from "@/lib/auth/config";
 import { env, isDevLike } from "@/lib/env";
 import { APEX_ONLY_PATHS, isApexPath, isDevOnlyPath, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
 import { resolveSite } from "@/lib/tenancy/site";
-import { FORBIDDEN_STATUS, renderPortalForbiddenPage } from "@/lib/tenancy/forbidden-page";
+import { FORBIDDEN_STATUS, renderPortalForbiddenPage, renderStaffOnPortalForbiddenPage } from "@/lib/tenancy/forbidden-page";
 import { renderUnavailablePage, UNAVAILABLE_STATUS } from "@/lib/tenancy/unavailable-page";
 
 function notFound(request: NextRequest) {
@@ -76,6 +78,14 @@ export async function proxy(request: NextRequest) {
         return NextResponse.json({ error: "forbidden" }, { status: FORBIDDEN_STATUS, headers: { "Cache-Control": "no-store" } });
       }
       if (isPortalPath(path) && !has(portalCookieOptions(insecure).name)) {
+        // Signed in as staff only: portal pages are for parents and students (403, #44 AC8).
+        // Cookie presence only; requirePortal() still refuses anyone without a portal session.
+        if (has(sessionCookieOptions(insecure).name)) {
+          return new NextResponse(renderStaffOnPortalForbiddenPage(STAFF_HOME, PORTAL_SIGN_IN_PATH), {
+            status: FORBIDDEN_STATUS,
+            headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+          });
+        }
         return NextResponse.redirect(new URL(PORTAL_SIGN_IN_PATH, request.url));
       }
       return NextResponse.next();

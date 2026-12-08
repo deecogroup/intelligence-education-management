@@ -1,7 +1,7 @@
 // Migration 0026_lessons_relinked (issue #99): app_relink_class_lessons() and
 // app_relink_course_lessons(). Sessions not yet taught follow the next syllabus lesson in date
 // order: generation (AC1), the manual re-link after taught sessions without a lesson (AC2,
-// defaults row 93), a partly covered lesson repeating (AC3), cancelled and moved sessions
+// defaults row 94), a partly covered lesson repeating (AC3), cancelled and moved sessions
 // (AC4), taught links never changing (AC5), and who may run it (defaults row 41: owner, branch
 // managers and sales of the class's branch; teachers, HR and accountants never). Runs as the APP
 // role; every fixture is written inside a rolled-back transaction, so the seed stays intact.
@@ -211,7 +211,7 @@ describe("app_relink_class_lessons: the rule (#99)", () => {
     });
   });
 
-  it("taught sessions without a lesson count as one lesson each; partly covered ones as none (AC2, defaults row 93)", async () => {
+  it("taught sessions without a lesson count as one lesson each; partly covered ones as none (AC2, defaults row 94)", async () => {
     await inRolledBack(async (tx) => {
       const { classId } = await makeClass(tx, [
         { status: "taught" },

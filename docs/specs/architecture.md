@@ -1341,7 +1341,7 @@ while `audit_log` holds `class.lessons_relinked`; links already written stay. Te
 - **Rule, per class:** sessions in order of `starts_at`, then `sequence_no`, then `id`, with a
   pointer `next = 1`. Taught: link unchanged (AC5); with lesson L, `next = L.sequence_no + 1`, or
   `L.sequence_no` when its lesson report has `coverage = 'partial'` (AC3); without a lesson,
-  `next + 1`, or unchanged when its report is partial (AC2, defaults row 93, a guess).
+  `next + 1`, or unchanged when its report is partial (AC2, defaults row 94, a guess).
   Cancelled: no lesson (AC4). Scheduled or moved: the lesson numbered `next` of the course's
   syllabus, none past the last lesson or without a syllabus (AC1); `next + 1`. Moves and
   holiday pushes are handled by the date order. Parked lessons (`sequence_no + 10000`, import
