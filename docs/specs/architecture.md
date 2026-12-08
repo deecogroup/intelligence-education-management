@@ -1624,8 +1624,10 @@ What the queue worker renders and to whom a student request goes. Journal idx 30
 Generated part: `message_status_check` adds `forwarded`, `message_last_error_code_check` adds
 `value_missing`, new `message_forwarded_check`. No tables, columns, indexes or audit actions.
 Rollback `drizzle/down/0033_message_render.sql` is exact, and refuses while a message is
-`forwarded` or carries `value_missing` (it never rewrites message history). Tested as `iem_app`
-in `tests/db/message-render.test.ts`.
+`forwarded` or carries `value_missing` (it never rewrites message history). The rollback runs as
+`iem_owner` with no request context, so the check lifts `FORCE ROW LEVEL SECURITY` on `message`
+for that one query, inside the rollback transaction, and restores it. Tested on that path (owner
+role, no `app.*` settings) in `tests/db/message-render.test.ts`.
 
 - **Status `forwarded`** (`MESSAGE_STATUSES`, `MESSAGE_FINAL_STATUSES`): final in
   `message_guard`; only a student-kind row with nothing rendered, sent, charged, attempted or
@@ -1675,11 +1677,15 @@ app_message_render_values(p_message_id uuid)
 app_message_family_guardians(p_message_id uuid) RETURNS TABLE (guardian_id uuid)
   -- student-kind, non-final, related record holds, message_recipient parent|both, student in
   -- the message's branch, guardian linked; primary contact first
+  -- render_values likewise returns no row for a final message (sent, failed, skipped_*, forwarded)
 ```
 
   Both use the invoker helper `app_message_related_holds(p_message_type, p_related_type,
   p_related_id, p_student_id, p_branch_id) RETURNS boolean` (no grant to `iem_app`): the rules
-  of `app_message_related_belongs` without its caller conditions, plus the type↔related pair.
+  of `app_message_related_belongs` without its caller conditions, plus the type↔related pair,
+  and, for `class_session`, `lesson_report` and `exercise`, the student must have been on the
+  class roster **on the session's local day** (`joined_on <= day <= left_on`): a student who
+  left gets no notice about later sessions.
 - **Left to #80:** formatting (dates and times in the tenant's time zone, `formatVnd`), the
   plain portal address when `portal_account_id` is NULL, `value_missing` when a used value is
   NULL, pg-boss setup and grants, and refreshing `portal_account_student` at portal-link

@@ -4,6 +4,11 @@
 -- Otherwise exact: drops the two worker definers and their helper, restores message_guard, the
 -- CHECKs of 0030, the owner-role policies of lesson_report, exercise and attendance (0031) and
 -- restricted_portal_identity on portal_account for every role (0008). No data is lost.
+-- The check must see every tenant's rows: rollback runs as iem_owner with no app.* context, and
+-- message has FORCE ROW LEVEL SECURITY (no policy admits a context-less session), so FORCE is
+-- lifted for the check only and restored right after. All of it is inside the rollback's one
+-- transaction: if the check raises, the ALTER is undone with it.
+ALTER TABLE message NO FORCE ROW LEVEL SECURITY;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM message WHERE status = 'forwarded' OR last_error_code = 'value_missing') THEN
@@ -11,6 +16,7 @@ BEGIN
   END IF;
 END
 $$;
+ALTER TABLE message FORCE ROW LEVEL SECURITY;
 
 DROP FUNCTION IF EXISTS app_message_family_guardians(uuid);
 DROP FUNCTION IF EXISTS app_message_render_values(uuid);

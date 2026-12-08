@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { MESSAGE_FINAL_STATUSES, MESSAGE_RELATED_TYPE_OF, MESSAGE_TYPES, type MessageType, type StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
-import { anonymousContext, type RequestContext } from "@/db/context";
+import { anonymousContext, contextSettings, type RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { sentMessageSeedId } from "../../scripts/db/seed-lib.mts";
 
@@ -85,8 +85,13 @@ type Pick = { related_id: string; student_id: string; branch_id: string; guardia
  */
 async function pick(tx: Tx, relatedType: string): Promise<Pick> {
   const pref = sql`(sg.guardian_id = ${portal.guardianId})::int desc`;
-  const roster = (cls: ReturnType<typeof sql>) =>
-    sql`join class_enrolment ce on ce.class_id = ${cls} join student_guardian sg on sg.student_id = ce.student_id`;
+  // On the roster on the session's day (joined_on <= local date <= left_on).
+  const roster = (cls: ReturnType<typeof sql>, startsAt: ReturnType<typeof sql>) =>
+    sql`join tenant t on true
+        join class_enrolment ce on ce.class_id = ${cls}
+         and ce.joined_on <= (${startsAt} at time zone t.time_zone)::date
+         and (ce.left_on is null or ce.left_on >= (${startsAt} at time zone t.time_zone)::date)
+        join student_guardian sg on sg.student_id = ce.student_id`;
   const q: Record<string, ReturnType<typeof sql>> = {
     student: sql`select s.id as related_id, s.id as student_id, s.branch_id, sg.guardian_id
                  from student s join student_guardian sg on sg.student_id = s.id`,
@@ -99,11 +104,13 @@ async function pick(tx: Tx, relatedType: string): Promise<Pick> {
     absence_report: sql`select a.id as related_id, a.student_id, a.branch_id, sg.guardian_id
                         from absence_report a join student_guardian sg on sg.student_id = a.student_id`,
     class_session: sql`select cs.id as related_id, ce.student_id, cs.branch_id, sg.guardian_id
-                       from class_session cs ${roster(sql`cs.class_id`)}`,
+                       from class_session cs ${roster(sql`cs.class_id`, sql`cs.starts_at`)}`,
     lesson_report: sql`select lr.id as related_id, ce.student_id, lr.branch_id, sg.guardian_id
-                       from lesson_report lr ${roster(sql`lr.class_id`)}`,
+                       from lesson_report lr join class_session cs on cs.id = lr.class_session_id
+                       ${roster(sql`lr.class_id`, sql`cs.starts_at`)}`,
     exercise: sql`select x.id as related_id, ce.student_id, x.branch_id, sg.guardian_id
-                  from exercise x join class_session cs on cs.id = x.class_session_id ${roster(sql`cs.class_id`)}`,
+                  from exercise x join class_session cs on cs.id = x.class_session_id
+                  ${roster(sql`cs.class_id`, sql`cs.starts_at`)}`,
   };
   const [r] = await rows<Pick>(tx, sql`${q[relatedType]} order by ${pref}, 1, 2, 4 limit 1`);
   if (!r) throw new Error(`seed: no ${relatedType} with a linked student`);
@@ -346,6 +353,68 @@ describe("app_message_render_values (system actor only)", () => {
     expect(nonNull(r.after)).toEqual([]);
   });
 
+  it("holds only while the student was on the roster on the session's day (joined_on, left_on)", async () => {
+    const cases = [
+      ["absent_notice", "class_session"],
+      ["lesson_report_ready", "lesson_report"],
+      ["homework_reminder", "exercise"],
+    ] as const;
+    const r = await inRolledBack(staff("owner"), async (tx) => {
+      const out: Record<string, boolean[]> = {};
+      let n = 250;
+      for (const [type, relatedType] of cases) {
+        const p = await pick(tx, relatedType);
+        const id = msgId(++n);
+        await setRequestContext(tx, system());
+        await tx.execute(insertMessage(id, type, p));
+        const seen = [(await values(tx, id))[0].related_ok];
+        await setRequestContext(tx, staff("owner"));
+        // The session's local date and the roster row(s) of the student in its class.
+        const day = sql`(select (cs.starts_at at time zone t.time_zone)::date
+                           from class_session cs join tenant t on t.id = cs.tenant_id
+                          where cs.id = coalesce((select id from class_session where id = ${p.related_id}),
+                                                 (select class_session_id from lesson_report where id = ${p.related_id}),
+                                                 (select class_session_id from exercise where id = ${p.related_id})))`;
+        const rosterRows = sql`student_id = ${p.student_id} and class_id = (
+                                 select class_id from class_session where id = coalesce(
+                                   (select id from class_session where id = ${p.related_id}),
+                                   (select class_session_id from lesson_report where id = ${p.related_id}),
+                                   (select class_session_id from exercise where id = ${p.related_id})))`;
+        // Left the class the day before the session.
+        await tx.execute(sql`update class_enrolment set joined_on = least(joined_on, ${day} - 1), left_on = ${day} - 1
+                              where ${rosterRows}`);
+        await setRequestContext(tx, system());
+        seen.push((await values(tx, id))[0].related_ok);
+        await setRequestContext(tx, staff("owner"));
+        // Left on the session's day: still on the roster that day.
+        await tx.execute(sql`update class_enrolment set left_on = ${day} where ${rosterRows}`);
+        await setRequestContext(tx, system());
+        seen.push((await values(tx, id))[0].related_ok);
+        await setRequestContext(tx, staff("owner"));
+        // Joined the day after the session.
+        await tx.execute(sql`update class_enrolment set left_on = null, joined_on = ${day} + 1 where ${rosterRows}`);
+        await setRequestContext(tx, system());
+        seen.push((await values(tx, id))[0].related_ok);
+        await setRequestContext(tx, staff("owner"));
+        out[type] = seen;
+      }
+      return out;
+    });
+    for (const [type] of cases) expect(r[type], type).toEqual([true, false, true, false]);
+  });
+
+  it("returns no row for a final message", async () => {
+    const r = await inRolledBack(staff("owner"), async (tx) => {
+      const p = await pick(tx, "class_session");
+      await setRequestContext(tx, system());
+      await tx.execute(insertMessage(msgId(270), "absent_notice", p));
+      const before = (await values(tx, msgId(270))).length;
+      await tx.execute(sql`update message set status = 'failed', last_error_code = 'send_failed' where id = ${msgId(270)}`);
+      return { before, after: (await values(tx, msgId(270))).length };
+    });
+    expect(r).toEqual({ before: 1, after: 0 });
+  });
+
   it("gives the portal account only while it is active, holds its holder's phone and sees the student", async () => {
     const r = await inRolledBack(staff("owner"), async (tx) => {
       const studentId = portal.studentIds[0];
@@ -443,7 +512,10 @@ describe("fan-out of student-kind requests (ADR 0011 §3a)", () => {
                  array_agg(sg.guardian_id order by sg.is_primary desc, sg.guardian_id) as guardians
             from class_session cs
             join teacher t on t.id in (cs.teacher_id, cs.substitute_teacher_id) and t.app_user_id = ${userOf("teacher").id}
+            join tenant tn on tn.id = cs.tenant_id
             join class_enrolment ce on ce.class_id = cs.class_id
+             and ce.joined_on <= (cs.starts_at at time zone tn.time_zone)::date
+             and (ce.left_on is null or ce.left_on >= (cs.starts_at at time zone tn.time_zone)::date)
             join student s on s.id = ce.student_id and s.branch_id = cs.branch_id
             join student_guardian sg on sg.student_id = ce.student_id
            where not exists (select 1 from message m where m.related_id = cs.id)
@@ -597,8 +669,9 @@ describe("rollback of 0033", () => {
                           and tablename in ('lesson_report', 'exercise', 'attendance', 'portal_account')) as pols,
                       (select string_agg(conname || ':' || pg_get_constraintdef(oid), ' ' order by conname)
                          from pg_constraint where conrelid = 'message'::regclass and contype = 'c') as checks,
-                      (select md5(prosrc) from pg_proc where proname = 'message_guard') as guard`
-    )[0] as { fns: number; pols: string; checks: string; guard: string };
+                      (select md5(prosrc) from pg_proc where proname = 'message_guard') as guard,
+                      (select relforcerowsecurity from pg_class where oid = 'message'::regclass) as forced`
+    )[0] as { fns: number; pols: string; checks: string; guard: string; forced: boolean };
   class Done extends Error {}
 
   it("runs down and up again cleanly (inside one rolled-back transaction)", async () => {
@@ -622,33 +695,33 @@ describe("rollback of 0033", () => {
     expect(seen[1].checks).not.toContain("forwarded");
     expect(seen[1].checks).not.toContain("value_missing");
     expect(seen[1].guard).not.toBe(seen[0].guard);
+    expect(seen.map((s) => s.forced)).toEqual([true, true, true]);
     expect(seen[2]).toEqual(seen[0]);
   });
 
-  it("refuses while a message is forwarded (stored history is not rewritten)", async () => {
-    const ownerDb = createDb(process.env.DATABASE_OWNER_URL!, { max: 1 });
-    try {
-      const err = await pgError(
-        withTenant(
-          system(),
-          async (tx) => {
-            await tx.execute(
-              sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, related_type,
-                                       related_id, occasion)
-                  select ${msgId(700)}, tenant_id, branch_id, message_type, 'student', student_id, related_type,
-                         related_id, 'test0033'
-                    from message where id = ${sentMessageSeedId(A)}`,
-            );
-            await tx.execute(sql`update message set status = 'forwarded' where id = ${msgId(700)}`);
-            await tx.execute(sql.raw(downSql));
-            throw new Error("the rollback went through");
-          },
-          ownerDb.db,
-        ),
-      );
-      expect(err.message).toMatch(/cannot roll back 0033_message_render/);
-    } finally {
-      await ownerDb.close();
-    }
+  it("refuses while a message is forwarded, on the real rollback path (owner role, no app context)", async () => {
+    const ctx = contextSettings(system());
+    const err = await pgError(
+      owner.begin(async (tx) => {
+        // Make a forwarded message under the system context of tenant A ...
+        for (const [k, v] of Object.entries(ctx)) await tx`select set_config(${k}, ${v}, true)`;
+        await tx`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, related_type,
+                                      related_id, occasion)
+                 select ${msgId(700)}, tenant_id, branch_id, message_type, 'student', student_id, related_type,
+                        related_id, 'test0033'
+                   from message where id = ${sentMessageSeedId(A)}`;
+        await tx`update message set status = 'forwarded' where id = ${msgId(700)}`;
+        // ... then drop the context, as scripts/db/rollback.mts runs: no app.* settings at all.
+        for (const k of Object.keys(ctx)) await tx`select set_config(${k}, '', true)`;
+        const [seen] = await tx<{ tenant: string | null; n: number }[]>`
+          select app_current_tenant_id() as tenant, (select count(*)::int from message) as n`;
+        expect(seen).toEqual({ tenant: null, n: 0 }); // FORCE RLS hides every row from this session
+        await tx.unsafe(downSql);
+        throw new Error("the rollback went through");
+      }),
+    );
+    expect(err.message).toMatch(/cannot roll back 0033_message_render/);
+    const [forced] = await owner<{ f: boolean }[]>`select relforcerowsecurity as f from pg_class where oid = 'message'::regclass`;
+    expect(forced.f).toBe(true);
   });
 });

@@ -132,10 +132,12 @@ CREATE POLICY portal_account_owner_delete ON portal_account AS RESTRICTIVE FOR D
 --   student         the student themselves;
 --   enrolment       the student's enrolment in the branch;
 --   absence_report  the student's absence report in the branch;
---   class_session   a session in the branch of a class the student is on the roster of
---                   (a class_enrolment of that class, any dates);
---   lesson_report   likewise, through the report's class;
---   exercise        likewise, through the exercise's session's class.
+--   class_session   a session in the branch of a class the student was on the roster of on
+--                   the session's day (a class_enrolment of that class with joined_on <= the
+--                   session's local date <= left_on, as the roster check of 0005): a student
+--                   who left gets no notice about later sessions;
+--   lesson_report   likewise, through the report's class and session;
+--   exercise        likewise, through the exercise's session.
 -- SECURITY INVOKER with no grant to the app role (as app_portal_eligible_students): reached only
 -- through the two definers below, so it runs as iem_owner under the system actor's context.
 CREATE FUNCTION app_message_related_holds(p_message_type text, p_related_type text, p_related_id uuid,
@@ -162,21 +164,31 @@ CREATE FUNCTION app_message_related_holds(p_message_type text, p_related_type te
                 AND a.student_id = p_student_id AND a.branch_id = p_branch_id)
            WHEN 'class_session' THEN EXISTS (
              SELECT 1 FROM public.class_session cs
+               JOIN public.tenant t ON t.id = cs.tenant_id
                JOIN public.class_enrolment ce
                  ON ce.tenant_id = cs.tenant_id AND ce.class_id = cs.class_id AND ce.student_id = p_student_id
+                AND ce.joined_on <= (cs.starts_at AT TIME ZONE t.time_zone)::date
+                AND (ce.left_on IS NULL OR ce.left_on >= (cs.starts_at AT TIME ZONE t.time_zone)::date)
               WHERE cs.tenant_id = public.app_current_tenant_id() AND cs.id = p_related_id
                 AND cs.branch_id = p_branch_id)
            WHEN 'lesson_report' THEN EXISTS (
              SELECT 1 FROM public.lesson_report lr
+               JOIN public.class_session cs ON cs.tenant_id = lr.tenant_id AND cs.id = lr.class_session_id
+               JOIN public.tenant t ON t.id = lr.tenant_id
                JOIN public.class_enrolment ce
                  ON ce.tenant_id = lr.tenant_id AND ce.class_id = lr.class_id AND ce.student_id = p_student_id
+                AND ce.joined_on <= (cs.starts_at AT TIME ZONE t.time_zone)::date
+                AND (ce.left_on IS NULL OR ce.left_on >= (cs.starts_at AT TIME ZONE t.time_zone)::date)
               WHERE lr.tenant_id = public.app_current_tenant_id() AND lr.id = p_related_id
                 AND lr.branch_id = p_branch_id)
            WHEN 'exercise' THEN EXISTS (
              SELECT 1 FROM public.exercise x
                JOIN public.class_session cs ON cs.tenant_id = x.tenant_id AND cs.id = x.class_session_id
+               JOIN public.tenant t ON t.id = cs.tenant_id
                JOIN public.class_enrolment ce
                  ON ce.tenant_id = cs.tenant_id AND ce.class_id = cs.class_id AND ce.student_id = p_student_id
+                AND ce.joined_on <= (cs.starts_at AT TIME ZONE t.time_zone)::date
+                AND (ce.left_on IS NULL OR ce.left_on >= (cs.starts_at AT TIME ZONE t.time_zone)::date)
               WHERE x.tenant_id = public.app_current_tenant_id() AND x.id = p_related_id
                 AND x.branch_id = p_branch_id)
            ELSE false
@@ -186,7 +198,8 @@ REVOKE ALL ON FUNCTION app_message_related_holds(text, text, uuid, uuid, uuid) F
 --> statement-breakpoint
 
 -- ===== app_message_render_values: what the worker renders (#80, ADR 0011 §3) ====================
--- One row for a message of the current tenant (none for an unknown id or another tenant's):
+-- One row for a message of the current tenant that is not final (none for an unknown id,
+-- another tenant's or a final message: sent, failed, skipped_* or forwarded):
 --   related_ok          app_message_related_holds for the message: the related record still
 --                       exists, is of the type's kind, in the message's branch and the
 --                       student's. When false every value below is NULL: the worker records
@@ -257,7 +270,8 @@ BEGIN
   END IF;
   SELECT x.message_type, x.recipient_kind, x.branch_id, x.student_id, x.guardian_id, x.related_type, x.related_id
     INTO m
-    FROM public.message x WHERE x.tenant_id = v_tenant AND x.id = p_message_id;
+    FROM public.message x WHERE x.tenant_id = v_tenant AND x.id = p_message_id
+     AND x.status NOT IN ('sent', 'failed', 'skipped_no_consent', 'skipped_disabled', 'forwarded');
   IF NOT FOUND THEN
     RETURN;
   END IF;

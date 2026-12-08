@@ -286,10 +286,12 @@ none of the app role's restrictions). **Decision: the worker fans out.**
   (link gone or student no longer in the branch) or `recipient_not_allowed` and sends nothing.
 - `app_message_render_values(p_message_id)` (`0033`; `SECURITY DEFINER`, `STABLE`, pinned
   `search_path`, `system` actor of the current tenant only, else 42501; EXECUTE to `iem_app`
-  only; no row for an unknown id or another tenant's): `related_ok` (the §3 worker check: the
+  only; no row for an unknown id, another tenant's or a final message): `related_ok` (the §3
+  worker check: the
   record exists, is of the type's kind, is in the message's branch and is the student's, by the
   rules of `app_message_related_belongs` minus its caller conditions, shared through the
-  invoker helper `app_message_related_holds`, which the app role cannot call), and, only when
+  invoker helper `app_message_related_holds`, which the app role cannot call; unlike the enqueue
+  check, the class roster must cover the session's local day, `joined_on` to `left_on`), and, only when
   `related_ok` and only for the types whose templates use them (`catalog.ts`): `center_name`,
   `student_name` (full name), `class_name`, `branch_name` (make-up types),
   `session_starts_at` (the session, or the report's session; for a schedule change the current,
