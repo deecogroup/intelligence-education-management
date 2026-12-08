@@ -167,3 +167,45 @@ describe("course metadata (issue #29)", () => {
     expect(validateAuditMetadata("course.fee_changed", { newFeeVnd: "3000000" }).dropped).toEqual(["newFeeVnd"]);
   });
 });
+
+describe("enrolment.created metadata (issue #34)", () => {
+  const ids = {
+    studentId: "3f2a1c4e-0000-4000-8000-000000000001",
+    courseId: "3f2a1c4e-0000-4000-8000-000000000002",
+    salespersonUserId: "3f2a1c4e-0000-4000-8000-000000000003",
+  };
+
+  it("keeps ids, amounts, the reason code and the previous status, through both layers", async () => {
+    const { sanitizeAuditMetadata } = await import("./sanitize");
+    const input = {
+      ...ids,
+      purchasedCount: 24,
+      startDate: "2027-01-04",
+      priceSet: true,
+      listPriceVnd: 6_000_000,
+      agreedPriceVnd: 5_400_000,
+      priceOverridden: true,
+      reasonCode: "agreed_discount",
+      previousStatus: "lead",
+      duplicateOverridden: false,
+    };
+    const v = validateAuditMetadata("enrolment.created", input);
+    expect(v).toEqual({ data: input, dropped: [] });
+    expect(sanitizeAuditMetadata(v.data)).toEqual({ data: input, dropped: [] });
+  });
+
+  it("allows null counts and prices, and drops free-text reasons, floats and the old key names", () => {
+    const { data, dropped } = validateAuditMetadata("enrolment.created", {
+      ...ids,
+      salespersonUserId: null,
+      purchasedCount: null,
+      listPriceVnd: null,
+      agreedPriceVnd: 1_500_000.5,
+      reasonCode: "khách quen",
+      sessionsPurchased: 24,
+      previousStudentStatus: "lead",
+    });
+    expect(data).toEqual({ ...ids, salespersonUserId: null, purchasedCount: null, listPriceVnd: null });
+    expect(dropped.sort()).toEqual(["agreedPriceVnd", "previousStudentStatus", "reasonCode", "sessionsPurchased"]);
+  });
+});
