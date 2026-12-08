@@ -341,8 +341,8 @@ Staff sign-in uses tables from two migrations: `0004_schema_v2_records` (`sessio
   later is a `SECURITY DEFINER` lookup by token hash.
 - **Without a trusted proxy (`TRUSTED_PROXY_HOPS=0`) the per-IP limit is off**; the server logs
   a warning on the first sign-in in production.
-- **`invited` users** are recorded as `account_disabled`: the reason CHECK has no "not active
-  yet" value, and adding one needs a migration (architect).
+- **`invited` users** are recorded as `account_not_active` (issue #54, `0042`), `disabled`
+  users as `account_disabled`. The person signing in gets the same generic answer for both.
 
 ## 3. Migrations
 
@@ -2393,6 +2393,24 @@ Errors of `app_correct_payment()`, in check order (`PAYMENT_DB_ERRORS`):
   unreadable enrolments absent). The service calls `can("tuition", "write")` first for a clean
   403, then maps the codes above; the screen strikes voided lines through with `voidReason` on
   hover or tap and links a correction to its original.
+
+### Migrated: sign-in reason for invited users (issue #54, `drizzle/0042_sign_in_not_active_reason.sql`)
+
+- Journal order: idx 40 after 0041_payment_correct (`when` 1796733000000; snapshot `prevId` =
+  0041's). No audit action is added, so no `audit_log_action_check` list needs chaining.
+- `login_attempt_reason_check` gains `account_not_active` (generated from
+  `SIGN_IN_FAILURE_REASONS`). Staff sign-in records an `invited` user with it, a `disabled` user
+  with `account_disabled` (and still deletes that user's sessions); any other non-active status
+  falls back to `account_disabled`. `auth.sign_in_failed` metadata accepts the new reason (the
+  zod enum is the same list; there is no database CHECK on audit metadata).
+  `PORTAL_SIGN_IN_FAILURE_REASONS` includes it by spreading, but portal sign-in never produces
+  it: portal accounts have no `invited` status.
+- Rollback rewrites `login_attempt` rows with `account_not_active` to `account_disabled` (what
+  was recorded for invited users before 0042; rate-limit counts are unchanged), the one place a
+  migration updates `login_attempt`, as the owner with FORCE RLS lifted in the same transaction.
+  `audit_log` entries keep `account_not_active`: audit history is never rewritten.
+- Tested in `tests/db/auth.test.ts` (invited user) and `tests/db/auth-tables.test.ts`
+  (constraint equals the constant, rollback).
 
 ## 5. Open items
 
