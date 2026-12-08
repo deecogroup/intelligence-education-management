@@ -365,7 +365,11 @@ export async function saveLessonReport(deps: LessonReportDeps, ctx: PermissionCo
       return row!;
     });
   } catch (e) {
-    if (e instanceof StaleWrite) return fail("conflict.stale");
+    if (e instanceof StaleWrite) {
+      // Row security hides the row from a teacher whose window closed meanwhile.
+      const [w] = (await tx.execute(sql`select coalesce(app_can_write_lesson_report(${s.id}::uuid), false) as may_write`)) as unknown as { may_write: boolean }[];
+      return fail(w?.may_write ? "conflict.stale" : "lesson_report.closed");
+    }
     const c = pgError(e);
     // The teacher's window closed between the check and the write (policies).
     if (c.code === "42501") return fail("lesson_report.closed");

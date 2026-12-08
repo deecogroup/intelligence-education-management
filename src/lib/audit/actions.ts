@@ -211,7 +211,8 @@ export const AUDIT_ACTIONS = [
    * window (issue #92 AC2, defaults rows 22 and 40): first save or edit. Entity = the
    * `lesson_report`; metadata: the class, the lesson reported on, the coverage, whether this
    * save created the report, and which fields changed (LESSON_REPORT_AUDIT_FIELDS), never their
-   * texts. The parent message (#94) follows this event.
+   * texts. The parent message (#94) follows this event, and `lesson_report.corrected` with
+   * created = true (an owner's or branch manager's first save of a report).
    */
   "lesson_report.saved",
   /**

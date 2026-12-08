@@ -1715,7 +1715,7 @@
     "addMaterial": "Thêm tài liệu",
     "removeMaterial": "Xóa tài liệu {label}",
     "teacherNote": "Nhận xét của giáo viên (không bắt buộc)",
-    "teacherNoteHint": "Phụ huynh sẽ đọc được nhận xét này.",
+    "teacherNoteHint": "Phụ huynh cả lớp sẽ đọc được nhận xét này. Không ghi thông tin riêng của từng học viên.",
     "save": "Lưu báo cáo",
     "saving": "Đang lưu...",
     "retry": "Thử lại",

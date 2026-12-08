@@ -1,14 +1,32 @@
 "use client";
 
-import { ExternalLinkIcon, PlusIcon, RotateCwIcon, Trash2Icon } from "lucide-react";
+import {
+  ExternalLinkIcon,
+  PlusIcon,
+  RotateCwIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
 import { CORRECTION_REASONS } from "@/features/attendance/sheet";
 import {
@@ -20,7 +38,11 @@ import {
   type ContentPart,
   type LessonReportForm,
 } from "@/features/lesson-reports/form";
-import type { LessonReportSaved, LessonReportView, LocalMoment } from "@/features/lesson-reports/service";
+import type {
+  LessonReportSaved,
+  LessonReportView,
+  LocalMoment,
+} from "@/features/lesson-reports/service";
 import type { OverrideReasonCode } from "@/lib/audit/actions";
 import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -29,7 +51,10 @@ import { saveLessonReportAction } from "./actions";
 const textarea =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:text-sm";
 
-const at = (m: LocalMoment | null) => ({ time: m?.time ?? "", date: m?.date ?? "" });
+const at = (m: LocalMoment | null) => ({
+  time: m?.time ?? "",
+  date: m?.date ?? "",
+});
 
 type Draft = {
   coverage: LessonReportForm["coverage"];
@@ -45,7 +70,11 @@ function toDraft(f: LessonReportForm): Draft {
   return {
     coverage: f.coverage,
     topic: f.topic,
-    content: { vocabulary: f.content.vocabulary ?? "", grammar: f.content.grammar ?? "", skills: f.content.skills ?? "" },
+    content: {
+      vocabulary: f.content.vocabulary ?? "",
+      grammar: f.content.grammar ?? "",
+      skills: f.content.skills ?? "",
+    },
     notCovered: f.notCovered,
     carryOverNote: f.carryOverNote ?? "",
     materials: f.materials.map((m) => ({ ...m })),
@@ -53,7 +82,10 @@ function toDraft(f: LessonReportForm): Draft {
   };
 }
 
-type SaveError = { kind: "retry" } | { kind: "stale" } | { kind: "message"; error: AppError };
+type SaveError =
+  | { kind: "retry" }
+  | { kind: "stale" }
+  | { kind: "message"; error: AppError };
 
 // Lesson report (issue #92), phone-first: one column at 375 px, inputs at least 44 px high and a
 // sticky save button (AC7). Pre-filled from the session's syllabus lesson (AC1) or the part the
@@ -61,8 +93,20 @@ type SaveError = { kind: "retry" } | { kind: "stale" } | { kind: "message"; erro
 // asks which parts were not covered; they carry over to the next session (AC3). After the
 // teacher's window the owner or a branch manager picks a reason before saving (AC2). Read-only
 // for the other roles, the covered class teacher, a closed window, or before attendance.
-export function LessonReportFormView({ view, aboveBottomNav = false, attendanceHref }: { view: LessonReportView; aboveBottomNav?: boolean; attendanceHref?: string }) {
-  return view.canSave ? <EditableReport view={view} aboveBottomNav={aboveBottomNav} /> : <ReadOnlyReport view={view} attendanceHref={attendanceHref} />;
+export function LessonReportFormView({
+  view,
+  aboveBottomNav = false,
+  attendanceHref,
+}: {
+  view: LessonReportView;
+  aboveBottomNav?: boolean;
+  attendanceHref?: string;
+}) {
+  return view.canSave ? (
+    <EditableReport view={view} aboveBottomNav={aboveBottomNav} />
+  ) : (
+    <ReadOnlyReport view={view} attendanceHref={attendanceHref} />
+  );
 }
 
 function LessonHeading({ view }: { view: LessonReportView }) {
@@ -70,18 +114,31 @@ function LessonHeading({ view }: { view: LessonReportView }) {
   if (view.lesson) {
     return (
       <p className="font-medium break-words" data-testid="lesson-report-lesson">
-        {t("lesson", { number: view.lesson.sequenceNo, title: view.lesson.title })}
+        {t("lesson", {
+          number: view.lesson.sequenceNo,
+          title: view.lesson.title,
+        })}
       </p>
     );
   }
   return view.canSave ? (
-    <p className="rounded-md bg-muted p-3 text-sm" role="status" data-testid="lesson-report-no-lesson">
+    <p
+      className="rounded-md bg-muted p-3 text-sm"
+      role="status"
+      data-testid="lesson-report-no-lesson"
+    >
       {t("noLesson")}
     </p>
   ) : null;
 }
 
-function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; aboveBottomNav: boolean }) {
+function EditableReport({
+  view,
+  aboveBottomNav,
+}: {
+  view: LessonReportView;
+  aboveBottomNav: boolean;
+}) {
   const t = useTranslations("lessonReport");
   const te = useTranslations("errors");
   const router = useRouter();
@@ -93,9 +150,17 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
   const [reasonOpen, setReasonOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  const errorText = (e: AppError) => te(e.code as never, (e.meta ?? {}) as never);
-  const fieldError = (path: string) => (fields[path] ? te(fields[path] as never) : null);
-  const aria = (path: string) => (fields[path] ? { "aria-invalid": true as const, "aria-describedby": `${ids}-${path}-error` } : {});
+  const errorText = (e: AppError) =>
+    te(e.code as never, (e.meta ?? {}) as never);
+  const fieldError = (path: string) =>
+    fields[path] ? te(fields[path] as never) : null;
+  const aria = (path: string) =>
+    fields[path]
+      ? {
+          "aria-invalid": true as const,
+          "aria-describedby": `${ids}-${path}-error`,
+        }
+      : {};
   const errorLine = (path: string) =>
     fields[path] ? (
       <p id={`${ids}-${path}-error`} className="text-xs text-destructive">
@@ -108,20 +173,44 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
     setError((e) => (e?.kind === "stale" ? e : null));
     // Editing a field clears its error (what is left over: any of its inputs).
     const keys = Object.keys(patch);
-    if (keys.some((k) => k === "coverage" || k === "notCovered" || k === "carryOverNote" || k === "content")) keys.push("notCovered");
-    setFields((f) => Object.fromEntries(Object.entries(f).filter(([path]) => !keys.some((k) => path === k || path.startsWith(`${k}.`)))));
+    if (
+      keys.some(
+        (k) =>
+          k === "coverage" ||
+          k === "notCovered" ||
+          k === "carryOverNote" ||
+          k === "content",
+      )
+    )
+      keys.push("notCovered");
+    setFields((f) =>
+      Object.fromEntries(
+        Object.entries(f).filter(
+          ([path]) => !keys.some((k) => path === k || path.startsWith(`${k}.`)),
+        ),
+      ),
+    );
   }
 
   function submit() {
     setError(null);
     const local: Record<string, ErrorCode> = {};
     if (draft.topic.trim() === "") local.topic = "validation.required";
-    if (draft.coverage === "partial" && draft.notCovered.filter((p) => draft.content[p].trim()).length === 0 && draft.carryOverNote.trim() === "") {
+    if (
+      draft.coverage === "partial" &&
+      draft.notCovered.filter((p) => draft.content[p].trim()).length === 0 &&
+      draft.carryOverNote.trim() === ""
+    ) {
       local.notCovered = "validation.required";
     }
     setFields(local);
     if (Object.keys(local).length > 0) {
-      document.getElementById(`${ids}-${Object.keys(local)[0]}`)?.focus();
+      const first = Object.keys(local)[0];
+      // Without a part to tick, the note is where the answer goes.
+      (
+        document.getElementById(`${ids}-${first}`) ??
+        document.getElementById(`${ids}-carryOverNote`)
+      )?.focus();
       return;
     }
     if (view.correctionNeedsReason) return setReasonOpen(true);
@@ -130,6 +219,10 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
 
   function send(reasonCode: OverrideReasonCode | null) {
     toast.dismiss();
+    // Blank material rows are not sent; the server's `materials.N.*` errors name sent rows.
+    const sentRows = draft.materials.flatMap((m, i) =>
+      m.label.trim() || m.url.trim() ? [i] : [],
+    );
     startTransition(async () => {
       let result: Result<LessonReportSaved>;
       try {
@@ -141,8 +234,9 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
           topic: draft.topic,
           content: draft.content,
           notCovered: draft.coverage === "partial" ? draft.notCovered : [],
-          carryOverNote: draft.coverage === "partial" ? draft.carryOverNote : "",
-          materials: draft.materials.filter((m) => m.label.trim() || m.url.trim()),
+          carryOverNote:
+            draft.coverage === "partial" ? draft.carryOverNote : "",
+          materials: sentRows.map((i) => draft.materials[i]),
           teacherNote: draft.teacherNote,
           reasonCode,
         });
@@ -152,14 +246,30 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
         return;
       }
       if (!result.ok) {
-        if (result.error.code === "internal") return setError({ kind: "retry" });
+        if (result.error.code === "internal")
+          return setError({ kind: "retry" });
         if (result.error.code === "conflict.stale") {
           setReasonOpen(false);
           return setError({ kind: "stale" });
         }
-        setFields(result.error.fields ?? {});
-        if (result.error.code !== "validation.invalid" || !result.error.fields) setError({ kind: "message", error: result.error });
-        if (result.error.code === "lesson_report.closed" || result.error.code === "lesson_report.session_cancelled") setReasonOpen(false);
+        setFields(
+          Object.fromEntries(
+            Object.entries(result.error.fields ?? {}).map(([path, code]) => [
+              path.replace(
+                /^materials\.(\d+)\./,
+                (_, n: string) => `materials.${sentRows[Number(n)] ?? n}.`,
+              ),
+              code,
+            ]),
+          ),
+        );
+        if (result.error.code !== "validation.invalid" || !result.error.fields)
+          setError({ kind: "message", error: result.error });
+        if (
+          result.error.code === "lesson_report.closed" ||
+          result.error.code === "lesson_report.session_cancelled"
+        )
+          setReasonOpen(false);
         return;
       }
       setReasonOpen(false);
@@ -185,7 +295,11 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
       <LessonHeading view={view} />
       {view.carriedOver && <CarriedOver view={view} />}
       {view.correctionNeedsReason && (
-        <p className="rounded-md border border-warning bg-warning/10 p-3 text-sm" role="status" data-testid="lesson-report-after-window">
+        <p
+          className="rounded-md border border-warning bg-warning/10 p-3 text-sm"
+          role="status"
+          data-testid="lesson-report-after-window"
+        >
           {t("afterWindow", at(view.window.lastEditAt))}
         </p>
       )}
@@ -217,7 +331,9 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
               rows={3}
               maxLength={MAX_LESSON_REPORT_TEXT}
               value={draft.content[p]}
-              onChange={(e) => update({ content: { ...draft.content, [p]: e.target.value } })}
+              onChange={(e) =>
+                update({ content: { ...draft.content, [p]: e.target.value } })
+              }
               {...aria(`content.${p}`)}
             />
             {errorLine(`content.${p}`)}
@@ -225,20 +341,44 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
         ))}
       </fieldset>
 
-      <fieldset className="flex flex-col gap-2" data-testid="lesson-report-coverage">
-        <legend className="mb-1 text-sm font-medium">{t("coverage.label")}</legend>
+      <fieldset
+        className="flex flex-col gap-2"
+        data-testid="lesson-report-coverage"
+      >
+        <legend className="mb-1 text-sm font-medium">
+          {t("coverage.label")}
+        </legend>
         {(["full", "partial"] as const).map((c) => (
-          <label key={c} className="flex min-h-touch items-center gap-3 rounded-md border px-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-            <input type="radio" name={`${ids}-coverage`} value={c} className="size-5" checked={draft.coverage === c} onChange={() => update({ coverage: c })} />
+          <label
+            key={c}
+            className="flex min-h-touch items-center gap-3 rounded-md border px-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+          >
+            <input
+              type="radio"
+              name={`${ids}-coverage`}
+              value={c}
+              className="size-5"
+              checked={draft.coverage === c}
+              onChange={() => update({ coverage: c })}
+            />
             <span>{t(`coverage.${c}`)}</span>
           </label>
         ))}
       </fieldset>
 
       {partial && (
-        <fieldset className="flex flex-col gap-2 rounded-md border border-warning/50 p-3" data-testid="lesson-report-not-covered" aria-describedby={`${ids}-notCovered-hint`}>
-          <legend className="px-1 text-sm font-medium">{t("notCovered")}</legend>
-          <p id={`${ids}-notCovered-hint`} className="text-xs text-muted-foreground">
+        <fieldset
+          className="flex flex-col gap-2 rounded-md border border-warning/50 p-3"
+          data-testid="lesson-report-not-covered"
+          aria-describedby={`${ids}-notCovered-hint`}
+        >
+          <legend className="px-1 text-sm font-medium">
+            {t("notCovered")}
+          </legend>
+          <p
+            id={`${ids}-notCovered-hint`}
+            className="text-xs text-muted-foreground"
+          >
             {t("notCoveredHint")}
           </p>
           {filledParts.map((p, i) => (
@@ -248,7 +388,13 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
                 type="checkbox"
                 className="size-5"
                 checked={draft.notCovered.includes(p)}
-                onChange={(e) => update({ notCovered: e.target.checked ? [...draft.notCovered, p] : draft.notCovered.filter((x) => x !== p) })}
+                onChange={(e) =>
+                  update({
+                    notCovered: e.target.checked
+                      ? [...draft.notCovered, p]
+                      : draft.notCovered.filter((x) => x !== p),
+                  })
+                }
               />
               <span>{t(`part.${p}`)}</span>
             </label>
@@ -268,20 +414,35 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
             />
           </div>
           {fields.notCovered && (
-            <p id={`${ids}-notCovered-error`} role="alert" className="text-sm text-destructive">
+            <p
+              id={`${ids}-notCovered-error`}
+              role="alert"
+              className="text-sm text-destructive"
+            >
               {te("lesson_report.carry_over_required")}
             </p>
           )}
         </fieldset>
       )}
 
-      <fieldset className="flex flex-col gap-3" data-testid="lesson-report-materials">
+      <fieldset
+        className="flex flex-col gap-3"
+        data-testid="lesson-report-materials"
+      >
         <legend className="mb-1 text-sm font-medium">{t("materials")}</legend>
-        {draft.materials.length === 0 && <p className="text-sm text-muted-foreground">{t("materialsEmpty")}</p>}
+        {draft.materials.length === 0 && (
+          <p className="text-sm text-muted-foreground">{t("materialsEmpty")}</p>
+        )}
         {draft.materials.map((m, k) => (
-          <div key={k} className="flex flex-col gap-2 rounded-md border p-3 md:grid md:grid-cols-[1fr_2fr_auto] md:items-end md:border-0 md:p-0">
+          <div
+            key={k}
+            className="flex flex-col gap-2 rounded-md border p-3 md:grid md:grid-cols-[1fr_2fr_auto] md:items-end md:border-0 md:p-0"
+          >
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${ids}-materials.${k}.label`} className="font-normal">
+              <Label
+                htmlFor={`${ids}-materials.${k}.label`}
+                className="font-normal"
+              >
                 {t("materialLabel")}
               </Label>
               <Input
@@ -289,11 +450,20 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
                 value={m.label}
                 maxLength={120}
                 className="h-touch md:h-10"
-                onChange={(e) => update({ materials: draft.materials.map((x, j) => (j === k ? { ...x, label: e.target.value } : x)) })}
+                onChange={(e) =>
+                  update({
+                    materials: draft.materials.map((x, j) =>
+                      j === k ? { ...x, label: e.target.value } : x,
+                    ),
+                  })
+                }
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${ids}-materials.${k}.url`} className="font-normal">
+              <Label
+                htmlFor={`${ids}-materials.${k}.url`}
+                className="font-normal"
+              >
                 {t("materialUrl")}
               </Label>
               <Input
@@ -302,7 +472,13 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
                 maxLength={500}
                 inputMode="url"
                 className="h-touch md:h-10"
-                onChange={(e) => update({ materials: draft.materials.map((x, j) => (j === k ? { ...x, url: e.target.value } : x)) })}
+                onChange={(e) =>
+                  update({
+                    materials: draft.materials.map((x, j) =>
+                      j === k ? { ...x, url: e.target.value } : x,
+                    ),
+                  })
+                }
                 {...aria(`materials.${k}.url`)}
               />
               {errorLine(`materials.${k}.url`)}
@@ -312,14 +488,25 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
               variant="ghost"
               className="h-touch self-end md:h-10"
               aria-label={t("removeMaterial", { label: m.label || m.url })}
-              onClick={() => update({ materials: draft.materials.filter((_, j) => j !== k) })}
+              onClick={() =>
+                update({ materials: draft.materials.filter((_, j) => j !== k) })
+              }
             >
               <Trash2Icon aria-hidden />
             </Button>
           </div>
         ))}
         {draft.materials.length < MAX_REPORT_MATERIALS && (
-          <Button type="button" variant="outline" className="h-touch self-start md:h-10" onClick={() => update({ materials: [...draft.materials, { label: "", url: "" }] })}>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-touch self-start md:h-10"
+            onClick={() =>
+              update({
+                materials: [...draft.materials, { label: "", url: "" }],
+              })
+            }
+          >
             <PlusIcon aria-hidden />
             {t("addMaterial")}
           </Button>
@@ -337,7 +524,10 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
           aria-describedby={`${ids}-teacherNote-hint`}
           onChange={(e) => update({ teacherNote: e.target.value })}
         />
-        <p id={`${ids}-teacherNote-hint`} className="text-xs text-muted-foreground">
+        <p
+          id={`${ids}-teacherNote-hint`}
+          className="text-xs text-muted-foreground"
+        >
           {t("teacherNoteHint")}
         </p>
       </div>
@@ -345,15 +535,32 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
       <div
         className={cn(
           "sticky z-30 -mx-4 flex flex-col gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-t-0 md:bg-transparent md:px-0 md:py-0",
-          aboveBottomNav ? "bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]" : "bottom-0",
+          aboveBottomNav
+            ? "bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"
+            : "bottom-0",
         )}
         data-testid="lesson-report-save-bar"
       >
         {error && (
-          <div role="alert" className="flex flex-col gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" data-testid="lesson-report-error">
-            <p>{error.kind === "retry" ? t("saveFailed") : error.kind === "stale" ? t("stale") : errorText(error.error)}</p>
+          <div
+            role="alert"
+            className="flex flex-col gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+            data-testid="lesson-report-error"
+          >
+            <p>
+              {error.kind === "retry"
+                ? t("saveFailed")
+                : error.kind === "stale"
+                  ? t("stale")
+                  : errorText(error.error)}
+            </p>
             {error.kind === "stale" && (
-              <Button type="button" variant="outline" className="h-touch self-start md:h-10" onClick={() => window.location.reload()}>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-touch self-start md:h-10"
+                onClick={() => window.location.reload()}
+              >
                 <RotateCwIcon aria-hidden />
                 {t("reload")}
               </Button>
@@ -361,10 +568,24 @@ function EditableReport({ view, aboveBottomNav }: { view: LessonReportView; abov
           </div>
         )}
         <div className="flex flex-col gap-1 md:flex-row md:items-center md:gap-4">
-          <Button type="submit" size="lg" className="w-full md:h-10 md:w-auto md:text-sm" disabled={pending || error?.kind === "stale"} data-testid="lesson-report-save">
-            {pending ? t("saving") : error?.kind === "retry" ? t("retry") : t("save")}
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full md:h-10 md:w-auto md:text-sm"
+            disabled={pending || error?.kind === "stale"}
+            data-testid="lesson-report-save"
+          >
+            {pending
+              ? t("saving")
+              : error?.kind === "retry"
+                ? t("retry")
+                : t("save")}
           </Button>
-          {view.savedAt && <p className="text-xs text-muted-foreground">{t("lastSaved", at(view.savedAt))}</p>}
+          {view.savedAt && (
+            <p className="text-xs text-muted-foreground">
+              {t("lastSaved", at(view.savedAt))}
+            </p>
+          )}
         </div>
       </div>
 
@@ -384,18 +605,27 @@ function CarriedOver({ view }: { view: LessonReportView }) {
   const c = view.carriedOver!;
   const parts = CONTENT_PARTS.filter((p) => c.parts[p]);
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-warning bg-warning/10 p-3 text-sm" role="status" data-testid="lesson-report-carried">
+    <div
+      className="flex flex-col gap-1 rounded-md border border-warning bg-warning/10 p-3 text-sm"
+      role="status"
+      data-testid="lesson-report-carried"
+    >
       <p>{c.sameLesson ? t("carriedSame") : t("carriedOther")}</p>
       {!c.sameLesson && parts.length > 0 && (
         <ul className="flex list-disc flex-col gap-1 pl-5">
           {parts.map((p) => (
             <li key={p} className="break-words whitespace-pre-line">
-              <span className="font-medium">{t(`part.${p}`)}:</span> {c.parts[p]}
+              <span className="font-medium">{t(`part.${p}`)}:</span>{" "}
+              {c.parts[p]}
             </li>
           ))}
         </ul>
       )}
-      {c.note && <p className="break-words whitespace-pre-line">{t("carriedNote", { note: c.note })}</p>}
+      {c.note && (
+        <p className="break-words whitespace-pre-line">
+          {t("carriedNote", { note: c.note })}
+        </p>
+      )}
     </div>
   );
 }
@@ -414,6 +644,7 @@ function ReasonDialog({
   onConfirm: (code: OverrideReasonCode) => void;
 }) {
   const t = useTranslations("lessonReport.reasonDialog");
+  const tr = useTranslations("lessonReport");
   const ta = useTranslations("attendance");
   const ids = useId();
   const [reason, setReason] = useState<OverrideReasonCode | "">("");
@@ -452,18 +683,30 @@ function ReasonDialog({
               </SelectContent>
             </Select>
             {missing && (
-              <p className="text-xs text-destructive" id={`${ids}-reason-error`}>
+              <p
+                className="text-xs text-destructive"
+                id={`${ids}-reason-error`}
+              >
                 {t("error")}
               </p>
             )}
           </div>
           {error && (
-            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+            <p
+              role="alert"
+              className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+            >
               {error}
             </p>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" className="h-touch md:h-10" onClick={() => onOpenChange(false)} disabled={pending}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-touch md:h-10"
+              onClick={() => onOpenChange(false)}
+              disabled={pending}
+            >
               {t("cancel")}
             </Button>
             <Button
@@ -475,7 +718,7 @@ function ReasonDialog({
                 onConfirm(reason);
               }}
             >
-              {pending ? "…" : t("submit")}
+              {pending ? tr("saving") : t("submit")}
             </Button>
           </DialogFooter>
         </div>
@@ -484,7 +727,13 @@ function ReasonDialog({
   );
 }
 
-function ReadOnlyReport({ view, attendanceHref }: { view: LessonReportView; attendanceHref?: string }) {
+function ReadOnlyReport({
+  view,
+  attendanceHref,
+}: {
+  view: LessonReportView;
+  attendanceHref?: string;
+}) {
   const t = useTranslations("lessonReport");
   const reason = view.readOnlyReason;
   const note =
@@ -504,10 +753,18 @@ function ReadOnlyReport({ view, attendanceHref }: { view: LessonReportView; atte
   return (
     <div className="flex flex-col gap-4" data-testid="lesson-report-read-only">
       {note && (
-        <div className="flex flex-col gap-2 rounded-md bg-muted p-3 text-sm" role="status" data-testid="lesson-report-read-only-note">
+        <div
+          className="flex flex-col gap-2 rounded-md bg-muted p-3 text-sm"
+          role="status"
+          data-testid="lesson-report-read-only-note"
+        >
           <p>{note}</p>
           {reason === "not_taught" && attendanceHref && (
-            <Button asChild variant="outline" className="h-touch self-start md:h-10">
+            <Button
+              asChild
+              variant="outline"
+              className="h-touch self-start md:h-10"
+            >
               <a href={attendanceHref}>{t("attendanceLink")}</a>
             </Button>
           )}
@@ -515,42 +772,78 @@ function ReadOnlyReport({ view, attendanceHref }: { view: LessonReportView; atte
       )}
       {!saved ? (
         reason !== "not_taught" && (
-          <p className="text-sm text-muted-foreground" data-testid="lesson-report-none">
+          <p
+            className="text-sm text-muted-foreground"
+            data-testid="lesson-report-none"
+          >
             {t("readOnly.none")}
           </p>
         )
       ) : (
-        <dl className="flex flex-col gap-3 text-sm">
+        <>
           {view.lesson && <LessonHeading view={view} />}
-          <ReadField label={t("topic")} value={f.topic} />
-          {CONTENT_PARTS.map((p) => f.content[p] && !f.notCovered.includes(p) && <ReadField key={p} label={t(`part.${p}`)} value={f.content[p]!} />)}
-          <ReadField label={t("coverage.label")} value={t(`coverage.${f.coverage}`)} />
-          {f.coverage === "partial" && (
+          <dl className="flex flex-col gap-3 text-sm">
+            <ReadField label={t("topic")} value={f.topic} />
+            {CONTENT_PARTS.map(
+              (p) =>
+                f.content[p] &&
+                !f.notCovered.includes(p) && (
+                  <ReadField
+                    key={p}
+                    label={t(`part.${p}`)}
+                    value={f.content[p]!}
+                  />
+                ),
+            )}
             <ReadField
-              label={t("notCovered")}
-              value={[...f.notCovered.map((p) => `${t(`part.${p}`)}: ${f.content[p] ?? ""}`), f.carryOverNote ?? ""].filter(Boolean).join("\n")}
+              label={t("coverage.label")}
+              value={t(`coverage.${f.coverage}`)}
             />
-          )}
-          {f.materials.length > 0 && (
-            <div className="flex flex-col gap-0.5">
-              <dt className="text-muted-foreground">{t("materials")}</dt>
-              <dd>
-                <ul className="flex flex-col gap-1">
-                  {f.materials.map((m, i) => (
-                    <li key={i}>
-                      <a href={m.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-h-touch items-center gap-1 break-all text-primary underline md:min-h-0">
-                        {m.label || m.url}
-                        <ExternalLinkIcon aria-hidden className="size-3.5" />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </div>
-          )}
-          {f.teacherNote && <ReadField label={t("teacherNote")} value={f.teacherNote} />}
-          {view.savedAt && <p className="text-xs text-muted-foreground">{t("lastSaved", at(view.savedAt))}</p>}
-        </dl>
+            {f.coverage === "partial" && (
+              <ReadField
+                label={t("notCovered")}
+                value={[
+                  ...f.notCovered.map(
+                    (p) => `${t(`part.${p}`)}: ${f.content[p] ?? ""}`,
+                  ),
+                  f.carryOverNote ?? "",
+                ]
+                  .filter(Boolean)
+                  .join("\n")}
+              />
+            )}
+            {f.materials.length > 0 && (
+              <div className="flex flex-col gap-0.5">
+                <dt className="text-muted-foreground">{t("materials")}</dt>
+                <dd>
+                  <ul className="flex flex-col gap-1">
+                    {f.materials.map((m, i) => (
+                      <li key={i}>
+                        <a
+                          href={m.url}
+                          target="_blank"
+                          rel="noopener noreferrer nofollow"
+                          className="inline-flex min-h-touch items-center gap-1 break-all text-primary underline md:min-h-0"
+                        >
+                          {m.label || m.url}
+                          <ExternalLinkIcon aria-hidden className="size-3.5" />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+            )}
+            {f.teacherNote && (
+              <ReadField label={t("teacherNote")} value={f.teacherNote} />
+            )}
+            {view.savedAt && (
+              <p className="text-xs text-muted-foreground">
+                {t("lastSaved", at(view.savedAt))}
+              </p>
+            )}
+          </dl>
+        </>
       )}
     </div>
   );

@@ -15,13 +15,13 @@ import type { SaveLessonReportInput } from "@/features/lesson-reports/form";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
-const [A] = SEED_TENANTS;
+const [A, TB] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
 const sc = A.records.schedule;
 
-function ctx(role: StaffRole): UserContext {
-  const u = A.users.find((x) => x.role === role)!;
-  return { tenantId: A.id, userId: u.id, role, branchIds: role === "owner" ? A.branches.map((b) => b.id) : u.branchIds };
+function ctx(role: StaffRole, t = A): UserContext {
+  const u = t.users.find((x) => x.role === role)!;
+  return { tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds };
 }
 const COURSE = A.records.courses.find((c) => c.branchIds.length === 2)!;
 const ME = sc.teachers.find((t) => t.appUserId === A.users.find((u) => u.role === "teacher")!.id)!;
@@ -204,6 +204,19 @@ describe("save (AC2, AC4)", () => {
     });
   });
 
+  it("the owner inside the window: lesson_report.corrected without a reason", async () => {
+    await rolledBack(async (tx) => {
+      const { ids } = await makeClass(tx, [{ status: "taught", when: "recent", lesson: 1 }]);
+      const o = ctx("owner");
+      expect((await get(tx, o, ids[0]))!.correctionNeedsReason).toBe(false);
+      expect(await save(tx, o, body(ids[0], { syllabusLessonId: lesson(1).id }))).toMatchObject({ ok: true, data: { created: true } });
+      const [row] = await rows<{ id: string }>(tx, sql`select id from lesson_report where class_session_id = ${ids[0]}`);
+      const [a] = await audits(tx, row.id);
+      expect(a).toMatchObject({ action: "lesson_report.corrected", data: { created: true, afterWindow: false, previousCoverage: null } });
+      expect(a.data).not.toHaveProperty("reasonCode");
+    });
+  });
+
   it("a cancelled session has no report", async () => {
     await rolledBack(async (tx) => {
       const { ids } = await makeClass(tx, [{ status: "cancelled", when: "recent", lesson: 1 }]);
@@ -264,6 +277,13 @@ describe("who (AC6, defaults row 40)", () => {
       await expect(get(tx, ctx("hr"), ids[0])).rejects.toBeInstanceOf(ForbiddenError);
       expect((await get(tx, ctx("accountant"), ids[0]))!.readOnlyReason).toBe("role");
       await expect(save(tx, ctx("accountant"), body(ids[0]))).rejects.toBeInstanceOf(ForbiddenError);
+      // A branch manager of branch 2 only, and another center's owner, do not find it.
+      const m2 = { ...ctx("branch_manager"), branchIds: [A.branches[1].id] };
+      expect(await get(tx, m2, ids[0])).toBeNull();
+      expect(await save(tx, m2, body(ids[0]))).toMatchObject({ ok: false, error: { code: "not_found" } });
+      const otherOwner = ctx("owner", TB);
+      expect(await get(tx, otherOwner, ids[0])).toBeNull();
+      expect(await save(tx, otherOwner, body(ids[0]))).toMatchObject({ ok: false, error: { code: "not_found" } });
       // Sales of branch 2 only.
       expect(await get(tx, ctx("sales"), ids[0])).toBeNull();
       await expect(save(tx, ctx("sales"), body(ids[0]))).rejects.toBeInstanceOf(ForbiddenError);
