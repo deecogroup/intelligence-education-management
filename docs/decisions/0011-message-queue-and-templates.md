@@ -475,9 +475,11 @@ recipient's account by the rule of "Which portal account a link opens" (§4) and
 from the tenant setting `portal.link_valid_days` (default 7); the portal redeems it with
 `app_portal_link_redeem(...)` (anonymous only): single use, no reuse window (the link route
 redeems on a button press, not on GET, so chat previews do not spend it), per-IP throttle shared
-with code checks, access re-checked, students refreshed. Target paths are portal pages only
-(`/portal` and below). Stored message texts never contain a token
-(`message_rendered_text_no_link_token_check`; the worker stores `redactPortalLinkTokens(text)`).
+with code checks, access re-checked (including that the account still holds the phone the link
+was sent to), students refreshed. A new link for a message ends its earlier unused ones, so each
+retry's text carries the only live link. Target paths are portal pages only (`/portal` and
+below). Stored message texts and params never contain a token (`message_no_link_token_check`;
+the worker stores `redactPortalLinkTokens(text)` and never puts the link in `params`).
 
 ### 6. `message_send_log` stays, for one-time codes only
 

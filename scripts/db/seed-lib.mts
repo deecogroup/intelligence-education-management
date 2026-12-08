@@ -521,6 +521,7 @@ async function seedMessageDelivery(tx: Tx, t: SeedTenant): Promise<void> {
     targetPath: "/portal",
     tokenHash: unusableHash(),
     messageId: sentMessageSeedId(t),
+    sentToPhone: t.records.portalAccount.phone,
     expiresAt: new Date(Date.now() + 3600 * 1000),
   });
 }

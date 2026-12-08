@@ -6309,9 +6309,9 @@
           "name": "message_rendered_text_check",
           "value": "\"message\".\"rendered_text\" is null or (btrim(\"message\".\"rendered_text\") <> '' and char_length(\"message\".\"rendered_text\") <= 2000)"
         },
-        "message_rendered_text_no_link_token_check": {
-          "name": "message_rendered_text_no_link_token_check",
-          "value": "\"message\".\"rendered_text\" is null or \"message\".\"rendered_text\" !~ '/l/[A-Za-z0-9_-]{16}'"
+        "message_no_link_token_check": {
+          "name": "message_no_link_token_check",
+          "value": "(\"message\".\"rendered_text\" is null or \"message\".\"rendered_text\" !~ '/l/[A-Za-z0-9_-]{16}') and \"message\".\"params\"::text !~ '/l/[A-Za-z0-9_-]{16}'"
         },
         "message_attempts_check": {
           "name": "message_attempts_check",
@@ -8144,6 +8144,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "sent_to_phone": {
+          "name": "sent_to_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "expires_at": {
           "name": "expires_at",
           "type": "timestamp with time zone",
@@ -8288,13 +8294,17 @@
       },
       "policies": {},
       "checkConstraints": {
+        "portal_link_token_sent_to_phone_check": {
+          "name": "portal_link_token_sent_to_phone_check",
+          "value": "\"portal_link_token\".\"sent_to_phone\" ~ '^0[0-9]{9}$'"
+        },
         "portal_link_token_token_hash_check": {
           "name": "portal_link_token_token_hash_check",
           "value": "\"portal_link_token\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
         },
         "portal_link_token_target_path_check": {
           "name": "portal_link_token_target_path_check",
-          "value": "\"portal_link_token\".\"target_path\" ~ '^/portal(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?([?][A-Za-z0-9._~=&%-]*)?$' and char_length(\"portal_link_token\".\"target_path\") <= 500"
+          "value": "\"portal_link_token\".\"target_path\" ~ '^/portal(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?([?][A-Za-z0-9._~=&-]*)?$' and char_length(\"portal_link_token\".\"target_path\") <= 500"
         },
         "portal_link_token_expires_check": {
           "name": "portal_link_token_expires_check",

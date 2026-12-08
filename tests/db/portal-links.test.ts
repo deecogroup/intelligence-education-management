@@ -13,6 +13,7 @@ import { type StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { anonymousContext, type RequestContext } from "@/db/context";
 import { generatePortalLinkToken, hashPortalLinkToken, isPortalLinkTargetPath, redactPortalLinkTokens } from "@/lib/auth/portal/link-contract";
+import { ipRateLimitBucket } from "@/lib/auth/rate-limit";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
@@ -90,7 +91,7 @@ async function linkMessage(tx: Tx, id: string, type = "consent_request", kind: "
     sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id,
                              related_type, related_id, occasion)
         values (${id}, ${A.id}, ${b}, ${type}, ${kind}, ${studentId}, ${kind === "guardian" ? portal.guardianId : null},
-                'student', ${studentId}, 'test0039')`,
+                'student', ${studentId}, ${`test0039_${id.slice(-4)}`})`,
   );
 }
 
@@ -188,6 +189,7 @@ describe("app_portal_link_create (#79 AC1)", () => {
         "/l/abc",
         "/portal\\evil",
         "/portal/x y",
+        "/portal?next=%2F%2Fevil.example",
         "/portal/\nx",
         "",
         `/portal/${"a".repeat(500)}`,
@@ -253,8 +255,8 @@ describe("app_portal_link_create (#79 AC1)", () => {
         insert: (
           await failsInSavepoint(
             tx,
-            sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, expires_at)
-                values (${A.id}, ${portal.id}, '/portal', ${"d2".repeat(32)}, now() + interval '1 day')`,
+            sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, sent_to_phone, expires_at)
+                values (${A.id}, ${portal.id}, '/portal', ${"d2".repeat(32)}, ${portal.phone}, now() + interval '1 day')`,
           )
         ).message,
         select: (await failsInSavepoint(tx, sql`select token_hash, portal_account_id, target_path from portal_link_token`)).message,
@@ -266,7 +268,7 @@ describe("app_portal_link_create (#79 AC1)", () => {
 });
 
 describe("app_portal_link_redeem (#79 AC2-AC7)", () => {
-  it("opens the account once and returns the target; a replay answers 'used' with the phone", async () => {
+  it("opens the account once and returns the target; a replay answers 'used' with the phone it was sent to", async () => {
     const r = await inRolledBack(system(), async (tx) => {
       const { hash } = await minted(tx, 10, "/portal/learning?student=x");
       const first = await redeem(tx, hash);
@@ -294,7 +296,7 @@ describe("app_portal_link_redeem (#79 AC2-AC7)", () => {
       student_ids: [],
       target_path: "/portal/learning?student=x",
       phone: portal.phone,
-      phone_masked: null,
+      phone_masked: masked,
     });
     expect(r.failures).toBe(0);
   });
@@ -412,9 +414,36 @@ describe("app_portal_link_redeem (#79 AC2-AC7)", () => {
         (await q("nonsense", 20, 15)).code,
         (await q(null, 0, 15)).code,
         (await q(null, 20, 0)).code,
+        // Same buckets, other spellings than ipRateLimitBucket(): another advisory lock key.
+        (await q("198.51.100.7", 20, 15)).code,
+        (await q("2001:db8::/64", 20, 15)).code,
+        (await q("2001:0db8:0:0::/64", 20, 15)).code,
+        (await q("2001:DB8:0:0::/64", 20, 15)).code,
+        (await q("::FFFF:198.51.100.7/128", 20, 15)).code,
+        (await q("::ffff:c633:6407/128", 20, 15)).code,
       ];
     });
-    expect(r).toEqual(Array(5).fill("22023"));
+    expect(r).toEqual(Array(11).fill("22023"));
+  });
+
+  it("accepts every bucket ipRateLimitBucket() produces", async () => {
+    const buckets = ["198.51.100.7", "2001:db8::1", "2001:db8:0:1:2:3:4:5", "2001:db8:a:b::9", "::ffff:198.51.100.7", "::1"].map(
+      (ip) => ipRateLimitBucket(ip)!,
+    );
+    expect(buckets).toEqual([
+      "198.51.100.7/32",
+      "2001:db8:0:0::/64",
+      "2001:db8:0:1::/64",
+      "2001:db8:a:b::/64",
+      "::ffff:198.51.100.7/128",
+      "0:0:0:0::/64",
+    ]);
+    const r = await inRolledBack(anon(), async (tx) => {
+      const out: string[] = [];
+      for (const b of buckets) out.push((await redeem(tx, "f6".repeat(32), b)).outcome);
+      return out;
+    });
+    expect(r).toEqual(Array(buckets.length).fill("not_found"));
   });
 
   it("starts no session for an account that lost access, and consumes the link once (AC4)", async () => {
@@ -460,8 +489,8 @@ describe("app_portal_link_redeem (#79 AC2-AC7)", () => {
         await linkMessage(tx, msgId(22));
         await tx.execute(sql`alter table portal_link_token disable trigger portal_link_token_guard`);
         await tx.execute(
-          sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, message_id, created_at, expires_at)
-              values (${A.id}, ${portal.id}, '/portal/consent', ${"aa".repeat(32)}, ${msgId(22)}, now() - interval '8 days', now() - interval '1 day')`,
+          sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, message_id, sent_to_phone, created_at, expires_at)
+              values (${A.id}, ${portal.id}, '/portal/consent', ${"aa".repeat(32)}, ${msgId(22)}, ${portal.phone}, now() - interval '8 days', now() - interval '1 day')`,
         );
         await tx.execute(sql`alter table portal_link_token enable trigger portal_link_token_guard`);
         await setRequestContext(tx, anon());
@@ -470,7 +499,7 @@ describe("app_portal_link_redeem (#79 AC2-AC7)", () => {
       owner.db,
     );
     expect(r).toEqual({
-      out: { outcome: "expired", portal_account_id: null, kind: null, student_ids: [], target_path: "/portal/consent", phone: portal.phone, phone_masked: null },
+      out: { outcome: "expired", portal_account_id: null, kind: null, student_ids: [], target_path: "/portal/consent", phone: portal.phone, phone_masked: masked },
       failures: 0,
     });
   });
@@ -480,6 +509,145 @@ describe("app_portal_link_redeem (#79 AC2-AC7)", () => {
       const e = await pgError(inRolledBack(c, (tx) => redeem(tx, "f5".repeat(32))));
       expect(e.code, c.role ?? c.actorType).toBe("42501");
     }
+  });
+});
+
+describe("a link is bound to the phone it was sent to (review of PR 239)", () => {
+  const NEW_PHONE = "0900000039";
+
+  it("a live link stops working when the account moves to the holder's new phone; a used one returns no phone", async () => {
+    // The real move: staff correct the parent's phone, the parent signs in with a code on the
+    // new phone, app_portal_open_account moves the account. Its code must come from a request
+    // that started before this transaction (0009), so an earlier transaction is opened first and
+    // commits the code row midway (deleted afterwards).
+    const rawDb = postgres(process.env.DATABASE_URL!, { max: 2, onnotice: () => {} });
+    const step = await rawDb.reserve();
+    let codeId: string | null = null;
+    try {
+      await step`begin`;
+      await step`select now()`;
+      const r = await inRolledBack(system(), async (tx) => {
+        const before = await minted(tx, 40); // redeemed before the move
+        const live = await minted(tx, 41); // still live at the move
+        const usedBefore = await redeem(tx, before.hash);
+        await setRequestContext(tx, staff("owner"));
+        await tx.execute(sql`update guardian set phone = ${NEW_PHONE} where id = ${portal.guardianId}`);
+        await step`select set_config('app.tenant_id', ${A.id}, true), set_config('app.actor_type', 'anonymous', true),
+          set_config('app.user_id', '', true), set_config('app.role', '', true), set_config('app.branch_ids', '', true)`;
+        const [code] = await step<{ id: string }[]>`insert into one_time_code (tenant_id, phone, code_hash, channel, expires_at)
+          values (${A.id}, ${NEW_PHONE}, ${"0".repeat(64)}, 'sms', now() + interval '5 minutes') returning id`;
+        await step`commit`;
+        codeId = code.id;
+        await setRequestContext(tx, anon());
+        await tx.execute(sql`update one_time_code set attempts = attempts + 1, consumed_at = now() where id = ${codeId}`);
+        const [moved] = await rows<{ outcome: string; portal_account_id: string; phone_moved: boolean }>(
+          tx,
+          sql`select outcome, portal_account_id::text, phone_moved from app_portal_open_account(${codeId})`,
+        );
+        return {
+          usedBefore: usedBefore.outcome,
+          moved,
+          live: await redeem(tx, live.hash),
+          liveAgain: await redeem(tx, live.hash),
+          before: await redeem(tx, before.hash),
+        };
+      });
+      expect(r.usedBefore).toBe("signed_in");
+      expect(r.moved).toEqual({ outcome: "signed_in", portal_account_id: portal.id, phone_moved: true });
+      // The holder of the old number gets no session, only the masked number it was sent to.
+      expect(r.live).toEqual({
+        outcome: "not_eligible",
+        portal_account_id: portal.id,
+        kind: "guardian",
+        student_ids: [],
+        target_path: null,
+        phone: null,
+        phone_masked: masked,
+      });
+      const nothing = { portal_account_id: null, kind: null, student_ids: [], target_path: null, phone: null, phone_masked: null };
+      expect(r.liveAgain).toEqual({ outcome: "used", ...nothing });
+      // Never the new number (nor the old one: the account no longer holds it).
+      expect(r.before).toEqual({ outcome: "used", ...nothing });
+    } finally {
+      if (codeId) {
+        await rawDb.begin(async (c) => {
+          await c`select set_config('app.tenant_id', ${A.id}, true), set_config('app.actor_type', 'anonymous', true),
+            set_config('app.user_id', '', true), set_config('app.role', '', true), set_config('app.branch_ids', '', true)`;
+          await c`delete from one_time_code where id = ${codeId}`;
+        });
+      } else {
+        await step`rollback`.catch(() => {});
+      }
+      step.release();
+      await rawDb.end({ timeout: 5 });
+    }
+  });
+
+  it("stores the account's phone at minting; a link whose phone the account no longer holds is refused", async () => {
+    // A link sent to another number than the account's (as left by a move and back) never opens it.
+    const r = await inRolledBack(
+      system(),
+      async (tx) => {
+        const { hash } = await minted(tx, 42);
+        const [{ p }] = await rows<{ p: string }>(tx, sql`select sent_to_phone as p from portal_link_token where token_hash = ${hash}`);
+        await setRequestContext(tx, system());
+        await linkMessage(tx, msgId(43));
+        await tx.execute(
+          sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, message_id, sent_to_phone, expires_at)
+              values (${A.id}, ${portal.id}, '/portal', ${"a9".repeat(32)}, ${msgId(43)}, '0900000038', now() + interval '1 day')`,
+        );
+        await setRequestContext(tx, anon());
+        return { p, other: await redeem(tx, "a9".repeat(32)) };
+      },
+      owner.db,
+    );
+    expect(r.p).toBe(portal.phone);
+    expect(r.other).toMatchObject({ outcome: "not_eligible", portal_account_id: portal.id, phone: null, phone_masked: "*******038" });
+  });
+});
+
+describe("one live link per message (review of PR 239)", () => {
+  it("a new link for a message ends the earlier unused ones; the earlier one answers 'expired'", async () => {
+    const r = await inRolledBack(
+      system(),
+      async (tx) => {
+        await linkMessage(tx, msgId(50));
+        // A link of an earlier attempt (an earlier transaction: created an hour ago).
+        await tx.execute(sql`alter table portal_link_token disable trigger portal_link_token_guard`);
+        await tx.execute(
+          sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, message_id, sent_to_phone, created_at, expires_at)
+              values (${A.id}, ${portal.id}, '/portal/consent', ${"b0".repeat(32)}, ${msgId(50)}, ${portal.phone}, now() - interval '1 hour', now() + interval '6 days')`,
+        );
+        await tx.execute(sql`alter table portal_link_token enable trigger portal_link_token_guard`);
+        // Two more attempts in this transaction: the first of them is marked used by the second.
+        const second = await create(tx, msgId(50), "b1".repeat(32));
+        const third = await create(tx, msgId(50), "b2".repeat(32));
+        await setRequestContext(tx, anon());
+        return {
+          created: [second.length, third.length],
+          old: await redeem(tx, "b0".repeat(32)),
+          second: (await redeem(tx, "b1".repeat(32))).outcome,
+          third: (await redeem(tx, "b2".repeat(32))).outcome,
+        };
+      },
+      owner.db,
+    );
+    expect(r.created).toEqual([1, 1]);
+    expect(r.old).toMatchObject({ outcome: "expired", portal_account_id: null, target_path: "/portal/consent", phone_masked: masked });
+    expect(r.second).toBe("used");
+    expect(r.third).toBe("signed_in");
+  });
+
+  it("leaves other messages' links alone", async () => {
+    const r = await inRolledBack(system(), async (tx) => {
+      const a = await minted(tx, 51);
+      await setRequestContext(tx, system());
+      await linkMessage(tx, msgId(52));
+      await create(tx, msgId(52), "b3".repeat(32));
+      await setRequestContext(tx, anon());
+      return [(await redeem(tx, a.hash)).outcome, (await redeem(tx, "b3".repeat(32))).outcome];
+    });
+    expect(r).toEqual(["signed_in", "signed_in"]);
   });
 });
 
@@ -494,8 +662,29 @@ describe("tokens never stored in message texts (#79 AC6, roles denied)", () => {
       await tx.execute(sql`update message set rendered_text = ${stored} where id = ${msgId(30)}`);
       return { raw: raw.message, stored };
     });
-    expect(r.raw).toMatch(/message_rendered_text_no_link_token_check/);
+    expect(r.raw).toMatch(/message_no_link_token_check/);
     expect(r.stored).not.toContain(token);
+  });
+
+  it("refuses a link token in the message's params too", async () => {
+    const token = generatePortalLinkToken();
+    const r = await inRolledBack(system(), async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const studentId = portal.studentIds[0];
+      const [{ b }] = await rows<{ b: string }>(tx, sql`select branch_id as b from student where id = ${studentId}`);
+      await setRequestContext(tx, system());
+      const params = JSON.stringify({ lien_ket: `https://${A.subdomain}.example.com/l/${token}` });
+      return (
+        await failsInSavepoint(
+          tx,
+          sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id,
+                                   related_type, related_id, occasion, params)
+              values (${msgId(31)}, ${A.id}, ${b}, 'consent_request', 'guardian', ${studentId}, ${portal.guardianId},
+                      'student', ${studentId}, 'test0039', ${params}::jsonb)`,
+        )
+      ).message;
+    });
+    expect(r).toMatch(/message_no_link_token_check/);
   });
 });
 
@@ -526,7 +715,7 @@ describe("rollback of 0039 (drizzle/down/0039_portal_links.sql)", () => {
   const state = async (tx: postgres.TransactionSql) => ({
     fns: (await tx`select count(*)::int as n from pg_proc where proname in ('app_portal_link_create', 'app_portal_link_redeem', 'app_tenant_subdomain')`)[0].n as number,
     insert: (await tx`select has_table_privilege('iem_app', 'portal_link_token', 'INSERT') as x`)[0].x as boolean,
-    textCheck: (await tx`select count(*)::int as n from pg_constraint where conname = 'message_rendered_text_no_link_token_check'`)[0].n as number,
+    textCheck: (await tx`select count(*)::int as n from pg_constraint where conname = 'message_no_link_token_check'`)[0].n as number,
     action: ((await tx`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'audit_log_action_check'`)[0].d as string).includes("portal.link_sign_in"),
   });
 

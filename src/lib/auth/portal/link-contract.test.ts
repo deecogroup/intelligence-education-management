@@ -38,6 +38,7 @@ describe("portal link contract (issue #79)", () => {
       "/portal/a\\b",
       "/portal/x y",
       "/portal/%2e%2e",
+      "/portal?next=%2F%2Fevil.example",
       `/portal/${"a".repeat(500)}`,
     ]) {
       expect(isPortalLinkTargetPath(bad), bad).toBe(false);

@@ -1184,8 +1184,8 @@ describe("portal_link_token (#74 AC4; access narrowed by 0039)", () => {
   // tested here as the owner role in the same request contexts.
   const HASH = "ab".repeat(32);
   const create = (t = A, hash = HASH, extra = sql``, extraValues = sql``) =>
-    sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, expires_at ${extra})
-        values (${t.id}, ${t.records.portalAccount.id}, '/portal/bao-cao', ${hash}, now() + interval '7 days' ${extraValues})`;
+    sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, sent_to_phone, expires_at ${extra})
+        values (${t.id}, ${t.records.portalAccount.id}, '/portal/bao-cao', ${hash}, ${t.records.portalAccount.phone}, now() + interval '7 days' ${extraValues})`;
   const tokenCount = sql`select count(*)::int as n from portal_link_token`;
   const ownerFailsIn = (c: RequestContext, q: ReturnType<typeof sql>) =>
     pgError(inRolledBack(c, (tx) => tx.execute(q), owner.db));
@@ -1198,7 +1198,7 @@ describe("portal_link_token (#74 AC4; access narrowed by 0039)", () => {
       sql`select column_name from information_schema.columns where table_name = 'portal_link_token' order by 1`,
     );
     expect(r.map((x) => x.column_name)).toEqual(
-      ["created_at", "expires_at", "id", "message_id", "portal_account_id", "target_path", "tenant_id", "token_hash", "used_at"],
+      ["created_at", "expires_at", "id", "message_id", "portal_account_id", "sent_to_phone", "target_path", "tenant_id", "token_hash", "used_at"],
     );
     expect((await ownerFailsIn(system(), create(A, "not-a-hash"))).message).toMatch(/portal_link_token_token_hash_check/);
   });
@@ -1212,33 +1212,42 @@ describe("portal_link_token (#74 AC4; access narrowed by 0039)", () => {
     }
   });
 
-  it("policies: only the system actor inserts (no read back); only the anonymous actor reads", async () => {
+  it("policies: only the system actor inserts; the anonymous actor and the owner role as system read", async () => {
     for (const role of ["owner", "branch_manager", "teacher"] as const) {
       expect(await ownerCount(staff(role), tokenCount), role).toBe(0);
       expect((await ownerFailsIn(staff(role), create())).message, role).toMatch(/row-level security/);
     }
     expect(await ownerCount(anonymousContext(A.id), tokenCount)).toBeGreaterThanOrEqual(1);
-    expect(await ownerCount(system(), tokenCount)).toBe(0);
+    // Since 0039 the system actor reads and updates links when the current user is the owner
+    // role (app_portal_link_create ends a message's earlier links); the app role has neither
+    // privilege, so a job running as the app role still reads and updates none.
+    expect(await ownerCount(system(), tokenCount)).toBeGreaterThanOrEqual(1);
     const r = await inRolledBack(
       system(),
       async (tx) => ({
         created: await affected(tx, create()),
-        updated: await affected(tx, sql`update portal_link_token set expires_at = now() + interval '1 second'`),
+        updated: await affected(tx, sql`update portal_link_token set expires_at = now() + interval '1 second' where token_hash = ${HASH}`),
         deleted: await affected(tx, sql`delete from portal_link_token`),
       }),
       owner.db,
     );
-    expect(r).toEqual({ created: 1, updated: 0, deleted: 0 });
-    expect((await ownerFailsIn(system(), sql`${create()} returning id`)).message).toMatch(/row-level security/);
+    expect(r).toEqual({ created: 1, updated: 1, deleted: 0 });
+    // The system branch names the owner role, so the app role in a system context would see no
+    // row even if it were granted the privileges by mistake.
+    const [pol] = await rows<{ q: string }>(
+      owner.db,
+      sql`select qual as q from pg_policies where tablename = 'portal_link_token' and policyname = 'portal_link_token_update'`,
+    );
+    expect(pol.q).toMatch(/'system'[^]*iem_owner/);
     expect((await ownerFailsIn(anonymousContext(A.id), create())).message).toMatch(/row-level security/);
   });
 
   it("a link lives at most 30 days", async () => {
-    const long = sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, expires_at)
-                     values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${HASH}, now() + interval '30 days 1 second')`;
+    const long = sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, sent_to_phone, expires_at)
+                     values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${HASH}, ${A.records.portalAccount.phone}, now() + interval '30 days 1 second')`;
     expect((await ownerFailsIn(system(), long)).message).toMatch(/portal_link_token_expires_check/);
-    const max = sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, expires_at)
-                    values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${HASH}, now() + interval '30 days')`;
+    const max = sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, sent_to_phone, expires_at)
+                    values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${HASH}, ${A.records.portalAccount.phone}, now() + interval '30 days')`;
     expect(await inRolledBack(system(), (tx) => affected(tx, max), owner.db)).toBe(1);
   });
 
@@ -1285,8 +1294,8 @@ describe("portal_link_token (#74 AC4; access narrowed by 0039)", () => {
         await tx.execute(create(A, "cd".repeat(32)));
         await tx.execute(sql`alter table portal_link_token disable trigger portal_link_token_guard`);
         await tx.execute(
-          sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, created_at, expires_at)
-              values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${"ef".repeat(32)}, now() - interval '2 days', now() - interval '1 day')`,
+          sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, sent_to_phone, created_at, expires_at)
+              values (${A.id}, ${A.records.portalAccount.id}, '/portal', ${"ef".repeat(32)}, ${A.records.portalAccount.phone}, now() - interval '2 days', now() - interval '1 day')`,
         );
         await tx.execute(sql`alter table portal_link_token enable trigger portal_link_token_guard`);
         await setRequestContext(tx, anonymousContext(A.id));
@@ -1307,8 +1316,8 @@ describe("portal_link_token (#74 AC4; access narrowed by 0039)", () => {
     for (const path of ["//evil.example/x", "https://evil.example", "portal", "/a\\b", "/x y", "/staff", "/portal/../staff", "/portal//x"]) {
       const r = await ownerFailsIn(
         system(),
-        sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, expires_at)
-            values (${A.id}, ${A.records.portalAccount.id}, ${path}, ${HASH}, now() + interval '1 day')`,
+        sql`insert into portal_link_token (tenant_id, portal_account_id, target_path, token_hash, sent_to_phone, expires_at)
+            values (${A.id}, ${A.records.portalAccount.id}, ${path}, ${HASH}, ${A.records.portalAccount.phone}, now() + interval '1 day')`,
       );
       expect(r.message, path).toMatch(/portal_link_token_target_path_check/);
     }

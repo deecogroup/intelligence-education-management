@@ -15,7 +15,7 @@ export const PORTAL_LINK_VALID_DAYS = { default: 7, min: 1, max: 30 } as const;
 
 /**
  * Days a used or expired link row is kept after its expiry, so an old link still finds its
- * phone and target for the pre-filled sign-in page (#79 AC3). The anonymous cleanup deletes
+ * phone and target for the sign-in page (#79 AC3). The anonymous cleanup deletes
  * `portal_link_token` rows with `expires_at < now() - PORTAL_LINK_RETENTION_DAYS` (the app role
  * has DELETE and SELECT of `tenant_id` and `expires_at` only).
  */
@@ -84,7 +84,7 @@ const TOKEN_IN_TEXT = new RegExp(`${PORTAL_LINK_TOKEN_IN_TEXT_PATTERN}[A-Za-z0-9
 /**
  * The text to store in `message.rendered_text`: every link token replaced by
  * PORTAL_LINK_STORED_TOKEN. The channel gets the real text; the database refuses a stored text
- * that still carries a token (message_rendered_text_no_link_token_check).
+ * that still carries a token (message_no_link_token_check).
  */
 export function redactPortalLinkTokens(text: string): string {
   return text.replace(TOKEN_IN_TEXT, `${PORTAL_LINK_ROUTE}${PORTAL_LINK_STORED_TOKEN}`);
@@ -115,8 +115,17 @@ export type PortalLinkRedeemRow = {
   student_ids: string[];
   /** `signed_in`, `used`, `expired`: the portal page the link opens. */
   target_path: string | null;
-  /** `used`, `expired` only, for the pre-filled sign-in page; never logged. */
+  /**
+   * `used`, `expired` only, and only while the account still holds the number the link was sent
+   * to. SERVER ONLY: never put it in the page, a cookie, a URL or a log. The sign-in page shows
+   * `phone_masked`; its "send code" and "verify code" actions post the link token, call the
+   * redeem again and pass this phone to requestPortalCode / verifyPortalCode (ADR 0010 §4).
+   */
   phone: string | null;
-  /** `signed_in`, `not_eligible`, `account_disabled`: for the audit entry's `recipientMasked`. */
+  /**
+   * The number the link was sent to, masked (`*******` + last three digits); never the account's
+   * current number. `signed_in`, `not_eligible`, `account_disabled` (audit `recipientMasked`),
+   * and `used` / `expired` when `phone` is set (shown on the sign-in page).
+   */
   phone_masked: string | null;
 };
