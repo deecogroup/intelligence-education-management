@@ -37,6 +37,8 @@ jobs:
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: 1
+      # Guards the standalone/Docker output (.next/standalone). The e2e server runs `pnpm start` from .next,
+      # so it does not exercise this layout.
       - name: Check the standalone output can load its external packages
         run: node scripts/check-standalone.mjs
       # Archive with tar: upload-artifact follows symlinks, and pnpm's node_modules layout (and the

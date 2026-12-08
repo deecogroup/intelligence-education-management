@@ -2,10 +2,10 @@
 // resolved the way the running server does (through .next/standalone/.next/node_modules/<name>-<hash>).
 // Catches pnpm's strict layout hiding a package's own dependencies from the file tracer.
 // Checks every alias present in that folder (descending into @scope folders) plus every
-// serverExternalPackages entry from next.config that is present. Fails only on import errors.
+// serverExternalPackages entry from next.config that is present. Fails on import errors and on aliases whose target is missing.
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -58,18 +58,30 @@ let checked = 0;
 for (const alias of aliases) {
   const dir = join(aliasDir, alias);
   const pkgFile = join(dir, "package.json");
-  if (!existsSync(pkgFile)) continue;
-  const req = createRequire(pkgFile);
+  // existsSync follows symlinks, so a dangling alias (target deleted) lands here too.
+  let pkg;
   try {
-    const pkg = req("./package.json");
-    // Resolve through the package's own exports (self-reference by name), or main when it has none.
-    const entry = pkg.exports ? req.resolve(pkg.name) : req.resolve(`./${pkg.main ?? "index.js"}`);
-    await import(pathToFileURL(entry).href);
+    pkg = JSON.parse(readFileSync(pkgFile, "utf8"));
+  } catch {
+    failed = true;
+    console.error(`FAIL ${alias}: alias target missing (no readable package.json in the standalone output)`);
+    continue;
+  }
+  // Import from inside the package folder in a child process, so Node resolves it the way the server does
+  // (ESM and CJS, "exports" conditions, self-reference by name) and the package's own dependencies are looked up
+  // from its real location.
+  const spec = pkg.exports ? pkg.name : `./${pkg.main ?? "index.js"}`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(spec)});`], {
+    cwd: dir,
+    encoding: "utf8",
+  });
+  if (r.status === 0) {
     checked++;
     console.log(`ok ${pkg.name}@${pkg.version} loads from the standalone output`);
-  } catch (e) {
+  } else {
     failed = true;
-    console.error(`FAIL ${alias} does not load from the standalone output: ${e.message}`);
+    const msg = (r.stderr || "").split("\n").find((l) => /Error/.test(l)) ?? `exit ${r.status}`;
+    console.error(`FAIL ${alias} does not load from the standalone output: ${msg}`);
   }
 }
 console.log(`checked ${checked} package(s)`);
