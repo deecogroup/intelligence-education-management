@@ -2,7 +2,8 @@
 // anonymous context of a portal request, as the APP role: a parent sees their linked children
 // only, a student account itself only; an unlinked student (this center or another) gives
 // not_found (404); staff contexts are refused (42501); cancelled sessions are listed and marked;
-// at most the next 10 sessions; no staff name other than the teacher's display name. Fixtures
+// at most the next 10 sessions; no staff name other than the teacher's display name, and none
+// at all for a teacher without one (#218: never the full name). Fixtures
 // are written as the seed owner (a `user` context) inside rolled-back transactions.
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
@@ -83,16 +84,17 @@ type Family = {
 };
 
 /**
- * One class at branch 1 (fresh teacher with a display name, fresh room), 12 upcoming sessions
+ * One class at branch 1 (fresh teacher with display name `displayName`, default "Cô Lan", or
+ * none when null; fresh room), 12 upcoming sessions
  * (the 2nd cancelled) and one already over; a parent with two children in it, a third child
  * of another family in it too, and an adult student with their own portal account.
  */
-async function family(tx: Tx): Promise<Family> {
+async function family(tx: Tx, displayName: string | null = "Cô Lan"): Promise<Family> {
   const id = randomUUID().slice(0, 8);
   const teacher = await one<{ id: string }>(
     tx,
     sql`insert into teacher (tenant_id, full_name, display_name, home_branch_id, employment_type)
-        values (${A.id}, 'Trần Thị Họ Tên Đầy Đủ (Mẫu)', 'Cô Lan', ${B1}, 'part_time') returning id`,
+        values (${A.id}, 'Trần Thị Họ Tên Đầy Đủ (Mẫu)', ${displayName}, ${B1}, 'part_time') returning id`,
   );
   await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${A.id}, ${teacher.id}, ${B1})`);
   const room = await one<{ id: string }>(
@@ -211,6 +213,40 @@ describe("portal timetable service (#44)", () => {
     expect(text).not.toContain("Họ Tên Đầy Đủ");
     // Ids are random hex (e.g. "6afeeeac-..."): only the rest is checked for tuition words.
     expect(text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "")).not.toMatch(/price|fee|vnd|amount/i);
+  });
+
+  it("never shows a teacher's full name: no display name gives a null teacher (#218)", async () => {
+    const r = await inRolledBack(ownerCtx(), async (tx) => {
+      const nameless = await family(tx, null);
+      // family() leaves the anonymous context set: fixtures are written as the owner.
+      await setRequestContext(tx, ownerCtx());
+      const named = await family(tx);
+      // A substitute without a display name on the named class's first upcoming session.
+      await setRequestContext(tx, ownerCtx());
+      const sub = await one<{ id: string }>(
+        tx,
+        sql`insert into teacher (tenant_id, full_name, home_branch_id, employment_type)
+            values (${A.id}, 'Lê Văn Dạy Thay Đầy Đủ (Mẫu)', ${B1}, 'part_time') returning id`,
+      );
+      await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${A.id}, ${sub.id}, ${B1})`);
+      await tx.execute(sql`update class_session set substitute_teacher_id = ${sub.id} where id = ${named.sessionIds[1]}`);
+      await setRequestContext(tx, anon());
+      return {
+        named,
+        nameless: await loadPortalTimetable(tx, { portalAccountId: nameless.guardianAccount, kind: "guardian" }, nameless.an),
+        substituted: await loadPortalTimetable(tx, { portalAccountId: named.guardianAccount, kind: "guardian" }, named.an),
+      };
+    });
+    if (r.nameless.status !== "ok" || r.substituted.status !== "ok") throw new Error("expected ok");
+    expect(r.nameless.classes).toEqual([expect.objectContaining({ teacherName: null })]);
+    expect(r.nameless.sessions).toHaveLength(10);
+    for (const s of r.nameless.sessions) expect(s.teacherName).toBeNull();
+    expect(JSON.stringify(r.nameless)).not.toContain("Họ Tên Đầy Đủ");
+    // The class teacher keeps their display name; the nameless substitute's session has none.
+    const sessions = r.substituted.sessions.filter((s) => r.named.sessionIds.includes(s.id));
+    expect(sessions.find((s) => s.id === r.named.sessionIds[1])?.teacherName).toBeNull();
+    expect(sessions.filter((s) => s.id !== r.named.sessionIds[1]).every((s) => s.teacherName === "Cô Lan")).toBe(true);
+    expect(JSON.stringify(r.substituted)).not.toContain("Dạy Thay Đầy Đủ");
   });
 
   it("a student account sees only itself, without a switcher (AC3)", async () => {

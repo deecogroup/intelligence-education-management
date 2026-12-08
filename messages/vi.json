@@ -1204,7 +1204,7 @@
       "description": "Điền thông tin giáo viên. Mục có dấu * là bắt buộc.",
       "fullName": "Họ và tên *",
       "displayName": "Tên hiển thị với phụ huynh",
-      "displayNameHint": "Phụ huynh và học viên thấy tên này trong cổng thông tin. Để trống thì hiện họ và tên.",
+      "displayNameHint": "Phụ huynh và học viên thấy tên này trong cổng thông tin. Để trống thì cổng thông tin không hiện tên giáo viên.",
       "homeBranch": "Chi nhánh chính *",
       "chooseBranch": "Chọn chi nhánh",
       "chooseEmployment": "Chọn hình thức",
@@ -1611,7 +1611,6 @@
       "emptySelf": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
     },
     "noRoom": "Chưa có phòng",
-    "noTeacher": "Chưa có giáo viên",
     "noChildren": {
       "title": "Chưa xem được thông tin học viên",
       "body": "Tài khoản này hiện chưa liên kết với học viên nào. Vui lòng liên hệ trung tâm để được hỗ trợ."

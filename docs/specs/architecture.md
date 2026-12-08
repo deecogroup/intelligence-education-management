@@ -711,8 +711,9 @@ Rollback refuses while `audit_log` holds any of its actions; teacher display nam
   (entity `attendance`, previous and new status, `afterWindow`, `reasonCode`). Reasons for
   overrides (defaults rows 22 and 24) are `OVERRIDE_REASON_CODES`, never free text. Metadata
   keys avoid the sanitiser's person words (`maxSize`, not `maxStudents`) and `session`.
-- **Schema:** `teacher.display_name` (optional, shown in the portal as
-  `coalesce(display_name, full_name)`); `class_session_tenant_class_starts_key` (one session
+- **Schema:** `teacher.display_name` (optional, the only teacher name the portal shows; since
+  `0035` NULL when unset, never `full_name`: see "Migrated: portal teacher names");
+  `class_session_tenant_class_starts_key` (one session
   per class and start: a repeated or concurrent generation fails with `23505`);
   `class_enrolment_tenant_enrolment_open_key` (an enrolment has at most one roster row without
   `left_on`).
@@ -1862,6 +1863,26 @@ app_message_family_guardians(p_message_id uuid) RETURNS TABLE (guardian_id uuid)
   plain portal address when `portal_account_id` is NULL, `value_missing` when a used value is
   NULL, pg-boss setup and grants, and refreshing `portal_account_student` at portal-link
   sign-in.
+
+### Migrated: portal teacher names (issue #218, `drizzle/0035_portal_teacher_name.sql`)
+
+No table change. Journal idx 33, tag `0035_portal_teacher_name` (`when` 1796716000000, after
+`0033_message_render`), snapshot `0035_snapshot.json` = `0034`'s with its own id
+(`prevId` = `0034`'s), so `pnpm db:generate` reports no changes.
+
+- `app_portal_student_classes` and `app_portal_student_sessions` (0015) are replaced with
+  identical signatures, owner, grants and pinned `search_path`; `teacher_display_name` is now
+  `teacher.display_name` (class teacher, or the session's substitute if set) instead of
+  `coalesce(display_name, full_name)`. NULL means "no name to show": no teacher assigned, or a
+  teacher without a display name. Families never see a teacher's legal name (minimum data).
+- **Portal UI:** a NULL name is left out (no teacher row on the class card, no teacher line on
+  the session), because NULL can also mean no teacher is assigned and any placeholder text
+  would claim one or the other. The staff teacher form says an empty display name shows no
+  name in the portal (glossary `displayName`). Requiring a display name for assigned teachers
+  was rejected: it would block class and substitute assignment on a portal-only field and
+  needs a backfill for existing teachers.
+- **Rollback** `drizzle/down/0035_portal_teacher_name.sql` restores the 0015 bodies exactly (no
+  data). Tested in `tests/db/portal-timetable.test.ts` (nameless class teacher and substitute).
 
 ## 5. Open items
 
