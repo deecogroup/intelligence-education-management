@@ -3,7 +3,7 @@
 // starts pg-boss with its migration off (the migrate step owns the `pgboss` schema), and runs:
 //   - message.deliver: one job per message, `{ tenantId, messageId }` only (deliver.ts);
 //   - message.sweep: every minute, per active tenant, a new job for due messages that lost
-//     theirs (sweep.ts).
+//     theirs, and `failed` / send_unknown for rows stuck in `sending` (sweep.ts, ADR 0011 §8a).
 // Fake channels only until the Zalo and SMS stories (MESSAGE_CHANNEL).
 import { PgBoss } from "pg-boss";
 import { listActiveTenantIds } from "@/db/platform";
@@ -12,7 +12,7 @@ import { getQueueChannels, type QueueChannel } from "@/lib/messaging/queue/chann
 import { deliverMessage } from "@/lib/messaging/queue/deliver";
 import { appBossOptions, bossJobSender } from "@/lib/messaging/queue/jobs";
 import { DELIVER_QUEUE, SWEEP_CRON, SWEEP_QUEUE, parseDeliverPayload } from "@/lib/messaging/queue/queues";
-import { sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
+import { markSendUnknown, sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
 
 export type MessageWorker = { boss: PgBoss; stop: () => Promise<void> };
 
@@ -55,7 +55,13 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
   await boss.work(SWEEP_QUEUE, async () => {
     const total = await sweepTenants(
       await listActiveTenantIds(),
-      (tenantId) => sweepTenant(tenantId, { jobs }),
+      async (tenantId) => {
+        const sent = await sweepTenant(tenantId, { jobs });
+        // After the due jobs, in its own transaction: a bad setting does not stop the re-queueing.
+        const unknown = await markSendUnknown(tenantId, {});
+        if (unknown > 0) log(`message.sweep: tenant ${tenantId}: ${unknown} message(s) stuck in sending marked send_unknown`);
+        return sent;
+      },
       (tenantId, name) => log(`message.sweep: tenant ${tenantId} failed (${name}), next tenant`),
     );
     if (total > 0) log(`message.sweep: ${total} due message(s) re-queued`);

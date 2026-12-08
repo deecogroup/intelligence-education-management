@@ -1266,6 +1266,8 @@ describe("SECURITY DEFINER inventory", () => {
       // 0030_message_queue: recipient resolution and the enqueue checks (architecture.md §4).
       "app_message_recipient(p_message_id uuid)",
       "app_message_recipient_in_branch(p_student_id uuid, p_guardian_id uuid, p_branch_id uuid)",
+      // 0045_message_queue_followups (#230): the per-recipient rate check, a count only (system actor only).
+      "app_message_recipient_rate(p_message_id uuid, p_at timestamp with time zone)",
       "app_message_related_belongs(p_related_type text, p_related_id uuid, p_student_id uuid, p_branch_id uuid)",
       "app_message_render_values(p_message_id uuid)",
       // 0029_next_session_day: the exercise due date default (same gate and switch as the pre-fill).
@@ -1350,6 +1352,8 @@ describe("SECURITY DEFINER inventory", () => {
     expect(r.filter((x) => x.name.startsWith("app_message_re")).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
       ["app_message_recipient", pinned, true, "s"],
       ["app_message_recipient_in_branch", pinned, true, "s"],
+      // 0045_message_queue_followups (#230): the per-recipient rate check (system actor only, a count).
+      ["app_message_recipient_rate", pinned, true, "s"],
       ["app_message_related_belongs", pinned, true, "s"],
       // 0033_message_render: the worker's render values (system actor only, read-only);
       // 0037 added the `cancelled` column (#98).

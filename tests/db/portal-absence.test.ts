@@ -996,6 +996,9 @@ describe("rollback of 0037", () => {
   // and re-applied last, as `pnpm db:rollback` would.
   const up43 = readFileSync(path.join(DIR, "0043_lesson_report_message.sql"), "utf8");
   const down43 = readFileSync(path.join(DIR, "down", "0043_lesson_report_message.sql"), "utf8");
+  // 0045 (#230) redefines message_guard and the error-code CHECK: rolled back first, re-applied last.
+  const up45 = readFileSync(path.join(DIR, "0045_message_queue_followups.sql"), "utf8");
+  const down45 = readFileSync(path.join(DIR, "down", "0045_message_queue_followups.sql"), "utf8");
   const state = async (tx: postgres.TransactionSql) =>
     (
       await tx`select (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace
@@ -1018,11 +1021,13 @@ describe("rollback of 0037", () => {
     try {
       await owner.begin(async (tx) => {
         seen.push(await state(tx));
+        await tx.unsafe(down45);
         await tx.unsafe(down43);
         await tx.unsafe(downSql);
         seen.push(await state(tx));
         await tx.unsafe(upSql);
         await tx.unsafe(up43);
+        await tx.unsafe(up45);
         seen.push(await state(tx));
         throw new Rollback();
       });

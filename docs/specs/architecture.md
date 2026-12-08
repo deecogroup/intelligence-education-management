@@ -2575,6 +2575,35 @@ programming errors once input went through `tuitionLedgerFilterSchema`.
 - **Open for the owner / slice A**: whether the ledger shows cancelled (and finished) enrolments
   by default. Most reversible: the database lists all; the screen's default filter decides (the
   totals follow the filter).
+### Migrated: message queue follow-ups (issue #230 items 1, 2, 4, `drizzle/0045_message_queue_followups.sql`, ADR `0011` §8a)
+
+- Journal order: idx 43 after 0044_tuition_ledger (`when` 1796737000000; snapshot
+  `0045_snapshot.json` chained after 0044's). Its `audit_log_action_check` keeps 0044's
+  `ledger.exported`, and the rollback restores 0044's list.
+- `message_last_error_code_check` + `internal_error`, `send_unknown`, `rate_limited`;
+  `message_sending_check` (`sending` has `last_attempt_at`); indexes `message_tenant_sent_at_idx`
+  and the partial `message_tenant_open_attempt_idx (tenant_id, last_attempt_at) WHERE status =
+  'sending' OR (status = 'failed' AND last_error_code = 'send_unknown')`, one per branch of the
+  rate check's `UNION ALL` count.
+- `audit_log_action_check` + `message.send_unknown`, `message.send_resolved`,
+  `message.rate_limited` (system actor,
+  entity `message`, codes and counts only; not restricted). `AUDIT_ENTITY_TYPES` + `message`.
+- `message_guard`: a `failed` / `send_unknown` row may change once more, to its call's late
+  outcome (`sent`, or `failed` with a channel code), same attempt and text.
+- Definer `app_message_recipient_rate(p_message_id, p_at)`: system actor only, a count of
+  messages to the same phone within `messaging.recipient_window_hours` and the two settings.
+- Tenant settings (integers, `app_setting_int`): `messaging.send_unknown_after_minutes` (10, 5 to
+  1440, row 106), `messaging.max_per_recipient` (20, 1 to 1000) and
+  `messaging.recipient_window_hours` (24, 1 to 168, row 107).
+- Worker: `recordUnexpectedError` writes `internal_error`; the rate check runs right before the
+  channel call (`failed` / `rate_limited` + audit); `markSendUnknown` runs in every sweep; phase 2
+  records a late outcome on a `send_unknown` row and audits it (`message.send_resolved`). `src/lib/audit/write.ts` dropped its
+  `server-only` marker so the worker can import it (the module index keeps it).
+- Rollback `drizzle/down/0045_message_queue_followups.sql`: refuses while messages use the new
+  codes or `audit_log` holds the new actions; otherwise exact. Tested in
+  `tests/db/message-worker.test.ts` as `iem_app` (stuck rows, the setting, late outcomes, the
+  guard's attacks, the rate check by phone and window, the definer refused to owner, branch
+  manager, teacher, accountant and anonymous contexts and empty for another tenant, rollback).
 
 ## 5. Open items
 
