@@ -1,16 +1,19 @@
 import {
+  AlarmClockIcon,
   BadgePercentIcon,
   BookOpenIcon,
   CalendarDaysIcon,
   CalendarOffIcon,
   UserRoundXIcon,
   ChartColumnIcon,
+  CirclePauseIcon,
   ClipboardListIcon,
   DoorOpenIcon,
   GraduationCapIcon,
   HouseIcon,
   LayoutDashboardIcon,
   LibraryIcon,
+  ListChecksIcon,
   NotebookPenIcon,
   ReceiptTextIcon,
   SettingsIcon,
@@ -30,7 +33,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "settings" | "center_rules" };
+  requires?: { action: "read"; resource: "tuition" | "settings" | "center_rules" | "pauses" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -56,6 +59,11 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "tuition", labelKey: "tuition", icon: WalletIcon },
     // Under Tuition (issue #89): the ledger, for tuition readers only; HR and teachers never see it.
     { segment: "tuition/ledger", labelKey: "tuitionLedger", icon: ReceiptTextIcon, requires: { action: "read", resource: "tuition" } },
+    // Overdue list and My tasks (issue #118): the same readers; sales see only their own tasks.
+    { segment: "tuition/overdue", labelKey: "tuitionOverdue", icon: AlarmClockIcon, requires: { action: "read", resource: "tuition" } },
+    { segment: "tuition/tasks", labelKey: "tuitionTasks", icon: ListChecksIcon, requires: { action: "read", resource: "tuition" } },
+    // Students returning from a pause (issue #123): owner, branch managers and accountants.
+    { segment: "tuition/pause-returns", labelKey: "tuitionPauseReturns", icon: CirclePauseIcon, requires: { action: "read", resource: "pauses" } },
     { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon },
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
     // Settings (owner only) and, under it, Center rules (issue #78): the owner edits, branch managers

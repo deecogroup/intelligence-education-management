@@ -24,7 +24,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `branchManager` | Quản lý chi nhánh | Trưởng cơ sở | |
 | `accountant` | Kế toán | | |
 | `hr` | Nhân sự | HR | |
-| `sales` (role) / `salesperson` | Tư vấn viên ⚠️ | Sale, nhân viên kinh doanh | Includes front desk. Q3. |
+| `sales` (role) / `salesperson` | Tư vấn viên ⚠️ | Sale, nhân viên kinh doanh | Includes front desk. Q3 open: used everywhere in the UI (ledger, overdue list, exports) until the pilot center answers. |
 | `teacher` | Giáo viên | GV, thầy/cô | Never abbreviate to "GV" in the UI. |
 | `substituteTeacher` | Giáo viên dạy thay | GV thay | |
 | `student` | Học viên | Học sinh, HS, bé | "Học sinh" means a school pupil; many students are adults. |
@@ -91,10 +91,18 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `courseRetired` | Ngừng mở | Đã xóa, ngưng | Course status: kept for history, hidden from new enrolments and classes. |
 | `renewal` | Gia hạn ⚠️ | Tái tục, tái đăng ký | Q6. |
 | `pause` | Bảo lưu | Tạm dừng, tạm nghỉ | |
+| `pausePeriod` | Đợt bảo lưu | Kỳ bảo lưu, lần bảo lưu | One date range of a pause on an enrolment (issue #123). Phases: Sắp bắt đầu, Đang bảo lưu, Đã kết thúc, Đã hủy. |
+| `plannedEnd` | Ngày kết thúc dự kiến | | End date of a course sold by months after pauses move it (issue #123). |
+| `pauseReturn` | Quay lại lớp | Học lại | Student goes back to the class when the pause ends; the staff list is "Sắp hết bảo lưu" (issue #123). |
 | `courseTransfer` | Chuyển khóa học | | |
 | `classTransfer` | Chuyển lớp | | |
 | `branchTransfer` | Chuyển chi nhánh | | |
+| `carriedAmount` | Số tiền mang sang | Tiền chuyển, tiền kết chuyển | Money already paid on the old enrolment that moves to the new one in a course or branch transfer (issue #122). Never "hoàn" (that is a refund). |
+| `releasedFee` | Học phí không còn phải đóng | | Part of the old enrolment's price for sessions not yet attended, no longer due after a transfer or refund (issues #121, #122). Same label in both dialogs. |
 | `refund` | Hoàn học phí | Hoàn tiền, trả lại tiền | |
+| `refundAmount` | Số tiền hoàn | Số tiền trả lại | Money paid back in a refund. |
+| `refundMethod` | Hình thức hoàn học phí | Hình thức hoàn tiền | |
+| `refundPaidOn` | Ngày hoàn học phí | Ngày hoàn tiền | Date the money went back. |
 | `customField` | Trường tùy chỉnh | | |
 | `consent` | Xác nhận đồng ý | Chấp thuận | Parental consent. |
 | `consentNotRecorded` | Chưa có xác nhận đồng ý | | |

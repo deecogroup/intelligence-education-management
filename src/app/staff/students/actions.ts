@@ -19,7 +19,11 @@ import {
 } from "@/features/students/service";
 import { createEnrolment } from "@/features/enrolments/service";
 import { savePaymentSchedule } from "@/features/payment-schedules/service";
+import { runThenSyncOverdue } from "@/features/follow-ups/after-payment";
 import { correctEnrolmentPayment, recordEnrolmentPayment, voidEnrolmentPayment } from "@/features/payments/service";
+import { decideEnrolmentRefund, markStudentLeft, proposeEnrolmentRefund, requestEnrolmentRefund } from "@/features/refunds/service";
+import { cancelPause, changePauseEnd, endPauseToday, pauseEnrolment } from "@/features/pauses/service";
+import { listPlacementClasses, proposeEnrolmentTransfer, transferEnrolmentCommand } from "@/features/transfers/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { ok, type Result } from "@/lib/errors";
@@ -34,6 +38,22 @@ async function run<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => command({ tx, request }, session, input));
+  });
+}
+
+/**
+ * Like run(), for the payment commands (issue #118 AC5): once the payment is saved, the manager's
+ * overdue sync runs in a savepoint of the same transaction, so a task closes at once when the
+ * payment clears the overdue amount. A failure there never undoes the payment: the daily job
+ * closes the task. Sales cannot run the sync; the daily job closes their tasks.
+ */
+async function runPayment<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    const request = auditRequestFromHeaders(await headers());
+    return withTenant(session.ctx, async (tx) => {
+      return runThenSyncOverdue({ tx, request }, session, () => command({ tx, request }, session, input));
+    });
   });
 }
 
@@ -95,15 +115,74 @@ export async function savePaymentScheduleAction(input: unknown) {
  * when it opened, so a double click or a resend replays the first payment (AC7).
  */
 export async function recordPaymentAction(input: unknown) {
-  return run(recordEnrolmentPayment, input);
+  return runPayment(recordEnrolmentPayment, input);
 }
 
 /** Issue #86: void a payment with a required reason (the payment stays, shown struck through). */
 export async function voidPaymentAction(input: unknown) {
-  return run(voidEnrolmentPayment, input);
+  return runPayment(voidEnrolmentPayment, input);
 }
 
 /** Issue #86: correct a payment (void plus a new linked payment); the dialog's idempotency key makes a resend a replay. */
 export async function correctPaymentAction(input: unknown) {
-  return run(correctEnrolmentPayment, input);
+  return runPayment(correctEnrolmentPayment, input);
+}
+
+/** Issue #121: request a refund of an enrolment (recorded at once when the center needs no approval). */
+export async function requestRefundAction(input: unknown) {
+  return runPayment(requestEnrolmentRefund, input);
+}
+
+/** Issue #121: approve (record) or reject a requested refund. */
+export async function decideRefundAction(input: unknown) {
+  return runPayment(decideEnrolmentRefund, input);
+}
+
+/** Issue #121 AC1: the proposed refund for another effective date. */
+export async function refundProposalAction(input: unknown) {
+  return run(proposeEnrolmentRefund, input);
+}
+
+/** Issue #121 AC4: the refund ended the student's last enrolment; mark the student as left with a reason. */
+export async function markStudentLeftAction(input: unknown) {
+  return run(markStudentLeft, input);
+}
+
+/**
+ * Issue #122: transfer an enrolment to another course or branch. One call per confirmation (the
+ * dialog's idempotency key). Like the payment commands, the overdue sync runs afterwards: the old
+ * enrolment ended (and may owe), the new one has a schedule to follow.
+ */
+export async function transferEnrolmentAction(input: unknown) {
+  return runPayment(transferEnrolmentCommand, input);
+}
+
+/** Issue #122 AC1: the proposed transfer for another transfer date. */
+export async function transferProposalAction(input: unknown) {
+  return run(proposeEnrolmentTransfer, input);
+}
+
+/** Issue #122 AC4: the classes of the new course at the new branch, to place the student in one. */
+export async function placementClassesAction(input: unknown) {
+  return run(listPlacementClasses, input);
+}
+
+/** Issue #123: pause an enrolment from and to a date, with a reason (owner and branch managers; longer than the limit is the owner's). */
+export async function pauseEnrolmentAction(input: unknown) {
+  return run(pauseEnrolment, input);
+}
+
+/** Issue #123: a new end date for a pause, longer or shorter. */
+export async function changePauseEndAction(input: unknown) {
+  return run(changePauseEnd, input);
+}
+
+/** Issue #123: cancel a pause (it stays in the list as cancelled). */
+export async function cancelPauseAction(input: unknown) {
+  return run(cancelPause, input);
+}
+
+/** Issue #123: end a pause today (the student is expected again from today). */
+export async function endPauseTodayAction(input: unknown) {
+  return run(endPauseToday, input);
 }

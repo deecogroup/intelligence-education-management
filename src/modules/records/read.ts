@@ -1,5 +1,13 @@
 import { and, asc, eq, sql } from "drizzle-orm";
-import { course, courseBranch, courseFee, enrolment, type BillingUnit, type EnrolmentStatus, type Tx } from "@/db";
+import {
+  course,
+  courseBranch,
+  courseFee,
+  enrolment,
+  type BillingUnit,
+  type EnrolmentStatus,
+  type Tx,
+} from "@/db";
 
 // Slice A read functions that touch restricted money. Callers pass the transaction from
 // withTenant(); row-level security decides what comes back (ADR 0006 §2):
@@ -25,7 +33,10 @@ export type CourseListItem = {
  * Courses offered at a branch. Every staff role may list them; only tuition roles with access
  * to the branch get the fee.
  */
-export async function listCourses(tx: Tx, branchId: string): Promise<CourseListItem[]> {
+export async function listCourses(
+  tx: Tx,
+  branchId: string,
+): Promise<CourseListItem[]> {
   return tx
     .select({
       id: course.id,
@@ -75,7 +86,10 @@ export type StudentEnrolment = {
  * A student's enrolments in the context's branches. Every staff role gets the rows; the agreed
  * price is null unless the context may read tuition for the enrolment's branch.
  */
-export async function listStudentEnrolments(tx: Tx, studentId: string): Promise<StudentEnrolment[]> {
+export async function listStudentEnrolments(
+  tx: Tx,
+  studentId: string,
+): Promise<StudentEnrolment[]> {
   return tx
     .select({
       id: enrolment.id,
@@ -98,7 +112,12 @@ export async function listStudentEnrolments(tx: Tx, studentId: string): Promise<
 }
 
 /** Whether the current context may see tuition at a branch, as the database decides it. */
-export async function contextCanSeeTuition(tx: Tx, branchId: string): Promise<boolean> {
-  const [r] = await tx.execute<{ ok: boolean }>(sql`select app_can_read_tuition(${branchId}::uuid) as ok`);
+export async function contextCanSeeTuition(
+  tx: Tx,
+  branchId: string,
+): Promise<boolean> {
+  const [r] = await tx.execute<{ ok: boolean }>(
+    sql`select app_can_read_tuition(${branchId}::uuid) as ok`,
+  );
   return r.ok === true;
 }

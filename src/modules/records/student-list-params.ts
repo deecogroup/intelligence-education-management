@@ -21,7 +21,8 @@ export type StudentListParams = {
 
 export type StudentCursor = { name: string; id: string };
 
-const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+const first = (v: string | string[] | undefined) =>
+  Array.isArray(v) ? v[0] : v;
 
 /**
  * Reads the list state from the URL. Deliberately lenient, unlike ADR 0007's strictObject for
@@ -29,7 +30,9 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
  * unfiltered list rather than an error page); a well-formed branch id outside the user's
  * branches is refused by the page, not here.
  */
-export function parseStudentListParams(raw: Record<string, string | string[] | undefined>): StudentListParams {
+export function parseStudentListParams(
+  raw: Record<string, string | string[] | undefined>,
+): StudentListParams {
   const q = (first(raw.q) ?? "").trim().replace(/\s+/g, " ").slice(0, MAX_TERM);
   const status = z.enum(STUDENT_STATUSES).safeParse(first(raw.status));
   const courseId = z.uuid().safeParse(first(raw.course));
@@ -44,7 +47,9 @@ export function parseStudentListParams(raw: Record<string, string | string[] | u
 }
 
 /** The URL query for a list state (filters kept in the URL, AC3). Omits empty values. */
-export function studentListQuery(p: Partial<Omit<StudentListParams, "cursor">> & { after?: string | null }): string {
+export function studentListQuery(
+  p: Partial<Omit<StudentListParams, "cursor">> & { after?: string | null },
+): string {
   const s = new URLSearchParams();
   if (p.q) s.set("q", p.q);
   if (p.status) s.set("status", p.status);
@@ -69,8 +74,10 @@ export function parseStudentSearch(term: string): StudentSearch {
   let phoneDigits: string | null = null;
   if (/^[+\d\s.\-()]+$/.test(text)) {
     let d = text.replace(/\D/g, "");
-    if ((text.startsWith("+") && d.startsWith("84")) || d.startsWith("0084")) d = "0" + d.replace(/^(00)?84/, "").replace(/^0/, "");
-    else if (d.startsWith("84") && (d.length === 11 || d.length === 12)) d = "0" + d.slice(2).replace(/^0/, "");
+    if ((text.startsWith("+") && d.startsWith("84")) || d.startsWith("0084"))
+      d = "0" + d.replace(/^(00)?84/, "").replace(/^0/, "");
+    else if (d.startsWith("84") && (d.length === 11 || d.length === 12))
+      d = "0" + d.slice(2).replace(/^0/, "");
     if (d.length >= 3) phoneDigits = d;
   }
   return { text, phoneDigits };
@@ -83,15 +90,23 @@ export function escapeLike(value: string): string {
 
 /** Opaque cursor: base64url of the last row's sort key (lower-cased name) and id. */
 export function encodeStudentCursor(c: StudentCursor): string {
-  return Buffer.from(JSON.stringify([c.name, c.id]), "utf8").toString("base64url");
+  return Buffer.from(JSON.stringify([c.name, c.id]), "utf8").toString(
+    "base64url",
+  );
 }
 
-export function decodeStudentCursor(raw: string | undefined): StudentCursor | null {
+export function decodeStudentCursor(
+  raw: string | undefined,
+): StudentCursor | null {
   if (!raw || raw.length > 600) return null;
   try {
-    const v: unknown = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+    const v: unknown = JSON.parse(
+      Buffer.from(raw, "base64url").toString("utf8"),
+    );
     const parsed = z.tuple([z.string().max(400), z.uuid()]).safeParse(v);
-    return parsed.success ? { name: parsed.data[0], id: parsed.data[1].toLowerCase() } : null;
+    return parsed.success
+      ? { name: parsed.data[0], id: parsed.data[1].toLowerCase() }
+      : null;
   } catch {
     return null;
   }

@@ -12,6 +12,14 @@ export const DELIVER_QUEUE = "message.deliver";
 /** Scheduled every minute: re-sends jobs for due messages that lost theirs. */
 export const SWEEP_QUEUE = "message.sweep";
 export const SWEEP_CRON = "* * * * *";
+/**
+ * Scheduled daily (issue #118): opens and closes overdue follow-up tasks, per active tenant, as
+ * the system actor. No job data: the tenants are read when the job runs.
+ */
+export const OVERDUE_SYNC_QUEUE = "tuition.overdue_sync";
+/** 00:30 in OVERDUE_SYNC_TZ, after the day has turned over for the center. */
+export const OVERDUE_SYNC_CRON = "30 0 * * *";
+export const OVERDUE_SYNC_TZ = "Asia/Ho_Chi_Minh";
 
 /**
  * Queue options. Retries of a channel failure (1, 5, 30 minutes, #80 AC5) are NOT pg-boss
@@ -36,6 +44,15 @@ export const QUEUES = {
     retryLimit: 0,
     expireInSeconds: 300,
     deleteAfterSeconds: 24 * 3600,
+  },
+  [OVERDUE_SYNC_QUEUE]: {
+    policy: "singleton",
+    // One retry after 5 minutes: a short database outage at 00:30 must not skip the day. The sync
+    // is idempotent (a second run changes nothing), so a retry is safe.
+    retryLimit: 1,
+    retryDelay: 300,
+    expireInSeconds: 1800,
+    deleteAfterSeconds: 7 * 24 * 3600,
   },
 } as const satisfies Record<string, Omit<Queue, "name">>;
 

@@ -3,7 +3,9 @@
 // starts pg-boss with its migration off (the migrate step owns the `pgboss` schema), and runs:
 //   - message.deliver: one job per message, `{ tenantId, messageId }` only (deliver.ts);
 //   - message.sweep: every minute, per active tenant, a new job for due messages that lost
-//     theirs, and `failed` / send_unknown for rows stuck in `sending` (sweep.ts, ADR 0011 §8a).
+//     theirs, and `failed` / send_unknown for rows stuck in `sending` (sweep.ts, ADR 0011 §8a);
+//   - tuition.overdue_sync: daily, per active tenant, opens and closes overdue follow-up tasks
+//     (overdue-sync.ts, issue #118).
 // Fake channels only until the Zalo and SMS stories (MESSAGE_CHANNEL).
 import { PgBoss } from "pg-boss";
 import { listActiveTenantIds } from "@/db/platform";
@@ -11,7 +13,16 @@ import { env } from "@/lib/env";
 import { getQueueChannels, type QueueChannel } from "@/lib/messaging/queue/channels";
 import { deliverMessage } from "@/lib/messaging/queue/deliver";
 import { appBossOptions, bossJobSender } from "@/lib/messaging/queue/jobs";
-import { DELIVER_QUEUE, SWEEP_CRON, SWEEP_QUEUE, parseDeliverPayload } from "@/lib/messaging/queue/queues";
+import {
+  DELIVER_QUEUE,
+  OVERDUE_SYNC_CRON,
+  OVERDUE_SYNC_QUEUE,
+  OVERDUE_SYNC_TZ,
+  SWEEP_CRON,
+  SWEEP_QUEUE,
+  parseDeliverPayload,
+} from "@/lib/messaging/queue/queues";
+import { syncOverdueTenants } from "./overdue-sync";
 import { markSendUnknown, sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
 
 export type MessageWorker = { boss: PgBoss; stop: () => Promise<void> };
@@ -67,6 +78,15 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     if (total > 0) log(`message.sweep: ${total} due message(s) re-queued`);
   });
   await boss.schedule(SWEEP_QUEUE, SWEEP_CRON);
+
+  // Daily overdue sync (issue #118): follow-up tasks for newly overdue enrolments, closed when paid.
+  await boss.work(OVERDUE_SYNC_QUEUE, async () => {
+    const total = await syncOverdueTenants(await listActiveTenantIds(), (tenantId, name) =>
+      log(`tuition.overdue_sync: tenant ${tenantId} failed (${name}), next tenant`),
+    );
+    log(`tuition.overdue_sync: ${total.created} task(s) opened, ${total.closed} closed`);
+  });
+  await boss.schedule(OVERDUE_SYNC_QUEUE, OVERDUE_SYNC_CRON, null, { tz: OVERDUE_SYNC_TZ });
 
   log(`message worker started (channels: ${channels.map((c) => `${c.name}/${c.route}`).join(", ") || "none"})`);
   return {

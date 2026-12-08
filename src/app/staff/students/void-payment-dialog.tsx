@@ -47,7 +47,7 @@ export function ReasonField({ id, value, onChange, error, label, hint }: { id: s
   );
 }
 
-export function VoidPaymentDialog({ paymentId, amountVnd, paidOn }: { paymentId: string; amountVnd: number; paidOn: string }) {
+export function VoidPaymentDialog({ paymentId, amountVnd, paidOn, paidAfterVoidVnd = null }: { paymentId: string; amountVnd: number; paidOn: string; paidAfterVoidVnd?: number | null }) {
   const t = useTranslations("payments.voidDialog");
   const te = useTranslations("errors");
   const ids = useId();
@@ -134,6 +134,11 @@ export function VoidPaymentDialog({ paymentId, amountVnd, paidOn }: { paymentId:
             }}
           >
             <p className="text-sm text-muted-foreground">{t("intro")}</p>
+            {paidAfterVoidVnd !== null ? (
+              <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm tabular-nums" role="alert" data-testid="void-payment-negative-warning">
+                {t("negativeWarning", { paid: formatVnd(paidAfterVoidVnd) })}
+              </p>
+            ) : null}
             <ReasonField
               id={`${ids}-reason`}
               value={reason}

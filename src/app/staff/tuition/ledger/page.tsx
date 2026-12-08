@@ -22,6 +22,7 @@ import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { listTuitionLedger, tuitionLedgerTotals } from "@/modules/records/ledger";
+import { getTuitionOverdue } from "@/modules/records/overdue";
 import { LedgerList } from "./ledger-list";
 
 // Tuition ledger (issue #89): every enrolment with agreed price, paid, balance, status and next
@@ -58,13 +59,18 @@ async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tui
   // Without a branch in the URL, the switcher's choice applies; "all branches" = only the user's.
   const scope = await getBranchScope();
   const filter = ledgerFilter(params, ledgerBranchIds(session, params.branchId, scope.branchIds));
-  const [branches, { page, totals, options }] = await Promise.all([
+  const [branches, { page, totals, options, overdue }] = await Promise.all([
     listAllowedBranches(session),
-    withTenant(session.ctx, async (tx) => ({
-      page: await listTuitionLedger(tx, filter, params.cursor),
-      totals: await tuitionLedgerTotals(tx, filter),
-      options: await listLedgerFilterOptions(tx),
-    })),
+    withTenant(session.ctx, async (tx) => {
+      const page = await listTuitionLedger(tx, filter, params.cursor);
+      return {
+        page,
+        totals: await tuitionLedgerTotals(tx, filter),
+        options: await listLedgerFilterOptions(tx),
+        // Overdue (issue #118 AC1): shown on the rows of this page, from the same rule as the overdue list.
+        overdue: await getTuitionOverdue(tx, page.items.map((r) => r.enrolmentId)),
+      };
+    }),
   ]);
   const showBranch = session.branchIds.length > 1;
   const query = { ...params, dateProblem: undefined, branchProblem: undefined, cursor: undefined };
@@ -213,7 +219,7 @@ async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tui
           <EmptyState title={t("empty.title")} description={t("empty.description")} />
         )
       ) : (
-        <LedgerList rows={page.items} showBranch={showBranch} />
+        <LedgerList rows={page.items} showBranch={showBranch} overdue={Object.fromEntries([...overdue].map(([id, o]) => [id, { daysOverdue: o.daysOverdue, overdueVnd: o.overdueVnd }]))} />
       )}
 
       {page.nextCursor || params.cursor ? (

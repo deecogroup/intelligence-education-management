@@ -75,7 +75,10 @@
         "reports": "Báo cáo",
         "settings": "Cài đặt",
         "tuitionLedger": "Sổ học phí",
-        "centerRules": "Quy định của trung tâm"
+        "centerRules": "Quy định của trung tâm",
+        "tuitionOverdue": "Danh sách quá hạn",
+        "tuitionTasks": "Việc cần làm",
+        "tuitionPauseReturns": "Sắp hết bảo lưu"
       }
     },
     "teacher": {
@@ -705,6 +708,66 @@
     "registration_form": {
       "no_price": "Ghi danh này chưa có học phí áp dụng nên chưa in được phiếu ghi danh.",
       "schedule_mismatch": "Lịch đóng học phí không khớp với học phí áp dụng. Vui lòng sửa lịch đóng trước khi in phiếu ghi danh."
+    },
+    "follow_up": {
+      "outcome_required": "Vui lòng nhập kết quả liên hệ.",
+      "nothing_to_change": "Chưa có thay đổi nào để lưu.",
+      "final": "Việc này đã hoàn thành hoặc đã đóng nên không sửa được nữa.",
+      "not_yet_overdue": "Khoản học phí này chưa quá hạn nên chưa đánh dấu hoàn thành được.",
+      "assignee_invalid": "Chỉ giao việc được cho nhân viên của chi nhánh này có quyền xem học phí.",
+      "assign_not_allowed": "Bạn không có quyền giao việc cho người khác."
+    },
+    "refunds": {
+      "invalid_amount": "Số tiền phải là số đồng từ 0 trở lên, ví dụ 1.500.000.",
+      "invalid_date": "Ngày không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
+      "date_in_future": "Ngày hoàn học phí không được ở tương lai.",
+      "effective_in_future": "Ngày áp dụng không được ở tương lai. Hiện chưa hỗ trợ hoàn học phí theo ngày sau này.",
+      "reason_required": "Vui lòng nhập lý do hoàn học phí.",
+      "note_required": "Vui lòng nhập lý do từ chối.",
+      "no_effect": "Cần có số tiền hoàn, học phí không còn phải đóng hoặc kết thúc ghi danh.",
+      "amount_exceeds_paid": "Số tiền hoàn lớn hơn số đã đóng ({paid}). Vui lòng kiểm tra lại số tiền.",
+      "release_exceeds_due": "Phần học phí giảm đi lớn hơn số còn phải đóng ({due}). Vui lòng kiểm tra lại.",
+      "release_exceeds_due_plain": "Ghi danh này chưa có học phí áp dụng nên không thể giảm học phí phải đóng.",
+      "not_active": "Ghi danh này không còn đang học nên không thể kết thúc. Vui lòng tải lại trang.",
+      "already_decided": "Yêu cầu hoàn học phí này đã được duyệt hoặc từ chối trước đó. Vui lòng tải lại trang.",
+      "self_approval": "Người đề nghị hoàn học phí không tự duyệt được. Vui lòng nhờ người khác có quyền duyệt.",
+      "attendance_conflict": "Không thể kết thúc ghi danh vì học viên đã có điểm danh từ ngày áp dụng. Vui lòng chọn ngày áp dụng khác.",
+      "student_still_enrolled": "Học viên vẫn còn ghi danh đang học nên chưa thể chuyển sang Đã nghỉ."
+    },
+    "transfers": {
+      "invalid_amount": "Số tiền hoặc số buổi phải là số nguyên từ 0 trở lên, ví dụ 1.500.000.",
+      "invalid_date": "Ngày không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
+      "date_in_future": "Ngày chuyển không được ở tương lai. Hiện chưa hỗ trợ chuyển theo ngày sau này.",
+      "start_before_transfer": "Ngày bắt đầu ghi danh mới không được trước ngày chuyển.",
+      "course_required": "Vui lòng chọn khóa học mới.",
+      "invalid_price": "Học phí áp dụng phải là số đồng từ 0 trở lên, ví dụ 3.000.000.",
+      "carried_exceeds_paid": "Số tiền mang sang lớn hơn số học viên đã đóng tính đến ngày chuyển ({paid}). Vui lòng kiểm tra lại số tiền hoặc chọn ngày chuyển khác.",
+      "carried_exceeds_paid_plain": "Số tiền mang sang lớn hơn số học viên đã đóng tính đến ngày chuyển. Vui lòng kiểm tra lại.",
+      "release_exceeds_due": "Phần học phí giảm đi lớn hơn số còn phải đóng ({due}). Vui lòng kiểm tra lại.",
+      "release_exceeds_due_plain": "Ghi danh này chưa có học phí áp dụng nên không thể giảm học phí phải đóng.",
+      "not_active": "Ghi danh này không còn đang học nên không chuyển được. Vui lòng tải lại trang.",
+      "unchanged": "Vui lòng chọn khóa học khác hoặc chi nhánh khác với ghi danh hiện tại.",
+      "course_not_offered": "Khóa học này đã ngừng mở hoặc không được mở tại chi nhánh mới. Vui lòng chọn khóa học khác.",
+      "student_branch": "Học viên không còn thuộc chi nhánh của ghi danh này. Vui lòng tải lại trang.",
+      "other_active_enrolments": "Học viên còn ghi danh khác đang học tại chi nhánh hiện tại. Vui lòng chuyển hoặc kết thúc các ghi danh đó trước khi chuyển chi nhánh.",
+      "price_required": "Khóa học này chưa có học phí tại chi nhánh mới. Chỉ chủ trung tâm nhập được học phí áp dụng.",
+      "price_owner_only": "Chỉ chủ trung tâm được đặt học phí khác với học phí niêm yết của khóa học.",
+      "attendance_conflict": "Không thể chuyển vì học viên đã có điểm danh từ ngày chuyển này trở đi. Vui lòng chọn ngày chuyển muộn hơn.",
+      "confirm_balance": "Ghi danh cũ sẽ còn số dư sau khi chuyển. Vui lòng xác nhận để tiếp tục.",
+      "sessions_not_allowed": "Khóa học tính theo tháng không có số buổi."
+    },
+    "pause": {
+      "not_active": "Ghi danh này không còn đang học nên không bảo lưu được. Vui lòng tải lại trang.",
+      "outside_enrolment": "Thời gian bảo lưu phải nằm trong thời gian của ghi danh, từ ngày bắt đầu đến ngày kết thúc ghi danh.",
+      "owner_required": "Bảo lưu dài hơn {maxDays} ngày cần chủ trung tâm thực hiện. Vui lòng rút ngắn thời gian hoặc nhờ chủ trung tâm.",
+      "overlap": "Đã có đợt bảo lưu khác của ghi danh này trùng với những ngày đã chọn.",
+      "attendance_taken": "Học viên đã được điểm danh từ ngày {firstDay} nên không bảo lưu được những ngày này. Vui lòng chọn ngày bắt đầu sau ngày đã điểm danh.",
+      "cancelled": "Đợt bảo lưu này đã bị hủy trước đó nên không thay đổi được. Vui lòng tải lại trang.",
+      "invalid_date": "Ngày không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
+      "end_before_start": "Ngày kết thúc bảo lưu không được trước ngày bắt đầu.",
+      "reason_required": "Vui lòng nhập lý do bảo lưu.",
+      "nothing_to_change": "Không có gì để thay đổi: ngày kết thúc bảo lưu vẫn như cũ hoặc đợt bảo lưu đã kết thúc.",
+      "past_end": "Ngày kết thúc bảo lưu không được trước ngày hôm qua. Vui lòng chọn ngày từ hôm qua trở đi."
     }
   },
   "messageTemplates": {
@@ -1146,7 +1209,9 @@
       "enrolmentStatus": {
         "active": "Đang học",
         "finished": "Đã hoàn thành",
-        "cancelled": "Đã hủy"
+        "cancelled": "Đã hủy",
+        "refunded": "Đã hoàn học phí",
+        "transferred": "Đã chuyển"
       },
       "sessionsCount": "{count} buổi",
       "consent": "Xác nhận đồng ý",
@@ -1165,7 +1230,8 @@
       "messages": "Tin nhắn",
       "comingSoon": "Phần này sẽ có trong các bản cập nhật tới.",
       "edit": "Sửa hồ sơ",
-      "enrol": "Ghi danh"
+      "enrol": "Ghi danh",
+      "paused": "Bảo lưu {range}"
     },
     "add": "Thêm học viên",
     "form": {
@@ -2035,13 +2101,16 @@
       "status": "Trạng thái",
       "sessions": "Số buổi",
       "agreedPrice": "Học phí áp dụng",
-      "scheduled": "Tổng các đợt đóng"
+      "scheduled": "Tổng các đợt đóng",
+      "plannedEnd": "Ngày kết thúc dự kiến"
     },
     "sessionsCount": "{count} buổi",
     "enrolmentStatus": {
       "active": "Đang học",
       "finished": "Đã hoàn thành",
-      "cancelled": "Đã hủy"
+      "cancelled": "Đã hủy",
+      "refunded": "Đã hoàn học phí",
+      "transferred": "Đã chuyển"
     },
     "columns": {
       "instalment": "Đợt đóng",
@@ -2087,7 +2156,8 @@
       "reload": "Tải lại trang",
       "paidNoteUnlocked": "Đã đóng {amount}. Học phí áp dụng đã được đóng đủ nên có thể chia lại các đợt."
     },
-    "registrationForm": "In phiếu ghi danh"
+    "registrationForm": "In phiếu ghi danh",
+    "plannedEndPaused": "(đã dời {count} ngày do bảo lưu)"
   },
   "payments": {
     "title": "Học phí",
@@ -2169,7 +2239,8 @@
       "doneTitle": "Đã hủy thanh toán",
       "done": "Khoản thanh toán đã được hủy. Số đã đóng của ghi danh đã được tính lại.",
       "forbidden": "Bạn không thể hủy khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được hủy khoản do mình ghi nhận trong ngày hôm nay; hãy nhờ người có quyền hủy khoản thanh toán.",
-      "close": "Đóng"
+      "close": "Đóng",
+      "negativeWarning": "Ghi danh này đã có hoàn học phí được duyệt. Nếu hủy khoản thanh toán này, số đã đóng sẽ là {paid} (số âm), và số liệu học phí sẽ không còn đúng. Chỉ hủy khi chắc chắn."
     },
     "correctDialog": {
       "title": "Sửa thanh toán",
@@ -2284,7 +2355,7 @@
       "enrolmentStatus": "Trạng thái ghi danh",
       "enrolmentAll": "Tất cả trạng thái",
       "course": "Khóa học",
-      "salesperson": "Nhân viên kinh doanh",
+      "salesperson": "Tư vấn viên",
       "any": "Tất cả",
       "dueFrom": "Hạn đóng từ ngày",
       "dueTo": "Hạn đóng đến ngày",
@@ -2298,7 +2369,8 @@
       "unpaid": "Chưa đóng",
       "partly_paid": "Đóng một phần",
       "paid": "Đã đóng đủ",
-      "no_price": "Chưa có học phí áp dụng"
+      "no_price": "Chưa có học phí áp dụng",
+      "overdue": "Quá hạn"
     },
     "enrolmentStatus": {
       "active": "Đang học",
@@ -2310,7 +2382,7 @@
       "code": "Mã học viên",
       "course": "Khóa học",
       "branch": "Chi nhánh",
-      "salesperson": "Nhân viên kinh doanh",
+      "salesperson": "Tư vấn viên",
       "enrolmentStatus": "Trạng thái ghi danh",
       "agreedPrice": "Học phí áp dụng",
       "paid": "Đã đóng",
@@ -2350,7 +2422,8 @@
       "sheet": "Sổ học phí",
       "totals": "Tổng cộng",
       "truncated": "Chỉ có {max, number} dòng đầu trong tổng số {total, number} dòng. Hãy lọc thêm để xuất phần còn lại. Dòng tổng cộng vẫn tính cho toàn bộ danh sách."
-    }
+    },
+    "overdueDays": "{count, number} ngày"
   },
   "centerRules": {
     "title": "Quy định của trung tâm",
@@ -2609,7 +2682,418 @@
       "max_days": {
         "label": "Số ngày bảo lưu tối đa",
         "help": "Quản lý chi nhánh được duyệt bảo lưu đến số ngày này. Bảo lưu dài hơn cần chủ trung tâm duyệt."
+      },
+      "extend_month_courses": {
+        "label": "Bảo lưu khóa học theo tháng được dời ngày kết thúc",
+        "help": "Khi bật, khóa học tính theo tháng được cộng thêm số ngày bảo lưu vào ngày kết thúc. Khi tắt, ngày kết thúc giữ nguyên và những ngày bảo lưu vẫn được tính. Khóa học tính theo buổi không bị ảnh hưởng: số buổi còn lại được giữ nguyên trong thời gian bảo lưu."
       }
+    }
+  },
+  "overdueList": {
+    "title": "Danh sách quá hạn",
+    "intro": "Học viên có khoản học phí quá hạn đóng, xếp theo hạn đóng cũ nhất. Khoản học phí được tính là quá hạn sau thời gian ân hạn của trung tâm và chỉ hết quá hạn khi gia đình đóng đủ.",
+    "introSales": "Các học viên quá hạn học phí mà bạn được giao theo dõi. Một khoản chỉ hết quá hạn khi gia đình đóng đủ.",
+    "filters": {
+      "label": "Bộ lọc danh sách quá hạn",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "age": "Số ngày quá hạn",
+      "ageAny": "Tất cả",
+      "apply": "Lọc",
+      "clear": "Xóa bộ lọc",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+    },
+    "buckets": {
+      "0-7": "0–7 ngày",
+      "8-30": "8–30 ngày",
+      "30+": "Trên 30 ngày"
+    },
+    "columns": {
+      "student": "Học viên",
+      "course": "Khóa học",
+      "amount": "Số tiền quá hạn",
+      "days": "Số ngày quá hạn",
+      "since": "Quá hạn từ ngày",
+      "salesperson": "Tư vấn viên",
+      "lastContact": "Ghi chú liên hệ gần nhất"
+    },
+    "days": "{count, number} ngày",
+    "since": "từ {date}",
+    "noContact": "Chưa liên hệ",
+    "rowLink": "Xem thanh toán và lịch đóng học phí của {name}",
+    "unknownStudent": "Học viên ở chi nhánh khác",
+    "empty": {
+      "title": "Không có học viên quá hạn",
+      "description": "Khi một khoản học phí quá hạn đóng, học viên sẽ hiện ở đây cùng việc cần làm cho tư vấn viên."
+    },
+    "noResults": {
+      "title": "Không có học viên phù hợp",
+      "description": "Hãy bỏ bớt bộ lọc."
+    },
+    "nextPage": "Xem thêm",
+    "firstPage": "Về đầu danh sách"
+  },
+  "followUpTasks": {
+    "title": "Việc cần làm",
+    "intro": "Các học viên cần liên hệ về học phí quá hạn. Ghi lại kết quả mỗi lần liên hệ. Đánh dấu hoàn thành không xóa tình trạng quá hạn: khoản này chỉ hết quá hạn khi gia đình đóng đủ.",
+    "filters": {
+      "label": "Bộ lọc việc cần làm",
+      "scope": "Hiển thị",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "status": "Trạng thái",
+      "apply": "Lọc",
+      "clear": "Xóa bộ lọc",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+    },
+    "scope": {
+      "mine": "Việc của tôi",
+      "branch": "Tất cả việc của chi nhánh"
+    },
+    "status": {
+      "open": "Đang làm",
+      "done": "Đã hoàn thành"
+    },
+    "fields": {
+      "dueOn": "Hạn xử lý",
+      "amount": "Số tiền quá hạn",
+      "days": "Số ngày quá hạn",
+      "assignee": "Người phụ trách",
+      "outcome": "Kết quả liên hệ"
+    },
+    "days": "{count, number} ngày",
+    "notOverdue": "Đã hết quá hạn",
+    "unassigned": "Chưa giao",
+    "noOutcome": "Chưa ghi kết quả",
+    "outcomeOn": "Ghi ngày {date}",
+    "unknownStudent": "Học viên ở chi nhánh khác",
+    "form": {
+      "outcome": "Ghi kết quả liên hệ",
+      "outcomePlaceholder": "Ví dụ: phụ huynh hẹn đóng vào cuối tuần",
+      "saveOutcome": "Lưu kết quả",
+      "markDone": "Đánh dấu hoàn thành",
+      "doneHint": "Sau khi hoàn thành, bạn không mở lại được việc này, và khoản học phí vẫn quá hạn cho đến khi gia đình đóng đủ.",
+      "assignee": "Giao cho",
+      "assign": "Giao việc"
+    },
+    "savedOutcome": "Đã lưu kết quả liên hệ.",
+    "savedDone": "Đã đánh dấu hoàn thành.",
+    "savedAssignee": "Đã giao việc.",
+    "empty": {
+      "title": "Chưa có việc cần làm",
+      "description": "Khi học viên của bạn quá hạn học phí, việc cần làm sẽ hiện ở đây."
+    },
+    "noResults": {
+      "title": "Không có việc phù hợp",
+      "description": "Hãy bỏ bớt bộ lọc."
+    },
+    "nextPage": "Xem thêm",
+    "firstPage": "Về đầu danh sách"
+  },
+  "refunds": {
+    "title": "Hoàn học phí",
+    "intro": "Hoàn học phí cho phần học chưa học. Yêu cầu cần được duyệt trước khi tính vào sổ học phí, nếu trung tâm đặt như vậy.",
+    "request": "Đề nghị hoàn học phí",
+    "record": "Ghi nhận hoàn học phí",
+    "summary": {
+      "paid": "Đã đóng",
+      "agreedPrice": "Học phí áp dụng",
+      "balance": "Còn phải đóng",
+      "credit": "Đóng dư",
+      "sessionsUsed": "Số buổi đã học",
+      "sessionsLeft": "Số buổi còn lại",
+      "sessionsReturned": "Số buổi đã trả lại",
+      "daysUsed": "Số ngày đã học",
+      "daysLeft": "Số ngày còn lại",
+      "unknown": "Không có số liệu điểm danh cho vai trò của bạn"
+    },
+    "list": {
+      "title": "Lịch sử hoàn học phí",
+      "empty": "Chưa có yêu cầu hoàn học phí nào.",
+      "pending": "Chờ duyệt",
+      "requestedBy": "Đề nghị bởi {name} ngày {date}",
+      "decidedBy": "{status, select, approved {Duyệt} rejected {Từ chối} other {Xử lý}} bởi {name} ngày {date}",
+      "amount": "Số tiền hoàn: {amount}",
+      "released": "Học phí không còn phải đóng: {amount}",
+      "sessions": "{count, plural, other {# buổi}} trả lại",
+      "endsEnrolment": "Kết thúc ghi danh từ ngày {date}",
+      "keepsEnrolment": "Học viên vẫn học tiếp, áp dụng từ ngày {date}",
+      "method": "{method} · {date}",
+      "methodOnly": "Hình thức dự kiến: {method}",
+      "reason": "Lý do: {reason}",
+      "decisionNote": "Ghi chú: {note}",
+      "selfApproval": "Bạn là người đề nghị nên cần người khác duyệt. Bạn vẫn có thể từ chối để rút lại yêu cầu."
+    },
+    "status": {
+      "requested": "Chờ duyệt",
+      "approved": "Đã duyệt",
+      "rejected": "Đã từ chối"
+    },
+    "methods": {
+      "cash": "Tiền mặt",
+      "bank_transfer": "Chuyển khoản",
+      "card": "Thẻ",
+      "other": "Khác"
+    },
+    "form": {
+      "title": "Hoàn học phí",
+      "recordTitle": "Ghi nhận hoàn học phí",
+      "description": "{course}",
+      "proposalTitle": "Đề xuất của hệ thống",
+      "proposalSessions": "Còn {left} trong {total} buổi chưa học. Học phí các buổi chưa học: {released}. Số tiền hoàn đề xuất: {amount}.",
+      "proposalMonths": "Còn {left} trong {total} ngày chưa học. Học phí các ngày chưa học: {released}. Số tiền hoàn đề xuất: {amount}.",
+      "proposalNone": "Chưa có đề xuất vì thiếu học phí áp dụng hoặc số buổi của khóa học. Vui lòng nhập số tiền.",
+      "proposalHidden": "Vai trò của bạn không xem được số buổi đã học, nên hệ thống chưa đề xuất số tiền. Vui lòng nhập số tiền cần hoàn; người duyệt sẽ kiểm tra lại.",
+      "useProposal": "Dùng đề xuất",
+      "recalculate": "Tính lại theo ngày áp dụng",
+      "recalculating": "Đang tính…",
+      "kind": "Hình thức",
+      "kindEnd": "Hoàn học phí và kết thúc ghi danh",
+      "kindPartial": "Hoàn một phần, học viên vẫn học tiếp",
+      "kindNotActive": "Ghi danh này không còn đang học nên chỉ hoàn học phí, không kết thúc thêm.",
+      "effectiveOn": "Ngày áp dụng",
+      "effectiveOnHint": "Từ ngày này học viên không còn học theo ghi danh. Số buổi đã học tính đến trước ngày này.",
+      "sessions": "Số buổi trả lại",
+      "released": "Học phí không còn phải đóng",
+      "releasedHint": "Phần học phí của các buổi chưa học, không tính vào số còn phải đóng nữa.",
+      "amount": "Số tiền hoàn",
+      "amountHint": "Ví dụ 1.500.000",
+      "amountChanged": "Số tiền khác với đề xuất. Vui lòng ghi rõ lý do thay đổi.",
+      "method": "Hình thức hoàn học phí",
+      "methodPlaceholder": "Chọn hình thức",
+      "methodOptional": "Hình thức hoàn học phí (có thể bổ sung khi duyệt)",
+      "paidOn": "Ngày hoàn học phí",
+      "paidOnOptional": "Ngày hoàn học phí (có thể bổ sung khi duyệt)",
+      "datePlaceholder": "dd/mm/yyyy",
+      "reason": "Lý do hoàn học phí",
+      "reasonHint": "Bắt buộc, tối đa 500 ký tự.",
+      "submitRequest": "Gửi đề nghị",
+      "submitRecord": "Ghi nhận",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "close": "Đóng",
+      "doneRequested": "Đã gửi đề nghị hoàn học phí. Yêu cầu đang chờ duyệt, số liệu học phí chưa thay đổi.",
+      "doneApproved": "Đã ghi nhận hoàn học phí. Số liệu học phí của ghi danh đã được cập nhật.",
+      "balanceAfter": "{state, select, credit {Đóng dư: {amount}} settled {Đã đóng đủ} due {Còn phải đóng: {amount}} other {Chưa có học phí áp dụng}}",
+      "doneRejected": "Đề nghị hoàn học phí này đã bị từ chối trước đó. Số liệu học phí không thay đổi.",
+      "replayed": "Đề nghị này đã được gửi trước đó, không tạo thêm."
+    },
+    "decide": {
+      "approve": "Duyệt",
+      "reject": "Từ chối",
+      "approveTitle": "Duyệt hoàn học phí",
+      "rejectTitle": "Từ chối hoàn học phí",
+      "approveIntro": "Duyệt để ghi nhận hoàn {amount}. Ghi danh {ends, select, true {sẽ kết thúc và học viên rời các lớp từ ngày áp dụng.} other {vẫn đang học.}}",
+      "rejectIntro": "Từ chối để rút lại yêu cầu hoàn {amount}. Số liệu học phí không thay đổi.",
+      "method": "Hình thức hoàn học phí",
+      "paidOn": "Ngày hoàn học phí",
+      "note": "Ghi chú",
+      "noteOptional": "Ghi chú (không bắt buộc)",
+      "rejectReason": "Lý do từ chối",
+      "noteHint": "Tối đa 500 ký tự.",
+      "confirmApprove": "Duyệt hoàn học phí",
+      "confirmReject": "Từ chối yêu cầu",
+      "submitting": "Đang lưu…",
+      "dismiss": "Quay lại",
+      "doneApproved": "Đã duyệt và ghi nhận hoàn học phí.",
+      "doneRejected": "Đã từ chối yêu cầu hoàn học phí.",
+      "close": "Đóng",
+      "forbidden": "Bạn không có quyền duyệt hoặc từ chối yêu cầu này."
+    },
+    "leave": {
+      "title": "Học viên đã nghỉ học chưa?",
+      "body": "Học viên không còn ghi danh nào đang học. Nếu học viên đã nghỉ, hãy đổi trạng thái sang Đã nghỉ và chọn lý do.",
+      "askManager": "Học viên không còn ghi danh nào đang học. Vai trò của bạn không sửa được hồ sơ học viên; hãy nhờ quản lý chi nhánh cập nhật trạng thái nếu học viên đã nghỉ.",
+      "reason": "Lý do nghỉ học",
+      "reasonPlaceholder": "Chọn lý do",
+      "reasons": {
+        "finished": "Học xong",
+        "moved": "Chuyển nơi ở",
+        "unhappy": "Không hài lòng",
+        "price": "Học phí",
+        "schedule": "Lịch học không phù hợp",
+        "other": "Khác"
+      },
+      "note": "Ghi chú (không bắt buộc)",
+      "yes": "Đã nghỉ học",
+      "no": "Chưa, học viên vẫn tiếp tục",
+      "saving": "Đang lưu…",
+      "done": "Đã chuyển học viên sang trạng thái Đã nghỉ."
+    }
+  },
+  "transfers": {
+    "title": "Chuyển khóa học hoặc chi nhánh",
+    "intro": "Chuyển phần học phí chưa học sang khóa học khác hoặc chi nhánh khác. Ghi danh hiện tại kết thúc, ghi danh mới bắt đầu và nhận số tiền đã đóng được mang sang.",
+    "courseTransfer": "Chuyển khóa học",
+    "branchTransfer": "Chuyển chi nhánh",
+    "links": {
+      "out": "{kind, select, branch {Chuyển chi nhánh} other {Chuyển khóa học}} ngày {date}. Học viên học tiếp theo ghi danh mới.",
+      "outCourse": "{kind, select, branch {Chuyển chi nhánh} other {Chuyển khóa học}} ngày {date} sang {course}. Học viên học tiếp theo ghi danh mới.",
+      "in": "{kind, select, branch {Chuyển chi nhánh} other {Chuyển khóa học}} ngày {date}: ghi danh này được tạo từ ghi danh cũ và nhận {amount} đã đóng.",
+      "inCourse": "{kind, select, branch {Chuyển chi nhánh} other {Chuyển khóa học}} ngày {date} từ {course}: ghi danh này nhận {amount} đã đóng.",
+      "openNew": "Xem ghi danh mới"
+    },
+    "form": {
+      "toBranch": "Chi nhánh mới",
+      "branchPlaceholder": "Chọn chi nhánh",
+      "toCourse": "Khóa học mới",
+      "coursePlaceholder": "Chọn khóa học",
+      "noCourses": "Chưa có khóa học phù hợp để chuyển tới.",
+      "proposalTitle": "Đề xuất của hệ thống",
+      "proposalSessions": "Còn {left} trong {total} buổi chưa học. Học phí các buổi chưa học: {released}. Số tiền mang sang đề xuất: {carried}.",
+      "proposalMonths": "Còn {left} trong {total} ngày chưa học. Học phí các ngày chưa học: {released}. Số tiền mang sang đề xuất: {carried}.",
+      "proposalNone": "Chưa có đề xuất vì thiếu học phí áp dụng hoặc số buổi của khóa học. Vui lòng nhập số tiền.",
+      "proposalHidden": "Vai trò của bạn không xem được số buổi đã học nên hệ thống chưa đề xuất số tiền. Vui lòng nhập số tiền.",
+      "useProposal": "Dùng đề xuất",
+      "recalculate": "Tính lại theo ngày chuyển",
+      "recalculating": "Đang tính…",
+      "stale": "Ngày chuyển đã đổi, đang tính lại số tiền đề xuất. Chưa thể xác nhận cho đến khi tính xong.",
+      "transferOn": "Ngày chuyển",
+      "transferOnHint": "Hôm nay hoặc ngày đã qua. Ghi danh cũ kết thúc vào ngày trước ngày chuyển; số buổi đã học tính đến trước ngày này.",
+      "startDate": "Ngày bắt đầu ghi danh mới",
+      "datePlaceholder": "dd/mm/yyyy",
+      "sessionsCarried": "Số buổi mang sang",
+      "released": "Học phí không còn phải đóng (ghi danh cũ)",
+      "releasedHint": "Phần học phí của các buổi chưa học, không tính vào số còn phải đóng của ghi danh cũ nữa.",
+      "carried": "Số tiền mang sang",
+      "amountHint": "Ví dụ 1.500.000",
+      "carriedHint": "Tối đa {limit} (số đã đóng tính đến ngày chuyển).",
+      "sessionsPurchased": "Số buổi của ghi danh mới",
+      "price": "Học phí áp dụng của ghi danh mới",
+      "priceOwnerHint": "Để trống để dùng học phí niêm yết của khóa học tại chi nhánh mới. Chỉ chủ trung tâm đặt được học phí khác.",
+      "priceFeeHint": "Học phí niêm yết của khóa học tại chi nhánh mới. Chỉ chủ trung tâm đặt được học phí khác.",
+      "previewNew": "{state, select, credit {Ghi danh mới: đóng dư {amount}, có thể hoàn học phí cho phần dư.} settled {Ghi danh mới: số tiền mang sang đã đủ học phí.} due {Ghi danh mới: học viên đóng thêm {amount}.} other {Ghi danh mới: chọn khóa học để xem học phí.}}",
+      "previewOld": "{state, select, credit {Ghi danh cũ sau khi chuyển: đóng dư {amount}.} settled {Ghi danh cũ sau khi chuyển: không còn số dư.} due {Ghi danh cũ sau khi chuyển: còn phải đóng {amount}.} other {Ghi danh cũ chưa có học phí áp dụng.}}",
+      "confirmBalance": "{state, select, credit {Ghi danh cũ còn dư {amount} sau khi chuyển. Tôi đã kiểm tra và đồng ý chuyển.} other {Ghi danh cũ còn phải đóng {amount} sau khi chuyển. Tôi đã kiểm tra và đồng ý chuyển.}}",
+      "amountChanged": "Số tiền khác với đề xuất. Bạn có thể ghi lý do thay đổi.",
+      "reason": "Lý do chuyển (không bắt buộc)",
+      "reasonHint": "Tối đa 500 ký tự.",
+      "submit": "Xác nhận chuyển",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "close": "Đóng",
+      "doneCourse": "Đã chuyển khóa học. Ghi danh cũ đã kết thúc và ghi danh mới đã bắt đầu.",
+      "doneBranch": "Đã chuyển chi nhánh. Ghi danh cũ ở lại chi nhánh cũ, ghi danh mới thuộc chi nhánh mới.",
+      "balanceNew": "{state, select, credit {Ghi danh mới: đóng dư {amount}} settled {Ghi danh mới: đã đóng đủ} due {Ghi danh mới: còn phải đóng {amount}} other {Ghi danh mới: chưa có học phí áp dụng}}",
+      "balanceOld": "{state, select, credit {Ghi danh cũ: đóng dư {amount}} settled {Ghi danh cũ: không còn số dư} due {Ghi danh cũ: còn phải đóng {amount}} other {Ghi danh cũ: chưa có học phí áp dụng}}",
+      "replayed": "Việc chuyển này đã được ghi nhận trước đó, không tạo thêm.",
+      "openNew": "Xem ghi danh mới"
+    },
+    "placement": {
+      "title": "Xếp học viên vào lớp",
+      "intro": "Học viên đang học lớp của ghi danh cũ. Chọn lớp của khóa học mới để xếp học viên.",
+      "class": "Lớp học",
+      "placeholder": "Chọn lớp",
+      "place": "Xếp vào lớp",
+      "placing": "Đang xếp lớp…",
+      "loading": "Đang tải danh sách lớp…",
+      "none": "Chưa có lớp nào của khóa học mới tại chi nhánh này. Bạn có thể xếp lớp sau ở trang Lớp học.",
+      "placed": "Đã xếp học viên vào lớp {name}.",
+      "later": "Xếp lớp sau"
+    }
+  },
+  "pauses": {
+    "title": "Bảo lưu",
+    "intro": "Học viên bảo lưu không bị tính vắng, không có thông báo vắng mặt và không mất buổi học đã đóng tiền. Chỗ trong lớp được giữ lại, học viên tự quay lại lớp khi hết bảo lưu.",
+    "introReadOnly": "Các đợt bảo lưu của ghi danh này. Chỉ xem, không thay đổi được.",
+    "introInactive": "Ghi danh này không còn đang học nên không bảo lưu thêm được. Các đợt bảo lưu cũ vẫn được giữ để xem lại.",
+    "none": "Ghi danh này chưa có đợt bảo lưu nào.",
+    "pauseButton": "Bảo lưu",
+    "limitNote": "Quản lý chi nhánh bảo lưu được tối đa {maxDays} ngày. Bảo lưu dài hơn cần chủ trung tâm.",
+    "plannedEnd": "Ngày kết thúc dự kiến: {end}",
+    "plannedEndMoved": "Ngày kết thúc dự kiến: {end} (đã dời {days} ngày do bảo lưu)",
+    "phase": {
+      "upcoming": "Sắp bắt đầu",
+      "current": "Đang bảo lưu",
+      "ended": "Đã kết thúc",
+      "cancelled": "Đã hủy"
+    },
+    "days": "{count} ngày",
+    "reason": "Lý do: {reason}",
+    "frozen": "Giữ nguyên {count} buổi còn lại (số ghi nhận khi lưu bảo lưu)",
+    "createdBy": "Ghi nhận bởi {name}",
+    "cancelledBy": "Hủy bởi {name}",
+    "unknownUser": "người dùng đã xóa",
+    "return": {
+      "returns": "Từ {date} học viên quay lại lớp {className}, buổi gần nhất: {session}.",
+      "class_ended": "Từ {date}, lớp của học viên không còn buổi học nào. Cần xếp học viên vào lớp khác.",
+      "no_class": "Học viên chưa có lớp để quay lại từ {date}. Cần xếp học viên vào lớp."
+    },
+    "actions": {
+      "changeEnd": "Đổi ngày kết thúc",
+      "endToday": "Kết thúc hôm nay",
+      "cancel": "Hủy bảo lưu",
+      "current": "Đợt bảo lưu hiện tại: {from} – {to}",
+      "newEnd": "Ngày kết thúc mới",
+      "newEndHint": "Rút ngắn thì không giới hạn. Kéo dài đến tối đa {maxDays} ngày bảo lưu; dài hơn cần chủ trung tâm. Ngày kết thúc không được trước hôm qua.",
+      "datePlaceholder": "dd/mm/yyyy",
+      "endTodayConfirm": "Kết thúc bảo lưu hôm nay? Học viên được tính trở lại lớp từ hôm nay. Ngày kết thúc bảo lưu sẽ đổi thành hôm qua.",
+      "cancelConfirm": "Hủy đợt bảo lưu này? Học viên được tính trở lại lớp ngay. Đợt bảo lưu vẫn hiện trong danh sách với trạng thái Đã hủy.",
+      "back": "Quay lại",
+      "save": "Lưu ngày kết thúc",
+      "saving": "Đang lưu…"
+    },
+    "form": {
+      "title": "Bảo lưu ghi danh",
+      "intro": "Chọn khoảng ngày bảo lưu. Quản lý chi nhánh bảo lưu được tối đa {maxDays} ngày.",
+      "startsOn": "Từ ngày",
+      "endsOn": "Đến ngày",
+      "datePlaceholder": "dd/mm/yyyy",
+      "reason": "Lý do bảo lưu",
+      "reasonHint": "Bắt buộc, tối đa 500 ký tự.",
+      "effectTitle": "Tác động của bảo lưu",
+      "effectPending": "Nhập khoảng ngày để xem tác động.",
+      "length": "Bảo lưu {count} ngày.",
+      "effectSessions": "Khóa học tính theo buổi: số buổi còn lại tính đến ngày trước khi bảo lưu được giữ nguyên (hiện còn {left} buổi tính đến hôm nay).",
+      "effectSessionsPlain": "Khóa học tính theo buổi: số buổi còn lại tính đến ngày trước khi bảo lưu được giữ nguyên.",
+      "effectMoved": "Khóa học tính theo tháng: ngày kết thúc dự kiến dời từ {from} sang {to} (thêm {count} ngày).",
+      "effectFixed": "Khóa học tính theo tháng: ngày kết thúc giữ nguyên là {end}; những ngày bảo lưu vẫn được tính vào thời gian học.",
+      "effectUnknown": "Khóa học tính theo tháng nhưng ghi danh này chưa có ngày kết thúc nên không có gì để dời.",
+      "effectRoster": "Học viên vẫn giữ chỗ trong lớp, không bị tính vắng và không có thông báo vắng mặt trong thời gian bảo lưu. Học phí đến hạn đóng không đổi.",
+      "ownerNeeded": "Bảo lưu dài hơn {maxDays} ngày cần chủ trung tâm thực hiện. Chưa lưu được, vui lòng rút ngắn thời gian hoặc nhờ chủ trung tâm.",
+      "ownerNeededYou": "Bảo lưu dài hơn {maxDays} ngày cần chủ trung tâm. Tài khoản chủ trung tâm có thể lưu.",
+      "submit": "Xác nhận bảo lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "close": "Đóng",
+      "done": "Đã bảo lưu {count} ngày.",
+      "doneFrozen": "Giữ nguyên {count} buổi còn lại."
+    }
+  },
+  "pauseReturns": {
+    "title": "Học viên sắp hết bảo lưu",
+    "intro": "Các đợt bảo lưu kết thúc trong khoảng từ {back} ngày trước đến {ahead} ngày tới. Học viên tự quay lại lớp sau khi hết bảo lưu; học viên mà lớp không còn buổi học hoặc chưa có lớp được đánh dấu để xếp lớp. Hệ thống không gửi tin nhắn và không tạo việc cần làm.",
+    "filters": {
+      "label": "Bộ lọc danh sách bảo lưu",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "apply": "Lọc",
+      "clear": "Xóa bộ lọc",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+    },
+    "alerts": "Có {count} học viên cần xếp lớp khi hết bảo lưu.",
+    "columns": {
+      "student": "Học viên",
+      "course": "Khóa học",
+      "pause": "Thời gian bảo lưu",
+      "returnOn": "Quay lại từ ngày",
+      "state": "Lớp quay lại"
+    },
+    "rowLink": "Mở ghi danh của {name}",
+    "cardRange": "Bảo lưu {from} – {to}, quay lại từ {returnOn}",
+    "state": {
+      "returns": "Quay lại lớp",
+      "class_ended": "Lớp đã hết buổi học",
+      "no_class": "Chưa có lớp"
+    },
+    "stateDetail": {
+      "returns": "Lớp {className}, buổi gần nhất {session}",
+      "class_ended": "Lớp của học viên không còn buổi học nào. Cần xếp lớp khác.",
+      "no_class": "Học viên chưa có lớp. Cần xếp lớp."
+    },
+    "empty": {
+      "title": "Không có đợt bảo lưu nào sắp hết",
+      "description": "Không có đợt bảo lưu nào kết thúc trong khoảng thời gian này."
     }
   }
 }

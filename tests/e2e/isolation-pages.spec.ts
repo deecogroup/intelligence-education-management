@@ -46,6 +46,11 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/receipts/[receiptId]": { action: "read", resource: "tuition" },
   // Tuition ledger (issue #89): the tuition roles; HR and teachers are refused (AC6).
   "/staff/tuition/ledger": { action: "read", resource: "tuition" },
+  // Overdue list and My tasks (issue #118): the tuition roles; HR and teachers are refused (AC7).
+  "/staff/tuition/overdue": { action: "read", resource: "tuition" },
+  "/staff/tuition/tasks": { action: "read", resource: "tuition" },
+  // Students returning from a pause (issue #123): owner, branch managers and accountants; sales, HR and teachers are refused (AC5).
+  "/staff/tuition/pause-returns": { action: "read", resource: "pauses" },
   // Center rules (issue #78): the owner edits, branch managers read; everyone else is refused.
   "/staff/settings/rules": { action: "read", resource: "center_rules" },
   "/staff/courses/[courseId]/syllabus": { action: "read", resource: "courses" },
@@ -274,6 +279,8 @@ test("one refused visit writes exactly one permission.denied entry, by document 
 });
 
 test("a branch-1 user with the branch cookie set to branch 2 (or another center's branch) sees only branch 1", async ({ page, baseURL, context }) => {
+  // It walks every staff page twice (about 30 s on a loaded machine, with the default 30 s limit).
+  test.setTimeout(120_000);
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   const [branch1, branch2] = SEED.A.branches;
   const host = new URL(centerUrl(baseURL, CENTER_A.label)).hostname;

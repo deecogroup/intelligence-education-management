@@ -371,7 +371,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
@@ -3031,7 +3031,7 @@ A requested or rejected refund counts nowhere.
 
   **For #122: staff of only the new branch cannot see the `transfer` row** (its `branch_id` is
   the old branch). They see the new enrolment, and its tuition roles see the `in` row of
-  `transfer_amount` (amount carried, `transfer_id`). A "transferred from" line on the new
+  `transfer_amount` (amount carried, `transfer_id`, and since 0052 `transfer_on`). A "transferred from" line on the new
   enrolment must therefore come from the `in` row (tuition roles only) or from a reader that
   #122 asks the architect for; do not widen the `transfer` policy from TypeScript.
 - **A transfer may leave the old enrolment owing or in credit** (defaults row 123). The database
@@ -3077,9 +3077,8 @@ A requested or rejected refund counts nowhere.
     never refused by these two, so a branch manager may shorten a pause the owner made longer;
   - pauses do not overlap (23P01).
 
-  **Not here:** the roster effect (#123 AC1, AC3, defaults row 117). Roster readers
-  (`app_class_roster`, `app_session_roster`, attendance pre-fill, make-up credits) must adopt
-  `app_enrolment_paused_on(enrolment, date)` in #123's own migration.
+  **Not here:** the roster effect (#123 AC1, AC3, defaults row 117). Done in `0054` (§ "Migrated:
+  pause effects"), which also narrows the read to the owner, branch managers and accountants.
 - **Overdue follow-up tasks are created by one definer, `app_follow_up_overdue_sync(as_of)`.** It
   is run daily by the job as `system`, or by owner/branch manager/accountant for their branches
   (e.g. right after a payment).
@@ -3182,7 +3181,8 @@ Errors:
 - `transfer_enrolment_not_active`
 - `transfer_unchanged`
 - `transfer_course_not_offered`
-- `transfer_carried_exceeds_paid`
+- `transfer_carried_exceeds_paid` (since 0053: paid as of the transfer date, `app_transfer_carry_limit`)
+- `transfer_on_check` (since 0053: no date later than today)
 - `transfer_release_exceeds_due`
 - `transfer_student_branch`
 - `transfer_other_active_enrolments`
@@ -3398,6 +3398,417 @@ owner's override, imports). Services that want the error at the statement run
   only); (3) extends `app_registration_form_detail` with the itemised discounts (`0049` note).
   Request it in #111.
 
+### Migrated: earned tuition (issue #124, `drizzle/0052_earned_tuition.sql`)
+
+Journal idx 49, tag `0052_earned_tuition` (`when` 1796745000000, runs after
+`0051_leads_promotions`; snapshot `0052_snapshot.json` chained after `0051_snapshot.json`).
+Drizzle-visible change: `transfer_amount.transfer_on date NOT NULL` (backfilled from `transfer`),
+unique key `transfer_tenant_id_transfer_on_key (tenant_id, id, transfer_on)` on `transfer`, and
+`transfer_amount_transfer_fk` widened to `(tenant_id, transfer_id, transfer_on)` so the copy always
+equals the transfer's date. `app_transfer_enrolment` is replaced (same signature) to write it. No
+policy or audit action. Two new functions: `app_can_read_finance(branch)` and
+`app_earned_tuition_inputs(branches, from, to)`, both invoker. No new SECURITY DEFINER, so
+`tuition-definers.test.ts` and the portal sign-in inventory are unchanged. Rollback
+`drizzle/down/0052_earned_tuition.sql` drops both functions, puts back 0050's
+`app_transfer_enrolment` and FK and drops the column and key (a copy: nothing lost). Tested as
+`iem_app` in `tests/db/earned-tuition.test.ts`.
+
+**Design decisions.**
+
+- **SQL gathers, TypeScript decides.** The database returns per enrolment the *inputs* of the
+  rule as of two dates; the rule (rates, caps, pauses, rounding) is pure TypeScript. Reasons:
+  AC5's edge cases are unit tests without a database; the rounding setting (defaults row 33)
+  and any later change of the rule (an owner answer to row 127) never need a migration; one
+  shared rounding function is used by every money calculation.
+- **Finance roles, enforced in the query** (AC6, issue "roles denied"). `app_can_read_finance`
+  = signed-in user, branch allowed, role owner / branch manager / accountant. Sales read tuition
+  rows but get **no finance totals** (roles.md "Typical use": finance reports are the
+  accountant's), HR and teachers no tuition at all. `app_earned_tuition_inputs` raises 42501
+  `earned_tuition_role` for any other role and for the anonymous (portal) and system actors, and
+  returns only rows whose branch passes the helper (a foreign branch returns nothing). The map
+  gains `finance_reports` (`read`: owner all, branch manager and accountant their branches;
+  `write`: none); the DB test keeps it and the helper in agreement. A later dashboard job that
+  runs as `system` needs its own reviewed definer (not now).
+- **Cumulative figures at two dates.** For a period `[from, to]` the reader returns every input
+  as of the end of `from - 1` ("open") and of `to` ("close"). TypeScript computes earned to date
+  at both and the period's earned = close − open, each already rounded, so the months of a year
+  add up exactly to the year and to the cumulative figure (AC3), and totals are sums of lines.
+- **No period close.** Past periods are recomputed from current data: the current agreed price,
+  payments not voided now, attendance as corrected. Money is dated by its business date
+  (payment date, refund paid-back date, transfer date), not by when it was typed, so a late entry
+  lands in its month. Locking a month is out of scope (accounting export is out of scope too);
+  defaults row 128.
+- **Which sessions are "used"** (defaults rows 8, 29): attendance marks `present`, `late`,
+  `absent` (unexcused) of any class place of the enrolment (`class_enrolment.enrolment_id`, so
+  make-up places will count when slice B adds them), on sessions not `cancelled`, dated by the
+  session's start in the tenant time zone, before the end event. `excused` never counts; its
+  make-up credit counts once it **expires unused** (`expired_credits_*`).
+- **Make-up credits do not exist yet** (no `makeup_credit` table on `main`). The columns
+  `expired_credits_open/close` are returned as 0 now. Slice B's story that creates
+  `makeup_credit` asks the architect for a migration that replaces `app_earned_tuition_inputs`
+  (same signature) with the count of the enrolment's credits whose expiry date is <= the as-of
+  date and < `end_on` and that were not used. No TypeScript change: the rule already adds them.
+  A credit **used** for a make-up session is not added: the make-up attendance itself counts.
+  **Same visibility trap as transfers:** a make-up taken at another branch puts the
+  `class_enrolment` / `attendance` rows at the class's branch, while the enrolment (and its
+  credit) stays at the home branch. The current `att` CTE joins attendance to class_enrolment of
+  the enrolment under the caller's RLS, so a finance user of the home branch only would miss a
+  make-up attended elsewhere (and the other branch's user would not see the enrolment at all).
+  The `makeup_credit` migration must count used/attended make-ups from rows of the enrolment's
+  branch (e.g. the credit row records its use and date at the home branch) or through a
+  reviewed reader, and add a DB test with a home-branch-only context.
+- **Month courses: the planned period.** `period_days` = days from `start_date` to `start_date +
+  month_count months` (Postgres month arithmetic). `enrolment.end_date` is not used: a refund or
+  transfer rewrites it (`app_enrolment_end`) and a pause does not move it (defaults row 117).
+  Active pauses come as a list; paused days do not accrue and the accrual continues after the
+  planned end until `period_days` days have accrued ("moved by pauses", AC2).
+- **Transfer money is dated from `transfer_amount`, not `transfer`** (PR #253 review). `transfer`
+  is visible at the old branch only, so joining the `in` row to it hid the money carried in from a
+  finance user holding only the new branch. `transfer_amount.transfer_on` (FK-equal to the
+  transfer's date) dates both rows at their own branch. Widening the `transfer` policy to
+  `to_branch_id` was not chosen: every branch-scoped table is visible by its own `branch_id`
+  only, and `tests/db/branch-isolation.test.ts` holds every table to that. **Rule for later
+  readers:** a fact needed at a second branch is stored on a row of that branch (as here), or
+  read through a reviewed reader; never by joining to a row of the other branch.
+- **Prepaid courses** (PR #253 review): an enrolment that starts after the period still has a
+  row when money is held or price released at either date, so received-not-earned includes
+  money paid before the start.
+- **End event** (AC4): `end_on` = the earlier of the effective date of an approved refund with
+  `ends_enrolment` and the date of a transfer away. Nothing is earned on or after it, whatever
+  the as-of date. A refund that does not end the enrolment is not an end event: it releases
+  price, and earned is capped at what is still owed.
+
+**SQL contract.**
+
+```sql
+app_can_read_finance(p_branch_id uuid) RETURNS boolean      -- invoker, STABLE; EXECUTE for iem_app
+app_earned_tuition_inputs(p_branch_ids uuid[], p_from date, p_to date)   -- invoker, STABLE; EXECUTE for iem_app
+  RETURNS TABLE (enrolment_id uuid, branch_id uuid, student_id uuid, course_id uuid,
+                 enrolment_status text, billing_unit text, start_date date,
+                 agreed_price_vnd bigint,          -- current revision; NULL = no price
+                 sessions_purchased integer,       -- sessions courses: enrolment's, else course length
+                 period_days integer,              -- months courses: start .. start + month_count months
+                 pauses jsonb,                     -- active only: [{"startsOn","endsOn"}] by start
+                 end_on date, end_reason text,     -- 'refund' | 'transfer' | NULL
+                 attended_open integer, attended_close integer,
+                 expired_credits_open integer, expired_credits_close integer,   -- 0 until makeup_credit
+                 paid_open_vnd bigint, paid_close_vnd bigint,           -- 0050 money rule as of the date
+                 released_open_vnd bigint, released_close_vnd bigint)
+```
+
+- Rows: every enrolment (any status) of `p_branch_ids` (NULL = every branch of the context) that
+  starts on or before `p_to`, or starts later but has non-zero paid or released at either date
+  (prepaid), ordered by branch and enrolment id. Open = as of the end of
+  `p_from - 1`, close = as of the end of `p_to` (tenant calendar dates).
+- Paid as of D = payments not voided with local payment date <= D − approved refunds with local
+  `paid_at` date <= D + money carried in − money carried out by transfer amounts with
+  `transfer_amount.transfer_on` <= D. Released as of D = `price_released_vnd` of those refunds and transfers.
+- Errors: 42501 `earned_tuition_role`; 22023 `earned_tuition_filter` (NULL date, `p_from >
+  p_to`, a NULL branch id, more than 1000 branches; a programming error after zod).
+- Cost: one pass over the branches' enrolments, attendance (`attendance_tenant_class_enrolment_idx`,
+  `class_enrolment_tenant_enrolment_idx`), payments, refunds, transfers and pauses (existing
+  indexes); no index added. Pilot scale (5 000 enrolments) is one query per report.
+
+**TypeScript contract for the builder (#124).**
+
+1. **Shared rounding** (defaults row 33), `src/lib/money/round.ts`, used by every money
+   calculation from now on (pay, commission and discounts adopt it with their stories):
+
+   ```ts
+   export type VndRoundingRule = { unitVnd: 1 | 100 | 500 | 1000; mode: "nearest" | "up" | "down" };
+   export const DEFAULT_VND_ROUNDING: VndRoundingRule; // { unitVnd: 1, mode: "nearest" }
+   /** numerator / denominator rounded to a multiple of unitVnd; exact (bigint), nearest = half up. */
+   export function roundVnd(numerator: bigint, denominator: bigint, rule: VndRoundingRule): number;
+   /** The tenant's rule: settings money.rounding_unit_vnd and money.rounding_mode (getTenantSettings). */
+   export function getVndRoundingRule(tx: Tx): Promise<VndRoundingRule>;
+   ```
+
+   `numerator >= 0`, `denominator > 0`, result a safe integer, else `RangeError`. Never go through
+   `number` for the product (999 999 999 999 × 32 767 is above 2^53). Add `"#124"` (or the module
+   path) to the two settings' `usedBy` in the registry.
+
+2. **The rule, pure** — `src/modules/records/earned-tuition-model.ts`:
+
+   ```ts
+   export type EarnedTuitionAsOf = { asOf: string; attended: number; expiredCredits: number; paidVnd: number; releasedVnd: number };
+   export type EarnedTuitionInput = {
+     enrolmentId: string; branchId: string; studentId: string; courseId: string;
+     enrolmentStatus: EnrolmentStatus; billingUnit: BillingUnit; startDate: string;
+     agreedPriceVnd: number | null; sessionsPurchased: number | null; periodDays: number | null;
+     pauses: { startsOn: string; endsOn: string }[];
+     endOn: string | null; endReason: EarnedTuitionEndReason | null;
+     open: EarnedTuitionAsOf; close: EarnedTuitionAsOf;
+   };
+   export function earnedToDate(input: EarnedTuitionInput, at: EarnedTuitionAsOf, rule: VndRoundingRule): number | null;
+   export function computeEarnedTuitionLine(input: EarnedTuitionInput, rule: VndRoundingRule): EarnedTuitionLine;
+   export function sumEarnedTuition(lines: readonly EarnedTuitionLine[]): EarnedTuitionTotals;
+   ```
+
+   `earnedToDate` (all amounts whole VND):
+   - no price → `null`; `at.asOf` before `startDate` → 0. `due = price − at.releasedVnd`.
+   - **sessions**: `used = min(at.attended + at.expiredCredits, sessionsPurchased)`;
+     `raw = used === sessionsPurchased ? price : roundVnd(price × used, sessionsPurchased)`.
+   - **months**: `last = min(at.asOf, endOn − 1 day)`; `accrued` = days from `startDate` to `last`
+     (both included) not inside any pause, capped at `periodDays`;
+     `raw = accrued === periodDays ? price : roundVnd(price × accrued, periodDays)`.
+   - `earned = min(raw, max(due, 0))`: never more than is still owed after refunds and transfers.
+   - The full price at the last session or day (no rounding), so a finished enrolment earns
+     exactly its price.
+
+   `EarnedTuitionLine` = the input's ids, unit, status and end event, plus `noPrice: boolean`,
+   `sessionsPurchased`, `sessionsUsed` (close, capped; sessions courses), `earnedToDateVnd`
+   (close), `earnedInPeriodVnd` (close − open; negative only when a release in the period
+   lowered the cap: a reversal), `paidVnd` (close), `receivedNotEarnedVnd = max(0, paid −
+   earnedToDate)` (AC1's cap: earned beyond what was paid is never "received"),
+   `earnedNotPaidVnd = max(0, earnedToDate − paid)`. A no-price line has `null` earned figures
+   and keeps `paidVnd`; how much of its money is earned is unknown, so it is left out of the
+   amount totals and counted in `noPriceCount`.
+   `EarnedTuitionTotals` = `{ lineCount, noPriceCount, earnedInPeriodVnd, earnedToDateVnd,
+   paidVnd, receivedNotEarnedVnd, earnedNotPaidVnd }`, **plain sums of the lines** (no
+   re-rounding), priced lines only for the amounts.
+
+3. **The read** — `src/modules/records/earned-tuition.ts`, exported from `@/modules/records`:
+
+   ```ts
+   export type EarnedTuitionQuery = { branchIds: string[]; month: string };   // "YYYY-MM", zod
+   export type EarnedTuitionReport = {
+     month: string; from: string; to: string; rounding: VndRoundingRule;
+     lines: EarnedTuitionLine[]; totals: EarnedTuitionTotals;
+     byBranch: Record<string, EarnedTuitionTotals>;
+   };
+   export async function getEarnedTuition(tx: Tx, ctx: StaffContext, q: EarnedTuitionQuery): Promise<EarnedTuitionReport>;
+   export const EARNED_TUITION_DB_ERRORS; // earned_tuition_role -> 403, earned_tuition_filter -> programming error
+   ```
+
+   `authorize(ctx, "read", "finance_reports")` (no branch, so an empty list cannot hide a refusal), then
+   `authorize(..., branch)` for every named branch first (403 and
+   `permission.denied` for sales, HR and teachers, AC6); an empty list returns an empty report
+   without a query. `from`/`to` = first and last day of the month; one call of
+   `app_earned_tuition_inputs`; bigint columns parsed with `Number` (all below 10^12).
+   Lines kept (`keepEarnedTuitionLine`, so the totals are true sums over every enrolment with a
+   figure): any priced line with a non-zero earned-in-period, earned-to-date or paid, or
+   received-not-earned or earned-not-paid above zero; a no-price enrolment that is active in the month. Ordered by branch, then enrolment id (screens sort).
+   No audit entry (a read without export; an export later follows the ledger's
+   `ledger.exported` pattern).
+
+**Edge cases the builder unit-tests** (AC5, `earned-tuition-model.test.ts`, `round.test.ts`):
+
+- `roundVnd`: each unit and mode, half-up at exactly .5 of a unit, exact results unchanged,
+  a product above 2^53, `RangeError` cases.
+- Sessions: proportional (3 of 10 of 10 000 000 = 3 000 000); rounding with 3 sessions and unit
+  1 / 1000, each mode; used above purchased capped at the price; the last session gives exactly
+  the price with an odd price and unit 1000; **mid-course join** (6 sessions purchased of a
+  24-session course: price ÷ 6); expired make-up credits add to used (**make-up expiry**),
+  also when it reaches the cap.
+- Months: a start mid-month (first month partial); a **pause** inside one month, across a month
+  end, and making the accrual run past the planned end; the planned end on Jan 31 + months; a
+  start after the as-of date (0).
+- **Refund** ending the enrolment: months stop at `endOn − 1`; earned capped at price −
+  released; received-not-earned after the money went back; a release in the period that makes
+  `earnedInPeriodVnd` negative. A refund that does not end the enrolment only caps.
+- **Transfer**: the old enrolment stops at `endOn`; the new one with carried money and no
+  sessions yet: received-not-earned = carried.
+- Paid below earned: received-not-earned 0, earned-not-paid positive. No price: null and
+  counted, not summed.
+- Totals = sums of lines; the earned of twelve consecutive months = the year's cumulative
+  (property test over random inputs).
+
+**Open (defaults rows 127–129):** unused sessions of a finished enrolment without refund stay
+"received, not earned" (no expiry breakage yet); a cancelled month enrolment without refund keeps
+accruing; past months are recomputed, not locked; sales see no earned figures.
+
+### Migrated: transfers as of their date (issue #122, `drizzle/0053_transfer_as_of.sql`)
+
+Journal idx 50, tag `0053_transfer_as_of` (`when` 1796746000000, runs after
+`0052_earned_tuition`; snapshot `0053_snapshot.json` chained after `0052_snapshot.json`, no
+Drizzle-visible change). Rollback `drizzle/down/0053_transfer_as_of.sql` puts back 0052's
+`app_transfer_enrolment` verbatim and drops the reader (nothing stored). Tested as `iem_app` in
+`tests/db/refunds-transfers.test.ts` ("transfers as of their date", "rollback of 0053").
+
+**What changed** (review of PR #253, comment on #122: a back-dated transfer could carry out
+payments dated after it):
+
+- New invoker reader `app_transfer_carry_limit(p_enrolment_id uuid, p_transfer_on date) -> bigint`
+  (STABLE, EXECUTE for `iem_app`). The most money a transfer dated `p_transfer_on` may carry:
+  - the money held as of that date, by the as-of rule of `app_earned_tuition_inputs`:
+    - payments not voided, by the payment date;
+    - approved refunds, by the date the money was paid back (`refund.paid_at`);
+    - money carried in and out, by `transfer_amount.transfer_on`;
+    - all dates in the tenant's time zone;
+  - and never more than the money held on any **later** date (a refund paid back after the
+    transfer date counts against it), so paid never goes below 0 from the transfer date on;
+  - never below 0.
+
+  It returns NULL when the caller cannot read the enrolment's tuition (another branch, another
+  tenant, HR, teachers, the system actor) or the date is NULL.
+- `app_transfer_enrolment` (same signature and privileges):
+  - checks `carried ≤ app_transfer_carry_limit(from, transfer_on)` instead of paid now. Same error
+    `transfer_carried_exceeds_paid`; DETAIL `paid_vnd=<the limit>`;
+  - refuses a transfer date later than today in the tenant's time zone, or before 2000-01-01:
+    23514 `transfer_on_check`, DETAIL `today=YYYY-MM-DD` (defaults row 134). Back-dating is
+    allowed;
+  - keeps the release check against what is owed **now**. Released price only accumulates, so
+    what is owed now is the least owed on any date from the transfer date on; that is already the
+    as-of check.
+
+**Builder contract for #122** (slice A; enrolment detail → transfer flow). The database pieces
+are all in place (0050, 0052, 0053); the builder adds no SQL.
+
+1. **Rights.** Owner, or a branch manager holding the old branch (and the new one for a branch
+   transfer). The database refuses everyone else with `transfer_role` 42501. Check the same in
+   TypeScript first (AC5: 403 and `permission.denied` for sales, HR, teachers and the accountant).
+   There is no `transfers` resource in `src/lib/permissions/map.ts`. Add one (write: owner,
+   branch manager) next to `tuition`, or check the role with `requireBranchAccess` on both
+   branches.
+2. **Proposal** (AC1; defaults rows 11, 130, 134). Reuse the refund model. Do not write a second
+   rule:
+   - Factor the body of `getRefundProposal` (`src/modules/records/refunds.ts`) into a shared
+     reader of the basis as of a date. The basis is `app_earned_tuition_inputs`, as of
+     `transfer_on − 1`, with the not-started fallback.
+   - Call `proposeRefund(input, rule)` with `effectiveOn = transferOn` and
+     `paidVnd = app_transfer_carry_limit(from, transferOn)`, not the breakdown's paid.
+   - Its `releasedVnd` is the **price released**.
+   - Its `amountVnd` is the **money carried**: what was paid beyond the part still owed, capped
+     at the limit.
+   - Its `sessionsLeft` is `p_sessions_carried` (NULL for courses sold by months).
+   - Staff may edit both amounts. The form caps the carried amount at the limit and the release
+     at `due_vnd` (`app_tuition_breakdown`).
+3. **Price of the new enrolment.** List price = `course_fee` of the target course at the target
+   branch. `p_agreed_price_vnd` NULL = that fee. A different price is owner only
+   (`enrolment_price_fee_guard`). No fee at the target branch → `transfer_price_required`
+   (the owner types a price).
+   - The function writes price revision 1 with no discount lines. Promotions on a transfer are
+     out of scope (#111). An owner who needs one can insert `enrolment_discount` lines for
+     revision 1 in the same transaction (0051 rules apply).
+4. **Price difference shown** (AC1). Both figures come back from the call:
+   - new agreed price − carried = what the student pays (> 0) or a credit on the new enrolment
+     (< 0; refund it through #121 on the new enrolment). This is `to_balance_vnd`;
+   - the old enrolment's balance after the transfer = due − released − (paid now − carried). This
+     is `from_balance_vnd`.
+
+   Show the old balance and ask for confirmation when it is not 0 (defaults row 123). A payment
+   dated after a back-dated transfer stays on the old enrolment as a credit.
+5. **Confirm** (AC2, AC3). One call per confirmation:
+   - `app_transfer_enrolment(...)`, with the idempotency key created when the form opens
+     (ADR 0007);
+   - `p_transfer_on`: today by default; the form refuses later dates (row 134);
+   - `p_start_date`: default = the transfer date.
+
+   The function itself:
+   - ends the old enrolment as `finished` the day before the date. Its roster places are left
+     that day; places starting later are removed (`app_enrolment_end`). A removal fails with
+     23503 when attendance was taken on a place that starts on or after a back-dated transfer
+     date: show "attendance was taken after this date" and ask for a later date;
+   - moves `student.branch_id` on a branch transfer. Old-branch staff lose the student; past
+     enrolments, payments and receipts stay at the old branch;
+   - writes `transfer` and both `transfer_amount` rows.
+6. **Audit**, in the same transaction, unless `replayed`. Action `enrolment.transferred`
+   (tuition; metadata schema in `src/lib/audit/metadata.ts`):
+   - one entry with entity = the old enrolment at the old branch;
+   - for a branch transfer, a second entry with entity = the new enrolment at the new branch.
+
+   The actions.ts doc mentions sessions carried, but the metadata schema has no field for it.
+   Add `sessionsCarried` (nullable count) to the schema, or drop it from the doc. This is
+   TypeScript only.
+7. **Placement prompt** (AC4). When the old enrolment had a roster place open on the transfer
+   date, offer the classes of the new course at the new branch. Add the student with
+   `addStudentsToClass` (`src/features/classes/roster.ts`, #39), which has its own rights and
+   audit. Pass the new `to_enrolment_id`, and set the join date on or after `p_start_date`.
+8. **"Transferred from / to" lines.**
+   - At the old branch: read `transfer` (every staff role there).
+   - At the new branch: `transfer` is not readable there. Tuition roles read the `in` row of
+     `transfer_amount` (`transfer_id`, `transfer_on`, `amount_vnd`). Other roles see no origin.
+   - Do not widen the `transfer` policy.
+9. **Errors to map** in `src/lib/errors.ts` / `messages/vi.json`: the 0050 list (§ "refunds,
+   transfers, pauses"), plus `transfer_on_check`.
+
+**Not enforced (open, defaults row 134 and the PR notes):**
+- a new start date earlier than the transfer date;
+- refunds are still checked against what is paid now (a back-dated refund could make a past
+  day's paid figure negative);
+- a future-dated transfer would need the roster and status changes deferred, so it is refused
+  rather than half-supported.
+
+### Migrated: pause effects (issue #123, `drizzle/0054_pause_rosters.sql`)
+
+Journal idx 51, tag `0054_pause_rosters` (`when` 1796747000000, after `0053_transfer_as_of`;
+snapshot `0054_snapshot.json` chained after `0053_snapshot.json`). Drizzle-visible: one index,
+`pause_tenant_branch_ends_on_idx` (`tenant_id, branch_id, ends_on` where active). Everything else
+is hand-written. Rollback: `drizzle/down/0054_pause_rosters.sql` restores the replaced bodies
+verbatim and the 0050 `pause_select`; no data involved (checked: `pg_get_functiondef` and ACLs
+identical after down, and identical again after up). Defaults rows 136-139.
+
+**The rule (one place, read at query time).** On a local date inside an active pause of an
+enrolment, the student is *not expected* at any session of any class place of that enrolment.
+`class_enrolment` is never written by a pause: the seat is held, and the student is expected
+again from `ends_on + 1` with nothing to undo. Shortening or cancelling a pause changes the
+answer at once. There is no job. Every reader that lists "the students of a session" must use
+`app_session_roster` or add `NOT app_enrolment_paused_on(ce.enrolment_id, <session local date>)`.
+
+| Reader / writer | Effect of a pause |
+|---|---|
+| `app_session_roster` (attendance sheet, teacher session view, lesson report and its message) | paused students left out: never marked absent, so no absent notice and no make-up credit |
+| `attendance_guard` | a mark on a paused day: 23514 `attendance_enrolment_paused` (service: `roster_changed`) |
+| `pause_guard` | a new or longer pause covering a day with attendance of the enrolment: 23514 `pause_attendance_taken` (DETAIL `first_day=`) |
+| `app_class_roster` | still listed; new columns `paused_from`, `paused_to` = the current or next active pause as of `p_on` (today when NULL); DROP + CREATE |
+| `app_session_absences` | paused students left out (no excused pre-mark, no notice skip needed) |
+| `app_absence_sessions` (portal absence form) | paused days have no session |
+| `app_portal_student_sessions` (portal timetable) | paused sessions left out |
+| `app_message_related_holds` | class-session, lesson-report and exercise messages for a paused day no longer hold: a message queued before the pause is dropped as `related_mismatch` |
+| portal past lessons (`0031`) | unchanged: the family still sees what the class learnt (defaults row 136 asks) |
+
+**Concurrency.** `pause_guard` takes the exclusive advisory lock `pause:<tenant>:<enrolment>`
+(as in 0050) before its overlap and attendance checks; `attendance_guard` takes the same key in
+SHARED mode before its pause check. A pause and a mark saved at the same time cannot both
+commit; attendance saves never wait for each other.
+
+**Who reads pauses.** `pause_select` (TO iem_app) is now owner, branch manager, accountant (was
+every student-records role, so sales lose it). The reason stays on the row. Other roles learn the
+dates only through `app_enrolment_pause_periods(enrolment_ids uuid[]) -> (enrolment_id, starts_on,
+ends_on)`: SECURITY DEFINER, any signed-in staff user (actor `user` with a role), bound by the
+tenant and branch policies, active pauses only, at most 1000 ids (54000). Portal definers see
+pauses through `pause_portal_read` (TO iem_owner, anonymous actor of the tenant), like
+`enrolment_portal_read`.
+
+**Returns (AC3).** `app_pause_returns(branch_ids uuid[], from date, to date)`, SECURITY INVOKER:
+
+```
+-> (pause_id, enrolment_id, student_id, branch_id, starts_on, ends_on, return_on,
+    return_state 'returns' | 'class_ended' | 'no_class', class_id, next_session_at)
+```
+
+One row per active pause of an active enrolment ending in `[from, to]` (local dates), by
+`ends_on`. `returns`: a place open on or after `return_on` in a planned or open class has a
+session not cancelled on or after `return_on` (earliest one given). `class_ended`: a place open
+during or after the pause exists but no such session is left. `no_class`: no such place. Errors:
+42501 `pause_returns_role` (not a signed-in owner, branch manager or accountant), 22023
+`pause_returns_filter` (NULL date, from > to, window > 367 days, NULL branch id, > 1000 branches).
+
+**Month courses (AC2), TypeScript only.** Setting `pauses.extend_month_courses` (boolean, true,
+defaults row 137). Planned end of a month course = `start_date + month_count months - 1 day`, plus
+the paused days of active pauses when the setting is on. `enrolment.end_date` is not written by a
+pause (a stored end date from an import or a staff edit is shifted the same way for display).
+The earned-tuition and refund rules (#124, #121) must honour the same setting: when it is off,
+pass no pauses for month courses. Payment due dates never move (row 137).
+
+**Contract for the #123 service** (`src/features/pauses/`, `src/modules/records/pauses.ts`).
+Permission resource `pauses` (to add to `src/lib/permissions/map.ts` and `roles.md`): read owner
+`all`, branch manager and accountant `branch`; write owner `all`, branch manager `branch`.
+
+| Function | Input | Writes | Result errors |
+|---|---|---|---|
+| `pauseEnrolment` | `enrolmentId, startsOn, endsOn, reason` | `pause` insert (`sessions_frozen` = sessions purchased - used as of `startsOn - 1` for courses sold by sessions, from the refund basis; NULL for months; a snapshot taken when the pause is saved, so for a pause that starts later it still counts sessions to be taught before the start, and it is not recomputed), audit `enrolment.paused` | `pause.not_active`, `pause.outside_enrolment`, `pause.owner_required` (`maxDays`), `pause.overlap`, `pause.attendance_taken` (`firstDay`), `validation.invalid`, 403/404 |
+| `changePauseEnd` | `pauseId, endsOn, version` | `ends_on`, audit `enrolment.pause_changed` (`cancelled: false`) | as above, plus `pause.cancelled`, `pause.past_end` (new end before yesterday), `conflict.stale` |
+| `cancelPause` | `pauseId, version` | `status = 'cancelled'`, audit `enrolment.pause_changed` (`cancelled: true`) | `pause.cancelled`, `conflict.stale` |
+| `listEnrolmentPauses` | `enrolmentId` | none | 403/404 |
+| `listPauseReturns` | `branchId?`, window | none | 403 |
+
+"End the pause today" = `changePauseEnd` with `endsOn = today - 1`, or `cancelPause` when that
+is before `starts_on`. DB errors: 42501 by row security (role or branch) -> 403;
+`pause_owner_required` 42501 -> `pause.owner_required` (not 403); `pause_outside_enrolment`,
+`pause_enrolment_not_active`, `pause_attendance_taken`, `pause_immutable`,
+`pause_cancelled_final` 23514; `pause_overlap` 23P01.
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
@@ -3514,10 +3925,9 @@ owner's override, imports). Services that want the error at the statement run
   without an earlier `payment_recorded` one must be a no-op; whether a correction of an imported
   payment earns commission is defaults row 110.
 - **Week-4 follow-ups of `0050`** (#114):
-  - **Pause effect on rosters** (#123, defaults row 117). `app_class_roster`,
-    `app_session_roster`, the attendance pre-fill and make-up credits must treat a paused
-    enrolment as "not expected" through `app_enrolment_paused_on`. This goes in #123's
-    migration, which the architect writes.
+  - **Pause effect on rosters** (#123, defaults row 117): done in `0054` (§ "Migrated: pause
+    effects"). Still open there: slice B's staff absence form (`sessionsInRange`) and the
+    `makeup_credit` migration must adopt the rule.
   - **The receipt's "balance after this payment"** (`app_receipt_detail`, `0039`) still counts
     payments only. With refunds or transfers on the enrolment, it can differ from the money
     rule. Align it with `app_enrolment_money_rows` when #121 shows receipts next to refunds.

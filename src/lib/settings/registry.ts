@@ -268,7 +268,7 @@ export const TENANT_SETTINGS = {
     defaultsRow: 33,
     scope: "center",
     managerVisible: true,
-    usedBy: [],
+    usedBy: [124],
     db: null,
     options: [1, 100, 500, 1000],
     default: 1,
@@ -280,7 +280,7 @@ export const TENANT_SETTINGS = {
     defaultsRow: 33,
     scope: "center",
     managerVisible: true,
-    usedBy: [],
+    usedBy: [124],
     db: null,
     options: ["nearest", "up", "down"],
     default: "nearest",
@@ -610,6 +610,23 @@ export const TENANT_SETTINGS = {
     max: 365,
     nullable: false,
     default: 60,
+  },
+  /**
+   * Defaults row 137 (#123 AC2, rows 11, 117): a pause of a course sold by months moves its end
+   * by the pause's length (paused days are not counted). Off: the course runs on its calendar
+   * dates and paused days count as used. Courses sold by sessions are not affected (nothing is
+   * used while paused). Read by TypeScript only: the planned end date and the earned-tuition and
+   * refund rules (#124, #121), which must agree.
+   */
+  "pauses.extend_month_courses": {
+    kind: "boolean",
+    group: "student_care",
+    defaultsRow: 137,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [123],
+    db: null,
+    default: true,
   },
 
   // ----- Sales ----------------------------------------------------------------------------------

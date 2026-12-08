@@ -43,7 +43,11 @@ export {
   type RecordPaymentInput,
   type VoidedPayment,
 } from "./payments";
-export { getReceipt, recordReceiptDownload, type ReceiptView } from "./receipts";
+export {
+  getReceipt,
+  recordReceiptDownload,
+  type ReceiptView,
+} from "./receipts";
 export {
   exportTuitionLedger,
   listTuitionLedger,
@@ -65,5 +69,127 @@ export {
   type TuitionLedgerCursor,
   type TuitionLedgerFilter,
 } from "./ledger-params";
-export { getRegistrationForm, recordRegistrationFormPrint, type RegistrationForm } from "./registration-form";
+export {
+  getRegistrationForm,
+  recordRegistrationFormPrint,
+  type RegistrationForm,
+} from "./registration-form";
 export { policyBlocks, type PolicyBlock } from "./registration-form-policy";
+export {
+  EARNED_TUITION_DB_ERRORS,
+  earnedTuitionQuerySchema,
+  getEarnedTuition,
+  type EarnedTuitionQuery,
+  type EarnedTuitionReport,
+} from "./earned-tuition";
+export {
+  computeEarnedTuitionLine,
+  earnedToDate,
+  sumEarnedTuition,
+  type EarnedTuitionAsOf,
+  type EarnedTuitionEndReason,
+  type EarnedTuitionInput,
+  type EarnedTuitionLine,
+  type EarnedTuitionTotals,
+} from "./earned-tuition-model";
+export {
+  getTuitionOverdue,
+  listAssignableUsers,
+  listFollowUpTasks,
+  listOverdue,
+  syncOverdueFollowUps,
+  type AssignableUser,
+  type FollowUpTaskPage,
+  type FollowUpTaskRow,
+  type OverduePage,
+  type OverdueRow,
+  type SyncChange,
+  type SyncedTask,
+  type TuitionOverdue,
+} from "./overdue";
+export {
+  ageBucketOf,
+  decodeOverdueCursor,
+  decodeTaskCursor,
+  encodeOverdueCursor,
+  encodeTaskCursor,
+  FOLLOW_UP_OUTCOME_MAX,
+  OVERDUE_AGE_BUCKETS,
+  OVERDUE_BUCKET_RANGE,
+  OVERDUE_MAX_PAGE,
+  OVERDUE_PAGE_SIZE,
+  overdueFilterSchema,
+  TASK_LIST_STATUSES,
+  TASK_SCOPES,
+  type OverdueAgeBucket,
+  type OverdueCursor,
+  type OverdueFilter,
+  type TaskCursor,
+  type TaskFilter,
+  type TaskListStatus,
+  type TaskScope,
+} from "./overdue-params";
+export {
+  decideRefund,
+  getRefund,
+  getRefundProposal,
+  readProposalBasis,
+  getTuitionBreakdown,
+  listEnrolmentRefunds,
+  MAX_REFUND_SESSIONS,
+  MAX_REFUND_VND,
+  REFUND_DB_ERRORS,
+  refundErrorFigures,
+  requestRefund,
+  type DecideRefundInput,
+  type DecidedRefund,
+  type RefundLine,
+  type RefundBasis,
+  type RefundSuggestion,
+  type RequestRefundInput,
+  type RequestedRefund,
+  type TuitionBreakdown,
+} from "./refunds";
+export { proposedMoney, proposeRefund, type RefundBasisInput, type RefundProposal } from "./refund-model";
+export { proposeTransfer, transferBalances, type TransferBasisInput, type TransferProposal } from "./transfer-model";
+export {
+  getTransferCarryLimit,
+  getTransferProposal,
+  readTransferLinks,
+  TRANSFER_DB_ERRORS,
+  transferEnrolment,
+  transferTodayOf,
+  type TransferEnrolmentInput,
+  type TransferLinks,
+  type TransferSuggestion,
+  type TransferredEnrolment,
+} from "./transfers";
+export {
+  activePausesOf,
+  getPause,
+  insertPause,
+  listEnrolmentPauses,
+  listPauseReturns,
+  PAUSE_DB_ERRORS,
+  PAUSE_RETURNS_DB_ERRORS,
+  pauseFirstDayOf,
+  pauseMaxDaysOf,
+  readPausePeriods,
+  updatePause,
+  type NewPause,
+  type PauseLine,
+  type PauseReturnRow,
+  type PauseReturnState,
+} from "./pauses";
+export {
+  addDays,
+  addMonths,
+  monthCourseLastDay,
+  pauseLengthDays,
+  pausedDays,
+  pausesForMoneyRules,
+  plannedEndDate,
+  sessionsLeftOf,
+  type PausePeriod,
+  type PlannedEndInput,
+} from "./pause-model";

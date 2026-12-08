@@ -12,19 +12,47 @@ export type RegistrationForm = {
   /** Today in the center's time zone, `YYYY-MM-DD`. */
   printedOn: string;
   /** The logo is rendered only through safeLogoUrl (src/lib/tenancy/brand). */
-  center: { name: string; logoUrl: string | null; primaryColor: string | null; timeZone: string };
+  center: {
+    name: string;
+    logoUrl: string | null;
+    primaryColor: string | null;
+    timeZone: string;
+  };
   branch: { id: string; code: string; name: string; address: string | null };
   student: { id: string; code: string; fullName: string };
-  guardians: { id: string; fullName: string; phone: string; relationship: GuardianRelationship; isPrimary: boolean }[];
+  guardians: {
+    id: string;
+    fullName: string;
+    phone: string;
+    relationship: GuardianRelationship;
+    isPrimary: boolean;
+  }[];
   salespersonName: string | null;
-  course: { id: string; name: string; level: string | null; billingUnit: BillingUnit; sessionMinutes: number };
+  course: {
+    id: string;
+    name: string;
+    level: string | null;
+    billingUnit: BillingUnit;
+    sessionMinutes: number;
+  };
   quantity: { unit: "sessions" | "months"; count: number };
   /** Null when the enrolment has no agreed price (blocked). Whole VND. */
-  price: { revision: number; listPriceVnd: number | null; agreedPriceVnd: number; discountVnd: number | null } | null;
-  schedule: { isDefault: boolean; instalments: { sequence: number; dueDate: string; amountVnd: number }[] };
+  price: {
+    revision: number;
+    listPriceVnd: number | null;
+    agreedPriceVnd: number;
+    discountVnd: number | null;
+  } | null;
+  schedule: {
+    isDefault: boolean;
+    instalments: { sequence: number; dueDate: string; amountVnd: number }[];
+  };
   /** `text` is "" when the center has not written one (the built-in placeholder is printed). */
   policy: { text: string; isPlaceholder: boolean };
-  blockedBy: "registration_form.no_price" | "registration_form.schedule_mismatch" | null;
+  blockedBy:
+    | "registration_form.no_price"
+    | "registration_form.schedule_mismatch"
+    | null;
 };
 
 export type RegistrationFormRow = {
@@ -59,17 +87,31 @@ export type RegistrationFormRow = {
   price_set_at: string | Date | null;
   scheduled_vnd: string | number | null;
   schedule_status: "no_price" | "none" | "matches" | "mismatch";
-  instalments: { sequence: number; dueDate: string; amountVnd: number | string }[] | null;
+  instalments:
+    | { sequence: number; dueDate: string; amountVnd: number | string }[]
+    | null;
   guardians:
-    | { guardianId: string; fullName: string; phone: string; relationship: GuardianRelationship; isPrimary: boolean }[]
+    | {
+        guardianId: string;
+        fullName: string;
+        phone: string;
+        relationship: GuardianRelationship;
+        isPrimary: boolean;
+      }[]
     | null;
 };
 
-const num = (v: string | number | null): number | null => (v === null ? null : Number(v));
+const num = (v: string | number | null): number | null =>
+  v === null ? null : Number(v);
 
 /** list - agreed when the list price is known and above the agreed price, else null (no discount line). */
-export function discountOf(listPriceVnd: number | null, agreedPriceVnd: number): number | null {
-  return listPriceVnd !== null && listPriceVnd > agreedPriceVnd ? listPriceVnd - agreedPriceVnd : null;
+export function discountOf(
+  listPriceVnd: number | null,
+  agreedPriceVnd: number,
+): number | null {
+  return listPriceVnd !== null && listPriceVnd > agreedPriceVnd
+    ? listPriceVnd - agreedPriceVnd
+    : null;
 }
 
 /** Sessions for a course sold by sessions (the enrolment's own count wins), months otherwise. */
@@ -84,10 +126,18 @@ export function quantityOf(
     : { unit: "sessions", count: sessionsPurchased ?? courseSessionCount ?? 0 };
 }
 
-export function buildRegistrationForm(row: RegistrationFormRow, policyText: string, printedOn: string): RegistrationForm {
+export function buildRegistrationForm(
+  row: RegistrationFormRow,
+  policyText: string,
+  printedOn: string,
+): RegistrationForm {
   const agreed = num(row.agreed_price_vnd);
   const list = num(row.list_price_vnd);
-  const saved = (row.instalments ?? []).map((i) => ({ sequence: i.sequence, dueDate: i.dueDate, amountVnd: Number(i.amountVnd) }));
+  const saved = (row.instalments ?? []).map((i) => ({
+    sequence: i.sequence,
+    dueDate: i.dueDate,
+    amountVnd: Number(i.amountVnd),
+  }));
   const blockedBy =
     row.schedule_status === "no_price" || agreed === null
       ? ("registration_form.no_price" as const)
@@ -103,9 +153,23 @@ export function buildRegistrationForm(row: RegistrationFormRow, policyText: stri
     endDate: row.end_date,
     enrolledAt: new Date(row.enrolled_at),
     printedOn,
-    center: { name: row.tenant_name, logoUrl: row.tenant_logo_url, primaryColor: row.tenant_primary_color, timeZone: row.time_zone },
-    branch: { id: row.branch_id, code: row.branch_code, name: row.branch_name, address: row.branch_address },
-    student: { id: row.student_id, code: row.student_code, fullName: row.student_name },
+    center: {
+      name: row.tenant_name,
+      logoUrl: row.tenant_logo_url,
+      primaryColor: row.tenant_primary_color,
+      timeZone: row.time_zone,
+    },
+    branch: {
+      id: row.branch_id,
+      code: row.branch_code,
+      name: row.branch_name,
+      address: row.branch_address,
+    },
+    student: {
+      id: row.student_id,
+      code: row.student_code,
+      fullName: row.student_name,
+    },
     guardians: (row.guardians ?? []).map((g) => ({
       id: g.guardianId,
       fullName: g.fullName,
@@ -121,14 +185,29 @@ export function buildRegistrationForm(row: RegistrationFormRow, policyText: stri
       billingUnit: row.billing_unit,
       sessionMinutes: row.session_minutes,
     },
-    quantity: quantityOf(row.billing_unit, row.sessions_purchased, row.course_session_count, row.course_month_count),
+    quantity: quantityOf(
+      row.billing_unit,
+      row.sessions_purchased,
+      row.course_session_count,
+      row.course_month_count,
+    ),
     price:
       agreed === null
         ? null
-        : { revision: row.price_revision ?? 0, listPriceVnd: list, agreedPriceVnd: agreed, discountVnd: discountOf(list, agreed) },
+        : {
+            revision: row.price_revision ?? 0,
+            listPriceVnd: list,
+            agreedPriceVnd: agreed,
+            discountVnd: discountOf(list, agreed),
+          },
     schedule:
       agreed !== null && isDefault
-        ? { isDefault: true, instalments: [{ sequence: 1, dueDate: row.start_date, amountVnd: agreed }] }
+        ? {
+            isDefault: true,
+            instalments: [
+              { sequence: 1, dueDate: row.start_date, amountVnd: agreed },
+            ],
+          }
         : { isDefault: false, instalments: blockedBy ? [] : saved },
     policy: { text, isPlaceholder: text === "" },
     blockedBy,

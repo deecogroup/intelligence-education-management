@@ -214,6 +214,16 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
       "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
   },
+  "pause.pause_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal pause effects (0054, #123): same shape as enrolment_portal_read; read only by the portal " +
+      "definers that skip paused days (app_portal_student_sessions, app_portal_absence_sessions through " +
+      "app_absence_sessions, app_enrolment_paused_on), which return no pause row or reason; never applies to iem_app",
+  },
   "receipt.receipt_portal_read": {
     roles: ["iem_owner"],
     cmd: "SELECT",

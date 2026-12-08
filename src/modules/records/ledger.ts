@@ -67,7 +67,10 @@ export type TuitionLedgerRow = {
   nextDueVnd: number | null;
 };
 
-export type TuitionLedgerPage = { items: TuitionLedgerRow[]; nextCursor: string | null };
+export type TuitionLedgerPage = {
+  items: TuitionLedgerRow[];
+  nextCursor: string | null;
+};
 
 /** Totals of the filtered set (AC2). balanceVnd = outstandingVnd - creditVnd. */
 export type TuitionLedgerTotals = {
@@ -109,14 +112,20 @@ type LedgerDbRow = {
 
 const num = (v: string | null) => (v === null ? null : Number(v));
 
-const array = (values: readonly string[] | null | undefined, type: "uuid" | "text"): SQL => {
-  if (values === null || values === undefined) return type === "uuid" ? sql`null::uuid[]` : sql`null::text[]`;
+const array = (
+  values: readonly string[] | null | undefined,
+  type: "uuid" | "text",
+): SQL => {
+  if (values === null || values === undefined)
+    return type === "uuid" ? sql`null::uuid[]` : sql`null::text[]`;
   // One bound parameter per element: no array literal is built from strings.
   const list = sql.join(
     values.map((v) => sql`${v}`),
     sql`, `,
   );
-  return type === "uuid" ? sql`array[${list}]::uuid[]` : sql`array[${list}]::text[]`;
+  return type === "uuid"
+    ? sql`array[${list}]::uuid[]`
+    : sql`array[${list}]::text[]`;
 };
 
 const filterArgs = (f: TuitionLedgerFilter): SQL =>
@@ -173,7 +182,11 @@ export async function listTuitionLedger(
   cursor: TuitionLedgerCursor | null = null,
   pageSize: number = TUITION_LEDGER_PAGE_SIZE,
 ): Promise<TuitionLedgerPage> {
-  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > TUITION_LEDGER_MAX_PAGE) {
+  if (
+    !Number.isInteger(pageSize) ||
+    pageSize < 1 ||
+    pageSize > TUITION_LEDGER_MAX_PAGE
+  ) {
     throw new RangeError(`pageSize must be 1 to ${TUITION_LEDGER_MAX_PAGE}`);
   }
   if (filter.branchIds.length === 0) return { items: [], nextCursor: null };
@@ -185,7 +198,11 @@ export async function listTuitionLedger(
     items: page.map(toRow),
     nextCursor:
       more && last
-        ? encodeTuitionLedgerCursor({ sortName: last.sort_name, studentId: last.student_id, enrolmentId: last.enrolment_id })
+        ? encodeTuitionLedgerCursor({
+            sortName: last.sort_name,
+            studentId: last.student_id,
+            enrolmentId: last.enrolment_id,
+          })
         : null,
   };
 }
@@ -201,9 +218,14 @@ const ZERO_TOTALS: TuitionLedgerTotals = {
 };
 
 /** Totals of the whole filtered set, whatever page is shown (AC2). */
-export async function tuitionLedgerTotals(tx: Tx, filter: TuitionLedgerFilter): Promise<TuitionLedgerTotals> {
+export async function tuitionLedgerTotals(
+  tx: Tx,
+  filter: TuitionLedgerFilter,
+): Promise<TuitionLedgerTotals> {
   if (filter.branchIds.length === 0) return { ...ZERO_TOTALS };
-  const [t] = (await tx.execute(sql`select * from app_tuition_ledger_totals(${filterArgs(filter)})`)) as unknown as {
+  const [t] = (await tx.execute(
+    sql`select * from app_tuition_ledger_totals(${filterArgs(filter)})`,
+  )) as unknown as {
     row_count: string;
     priced_count: string;
     agreed_price_vnd: string;
@@ -236,11 +258,19 @@ export type TuitionLedgerExport = {
  * totals of the whole filtered set. Then write the file and call recordLedgerExport in the same
  * transaction before returning the bytes.
  */
-export async function exportTuitionLedger(tx: Tx, filter: TuitionLedgerFilter): Promise<TuitionLedgerExport> {
-  if (filter.branchIds.length === 0) return { items: [], totals: { ...ZERO_TOTALS }, truncated: false };
+export async function exportTuitionLedger(
+  tx: Tx,
+  filter: TuitionLedgerFilter,
+): Promise<TuitionLedgerExport> {
+  if (filter.branchIds.length === 0)
+    return { items: [], totals: { ...ZERO_TOTALS }, truncated: false };
   const totals = await tuitionLedgerTotals(tx, filter);
   const rows = await ledgerRows(tx, filter, null, TUITION_LEDGER_EXPORT_MAX);
-  return { items: rows.map(toRow), totals, truncated: totals.rowCount > rows.length };
+  return {
+    items: rows.map(toRow),
+    totals,
+    truncated: totals.rowCount > rows.length,
+  };
 }
 
 /**
@@ -255,14 +285,20 @@ export async function exportTuitionLedger(tx: Tx, filter: TuitionLedgerFilter): 
 export async function recordLedgerExport(
   tx: Tx,
   filter: TuitionLedgerFilter,
-  result: { items: readonly Pick<TuitionLedgerRow, "branchId">[]; truncated: boolean },
+  result: {
+    items: readonly Pick<TuitionLedgerRow, "branchId">[];
+    truncated: boolean;
+  },
   request?: AuditRequest,
 ): Promise<void> {
   const branchIds = [...new Set(filter.branchIds)];
   const perBranch = new Map<string, number>(branchIds.map((b) => [b, 0]));
   for (const item of result.items) {
     const n = perBranch.get(item.branchId);
-    if (n === undefined) throw new Error("recordLedgerExport: a row outside the exported branches");
+    if (n === undefined)
+      throw new Error(
+        "recordLedgerExport: a row outside the exported branches",
+      );
     perBranch.set(item.branchId, n + 1);
   }
   for (const [branchId, rows] of perBranch) {

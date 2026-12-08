@@ -338,7 +338,7 @@ export const AUDIT_ACTIONS = [
    * An enrolment was transferred (#122, app_transfer_enrolment). One entry per branch involved
    * (entity = the old enrolment at its branch, and the new enrolment at the new branch for a branch
    * transfer), so the 0034 branch rule applies. Metadata: both enrolment ids, kind, transfer date,
-   * amount carried, price released, sessions carried. Tuition.
+   * amount carried, price released, number of sessions carried (`carriedCount`). Tuition.
    */
   "enrolment.transferred",
   /** An enrolment was paused (#123). Entity = the `pause`; dates and sessions frozen only. */
@@ -531,6 +531,9 @@ export const STUDENT_AUDIT_FIELDS = [
   "phone",
   "messageRecipient",
   "status",
+  /** Leaving fields: names only, the note text is never stored. */
+  "leavingReason",
+  "leavingNote",
 ] as const;
 
 export type StudentAuditField = (typeof STUDENT_AUDIT_FIELDS)[number];
