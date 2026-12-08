@@ -7,6 +7,7 @@ import {
   CONSENT_DECISIONS,
   CONSENT_SCOPES,
   CONSENT_SOURCES,
+  ENROLMENT_STATUSES,
   GUARDIAN_RELATIONSHIPS,
   IMPORT_KINDS,
   LESSON_COVERAGES,
@@ -15,6 +16,7 @@ import {
   PAYMENT_METHODS,
   STAFF_ROLES,
   STUDENT_STATUSES,
+  TUITION_STATUSES,
 } from "@/db/schema";
 import {
   COURSE_AUDIT_FIELDS,
@@ -475,6 +477,23 @@ export const AUDIT_METADATA_SCHEMAS = {
     enrolmentId: z.uuid(),
     /** The payment was voided: the PDF carries the "Đã huỷ" mark (#85 AC4). */
     voided: z.boolean(),
+  },
+  "ledger.exported": {
+    /** Rows written to the file (at most TUITION_LEDGER_EXPORT_MAX). */
+    rows: COUNT,
+    /** The filtered set had more rows than the export cap; the file holds the first ones in list order. */
+    truncated: z.boolean(),
+    /** Branches the export covered (the branch itself is the entry's entity when there is one). */
+    branchCount: COUNT,
+    /** Tuition status filter; absent = every status. */
+    tuitionStatuses: z.array(z.enum(TUITION_STATUSES)).max(TUITION_STATUSES.length),
+    /** Enrolment status filter; absent = every status. */
+    enrolmentStatuses: z.array(z.enum(ENROLMENT_STATUSES)).max(ENROLMENT_STATUSES.length),
+    courseId: z.uuid(),
+    salespersonId: z.uuid(),
+    /** Next instalment due date range, inclusive (tenant calendar dates). */
+    dueFrom: DATE,
+    dueTo: DATE,
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

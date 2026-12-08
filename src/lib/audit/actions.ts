@@ -265,6 +265,15 @@ export const AUDIT_ACTIONS = [
    * entry itself says that an enrolment has a payment. Printing in the browser is not audited.
    */
   "receipt.downloaded",
+  /**
+   * Office staff exported the tuition ledger to Excel (issue #89 AC4, migration 0043). Entity =
+   * the branch exported, or the tenant for several branches. Metadata: the filter (tuition and
+   * enrolment statuses, course and salesperson ids, due date range, how many branches), how many
+   * rows the file has and whether the export cap cut it short. Never amounts, names or student
+   * ids. Restricted as tuition: a row count under a status filter ("37 unpaid enrolments at
+   * branch X") is a tuition fact HR and teachers do not learn.
+   */
+  "ledger.exported",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -296,6 +305,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "payment.voided": "tuition",
   "payment_schedule.changed": "tuition",
   "receipt.downloaded": "tuition",
+  "ledger.exported": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */

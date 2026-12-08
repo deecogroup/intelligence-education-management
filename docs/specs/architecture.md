@@ -371,7 +371,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0043`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
@@ -2411,6 +2411,133 @@ Errors of `app_correct_payment()`, in check order (`PAYMENT_DB_ERRORS`):
   `audit_log` entries keep `account_not_active`: audit history is never rewritten.
 - Tested in `tests/db/auth.test.ts` (invited user) and `tests/db/auth-tables.test.ts`
   (constraint equals the constant, rollback).
+
+### Migrated: tuition ledger (issue #89, `drizzle/0043_tuition_ledger.sql`)
+
+Journal idx 41, tag `0043_tuition_ledger` (`when` 1796740000000, runs after
+`0042_sign_in_not_active_reason`; snapshot `0043_snapshot.json` chained after `0042_snapshot.json`,
+the snapshot chain tip). No object overlap with 0042 (`login_attempt_reason_check` only).
+Drizzle-visible change: `ledger.exported` in `audit_log_action_check`. No table, column or index
+change. Rollback `drizzle/down/0043_tuition_ledger.sql` drops the new functions, restores
+`0032`'s `app_tuition_status`, `0038`'s `app_payment_allocation`, `0008`'s
+`app_current_actor_type`, `0039`'s `app_audit_action_category` and the action list; it refuses
+while `ledger.exported` entries exist (rolled back and re-applied by hand). Tested as `iem_app` in
+`tests/db/tuition-ledger.test.ts`.
+
+**Design decisions.**
+
+- **One read, invoker rights** (AC1, AC5, AC6). `app_tuition_ledger()` and
+  `app_tuition_ledger_totals()` are SECURITY INVOKER: rows only where `app_can_read_tuition(branch)`
+  (owner, branch manager, accountant, sales of the enrolment's branch). HR, teacher, portal,
+  anonymous and `system` contexts get zero rows and zero totals (the service answers 403 for HR
+  and teachers with `can("tuition", "read")` first). `p_branch_ids` NULL = every branch of the
+  context; a branch outside the context returns nothing, so the switcher's "all branches" can
+  never reach further than the session (the entry point still refuses an explicitly named
+  foreign branch with `requireBranchAccess`).
+- **No rule restated.** Price, paid, balance and status are `app_tuition_status`'s (0032); the next
+  instalment is `app_payment_allocation`'s (0038). Both bodies moved into uncapped internal readers,
+  `app_tuition_status_rows(ids)` and `app_payment_allocation_rows(ids)`, which the capped public
+  functions (1000 ids, unchanged signatures and grants) and the ledger call. They are written as
+  grouped joins instead of per-enrolment `LATERAL` subqueries (same results; a DB test compares
+  them with the 0032 and 0038 formulations over voids, credit, partial payment and no price), so a
+  call over the whole filtered set plans as hash joins. `app_enrolment_next_due(ids)` = the first
+  `due` instalment in sequence order whose allocation status is not `paid`: its date and what is
+  open on it (amount - allocated). The internal readers have EXECUTE for `iem_app` because the
+  invoker chain runs as the app role; they apply the same row security and tuition check, so a
+  direct call reveals nothing more (the 1000 cap limited request size only).
+- **Rows**: one per enrolment, every enrolment status (filter `p_enrolment_statuses`; the screen's
+  default is a slice A / owner decision, see below), with student id, code and name, course,
+  branch, salesperson (`enrolment.salesperson_user_id`, name from `app_user`, tenant-level read),
+  agreed price, paid (not voided), balance (negative = credit), status `paid` | `partly_paid` |
+  `unpaid` | `no_price` (credit is `paid` with a negative balance) and the next due date and
+  amount. A student no longer visible to the caller (moved to a branch outside the caller's list
+  by a later transfer; enrolments stay at the branch where they were sold) keeps the money row,
+  with code and name NULL and sort name `''`.
+- **Due date range** (AC2): the row's **next** due date is within `[p_due_from, p_due_to]`
+  (inclusive, calendar dates); with either bound set, rows without a next due date (no schedule,
+  fully paid, no price) are left out. A missed instalment keeps its date, so "up to today" also
+  lists families behind on payments; overdue status itself is week 4 (out of scope).
+- **Keyset order** (ADR 0007): `(sort_name COLLATE "C", student_id, enrolment_id)`, with
+  `sort_name = app_fold_text(student name)`: accent- and case-insensitive, total, locale
+  independent; a student's enrolments stay together. The cursor carries all three keys (all or
+  none: `22023 tuition_ledger_cursor`). `p_limit` 1 to 10 000 (`tuition_ledger_limit`); screens
+  use pages of 50 (max 200) and ask one more row; the export asks 10 000 once and reports
+  `truncated` when the totals' `row_count` is larger. The next due date is computed for the page's
+  rows only, and for the whole set only when a due date bound is set.
+- **Totals** (AC2): one row over the whole filtered set whatever page is shown: `row_count`,
+  `priced_count`, `agreed_price_vnd` (the "due" total; `no_price` rows add 0), `paid_vnd`,
+  `balance_vnd` (net), `outstanding_vnd` (positive balances) and `credit_vnd` (credits as a positive
+  amount; `balance = outstanding - credit`). Sums are `bigint`.
+- **Audit `ledger.exported`** (AC4): written by `recordLedgerExport()` in the export route's
+  transaction. Entity = the branch when one branch was exported (with `branch_id`), else the tenant
+  (no branch, like `student.list_viewed`). Metadata: `rows`, `truncated`, `branchCount`,
+  `tuitionStatuses`, `enrolmentStatuses`, `courseId`, `salespersonId`, `dueFrom`, `dueTo`; never
+  amounts, names or student ids. **Restricted as tuition** (`app_audit_action_category`,
+  `AUDIT_RESTRICTED_ACTIONS`) although it carries no amount: a row count under a status filter
+  ("37 unpaid enrolments at branch X") is a tuition fact HR and teachers do not learn. Accepted
+  limit: a several-branch export has no branch, so a tuition reader of any branch of the tenant
+  reads that entry (counts and filter only), the rule `0034` already applies to entries without
+  a branch.
+- **Performance** (pilot scale, measured on 5 010 enrolments / 15 000 instalments, local
+  Postgres 16): a page 0.18 s, totals 0.16 s, a 5 000-row export 0.5 s; before the changes below
+  a page took 1.0 s. Two causes, both fixed here: (1) `app_current_actor_type()` (0008) had a
+  `FROM` subquery, so it could not be inlined and ran as a separate query for every row every
+  branch policy checked (about 25 microseconds per row: 0.37 s just to count 15 000 instalments,
+  now 0.06 s); rewritten as a plain expression with the same result, it now inlines together with
+  `app_branch_allowed` and `app_can_read_tuition`. This speeds up every branch-scoped read in the
+  app. (2) the per-enrolment `LATERAL` sums (above). Existing indexes cover the paths
+  (`enrolment_tenant_branch_status_idx`, `enrolment_tenant_course_idx`,
+  `enrolment_tenant_salesperson_idx`, `enrolment_price_tenant_enrolment_revision_key`,
+  `payment_tenant_enrolment_idx`, `payment_schedule_tenant_enrolment_idx`); no index is added.
+  The sort runs over the filtered set in memory (no index on the folded name: it is computed
+  after the money figures, which need the whole set anyway for the status filter).
+
+```sql
+app_tuition_ledger(p_branch_ids uuid[], p_statuses text[], p_enrolment_statuses text[],
+                   p_course_id uuid, p_salesperson_id uuid, p_due_from date, p_due_to date,
+                   p_after_sort_name text, p_after_student_id uuid, p_after_enrolment_id uuid,
+                   p_limit integer)   -- SECURITY INVOKER, STABLE; EXECUTE for iem_app
+  RETURNS TABLE (enrolment_id uuid, enrolment_status text, start_date date,
+                 student_id uuid, student_code text, student_name text, sort_name text,
+                 course_id uuid, course_name text, branch_id uuid, branch_name text,
+                 salesperson_id uuid, salesperson_name text,
+                 agreed_price_vnd bigint, paid_vnd bigint, balance_vnd bigint, status text,
+                 next_due_date date, next_due_vnd bigint)
+app_tuition_ledger_totals(<the seven filter arguments>)   -- SECURITY INVOKER, STABLE; one row
+  RETURNS TABLE (row_count bigint, priced_count bigint, agreed_price_vnd bigint, paid_vnd bigint,
+                 balance_vnd bigint, outstanding_vnd bigint, credit_vnd bigint)
+-- internal (EXECUTE for iem_app, same row security):
+app_tuition_ledger_rows(<the seven filter arguments>)   -- filtered set, no next due date
+app_enrolment_next_due(p_enrolment_ids uuid[]) RETURNS TABLE (enrolment_id uuid, due_date date, open_vnd bigint)
+app_tuition_status_rows(p_enrolment_ids uuid[])        -- body of app_tuition_status
+app_payment_allocation_rows(p_enrolment_ids uuid[])    -- body of app_payment_allocation
+```
+
+Filter arguments: NULL = no filter, an empty array = no rows. Errors: `22023`
+`tuition_ledger_filter` (unknown tuition or enrolment status, a NULL branch id, more than 1000
+branches, `p_due_from > p_due_to`), `tuition_ledger_limit`, `tuition_ledger_cursor`; all are
+programming errors once input went through `tuitionLedgerFilterSchema`.
+
+- **TypeScript contract** (`@/modules/records`; `src/modules/records/ledger.ts`, pure parts in
+  `ledger-params.ts`): `listTuitionLedger(tx, filter, cursor?, pageSize = 50): Promise<{ items:
+  TuitionLedgerRow[]; nextCursor: string | null }>`, `tuitionLedgerTotals(tx, filter):
+  Promise<TuitionLedgerTotals>`, `exportTuitionLedger(tx, filter): Promise<{ items, totals,
+  truncated }>` and `recordLedgerExport(tx, filter, { rows, truncated }, request?)`;
+  `TuitionLedgerFilter = { branchIds, statuses?, enrolmentStatuses?, courseId?, salespersonId?,
+  dueFrom?, dueTo? }` (validate with `tuitionLedgerFilterSchema`, then resolve `branchIds` with the
+  switcher scope); `encodeTuitionLedgerCursor` / `decodeTuitionLedgerCursor`;
+  `TUITION_LEDGER_PAGE_SIZE` (50), `TUITION_LEDGER_MAX_PAGE` (200), `TUITION_LEDGER_EXPORT_MAX`
+  (10 000); `TUITION_LEDGER_DB_ERRORS`. An empty `branchIds` returns nothing without a query.
+- **Excel file**: the existing writer `writeXlsx()` (`src/lib/xlsx/write.ts`, fflate, deterministic
+  bytes, already used by the import error file) is enough; no new dependency. Cells are typed
+  (amounts as numbers, dates as `{ date: excelSerial(...) }`), text goes to the shared strings table,
+  so a cell starting with `=` is never a formula. The one addition slice A may make there: a
+  thousands-separated number style (`numFmtId` 3, `#,##0`) for VND columns, e.g. a cell shape
+  `{ vnd: number }` with its own `cellXfs` entry, keeping the output deterministic and unit tested.
+  Headers and status labels come from the i18n files; amounts stay whole đồng.
+- **Open for the owner / slice A**: whether the ledger shows cancelled (and finished) enrolments
+  by default. Most reversible: the database lists all; the screen's default filter decides (the
+  totals follow the filter).
 
 ## 5. Open items
 
