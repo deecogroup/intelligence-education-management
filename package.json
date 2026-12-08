@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "node scripts/start.mjs",
+    "worker": "tsx --env-file-if-exists=.env.local scripts/worker.mts",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
@@ -30,6 +31,7 @@
     "lucide-react": "^1.88.0",
     "next": "16.5.1",
     "next-intl": "^4.16.4",
+    "pg-boss": "12.41.0",
     "postgres": "^3.4.10",
     "radix-ui": "^1.8.3",
     "react": "19.3.1",
@@ -56,6 +58,6 @@
   },
   "packageManager": "pnpm@10.28.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   }
 }

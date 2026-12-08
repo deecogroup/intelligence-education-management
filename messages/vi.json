@@ -658,6 +658,21 @@
       "fake_phone_refused": "Kênh này không gửi tới số điện thoại mẫu.",
       "send_failed": "Không gửi được mã. Vui lòng thử lại.",
       "channel_not_configured": "Chưa cấu hình kênh gửi mã xác nhận."
+    },
+    "codesTitle": "Mã xác nhận",
+    "queueTitle": "Tin nhắn tự động",
+    "queueDescription": "Tin nhắn gửi cho phụ huynh và học viên qua hàng đợi, kênh thử nghiệm ghi lại thay vì gửi (50 tin gần nhất).",
+    "queueEmpty": "Chưa có tin nhắn tự động nào.",
+    "messageType": "Loại tin nhắn",
+    "route": "Kênh",
+    "routes": {
+      "zalo": "Zalo OA",
+      "sms": "SMS"
+    },
+    "recipient": "Người nhận",
+    "recipientKinds": {
+      "guardian": "Phụ huynh",
+      "student": "Học viên"
     }
   },
   "portalForbidden": {

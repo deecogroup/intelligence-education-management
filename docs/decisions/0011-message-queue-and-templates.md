@@ -5,6 +5,7 @@ decisions (issue #74). Business questions it touches stay in `defaults.md` rows 
 Amended for #80 (migration `0033_message_render`): the worker's render read path (§3, §4),
 fan-out of student requests to guardians (§3a, status `forwarded`) and the worker's database
 role (§7). The amendment follows the same delegation; its business defaults are rows 29 and 51.
+Implemented by #80 (§8): retries are scheduled by the worker, not by pg-boss (§1 amended).
 
 ## Context
 
@@ -45,8 +46,9 @@ only** / have the queue write one log row per attempt there as well (the plan in
   migration off (`0006` §4). The dependency is added by #80, not by this migration.
 - A job carries `{ tenantId, messageId }` only (no names, phones or text, `0006` §4). The
   worker opens `withSystemActor(tenantId)`, reads the message and its rules, delivers, and
-  writes the outcome to the message row. Retries and backoff (#80 AC5) are pg-boss options;
-  the row keeps `attempts`, `last_error_code` and `last_attempt_at`.
+  writes the outcome to the message row. Retries and backoff (#80 AC5) are scheduled by the
+  worker (§8), not pg-boss retry options; the row keeps `attempts`, `last_error_code` and
+  `last_attempt_at`.
 - **`message` is the record, pg-boss is the transport.** Status, cost and text live in the
   row, so a lost or archived job never loses the history, and a sweeper can re-enqueue rows
   that are `queued`/`held_quiet_hours` with `send_after <= now()` (index
@@ -397,6 +399,53 @@ Revisit if the worker ever needs a privilege the web app must not have.
 - `pgboss` has no RLS and is not tenant data: a job carries `{ tenantId, messageId }` only (no
   names, phones or text, §1), so `iem_app` reading every tenant's jobs reveals ids only. The
   tenancy suite covers schema `public`; #80 adds a check that job payloads hold no other keys.
+
+### 8. Implementation choices of #80
+
+- **Retries are the worker's, not pg-boss's.** A channel failure that may pass (`send_failed`)
+  sets the row back to `queued` with `send_after` 1, 5 or 30 minutes later and sends a new job
+  with that `startAfter`, in one transaction; after the fourth attempt the row is `failed`. So
+  the schedule is exact (pg-boss's backoff is exponential with jitter) and the row, not the job,
+  says what happened. pg-boss's own retry (2, after 60 s) only covers an unexpected handler
+  error that could not be recorded (database down); after it the sweeper takes over.
+- **An unexpected error in the checks or rendering is bounded** (a render bug, a bad time zone
+  setting would otherwise run every minute for ever): the worker records it on the row as a
+  delivery attempt with the same schedule (back to `queued` after 1, 5, 30 minutes, then
+  `failed`), with code `send_failed`, because the 0030/0033 CHECK list has no code for an internal
+  error; a dedicated `internal_error` code needs a migration (follow-up). Only the error's class
+  name is logged. A student request that hits such an error before its fan-out can no longer be
+  `forwarded` (that needs `attempts = 0`); it then goes through the rules as a student message.
+- **The sweep goes tenant by tenant with its own error handling:** one tenant's error is logged
+  with the tenant id and error class only, and the later tenants are still swept.
+- **`attempts` counts delivery attempts, not channel calls:** a permanent Zalo failure
+  (`rejected`, `invalid_phone`, `fake_phone_refused`) hands the same attempt to SMS, once per
+  message; a retry after that fallback starts with SMS (the route of the last template used).
+  `last_error_code` keeps the Zalo error when SMS then succeeds.
+- **Queue `message.deliver` has the `stately` policy, singleton key = message id:** at most one
+  waiting and one running job per message, so the sweeper (every minute, `message.sweep`) can
+  send a job for every due `queued`/`held_quiet_hours` row without doubling deliveries. The
+  worker also locks the row (`FOR UPDATE`) and acts only on `queued`/`held_quiet_hours` rows that
+  are due. Rows left in `sending` (crash during a channel call) are not swept.
+- **Jobs are written in the caller's transaction** (pg-boss's drizzle adapter on the same `tx`),
+  for staff enqueue, fan-out, holds and retries: a committed row always has its job.
+- **Order of the rules** after the related-record check and fan-out: switched off, staff
+  approval, recipient still valid (`not_linked`, `recipient_not_allowed`), consent, address
+  (`no_address`), then rendering (`value_missing`, `template_missing`, checked before a quiet-hours
+  hold so a message that cannot render fails at once), then quiet hours.
+- **Channels:** `MESSAGE_CHANNEL` (`fake` only; default `fake` outside production, none in
+  production, where rows fail `channel_not_configured`). Such a failure is final: those messages
+  are not retried or re-sent once a channel is configured later; they stay in the send log as
+  failed. The fake channel stores `channel =
+  'fake'`, cost 0 and a `fake-<route>-<uuid>` provider id; `/dev/outbox` reads these rows (the
+  worker is a separate process).
+- **`{lien_ket}`:** the app role cannot read a tenant's subdomain (`tenant_domain`, `0002`), so the
+  worker has no portal address yet. Zalo texts with a link then do not render and those messages
+  go by their SMS text (no link). A system-only read of the tenant's subdomain (and the signed
+  link of §5) is needed before real Zalo sending.
+- **Not done in #80:** the per-recipient rate check of §3 (staff cannot count messages; needs a
+  definer), audit entries for deliveries (no `message.*` audit actions; the row is the log), the
+  quiet-hours exemption for replies (inbound messages, week 4), and approval of
+  `waiting_approval` rows (week 4; the approved row must not be held for approval again).
 
 ## Consequences
 
