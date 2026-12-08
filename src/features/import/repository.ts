@@ -115,7 +115,7 @@ export type NewImportedEnrolment = {
 export type PreviousStudentStatus = { status: StudentStatusValue; leavingReason: LeavingReason | null; leavingNote: string | null };
 
 /** Why a record created or changed by a job blocks its undo (app_import_used_records, 0019). */
-export const UNDO_BLOCK_REASONS = ["class", "attendance", "consent", "portal_account", "enrolment", "price_changed", "edited", "taught", "lesson_report", "payment", "voided"] as const;
+export const UNDO_BLOCK_REASONS = ["class", "attendance", "consent", "portal_account", "enrolment", "lead", "price_changed", "edited", "taught", "lesson_report", "payment", "voided"] as const;
 export type UndoBlockReason = (typeof UNDO_BLOCK_REASONS)[number];
 
 /** A used record that blocks an undo (#31), with the student it belongs to when there is one. */
