@@ -257,6 +257,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `overdueList` | Danh sách quá hạn | | |
 | `followUpTask` | Việc cần làm | Task | |
 | `outstanding` | Công nợ | | |
+| `tuitionLedger` | Sổ học phí | Bảng công nợ, Sổ nợ | Screen name of the list of every enrolment with price, paid, balance and status (issue #89). Export file: `so-hoc-phi-YYYYMMDD.xlsx`. |
 | `cashCollected` | Tiền đã thu | | |
 | `earnedRevenue` | Doanh thu đã ghi nhận ⚠️ | | Q9. Always labelled, never just "Doanh thu". |
 | `unearnedTuition` | Học phí thu trước ⚠️ | | Received but not yet earned. Q9. |

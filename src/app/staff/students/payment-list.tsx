@@ -91,10 +91,10 @@ export function PaymentList({ items, today, backdateNoteDays, testId = "payment-
               ) : null}
             </>
           ) : null}
-          {p.canVoid ? (
+          {p.canVoid || p.canCorrect ? (
             <div className="flex flex-wrap gap-2">
-              <CorrectPaymentDialog payment={p} today={today} backdateNoteDays={backdateNoteDays} />
-              <VoidPaymentDialog paymentId={p.id} amountVnd={p.amountVnd} paidOn={p.paidOn} />
+              {p.canCorrect ? <CorrectPaymentDialog payment={p} today={today} backdateNoteDays={backdateNoteDays} /> : null}
+              {p.canVoid ? <VoidPaymentDialog paymentId={p.id} amountVnd={p.amountVnd} paidOn={p.paidOn} /> : null}
             </div>
           ) : null}
         </li>

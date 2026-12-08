@@ -3,8 +3,11 @@
 // regenerated and compared. Cell text is XML-escaped; keep exports small (no streaming).
 import { strToU8, zipSync, type Zippable } from "fflate";
 
-/** A cell: text, a number, an Excel date serial (shown as dd/mm/yyyy), or empty. */
-export type XlsxCell = string | number | { date: number } | null;
+/**
+ * A cell: text, a number, an Excel date serial (shown as dd/mm/yyyy), a whole-VND amount shown
+ * with thousands separators (built-in format 3, `#,##0`; still a number, so sums work), or empty.
+ */
+export type XlsxCell = string | number | { date: number } | { vnd: number } | null;
 
 export type XlsxSheet = {
   name: string;
@@ -57,6 +60,7 @@ export function writeXlsx(sheets: XlsxSheet[]): Uint8Array {
     return i;
   };
 
+  let usesVnd = false;
   const sheetXml = (sheet: XlsxSheet) => {
     const rows = sheet.rows
       .map((row, r) => {
@@ -65,6 +69,10 @@ export function writeXlsx(sheets: XlsxSheet[]): Uint8Array {
             const ref = `${columnName(c)}${r + 1}`;
             if (cell === null || cell === "") return "";
             if (typeof cell === "number") return `<c r="${ref}"><v>${cell}</v></c>`;
+            if (typeof cell === "object" && "vnd" in cell) {
+              usesVnd = true;
+              return `<c r="${ref}" s="2"><v>${cell.vnd}</v></c>`;
+            }
             if (typeof cell === "object") return `<c r="${ref}" s="1"><v>${cell.date}</v></c>`;
             return `<c r="${ref}" t="s"><v>${stringRef(cell)}</v></c>`;
           })
@@ -127,8 +135,11 @@ export function writeXlsx(sheets: XlsxSheet[]): Uint8Array {
       `<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>` +
       `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
       `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-      `<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
-      `<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>` +
+      // Style 2 (VND) exists only when a sheet uses it, so files without it keep their exact bytes.
+      `<cellXfs count="${usesVnd ? 3 : 2}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+      `<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
+      (usesVnd ? `<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` : "") +
+      `</cellXfs>` +
       `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
       `</styleSheet>`,
   );

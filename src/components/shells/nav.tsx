@@ -7,13 +7,13 @@ import { cn } from "@/lib/utils";
 import { isActive, NAV, navHref, type ShellKind } from "./nav-config";
 
 /** Vertical navigation: staff sidebar on desktop and the menu sheet on phones. */
-export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
+export function SideNav({ onNavigate, hiddenSegments = [] }: { onNavigate?: () => void; hiddenSegments?: readonly string[] }) {
   const pathname = usePathname();
   const t = useTranslations("shell");
   return (
     <nav aria-label={t("mainNav")}>
       <ul className="flex flex-col gap-0.5">
-        {NAV.staff.map(({ segment, labelKey, icon: Icon }) => {
+        {NAV.staff.filter((i) => !hiddenSegments.includes(i.segment)).map(({ segment, labelKey, icon: Icon }) => {
           const active = isActive(pathname, "staff", segment);
           return (
             <li key={labelKey}>

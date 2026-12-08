@@ -102,6 +102,17 @@ describe("xlsx writer", () => {
     expect(writeXlsx([{ name: "a", rows: [["x"]] }])).toEqual(writeXlsx([{ name: "a", rows: [["x"]] }]));
   });
 
+  it("writes VND amounts as numbers with the thousands-separator style, only when used", () => {
+    const files = unzipSync(writeXlsx([{ name: "a", rows: [[{ vnd: 1_500_000 }, 7]] }]));
+    expect(strFromU8(files["xl/worksheets/sheet1.xml"])).toContain('<c r="A1" s="2"><v>1500000</v></c>');
+    expect(strFromU8(files["xl/worksheets/sheet1.xml"])).toContain('<c r="B1"><v>7</v></c>');
+    const styles = strFromU8(files["xl/styles.xml"]);
+    expect(styles).toContain('<cellXfs count="3">');
+    expect(styles).toContain('numFmtId="3"');
+    const plain = unzipSync(writeXlsx([{ name: "a", rows: [[1]] }]));
+    expect(strFromU8(plain["xl/styles.xml"])).toContain('<cellXfs count="2">');
+  });
+
   it("computes Excel serial dates", () => {
     expect(excelSerial(1900, 3, 1)).toBe(61);
     expect(excelSerial(2026, 1, 1)).toBe(46023);

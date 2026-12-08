@@ -17,11 +17,14 @@ export async function StaffShell({
   theme,
   branchSwitcher = null,
   userMenu = <UserMenu />,
+  hiddenSegments,
   children,
 }: {
   theme: ResolvedTheme;
   branchSwitcher?: ReactNode;
   userMenu?: ReactNode;
+  /** Navigation items the user may not use (their permission is missing): left out of the menu. */
+  hiddenSegments?: readonly string[];
   children: ReactNode;
 }) {
   const t = await getTranslations("shell");
@@ -30,7 +33,7 @@ export async function StaffShell({
       <TenantThemeStyle theme={theme} />
       <SkipLink />
       <header className="sticky top-0 z-40 flex print:hidden h-14 items-center gap-2 bg-primary px-2 text-primary-foreground lg:px-4">
-        <MobileNav branchSwitcher={branchSwitcher ? <div className="mb-3">{branchSwitcher}</div> : null} />
+        <MobileNav hiddenSegments={hiddenSegments} branchSwitcher={branchSwitcher ? <div className="mb-3">{branchSwitcher}</div> : null} />
         <Brand theme={theme} className="flex-1" />
         {userMenu}
       </header>
@@ -44,7 +47,7 @@ export async function StaffShell({
               {branchSwitcher}
             </div>
           ) : null}
-          <SideNav />
+          <SideNav hiddenSegments={hiddenSegments} />
         </aside>
         <main id="main" className="min-w-0 flex-1 p-4 lg:p-6 print:p-0">
           {children}

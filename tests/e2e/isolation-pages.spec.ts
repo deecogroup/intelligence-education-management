@@ -42,6 +42,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/students/[studentId]/enrolments/[enrolmentId]": { action: "read", resource: "tuition" },
   // Receipt (issue #85): the tuition roles of the branch; HR and teachers are refused (AC5).
   "/staff/receipts/[receiptId]": { action: "read", resource: "tuition" },
+  // Tuition ledger (issue #89): the tuition roles; HR and teachers are refused (AC6).
+  "/staff/tuition/ledger": { action: "read", resource: "tuition" },
   "/staff/courses/[courseId]/syllabus": { action: "read", resource: "courses" },
   // Teacher shell (issue #40): the timetable screens are for teachers, the owner and branch
   // managers (who get a pointer to the teacher list); sales, accountant and HR are refused.

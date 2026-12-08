@@ -3,7 +3,8 @@ import { BranchSwitcher } from "@/components/shells/branch-switcher";
 import { SignedInUserMenu } from "@/components/shells/signed-in-user-menu";
 import { StaffShell } from "@/components/shells/staff-shell";
 import { requireStaff } from "@/lib/auth";
-import { getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { NAV } from "@/components/shells/nav-config";
+import { can, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 
 // The shell shows the center's branding (from the request's host), the signed-in user and the
@@ -29,8 +30,11 @@ async function ThemedShell({ children }: { children: ReactNode }) {
       // Keyed by the choice, so both copies (sidebar, phone menu) reset after a refresh.
       <BranchSwitcher key={scope.selected} branches={branches} value={scope.selected} />
     ) : null;
+  // Items that need a permission (the tuition ledger) are left out for roles without it. A
+  // convenience only: the page and the API check the permission again.
+  const hiddenSegments = NAV.staff.filter((i) => i.requires && !can(session, i.requires.action, i.requires.resource)).map((i) => i.segment);
   return (
-    <StaffShell theme={theme} branchSwitcher={switcher} userMenu={<SignedInUserMenu session={session} />}>
+    <StaffShell theme={theme} hiddenSegments={hiddenSegments} branchSwitcher={switcher} userMenu={<SignedInUserMenu session={session} />}>
       {children}
     </StaffShell>
   );

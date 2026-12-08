@@ -1,0 +1,257 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { strFromU8, unzipSync } from "fflate";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { CENTER_A, centerUrl } from "./center-url";
+import {
+  auditEntriesOf,
+  changeAgreedPrice,
+  deletePaymentFixture,
+  insertScheduleFixture,
+  recordPaymentFixture,
+  SEED,
+  seedUser,
+  type ScheduleFixture,
+} from "./db";
+import { signIn } from "./sign-in";
+
+// Tuition ledger (issue #89) on the seeded fake center A, at 375 px and 1280 px (both projects run
+// the visible tests). Fake enrolments are due in March (desktop) or April (phone) 2031, so the due-date filter isolates them
+// from the seed; each test removes them afterwards.
+// - AC1, AC2: columns, filters (URL), totals of the filtered set, credit shown as "Đóng dư".
+// - AC3: a row opens the enrolment (payments and schedule).
+// - AC4: export downloads an .xlsx and writes ledger.exported once.
+// - AC5: "all branches" = only the user's branches. AC6: HR and teachers: not in the menu, 403.
+const A = SEED.A;
+const [B1, B2] = A.branches;
+const courseAt = (branchId: string, skip?: string) => A.records.courses.find((c) => c.branchIds.includes(branchId) && c.feeVnd > 0 && c.id !== skip)!;
+const isDesktop = (info: TestInfo) => info.project.name === "desktop";
+const vnd = (n: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(n);
+// The phone and desktop projects run side by side: each uses its own month so their fake rows never mix.
+const month = (info: TestInfo) => (isDesktop(info) ? "03" : "04");
+const rangeOf = (info: TestInfo) => `from=01%2F${month(info)}%2F2031&to=28%2F${month(info)}%2F2031`;
+const ledgerUrl = (baseURL: string | undefined, query = "") => centerUrl(baseURL, CENTER_A.label, `/staff/tuition/ledger${query}`);
+
+async function shot(page: Page, info: TestInfo, name: string) {
+  const dir = process.env.SHOTS_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`, fullPage: true });
+}
+
+async function noOverflow(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+}
+
+/** GET an API path as the signed-in user; Node cannot resolve *.localhost, so the center's Host header goes to baseURL. */
+async function apiGet(page: Page, baseURL: string | undefined, path: string) {
+  const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
+  return page.request.fetch(path, { method: "GET", headers: { host: new URL(centerUrl(baseURL, CENTER_A.label)).host, cookie }, maxRedirects: 0 });
+}
+
+/** The phone and desktop runs write receipts and counters at the same time: retry a deadlock. */
+async function retried<T>(fn: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (attempt >= 6 || !/deadlock/i.test(String(e))) throw e;
+      await new Promise((r) => setTimeout(r, 200 * attempt));
+    }
+  }
+}
+
+const fixtures: ScheduleFixture[] = [];
+test.afterEach(async () => {
+  for (const f of fixtures.splice(0)) await retried(() => deletePaymentFixture(A, f));
+});
+
+type Fx = ScheduleFixture & { name: string };
+async function fixture(info: TestInfo, label: string, o: { branchId: string; courseId: string; priceVnd: number; due: string }): Promise<Fx> {
+  const tag = `${label}${isDesktop(info) ? "D" : "P"}${Date.now().toString(36)}`;
+  const name = `Học Viên Sổ Học Phí ${tag} (mẫu)`;
+  const f = await insertScheduleFixture(A, {
+    code: `E2E-SL-${tag}`.slice(0, 40),
+    fullName: name,
+    branchId: o.branchId,
+    courseId: o.courseId,
+    startDate: "2031-01-06",
+    priceVnd: o.priceVnd,
+    instalments: [{ dueDate: o.due, amountVnd: o.priceVnd }],
+  });
+  fixtures.push(f);
+  return { ...f, name };
+}
+
+/** Three fake enrolments: owed in branch 1, unpaid in branch 1 (other course), in credit in branch 1, and one in branch 2. */
+async function makeFixtures(info: TestInfo) {
+  const c1 = courseAt(B1.id);
+  const c2 = courseAt(B1.id, c1.id);
+  const partly = await fixture(info, "P", { branchId: B1.id, courseId: c1.id, priceVnd: 6_000_000, due: `2031-${month(info)}-10` });
+  await retried(() => recordPaymentFixture(A, partly.enrolmentId, { amountVnd: 1_000_000 }));
+  const unpaid = await fixture(info, "U", { branchId: B1.id, courseId: c2.id, priceVnd: 4_000_000, due: `2031-${month(info)}-20` });
+  const credit = await fixture(info, "C", { branchId: B1.id, courseId: c1.id, priceVnd: 4_000_000, due: `2031-${month(info)}-25` });
+  await retried(() => recordPaymentFixture(A, credit.enrolmentId, { amountVnd: 2_000_000 }));
+  await changeAgreedPrice(A, credit.enrolmentId, 1_500_000);
+  const branch2 = await fixture(info, "B", { branchId: B2.id, courseId: courseAt(B2.id).id, priceVnd: 3_000_000, due: `2031-${month(info)}-15` });
+  return { partly, unpaid, credit, branch2, c1, c2 };
+}
+
+const rows = (page: Page) => page.locator(isDesktopLayout(page) ? '[data-testid="ledger-row"]' : '[data-testid="ledger-card"]');
+// The table shows from 1024 px; below that the cards do.
+const isDesktopLayout = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
+const total = (page: Page, key: string) => page.getByTestId(`ledger-total-${key}`);
+
+test("AC1, AC2: columns, filters in the URL, totals of the filtered set, credit as Đóng dư", async ({ page, baseURL }, info) => {
+  const f = await makeFixtures(info);
+  await signIn(page, baseURL, CENTER_A.label, "accountant");
+  await page.goto(ledgerUrl(baseURL, `?${rangeOf(info)}`));
+  await expect(page.getByRole("heading", { level: 1, name: "Sổ học phí" })).toBeVisible();
+  // Branch 1 and 2 enrolments due in March 2031: the accountant has both branches.
+  await expect(rows(page)).toHaveCount(4);
+  await expect(total(page, "rows")).toHaveText("4");
+  await expect(total(page, "agreed")).toHaveText(vnd(6_000_000 + 4_000_000 + 1_500_000 + 3_000_000));
+  await expect(total(page, "paid")).toHaveText(vnd(3_000_000));
+  await expect(total(page, "outstanding")).toHaveText(vnd(5_000_000 + 4_000_000 + 3_000_000));
+  await expect(total(page, "credit")).toHaveText(vnd(500_000));
+  await expect(total(page, "balance")).toHaveText(vnd(12_000_000 - 500_000));
+
+  const partly = rows(page).filter({ hasText: f.partly.name });
+  await expect(partly).toContainText(vnd(6_000_000));
+  await expect(partly).toContainText(vnd(1_000_000));
+  await expect(partly).toContainText(vnd(5_000_000));
+  await expect(partly).toContainText("Đóng một phần");
+  await expect(partly).toContainText(`10/${month(info)}/2031 (còn ${vnd(5_000_000)})`);
+  await expect(rows(page).filter({ hasText: f.credit.name })).toContainText(new RegExp(`Đóng dư:?\\s*${vnd(500_000)}`));
+  await expect(rows(page).filter({ hasText: f.unpaid.name })).toContainText("Chưa đóng");
+  await noOverflow(page);
+  await shot(page, info, "tuition-ledger");
+
+  // Filters through the form: tuition status, then branch; totals follow the filtered set.
+  await page.getByLabel("Trạng thái học phí").selectOption("unpaid");
+  await page.getByRole("button", { name: "Lọc", exact: true }).click();
+  await expect(page).toHaveURL(/status=unpaid/);
+  await expect(rows(page).filter({ hasText: f.unpaid.name })).toHaveCount(1);
+  await expect(rows(page).filter({ hasText: f.partly.name })).toHaveCount(0);
+  await expect(total(page, "paid")).toHaveText(vnd(0));
+  await expect(total(page, "outstanding")).toHaveText(vnd(4_000_000 + 3_000_000));
+
+  await page.goto(ledgerUrl(baseURL, `?${rangeOf(info)}&branch=${B2.id}`));
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText(f.branch2.name);
+  await expect(total(page, "agreed")).toHaveText(vnd(3_000_000));
+
+  // Course and salesperson (the fake enrolments have no salesperson).
+  await page.goto(ledgerUrl(baseURL, `?${rangeOf(info)}&course=${f.c2.id}`));
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText(f.unpaid.name);
+  await page.goto(ledgerUrl(baseURL, `?${rangeOf(info)}&salesperson=${seedUser(A, "sales").id}`));
+  await expect(page.getByText("Không có ghi danh phù hợp")).toBeVisible();
+  await expect(total(page, "rows")).toHaveText("0");
+
+  // A bad date is explained and ignored; the list still shows.
+  await page.goto(ledgerUrl(baseURL, "?from=31%2F02%2F2031"));
+  await expect(page.getByTestId("ledger-date-problem")).toBeVisible();
+  await noOverflow(page);
+});
+
+test("AC3: a row opens the enrolment with its payments and schedule", async ({ page, baseURL }, info) => {
+  const f = await makeFixtures(info);
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  await page.goto(ledgerUrl(baseURL, `?${rangeOf(info)}&course=${f.c2.id}`));
+  const row = rows(page).filter({ hasText: f.unpaid.name });
+  await expect(row).toHaveCount(1);
+  // Desktop: click the row itself (not the link); phone: the card is the link.
+  if (isDesktop(info)) await row.getByText(vnd(4_000_000)).first().click();
+  else await row.click();
+  await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, `/staff/students/${f.unpaid.studentId}/enrolments/${f.unpaid.enrolmentId}`));
+  await expect(page.getByTestId("enrolment-tuition")).toBeVisible();
+});
+
+test("AC4: the export downloads an Excel file with the filtered rows and writes ledger.exported once", async ({ page, baseURL }, info) => {
+  const f = await makeFixtures(info);
+  const owner = seedUser(A, "accountant");
+  const since = new Date(Date.now() - 1000);
+  await signIn(page, baseURL, CENTER_A.label, "accountant");
+  await page.goto(ledgerUrl(baseURL, `?${rangeOf(info)}&branch=${B1.id}`));
+  await expect(rows(page)).toHaveCount(3);
+  const link = page.getByTestId("ledger-export");
+  await expect(link).toHaveAttribute("href", /\/api\/tuition\/ledger\/export\?/);
+  const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
+  expect(download.suggestedFilename()).toMatch(/^so-hoc-phi-\d{8}\.xlsx$/);
+  const file = unzipSync(new Uint8Array(readFileSync(await download.path())));
+  const strings = strFromU8(file["xl/sharedStrings.xml"]);
+  for (const h of ["Học viên", "Mã học viên", "Khóa học", "Chi nhánh", "Học phí áp dụng", "Đã đóng", "Còn phải đóng", "Đóng dư", "Trạng thái học phí", "Hạn đóng tiếp theo", "Tổng cộng"]) {
+    expect(strings, h).toContain(h);
+  }
+  expect(strings).toContain(f.partly.name);
+  expect(strings).toContain(f.credit.name);
+  expect(strings).not.toContain(f.branch2.name);
+  const sheet = strFromU8(file["xl/worksheets/sheet1.xml"]);
+  expect(sheet).toContain('s="2"><v>6000000</v>');
+  // Totals row: agreed 6M + 4M + 1.5M, paid 3M.
+  expect(sheet).toContain('s="2"><v>11500000</v>');
+  expect(sheet).toContain('s="2"><v>3000000</v>');
+  // The other project's run exports as the same user at the same time: tell ours by its month.
+  const entries = (await auditEntriesOf(A, owner.id, "ledger.exported", since)).filter((e) => e.data?.dueFrom === `2031-${month(info)}-01` && e.data?.branchCount === 1);
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toMatchObject({ entity_type: "branch", entity_id: B1.id, branch_id: B1.id });
+  expect(entries[0].data).toMatchObject({ rows: 3, truncated: false, branchCount: 1, dueFrom: `2031-${month(info)}-01`, dueTo: `2031-${month(info)}-28` });
+  // The audit entry holds no names or amounts.
+  expect(JSON.stringify(entries[0].data)).not.toContain(f.partly.name);
+
+  const res = await apiGet(page, baseURL, `/api/tuition/ledger/export?${rangeOf(info)}`);
+  expect(res.status()).toBe(200);
+  expect(res.headers()["cache-control"]).toBe("private, no-store");
+  expect(res.headers()["content-disposition"]).toMatch(/attachment; filename="so-hoc-phi-\d{8}\.xlsx"/);
+});
+
+test("AC5: all branches means only the user's: sales of branch 2 see branch 2 only, and branch 1 by URL is refused", async ({ page, baseURL }, info) => {
+  const f = await makeFixtures(info);
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  await page.goto(ledgerUrl(baseURL, `?${rangeOf(info)}`));
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText(f.branch2.name);
+  await expect(page.getByText(f.partly.name)).toHaveCount(0);
+  await expect(total(page, "agreed")).toHaveText(vnd(3_000_000));
+  await noOverflow(page);
+
+  await page.goto(ledgerUrl(baseURL, `?${rangeOf(info)}&branch=${B1.id}`));
+  await expect(page.getByText("Bạn không có quyền xem trang này")).toBeVisible();
+  await expect(page.getByText(f.partly.name)).toHaveCount(0);
+
+  // The export applies the same rule: all branches = branch 2 only; branch 1 is 403.
+  const own = await apiGet(page, baseURL, `/api/tuition/ledger/export?${rangeOf(info)}`);
+  expect(own.status()).toBe(200);
+  const strings = strFromU8(unzipSync(new Uint8Array(await own.body()))["xl/sharedStrings.xml"]);
+  expect(strings).toContain(f.branch2.name);
+  expect(strings).not.toContain(f.partly.name);
+  const other = await apiGet(page, baseURL, `/api/tuition/ledger/export?branch=${B1.id}`);
+  expect(other.status()).toBe(403);
+});
+
+for (const role of ["hr", "teacher"] as const) {
+  test(`AC6: ${role} has no ledger in the menu; the page shows a refusal and the export answers 403`, async ({ page, baseURL }, info) => {
+    await signIn(page, baseURL, CENTER_A.label, role);
+    // The teacher lands on the staff home too; open the menu on phones.
+    if (!isDesktop(info)) await page.getByRole("button", { name: "Mở menu" }).click();
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Học phí", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sổ học phí" })).toHaveCount(0);
+    await page.goto(ledgerUrl(baseURL));
+    await expect(page.getByText("Bạn không có quyền xem trang này")).toBeVisible();
+    await expect(page.getByTestId("ledger-totals")).toHaveCount(0);
+    const res = await apiGet(page, baseURL, "/api/tuition/ledger/export");
+    expect(res.status()).toBe(403);
+    expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
+  });
+}
+
+test("the ledger is in the menu under Tuition for tuition roles and opens from it", async ({ page, baseURL }, info) => {
+  await signIn(page, baseURL, CENTER_A.label, "accountant");
+  if (!isDesktop(info)) await page.getByRole("button", { name: "Mở menu" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Sổ học phí" }).first().click();
+  await expect(page).toHaveURL(ledgerUrl(baseURL));
+  await expect(page.getByRole("heading", { level: 1, name: "Sổ học phí" })).toBeVisible();
+  // The default shows active enrolments only.
+  await expect(page.getByLabel("Trạng thái ghi danh")).toHaveValue("");
+  await noOverflow(page);
+});
