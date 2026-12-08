@@ -6159,7 +6159,7 @@
         },
         "message_last_error_code_check": {
           "name": "message_last_error_code_check",
-          "value": "\"message\".\"last_error_code\" is null or \"message\".\"last_error_code\" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'template_missing')"
+          "value": "\"message\".\"last_error_code\" is null or \"message\".\"last_error_code\" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'recipient_not_allowed', 'template_missing')"
         },
         "message_provider_message_id_check": {
           "name": "message_provider_message_id_check",
@@ -7509,7 +7509,7 @@
         },
         "portal_link_token_expires_check": {
           "name": "portal_link_token_expires_check",
-          "value": "\"portal_link_token\".\"expires_at\" > \"portal_link_token\".\"created_at\""
+          "value": "\"portal_link_token\".\"expires_at\" > \"portal_link_token\".\"created_at\" and \"portal_link_token\".\"expires_at\" <= \"portal_link_token\".\"created_at\" + interval '30 days'"
         }
       },
       "isRLSEnabled": false

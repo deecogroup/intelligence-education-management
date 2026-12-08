@@ -91,7 +91,7 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 |---|---|---|---|---|
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
 | `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, `portal_link_token`, §4) and tenant-level rows; no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
-| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (except creating `portal_link_token` rows), no student records, tuition or schedule writes (no role); reads and updates `message` (the queue worker) and calls `app_message_recipient` (`0027`); commission and other helpers that name `system` (§5) |
+| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (except creating `portal_link_token` rows), no student records, tuition or schedule writes (no role); reads and updates `message` (the queue worker) and calls `app_message_recipient` (`0027`); creates `portal_link_token` rows but reads, updates or deletes none; commission and other helpers that name `system` (§5) |
 | `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
 
 - A context with `userId: null` **must** say `anonymous` or `system`; there is no implicit
@@ -1067,27 +1067,35 @@ by the owner, a branch manager or sales at the job's branch. Tested as `iem_app`
 
 Journal idx 26, tag `0027_message_queue` (snapshot chained to 0026's). Rollback
 `drizzle/down/0027_message_queue.sql` is exact (drops the five tables with their rows and
-restores the three `0009` owner-role policies). No audit actions. Tested as `iem_app` in
+restores the three `0009` owner-role policies, then drops the functions those tables' policies
+and triggers use). No audit actions. Tested as `iem_app` in
 `tests/db/message-queue.test.ts`.
 
 | Table | Owner | Scope (RLS) | Extra restriction | App grants |
 |---|---|---|---|---|
-| `message_template_default` | Platform (integrations, content from ux-content #82) | none: platform data, no `tenant_id`, RLS forced | read by any app context with a tenant; written only by the owner role with no tenant context (`message_template_default_sync`, the template sync) | S |
-| `message_template` | Platform | tenant | INSERT, UPDATE by the owner (`user` actor), INSERT stamped `created_by` = self; no DELETE (restrictive `USING (false)`) | S I, U on `active`, `updated_at` |
+| `message_template_default` | Platform (integrations, content from ux-content #82) | none: platform data, no `tenant_id`, RLS forced | read by any app context with a tenant; written only by the owner role with no tenant context (`message_template_default_sync`, the template sync); trigger `message_template_default_guard`: a stored revision only switches `active` | S |
+| `message_template` | Platform | tenant | INSERT, UPDATE by the owner (`user` actor), INSERT stamped `created_by` = self; no DELETE (restrictive `USING (false)`); trigger `message_template_guard` (every role, incl. `iem_owner`): a stored revision only switches `active` | S I, U on `active`, `updated_at` |
 | `message_setting` | Platform | tenant | INSERT, UPDATE, DELETE by the owner only, stamped `updated_by` = self | S I D, U on `sending_mode`, `enabled`, `version`, `updated_by`, `updated_at` |
-| `message` | Platform | branch | SELECT: `system`, or owner and branch managers; INSERT: `system`, or owner, branch manager, accountant, sales, teacher with `requested_by` = self and only a queued request (no text, status, channel, template, cost, provider id, error, attempt); UPDATE: `system` only; DELETE: nobody (restrictive `USING (false)`); trigger `message_guard` (final statuses frozen, only delivery columns change, attempts never down, provider id and cost never replaced) | S I, U on the delivery columns |
-| `portal_link_token` | Platform (sign-in table) | tenant | SELECT, UPDATE, DELETE: `anonymous`, `system`; INSERT: `system`; trigger `portal_link_token_guard` (new link unused, created now; then only `used_at` NULL to now() once and `expires_at` earlier) | S I D, U on `used_at`, `expires_at` |
+| `message` | Platform | branch | SELECT: `system`, or owner and branch managers; INSERT: `system`, or owner, branch manager, accountant, sales, teacher with `requested_by` = self and only a queued request (`params = '{}'`, `occasion = ''`; no text, status, channel, template, cost, provider id, error, attempt); for every actor the recipient belongs to the branch (`app_message_recipient_in_branch`: student's home branch or an enrolment there; a guardian linked to the student, and only for owner, branch manager, accountant, sales or `system`, so a teacher enqueues student recipients only); UPDATE: `system` only; DELETE: nobody (restrictive `USING (false)`); trigger `message_guard` (final statuses frozen, only delivery columns change, attempts never down, provider id and cost never replaced) | S I, U on the delivery columns |
+| `portal_link_token` | Platform (sign-in table) | tenant | SELECT, UPDATE, DELETE: `anonymous` only; INSERT: `system` only (plain INSERT, no `RETURNING`); `expires_at` at most 30 days after `created_at` (CHECK); trigger `portal_link_token_guard` (new link unused, created now; then only `used_at` NULL to now() once and `expires_at` earlier) | S I D, U on `used_at`, `expires_at` |
 
 - **Idempotency** (#80 AC6): `message_idempotency_key`, `UNIQUE NULLS NOT DISTINCT (tenant_id,
   related_type, related_id, message_type, occasion, recipient_kind, student_id, guardian_id)`.
   Staff enqueue with `INSERT ... ON CONFLICT DO NOTHING` and without `RETURNING` (they cannot
-  read messages).
+  read messages). Staff rows have `occasion = ''`, so one message per related record, type and
+  recipient; occasions (`d14`, `d7`) are for system reminder jobs.
+- **Params:** staff rows carry no `params`; the worker derives every template value from the
+  related record as `system` (ADR `0011` §3), so no staff context puts text in front of a family.
 - **Functions:** `app_message_rules(p_message_type text, p_at timestamptz DEFAULT now())
   RETURNS TABLE (message_type, sending_mode, enabled, quiet_hours_start time, quiet_hours_end
-  time, time_zone, quiet_until timestamptz)` (invoker; tenant settings
+  time, time_zone, quiet_until timestamptz)` (invoker, pinned `search_path`; tenant settings
   `messaging.quiet_hours_start_minute` / `_end_minute`, defaults 1260 / 420);
   `app_message_recipient(p_message_id uuid) RETURNS TABLE (recipient_kind, phone, linked,
-  student_status, messages_consent)` (definer, `system` actor only). For the latter the
+  in_branch, message_recipient, recipient_allowed, student_status, messages_consent)` (definer,
+  `system` actor only; `phone` is NULL unless linked, in the branch and allowed by the student's
+  `message_recipient`; the consent request always goes to a guardian);
+  `app_message_recipient_in_branch(p_student_id, p_guardian_id, p_branch_id) RETURNS boolean`
+  (definer, boolean only, used by `message_insert`). For the definers the
   owner-role policies `guardian_owner_select`, `student_guardian_owner_select`,
   `consent_record_owner_select` admit `system` as well as `anonymous`; `iem_app` policies are
   unchanged.
@@ -1492,7 +1500,10 @@ app_relink_course_lessons(p_course_id uuid) RETURNS integer  -- invoker; 42501; 
   for owners and branch managers (week 4, with the template editor and log screen), and a manual
   retry of a `failed` message needs `message_guard` relaxed for that transition. The log screen
   also decides whether other roles read messages (#74 denies them in week 3). The weekly owner
-  summary (week 5) needs a staff recipient kind.
+  summary (week 5) needs a staff recipient kind. A staff "resend" needs its own path (staff rows
+  have `occasion = ''`); teacher-triggered guardian messages (absent notice) need either a
+  definer that enqueues for a student's linked guardians or the worker fanning out a student
+  request (#80 asks the architect).
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.

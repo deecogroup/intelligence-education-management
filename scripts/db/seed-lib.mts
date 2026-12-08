@@ -449,7 +449,7 @@ async function seedMessages(tx: Tx, t: SeedTenant): Promise<void> {
       guardianId: link.guardianId,
       relatedType: "class_session",
       relatedId: session.id,
-      params: { ngay: session.startsAt.slice(0, 10) },
+      // No params: staff enqueue requests only (0027); the worker derives the values.
       requestedBy: owner,
     },
   ]);

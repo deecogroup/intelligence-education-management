@@ -8,15 +8,21 @@
 --   read by every app context with a tenant, written only by the owner role outside any tenant
 --   context (the template sync of #82).
 -- * message_template: a center's overrides (tenant-level, owner writes; rows never edited,
---   a change is a new revision).
+--   a change is a new revision). message_template_guard keeps the text of a stored revision
+--   of either table fixed for every role.
 -- * message_setting: sending mode and on/off per type (owner writes); app_message_rules()
 --   reads it with the quiet-hours tenant settings (defaults rows 2 and 53).
 -- * message: branch-scoped; read by the owner, branch managers and the system actor; staff
---   (not HR) insert queued rows on their own name with nothing rendered; only the system actor
---   updates (the worker). Final statuses are frozen by message_guard.
--- * portal_link_token: sign-in table (anonymous and system actors only), token hash only.
--- * app_message_recipient(): SECURITY DEFINER, system actor only: phone, link and consent of a
---   message's recipient for the worker, which reads no student records itself. For it the
+--   (not HR) insert queued rows on their own name with nothing rendered, no params and no
+--   occasion; only the system actor updates (the worker). Final statuses are frozen by
+--   message_guard. Every insert names a recipient of the message's branch
+--   (app_message_recipient_in_branch).
+-- * portal_link_token: sign-in table, token hash only: the system actor creates links, the
+--   anonymous actor reads, uses and deletes them; at most 30 days.
+-- * app_message_recipient(): SECURITY DEFINER, system actor only: phone, link, branch,
+--   recipient choice and consent of a message's recipient for the worker, which reads no
+--   student records itself.
+-- * app_message_recipient_in_branch(): SECURITY DEFINER, boolean only, for message_insert. For it the
 --   owner-role read policies on guardian, student_guardian and consent_record (0009) also
 --   admit the system actor.
 -- No audit actions. Rollback: drizzle/down/0027_message_queue.sql (reversible; the five tables
@@ -62,7 +68,7 @@ CREATE TABLE "message" (
 	CONSTRAINT "message_template_check" CHECK (("message"."template_id" is null or "message"."default_template_id" is null) and (("message"."template_id" is null and "message"."default_template_id" is null) = ("message"."template_revision" is null))),
 	CONSTRAINT "message_rendered_text_check" CHECK ("message"."rendered_text" is null or (btrim("message"."rendered_text") <> '' and char_length("message"."rendered_text") <= 2000)),
 	CONSTRAINT "message_attempts_check" CHECK ("message"."attempts" between 0 and 20),
-	CONSTRAINT "message_last_error_code_check" CHECK ("message"."last_error_code" is null or "message"."last_error_code" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'template_missing')),
+	CONSTRAINT "message_last_error_code_check" CHECK ("message"."last_error_code" is null or "message"."last_error_code" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'recipient_not_allowed', 'template_missing')),
 	CONSTRAINT "message_provider_message_id_check" CHECK ("message"."provider_message_id" is null or (btrim("message"."provider_message_id") <> '' and char_length("message"."provider_message_id") <= 200)),
 	CONSTRAINT "message_cost_vnd_check" CHECK ("message"."cost_vnd" is null or "message"."cost_vnd" >= 0),
 	CONSTRAINT "message_sent_check" CHECK (("message"."status" = 'sent') = ("message"."sent_at" is not null) and ("message"."status" <> 'sent' or ("message"."channel" is not null and "message"."rendered_text" is not null and "message"."cost_vnd" is not null))),
@@ -139,7 +145,7 @@ CREATE TABLE "portal_link_token" (
 	CONSTRAINT "portal_link_token_tenant_token_hash_key" UNIQUE("tenant_id","token_hash"),
 	CONSTRAINT "portal_link_token_token_hash_check" CHECK ("portal_link_token"."token_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "portal_link_token_target_path_check" CHECK ("portal_link_token"."target_path" ~ '^/([A-Za-z0-9._~-][A-Za-z0-9._~/-]*)?([?][A-Za-z0-9._~=&%-]*)?$' and char_length("portal_link_token"."target_path") <= 500),
-	CONSTRAINT "portal_link_token_expires_check" CHECK ("portal_link_token"."expires_at" > "portal_link_token"."created_at")
+	CONSTRAINT "portal_link_token_expires_check" CHECK ("portal_link_token"."expires_at" > "portal_link_token"."created_at" and "portal_link_token"."expires_at" <= "portal_link_token"."created_at" + interval '30 days')
 );
 --> statement-breakpoint
 ALTER TABLE "message" ADD CONSTRAINT "message_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -192,7 +198,8 @@ CREATE TRIGGER message_touch_updated_at BEFORE UPDATE ON message
 -- built-in text (it is product copy, not tenant data); no context reads it without a tenant.
 -- Writes: the owner role with NO tenant context only, i.e. the template sync run with the owner
 -- connection at deploy (#82). Definer functions always run inside a tenant context, so none of
--- them can write here. The app role gets SELECT only.
+-- them can write here. The app role gets SELECT only. message_template_guard (below) keeps a
+-- stored revision's text fixed even for the sync: it may add revisions and switch `active`.
 ALTER TABLE message_template_default ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE message_template_default FORCE ROW LEVEL SECURITY;
@@ -235,6 +242,32 @@ GRANT SELECT, INSERT ON message_template TO iem_app;
 --> statement-breakpoint
 GRANT UPDATE (active, updated_at) ON message_template TO iem_app;
 --> statement-breakpoint
+-- message_template_guard (every role, including the owner role and the template sync): an
+-- existing revision of a built-in or override template only switches `active` (updated_at
+-- follows); its type, channel, revision number, body, parameters and Zalo template id never
+-- change, so message.template_revision always names the text that was sent. A new wording is a
+-- new revision.
+CREATE FUNCTION message_template_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+BEGIN
+  IF (to_jsonb(NEW) - 'active' - 'updated_at') IS DISTINCT FROM (to_jsonb(OLD) - 'active' - 'updated_at') THEN
+    RAISE EXCEPTION 'a stored template revision cannot be rewritten; add a new revision'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION message_template_guard() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER message_template_guard BEFORE UPDATE ON message_template
+  FOR EACH ROW EXECUTE FUNCTION message_template_guard();
+--> statement-breakpoint
+CREATE TRIGGER message_template_default_guard BEFORE UPDATE ON message_template_default
+  FOR EACH ROW EXECUTE FUNCTION message_template_guard();
+--> statement-breakpoint
 
 -- ===== message_setting (tenant-level) ===========================================================
 -- Read by every actor of the center (through app_message_rules below); written by the owner
@@ -270,13 +303,22 @@ GRANT UPDATE (sending_mode, enabled, version, updated_by, updated_at) ON message
 -- actor (the worker). Teachers, HR, accountants and sales read nothing (the log screen of
 -- week 4 decides finer access).
 -- Enqueue on behalf of staff (#80 "enqueue is called by slice code on behalf of the acting
--- staff user"): a row-level policy, not a definer function. A staff member of the branch (any
--- role but HR, which triggers no family message) may insert a row that is queued and nothing
--- more: requested_by is themselves, no attempt, nothing rendered, no template, channel, cost or
--- provider id. So no staff context can store text that gets sent ("no staff role can send
--- arbitrary text to families", #80): the worker renders from the templates as the system
--- actor. Staff cannot read the row back, so they insert without RETURNING; a duplicate
--- (idempotency key, #80 AC6) is skipped with ON CONFLICT DO NOTHING, which needs no read.
+-- staff user"): a row-level policy. A staff member of the branch (any role but HR, which
+-- triggers no family message) may insert a row that is queued and nothing more: requested_by
+-- is themselves, no attempt, nothing rendered, no template, channel, cost or provider id, and
+-- no free values at all: params = '{}' (the worker derives every template value, names,
+-- dates, amounts, from the related record as the system actor) and occasion = '' (one message
+-- per related record, type and recipient; repeated reminders with occasions such as d14/d7
+-- come from system jobs). So no staff context can put text in front of a family ("no staff
+-- role can send arbitrary text to families", #80), nor multiply messages about one record.
+-- Staff cannot read the row back, so they insert without RETURNING; a duplicate (idempotency
+-- key, #80 AC6) is skipped with ON CONFLICT DO NOTHING, which needs no read.
+-- The recipient must belong to the message's branch, for every actor:
+-- app_message_recipient_in_branch (a boolean definer) checks that the student's home branch is
+-- that branch or the student has an enrolment there (a class place always carries its
+-- enrolment's branch), and that a guardian recipient is linked to that student. A guardian
+-- recipient needs a context that may see family records (owner, branch manager, accountant,
+-- sales) or the system actor: a teacher context enqueues student recipients only.
 -- The system actor inserts (reminder jobs) and is the only one who updates (the worker); the
 -- column grant keeps the recipient, type, related record, params and requester fixed for every
 -- caller of the app role, and message_guard does so for every role.
@@ -285,6 +327,36 @@ GRANT UPDATE (sending_mode, enabled, version, updated_by, updated_at) ON message
 ALTER TABLE message ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE message FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+-- app_message_recipient_in_branch: true when, in the current tenant, p_branch_id is one of the
+-- caller's branches, the student's home branch is p_branch_id or the student has an enrolment
+-- there, and p_guardian_id is NULL or (for a context that may see family records, or the system
+-- actor) linked to the student. Boolean only, so it reveals no more than an INSERT attempt does.
+-- SECURITY DEFINER (owner iem_owner, pinned search_path): a staff member of the branch cannot
+-- see a student whose home branch is elsewhere, nor (as a teacher, or any role across branches)
+-- the link rows. EXECUTE to iem_app only.
+CREATE FUNCTION app_message_recipient_in_branch(p_student_id uuid, p_guardian_id uuid, p_branch_id uuid)
+  RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$ SELECT public.app_current_tenant_id() IS NOT NULL
+         AND p_student_id IS NOT NULL AND p_branch_id IS NOT NULL
+         AND coalesce(public.app_branch_allowed(p_branch_id), false)
+         AND (EXISTS (SELECT 1 FROM public.student s
+                       WHERE s.tenant_id = public.app_current_tenant_id() AND s.id = p_student_id
+                         AND s.branch_id = p_branch_id)
+              OR EXISTS (SELECT 1 FROM public.enrolment e
+                          WHERE e.tenant_id = public.app_current_tenant_id() AND e.student_id = p_student_id
+                            AND e.branch_id = p_branch_id))
+         AND (p_guardian_id IS NULL
+              OR ((public.app_can_see_student_records() OR public.app_current_actor_type() = 'system')
+                  AND EXISTS (SELECT 1 FROM public.student_guardian sg
+                               WHERE sg.tenant_id = public.app_current_tenant_id()
+                                 AND sg.student_id = p_student_id AND sg.guardian_id = p_guardian_id))) $$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_message_recipient_in_branch(uuid, uuid, uuid) FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_message_recipient_in_branch(uuid, uuid, uuid) TO iem_app;
 --> statement-breakpoint
 CREATE POLICY tenant_branch_isolation ON message
   USING (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id))
@@ -300,11 +372,13 @@ CREATE POLICY message_insert ON message AS RESTRICTIVE FOR INSERT
     OR (app_current_actor_type() = 'user'
         AND app_current_role() IN ('owner', 'branch_manager', 'accountant', 'sales', 'teacher')
         AND requested_by = app_current_user_id()
+        AND params = '{}'::jsonb AND occasion = ''
         AND status = 'queued' AND attempts = 0
         AND channel IS NULL AND template_id IS NULL AND default_template_id IS NULL
         AND template_revision IS NULL AND rendered_text IS NULL AND last_error_code IS NULL
         AND last_attempt_at IS NULL AND provider_message_id IS NULL AND cost_vnd IS NULL
-        AND sent_at IS NULL), false));
+        AND sent_at IS NULL), false)
+    AND coalesce(app_message_recipient_in_branch(student_id, guardian_id, branch_id), false));
 --> statement-breakpoint
 CREATE POLICY message_update ON message AS RESTRICTIVE FOR UPDATE
   USING (coalesce(app_current_actor_type() = 'system', false))
@@ -356,8 +430,11 @@ CREATE TRIGGER message_guard BEFORE UPDATE ON message
 
 -- ===== portal_link_token (sign-in table) ========================================================
 -- Like one_time_code and session (ADR 0010): the system actor creates links (the worker, when it
--- renders `{lien_ket}`); the anonymous actor looks a link up by the sha256 of the token from the
--- URL, marks it used and deletes expired ones (cleanup). No staff context reads or writes it.
+-- renders `{lien_ket}`) with a plain INSERT (no RETURNING: it reads nothing back, its id and
+-- token are generated by the caller); the anonymous actor looks a link up by the sha256 of the
+-- token from the URL, marks it used and deletes expired ones (cleanup). No staff context reads
+-- or writes it, and a job reads, changes or deletes none (architecture.md actor table). A link
+-- lives at most 30 days (CHECK).
 -- portal_link_token_guard (every role): a new link is created now and unused; afterwards only
 -- used_at (NULL -> now(), once) and expires_at (never later: revoke) change.
 ALTER TABLE portal_link_token ENABLE ROW LEVEL SECURITY;
@@ -369,17 +446,17 @@ CREATE POLICY tenant_isolation ON portal_link_token
   WITH CHECK (tenant_id = app_current_tenant_id());
 --> statement-breakpoint
 CREATE POLICY portal_link_token_select ON portal_link_token AS RESTRICTIVE FOR SELECT
-  USING (coalesce(app_current_actor_type() IN ('anonymous', 'system'), false));
+  USING (coalesce(app_current_actor_type() = 'anonymous', false));
 --> statement-breakpoint
 CREATE POLICY portal_link_token_insert ON portal_link_token AS RESTRICTIVE FOR INSERT
   WITH CHECK (coalesce(app_current_actor_type() = 'system', false));
 --> statement-breakpoint
 CREATE POLICY portal_link_token_update ON portal_link_token AS RESTRICTIVE FOR UPDATE
-  USING (coalesce(app_current_actor_type() IN ('anonymous', 'system'), false))
-  WITH CHECK (coalesce(app_current_actor_type() IN ('anonymous', 'system'), false));
+  USING (coalesce(app_current_actor_type() = 'anonymous', false))
+  WITH CHECK (coalesce(app_current_actor_type() = 'anonymous', false));
 --> statement-breakpoint
 CREATE POLICY portal_link_token_delete ON portal_link_token AS RESTRICTIVE FOR DELETE
-  USING (coalesce(app_current_actor_type() IN ('anonymous', 'system'), false));
+  USING (coalesce(app_current_actor_type() = 'anonymous', false));
 --> statement-breakpoint
 GRANT SELECT, INSERT, DELETE ON portal_link_token TO iem_app;
 --> statement-breakpoint
@@ -420,11 +497,13 @@ CREATE TRIGGER portal_link_token_guard BEFORE INSERT OR UPDATE ON portal_link_to
 -- quiet_until: when p_at (default now()) falls inside quiet hours, the instant they end in the
 -- tenant's time zone (the worker holds the message until then), else NULL. An unknown type
 -- raises 22023; no row without a tenant context. SECURITY INVOKER: tenant, tenant_setting and
--- message_setting are readable by every actor of the tenant.
+-- message_setting are readable by every actor of the tenant. search_path pinned like the
+-- definers, so a caller's search_path cannot redirect its unqualified names.
 CREATE FUNCTION app_message_rules(p_message_type text, p_at timestamptz DEFAULT now())
   RETURNS TABLE (message_type text, sending_mode text, enabled boolean, quiet_hours_start time,
                  quiet_hours_end time, time_zone text, quiet_until timestamptz)
   LANGUAGE plpgsql STABLE
+  SET search_path = pg_catalog, public, pg_temp
   AS $$
 #variable_conflict use_column
 DECLARE
@@ -488,18 +567,32 @@ GRANT EXECUTE ON FUNCTION app_message_rules(text, timestamptz) TO iem_app;
 -- The system actor reads no student, guardian, link or consent row directly (the
 -- student-records policies need a staff role) and should not: a job would then see every
 -- family of the center. This function answers only what delivering one message needs:
---   recipient_kind, phone   the guardian's or the student's phone of record (NULL: none);
---   linked                  the guardian is still linked to the student (always true for a
---                           student recipient);
---   student_status          lead | enrolled | left;
---   messages_consent        the latest `messages` consent decision for the student
---                           (granted | withdrawn), NULL when none is recorded (defaults row 27).
--- No row when the message is not visible (unknown id, other tenant). Raises 42501 unless the
--- context is the system actor of a tenant. SECURITY DEFINER (owner iem_owner, pinned
--- search_path); for it the owner-role read policies on guardian, student_guardian and
--- consent_record admit the system actor (below). EXECUTE to iem_app only.
+--   recipient_kind        guardian | student;
+--   phone                 the guardian's or the student's phone of record, and only when the
+--                         recipient is still valid (linked, in_branch and recipient_allowed
+--                         all true); NULL otherwise or when none is on record;
+--   linked                the guardian is still linked to the student (always true for a
+--                         student recipient);
+--   in_branch             the student still belongs to the message's branch (home branch, or
+--                         an enrolment there), as app_message_recipient_in_branch checked at
+--                         enqueue;
+--   message_recipient     the student's choice of who receives messages (parent | student |
+--                         both, default parent);
+--   recipient_allowed     that choice admits this recipient kind: a guardian for parent or
+--                         both, the student for student or both. The consent request always
+--                         goes to a guardian (the parent consents, defaults row 27);
+--   student_status        lead | enrolled | left;
+--   messages_consent      the latest `messages` consent decision for the student
+--                         (granted | withdrawn), NULL when none is recorded (defaults row 27).
+-- The worker records not_linked when linked or in_branch is false and recipient_not_allowed
+-- when recipient_allowed is false, and sends nothing. No row when the message is not visible
+-- (unknown id, other tenant). Raises 42501 unless the context is the system actor of a tenant.
+-- SECURITY DEFINER (owner iem_owner, pinned search_path); for it the owner-role read policies
+-- on guardian, student_guardian and consent_record admit the system actor (below). EXECUTE to
+-- iem_app only.
 CREATE FUNCTION app_message_recipient(p_message_id uuid)
-  RETURNS TABLE (recipient_kind text, phone text, linked boolean, student_status text, messages_consent text)
+  RETURNS TABLE (recipient_kind text, phone text, linked boolean, in_branch boolean, message_recipient text,
+                 recipient_allowed boolean, student_status text, messages_consent text)
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp
   AS $$
@@ -507,28 +600,39 @@ CREATE FUNCTION app_message_recipient(p_message_id uuid)
 DECLARE
   v_tenant uuid := public.app_current_tenant_id();
   v_kind text;
+  v_type text;
+  v_branch uuid;
   v_student uuid;
   v_guardian uuid;
+  v_phone text;
 BEGIN
   IF v_tenant IS NULL OR public.app_current_actor_type() IS DISTINCT FROM 'system' THEN
     RAISE EXCEPTION 'message recipients are read by the message worker (system actor) only'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  SELECT m.recipient_kind, m.student_id, m.guardian_id INTO v_kind, v_student, v_guardian
+  SELECT m.recipient_kind, m.message_type, m.branch_id, m.student_id, m.guardian_id
+    INTO v_kind, v_type, v_branch, v_student, v_guardian
     FROM public.message m WHERE m.tenant_id = v_tenant AND m.id = p_message_id;
   IF NOT FOUND THEN
     RETURN;
   END IF;
   recipient_kind := v_kind;
-  SELECT s.status, s.phone INTO student_status, phone
+  SELECT s.status, s.phone, s.message_recipient INTO student_status, v_phone, message_recipient
     FROM public.student s WHERE s.tenant_id = v_tenant AND s.id = v_student;
+  in_branch := EXISTS (SELECT 1 FROM public.student s
+                        WHERE s.tenant_id = v_tenant AND s.id = v_student AND s.branch_id = v_branch)
+            OR EXISTS (SELECT 1 FROM public.enrolment e
+                        WHERE e.tenant_id = v_tenant AND e.student_id = v_student AND e.branch_id = v_branch);
   IF v_kind = 'guardian' THEN
-    SELECT g.phone INTO phone FROM public.guardian g WHERE g.tenant_id = v_tenant AND g.id = v_guardian;
+    SELECT g.phone INTO v_phone FROM public.guardian g WHERE g.tenant_id = v_tenant AND g.id = v_guardian;
     linked := EXISTS (SELECT 1 FROM public.student_guardian sg
                       WHERE sg.tenant_id = v_tenant AND sg.student_id = v_student AND sg.guardian_id = v_guardian);
+    recipient_allowed := v_type = 'consent_request' OR message_recipient IN ('parent', 'both');
   ELSE
     linked := true;
+    recipient_allowed := message_recipient IN ('student', 'both');
   END IF;
+  phone := CASE WHEN linked AND in_branch AND coalesce(recipient_allowed, false) THEN v_phone END;
   SELECT c.decision INTO messages_consent
     FROM public.consent_record c
    WHERE c.tenant_id = v_tenant AND c.student_id = v_student AND c.scope = 'messages'
@@ -543,11 +647,12 @@ REVOKE ALL ON FUNCTION app_message_recipient(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app_message_recipient(uuid) TO iem_app;
 --> statement-breakpoint
 -- The owner role's read limits on family records (0009) admit the system actor too, for
--- app_message_recipient. For the app role nothing changes (restricted_student_records, TO iem_app,
--- still needs a student-records role). Definer functions are inventoried in
--- tests/db/portal-sign-in.test.ts: the other definers that read these tables check for a staff
--- role or the anonymous actor themselves, or return a boolean only (app_guardian_is_unlinked,
--- app_can_see_unlinked_guardian), so the change reaches app_message_recipient only.
+-- app_message_recipient (and the link check of app_message_recipient_in_branch). For the app
+-- role nothing changes (restricted_student_records, TO iem_app, still needs a student-records
+-- role). Definer functions are inventoried in tests/db/portal-sign-in.test.ts: the other
+-- definers that read these tables check for a staff role or the anonymous actor themselves, or
+-- return a boolean only (app_guardian_is_unlinked, app_can_see_unlinked_guardian,
+-- app_message_recipient_in_branch), so the change reaches app_message_recipient only.
 ALTER POLICY guardian_owner_select ON guardian
   USING (app_can_see_student_records() OR app_current_actor_type() IN ('anonymous', 'system'));
 --> statement-breakpoint

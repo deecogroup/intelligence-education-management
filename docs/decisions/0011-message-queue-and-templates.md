@@ -55,11 +55,11 @@ only** / have the queue write one log row per attempt there as well (the plan in
 
 | Table | Scope | Readers | Writers |
 |---|---|---|---|
-| `message_template_default` | platform (no `tenant_id`), RLS forced | every app context **with** a tenant | owner role **without** a tenant context only (the template sync of #82) |
+| `message_template_default` | platform (no `tenant_id`), RLS forced | every app context **with** a tenant | owner role **without** a tenant context only (the template sync of #82); a stored revision only switches `active` |
 | `message_template` | tenant | every actor of the center | owner (`user` actor) only; text never edited (UPDATE on `active` only), no delete |
 | `message_setting` | tenant, PK `(tenant_id, message_type)` | every actor | owner only, stamped `updated_by` |
-| `message` | branch | owner and branch managers of the branch, `system` | INSERT: staff except HR (queued only, §3) and `system`; UPDATE: `system` only; no DELETE |
-| `portal_link_token` | tenant (sign-in table) | `anonymous`, `system` | INSERT: `system`; UPDATE (`used_at`, `expires_at`) and DELETE: `anonymous`, `system` |
+| `message` | branch | owner and branch managers of the branch, `system` | INSERT: staff except HR (queued request only, §3) and `system`, recipient of the branch for both; UPDATE: `system` only; no DELETE |
+| `portal_link_token` | tenant (sign-in table) | `anonymous` | INSERT: `system` (no read back); UPDATE (`used_at`, `expires_at`) and DELETE: `anonymous` |
 
 - **Built-in templates are a platform table**, not `tenant_id NULL` rows: a nullable
   `tenant_id` would break the rule the tenancy suite enforces, and a per-tenant copy would make
@@ -67,7 +67,11 @@ only** / have the queue write one log row per attempt there as well (the plan in
   adding an active `message_template` row; the worker uses the active override, else the
   active built-in. Both tables are versioned the same way: `revision` 1, 2, ...; one active
   revision per type and channel (partial unique index); a new wording is a new row, the old
-  one is deactivated, never edited, so `message.template_revision` keeps its meaning. Zalo ZNS
+  one is deactivated, never edited, so `message.template_revision` keeps its meaning: trigger
+  `message_template_guard` (both tables, every role including `iem_owner` and the template
+  sync) lets an existing revision change only `active`. The #82 sync therefore inserts new
+  revisions and switches `active`; it never upserts a different body into a stored revision.
+  Zalo ZNS
   template ids are registered per Official Account, so `zalo_template_id` is usually set on
   overrides. Template channels are `zalo` and `sms` (the fake channel renders the SMS text).
 - **Message types** are a `CHECK` list (`MESSAGE_TYPES` in `schema.ts`), since they are
@@ -78,8 +82,9 @@ only** / have the queue write one log row per attempt there as well (the plan in
 - **Message row:** recipient (`recipient_kind` guardian or student, `student_id` always,
   `guardian_id` for guardians), `message_type`, related record (`related_type`, `related_id`,
   no foreign key: it may be a session, a lesson report, a payment schedule), `occasion`
-  (`''`, or e.g. `d14`/`d7` for repeated reminders about one record), `params` (named
-  template parameters, JSON object), `status`, `send_after`, and the worker's columns:
+  (`''`, or e.g. `d14`/`d7` for repeated reminders about one record, set by system jobs only),
+  `params` (named template parameters, JSON object; empty on every staff request, filled only
+  by system jobs), `status`, `send_after`, and the worker's columns:
   `channel` (`fake`/`sms`/`zalo`, the last one tried), `template_id` or `default_template_id`
   with `template_revision`, `rendered_text`, `attempts`, `last_error_code`
   (`MESSAGE_ERRORS`, never provider text), `last_attempt_at`, `provider_message_id`,
@@ -99,7 +104,12 @@ only** / have the queue write one log row per attempt there as well (the plan in
   14 and 7 days before a due date uses two occasions.
 - **Branch of a message:** the branch of the related record (the session's class, the
   enrolment), chosen by the caller and checked by the branch policy. Messages about a student
-  without such a record (consent request) use the student's branch.
+  without such a record (consent request) use the student's branch. For every actor the
+  recipient must belong to that branch: `app_message_recipient_in_branch` (a boolean definer)
+  requires the student's home branch to be the message's branch or an enrolment of the student
+  there (enrolments are made at the home branch and keep their branch after a transfer, so the
+  old branch can still remind about its own enrolment), and a guardian recipient to be linked
+  to the student.
 - **Deletion:** none by the app. Messages go with their tenant, student or guardian
   (`ON DELETE CASCADE`: students and guardians are hard-deleted only when created by mistake,
   e.g. by an import undo, which a message must not block). Retention of old messages is a
@@ -109,28 +119,45 @@ only** / have the queue write one log row per attempt there as well (the plan in
 
 `message_insert` admits the `system` actor, or a signed-in `owner`, `branch_manager`,
 `accountant`, `sales` or `teacher` (not `hr`, which triggers no family message) inserting a row
-that is only a request: `requested_by` = themselves, `status = 'queued'`, `attempts = 0`, and no
-channel, template, rendered text, error, provider id or cost (`send_after` may be set, to
-schedule a message later). The branch policy
-limits it to the user's branches. Staff cannot read the row back (no `RETURNING`; `ON CONFLICT
-DO NOTHING` needs no read) nor update or delete it.
+that is only a request: `requested_by` = themselves, `status = 'queued'`, `attempts = 0`,
+`params = '{}'`, `occasion = ''`, and no channel, template, rendered text, error, provider id or
+cost (`send_after` may be set, to schedule a message later). The branch policy limits it to the
+user's branches, and for every actor (staff and `system`) `app_message_recipient_in_branch`
+requires the recipient to belong to the message's branch (§2): a staff member of branch 2 cannot
+file a message under branch 2 to a family of branch 1. A guardian recipient further needs a
+context that may see family records (owner, branch manager, accountant, sales) or `system`:
+teacher contexts see no family links, so a teacher enqueues student recipients only. Staff
+cannot read the row back (no `RETURNING`; `ON CONFLICT DO NOTHING` needs no read) nor update or
+delete it.
+
+**No free values from staff (#80 "no staff role can send arbitrary text to families").** A
+staff request carries no `params`: the worker, as `system`, derives every template value
+(student name, session date, amount due, link) from the related record when it renders. So no
+staff context can place a URL or any other text in a message, not even inside a parameter such
+as the amount. System jobs (reminders) may fill `params` with values they computed. A staff
+request also has `occasion = ''`, so staff get one message per related record, type and
+recipient (the idempotency key); repeated reminders with occasions (`d14`, `d7`) come from
+system jobs. A legitimate second notice about the same subject needs its own related record
+(e.g. the schedule change itself, not the class). #80 adds a per-recipient rate check in the
+enqueue helper (e.g. at most N messages per guardian and day) as a second guard against
+enqueue loops across different related records.
 
 Why not a `SECURITY DEFINER` enqueue function: it would run as `iem_owner`, which then needs
 its own policies on `message` and is bound by none of the app role's restrictions; every
-definer widens what `iem_owner` may see (`0010` Consequences). A definer could not check more
-than the policy does anyway: a teacher's context cannot see guardians, so neither could the
-function without new owner-role policies. The policy is declarative, visible in
-`pg_policies` and tested per role. What it guarantees: staff never store text that gets sent
-(the worker renders from templates as `system`), never fake a delivery or a cost, and act
-only in their branches under their own name. What it does not: it does not check that the
-guardian is linked to the student (the worker does, through `app_message_recipient`, at send
-time, when links may also have changed) nor validate `params` against the template (the
-worker renders only declared parameters). Parameters are short values (names, dates,
-amounts); a per-type rule on who may trigger which type is application code in #80.
+definer widens what `iem_owner` may see (`0010` Consequences). The policy is declarative,
+visible in `pg_policies` and tested per role; the one fact it cannot see under the caller's
+own policies (a student of another home branch with an enrolment here, a family link) comes
+from a definer that returns a boolean only. What it guarantees: staff never store text that
+gets sent, never fake a delivery or a cost, act only in their branches under their own name,
+and address only families of the message's branch. What it does not: links and branches can
+change between enqueue and delivery, so the worker re-checks them through
+`app_message_recipient` (§4); and a per-type rule on who may trigger which type is application
+code in #80.
 
 ### 4. Reads the worker needs
 
-- `app_message_rules(p_message_type, p_at DEFAULT now())` (`SECURITY INVOKER`, `STABLE`):
+- `app_message_rules(p_message_type, p_at DEFAULT now())` (`SECURITY INVOKER`, `STABLE`,
+  pinned `search_path`):
   `sending_mode` and `enabled` (row in `message_setting`, else `automatic` and enabled, defaults
   row 53), the quiet hours from tenant settings `messaging.quiet_hours_start_minute` and
   `messaging.quiet_hours_end_minute` (minutes after local midnight via `app_setting_int`, as
@@ -141,9 +168,16 @@ amounts); a per-type rule on who may trigger which type is application code in #
   messages (week 4); until then every queued message is subject to quiet hours.
 - `app_message_recipient(p_message_id)` (`SECURITY DEFINER`, pinned `search_path`, `STABLE`,
   `system` actor only, else 42501): `recipient_kind`, `phone` (the guardian's or student's
-  phone of record), `linked` (guardian still linked to the student), `student_status`, and
+  phone of record, NULL unless the three checks below hold), `linked` (guardian still linked to
+  the student), `in_branch` (the student still belongs to the message's branch),
+  `message_recipient` (the student's choice: `parent`, `student` or `both`, default `parent`)
+  and `recipient_allowed` (that choice admits this recipient kind; the consent request always
+  goes to a guardian, since the parent consents, row 27), `student_status`, and
   `messages_consent` (latest `messages` consent decision of the student, NULL if none; consent
-  request is exempt, row 27, `CONSENT_EXEMPT_MESSAGE_TYPES`). For it, the owner-role read
+  request is exempt, row 27, `CONSENT_EXEMPT_MESSAGE_TYPES`). The worker records `not_linked`
+  (link gone or student no longer in the branch) or `recipient_not_allowed` and sends nothing.
+- `app_message_recipient_in_branch(p_student_id, p_guardian_id, p_branch_id)` (`SECURITY
+  DEFINER`, boolean only, pinned `search_path`): the enqueue check of §3. For it, the owner-role read
   policies `guardian_owner_select`, `student_guardian_owner_select` and
   `consent_record_owner_select` (`0009`) also admit the `system` actor. The app role's own
   policies are unchanged: a system job still reads no student record directly (tested).
@@ -155,8 +189,10 @@ used_at)`. The token is 32 random bytes in the URL; only `sha256` hex is stored 
 `session.token_hash`), unique per tenant. `target_path` is a relative portal path (CHECK: one
 leading `/`, no `//`, no scheme, safe characters only), so a link cannot redirect elsewhere.
 It is a sign-in table (`0010`): the worker (`system`) creates links when it renders
-`{lien_ket}`; the anonymous context looks one up by hash, marks it used and later deletes
-expired ones; no staff context reads it. Trigger `portal_link_token_guard` keeps a new link
+`{lien_ket}`, with a plain INSERT (it generates id and token itself and reads nothing back);
+the anonymous context looks one up by hash, marks it used and later deletes expired ones; no
+staff context and no job reads, changes or deletes a link. A link lives at most 30 days
+(CHECK); the story picks the actual, shorter lifetime. Trigger `portal_link_token_guard` keeps a new link
 unused and created now, and afterwards allows only `used_at` NULL → `now()` once and
 `expires_at` moving earlier (revoke). Lifetime, single use versus a short reuse window (link
 previews in chat apps open links once), and the session a link opens (`auth_method =
@@ -185,6 +221,11 @@ a `message_attempt` child table of `message`, not rows in the send log.
   idempotency columns.
 - The owner role sees guardians, links and consent in `system` contexts; any new definer must
   check its actor (inventory in `tests/db/portal-sign-in.test.ts`).
+- Teacher-triggered messages to parents (the absent notice) cannot be enqueued from a teacher
+  context with a guardian recipient. #80 asks the architect for either a definer that enqueues
+  one request per linked guardian of a student, or a student-level request the worker fans out.
+- Staff cannot resend a message about the same record (`occasion = ''`); a resend from the log
+  screen (week 4) comes with its own path.
 - Message types, statuses and error codes are `CHECK` lists: adding one is a migration.
 - Approval of `waiting_approval` messages (week 4) needs an UPDATE path for owners and branch
   managers (a status-only policy or a definer); retrying a `failed` message from the log

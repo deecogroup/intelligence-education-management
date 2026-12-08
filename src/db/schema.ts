@@ -2403,7 +2403,9 @@ export const MESSAGE_FINAL_STATUSES = [
 /**
  * Error codes stored on a message (never provider text). The send-log codes plus: `rejected`
  * (permanent provider refusal), `channel_not_configured`, `no_address` (no phone on record),
- * `not_linked` (the guardian is no longer linked to the student), `template_missing`.
+ * `not_linked` (the guardian is no longer linked to the student, or the student no longer
+ * belongs to the message's branch), `recipient_not_allowed` (the student's `message_recipient`
+ * excludes this recipient kind), `template_missing`.
  */
 export const MESSAGE_ERRORS = [
   ...MESSAGE_SEND_ERRORS,
@@ -2411,6 +2413,7 @@ export const MESSAGE_ERRORS = [
   "channel_not_configured",
   "no_address",
   "not_linked",
+  "recipient_not_allowed",
   "template_missing",
 ] as const;
 export type MessageError = (typeof MESSAGE_ERRORS)[number];
@@ -2774,6 +2777,10 @@ export const portalLinkToken = pgTable(
       "portal_link_token_target_path_check",
       sql`${t.targetPath} ~ '^/([A-Za-z0-9._~-][A-Za-z0-9._~/-]*)?([?][A-Za-z0-9._~=&%-]*)?$' and char_length(${t.targetPath}) <= 500`,
     ),
-    check("portal_link_token_expires_check", sql`${t.expiresAt} > ${t.createdAt}`),
+    // A link lives at most 30 days (the portal-link story picks the actual lifetime, shorter).
+    check(
+      "portal_link_token_expires_check",
+      sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '30 days'`,
+    ),
   ],
 );
