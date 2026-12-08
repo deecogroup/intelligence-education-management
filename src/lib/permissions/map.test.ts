@@ -131,7 +131,7 @@ describe("other resources", () => {
 
   it("enrolments (no prices): every role reads, office roles write", () => {
     expect(allowed("enrolments", "read")).toEqual([...STAFF_ROLES]);
-    expect(allowed("enrolments", "write")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("enrolments", "write")).toEqual(["owner", "branch_manager", "sales"]);
   });
 
   it("classes: every role reads, owner, branch managers and sales plan", () => {

@@ -1,0 +1,269 @@
+// Enrol a student in a course by hand (issue #34). Rules:
+// - Owner, branch managers and sales enrol students of their branches (permission map
+//   `enrolments.write`; the database checks it again: enrolment_records_insert, 0021). The
+//   accountant, HR and teachers: 403. A student outside the user's branches: not_found.
+// - The course must be active and offered at the student's branch (422 otherwise).
+// - Sessions purchased default to the course length for courses sold by sessions; courses sold
+//   by months store none (defaults row 29).
+// - The agreed price defaults to the course's current fee at the branch and is stored as
+//   revision 1 of enrolment_price in whole VND; later fee changes never touch it (AC6). Until
+//   discount approval exists only the owner may set another price, with a reason code
+//   (defaults row 21; enrolment_price_fee_guard, 0021). A course without a fee can be enrolled
+//   by the owner only (they type the price).
+// - An active enrolment of the student in the same course is a warning: staff confirm (AC5).
+// - A lead (or a student who had left) becomes enrolled; one `enrolment.created` audit entry.
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import { appUser, course, courseBranch, courseFee, enrolment, enrolmentPrice, student, userBranch, type Tx } from "@/db";
+import type { BillingUnit, StudentStatus } from "@/db/schema";
+import { writeAudit, type AuditRequest } from "@/lib/audit";
+import { PRICE_OVERRIDE_REASON_CODES } from "@/lib/audit/actions";
+import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
+import { parseVnd } from "@/lib/format/money";
+import { authorize, type PermissionContext } from "@/lib/permissions/map";
+import { tenantToday } from "@/features/students/service";
+
+export type EnrolmentDeps = { tx: Tx; request?: AuditRequest; now?: () => Date };
+
+export type EnrolCourseOption = {
+  id: string;
+  name: string;
+  level: string | null;
+  billingUnit: BillingUnit;
+  /** Sessions or months, by billing unit. */
+  length: number;
+  /** Current fee at the student's branch; null when none is set. */
+  feeVnd: number | null;
+  /** The student already has an active enrolment in this course (AC5). */
+  activeEnrolment: boolean;
+};
+
+export type EnrolOptions = {
+  student: { id: string; fullName: string; studentCode: string; status: StudentStatus; branchId: string };
+  courses: EnrolCourseOption[];
+  /** Active sales staff of the student's branch (plus the user when they are sales). */
+  salespeople: { id: string; fullName: string }[];
+  defaultSalespersonId: string | null;
+  /** Only the owner may set a price other than the fee (defaults row 21). */
+  canChangePrice: boolean;
+  today: string;
+};
+
+const MAX_FUTURE_DAYS = 366;
+
+export const createEnrolmentSchema = z.strictObject({
+  studentId: z.uuid(),
+  courseId: z.uuid({ error: "validation.required" }),
+  startDate: z.iso.date({ error: "enrolments.invalid_date" }),
+  salespersonUserId: z.union([z.literal(""), z.uuid()]).transform((v) => (v === "" ? null : v)),
+  /** Owner only; empty = the course fee. */
+  agreedPriceVnd: z
+    .union([z.string(), z.number()])
+    .optional()
+    .transform((v, c) => {
+      if (v === undefined || v === "") return null;
+      const n = parseVnd(v);
+      if (n === null) {
+        c.addIssue({ code: "custom", message: "enrolments.invalid_price" });
+        return z.NEVER;
+      }
+      return n;
+    }),
+  reasonCode: z.union([z.literal(""), z.enum(PRICE_OVERRIDE_REASON_CODES)]).optional(),
+  /** Staff saw the "already enrolled" warning and chose to save anyway (AC5). */
+  overrideDuplicate: z.boolean().optional(),
+});
+
+const invalid = (fields: Record<string, string>) => fail("validation.invalid", { fields: fields as Record<string, ErrorCode> });
+
+function fieldErrors(error: z.ZodError): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = String(issue.path[0] ?? "form");
+    if (out[key]) continue;
+    out[key] = /^[a-z_]+\.[a-z_]+$/.test(issue.message) ? issue.message : "validation.invalid";
+  }
+  return out;
+}
+
+function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The student as stored, under RLS; null when hidden (other branch or tenant). */
+async function readStudent(tx: Tx, id: string) {
+  const [row] = await tx
+    .select({ id: student.id, fullName: student.fullName, studentCode: student.studentCode, status: student.status, branchId: student.branchId })
+    .from(student)
+    .where(eq(student.id, id));
+  return row ?? null;
+}
+
+/** Active courses offered at the branch, with the fee there (RLS: tuition readers only). */
+async function offeredCourses(tx: Tx, branchId: string, courseIds?: string[]) {
+  return tx
+    .select({
+      id: course.id,
+      name: course.name,
+      level: course.level,
+      billingUnit: course.billingUnit,
+      sessionCount: course.sessionCount,
+      monthCount: course.monthCount,
+      feeVnd: courseFee.feeVnd,
+    })
+    .from(course)
+    .innerJoin(courseBranch, and(eq(courseBranch.tenantId, course.tenantId), eq(courseBranch.courseId, course.id), eq(courseBranch.branchId, branchId)))
+    .leftJoin(courseFee, and(eq(courseFee.tenantId, courseBranch.tenantId), eq(courseFee.courseId, courseBranch.courseId), eq(courseFee.branchId, courseBranch.branchId)))
+    .where(and(eq(course.status, "active"), courseIds ? inArray(course.id, courseIds) : undefined))
+    .orderBy(asc(course.name), asc(course.id));
+}
+
+/** Active sales staff with access to the branch. */
+async function branchSalespeople(tx: Tx, branchId: string) {
+  return tx
+    .select({ id: appUser.id, fullName: appUser.fullName })
+    .from(appUser)
+    .innerJoin(userBranch, and(eq(userBranch.tenantId, appUser.tenantId), eq(userBranch.userId, appUser.id), eq(userBranch.branchId, branchId)))
+    .where(and(eq(appUser.role, "sales"), eq(appUser.status, "active")))
+    .orderBy(asc(appUser.fullName), asc(appUser.id));
+}
+
+async function activeCourseIds(tx: Tx, studentId: string): Promise<Set<string>> {
+  const rows = await tx
+    .select({ courseId: enrolment.courseId })
+    .from(enrolment)
+    .where(and(eq(enrolment.studentId, studentId), eq(enrolment.status, "active")));
+  return new Set(rows.map((r) => r.courseId));
+}
+
+const lengthOf = (c: { billingUnit: BillingUnit; sessionCount: number | null; monthCount: number | null }) =>
+  (c.billingUnit === "sessions" ? c.sessionCount : c.monthCount) ?? 0;
+
+/** What the enrol form needs (AC1, AC2). null = student not found for this user. */
+export async function enrolOptions(deps: EnrolmentDeps, ctx: PermissionContext, studentId: string): Promise<EnrolOptions | null> {
+  const s = await readStudent(deps.tx, studentId);
+  if (!s) return null;
+  authorize(ctx, "write", "enrolments", s.branchId, { entity: { type: "student", id: s.id } });
+  const [courses, active, people, { today }] = await Promise.all([
+    offeredCourses(deps.tx, s.branchId),
+    activeCourseIds(deps.tx, s.id),
+    branchSalespeople(deps.tx, s.branchId),
+    tenantToday(deps, ctx.tenantId),
+  ]);
+  const isSales = ctx.role === "sales";
+  return {
+    student: s,
+    courses: courses.map((c) => ({
+      id: c.id,
+      name: c.name,
+      level: c.level,
+      billingUnit: c.billingUnit,
+      length: lengthOf(c),
+      feeVnd: c.feeVnd ?? null,
+      activeEnrolment: active.has(c.id),
+    })),
+    salespeople: people,
+    defaultSalespersonId: isSales && people.some((p) => p.id === ctx.userId) ? ctx.userId : null,
+    canChangePrice: ctx.role === "owner",
+    today,
+  };
+}
+
+/** AC1–AC7: saves the enrolment, its agreed price and the student's new status. */
+export async function createEnrolment(deps: EnrolmentDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ id: string; studentId: string }>> {
+  authorize(ctx, "write", "enrolments", null, { entity: { type: "student" } });
+  const parsed = createEnrolmentSchema.safeParse(raw);
+  if (!parsed.success) return invalid(fieldErrors(parsed.error));
+  const input = parsed.data;
+  const { tx } = deps;
+
+  // Lock the student: concurrent enrolments of one student run one after the other (AC5).
+  await tx.execute(sql`select 1 from student where id = ${input.studentId} for no key update`);
+  const s = await readStudent(tx, input.studentId);
+  if (!s) return fail("not_found");
+  authorize(ctx, "write", "enrolments", s.branchId, { entity: { type: "student", id: s.id } });
+
+  const { today } = await tenantToday(deps, ctx.tenantId);
+  if (input.startDate > addDays(today, MAX_FUTURE_DAYS)) return invalid({ startDate: "enrolments.date_too_far" });
+
+  const [c] = await offeredCourses(tx, s.branchId, [input.courseId]);
+  if (!c) return invalid({ courseId: "enrolments.course_not_offered" });
+
+  if (input.salespersonUserId) {
+    const people = await branchSalespeople(tx, s.branchId);
+    if (!people.some((p) => p.id === input.salespersonUserId)) return invalid({ salespersonUserId: "enrolments.salesperson_invalid" });
+  }
+
+  // Price (defaults row 21). The database checks the same rules again (0021).
+  const fee = c.feeVnd ?? null;
+  const owner = ctx.role === "owner";
+  let agreed = fee;
+  let reasonCode: (typeof PRICE_OVERRIDE_REASON_CODES)[number] | null = null;
+  if (input.agreedPriceVnd !== null && input.agreedPriceVnd !== fee) {
+    if (!owner) return fail("auth.forbidden");
+    if (!input.reasonCode) return invalid({ reasonCode: "enrolments.reason_required" });
+    agreed = input.agreedPriceVnd;
+    reasonCode = input.reasonCode;
+  }
+  if (agreed === null) return invalid(owner ? { agreedPriceVnd: "enrolments.price_required" } : { courseId: "enrolments.course_has_no_fee" });
+
+  const duplicate = (await activeCourseIds(tx, s.id)).has(c.id);
+  if (duplicate && !input.overrideDuplicate) {
+    return fail("enrolments.already_enrolled", { meta: { courseId: c.id } });
+  }
+
+  const [e] = await tx
+    .insert(enrolment)
+    .values({
+      tenantId: ctx.tenantId,
+      branchId: s.branchId,
+      studentId: s.id,
+      courseId: c.id,
+      startDate: input.startDate,
+      sessionsPurchased: c.billingUnit === "sessions" ? c.sessionCount : null,
+      status: "active",
+      salespersonUserId: input.salespersonUserId,
+      source: "manual",
+    })
+    .returning({ id: enrolment.id, sessionsPurchased: enrolment.sessionsPurchased });
+  await tx.insert(enrolmentPrice).values({
+    tenantId: ctx.tenantId,
+    branchId: s.branchId,
+    enrolmentId: e.id,
+    revision: 1,
+    listPriceVnd: fee,
+    agreedPriceVnd: agreed,
+    createdBy: ctx.userId,
+  });
+  if (s.status !== "enrolled") {
+    await tx
+      .update(student)
+      .set({ status: "enrolled", leavingReason: null, leavingNote: null })
+      .where(eq(student.id, s.id));
+  }
+  await writeAudit(tx, {
+    action: "enrolment.created",
+    entityType: "enrolment",
+    entityId: e.id,
+    branchId: s.branchId,
+    metadata: {
+      studentId: s.id,
+      courseId: c.id,
+      salespersonUserId: input.salespersonUserId,
+      purchasedCount: e.sessionsPurchased,
+      startDate: input.startDate,
+      priceSet: true,
+      listPriceVnd: fee,
+      agreedPriceVnd: agreed,
+      priceOverridden: reasonCode !== null,
+      ...(reasonCode ? { reasonCode } : {}),
+      previousStatus: s.status,
+      duplicateOverridden: duplicate,
+    },
+    request: deps.request,
+  });
+  return ok({ id: e.id, studentId: s.id });
+}
+
