@@ -15,7 +15,7 @@
 -- app_import_used_records(), app_enrolment_payments() and the new functions
 -- app_import_job_saver(), app_import_payment() and app_import_undo_payments().
 -- Runs after 0044_tuition_ledger (ledger readers and audit category only; no shared object).
--- Rollback: drizzle/down/0045_payment_import.sql (reversible; it refuses while a payment import
+-- Rollback: drizzle/down/0046_payment_import.sql (reversible; it refuses while a payment import
 -- job or mapping, or a payment with method 'other', exists: money rows and their import trail are
 -- never cut down by a rollback). architecture.md §4, "Migrated: payment history import".
 ALTER TABLE "import_job" DROP CONSTRAINT "import_job_kind_check";--> statement-breakpoint
@@ -383,7 +383,7 @@ BEGIN
     RAISE EXCEPTION 'imports are undone by the owner, branch managers and sales only'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  -- The job, under the caller's own branches (and tuition rights for a payment import, 0045).
+  -- The job, under the caller's own branches (and tuition rights for a payment import, 0046).
   SELECT j.kind, j.committed_xact, j.course_id, j.branch_id INTO v_kind, v_xact, v_course, v_branch
     FROM public.import_job j WHERE j.tenant_id = v_tenant AND j.id = p_job_id;
   IF NOT FOUND THEN

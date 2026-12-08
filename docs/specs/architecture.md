@@ -2576,10 +2576,10 @@ programming errors once input went through `tuitionLedgerFilterSchema`.
   by default. Most reversible: the database lists all; the screen's default filter decides (the
   totals follow the filter).
 
-### Migrated: payment history import (issue #87, `drizzle/0045_payment_import.sql`)
+### Migrated: payment history import (issue #87, `drizzle/0046_payment_import.sql`)
 
-Journal idx 43, tag `0045_payment_import` (`when` 1796738000000, runs after `0044_tuition_ledger`;
-snapshot `0045_snapshot.json` chained after `0044_snapshot.json`, the snapshot chain tip). No object
+Journal idx 43, tag `0046_payment_import` (`when` 1796738000000, runs after `0044_tuition_ledger`;
+snapshot `0046_snapshot.json` chained after `0044_snapshot.json`, the snapshot chain tip). No object
 overlap with 0044 (ledger readers, `app_current_actor_type`, audit category). Drizzle-visible
 changes: kind `payments` in `import_job_kind_check` and `import_mapping_kind_check`
 (`IMPORT_KINDS`), method `other` in `payment_method_check` (`PAYMENT_METHODS`), `payment.import_job_id`
@@ -2590,17 +2590,17 @@ job's branch; NO ACTION: a job with payments cannot be deleted), `payment.extern
 `payment_tenant_import_job_idx` and `payment_tenant_branch_external_receipt_idx` (duplicate
 warnings), and `import_row.payment_id` (`import_row_payment_fk`, `ON DELETE SET NULL (payment_id)`,
 index `import_row_tenant_payment_idx`). **No audit action is added** (see below). Rollback
-`drizzle/down/0045_payment_import.sql` restores every replaced function and policy and refuses while a
+`drizzle/down/0046_payment_import.sql` restores every replaced function and policy and refuses while a
 `payments` job or mapping, or a payment with method `other` or an import job, exists (rolled back and
 re-applied by hand and in the test). Old rollback tests that drop `import_job.kind` (0016) or the
-`payment` table (0032) now run 0045's down first, as `pnpm db:rollback` would. Tested as `iem_app` in
+`payment` table (0032) now run 0046's down first, as `pnpm db:rollback` would. Tested as `iem_app` in
 `tests/db/payment-import.test.ts`.
 
 **Design decisions.**
 
 - **Kind `payments`, tuition data** (AC6). The import tables were readable by the student-records
   roles (owner, branch manager, accountant, sales: `app_can_see_student_records`, role only, plus
-  the branch policy), which today is the same set as the tuition roles. 0045 does not rely on that
+  the branch policy), which today is the same set as the tuition roles. 0046 does not rely on that
   coincidence: restrictive policies `import_job_payments_tuition`, `import_mapping_payments_tuition`
   (`kind <> 'payments' OR app_can_read_tuition(branch_id)`, writes `app_can_write_tuition`) and
   `import_row_payments_tuition` (tuition at the row's branch, or the row's job is visible and of
@@ -2834,7 +2834,7 @@ for other kinds.
   amounts as the `system` actor (a `system` clause or a definer, see "Migrated: payments");
   portal tuition reads (week 4); refunds, transfers, pauses and overdue (week 4 schema); a
   generic idempotency store for other commands (ADR `0007`). The payment-history import (#87)
-  landed with `0045` (sibling definer `app_import_payment()`, undone with its import). For #117:
+  landed with `0046` (sibling definer `app_import_payment()`, undone with its import). For #117:
   imported payments have no `payment_recorded` request, so a `payment_voided` request for a payment
   without an earlier `payment_recorded` one must be a no-op; whether a correction of an imported
   payment earns commission is defaults row 107.
