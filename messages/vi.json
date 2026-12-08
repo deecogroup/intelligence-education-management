@@ -568,7 +568,10 @@
     },
     "staffLink": "Nhân viên, giáo viên: đăng nhập bằng email",
     "subtitle": "Cổng thông tin dành cho phụ huynh và học viên.",
-    "metaTitle": "Đăng nhập cổng thông tin"
+    "metaTitle": "Đăng nhập cổng thông tin",
+    "notices": {
+      "consent_declined": "Phụ huynh đã chọn không dùng cổng thông tin. Nếu muốn thay đổi, vui lòng liên hệ trung tâm."
+    }
   },
   "courses": {
     "title": "Khóa học",
@@ -998,5 +1001,32 @@
     },
     "readOnly": "Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.",
     "notSet": "—"
+  },
+  "portalConsent": {
+    "metaTitle": "Xác nhận đồng ý",
+    "title": "Xác nhận đồng ý",
+    "placeholderNotice": "Nội dung này là bản tạm, trung tâm sẽ cập nhật sau khi rà soát pháp lý.",
+    "intro": "Trước khi xem thông tin học tập, Phụ huynh vui lòng cho trung tâm biết Phụ huynh có đồng ý với từng nội dung dưới đây cho mỗi học viên.",
+    "scopes": {
+      "messages": {
+        "label": "Nhận tin nhắn",
+        "description": "Trung tâm gửi thông báo về lịch học, điểm danh, học phí và nhận xét buổi học qua Zalo hoặc tin nhắn."
+      },
+      "portal": {
+        "label": "Cổng thông tin",
+        "description": "Phụ huynh xem lịch học, điểm danh và kết quả học tập của học viên trên cổng thông tin này."
+      },
+      "data_use": {
+        "label": "Sử dụng dữ liệu",
+        "description": "Trung tâm lưu và dùng thông tin của học viên và Phụ huynh để tổ chức việc học, chỉ trong phạm vi trung tâm."
+      }
+    },
+    "agree": "Đồng ý",
+    "decline": "Không đồng ý",
+    "portalDeclineNote": "Nếu không đồng ý dùng cổng thông tin, Phụ huynh sẽ không xem được thông tin của học viên này trên cổng.",
+    "submit": "Xác nhận",
+    "submitting": "Đang lưu…",
+    "failed": "Chưa lưu được lựa chọn. Vui lòng tải lại trang và thử lại.",
+    "child": "Học viên {name}"
   }
 }
