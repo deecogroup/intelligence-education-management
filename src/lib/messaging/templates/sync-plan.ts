@@ -43,6 +43,14 @@ export function desiredDefaults(sources = MESSAGE_TEMPLATE_SOURCES): DesiredDefa
   );
 }
 
+/**
+ * Built-in defaults NEVER carry a Zalo template id: a ZNS template is registered per Official
+ * Account, so its id goes on the center's override (`message_template.zalo_template_id`), and
+ * the sync inserts defaults without one (DesiredDefault has no such field; planTemplateSync
+ * asserts it). A stored default WITH an id was therefore set by hand outside the sync: it is
+ * never treated as the same text, so the sync switches it off rather than adopting it, and
+ * re-activating it is a deliberate manual step.
+ */
 const sameText = (a: DesiredDefault, b: StoredDefault) =>
   b.zaloTemplateId === null &&
   a.body === b.body &&
@@ -67,6 +75,7 @@ export function planTemplateSync(desired: readonly DesiredDefault[], stored: rea
     const k = key(d.messageType, d.channel);
     if (wanted.has(k)) throw new Error(`duplicate template ${d.messageType}/${d.channel}`);
     wanted.add(k);
+    if ("zaloTemplateId" in d) throw new Error(`built-in default ${d.messageType}/${d.channel} must not carry a Zalo template id`);
     const rows = byKey.get(k) ?? [];
     const active = rows.filter((r) => r.active);
     if (active.length === 1 && sameText(d, active[0])) continue;

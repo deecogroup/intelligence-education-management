@@ -11,6 +11,24 @@ export const ZNS_MAX_BODY_CHARS = 400;
 export const ZNS_MAX_PARAM_CHARS = 30;
 /** Zalo ZNS: a URL value (sent as the button URL when the template is registered). */
 export const ZNS_MAX_URL_CHARS = 200;
+/** Zalo ZNS: the label of the call-to-action button ("Xem lịch học"). */
+export const ZNS_MAX_BUTTON_LABEL_CHARS = 30;
+
+const LINK_LINE = /^(.*): \{lien_ket\}$/;
+
+/**
+ * A Zalo text as ZNS registers it: the line "<label>: {lien_ket}" becomes the call-to-action
+ * button (label + URL), so it is not part of the template's body text and its URL does not
+ * count against ZNS_MAX_BODY_CHARS (it is checked against ZNS_MAX_URL_CHARS instead). Assumption
+ * like the limits above; a link anywhere else stays in the body.
+ */
+export function znsParts(text: string): { body: string; buttonLabel: string | null } {
+  const lines = text.split("\n");
+  const i = lines.findIndex((l) => LINK_LINE.test(l));
+  if (i < 0) return { body: text, buttonLabel: null };
+  const buttonLabel = LINK_LINE.exec(lines[i])![1];
+  return { body: lines.filter((_, j) => j !== i).join("\n"), buttonLabel };
+}
 
 /**
  * SMS with Vietnamese diacritics is UCS-2: 70 characters in one segment, 67 per segment when

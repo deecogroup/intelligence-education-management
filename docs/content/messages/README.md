@@ -58,6 +58,22 @@ through the queue, ADR 0011 §6).
   have no greeting, to save a segment.
 - The consent request goes to guardians only, so it opens with "Kính gửi Quý phụ huynh,".
 
+## Open points
+
+- **Absence confirmation, payment amount, renewal for courses sold by months:** decisions and
+  questions for the owner in `docs/decisions/defaults.md` row 96 (details in the open points of
+  each template).
+- **`{loi_chao}` as the first line of a ZNS template** may not pass Zalo's review (a template
+  that opens with a parameter instead of fixed text). Fallback: register one template per
+  recipient kind (guardian, student) with the greeting written in, and let the worker pick the
+  registered template by recipient kind. The SMS texts are not affected (no greeting).
+- **No links in SMS:** a portal link `{lien_ket}` can be up to 200 characters (subdomain of up to
+  63 plus a 43-character token), which does not fit in 4 UCS-2 segments with the rest of a
+  text. SMS texts therefore point to the portal without a link; the Zalo texts keep it. A short
+  link route (short host and code) would let SMS carry it again: a question for the Zalo/SMS
+  story.
+- **Cancelled sessions** have no message type yet (see the schedule change template).
+
 ## Channel limits (assumptions)
 
 Checked by `src/lib/messaging/templates/catalog.test.ts` with every parameter at its maximum
@@ -67,7 +83,8 @@ confirm when the Zalo channel story registers the first template.
 - **Zalo ZNS:** template text at most 400 characters; a text parameter at most
   30 characters (so names are capped at 30 and cut with "…"), a URL at most
   200. ZNS templates are transactional: no advertising, no promotion. When a
-  template is registered, the line with `{lien_ket}` becomes the call-to-action button and
+  template is registered, the line `<label>: {lien_ket}` becomes the call-to-action button (label
+  at most 30 characters, URL checked against the URL limit, not counted in the text) and
   the Zalo template id goes on the center's override (`zalo_template_id`).
 - **SMS:** text keeps Vietnamese diacritics (defaults row 26; #80 AC7), so it is sent as UCS-2:
   70 characters in one segment, 67 per segment when split. Built-in texts stay

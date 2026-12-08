@@ -42,6 +42,10 @@ export type MessageTemplateSource = {
 
 const CLOSING = "Trân trọng,\n{ten_trung_tam}";
 
+/** Why an SMS text has no `{lien_ket}` (code review of #82). */
+const SMS_NO_LINK =
+  "SMS has no link: at its maximum length (200 characters) a portal link does not fit in 4 UCS-2 segments with the rest of the text. The Zalo text keeps the link. A shorter link (short code route) would let SMS carry it again (README open points).";
+
 export const MESSAGE_TEMPLATE_SOURCES = [
   {
     type: "absent_notice",
@@ -54,11 +58,11 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     params: ["loi_chao", "ten_hoc_vien", "ten_lop", "gio", "ngay", "ten_trung_tam"],
     zalo: [
       "{loi_chao}",
-      "Trung tâm xin thông báo học viên {ten_hoc_vien} vắng mặt buổi học lớp {ten_lop} lúc {gio} ngày {ngay}.",
+      "Trung tâm xin thông báo học viên {ten_hoc_vien} vắng mặt tại buổi học lớp {ten_lop} lúc {gio} ngày {ngay}.",
       "Nếu thông tin chưa đúng, vui lòng liên hệ trung tâm.",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Học viên {ten_hoc_vien} vắng mặt buổi học lớp {ten_lop} lúc {gio} ngày {ngay}. Nếu thông tin chưa đúng, vui lòng liên hệ trung tâm.",
+    sms: "{ten_trung_tam}: Học viên {ten_hoc_vien} vắng mặt tại buổi học lớp {ten_lop} lúc {gio} ngày {ngay}. Nếu thông tin chưa đúng, vui lòng liên hệ trung tâm.",
     notes: [
       "No portal link: the portal does not show attendance yet (defaults row 93). Add `{lien_ket}` as a new revision when it does.",
       "Replies to this message arrive with inbound messages (week 4); until then the text asks the family to contact the center.",
@@ -68,18 +72,19 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     type: "absence_confirmation",
     i18nKey: "absenceConfirmation",
     name: "Xác nhận báo vắng",
-    trigger: "A parent's absence report is recorded for a session.",
+    trigger: "A parent's absence report (one session, or a date range) is recorded; one message per report.",
     relatedType: "absence_report",
     audience: "guardian_or_student",
-    params: ["loi_chao", "ten_hoc_vien", "ten_lop", "gio", "ngay", "ten_trung_tam"],
+    params: ["loi_chao", "ten_hoc_vien", "tu_ngay", "den_ngay", "ten_trung_tam"],
     zalo: [
       "{loi_chao}",
-      "Trung tâm đã nhận báo vắng của học viên {ten_hoc_vien} cho buổi học lớp {ten_lop} lúc {gio} ngày {ngay}.",
-      "Xin cảm ơn đã báo cho trung tâm.",
+      "Trung tâm đã nhận được báo vắng của học viên {ten_hoc_vien} từ ngày {tu_ngay} đến ngày {den_ngay}.",
+      "Trung tâm xin cảm ơn.",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Đã nhận báo vắng của học viên {ten_hoc_vien} cho buổi học lớp {ten_lop} lúc {gio} ngày {ngay}. Xin cảm ơn.",
+    sms: "{ten_trung_tam}: Đã nhận được báo vắng của học viên {ten_hoc_vien} từ ngày {tu_ngay} đến ngày {den_ngay}. Xin cảm ơn.",
     notes: [
+      "One confirmation per absence report, whatever the number of sessions it covers: the text names the report's date range (`absence_report.from_date`/`to_date`), not a class or time, so a report for several days or classes is confirmed once. A report for one session or one day sends the same date twice (\"từ ngày 10/12/2026 đến ngày 10/12/2026\"). Whether a single-day variant naming the class and time is wanted is an open question (defaults row 96).",
       "The text confirms receipt only. It does not promise a make-up session or say whether the absence counts as excused: those depend on the center's rules and come in the make-up confirmation.",
     ],
   },
@@ -97,7 +102,8 @@ export const MESSAGE_TEMPLATE_SOURCES = [
       "Xem báo cáo buổi học: {lien_ket}",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Đã có báo cáo buổi học lớp {ten_lop} ngày {ngay} của học viên {ten_hoc_vien}. Xem tại: {lien_ket}",
+    sms: "{ten_trung_tam}: Đã có báo cáo buổi học lớp {ten_lop} ngày {ngay} của học viên {ten_hoc_vien} trên cổng thông tin.",
+    notes: [SMS_NO_LINK],
   },
   {
     type: "homework_reminder",
@@ -109,11 +115,13 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     params: ["loi_chao", "ten_hoc_vien", "ten_lop", "han_nop", "lien_ket", "ten_trung_tam"],
     zalo: [
       "{loi_chao}",
-      "Trung tâm xin nhắc học viên {ten_hoc_vien} có bài tập về nhà của lớp {ten_lop}, hạn nộp ngày {han_nop}.",
+      "Trung tâm xin nhắc: học viên {ten_hoc_vien} có bài tập về nhà lớp {ten_lop}, hạn nộp ngày {han_nop}.",
+      "Nếu đã nộp, vui lòng bỏ qua tin nhắn này.",
       "Xem bài tập: {lien_ket}",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Học viên {ten_hoc_vien} có bài tập về nhà của lớp {ten_lop}, hạn nộp ngày {han_nop}. Xem tại: {lien_ket}",
+    sms: "{ten_trung_tam}: Học viên {ten_hoc_vien} có bài tập về nhà lớp {ten_lop}, hạn nộp ngày {han_nop}. Nếu đã nộp, vui lòng bỏ qua tin nhắn này.",
+    notes: [SMS_NO_LINK],
   },
   {
     type: "payment_reminder",
@@ -126,13 +134,16 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     zalo: [
       "{loi_chao}",
       "Trung tâm xin thông báo học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien}:",
-      "Còn phải đóng: {so_tien}",
+      "Số tiền phải đóng: {so_tien}",
       "Hạn đóng: {han_dong}",
       "Nếu đã đóng học phí, vui lòng bỏ qua tin nhắn này.",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn phải đóng {so_tien}, hạn đóng {han_dong}. Nếu đã đóng, vui lòng bỏ qua tin nhắn này.",
-    notes: ["No portal link: the portal has no tuition screen yet."],
+    sms: "{ten_trung_tam}: Học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien}: số tiền phải đóng {so_tien}, hạn đóng {han_dong}. Nếu đã đóng, vui lòng bỏ qua tin nhắn này.",
+    notes: [
+      "No portal link: the portal has no tuition screen yet.",
+      "Decision: one reminder per instalment of the payment schedule (spec 02 \"Instalments\"). `{so_tien}` is the unpaid part of THAT instalment (\"Số tiền phải đóng\"), not the enrolment's whole balance; for an enrolment without a schedule it is the balance due on `{han_dong}`. To confirm with the owner (defaults row 96).",
+    ],
   },
   {
     type: "overdue_reminder",
@@ -144,31 +155,36 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     params: ["loi_chao", "ten_khoa_hoc", "ten_hoc_vien", "han_dong", "so_tien", "ten_trung_tam"],
     zalo: [
       "{loi_chao}",
-      "Học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} đã quá hạn đóng ngày {han_dong}.",
+      "Trung tâm xin thông báo học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} đã quá hạn đóng (hạn đóng: {han_dong}).",
       "Còn phải đóng: {so_tien}",
-      "Vui lòng liên hệ trung tâm để hoàn tất học phí. Nếu đã đóng, vui lòng bỏ qua tin nhắn này.",
+      "Vui lòng liên hệ trung tâm để hoàn tất việc đóng học phí.",
+      "Nếu đã đóng học phí, vui lòng bỏ qua tin nhắn này.",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} đã quá hạn đóng ngày {han_dong}, còn phải đóng {so_tien}. Vui lòng liên hệ trung tâm.",
-    notes: ["Factual, no penalty or blame wording (copy guidelines \"No blame, no drama\")."],
+    sms: "{ten_trung_tam}: Học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} đã quá hạn đóng (hạn {han_dong}), còn phải đóng {so_tien}. Vui lòng liên hệ trung tâm. Nếu đã đóng, vui lòng bỏ qua tin nhắn này.",
+    notes: [
+      "Factual, no penalty or blame wording (copy guidelines \"No blame, no drama\").",
+      "`{so_tien}` is the unpaid part of the overdue instalment (see the payment reminder).",
+    ],
   },
   {
     type: "renewal_reminder",
     i18nKey: "renewalReminder",
     name: "Nhắc gia hạn",
-    trigger: "An enrolment reaches the tenant's renewal threshold (sessions left).",
+    trigger: "An enrolment of a course sold by sessions reaches the tenant's renewal threshold (sessions left).",
     relatedType: "enrolment",
     audience: "guardian_or_student",
     params: ["loi_chao", "ten_khoa_hoc", "ten_hoc_vien", "so_buoi", "ten_trung_tam"],
     zalo: [
       "{loi_chao}",
-      "Khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn {so_buoi} buổi học.",
-      "Để việc học không bị gián đoạn, vui lòng liên hệ trung tâm để gia hạn khóa học.",
+      "Khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn lại {so_buoi} buổi.",
+      "Nếu học viên muốn tiếp tục học, vui lòng liên hệ trung tâm để gia hạn.",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn {so_buoi} buổi học. Vui lòng liên hệ trung tâm để gia hạn khóa học.",
+    sms: "{ten_trung_tam}: Khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn lại {so_buoi} buổi. Nếu học viên muốn tiếp tục học, vui lòng liên hệ trung tâm để gia hạn.",
     notes: [
       "No price or promotion in the text: a care message with an offer reads as advertising, which Zalo refuses for ZNS (copy guidelines).",
+      "Sessions only: courses sold by months (`course.billing_unit = 'months'`) have no sessions left to count. They need a variant (e.g. \"hết hạn ngày {ngay_het_han}\") or a separate message type, and a renewal threshold in days; until then the worker must not send this text for them. Open question (defaults row 96).",
     ],
   },
   {
@@ -181,15 +197,15 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     params: ["loi_chao", "ten_hoc_vien", "ten_lop", "gio", "ngay", "ten_chi_nhanh", "lien_ket", "ten_trung_tam"],
     zalo: [
       "{loi_chao}",
-      "Trung tâm xác nhận buổi học bù của học viên {ten_hoc_vien}:",
+      "Trung tâm xin xác nhận buổi học bù của học viên {ten_hoc_vien}:",
       "Lớp: {ten_lop}",
       "Thời gian: {gio} ngày {ngay}",
       "Chi nhánh: {ten_chi_nhanh}",
       "Xem lịch học: {lien_ket}",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Đã xếp buổi học bù cho học viên {ten_hoc_vien}: lớp {ten_lop}, {gio} ngày {ngay}, chi nhánh {ten_chi_nhanh}.",
-    notes: ["SMS has no link, to stay within 4 segments; the Zalo text links to the portal timetable."],
+    sms: "{ten_trung_tam}: Đã xếp lịch học bù cho học viên {ten_hoc_vien}: lớp {ten_lop}, {gio} ngày {ngay}, tại {ten_chi_nhanh}.",
+    notes: [SMS_NO_LINK],
   },
   {
     type: "makeup_reminder",
@@ -207,7 +223,7 @@ export const MESSAGE_TEMPLATE_SOURCES = [
       "Chi nhánh: {ten_chi_nhanh}",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Nhắc lịch học bù của học viên {ten_hoc_vien}: lớp {ten_lop}, {gio} ngày {ngay}, chi nhánh {ten_chi_nhanh}.",
+    sms: "{ten_trung_tam}: Nhắc lịch học bù của học viên {ten_hoc_vien}: lớp {ten_lop}, {gio} ngày {ngay}, tại {ten_chi_nhanh}.",
   },
   {
     type: "schedule_change",
@@ -221,11 +237,13 @@ export const MESSAGE_TEMPLATE_SOURCES = [
       "{loi_chao}",
       "Trung tâm xin thông báo thay đổi lịch học của học viên {ten_hoc_vien}:",
       "Buổi học lớp {ten_lop} lúc {gio_cu} ngày {ngay_cu} được dời sang {gio_moi} ngày {ngay_moi}.",
+      "Nếu có thắc mắc, vui lòng liên hệ trung tâm.",
       "Xem lịch học: {lien_ket}",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Buổi học lớp {ten_lop} của học viên {ten_hoc_vien} lúc {gio_cu} ngày {ngay_cu} được dời sang {gio_moi} ngày {ngay_moi}.",
+    sms: "{ten_trung_tam}: Buổi học lớp {ten_lop} của học viên {ten_hoc_vien} lúc {gio_cu} ngày {ngay_cu} được dời sang {gio_moi} ngày {ngay_moi}. Nếu có thắc mắc, vui lòng liên hệ trung tâm.",
     notes: [
+      SMS_NO_LINK,
       "Covers a moved session only (glossary \"Dời buổi học\"). A cancelled session has no new time: it needs its own wording, either a new message type or a variant. Open question for the analyst; not invented here.",
       "A change of teacher or room alone sends nothing.",
     ],
@@ -240,13 +258,14 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     params: ["ten_hoc_vien", "lien_ket", "ten_trung_tam"],
     zalo: [
       "Kính gửi Quý phụ huynh,",
-      "Để nhận thông báo và xem thông tin học tập của học viên {ten_hoc_vien}, vui lòng xác nhận đồng ý trên cổng thông tin.",
+      "Để nhận thông báo và xem thông tin học tập của học viên {ten_hoc_vien}, Phụ huynh vui lòng xác nhận đồng ý trên cổng thông tin. Xin cảm ơn.",
       "Xác nhận đồng ý: {lien_ket}",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Để nhận thông báo và xem thông tin học tập của học viên {ten_hoc_vien}, vui lòng xác nhận đồng ý tại: {lien_ket}",
+    sms: "{ten_trung_tam}: Để nhận thông báo và xem thông tin học tập của học viên {ten_hoc_vien}, Phụ huynh vui lòng xác nhận đồng ý trên cổng thông tin. Xin cảm ơn.",
     notes: [
       "Exempt from \"no messages without consent\" (defaults row 27). Always to a guardian, so the greeting is fixed.",
+      SMS_NO_LINK + " The parent signs in to the portal with a one-time code to reach the consent step.",
       "The consent screen wording is still a placeholder pending the legal check (docs/content/portal-consent.md, defaults rows 27 and 80); this text names no scope details so it need not change with it.",
     ],
   },
@@ -259,16 +278,17 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     audience: "owner",
     params: ["khoang_ngay", "ten_trung_tam", "tien_da_thu", "so_tien_qua_han", "ty_le_chuyen_can", "so_hoc_vien_can_gia_han", "lien_ket"],
     zalo: [
-      "Báo cáo tuần {khoang_ngay} – {ten_trung_tam}",
+      "{ten_trung_tam} – Báo cáo tuần {khoang_ngay}",
       "Tiền đã thu: {tien_da_thu}",
       "Học phí quá hạn: {so_tien_qua_han}",
       "Tỷ lệ chuyên cần: {ty_le_chuyen_can}",
       "Học viên cần gia hạn: {so_hoc_vien_can_gia_han}",
       "Xem tổng quan: {lien_ket}",
     ].join("\n"),
-    sms: "{ten_trung_tam}: Báo cáo tuần {khoang_ngay}. Tiền đã thu {tien_da_thu}, học phí quá hạn {so_tien_qua_han}. Xem tổng quan: {lien_ket}",
+    sms: "{ten_trung_tam}: Báo cáo tuần {khoang_ngay}. Tiền đã thu {tien_da_thu}, học phí quá hạn {so_tien_qua_han}.",
     notes: [
       "DRAFT, NOT SEEDED: `weekly_owner_summary` is not in the message_type CHECK list of 0030 (ADR 0011: it goes to staff and comes with its own recipient kind in week 5). The sync skips it.",
+      SMS_NO_LINK,
       "Staff wording: no form of address (copy guidelines). Figures and layout are decided by the owner summary story (week 5); `{lien_ket}` there is a staff sign-in link, not a portal link.",
     ],
   },

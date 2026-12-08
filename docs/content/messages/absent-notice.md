@@ -15,7 +15,7 @@
 
 ```text
 {loi_chao}
-Trung tâm xin thông báo học viên {ten_hoc_vien} vắng mặt buổi học lớp {ten_lop} lúc {gio} ngày {ngay}.
+Trung tâm xin thông báo học viên {ten_hoc_vien} vắng mặt tại buổi học lớp {ten_lop} lúc {gio} ngày {ngay}.
 Nếu thông tin chưa đúng, vui lòng liên hệ trung tâm.
 Trân trọng,
 {ten_trung_tam}
@@ -24,7 +24,7 @@ Trân trọng,
 ## SMS
 
 ```text
-{ten_trung_tam}: Học viên {ten_hoc_vien} vắng mặt buổi học lớp {ten_lop} lúc {gio} ngày {ngay}. Nếu thông tin chưa đúng, vui lòng liên hệ trung tâm.
+{ten_trung_tam}: Học viên {ten_hoc_vien} vắng mặt tại buổi học lớp {ten_lop} lúc {gio} ngày {ngay}. Nếu thông tin chưa đúng, vui lòng liên hệ trung tâm.
 ```
 
 ## Parameters
@@ -33,7 +33,7 @@ Trân trọng,
 |---|---|---|---|---|---|
 | `{loi_chao}` | greeting | 25 | Zalo | Greeting by recipient kind: guardian "Kính gửi Quý phụ huynh,", student "Chào bạn," (i18n `messageTemplates.greeting`). | Kính gửi Quý phụ huynh, |
 | `{ten_hoc_vien}` | name | 30 | Zalo, SMS | Student's full name (family, middle, given). | Lê Thu Hà (Mẫu) |
-| `{ten_lop}` | name | 30 | Zalo, SMS | Class name as the center entered it. | Lớp A1-01 (Mẫu) |
+| `{ten_lop}` | name | 30 | Zalo, SMS | Class name as the center entered it. Texts always put it after the word "lớp" ("buổi học lớp {ten_lop}"), so a name that itself starts with "Lớp" reads twice: class names should not start with it. | A1-01 (Mẫu) |
 | `{gio}` | time | 5 | Zalo, SMS | Session start time. | 18:00 |
 | `{ngay}` | date | 10 | Zalo, SMS | Session date. | 10/12/2026 |
 | `{ten_trung_tam}` | name | 30 | Zalo, SMS | The center's name as entered in tenant settings. | Trung tâm Mẫu A |
@@ -42,20 +42,20 @@ Trân trọng,
 
 ```text
 Kính gửi Quý phụ huynh,
-Trung tâm xin thông báo học viên Lê Thu Hà (Mẫu) vắng mặt buổi học lớp Lớp A1-01 (Mẫu) lúc 18:00 ngày 10/12/2026.
+Trung tâm xin thông báo học viên Lê Thu Hà (Mẫu) vắng mặt tại buổi học lớp A1-01 (Mẫu) lúc 18:00 ngày 10/12/2026.
 Nếu thông tin chưa đúng, vui lòng liên hệ trung tâm.
 Trân trọng,
 Trung tâm Mẫu A
 ```
 
 ```text
-Trung tâm Mẫu A: Học viên Lê Thu Hà (Mẫu) vắng mặt buổi học lớp Lớp A1-01 (Mẫu) lúc 18:00 ngày 10/12/2026. Nếu thông tin chưa đúng, vui lòng liên hệ trung tâm.
+Trung tâm Mẫu A: Học viên Lê Thu Hà (Mẫu) vắng mặt tại buổi học lớp A1-01 (Mẫu) lúc 18:00 ngày 10/12/2026. Nếu thông tin chưa đúng, vui lòng liên hệ trung tâm.
 ```
 
 ## Length
 
-- Zalo: 265 characters with every parameter at its maximum (limit 400); example 218.
-- SMS: 204 characters, 4 segments with every parameter at its maximum (limit 4); example 159 characters, 3 segments.
+- Zalo: 269 characters with every parameter at its maximum (limit 400); example 218.
+- SMS: 208 characters, 4 segments with every parameter at its maximum (limit 4); example 159 characters, 3 segments.
 
 ## Open points
 

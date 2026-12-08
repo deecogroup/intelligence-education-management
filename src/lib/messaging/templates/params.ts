@@ -64,9 +64,10 @@ export const TEMPLATE_PARAMS = {
   },
   ten_lop: {
     kind: "name",
-    description: "Class name as the center entered it.",
+    description:
+      "Class name as the center entered it. Texts always put it after the word \"lớp\" (\"buổi học lớp {ten_lop}\"), so a name that itself starts with \"Lớp\" reads twice: class names should not start with it.",
     maxLength: 30,
-    example: "Lớp A1-01 (Mẫu)",
+    example: "A1-01 (Mẫu)",
   },
   ten_khoa_hoc: {
     kind: "name",
@@ -76,11 +77,13 @@ export const TEMPLATE_PARAMS = {
   },
   ten_chi_nhanh: {
     kind: "name",
-    description: "Branch where the session takes place.",
+    description: "Branch where the session takes place, as the center named it (texts say \"tại {ten_chi_nhanh}\" or \"Chi nhánh: {ten_chi_nhanh}\").",
     maxLength: 30,
-    example: "Chi nhánh 1 (Mẫu)",
+    example: "Quận 1 (Mẫu)",
   },
   ngay: { kind: "date", description: "Session date.", maxLength: 10, example: "10/12/2026" },
+  tu_ngay: { kind: "date", description: "First day of an absence report (the session's date for a one-session report).", maxLength: 10, example: "10/12/2026" },
+  den_ngay: { kind: "date", description: "Last day of an absence report, included (same as tu_ngay for one day).", maxLength: 10, example: "11/12/2026" },
   gio: { kind: "time", description: "Session start time.", maxLength: 5, example: "18:00" },
   ngay_cu: { kind: "date", description: "Session date before the change.", maxLength: 10, example: "10/12/2026" },
   gio_cu: { kind: "time", description: "Start time before the change.", maxLength: 5, example: "18:00" },
@@ -90,7 +93,8 @@ export const TEMPLATE_PARAMS = {
   han_dong: { kind: "date", description: "Payment due date of the instalment or enrolment.", maxLength: 10, example: "15/12/2026" },
   so_tien: {
     kind: "money",
-    description: "Amount still to pay (Còn phải đóng), full amount, never compact.",
+    description:
+      "Unpaid part of the instalment the reminder is about (amount of the instalment minus payments applied to it), or the enrolment's balance when it has no payment schedule. Never the total of several instalments. Full amount, never compact. Labelled \"Số tiền phải đóng\" before the due date and \"Còn phải đóng\" when overdue.",
     maxLength: 20,
     example: `1.500.000${NBSP}₫`,
   },
@@ -98,8 +102,8 @@ export const TEMPLATE_PARAMS = {
   lien_ket: {
     kind: "link",
     description:
-      "Signed portal link created by the worker (ADR 0011 §5). In Zalo ZNS it becomes the button URL when the template is registered.",
-    maxLength: 100,
+      "Signed portal link created by the worker (ADR 0011 §5): https:// + tenant subdomain (up to 63) + root domain + /l/ + 43-character token. In Zalo ZNS it becomes the button URL when the template is registered. Zalo texts only: at this length it does not fit in an SMS.",
+    maxLength: 200,
     example: "https://mau-a.example.com/l/Xy7mau",
   },
   khoang_ngay: { kind: "date_range", description: "The week, Monday to Sunday.", maxLength: 18, example: "07/12 – 13/12/2026" },

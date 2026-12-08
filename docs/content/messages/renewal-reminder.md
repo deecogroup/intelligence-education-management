@@ -6,7 +6,7 @@
 |---|---|
 | Message type | `renewal_reminder` |
 | i18n name | `messageTemplates.types.renewalReminder` |
-| Sent when | An enrolment reaches the tenant's renewal threshold (sessions left). |
+| Sent when | An enrolment of a course sold by sessions reaches the tenant's renewal threshold (sessions left). |
 | Related record | `enrolment` |
 | Audience | Guardian (default) or the student, per the student's message recipient choice. Zalo text opens with `{loi_chao}`; SMS uses no form of address. |
 | Stored as | `message_template_default` rows for `zalo` and `sms`, synced by `pnpm db:migrate` |
@@ -15,8 +15,8 @@
 
 ```text
 {loi_chao}
-Khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn {so_buoi} buổi học.
-Để việc học không bị gián đoạn, vui lòng liên hệ trung tâm để gia hạn khóa học.
+Khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn lại {so_buoi} buổi.
+Nếu học viên muốn tiếp tục học, vui lòng liên hệ trung tâm để gia hạn.
 Trân trọng,
 {ten_trung_tam}
 ```
@@ -24,7 +24,7 @@ Trân trọng,
 ## SMS
 
 ```text
-{ten_trung_tam}: Khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn {so_buoi} buổi học. Vui lòng liên hệ trung tâm để gia hạn khóa học.
+{ten_trung_tam}: Khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn lại {so_buoi} buổi. Nếu học viên muốn tiếp tục học, vui lòng liên hệ trung tâm để gia hạn.
 ```
 
 ## Parameters
@@ -41,21 +41,22 @@ Trân trọng,
 
 ```text
 Kính gửi Quý phụ huynh,
-Khóa học Tiếng Anh thiếu nhi A1 (Mẫu) của học viên Lê Thu Hà (Mẫu) còn 3 buổi học.
-Để việc học không bị gián đoạn, vui lòng liên hệ trung tâm để gia hạn khóa học.
+Khóa học Tiếng Anh thiếu nhi A1 (Mẫu) của học viên Lê Thu Hà (Mẫu) còn lại 3 buổi.
+Nếu học viên muốn tiếp tục học, vui lòng liên hệ trung tâm để gia hạn.
 Trân trọng,
 Trung tâm Mẫu A
 ```
 
 ```text
-Trung tâm Mẫu A: Khóa học Tiếng Anh thiếu nhi A1 (Mẫu) của học viên Lê Thu Hà (Mẫu) còn 3 buổi học. Vui lòng liên hệ trung tâm để gia hạn khóa học.
+Trung tâm Mẫu A: Khóa học Tiếng Anh thiếu nhi A1 (Mẫu) của học viên Lê Thu Hà (Mẫu) còn lại 3 buổi. Nếu học viên muốn tiếp tục học, vui lòng liên hệ trung tâm để gia hạn.
 ```
 
 ## Length
 
-- Zalo: 250 characters with every parameter at its maximum (limit 400); example 214.
-- SMS: 181 characters, 3 segments with every parameter at its maximum (limit 4); example 147 characters, 3 segments.
+- Zalo: 241 characters with every parameter at its maximum (limit 400); example 205.
+- SMS: 204 characters, 4 segments with every parameter at its maximum (limit 4); example 170 characters, 3 segments.
 
 ## Open points
 
 - No price or promotion in the text: a care message with an offer reads as advertising, which Zalo refuses for ZNS (copy guidelines).
+- Sessions only: courses sold by months (`course.billing_unit = 'months'`) have no sessions left to count. They need a variant (e.g. "hết hạn ngày {ngay_het_han}") or a separate message type, and a renewal threshold in days; until then the worker must not send this text for them. Open question (defaults row 96).

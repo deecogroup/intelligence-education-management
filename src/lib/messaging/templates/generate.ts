@@ -12,6 +12,7 @@ import {
   ZNS_MAX_URL_CHARS,
   smsSegments,
   znsChars,
+  znsParts,
 } from "./limits";
 import { GREETINGS, TEMPLATE_PARAMS, type TemplateParamName } from "./params";
 import { placeholders, renderAtMaxLength, renderExample } from "./render";
@@ -19,6 +20,18 @@ import { placeholders, renderAtMaxLength, renderExample } from "./render";
 export const MESSAGES_DOCS_DIR = "docs/content/messages";
 const SOURCE = "src/lib/messaging/templates/catalog.ts";
 const GENERATED = `<!-- Generated from \`${SOURCE}\` by \`pnpm content:messages\`. Do not edit by hand. -->`;
+
+/** Files in MESSAGES_DOCS_DIR written by hand; every other .md file there must be generated. */
+export const HAND_WRITTEN_MESSAGE_DOCS = ["one-time-code.md"] as const;
+
+/** Markdown files in the messages folder that are neither generated nor hand-written (stale). */
+export function unexpectedMessageDocs(fileNames: readonly string[]): string[] {
+  const known = new Set<string>([
+    ...[...generatedDocs().keys()].map((rel) => rel.slice(MESSAGES_DOCS_DIR.length + 1)),
+    ...HAND_WRITTEN_MESSAGE_DOCS,
+  ]);
+  return fileNames.filter((f) => f.endsWith(".md") && !known.has(f)).sort();
+}
 
 export function docFileName(type: string): string {
   return `${type.replace(/_/g, "-")}.md`;
@@ -34,11 +47,14 @@ const AUDIENCE: Record<MessageTemplateSource["audience"], string> = {
 const fence = (text: string) => ["```text", text, "```"].join("\n");
 
 function lengthLine(channel: TemplateChannel, body: string): string {
+  if (channel === "zalo") {
+    const parts = znsParts(body);
+    const button = parts.buttonLabel === null ? "" : ` without the button line "${parts.buttonLabel}: {lien_ket}"`;
+    return `- Zalo: ${znsChars(renderAtMaxLength(parts.body))} characters${button} with every parameter at its maximum (limit ${ZNS_MAX_BODY_CHARS}); example ${znsChars(renderExample(parts.body))}.`;
+  }
   const max = renderAtMaxLength(body);
   const example = renderExample(body);
-  return channel === "zalo"
-    ? `- Zalo: ${znsChars(max)} characters with every parameter at its maximum (limit ${ZNS_MAX_BODY_CHARS}); example ${znsChars(example)}.`
-    : `- SMS: ${max.length} characters, ${smsSegments(max)} segments with every parameter at its maximum (limit ${SMS_MAX_SEGMENTS}); example ${example.length} characters, ${smsSegments(example)} segments.`;
+  return `- SMS: ${max.length} characters, ${smsSegments(max)} segments with every parameter at its maximum (limit ${SMS_MAX_SEGMENTS}); example ${example.length} characters, ${smsSegments(example)} segments.`;
 }
 
 /** One Markdown file per message type. */
@@ -152,6 +168,22 @@ export function messagesReadme(sources: readonly MessageTemplateSource[] = MESSA
     "  have no greeting, to save a segment.",
     "- The consent request goes to guardians only, so it opens with \"Kính gửi Quý phụ huynh,\".",
     "",
+    "## Open points",
+    "",
+    "- **Absence confirmation, payment amount, renewal for courses sold by months:** decisions and",
+    "  questions for the owner in `docs/decisions/defaults.md` row 96 (details in the open points of",
+    "  each template).",
+    "- **`{loi_chao}` as the first line of a ZNS template** may not pass Zalo's review (a template",
+    "  that opens with a parameter instead of fixed text). Fallback: register one template per",
+    "  recipient kind (guardian, student) with the greeting written in, and let the worker pick the",
+    "  registered template by recipient kind. The SMS texts are not affected (no greeting).",
+    "- **No links in SMS:** a portal link `{lien_ket}` can be up to 200 characters (subdomain of up to",
+    "  63 plus a 43-character token), which does not fit in 4 UCS-2 segments with the rest of a",
+    "  text. SMS texts therefore point to the portal without a link; the Zalo texts keep it. A short",
+    "  link route (short host and code) would let SMS carry it again: a question for the Zalo/SMS",
+    "  story.",
+    "- **Cancelled sessions** have no message type yet (see the schedule change template).",
+    "",
     "## Channel limits (assumptions)",
     "",
     "Checked by `src/lib/messaging/templates/catalog.test.ts` with every parameter at its maximum",
@@ -161,7 +193,8 @@ export function messagesReadme(sources: readonly MessageTemplateSource[] = MESSA
     `- **Zalo ZNS:** template text at most ${ZNS_MAX_BODY_CHARS} characters; a text parameter at most`,
     `  ${ZNS_MAX_PARAM_CHARS} characters (so names are capped at 30 and cut with "…"), a URL at most`,
     `  ${ZNS_MAX_URL_CHARS}. ZNS templates are transactional: no advertising, no promotion. When a`,
-    "  template is registered, the line with `{lien_ket}` becomes the call-to-action button and",
+    "  template is registered, the line `<label>: {lien_ket}` becomes the call-to-action button (label",
+    "  at most 30 characters, URL checked against the URL limit, not counted in the text) and",
     "  the Zalo template id goes on the center's override (`zalo_template_id`).",
     `- **SMS:** text keeps Vietnamese diacritics (defaults row 26; #80 AC7), so it is sent as UCS-2:`,
     `  ${SMS_UCS2_SINGLE} characters in one segment, ${SMS_UCS2_PART} per segment when split. Built-in texts stay`,

@@ -56,6 +56,12 @@ describe("planTemplateSync", () => {
     expect(planTemplateSync([want("A")], [withId]).map((a) => a.kind)).toEqual(["deactivate", "insert"]);
   });
 
+  it("refuses a built-in default that carries a Zalo template id", () => {
+    const withId = { ...want("A"), zaloTemplateId: "123" } as DesiredDefault;
+    expect(() => planTemplateSync([withId], [])).toThrow(/must not carry a Zalo template id/);
+    for (const d of desiredDefaults()) expect(d).not.toHaveProperty("zaloTemplateId");
+  });
+
   it("switches off an active type and channel the catalog no longer has", () => {
     const orphan = row(1, "A", true, { messageType: "renewal_reminder" });
     expect(planTemplateSync([], [orphan])).toEqual([

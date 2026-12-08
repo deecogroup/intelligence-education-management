@@ -13,6 +13,9 @@ try {
     migrationsTable: MIGRATIONS_TABLE,
   });
   console.log("Migrations applied.");
+  // The template sync runs AFTER the migrations have committed, in its own transaction: if it
+  // fails (e.g. lock_timeout), the schema is already migrated and nothing of the sync is kept.
+  // Fix the cause and re-run `pnpm db:sync-templates` (or `pnpm db:migrate`): both are idempotent.
   console.log(describeSync(await syncMessageTemplateDefaults(db)));
 } finally {
   await close();

@@ -15,9 +15,10 @@
 
 ```text
 {loi_chao}
-Học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} đã quá hạn đóng ngày {han_dong}.
+Trung tâm xin thông báo học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} đã quá hạn đóng (hạn đóng: {han_dong}).
 Còn phải đóng: {so_tien}
-Vui lòng liên hệ trung tâm để hoàn tất học phí. Nếu đã đóng, vui lòng bỏ qua tin nhắn này.
+Vui lòng liên hệ trung tâm để hoàn tất việc đóng học phí.
+Nếu đã đóng học phí, vui lòng bỏ qua tin nhắn này.
 Trân trọng,
 {ten_trung_tam}
 ```
@@ -25,7 +26,7 @@ Trân trọng,
 ## SMS
 
 ```text
-{ten_trung_tam}: Học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} đã quá hạn đóng ngày {han_dong}, còn phải đóng {so_tien}. Vui lòng liên hệ trung tâm.
+{ten_trung_tam}: Học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} đã quá hạn đóng (hạn {han_dong}), còn phải đóng {so_tien}. Vui lòng liên hệ trung tâm. Nếu đã đóng, vui lòng bỏ qua tin nhắn này.
 ```
 
 ## Parameters
@@ -36,29 +37,31 @@ Trân trọng,
 | `{ten_khoa_hoc}` | name | 30 | Zalo, SMS | Course name of the enrolment. | Tiếng Anh thiếu nhi A1 (Mẫu) |
 | `{ten_hoc_vien}` | name | 30 | Zalo, SMS | Student's full name (family, middle, given). | Lê Thu Hà (Mẫu) |
 | `{han_dong}` | date | 10 | Zalo, SMS | Payment due date of the instalment or enrolment. | 15/12/2026 |
-| `{so_tien}` | money | 20 | Zalo, SMS | Amount still to pay (Còn phải đóng), full amount, never compact. | 1.500.000 ₫ |
+| `{so_tien}` | money | 20 | Zalo, SMS | Unpaid part of the instalment the reminder is about (amount of the instalment minus payments applied to it), or the enrolment's balance when it has no payment schedule. Never the total of several instalments. Full amount, never compact. Labelled "Số tiền phải đóng" before the due date and "Còn phải đóng" when overdue. | 1.500.000 ₫ |
 | `{ten_trung_tam}` | name | 30 | Zalo, SMS | The center's name as entered in tenant settings. | Trung tâm Mẫu A |
 
 ## Example (fake data)
 
 ```text
 Kính gửi Quý phụ huynh,
-Học phí khóa học Tiếng Anh thiếu nhi A1 (Mẫu) của học viên Lê Thu Hà (Mẫu) đã quá hạn đóng ngày 15/12/2026.
-Còn phải đóng: 1.500.000 ₫
-Vui lòng liên hệ trung tâm để hoàn tất học phí. Nếu đã đóng, vui lòng bỏ qua tin nhắn này.
+Trung tâm xin thông báo học phí khóa học Tiếng Anh thiếu nhi A1 (Mẫu) của học viên Lê Thu Hà (Mẫu) đã quá hạn đóng (hạn đóng: 15/12/2026).
+Còn phải đóng: 1.500.000 ₫
+Vui lòng liên hệ trung tâm để hoàn tất việc đóng học phí.
+Nếu đã đóng học phí, vui lòng bỏ qua tin nhắn này.
 Trân trọng,
 Trung tâm Mẫu A
 ```
 
 ```text
-Trung tâm Mẫu A: Học phí khóa học Tiếng Anh thiếu nhi A1 (Mẫu) của học viên Lê Thu Hà (Mẫu) đã quá hạn đóng ngày 15/12/2026, còn phải đóng 1.500.000 ₫. Vui lòng liên hệ trung tâm.
+Trung tâm Mẫu A: Học phí khóa học Tiếng Anh thiếu nhi A1 (Mẫu) của học viên Lê Thu Hà (Mẫu) đã quá hạn đóng (hạn 15/12/2026), còn phải đóng 1.500.000 ₫. Vui lòng liên hệ trung tâm. Nếu đã đóng, vui lòng bỏ qua tin nhắn này.
 ```
 
 ## Length
 
-- Zalo: 320 characters with every parameter at its maximum (limit 400); example 277.
-- SMS: 220 characters, 4 segments with every parameter at its maximum (limit 4); example 179 characters, 3 segments.
+- Zalo: 369 characters with every parameter at its maximum (limit 400); example 326.
+- SMS: 264 characters, 4 segments with every parameter at its maximum (limit 4); example 223 characters, 4 segments.
 
 ## Open points
 
 - Factual, no penalty or blame wording (copy guidelines "No blame, no drama").
+- `{so_tien}` is the unpaid part of the overdue instalment (see the payment reminder).

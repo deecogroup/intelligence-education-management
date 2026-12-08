@@ -1,19 +1,21 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { MESSAGE_RELATED_TYPE_OF, MESSAGE_TYPES } from "@/db/schema";
 import { formatVnd, parseVnd } from "@/lib/format/money";
 import vi from "../../../../messages/vi.json";
 import { DRAFT_MESSAGE_TYPES, MESSAGE_TEMPLATE_SOURCES, TEMPLATE_CHANNELS, isSeededType } from "./catalog";
-import { generatedDocs, generatedI18n } from "./generate";
+import { MESSAGES_DOCS_DIR, generatedDocs, generatedI18n, unexpectedMessageDocs } from "./generate";
 import {
   SMS_MAX_CHARS,
   SMS_MAX_SEGMENTS,
   ZNS_MAX_BODY_CHARS,
+  ZNS_MAX_BUTTON_LABEL_CHARS,
   ZNS_MAX_PARAM_CHARS,
   ZNS_MAX_URL_CHARS,
   smsSegments,
   znsChars,
+  znsParts,
 } from "./limits";
 import { TEMPLATE_PARAMS, isTemplateParamName } from "./params";
 import { placeholders, renderAtMaxLength, renderExample, strayBraces } from "./render";
@@ -64,8 +66,16 @@ describe("message template catalog", () => {
   it("stays within the assumed Zalo ZNS limits with every parameter at its maximum", () => {
     for (const t of texts) {
       if (t.channel !== "zalo") continue;
-      expect(znsChars(renderAtMaxLength(t.body)), label(t)).toBeLessThanOrEqual(ZNS_MAX_BODY_CHARS);
+      const { body, buttonLabel } = znsParts(t.body);
+      expect(znsChars(renderAtMaxLength(body)), label(t)).toBeLessThanOrEqual(ZNS_MAX_BODY_CHARS);
+      // A link is only ever the button: never inside a sentence of the body.
+      expect(body, label(t)).not.toContain("{lien_ket}");
+      if (buttonLabel !== null) {
+        expect(placeholders(buttonLabel), label(t)).toEqual([]);
+        expect(znsChars(buttonLabel), label(t)).toBeLessThanOrEqual(ZNS_MAX_BUTTON_LABEL_CHARS);
+      }
     }
+    expect(znsParts("A\nXem: {lien_ket}\nB")).toEqual({ body: "A\nB", buttonLabel: "Xem" });
     for (const [name, p] of Object.entries(TEMPLATE_PARAMS)) {
       expect(p.maxLength, name).toBeLessThanOrEqual(p.kind === "link" ? ZNS_MAX_URL_CHARS : ZNS_MAX_PARAM_CHARS);
       expect([...p.example].length, name).toBeLessThanOrEqual(p.maxLength);
@@ -157,5 +167,9 @@ describe("message template catalog", () => {
     const { greeting, types } = generatedI18n();
     expect(vi.messageTemplates.greeting).toEqual(greeting);
     expect(vi.messageTemplates.types).toEqual(types);
+    expect(unexpectedMessageDocs(readdirSync(path.join(root, MESSAGES_DOCS_DIR))), "stale docs").toEqual([]);
+    expect(unexpectedMessageDocs(["README.md", "one-time-code.md", "absent-notice.md", "old-type.md", "notes.txt"])).toEqual([
+      "old-type.md",
+    ]);
   });
 });

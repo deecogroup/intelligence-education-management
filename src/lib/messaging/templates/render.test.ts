@@ -21,8 +21,19 @@ describe("renderTemplate", () => {
     );
   });
 
-  it("refuses a missing value", () => {
+  it("refuses a missing value, including names inherited from Object.prototype", () => {
     expect(() => renderTemplate("{ten_hoc_vien}", {})).toThrow(TemplateRenderError);
+    expect(() => renderTemplate("{constructor}", {})).toThrow(/missing_param: constructor/);
+    expect(() => renderTemplate("{to_string}", Object.create({ to_string: "x" }) as Record<string, string>)).toThrow(
+      /missing_param/,
+    );
+  });
+
+  it("collapses line breaks, tabs and control characters in a value to one space", () => {
+    expect(renderTemplate("Học viên {ten_hoc_vien}.", { ten_hoc_vien: "Lê\nThu\r\n\tHà\u200b\u202e (Mẫu)\u0007" })).toBe(
+      "Học viên Lê Thu Hà (Mẫu).",
+    );
+    expect(renderTemplate("{ngay}", { ngay: "10/12/2026\n" })).toBe("10/12/2026");
   });
 
   it("cuts a long name with an ellipsis at its maximum length", () => {
@@ -33,7 +44,7 @@ describe("renderTemplate", () => {
   });
 
   it("refuses to cut a link, amount or date", () => {
-    expect(() => renderTemplate("{lien_ket}", { lien_ket: `https://mau-a.example.com/${"x".repeat(100)}` })).toThrow(
+    expect(() => renderTemplate("{lien_ket}", { lien_ket: `https://mau-a.example.com/l/${"x".repeat(200)}` })).toThrow(
       /value_too_long/,
     );
     expect(() => renderTemplate("{ngay}", { ngay: "Thứ Năm, 10/12/2026" })).toThrow(/value_too_long/);

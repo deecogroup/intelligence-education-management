@@ -25,18 +25,24 @@ export class TemplateRenderError extends Error {
   }
 }
 
+/** Runs of whitespace and control characters (line breaks, tabs, zero-width or bidi controls). */
+const SPACE_OR_CONTROL = /[\s\p{Cc}\p{Cf}]+/gu;
+
 /**
  * Fills a body with already formatted values. Every placeholder needs a value; values are
- * trimmed and NFC-normalised. A name longer than its declared maximum is cut with "…" so the
+ * NFC-normalised, every run of whitespace or control characters becomes one space (a value can
+ * never add a line, so a name typed with a line break cannot break the layout or forge a line
+ * of the text) and the result is trimmed. No parameter kind needs a line break: the lines of a
+ * text belong to the template. A name longer than its declared maximum is cut with "…" so the
  * text stays within the channel's limit; a date, amount or link that is too long is an error
  * (cutting it would change its meaning). Unknown parameters (a center's override may only use
  * declared ones) are rendered as given, without a length rule.
  */
 export function renderTemplate(body: string, values: Readonly<Record<string, string>>): string {
   return body.replace(PLACEHOLDER, (_, name: string) => {
-    const raw = values[name];
-    if (raw === undefined) throw new TemplateRenderError("missing_param", name);
-    const value = raw.normalize("NFC").trim();
+    const raw = Object.hasOwn(values, name) ? values[name] : undefined;
+    if (typeof raw !== "string") throw new TemplateRenderError("missing_param", name);
+    const value = raw.normalize("NFC").replace(SPACE_OR_CONTROL, " ").trim();
     if (!isTemplateParamName(name)) return value;
     const { kind, maxLength } = TEMPLATE_PARAMS[name];
     const chars = [...value];

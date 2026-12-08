@@ -19,7 +19,9 @@ export async function syncMessageTemplateDefaults(
       tenant: string | null;
     }[];
     if (tenant !== null) throw new Error("The template sync must run without a tenant context");
-    // One sync at a time (two deploys at once would both insert the same revision).
+    // One sync at a time (two deploys at once would both insert the same revision). Give up after
+    // 10 s instead of queueing behind a long transaction; the deploy fails and is re-run.
+    await tx.execute(sql`set local lock_timeout = '10s'`);
     await tx.execute(sql`lock table message_template_default in share row exclusive mode`);
     const stored: StoredDefault[] = (await tx.select().from(messageTemplateDefault)).map((r) => ({
       id: r.id,
