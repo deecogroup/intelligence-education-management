@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
@@ -30,11 +31,14 @@ export function TeachersView({
   branches,
   linkableUsers,
   canCreate,
+  canViewTimetable = false,
 }: {
   teachers: TeacherView[];
   branches: BranchOption[];
   linkableUsers: LinkedUser[];
   canCreate: boolean;
+  /** Owner and branch managers open a teacher's timetable (issue #40); HR does not. */
+  canViewTimetable?: boolean;
 }) {
   const t = useTranslations("teachers");
   const [editing, setEditing] = useState<TeacherView | "new" | null>(null);
@@ -50,6 +54,14 @@ export function TeachersView({
   const status = (x: TeacherView) => (
     <Badge variant={x.isActive ? "success" : "outline"}>{t(x.isActive ? "status.active" : "status.inactive")}</Badge>
   );
+  const timetableLink = (x: TeacherView, className?: string) =>
+    canViewTimetable ? (
+      <Button asChild variant="outline" size="sm" className={className}>
+        <Link href={`/staff/teachers/${x.id}/timetable`} aria-label={t("timetableLabel", { name: x.fullName })}>
+          {t("timetable")}
+        </Link>
+      </Button>
+    ) : null;
   const addButton = canCreate ? (
     <Button type="button" size="lg" className="md:h-10 md:px-4 md:text-sm" onClick={() => setEditing("new")}>
       {t("add")}
@@ -96,13 +108,16 @@ export function TeachersView({
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{status(x)}</TableCell>
                   <TableCell className="text-right">
-                    {x.canEdit ? (
-                      <Button type="button" variant="outline" size="sm" aria-label={t("editLabel", { name: x.fullName })} onClick={() => setEditing(x)}>
-                        {t("edit")}
-                      </Button>
-                    ) : (
-                      <span className="block w-32 text-left text-xs text-muted-foreground">{t("readOnly")}</span>
-                    )}
+                    <div className="flex items-center justify-end gap-2">
+                      {timetableLink(x)}
+                      {x.canEdit ? (
+                        <Button type="button" variant="outline" size="sm" aria-label={t("editLabel", { name: x.fullName })} onClick={() => setEditing(x)}>
+                          {t("edit")}
+                        </Button>
+                      ) : (
+                        <span className="block w-32 text-left text-xs text-muted-foreground">{t("readOnly")}</span>
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -120,6 +135,7 @@ export function TeachersView({
                 <span className="text-muted-foreground">{t("card.branches", { branches: names(x) })}</span>
                 <span className="text-muted-foreground">{[x.levels.join(", "), employment(x)].filter(Boolean).join(" · ")}</span>
                 <span className="truncate text-muted-foreground">{t("card.user", { user: login(x) })}</span>
+                {timetableLink(x, `self-start ${ROW_BUTTON}`)}
                 {x.canEdit ? (
                   <Button
                     type="button"

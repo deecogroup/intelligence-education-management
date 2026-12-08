@@ -1,9 +1,11 @@
 // Database access for end-to-end checks (audit entries) and clean-up of test data, as the APP
 // role with the owner's context of a seed center: RLS applies as in the app. Uses DATABASE_URL from the
 // environment or .env.local (playwright.config.ts loads it).
+import { hash } from "@node-rs/argon2";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { createDb } from "../../src/db/client";
+import { anonymousContext } from "../../src/db/context";
 import { withTenant } from "../../src/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -241,4 +243,79 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
   } finally {
     await s.end();
   }
+}
+
+/**
+ * Teacher timetable fixture (issue #40): a roster fixture (see insertRosterFixture, every student
+ * placed) whose class has the given sessions (UTC instants, numbered in order). Remove with
+ * deleteRosterFixture (the sessions go with the class).
+ */
+export async function insertTimetableFixture(
+  t: SeedCenter,
+  input: { code: string; branchId: string; courseId: string; teacherId: string; startDate: string; names: string[]; sessions: { startsAt: Date; endsAt: Date; status?: "scheduled" | "cancelled" }[] },
+): Promise<RosterFixture & { sessionIds: string[] }> {
+  const f = await insertRosterFixture(t, { ...input, max: 12, roomCapacity: 12, placed: input.names.length });
+  const sessionIds = await asOwner(t, async (tx) => {
+    const ids: string[] = [];
+    for (const [i, s] of input.sessions.entries()) {
+      const [row] = (await tx.execute(
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status)
+            values (${t.id}, ${input.branchId}, ${f.classId}, ${i + 1}, ${s.startsAt.toISOString()}, ${s.endsAt.toISOString()}, ${f.roomId},
+                    ${input.teacherId}, ${s.status ?? "scheduled"}) returning id`,
+      )) as unknown as { id: string }[];
+      ids.push(row.id);
+    }
+    return ids;
+  });
+  return { ...f, sessionIds };
+}
+
+export type TeacherLoginFixture = { userId: string; teacherId: string; email: string };
+
+/**
+ * A fake teacher login (role teacher, signs in with `password`) whose only teacher profile is
+ * deactivated (issue #40 AC8: a login without an active profile). Its own email, so it never
+ * shares a session with other tests. Remove with deleteTeacherLoginFixture.
+ */
+export async function insertTeacherLoginFixture(
+  t: SeedCenter,
+  input: { email: string; fullName: string; branchId: string; password: string },
+): Promise<TeacherLoginFixture> {
+  const ids = await asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const user = await one<{ id: string }>(
+      sql`insert into app_user (tenant_id, email, full_name, role) values (${t.id}, ${input.email}, ${input.fullName}, 'teacher') returning id`,
+    );
+    await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${t.id}, ${user.id}, ${input.branchId})`);
+    const profile = await one<{ id: string }>(
+      sql`insert into teacher (tenant_id, full_name, home_branch_id, employment_type, app_user_id, is_active)
+          values (${t.id}, ${input.fullName}, ${input.branchId}, 'part_time', ${user.id}, false) returning id`,
+    );
+    await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${profile.id}, ${input.branchId})`);
+    return { userId: user.id, teacherId: profile.id };
+  });
+  // Credentials are written by the anonymous actor, as the invite flow does (drizzle/0008).
+  const url = process.env.DATABASE_URL!;
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const passwordHash = await hash(input.password, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
+    await withTenant(
+      anonymousContext(t.id),
+      (tx) => tx.execute(sql`insert into user_credential (tenant_id, user_id, password_hash) values (${t.id}, ${ids.userId}, ${passwordHash})`),
+      db,
+    );
+  } finally {
+    await close();
+  }
+  return { ...ids, email: input.email };
+}
+
+/** Removes a teacher login fixture: the profile, then the login (credential, sessions and branches go with it). */
+export async function deleteTeacherLoginFixture(t: SeedCenter, f: TeacherLoginFixture | undefined): Promise<void> {
+  if (!f) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from teacher_branch where tenant_id = ${t.id} and teacher_id = ${f.teacherId}`);
+    await tx.execute(sql`delete from teacher where tenant_id = ${t.id} and id = ${f.teacherId}`);
+    await tx.execute(sql`delete from app_user where tenant_id = ${t.id} and id = ${f.userId}`);
+  });
 }
