@@ -66,7 +66,7 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
   const formError = error && !error.fields ? error.code : null;
   const duplicateWarning = Boolean(selected?.activeEnrolment) || error?.code === "enrolments.already_enrolled";
   const fee = selected?.feeVnd ?? null;
-  const overriding = options.canChangePrice && price.trim() !== "";
+  const overriding = options.canChangePrice && fee !== null && price.trim() !== "";
 
   return (
     <form className="flex flex-col gap-6" onSubmit={submit} noValidate data-testid="enrol-form">
@@ -115,7 +115,7 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
         )}
         {selected && (
           <dl className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-md bg-muted/50 p-3 text-sm sm:grid-cols-[auto_1fr] lg:col-span-2" data-testid="enrol-summary">
-            <dt className="text-muted-foreground">{t("sessionsPurchased")}</dt>
+            <dt className="text-muted-foreground">{selected.billingUnit === "sessions" ? t("sessionsPurchased") : t("billedMonthly")}</dt>
             <dd className="tabular-nums">{selected.billingUnit === "sessions" ? t("length", { unit: "sessions", count: selected.length }) : t("sessionsMonths", { count: selected.length })}</dd>
             <dt className="text-muted-foreground">{t("listPrice")}</dt>
             <dd className="tabular-nums" data-testid="enrol-list-price">

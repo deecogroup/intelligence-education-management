@@ -141,6 +141,20 @@ describe("createEnrolment", () => {
     });
   });
 
+  it("a course without a fee: the owner must type the price, and needs no reason code", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      await tx.execute(sql`delete from course_fee where course_id = ${SHARED.id} and branch_id = ${B2}`);
+      const none = await createEnrolment({ tx }, ctx("owner"), input());
+      if (!none.ok) expect(none.error.fields).toEqual({ agreedPriceVnd: "enrolments.price_required" });
+      expect(none.ok).toBe(false);
+      const r = await createEnrolment({ tx }, ctx("owner"), input({ agreedPriceVnd: 2_000_000 }));
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect((await priceOf(tx, r.data.id))[0]).toMatchObject({ listPriceVnd: null, agreedPriceVnd: 2_000_000 });
+      expect((await auditOf(tx, r.data.id))[0].data).toMatchObject({ priceOverridden: false, listPriceVnd: null });
+    });
+  });
+
   it("warns about an active enrolment in the same course and saves once confirmed (AC5)", async () => {
     await inRollback(ctx("sales"), async (tx) => {
       expect((await createEnrolment({ tx }, ctx("sales"), input())).ok).toBe(true);
@@ -181,7 +195,9 @@ describe("createEnrolment", () => {
       if (!bad.ok) expect(bad.error.fields).toEqual({ startDate: "enrolments.invalid_date" });
       const far = await createEnrolment({ tx }, ctx("sales"), input({ startDate: "2099-01-01" }));
       if (!far.ok) expect(far.error.fields).toEqual({ startDate: "enrolments.date_too_far" });
-      expect(bad.ok || far.ok).toBe(false);
+      const past = await createEnrolment({ tx }, ctx("sales"), input({ startDate: "1990-01-01" }));
+      if (!past.ok) expect(past.error.fields).toEqual({ startDate: "enrolments.date_too_far" });
+      expect(bad.ok || far.ok || past.ok).toBe(false);
     });
   });
 });
