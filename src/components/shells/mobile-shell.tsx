@@ -32,8 +32,9 @@ export function MobileShell({
           {headerEnd}
         </div>
       </header>
-      {/* Bottom padding keeps content clear of the fixed bottom navigation. */}
-      <main id="main" className="mx-auto w-full max-w-2xl flex-1 p-4 pb-24">
+      {/* Bottom padding keeps content clear of the fixed bottom navigation (at most ~4 rem tall)
+          and of the phone's safe area below it. */}
+      <main id="main" className="mx-auto w-full max-w-2xl flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
         {children}
       </main>
       <BottomNav shell={shell} />

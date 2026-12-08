@@ -147,6 +147,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `weeklySlot` | Khung giờ học | Ca học, tiết | One weekday and time range of the weekly pattern ("Thêm khung giờ", "Khung giờ 1"). |
 | `schedule` | Lịch học | | |
 | `timetable` | Thời khóa biểu | TKB | Teacher's or student's own view. |
+| `teacherTimetable` | Lịch dạy | | Owner's or branch manager's view of one teacher's timetable. |
 | `today` | Hôm nay | | Teacher home tab. |
 | `roster` | Danh sách lớp | Sĩ số | Students in a class or session. |
 | `classSize` | Sĩ số | | A number. |

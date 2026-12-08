@@ -15,6 +15,7 @@ import { mondayOf } from "@/features/classes/plan";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, formatTimeRange } from "@/lib/format/date";
 import { checkPageAccess } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
 
 // Session page (issue #40 AC3, AC7): one of the teacher's sessions with its roster, names only
 // (defaults row 23), and the attendance action, which comes with issue #41 (shown disabled until
@@ -77,6 +78,9 @@ async function TeacherSession({ params }: Pick<PageProps<"/teacher/sessions/[ses
           {s.kind === "substitute" && <Badge variant="warning">{t("entry.substitute")}</Badge>}
         </div>
         <p className="text-sm break-words text-muted-foreground">{s.className}</p>
+        <p className={cn("font-medium tabular-nums", cancelled && "line-through")} data-testid="session-time">
+          {t("session.timeLine", { weekday: t(`weekday.${s.weekday}` as never), date: formatDate(s.date), time: formatTimeRange(s.startTime, s.endTime) })}
+        </p>
       </div>
 
       {cancelled && (
@@ -98,23 +102,24 @@ async function TeacherSession({ params }: Pick<PageProps<"/teacher/sessions/[ses
         </CardHeader>
         <CardContent>
           <dl className="grid grid-cols-1 gap-3 text-sm min-[400px]:grid-cols-2">
-            <Field label={t("session.time")} value={`${t(`weekday.${s.weekday}` as never)}, ${formatDate(s.date)} · ${formatTimeRange(s.startTime, s.endTime)}`} />
-            <Field label={t("session.course")} value={s.courseName ?? "—"} />
+            <Field label={t("session.course")} value={s.courseName ?? t("session.none")} />
             <Field label={t("session.room")} value={s.roomName ?? t("entry.noRoom")} />
-            <Field label={t("session.branch")} value={s.branchName ?? "—"} />
+            <Field label={t("session.branch")} value={s.branchName ?? t("session.none")} />
           </dl>
         </CardContent>
       </Card>
 
-      <div className="flex flex-col gap-1">
-        <Button type="button" size="lg" disabled aria-describedby="attendance-soon" data-testid="attendance-action">
-          <ClipboardCheckIcon aria-hidden />
-          {t("session.attendance")}
-        </Button>
-        <p id="attendance-soon" className="text-sm text-muted-foreground">
-          {canTakeAttendance ? t("session.attendanceSoon") : cancelled ? t("session.cancelled") : t("session.replaced")}
-        </p>
-      </div>
+      {canTakeAttendance && (
+        <div className="flex flex-col gap-1">
+          <Button type="button" size="lg" disabled aria-describedby="attendance-soon" data-testid="attendance-action">
+            <ClipboardCheckIcon aria-hidden />
+            {t("session.attendance")}
+          </Button>
+          <p id="attendance-soon" className="text-sm text-muted-foreground">
+            {t("session.attendanceSoon")}
+          </p>
+        </div>
+      )}
 
       <Card data-testid="session-roster">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">

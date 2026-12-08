@@ -225,11 +225,14 @@ describe("branch manager and owner view (AC7)", () => {
       ["2026-11-09", "teacher", TN1A.id, B1],
       ["2026-11-10", "substitute", GTB1.id, B1],
       ["2026-11-11", "teacher", TN1A.id, B1],
-      ["2026-11-13", "busy", null, B2],
+      ["2026-11-13", "busy", null, null],
     ]);
     const busy = all.find((e) => e.kind === "busy")!;
-    // Branch 2 is not named to a branch-1 manager.
+    // Branch 2 is neither named nor identified to a branch-1 manager, not even in the list key.
     expect(busy.branchName).toBeNull();
+    expect(busy.branchId).toBeNull();
+    expect(busy.key).not.toContain(B2);
+    expect(JSON.stringify(days)).not.toContain(B2);
     expect([busy.startTime, busy.endTime, busy.sessionId, busy.classCode, busy.courseName, busy.roomName, busy.status]).toEqual([
       "17:30",
       "19:00",

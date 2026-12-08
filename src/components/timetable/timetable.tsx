@@ -11,8 +11,9 @@ import { cn } from "@/lib/utils";
 
 // Teacher timetable building blocks (issue #40), shared by the teacher's phone screens and the
 // owner's and branch managers' view of a teacher. Phone-first: one column, whole cards are links
-// at least 44 px tall, long names wrap instead of scrolling sideways (AC6). Cancelled sessions
-// are struck through with a badge; busy slots carry no details (AC5, AC7).
+// at least 44 px tall, long names wrap instead of scrolling sideways (AC6). A card link's
+// accessible name is its visible text (time, class, badges, room, branch). Cancelled sessions
+// have their time struck through and a badge; busy slots carry no details (AC5, AC7).
 
 /** Where a session card leads, or null for no link. */
 export type SessionHref = (entry: TimetableEntry) => string | null;
@@ -35,7 +36,6 @@ function BusyCard({ entry }: { entry: TimetableEntry }) {
     <div
       className="flex min-h-touch flex-col justify-center gap-0.5 rounded-md border border-dashed bg-muted/50 px-3 py-2 text-sm text-muted-foreground"
       data-testid="timetable-busy"
-      title={t("entry.busyNote")}
     >
       <span className="font-medium tabular-nums">{formatTimeRange(entry.startTime, entry.endTime)}</span>
       <span>{t("entry.busyBranch", { branch: entry.branchName ?? t("entry.otherBranch") })}</span>
@@ -53,7 +53,7 @@ export function SessionCard({ entry, href }: { entry: TimetableEntry; href: stri
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={cn("font-semibold tabular-nums", cancelled && "line-through")}>{time}</span>
-          <span className={cn("font-medium break-words", cancelled && "line-through")}>{entry.classCode}</span>
+          <span className="font-medium break-words">{entry.classCode}</span>
           {entry.status && entry.status !== "scheduled" && (
             <Badge variant={cancelled ? "destructive" : entry.status === "taught" ? "success" : "secondary"}>{t(`status.${entry.status}`)}</Badge>
           )}
@@ -76,7 +76,6 @@ export function SessionCard({ entry, href }: { entry: TimetableEntry; href: stri
     <Link
       href={href}
       className={cn(className, "transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none")}
-      aria-label={t("entry.open", { class: entry.classCode ?? "", time })}
       data-testid="timetable-session"
       data-session-id={entry.sessionId ?? undefined}
       data-status={entry.status ?? undefined}

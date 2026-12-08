@@ -27,14 +27,15 @@ import type { TimetableWeek } from "./week";
 export type TimetableKind = "teacher" | "substitute" | "replaced" | "busy";
 
 export type TimetableEntry = {
-  /** Stable key for lists (session id, or busy slot times and branch). */
+  /** Stable key for lists (session id, or busy slot times and position; never a branch id). */
   key: string;
   kind: TimetableKind;
   /** Local date `YYYY-MM-DD` and `HH:mm` times in the tenant's time zone. */
   date: string;
   startTime: string;
   endTime: string;
-  branchId: string;
+  /** Null for a branch the caller does not hold: its id is not handed out. */
+  branchId: string | null;
   /** Null for a branch the caller does not hold (shown as "another branch"). */
   branchName: string | null;
   /** Null for a busy slot (no details). */
@@ -169,18 +170,19 @@ export async function getTeacherTimetable(
       left join course co on co.tenant_id = ${ctx.tenantId} and co.id = c.course_id
       left join room r on r.tenant_id = ${ctx.tenantId} and r.id = t.room_id
      order by t.starts_at, t.ends_at, b.code, c.code`)) as unknown as TimetableRow[];
-  return rows.map((r) => {
+  return rows.map((r, i) => {
     const start = toLocal(new Date(r.starts_ms), timeZone);
     const detailed = r.kind !== "busy" && r.class_session_id !== null;
+    const held = ctx.branchIds.includes(r.branch_id);
     return {
-      key: detailed ? r.class_session_id! : `busy-${r.branch_id}-${r.starts_ms}-${r.ends_ms}`,
+      key: detailed ? r.class_session_id! : `busy-${r.starts_ms}-${r.ends_ms}-${i}`,
       kind: detailed ? r.kind : "busy",
       date: start.date,
       startTime: start.time,
       endTime: toLocal(new Date(r.ends_ms), timeZone).time,
-      branchId: r.branch_id,
-      // Branches the caller does not hold are not named (as on the teacher list).
-      branchName: ctx.branchIds.includes(r.branch_id) ? r.branch_name : null,
+      // Branches the caller does not hold are neither named nor identified (as on the teacher list).
+      branchId: held ? r.branch_id : null,
+      branchName: held ? r.branch_name : null,
       sessionId: detailed ? r.class_session_id : null,
       classId: detailed ? r.class_id : null,
       classCode: detailed ? r.class_code : null,

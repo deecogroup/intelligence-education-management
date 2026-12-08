@@ -81,7 +81,7 @@
       "nav": {
         "today": "Hôm nay",
         "timetable": "Thời khóa biểu",
-        "reports": "Báo cáo buổi học",
+        "reports": "Báo cáo",
         "me": "Cá nhân"
       }
     },
@@ -1379,7 +1379,7 @@
     "today": {
       "title": "Hôm nay",
       "date": "{weekday}, {date}",
-      "empty": "Hôm nay bạn không có buổi học nào",
+      "empty": "Hôm nay không có buổi học nào.",
       "emptyBody": "Xem các buổi học khác trong thời khóa biểu tuần.",
       "weekLink": "Xem thời khóa biểu tuần"
     },
@@ -1403,9 +1403,7 @@
       "7": "Chủ nhật"
     },
     "entry": {
-      "open": "Mở buổi học {class}, {time}",
       "busyBranch": "Bận · {branch}",
-      "busyNote": "Buổi dạy ở chi nhánh khác: chỉ hiện giờ bận.",
       "substitute": "Dạy thay",
       "replaced": "Có giáo viên dạy thay",
       "noRoom": "Chưa có phòng",
@@ -1421,7 +1419,7 @@
     "closureBranch": "Ngày nghỉ: {name} ({branch})",
     "noProfile": {
       "title": "Tài khoản chưa có hồ sơ giáo viên",
-      "body": "Tài khoản của bạn chưa được liên kết với hồ sơ giáo viên đang dạy, nên chưa xem được lịch dạy. Vui lòng liên hệ quản lý chi nhánh."
+      "body": "Tài khoản chưa được liên kết với hồ sơ giáo viên nên chưa xem được thời khóa biểu. Vui lòng liên hệ quản lý chi nhánh."
     },
     "notTeacher": {
       "title": "Màn hình dành cho giáo viên",
@@ -1431,7 +1429,6 @@
     "session": {
       "back": "Thời khóa biểu",
       "summary": "Thông tin buổi học",
-      "time": "Thời gian",
       "course": "Khóa học",
       "room": "Phòng học",
       "branch": "Chi nhánh",
@@ -1441,15 +1438,16 @@
       "rosterCount": "{count} học viên",
       "rosterEmpty": "Chưa có học viên nào trong buổi học này.",
       "attendance": "Điểm danh",
-      "attendanceSoon": "Điểm danh sẽ có trong bản cập nhật tới."
+      "attendanceSoon": "Chức năng điểm danh sắp có.",
+      "timeLine": "{weekday}, {date} · {time}",
+      "none": "Chưa có"
     },
     "staff": {
       "title": "Lịch dạy",
       "teacher": "Giáo viên: {name}",
       "back": "Danh sách giáo viên",
-      "note": "Buổi học ở chi nhánh bạn quản lý hiện đầy đủ; buổi ở chi nhánh khác chỉ hiện là Bận.",
-      "noteOwner": "Mọi buổi học của giáo viên ở tất cả chi nhánh.",
-      "openClass": "Mở lớp {class}"
+      "note": "Buổi học ở chi nhánh khác chỉ hiện giờ bận, không hiện chi tiết.",
+      "noteOwner": "Hiện mọi buổi học của giáo viên ở tất cả chi nhánh."
     }
   }
 }

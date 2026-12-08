@@ -63,11 +63,11 @@ async function TeacherHome() {
           {t("today.date", { weekday: t(`weekday.${isoWeekday(day.date)}` as never), date: formatDate(day.date) })}
         </p>
       </div>
-      {day.entries.length === 0 && day.closures.length === 0 ? (
-        <EmptyState title={t("today.empty")} description={t("today.emptyBody")} />
-      ) : (
-        <DayEntries day={day} hrefFor={(e) => (e.sessionId ? `/teacher/sessions/${e.sessionId}` : null)} emptyText={t("today.empty")} />
+      {/* Closures first (if any), then today's sessions, or the empty state when there are none. */}
+      {(day.closures.length > 0 || day.entries.length > 0) && (
+        <DayEntries day={day} hrefFor={(e) => (e.sessionId ? `/teacher/sessions/${e.sessionId}` : null)} />
       )}
+      {day.entries.length === 0 && <EmptyState title={t("today.empty")} description={t("today.emptyBody")} />}
       <Link href="/teacher/timetable" className="inline-flex min-h-touch items-center self-start text-sm text-primary-text underline underline-offset-4">
         {t("today.weekLink")}
       </Link>
