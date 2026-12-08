@@ -3030,7 +3030,7 @@ A requested or rejected refund counts nowhere.
 
   **For #122: staff of only the new branch cannot see the `transfer` row** (its `branch_id` is
   the old branch). They see the new enrolment, and its tuition roles see the `in` row of
-  `transfer_amount` (amount carried, `transfer_id`). A "transferred from" line on the new
+  `transfer_amount` (amount carried, `transfer_id`, and since 0052 `transfer_on`). A "transferred from" line on the new
   enrolment must therefore come from the `in` row (tuition roles only) or from a reader that
   #122 asks the architect for; do not widen the `transfer` policy from TypeScript.
 - **A transfer may leave the old enrolment owing or in credit** (defaults row 123). The database
@@ -3273,11 +3273,16 @@ commission job (#117) reads a refund through its `refund_recorded` accrual reque
 
 Journal idx 48, tag `0052_earned_tuition` (`when` 1796745000000, runs after
 `0050_refunds_transfers_pauses`; file number 0052 because 0051 is claimed by #75 on another
-branch; snapshot `0052_snapshot.json` chained after `0050_snapshot.json`, identical content: no
-Drizzle-visible change). No table, column, index, policy or audit action. Two functions:
-`app_can_read_finance(branch)` and `app_earned_tuition_inputs(branches, from, to)`, both
-invoker. No SECURITY DEFINER, so `tuition-definers.test.ts` and the portal sign-in inventory are
-unchanged. Rollback `drizzle/down/0052_earned_tuition.sql` drops both (nothing stored). Tested as
+branch; snapshot `0052_snapshot.json` chained after `0050_snapshot.json`). Drizzle-visible
+change: `transfer_amount.transfer_on date NOT NULL` (backfilled from `transfer`), unique key
+`transfer_tenant_id_transfer_on_key (tenant_id, id, transfer_on)` on `transfer`, and
+`transfer_amount_transfer_fk` widened to `(tenant_id, transfer_id, transfer_on)` so the copy always
+equals the transfer's date. `app_transfer_enrolment` is replaced (same signature) to write it. No
+policy or audit action. Two new functions: `app_can_read_finance(branch)` and
+`app_earned_tuition_inputs(branches, from, to)`, both invoker. No new SECURITY DEFINER, so
+`tuition-definers.test.ts` and the portal sign-in inventory are unchanged. Rollback
+`drizzle/down/0052_earned_tuition.sql` drops both functions, puts back 0050's
+`app_transfer_enrolment` and FK and drops the column and key (a copy: nothing lost). Tested as
 `iem_app` in `tests/db/earned-tuition.test.ts`.
 
 **Design decisions.**
@@ -3316,11 +3321,30 @@ unchanged. Rollback `drizzle/down/0052_earned_tuition.sql` drops both (nothing s
   (same signature) with the count of the enrolment's credits whose expiry date is <= the as-of
   date and < `end_on` and that were not used. No TypeScript change: the rule already adds them.
   A credit **used** for a make-up session is not added: the make-up attendance itself counts.
+  **Same visibility trap as transfers:** a make-up taken at another branch puts the
+  `class_enrolment` / `attendance` rows at the class's branch, while the enrolment (and its
+  credit) stays at the home branch. The current `att` CTE joins attendance to class_enrolment of
+  the enrolment under the caller's RLS, so a finance user of the home branch only would miss a
+  make-up attended elsewhere (and the other branch's user would not see the enrolment at all).
+  The `makeup_credit` migration must count used/attended make-ups from rows of the enrolment's
+  branch (e.g. the credit row records its use and date at the home branch) or through a
+  reviewed reader, and add a DB test with a home-branch-only context.
 - **Month courses: the planned period.** `period_days` = days from `start_date` to `start_date +
   month_count months` (Postgres month arithmetic). `enrolment.end_date` is not used: a refund or
   transfer rewrites it (`app_enrolment_end`) and a pause does not move it (defaults row 117).
   Active pauses come as a list; paused days do not accrue and the accrual continues after the
   planned end until `period_days` days have accrued ("moved by pauses", AC2).
+- **Transfer money is dated from `transfer_amount`, not `transfer`** (PR #253 review). `transfer`
+  is visible at the old branch only, so joining the `in` row to it hid the money carried in from a
+  finance user holding only the new branch. `transfer_amount.transfer_on` (FK-equal to the
+  transfer's date) dates both rows at their own branch. Widening the `transfer` policy to
+  `to_branch_id` was not chosen: every branch-scoped table is visible by its own `branch_id`
+  only, and `tests/db/branch-isolation.test.ts` holds every table to that. **Rule for later
+  readers:** a fact needed at a second branch is stored on a row of that branch (as here), or
+  read through a reviewed reader; never by joining to a row of the other branch.
+- **Prepaid courses** (PR #253 review): an enrolment that starts after the period still has a
+  row when money is held or price released at either date, so received-not-earned includes
+  money paid before the start.
 - **End event** (AC4): `end_on` = the earlier of the effective date of an approved refund with
   `ends_enrolment` and the date of a transfer away. Nothing is earned on or after it, whatever
   the as-of date. A refund that does not end the enrolment is not an end event: it releases
@@ -3345,11 +3369,12 @@ app_earned_tuition_inputs(p_branch_ids uuid[], p_from date, p_to date)   -- invo
 ```
 
 - Rows: every enrolment (any status) of `p_branch_ids` (NULL = every branch of the context) that
-  starts on or before `p_to`, ordered by branch and enrolment id. Open = as of the end of
+  starts on or before `p_to`, or starts later but has non-zero paid or released at either date
+  (prepaid), ordered by branch and enrolment id. Open = as of the end of
   `p_from - 1`, close = as of the end of `p_to` (tenant calendar dates).
 - Paid as of D = payments not voided with local payment date <= D − approved refunds with local
-  `paid_at` date <= D + money carried in − money carried out by transfers with `transfer_on`
-  <= D. Released as of D = `price_released_vnd` of those refunds and transfers.
+  `paid_at` date <= D + money carried in − money carried out by transfer amounts with
+  `transfer_amount.transfer_on` <= D. Released as of D = `price_released_vnd` of those refunds and transfers.
 - Errors: 42501 `earned_tuition_role`; 22023 `earned_tuition_filter` (NULL date, `p_from >
   p_to`, a NULL branch id, more than 1000 branches; a programming error after zod).
 - Cost: one pass over the branches' enrolments, attendance (`attendance_tenant_class_enrolment_idx`,

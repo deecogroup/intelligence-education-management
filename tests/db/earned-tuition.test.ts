@@ -331,8 +331,15 @@ describe("inputs of the earned-tuition rule", () => {
       });
       const feb = await inputOf(tx, s.enrolmentId, "2026-02-01", "2026-02-28");
       expect(feb).toMatchObject({ attended_open: 3, attended_close: 5, paid_open_vnd: "4000000", paid_close_vnd: "7000000" });
-      // Not started by the end of the period: no row.
+      // Not started by the end of the period and nothing paid by then: no row.
       expect(await inputOf(tx, s.enrolmentId, "2025-12-01", "2025-12-31")).toBeUndefined();
+      // Not started yet but paid (Jan 03, start Jan 05): a row, the money received and not earned.
+      expect(await inputOf(tx, s.enrolmentId, "2026-01-01", "2026-01-04")).toMatchObject({
+        start_date: "2026-01-05",
+        attended_close: 0,
+        paid_open_vnd: "0",
+        paid_close_vnd: "4000000",
+      });
       // A voided payment counts nowhere.
       const [p] = await rows<{ id: string }>(tx, sql`select id from payment where enrolment_id = ${s.enrolmentId} and amount_vnd = 3000000`);
       await tx.execute(sql`select * from app_void_payment(${p.id}::uuid, 'Ghi nhầm khoản thu (mẫu)')`);
@@ -377,6 +384,76 @@ describe("inputs of the earned-tuition rule", () => {
       });
       const to = await inputOf(tx, t.to_enrolment_id, "2026-02-01", "2026-02-28");
       expect(to).toMatchObject({ start_date: "2026-02-05", paid_open_vnd: "0", paid_close_vnd: "2000000", end_on: null, attended_close: 0 });
+    });
+  });
+
+  it("a course paid before it starts shows in the months before its start (PR #253 review)", async () => {
+    await inRollback(seeded("owner"), async (tx) => {
+      const { enrolmentId } = await enrol(tx, { branchId: B1, courseId: STARTERS.id, start: "2026-02-10", price: 10_000_000 });
+      await tx.execute(pay(enrolmentId, 4_000_000, "2026-01-20"));
+      expect(await inputOf(tx, enrolmentId, "2026-01-01", "2026-01-31")).toMatchObject({
+        start_date: "2026-02-10",
+        attended_open: 0,
+        attended_close: 0,
+        paid_open_vnd: "0",
+        paid_close_vnd: "4000000",
+        released_close_vnd: "0",
+      });
+      // Paid on Jan 20: as of Jan 19 nothing is held and the course has not started.
+      expect(await inputOf(tx, enrolmentId, "2026-01-01", "2026-01-19")).toBeUndefined();
+      expect(await inputOf(tx, enrolmentId, "2026-02-01", "2026-02-28")).toMatchObject({ paid_open_vnd: "4000000", paid_close_vnd: "4000000" });
+    });
+  });
+
+  it("a branch transfer: a finance user holding only the new branch sees the money carried in (PR #253 review)", async () => {
+    await inRollback(seeded("owner"), async (tx) => {
+      const { enrolmentId } = await enrol(tx, { branchId: B1, courseId: STARTERS.id, start: "2026-01-05", price: 10_000_000, sessionsPurchased: 10 });
+      await tx.execute(pay(enrolmentId, 4_000_000, "2026-01-03"));
+      const [t] = await rows<{ transfer_id: string; to_enrolment_id: string }>(
+        tx,
+        sql`select * from app_transfer_enrolment(${enrolmentId}::uuid, ${STARTERS.id}::uuid, ${B2}::uuid, '2026-02-05'::date,
+              '2026-02-05'::date, null::integer, null::bigint, null::uuid, 2000000::bigint, 0::bigint,
+              null::integer, 'Chuyển cơ sở theo nguyện vọng (mẫu)', ${randomUUID()}::uuid)`,
+      );
+      const ownerView = await inputOf(tx, t.to_enrolment_id, "2026-02-01", "2026-02-28");
+      expect(ownerView).toMatchObject({ branch_id: B2, paid_open_vnd: "0", paid_close_vnd: "2000000" });
+      // As of January the money had not moved yet.
+      expect(await inputOf(tx, t.to_enrolment_id, "2026-01-01", "2026-01-31")).toBeUndefined();
+
+      // The accountant narrowed to branch 2: `transfer` is not readable there (old branch only),
+      // the 'in' amount row is, with its date; the figures match the owner's.
+      await as(tx, { ...seeded("accountant"), branchIds: [B2] });
+      expect(await rows(tx, sql`select 1 from transfer where id = ${t.transfer_id}`)).toEqual([]);
+      expect(
+        await rows(tx, sql`select direction, transfer_on::text, amount_vnd from transfer_amount where transfer_id = ${t.transfer_id}`),
+      ).toEqual([{ direction: "in", transfer_on: "2026-02-05", amount_vnd: "2000000" }]);
+      const b2View = await inputOf(tx, t.to_enrolment_id, "2026-02-01", "2026-02-28");
+      expect(b2View).toEqual(ownerView);
+      expect(await inputOf(tx, enrolmentId, "2026-02-01", "2026-02-28")).toBeUndefined();
+
+      // And the old branch alone: the money carried out, dated by the transfer.
+      await as(tx, { ...seeded("accountant"), branchIds: [B1] });
+      expect(await inputOf(tx, enrolmentId, "2026-02-01", "2026-02-28")).toMatchObject({
+        end_on: "2026-02-05",
+        end_reason: "transfer",
+        paid_open_vnd: "4000000",
+        paid_close_vnd: "2000000",
+      });
+    });
+  });
+
+  it("transfer_amount.transfer_on always equals the transfer's date (FK)", async () => {
+    await inRollback(seeded("owner"), async (tx) => {
+      const r = await one<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from transfer_amount ta join transfer t on t.id = ta.transfer_id where ta.transfer_on <> t.transfer_on`,
+      );
+      expect(r.n).toBe(0);
+      const fk = await one<{ def: string }>(
+        tx,
+        sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'transfer_amount_transfer_fk'`,
+      );
+      expect(fk.def).toBe("FOREIGN KEY (tenant_id, transfer_id, transfer_on) REFERENCES transfer(tenant_id, id, transfer_on)");
     });
   });
 
@@ -435,7 +512,13 @@ describe("rollback of 0052 (owner role, rolled back)", () => {
 
   it("runs down and up again", async () => {
     const fns = async (tx: postgres.TransactionSql) =>
-      (await tx`select count(*)::int as n from pg_proc where proname in ('app_earned_tuition_inputs', 'app_can_read_finance')`)[0].n as number;
+      (
+        await tx`select (select count(*)::int from pg_proc where proname in ('app_earned_tuition_inputs', 'app_can_read_finance'))
+                      + (select count(*)::int from information_schema.columns
+                          where table_name = 'transfer_amount' and column_name = 'transfer_on')
+                      + (select count(*)::int from pg_proc
+                          where proname = 'app_transfer_enrolment' and prosrc like '%transfer_on, enrolment_id, direction%') as n`
+      )[0].n as number;
     let out: { before: number; down: number; up: number } | undefined;
     await pg
       .begin(async (tx) => {
@@ -449,6 +532,6 @@ describe("rollback of 0052 (owner role, rolled back)", () => {
       .catch((e) => {
         if (!(e instanceof Done)) throw e;
       });
-    expect(out).toEqual({ before: 2, down: 0, up: 2 });
+    expect(out).toEqual({ before: 4, down: 0, up: 4 });
   });
 });
