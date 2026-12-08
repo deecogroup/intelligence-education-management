@@ -2576,6 +2576,173 @@ programming errors once input went through `tuitionLedgerFilterSchema`.
   by default. Most reversible: the database lists all; the screen's default filter decides (the
   totals follow the filter).
 
+### Migrated: payment history import (issue #87, `drizzle/0045_payment_import.sql`)
+
+Journal idx 43, tag `0045_payment_import` (`when` 1796738000000, runs after `0044_tuition_ledger`;
+snapshot `0045_snapshot.json` chained after `0044_snapshot.json`, the snapshot chain tip). No object
+overlap with 0044 (ledger readers, `app_current_actor_type`, audit category). Drizzle-visible
+changes: kind `payments` in `import_job_kind_check` and `import_mapping_kind_check`
+(`IMPORT_KINDS`), method `other` in `payment_method_check` (`PAYMENT_METHODS`), `payment.import_job_id`
+(`payment_import_job_fk` to `import_job (tenant_id, id, branch_id)`, so an imported payment is at its
+job's branch; NO ACTION: a job with payments cannot be deleted), `payment.external_receipt_number`
+(`payment_external_receipt_number_check`: imported payments only, trimmed, 1-50 characters),
+`payment_import_job_check` (an imported payment is never a correction), indexes
+`payment_tenant_import_job_idx` and `payment_tenant_branch_external_receipt_idx` (duplicate
+warnings), and `import_row.payment_id` (`import_row_payment_fk`, `ON DELETE SET NULL (payment_id)`,
+index `import_row_tenant_payment_idx`). **No audit action is added** (see below). Rollback
+`drizzle/down/0045_payment_import.sql` restores every replaced function and policy and refuses while a
+`payments` job or mapping, or a payment with method `other` or an import job, exists (rolled back and
+re-applied by hand and in the test). Old rollback tests that drop `import_job.kind` (0016) or the
+`payment` table (0032) now run 0045's down first, as `pnpm db:rollback` would. Tested as `iem_app` in
+`tests/db/payment-import.test.ts`.
+
+**Design decisions.**
+
+- **Kind `payments`, tuition data** (AC6). The import tables were readable by the student-records
+  roles (owner, branch manager, accountant, sales: `app_can_see_student_records`, role only, plus
+  the branch policy), which today is the same set as the tuition roles. 0045 does not rely on that
+  coincidence: restrictive policies `import_job_payments_tuition`, `import_mapping_payments_tuition`
+  (`kind <> 'payments' OR app_can_read_tuition(branch_id)`, writes `app_can_write_tuition`) and
+  `import_row_payments_tuition` (tuition at the row's branch, or the row's job is visible and of
+  another kind; a job the caller cannot see fails closed). HR and teachers see no payment job, row
+  (preview, amounts) or mapping; the test proves it stays so even when student records are widened
+  to HR. The error file is built from `import_row`, so it is covered by the same rows; the route must
+  still answer 403 first (below).
+- **Who** (#87 "roles allowed", defaults row 106). `import_job_status_guard` now asks
+  `app_import_job_saver(kind, branch)`: kinds `students`, `enrolments`, `syllabus` as before (owner,
+  branch manager, sales; syllabus narrowed by its own guard); kind `payments`: a signed-in tuition
+  writer of the job's branch, i.e. also the **accountant** (only for this kind). The writers
+  (`app_import_payment`, `app_import_undo_payments`) and the used check add `payments.record_roles`.
+  The error messages for the other kinds are unchanged.
+- **Writer: `app_import_payment()`**, SECURITY DEFINER, one call per file row inside the transaction
+  that set the job `committed` (`committed_xact = pg_current_xact_id()`), on a `valid` row without a
+  payment. It inserts the payment at the enrolment's branch, which must be the job's branch, with
+  `recorded_by` = the importer, a fresh idempotency key (the commit itself is the unit of
+  idempotency: a committed job cannot be committed again), `import_job_id` and the file's receipt
+  number, then sets the row `imported` with `payment_id` and `enrolment_id`. It takes the
+  per-enrolment advisory lock of 0038, so desk payments, voids and schedule saves of the same
+  enrolment wait for the import's commit. `payment_guard` refuses any other insert naming
+  `import_job_id` (`payment_import_link`) and keeps both new columns immutable;
+  `import_row_result_guard` treats `payment_id` like the other results and only accepts a payment of
+  the row's own job.
+- **No receipt, no counter, no commission** (AC4, AC5). An imported payment gets **no `receipt`
+  row**: the money was received in the past and the family already holds the branch's paper; a
+  receipt of ours would print a "balance after payment" for a date we never saw. The file's number is
+  `external_receipt_number` (not unique: old files repeat numbers; the check warns on a number already
+  used at the branch). `receipt_counter` is not touched. No `commission_accrual_job` row (commission
+  for past payments is out of scope).
+- **Not applied to imports:** the overpayment confirmation and the back-dating note of 0038 (history
+  is all back-dated, and a credit in the file is a fact). The check step turns them into warnings
+  (defaults row 108). The table checks still apply (amount 1 to 999 999 999 999, date from 2000 and
+  not in the future, note at most 500 after trim).
+- **Read side unchanged:** imported payments are ordinary `payment` rows, so `app_tuition_status`,
+  `app_payment_allocation` (oldest instalment first), `app_replace_payment_schedule`'s "paid now"
+  check, the ledger and its totals count them with no change. `app_enrolment_payments` gains two
+  last columns, `import_job_id` and `external_receipt_number` (DROP and CREATE, grants restated);
+  for an imported payment `receipt_id` and `receipt_number` are NULL, so the screen shows the file's
+  number without a receipt link. `app_receipt_detail` is never reached for them.
+- **Void and correction** of an imported payment work as for any payment (0041). A correction is a
+  desk payment: new receipt number of ours, `payment_recorded` accrual request, no import link
+  (`payment_import_job_check`). A void enqueues `payment_voided` for a payment that never had a
+  `payment_recorded` request: the #117 worker must treat that as a no-op (open item). Defaults row 107.
+- **Undo** (AC5, defaults rows 18 and 107). Whole job, same order as #31. `app_import_used_records`
+  for kind `payments` takes the enrolment locks in enrolment order, locks the job's payments and
+  returns `('payment', payment id, student id, 'voided' | 'edited')`; any row refuses the undo (a
+  correction voids its original, so it shows as `voided`). Then the job is set `undone` and
+  `app_import_undo_payments(job)` deletes the job's unvoided payments written by its commit. This is
+  the **only DELETE a payment allows**: the restrictive `append_only_delete` policy (was `false`)
+  admits exactly a payment with `import_job_id` of a `payments` job set `undone` by the current
+  transaction, written by that job's `committed_xact`, unvoided, at a branch where the caller writes
+  tuition; the app role still has no DELETE grant. `import_row.payment_id` is cleared by its foreign
+  key. For kind `enrolments`, a created enrolment with any payment now returns
+  `('enrolment', id, student, 'payment')` instead of failing on `payment_enrolment_fk` mid-undo.
+- **Audit: no new action.** The job writes `import.uploaded`, `import.checked`,
+  `import.error_file_downloaded`, `import.committed` and `import.undone` with `kind: 'payments'` and
+  **counts only** (rows created, skipped, removed); these entries stay readable by every staff role
+  like other import entries, so their metadata must never carry an amount (`src/lib/audit/actions.test.ts`
+  fails on a `...Vnd` key of an unrestricted action). No `payment.recorded` entry per imported
+  payment: the import entry plus `payment.import_job_id` is the trail. If the owner wants import
+  totals in the log, that needs a restricted action (an `AUDIT_RESTRICTED_ACTIONS` and
+  `app_audit_action_category` change in one migration).
+
+```sql
+app_import_payment(p_import_row_id uuid, p_enrolment_id uuid, p_amount_vnd bigint, p_method text,
+                   p_paid_at timestamptz, p_note text, p_external_receipt_number text)
+  RETURNS TABLE (payment_id uuid, branch_id uuid)   -- SECURITY DEFINER, VOLATILE; EXECUTE for iem_app
+app_import_undo_payments(p_job_id uuid) RETURNS integer   -- SECURITY DEFINER; rows deleted
+app_import_job_saver(p_kind text, p_branch_id uuid) RETURNS boolean   -- invoker helper of the status guard
+app_enrolment_payments(p_enrolment_ids uuid[])   -- 0041's columns, then import_job_id uuid, external_receipt_number text
+```
+
+Errors of `app_import_payment()`, in check order (note and receipt number are trimmed, blank = none):
+
+| SQLSTATE | Constraint | When | Service |
+|---|---|---|---|
+| 42501 | `payment_import_role` | not signed-in staff, or role not in `payments.record_roles` | 403 (call `can()` first) |
+| 22004 | none | row, enrolment, amount, method or paid_at NULL | programming error |
+| 23514 | `payment_amount_vnd_check` | amount not 1 to 999 999 999 999 | row error (check step catches it first) |
+| 23514 | `payment_note_check` | note over 500 | row error |
+| 23514 | `payment_paid_at_check` | before 2000 or more than 5 minutes ahead | row error |
+| 23514 | `payment_external_receipt_number_check` | receipt number over 50 | row error |
+| P0002 | `payment_import_row` | row not visible | programming error / 404 |
+| 23514 | `payment_import_job` | row's job not a `payments` job committed by this transaction | programming error |
+| 23514 | `payment_import_row_status` | row not `valid`, or already has a payment | programming error (skip such rows) |
+| 23503 | `payment_enrolment_fk` | enrolment not visible (removed or moved since the check) | 409, run the check again |
+| 23514 | `payment_import_branch` | enrolment at another branch than the job | programming error |
+| 42501 | `payment_import_role` | no tuition write right at the branch | 403 |
+| 23514 | `payment_method_check` | method not in `PAYMENT_METHODS` (map unknown to `other` first) | programming error |
+
+`app_import_undo_payments()`: `42501 payment_import_role` (not staff, role not in
+`payments.record_roles`, or no tuition write at the job's branch), `22004`, `P0002
+payment_import_job` (job not visible), `23514 payment_import_job` (not a `payments` job set `undone`
+by this transaction). `app_import_used_records()` for kind `payments`: `42501 payment_import_role`
+for a caller who may not import payments at the branch; the accountant gets the old unnamed `42501`
+for other kinds.
+
+**Service contract for slice A** (builder; pure parts unit tested, flows tested as `iem_app`):
+
+- `@/modules/records` (`src/modules/records/payments.ts`): `importPayment(tx, { importRowId,
+  enrolmentId, amountVnd, method, paidAt, note?, externalReceiptNumber? }): Promise<{ paymentId,
+  branchId }>` (throws `RangeError` for a non-safe-integer amount, like `recordPayment`; writes no
+  audit entry), `undoImportedPayments(tx, jobId): Promise<number>`, and the constraint names above in
+  `PAYMENT_IMPORT_DB_ERRORS`. `PaymentLine` gains `importJobId: string | null` and
+  `externalReceiptNumber: string | null`; `receiptId` / `receiptNumber` are `null` for imported
+  payments (`PaymentItem` already allows it). `PaymentItem.method` is `PaymentMethod` (includes
+  `other`); the correction dialog pre-fills `""` for `other` (done in this PR).
+- **Rights.** Kind `payments` is authorised with `can(ctx, "write", "tuition", job.branchId)` plus the
+  role in `payments.record_roles` (`readRecordRoles`), not with the `import` resource (which leaves
+  out the accountant); reads of the job, its preview and its error file with
+  `can(ctx, "read", "tuition", job.branchId)`. HR and teachers get 403 before any lookup (AC6). Row
+  security lets the accountant read jobs of every kind, so the history screen shows them only
+  `payments` jobs (filter by kind in the query).
+- **Mapping** (AC1, defaults row 48): fields `studentCode`, `studentFullName`, `parentPhone`,
+  `courseName`, `enrolmentStartDate`, `paidOn`, `amountVnd`, `method`, `receiptNumber`, `note`; saved
+  per branch and kind (`import_mapping`, key includes `kind`).
+- **Check** (AC2, AC3): plain branch-scoped reads in the job's branch (not
+  `app_import_match_students`, which refuses the accountant and looks across branches): student by
+  code, else by folded name + normalised parent phone; enrolments of that student at the branch whose
+  course name matches (folded, as the enrolment import), narrowed by start date when there are two;
+  no match or still ambiguous = error. Amount with `parseVnd`, missing or 0 = error. Method through a
+  heading list (`Tiền mặt`/`TM` cash, `Chuyển khoản`/`CK` bank_transfer, `Thẻ`/`POS` card); anything
+  else or blank = `other` with a warning. `paidOn` as a date; stored `paid_at` = start of that day in
+  the tenant's time zone (defaults row 105); future or before 2000 = error. Warnings of row 108
+  (over the agreed price, finished/cancelled enrolment, likely duplicate by enrolment + date + amount
+  or by receipt number at the branch, unknown method). Store the matched `student_id` on the row at
+  the check (as the enrolment import); the enrolment id goes in `data` until the commit.
+- **Commit** (AC5, one `withTenant` transaction): lock the job `FOR UPDATE`, 409 unless `validated`;
+  `update import_job set status = 'committed'`; call `importPayment` for every `valid` row not
+  skipped, **ordered by enrolment id, then row number** (the advisory locks are then taken in the same
+  order as the undo's, so two concurrent imports cannot deadlock); set skipped rows `skipped`; store
+  the summary and write `import.committed` `{ kind: 'payments', created, skipped }` (counts only).
+  Any failure rolls back the whole file.
+- **Undo** (AC5): the existing order of `undoImport` with a `payments` branch: `usedRecords` (reasons
+  `voided`, `edited` for record kind `payment`; add `payment` and `voided` to `UNDO_BLOCK_REASONS` and
+  copy), `setJobUndone`, `undoImportedPayments(jobId)` compared with the rows that have
+  `status = 'imported'` (mismatch: `UndoConflict`), `markRowsUndone`, summary, `import.undone` with
+  a `paymentsRemoved` count (add the key to the metadata allowlist in `src/lib/audit/metadata.ts`).
+- **Error file and preview** (AC6): served only after the tuition read check above; the error file
+  download keeps `import.error_file_downloaded` (counts only).
+
 ## 5. Open items
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
@@ -2666,9 +2833,11 @@ programming errors once input went through `tuitionLedgerFilterSchema`.
 - **Payments follow-ups** (`0032`, #72): the commission job (#117) needs to read payment
   amounts as the `system` actor (a `system` clause or a definer, see "Migrated: payments");
   portal tuition reads (week 4); refunds, transfers, pauses and overdue (week 4 schema); a
-  payment-history import (#87) must write through `app_record_payment()` or a sibling definer,
-  and decides whether such payments may be undone with their import; a generic idempotency
-  store for other commands (ADR `0007`).
+  generic idempotency store for other commands (ADR `0007`). The payment-history import (#87)
+  landed with `0045` (sibling definer `app_import_payment()`, undone with its import). For #117:
+  imported payments have no `payment_recorded` request, so a `payment_voided` request for a payment
+  without an earlier `payment_recorded` one must be a no-op; whether a correction of an imported
+  payment earns commission is defaults row 107.
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.

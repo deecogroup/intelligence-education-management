@@ -46,7 +46,8 @@ export function CorrectPaymentDialog({ payment, today, backdateNoteDays }: { pay
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
   const [key, setKey] = useState("");
-  const initial = (): PaymentDraft => ({ amount: String(payment.amountVnd), method: payment.method, paidOn: toDisplayDate(payment.paidOn), note: payment.note ?? "" });
+  // An imported payment of unknown method ("other", #87 AC3) is corrected to a real method.
+  const initial = (): PaymentDraft => ({ amount: String(payment.amountVnd), method: payment.method === "other" ? "" : payment.method, paidOn: toDisplayDate(payment.paidOn), note: payment.note ?? "" });
   const [draft, setDraft] = useState<PaymentDraft>(initial);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);

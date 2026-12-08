@@ -2,6 +2,7 @@
 // items built on the server from listEnrolmentPayments(), with the day-of-payment in the tenant's
 // time zone and whether the user may void or correct each payment. The money rules stay in the
 // database; `canVoid` and `canCorrect` only decide whether the buttons are offered.
+import type { PaymentMethod } from "@/db";
 import { todayIn } from "@/lib/format/date";
 import type { PermissionContext } from "@/lib/permissions/map";
 import type { PaymentLine } from "@/modules/records";
@@ -10,7 +11,8 @@ import { canRecordPayment, canVoidPayment, type PaymentSettings } from "./servic
 export type PaymentItem = {
   id: string;
   amountVnd: number;
-  method: "cash" | "bank_transfer" | "card";
+  /** `other` only on payments from a payment-history import (#87 AC3). */
+  method: PaymentMethod;
   /** Calendar date the money was received, in the tenant's time zone (`YYYY-MM-DD`). */
   paidOn: string;
   recordedByName: string | null;

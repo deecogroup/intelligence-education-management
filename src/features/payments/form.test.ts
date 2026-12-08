@@ -91,8 +91,8 @@ describe("rules", () => {
     expect(readRecordRoles("owner")).toBe(DEFAULT_RECORD_ROLES);
   });
 
-  it("offers the methods the database accepts", () => {
-    expect([...PAYMENT_METHOD_OPTIONS]).toEqual([...PAYMENT_METHODS]);
+  it("offers the methods the database accepts, except 'other' (stored by payment imports, #87 AC3)", () => {
+    expect([...PAYMENT_METHOD_OPTIONS, "other"]).toEqual([...PAYMENT_METHODS]);
   });
 
   it("AC2: the confirmation shows the balance and the resulting credit", () => {

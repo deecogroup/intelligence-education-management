@@ -2061,7 +2061,8 @@
     "methods": {
       "cash": "Tiền mặt",
       "bank_transfer": "Chuyển khoản",
-      "card": "Thẻ"
+      "card": "Thẻ",
+      "other": "Khác"
     },
     "notActive": "Ghi danh này {status, select, finished {đã hoàn thành} cancelled {đã hủy} other {không còn hiệu lực}}. Vui lòng kiểm tra trước khi ghi nhận thanh toán.",
     "save": "Ghi nhận",

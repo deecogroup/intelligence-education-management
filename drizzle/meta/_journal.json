@@ -302,6 +302,13 @@
       "when": 1796736000000,
       "tag": "0044_tuition_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796738000000,
+      "tag": "0045_payment_import",
+      "breakpoints": true
     }
   ]
 }

@@ -14,7 +14,12 @@ import type { ErrorCode } from "@/lib/errors";
 import { parseVnd } from "@/lib/format/money";
 import { parseDisplayDate } from "@/features/payment-schedules/form";
 
-/** Payment methods (payment_method_check; glossary: Tiền mặt / Chuyển khoản / Thẻ). */
+/**
+ * Payment methods offered at the desk (payment_method_check; glossary: Tiền mặt / Chuyển khoản /
+ * Thẻ). The database also accepts `other` ("Khác"), which only a payment-history import stores
+ * for an unknown method (#87 AC3, migration 0045); a correction form that pre-fills an imported
+ * payment must show it.
+ */
 export const PAYMENT_METHOD_OPTIONS = ["cash", "bank_transfer", "card"] as const;
 export type PaymentMethodOption = (typeof PAYMENT_METHOD_OPTIONS)[number];
 

@@ -208,7 +208,7 @@ describe("import kind (import_job.kind, import_mapping.kind)", () => {
     const bad = await failsIn(
       ctx("sales"),
       sql`insert into import_job (tenant_id, branch_id, created_by, kind, file_key, file_name, headers)
-          values (${A.id}, ${B2}, ${userId("sales")}, 'payments', 'k', 'k.xlsx', '{a}')`,
+          values (${A.id}, ${B2}, ${userId("sales")}, 'refunds', 'k', 'k.xlsx', '{a}')`,
     );
     expect(bad.code).toBe("23514");
   });
@@ -276,7 +276,7 @@ describe("import kind (import_job.kind, import_mapping.kind)", () => {
     const bad = await failsIn(
       ctx("sales"),
       sql`insert into import_mapping (tenant_id, branch_id, kind, header_signature, headers, mapping, updated_by)
-          values (${A.id}, ${B2}, 'payments', 'sig-0016', '{a}', '{}'::jsonb, ${userId("sales")})`,
+          values (${A.id}, ${B2}, 'refunds', 'sig-0016', '{a}', '{}'::jsonb, ${userId("sales")})`,
     );
     expect(bad.code).toBe("23514");
   });
@@ -584,6 +584,9 @@ describe("undo exception cannot be forged (enrolment_price stamps)", () => {
 
 describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
   const downSql = readFileSync(path.resolve(import.meta.dirname, "../../drizzle/down/0016_enrolment_import.sql"), "utf8");
+  // 0045 (payment imports) has policies on import_job.kind and committed_xact, which 0016's down
+  // drops: roll it back first, as `pnpm db:rollback` would (newest first).
+  const down0045 = readFileSync(path.resolve(import.meta.dirname, "../../drizzle/down/0045_payment_import.sql"), "utf8");
 
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
@@ -624,6 +627,7 @@ describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
         DELETE FROM import_job WHERE kind = 'enrolments';
         DELETE FROM import_mapping WHERE kind = 'enrolments';
         UPDATE enrolment SET end_date = NULL WHERE end_date IS NOT NULL;`);
+      await tx.unsafe(down0045);
       await tx.unsafe(downSql);
       const [pk] = await tx<{ def: string }[]>`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'import_mapping_pkey'`;
       const [chk] = await tx<{ def: string }[]>`select pg_get_constraintdef(oid) as def from pg_constraint
