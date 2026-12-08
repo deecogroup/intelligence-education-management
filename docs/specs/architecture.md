@@ -390,13 +390,16 @@ Notes on the hub:
 |---|---|---|---|
 | `student`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()`; on `student`, writes also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I U D |
 | `import_job` | branch | `app_can_see_student_records()`; life cycle enforced by trigger `import_job_status_guard`; committed or undone jobs deleted by the owner only | S I U D |
+| `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner, the transaction that wrote it, and the undo of the import that created it (`0019`) (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
+| `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I D, U on `relationship`, `is_primary` (`0019`: a link moves only by delete and insert) |
+| `consent_record` | tenant, append-only | `app_can_see_student_records()` (`TO iem_app` since `0009`; the owner role reads with a records role or as the anonymous actor, inserts with a records role); only students the caller can see; a named guardian must be linked to the student when the row is written. Inserts also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I |
 | `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner and the transaction that wrote it (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
 | `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
-| `consent_record` | tenant, append-only | `app_can_see_student_records()` (`TO iem_app` since `0009`; the owner role reads with a records role or as the anonymous actor, inserts with a records role); only students the caller can see; a named guardian must be linked to the student when the row is written. Inserts also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I |
+| `consent_record` | tenant, append-only | `app_can_see_student_records()` (`TO iem_app` since `0009`; the owner role reads with a records role or as the anonymous actor, inserts with a role that writes student records, or as the anonymous actor a `portal` row of an active guardian account for its own guardian, `0020`); only students the caller can see; a named guardian must be linked to the student when the row is written. Inserts also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I |
 | `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
-| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`; DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1; must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
+| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`; DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1 and the row is unedited (`0019`); must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
 | `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only | S I |
 | `portal_account` | tenant | `anonymous` actor: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible; `system` none. Inserts by the app need a staff role (`TO iem_app`, `0009`); accounts are created at sign-in by `app_portal_open_account` (owner role), which may also move an account to its holder's current phone or detach (phone NULL, `0010`) an account whose holder no longer has its phone | S I U D |
 | `portal_account_student` | tenant | `anonymous` actor: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible and the student in its family; `system` none (all `TO iem_app` since `0009`). Owner role (`portal_account_student_owner`): anonymous or a records role that sees the student, new links in the family only; the sign-in syncs links | S I D |
@@ -552,8 +555,8 @@ Notes on the hub:
   portal consent not withdrawn; student: portal access, own phone, adult or consent granted by
   a linked guardian) is in the internal helper `app_portal_eligible_students` and the phone
   resolution in `app_portal_resolve_phone`; neither is executable by the app.
-- Not yet designed: a portal request context (parents reading their children's rows,
-  consent given in the portal). Teacher access to rosters is designed below.
+- Not yet designed: a portal request context (parents reading their children's rows).
+  Consent given in the portal goes through definer functions (`0020`, below). Teacher access to rosters is designed below.
 
 ### Migrated: schedule, rosters and attendance (issue #26, `drizzle/0005_schema_v2_schedule.sql`)
 
@@ -915,7 +918,7 @@ Enrolments are imported through the same job and row tables as students (#28). T
   `kind`.
 - **import_job UPDATE grant** is now column-level: everything except `kind` and the columns
   `import_job_status_guard` stamps (`committed_at`, `committed_by`, `committed_xact`,
-  `undone_at`, `undone_by`, `last_write_xact`). A column added later needs its own grant. On
+  `undone_at`, `undone_by`, `last_write_xact`; `undone_xact` from 0019). A column added later needs its own grant. On
   INSERT the guard clears the stamped columns, whatever the app sends (a column-level INSERT
   grant would refuse Drizzle, which sends `DEFAULT` for every column not given).
 - **Commit transaction stamp:** `import_job.committed_xact` (`xid8`) is the transaction that
@@ -963,6 +966,92 @@ Enrolments are imported through the same job and row tables as students (#28). T
   order differ, move the later-numbered snapshots aside (and drop the migration's own journal
   entry) while regenerating, then restore them byte-identical and check that
   `drizzle-kit generate` reports no schema changes.
+
+### Migrated: import undo (issue #31, `drizzle/0019_import_undo.sql`)
+
+Undo removes a committed job as a whole (defaults row 18), in **one** `withTenant` transaction,
+by the owner, a branch manager or sales at the job's branch. Tested as `iem_app` in
+`tests/db/import-undo.test.ts`.
+
+- **Stamps:** `student`, `student_guardian` and `enrolment` gain `last_write_xact` (`xid8`,
+  trigger `<table>_stamp_write_xact`, like `guardian`), so "edited by hand after the commit" is
+  provable: a stamp other than the job's `committed_xact`. Rows written before 0019 have NULL,
+  read as edited (an older job is undone by the owner, by hand). **Writes of other, undone
+  jobs are not edits:** `import_job.undone_xact` (`xid8`) is the undo transaction, stamped by
+  `import_job_status_guard` at the move to `undone` (cleared on INSERT, kept on every other
+  UPDATE, no app UPDATE grant). Because `last_write_xact` keeps only the latest write, the
+  student also keeps `previous_write_xact` (the stamp before the current transaction's first
+  write; trigger `student_stamp_write_xact`), and an import's commit and undo copy it onto their
+  `import_row` (`commit_previous_student_xact`, `undo_previous_student_xact`; trigger
+  `import_row_stamp_student_previous`, only in the transaction that set the job `committed` or
+  `undone`, never writable by the app; the service writes import rows after the student).
+  A student is **not** "edited" for job A when its stamp chains back to A's commit
+  (`app_import_student_stamp_excused`): the stamp is A's `committed_xact`, or the
+  `committed_xact` / `undone_xact` of another job that is now `undone`, has an `import_row` for
+  the student, and recorded there a previous stamp that itself chains back. E.g. students job A,
+  enrolments job E enrols the student, E undone (`restoreStudentStatus`): A can still be undone;
+  same for a later students job that filled empty fields and was undone (`clearStudentFields`).
+  A hand edit **anywhere** since A's commit breaks the chain and counts, including one made
+  before such a later job (review B2: A, hand edit, E, undo E: A is refused with `edited`), a
+  hand correction of a filled field, and unlinking a parent. A previous stamp of NULL (not
+  recorded, or from before 0019) is never excused. Family links, guardians and enrolments keep
+  the strict rule (no import writes another job's links, guardians or enrolments, and the
+  DELETE exceptions require the job's own stamp). Limit: stamps are per transaction, so a hand
+  edit inside a job's own commit or undo transaction cannot be told apart; the service makes
+  none. A **deleted** family link
+  leaves no row to carry a stamp, so the AFTER DELETE trigger `student_guardian_stamp_student`
+  (SECURITY INVOKER) stamps its student instead: unlinking a parent on the edit screen (#33,
+  `removeGuardian`) makes the student "edited". A link is never moved by UPDATE (`student_id`,
+  `guardian_id` have no app grant), so a link always leaves through that DELETE trigger. Every other write of the #33 edit screens
+  (`updateStudent`, including `lead_source`; `addGuardian`, `updateGuardianLink`,
+  `updateGuardian`; `recordConsent`) already writes a stamped or checked row. One stamp system:
+  0018 adds no stamps or triggers of its own. A future table or column that records a hand
+  change to a student or guardian (e.g. new contact or consent tables) must be added to
+  `app_import_used_records` in the same migration.
+- **0018 write rule:** the restrictive `student_records_*` policies
+  (`app_can_write_student_records()`: owner, branch manager, sales) admit exactly the roles
+  that may undo, so every undo step below still runs for them (branch manager tested at their
+  branch); the accountant, who reads records, still cannot undo (`42501`).
+- **`guardian.import_job_id`** (FK to `import_job`, `ON DELETE SET NULL (import_job_id)`): the
+  students job whose commit created the guardian. The commit **must** set it on every guardian
+  it inserts. Trigger `guardian_import_job_guard`: set on INSERT only, to a `students` job
+  committed by the current transaction; never set or moved on an existing guardian (`23514`);
+  clearing is allowed.
+- **Rights in the undo transaction** (after the job is set `undone`): deleting students,
+  their links (cascade) and clearing or restoring student fields need no exception (any
+  student-records role at the branch). New: an **unlinked** guardian labelled with a students
+  job that this transaction set `undone`, at one of the caller's branches, and not written
+  since the commit, is reachable by branch managers and sales (`app_can_see_unlinked_guardian`).
+  A pre-existing guardian (no label), another job's guardian, an edited guardian, or one any
+  other student still links to (any branch) is never reached. The enrolment exception (0016) now
+  also requires `enrolment.last_write_xact = committed_xact`. Refused rows are silently not
+  deleted (RLS): the service compares counts.
+- **Used check:** `app_import_used_records(p_job_id uuid) RETURNS TABLE (record_kind text,
+  record_id uuid, student_id uuid, reason text)`; `record_kind` `student | guardian | enrolment`,
+  `reason` `class | attendance | consent | portal_account | enrolment | price_changed | edited`.
+  `SECURITY DEFINER`; owner, branch manager, sales (`user` actor) only, else `42501`; a job the
+  caller cannot see raises `P0002`. Reads every branch of the tenant (the 0011 widening, context
+  restored) and returns the job's own record ids and codes only. It **locks** the job's students,
+  guardians and enrolments `FOR UPDATE` until the transaction ends. Payments are not checked
+  yet: the payments migration adds them.
+- **Undo order:** (1) `select ... from import_job where id = $1 for update` (404 if not visible,
+  409 unless `committed`); (2) `select * from app_import_used_records($1)`: any row, refuse with
+  the list; (3) `update import_job set status = 'undone' where id = $1 and status = 'committed'`
+  (the guard stamps `undone_at`/`undone_by`/`undone_xact`); (4) enrolments job: `delete from enrolment where
+  import_job_id = $1` (price rows cascade), then restore each `undo_data.previousStudentStatus`
+  (`status`, `leaving_reason`, `leaving_note` in one UPDATE, `where status = 'enrolled'`);
+  students job: `delete from student where import_job_id = $1` (links cascade, import_row
+  references cleared), then `delete from guardian g where g.import_job_id = $1 and not exists
+  (select 1 from student_guardian sg where sg.tenant_id = g.tenant_id and sg.guardian_id =
+  g.id)` (the filter is required: a guardian still linked to a visible student would fail on
+  the foreign key, `23503`), then set each `undo_data.filled` field back to NULL (field names
+  mapped through `IMPORT_FILLABLE_FIELDS`, never interpolated); (5) `update import_row set
+  status = 'undone' where import_job_id = $1 and status = 'imported'`; (6) optionally the job's
+  `summary`; (7) `import.undone`. Compare every count with what the job wrote; a mismatch throws
+  and rolls back.
+- **Audit:** `import.undone` (entity `import_job`; `kind`, `recordsRemoved`, `familiesRemoved`,
+  `enrolmentsRemoved`, `fieldsCleared`, `statusesRestored`, `rows`, counts only). The rollback
+  refuses while such entries exist.
 
 ### Migrated: message send log (issue #42, `drizzle/0007_message_send_log.sql`, `0009`; policies narrowed in `drizzle/0008_job_context_and_schedule_hardening.sql`)
 
@@ -1015,6 +1104,64 @@ Enrolments are imported through the same job and row tables as students (#28). T
 - Application-only rule (not enforced by the database): only the owner edits a parent who also has
   children at a branch outside the user's branches (defaults row 83). At database level, a branch
   manager who sees one child can still update that parent's row.
+
+### Migrated: portal consent (issue #45, `drizzle/0020_portal_consent.sql`)
+
+Hand-written; no change to `src/db/schema.ts` or `AUDIT_ACTIONS`. Rollback
+`drizzle/down/0020_portal_consent.sql` is reversible and keeps consent rows written through the
+portal (valid under the older schema, and history).
+
+- Journal order: 0020 runs after 0019_import_undo (idx 19; snapshot `prevId` = 0019's, a copy of
+  it since the schema did not change). 0020 adds no audit actions, so 0019's action list stands.
+- Functions (same pattern as the 0015 portal timetable: SECURITY DEFINER owned by `iem_owner`,
+  `search_path` pinned, EXECUTE for `iem_app` only, anonymous actor of the tenant with the
+  signed-in `portal_account_id`, `42501` for any other context):
+
+```
+app_portal_consent_status(p_portal_account_id uuid)
+  RETURNS TABLE (student_id uuid, full_name text, messages_decision text, portal_decision text,
+                 data_use_decision text)            -- 'granted' | 'withdrawn' | NULL (none)
+app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[],
+                          p_decisions text[], p_wording_version text)
+  RETURNS TABLE (consent_record_id bigint, student_id uuid, scope text, decision text,
+                 guardian_id uuid, occurred_at timestamptz)
+```
+
+  `app_portal_consent_status`: the guardian account's current students
+  (`app_portal_account_student_ids`) with the latest decision per scope (by `occurred_at`, then
+  `id`). The consent screen shows when any row has `portal_decision` not `'granted'` (#45 AC1,
+  AC6); a child whose portal consent was withdrawn is no longer eligible and is not listed.
+  Empty for a student account (students never consent for a minor, defaults row 27; an adult
+  student consenting for themselves is out of scope) and for unknown, disabled, stale or other
+  tenants' accounts.
+- `app_portal_record_consent`: element `i` of the three arrays is one decision. All or nothing.
+  Rows: `source = 'portal'`, `guardian_id` = the account's guardian,
+  `recorded_by_portal_account_id` = the account, `recorded_by_user_id` NULL, `occurred_at =
+  now()` (shared by the call; ids follow array order), `wording_version` = the placeholder
+  wording label. Errors the app maps:
+  - `P0002` (`no_data_found`) -> 404: not an active guardian account of this tenant (student
+    account, disabled, stale phone, unknown, other tenant), or a student not among its current
+    students (not linked, left, portal consent withdrawn, other tenant) (#45 AC7);
+  - `22023` (`invalid_parameter_value`) -> 400: arrays of different lengths, empty or over 100,
+    a NULL, an unknown scope or decision, the same (student, scope) twice, a wording label over
+    64 characters;
+  - `42501`: not the anonymous actor of a tenant (a bug in the caller, not a user error).
+- Declining the portal scope (AC4) is a `'withdrawn'` portal row: the child drops out of
+  `app_portal_account_student_ids` at once; when no child is left the app deletes the session
+  and audits `portal.sign_out` (the holder's own choice), then shows the sign-in page with a
+  notice. With other children left, the parent stays signed in. Declining messages only (AC5) leaves portal access as it is.
+- Policy: `consent_record_owner_insert` (`TO iem_owner`, restrictive) now allows
+  `app_can_write_student_records()` (narrowed from `app_can_see_student_records()`, as the 0018
+  note asked: a definer called by the accountant cannot write consent) or the anonymous actor
+  writing a `portal` row with no staff user, a named guardian, and an active guardian
+  `portal_account` of that guardian as `recorded_by_portal_account_id`.
+  `consent_record_visible_student` (every role) still requires the guardian to be linked to the
+  student. The app role is unchanged: its anonymous context can neither read nor insert consent
+  rows directly.
+- Audit: the app writes one `consent.recorded` per returned row (entity `student`, metadata
+  `scope`, `decision`, `source: 'portal'`, `guardianId`) in the same transaction, as the
+  anonymous actor; `audit_log_insert` is tenant-only, so no policy change was needed and no
+  action was added.
 
 ## 5. Open items
 

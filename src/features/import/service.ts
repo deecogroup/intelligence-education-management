@@ -56,6 +56,20 @@ export type ImportAuditEntry =
       };
     }
   | {
+      action: "import.undone";
+      jobId: string;
+      branchId: string;
+      metadata: {
+        kind: ImportKind;
+        recordsRemoved: number;
+        familiesRemoved: number;
+        enrolmentsRemoved: number;
+        fieldsCleared: number;
+        statusesRestored: number;
+        rows: number;
+      };
+    }
+  | {
       /** Entity: the existing student set to enrolled by an enrolment import (#30). */
       action: "import.student_enrolled";
       jobId: string;

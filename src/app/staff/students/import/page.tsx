@@ -2,9 +2,11 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
-import { branchNames, importBranches, importWizardEnabled } from "@/features/import/runtime";
+import { headers } from "next/headers";
+import { branchNames, importBranches, importHistoryRows, importWizardEnabled } from "@/features/import/runtime";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess, getBranchScope } from "@/lib/permissions";
+import { ImportHistory } from "./import-history";
 import { ImportWizard } from "./import-wizard";
 
 // Office staff screen (desktop-first, works at 375 px). Behind FEATURE_IMPORT_WIZARD.
@@ -32,7 +34,12 @@ async function ImportPageContent() {
   }
   // Active branches where the role may import (permission map), for the picker.
   // Names of every branch, to name the branch of an existing student in the check step.
-  const [branches, scope, names] = await Promise.all([importBranches(session), getBranchScope(), branchNames(session.ctx)]);
+  const [branches, scope, names, history] = await Promise.all([
+    importBranches(session),
+    getBranchScope(),
+    branchNames(session.ctx),
+    importHistoryRows(session, await headers()),
+  ]);
   // Start on the branch chosen in the switcher, when one is chosen and offered here.
   const defaultBranchId =
     scope.selected && branches.some((b) => b.id === scope.selected) ? scope.selected : undefined;
@@ -40,6 +47,7 @@ async function ImportPageContent() {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       {heading}
       <ImportWizard branches={branches} defaultBranchId={defaultBranchId} branchNames={names} />
+      <ImportHistory items={history} branchNames={names} />
     </div>
   );
 }

@@ -1,0 +1,119 @@
+// Import undo (issue #31, defaults row 18): removes everything one committed job created, all or
+// nothing, in the request's one transaction. Order (docs/specs/architecture.md, "Migrated:
+// import undo"): lock the job, ask the database which records were used since the commit
+// (app_import_used_records, which also locks them), refuse with that list if any, set the job
+// undone (the database stamps who and when; the undo exceptions need this write), then remove
+// and restore, mark the rows undone, store the counts and audit.
+//
+// Row-level security skips a refused DELETE or UPDATE without an error, so every step compares
+// what it removed with what the job wrote and throws UndoConflict on a mismatch: the whole undo
+// rolls back instead of leaving half a job behind.
+import type { ImportKind } from "@/db/schema";
+import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
+import { authorize, type PermissionContext } from "@/lib/permissions/map";
+import type { ImportHistoryItem, PreviousStudentStatus, UndoCounts, UsedRecord } from "./repository";
+import type { ImportDeps } from "./service";
+
+/** Thrown inside the undo to roll it back when the records changed under it. */
+export class UndoConflict extends Error {
+  constructor() {
+    super("import undo conflict");
+    this.name = "UndoConflict";
+  }
+}
+
+export type UndoFailure =
+  | { ok: false; status: 404 }
+  | { ok: false; status: 409; reason: "notUndoable" }
+  | { ok: false; status: 409; reason: "undoBlocked"; used: UsedRecord[] };
+
+export type UndoResult = { ok: true; counts: UndoCounts } | UndoFailure;
+
+async function undoableJob(deps: ImportDeps, ctx: PermissionContext, jobId: string) {
+  // Roles that never import get 403 before the lookup (row-level security would answer 404).
+  authorize(ctx, "write", "import", null, { entity: { type: "import_job", id: jobId } });
+  const job = await deps.repo.lockJob(ctx.tenantId, jobId);
+  if (!job) return null;
+  // The branch comes from the stored job (0007 step 3). Row-level security already hides another
+  // branch's job (404); this check is the backstop.
+  authorize(ctx, "write", "import", job.branchId, { entity: { type: "import_job", id: job.id } });
+  return job;
+}
+
+export type UndoPreview =
+  | { ok: true; kind: ImportKind; status: "committed" | "undone"; used: UsedRecord[] }
+  | { ok: false; status: 404 }
+  | { ok: false; status: 409; reason: "notUndoable" };
+
+/** Whether the job can be undone now, and if not which records block it (AC1, AC3). */
+export async function previewUndo(deps: ImportDeps, ctx: PermissionContext, input: { jobId: string }): Promise<UndoPreview> {
+  const job = await undoableJob(deps, ctx, input.jobId);
+  if (!job) return { ok: false, status: 404 };
+  if (job.status === "undone") return { ok: true, kind: job.kind, status: "undone", used: [] };
+  if (job.status !== "committed") return { ok: false, status: 409, reason: "notUndoable" };
+  return { ok: true, kind: job.kind, status: "committed", used: await deps.repo.usedRecords(ctx.tenantId, job.id) };
+}
+
+function previousStatus(undoData: Record<string, unknown> | null): PreviousStudentStatus | null {
+  const p = undoData?.previousStudentStatus as PreviousStudentStatus | undefined;
+  return p && (p.status === "lead" || p.status === "left") ? p : null;
+}
+
+function filledFields(undoData: Record<string, unknown> | null): ImportFillableField[] {
+  const filled = undoData?.filled;
+  if (!Array.isArray(filled)) return [];
+  return filled.filter((f): f is ImportFillableField => (IMPORT_FILLABLE_FIELDS as readonly string[]).includes(f as string));
+}
+
+/** Undoes a committed job (AC2, AC4, AC5). */
+export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input: { jobId: string }): Promise<UndoResult> {
+  const job = await undoableJob(deps, ctx, input.jobId);
+  if (!job) return { ok: false, status: 404 };
+  if (job.status !== "committed") return { ok: false, status: 409, reason: "notUndoable" };
+
+  // AC3: anything used since the commit blocks the whole undo; nothing is removed.
+  const used = await deps.repo.usedRecords(ctx.tenantId, job.id);
+  if (used.length > 0) return { ok: false, status: 409, reason: "undoBlocked", used };
+
+  const rows = await deps.repo.undoRows(ctx.tenantId, job.id);
+  if (!(await deps.repo.setJobUndone(ctx.tenantId, job.id))) return { ok: false, status: 409, reason: "notUndoable" };
+
+  const counts: UndoCounts = { recordsRemoved: 0, familiesRemoved: 0, enrolmentsRemoved: 0, fieldsCleared: 0, statusesRestored: 0, rows: rows.length };
+  if (job.kind === "enrolments") {
+    const expected = rows.filter((r) => r.undoData?.createdEnrolment === true).length;
+    counts.enrolmentsRemoved = await deps.repo.deleteJobEnrolments(ctx.tenantId, job.id);
+    if (counts.enrolmentsRemoved !== expected) throw new UndoConflict();
+    for (const r of rows) {
+      const previous = previousStatus(r.undoData);
+      if (!previous || !r.studentId) continue;
+      if (!(await deps.repo.restoreStudentStatus(ctx.tenantId, r.studentId, previous))) throw new UndoConflict();
+      counts.statusesRestored++;
+    }
+  } else {
+    const expected = rows.filter((r) => r.undoData?.createdStudent === true).length;
+    counts.recordsRemoved = await deps.repo.deleteJobStudents(ctx.tenantId, job.id);
+    if (counts.recordsRemoved !== expected) throw new UndoConflict();
+    // Parents the job created; one a later import's student still links to is kept (AC5).
+    counts.familiesRemoved = await deps.repo.deleteJobGuardians(ctx.tenantId, job.id);
+    for (const r of rows) {
+      const fields = filledFields(r.undoData);
+      if (fields.length === 0 || !r.studentId) continue;
+      if (!(await deps.repo.clearStudentFields(ctx.tenantId, r.studentId, fields))) throw new UndoConflict();
+      counts.fieldsCleared += fields.length;
+    }
+  }
+
+  if ((await deps.repo.markRowsUndone(ctx.tenantId, job.id)) !== rows.length) throw new UndoConflict();
+  if (job.summary) await deps.repo.setUndoSummary(ctx.tenantId, job.id, { ...job.summary, undone: counts });
+  await deps.audit({ action: "import.undone", jobId: job.id, branchId: job.branchId, metadata: { kind: job.kind, ...counts } });
+  return { ok: true, counts };
+}
+
+export const HISTORY_LIMIT = 50;
+
+/** Recent imports of the user's branches (AC1): newest first. */
+export async function importHistory(deps: ImportDeps, ctx: PermissionContext): Promise<ImportHistoryItem[]> {
+  authorize(ctx, "read", "import", null, { entity: { type: "import_job" } });
+  return deps.repo.listHistory(ctx.tenantId, { limit: HISTORY_LIMIT });
+}
+

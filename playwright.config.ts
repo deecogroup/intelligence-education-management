@@ -44,6 +44,7 @@ export default defineConfig({
         // key is a public test-only value.
         env: {
           FEATURE_IMPORT_WIZARD: "on",
+          FEATURE_PORTAL_CONSENT: "on",
           TRUSTED_PROXY_HOPS: "1",
           AUTH_EMAIL_HMAC_KEY: process.env.AUTH_EMAIL_HMAC_KEY ?? "e2e-test-only-email-hmac-key-not-secret",
           // DEPLOY_ENV=test: dev-only pages and the fake one-time code outbox (ADR 0009); the

@@ -179,7 +179,7 @@ export async function commitImport(
       email: r.data.parentEmail ?? null,
     });
   }
-  const insertedGuardians = await deps.repo.insertGuardians(ctx.tenantId, [...newGuardians.values()]);
+  const insertedGuardians = await deps.repo.insertGuardians(job, [...newGuardians.values()]);
   const newGuardianIds = new Set(insertedGuardians.map((x) => x.id));
   const guardianByPhone = new Map([...existingGuardian, ...insertedGuardians.map((x) => [x.phone, x.id] as const)]);
   const reused = new Set<string>();

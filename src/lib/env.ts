@@ -66,6 +66,15 @@ const schema = z
               : "FEATURE_IMPORT_WIZARD must be on or off",
         }),
       ),
+    // Portal consent screen (#45): "on" shows parents the consent screen before any child data
+    // when a child has no granted portal consent. Off by default until the legal check on the
+    // wording (defaults row 27); the wording is a placeholder (docs/content/portal-consent.md).
+    FEATURE_PORTAL_CONSENT: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_PORTAL_CONSENT must be on or off" })),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),
