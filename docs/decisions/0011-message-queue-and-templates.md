@@ -282,15 +282,16 @@ definer inserts the message row in the same transaction as the report** / a trig
 confirmation commit together or not at all, nothing outside the portal request has to remember
 to enqueue it, and the app needs no system context in a portal request. The message is a queued
 request like a staff one (no params, occasion, requester or delivery columns), so the worker
-still derives every value (§3, §4). The job is sent by the app after commit with the returned
-`message_id` (or picked up by the sweeper within a minute; §1).
+still derives every value (§3, §4). The jobs are sent by the app after commit with the returned
+`message_ids` (or picked up by the sweeper within a minute; §1).
 
 - The owner role (definers) gets one insert path for the anonymous actor: `message_insert`
   becomes `TO iem_app` (unchanged), `message_owner_insert` (restrictive, `TO iem_owner`) is the
   same rule OR the anonymous actor inserting exactly a queued `absence_confirmation` of a
   `portal` absence report whose account is active and linked to the student, addressed to that
   account's holder (a guardian account: the guardian, still linked; a student account: the
-  student, recipient kind `student`), and `message_portal_insert` (permissive, anonymous actor
+  student, recipient kind `student`) or, for a minor's own report, to a guardian linked to the
+  student (below), and `message_portal_insert` (permissive, anonymous actor
   of the current tenant, listed in `BRANCHLESS_PERMISSIVE_POLICIES`). The definer inserts
   without `RETURNING` or `ON CONFLICT`, so the anonymous actor still reads no message.
 - **A reply goes to the person who asked.** `student.message_recipient` (parent, student or
@@ -300,7 +301,39 @@ still derives every value (§3, §4). The job is sent by the app after commit wi
   confirmed to the student). Both use the invoker helper `app_message_portal_reply` (no grant to
   the app role). Consent, quiet hours, the type's switch and approval mode still apply. A
   confirmation requested by staff (sales, after a phone call) follows the choice as before.
-  Whether a minor's own report should also reach the parents is an open owner question (row 97).
+  The reply rule holds only while the reporting account is `active`: once it is disabled, a
+  confirmation not yet sent follows the recipient choice like any other message.
+- **A minor's own report also reaches the parents** (default taken, row 97; the owner question
+  stays open). A report filed from a student account excuses the absence and, by §3c, cancels
+  the absent notice the parents would otherwise get. Telling only the minor would let a child
+  hide an absence from the family, so when the student is a minor on the report's tenant-local
+  day (no date of birth, or under 18: the adult rule of `app_portal_eligible_students`, `0009`)
+  the definer also writes one confirmation per guardian linked to the student (`student_guardian`,
+  primary first), in the same transaction, **whatever `message_recipient`**, including
+  `student`: it is about an excused absence of a minor, which the parents are responsible for,
+  not a notice the center chose to send. Linked guardians are exactly the parents the normal
+  fan-out would message for `parent`/`both`; we chose all of them over only the primary one
+  (either parent can have filled in the absent notice's place). Consent, quiet hours and the
+  switch still apply. `app_message_portal_reply` admits exactly these rows (a guardian still
+  linked, the student a minor on the report's day, the account a student account of that
+  student), so `message_owner_insert` admits no other guardian, and an adult's own report stays
+  with the adult. Reversible: dropping the third branch of the helper and the loop in the
+  definer.
+- **Too late in the portal: started or marked sessions.** The definer refuses a report covering a
+  session the teacher has marked (`session_marked`) or that has already started
+  (`session_started`, `starts_at <= now()`): today's class that is running or over cannot be
+  excused after the fact from the portal (it would also cancel the absent notice of a class the
+  child skipped); the form says to contact the center, where staff record it (#96). A
+  repeated submit of a report already `recorded` is answered `already_recorded` before these
+  checks (and before `in_past`), so a retry after the session began or after midnight shows the
+  same success.
+- **Race with the teacher's attendance save.** The definer takes a per-student advisory lock
+  against other portal submits only; the teacher's attendance save takes no such lock. Under
+  READ COMMITTED a mark being committed while the definer runs is not seen, so a report and a
+  mark can both stand (the teacher's mark is kept; the report shows as excused pre-fill, and a
+  `recorded` report covering the session cancels the pending absent notice, §3c). The started
+  check confines this to marks taken before the session's start time, which is rare; staff can
+  correct either record. Accepted rather than locking the attendance path from the portal.
 
 ### 3c. Messages that are no longer due: `cancelled` (amendment for #98)
 

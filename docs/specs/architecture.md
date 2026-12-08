@@ -372,7 +372,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()`), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`) |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` message) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
 
@@ -1884,15 +1884,20 @@ back first and re-apply it last. Tested in `tests/db/portal-absence.test.ts`.
   `absence_report_owner_insert`: a staff context needs `app_can_write_student_records()` and a
   non-portal source; the anonymous actor only a `recorded` portal report with no session, no
   original message, no staff user, whose `portal_account_id` is an active account linked to the
-  student (`portal_account_student`). No update or delete for the anonymous actor.
+  student (`portal_account_student`), whose holder still has the account's phone, and for which
+  the student is still eligible (`app_portal_eligible_students`: the rule of
+  `app_portal_account_student_ids`, inlined). No update or delete for the anonymous actor.
 - **Policies, `message`:** `message_insert` is `TO iem_app` (unchanged); `message_owner_insert`
   (restrictive, `TO iem_owner`) = the same rule OR the anonymous actor inserting a queued
   `absence_confirmation` (no params, occasion, requester or delivery columns) of a portal report
-  of an active linked account, addressed to that account's holder
-  (`app_message_portal_reply`); `message_portal_insert` (permissive, anonymous). Message reads
-  are unchanged (the anonymous actor reads none).
-- **Worker changes:** `app_message_recipient` allows a portal reply for its reporter whatever
-  `message_recipient`; `app_message_family_guardians` does not fan out a portal reply and treats
+  of an active linked account, addressed to that account's holder or, for a student account's
+  own report while the student is a minor (no date of birth, or under 18 on the report's
+  tenant-local day), to a guardian linked to the student (`app_message_portal_reply`, which also
+  requires the reporting account to be `active`); `message_portal_insert` (permissive,
+  anonymous). Message reads are unchanged (the anonymous actor reads none).
+- **Worker changes:** `app_message_recipient` allows a portal reply (the reporter, or a linked
+  guardian of a minor's own report) whatever `message_recipient`, while the reporting account is
+  active (disabled since: the recipient choice applies); `app_message_family_guardians` does not fan out a portal reply and treats
   `cancelled` as final; `app_message_render_values` gains `cancelled` (re-created; last column);
   `message_guard` freezes `cancelled`. Invoker helpers without grant to the app role:
   `app_message_portal_reply(...)`, `app_message_obsolete(type, related type, related id,
@@ -1903,22 +1908,28 @@ back first and re-apply it last. Tested in `tests/db/portal-absence.test.ts`.
 ```sql
 app_portal_absence_sessions(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date)
   RETURNS TABLE (class_session_id uuid, class_id uuid, class_name text, starts_at timestamptz,
-                 ends_at timestamptz, session_day date, status text, attendance_taken boolean)
+                 ends_at timestamptz, session_day date, status text, attendance_taken boolean,
+                 started boolean)
   -- STABLE. Sessions not cancelled on tenant-local days in [from, to] of classes the student is
   -- on the roster of that day (sessionsInRange's rule), in time order; attendance_taken = the
-  -- student's attendance exists (the form refuses those). Empty when not eligible or a date is
-  -- NULL; 22023 when p_to < p_from or more than 62 days.
+  -- student's attendance exists, started = starts_at <= now() (the form refuses both). Empty
+  -- when not eligible or a date is NULL; 22023 when p_to < p_from or more than 62 days.
 app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)
   RETURNS TABLE (outcome text, absence_report_id uuid, branch_id uuid, class_session_ids uuid[],
-                 message_id uuid)
-  -- VOLATILE. outcome: recorded | already_recorded (same account, student, dates and reason:
-  -- nothing written, the earlier report's id) | not_found | invalid_range | in_past (p_from
-  -- before tenant-local today) | session_marked (class_session_ids = the marked sessions).
+                 message_ids uuid[])
+  -- VOLATILE. outcome, checked in this order: not_found | invalid_range | already_recorded
+  -- (a `recorded` report of the same account, student, dates and reason: nothing written, the
+  -- earlier report's id; also after midnight or once the session began) | in_past (p_from
+  -- before tenant-local today) | session_marked (class_session_ids = the marked sessions) |
+  -- session_started (a covered session has starts_at <= now(); class_session_ids = those) |
   -- recorded: one absence_report (source portal, status recorded, the reason, no session,
-  -- portal_account_id, recorded_by NULL, branch = the student's) and one absence_confirmation
-  -- message (queued, to the account's guardian, or the student for a student account),
-  -- message_id = its id. 22023 for a NULL, blank or > 500 character reason. Per-student
-  -- advisory lock (a row lock on student needs an UPDATE policy the anonymous actor lacks).
+  -- portal_account_id, recorded_by NULL, branch = the student's) and its absence_confirmation
+  -- messages (queued): the account holder's first (the guardian, or the student for a student
+  -- account), then for a student account of a minor one per linked guardian (primary first,
+  -- whatever message_recipient; defaults row 97); message_ids = their ids ('{}' for every other
+  -- outcome). 22023 for a NULL or > 500 character reason or one of only white space, control
+  -- and invisible format characters (zero-width, bidi marks, BOM). Per-student advisory lock (a
+  -- row lock on student needs an UPDATE policy the anonymous actor lacks).
 ```
 
 - **How the app calls them (#97):** in the portal request's `withTenant(anonymousContext(tenantId))`
@@ -1926,12 +1937,12 @@ app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from da
   (404 on an empty result for an unknown child is the app's choice: no rows also means "no
   sessions"; check the child against `app_portal_children` first). Submit: normalise the reason
   as `recordAbsenceSchema` does, call `app_portal_record_absence` in a savepoint (22023 →
-  `validation.invalid`), map the outcome (`not_found` → 404; `in_past`, `session_marked` →
-  the refusal with "contact the center"; `invalid_range` → field error); on `recorded` write
+  `validation.invalid`), map the outcome (`not_found` → 404; `in_past`, `session_marked`,
+  `session_started` → the refusal with "contact the center"; `invalid_range` → field error); on `recorded` write
   `absence.recorded` (entity `absence_report`, `branchId`, metadata `studentId`, `fromDate`,
   `toDate`, `mergedCount: 0`, `mergedIds: []`, `lessonCount`, `source: "portal"`,
   `portalAccountId`; never the reason) as `{ type: "anonymous" }`, and send the
-  `message.deliver` job for `message_id` with the jobs sender on the same `tx` (else the sweeper
+  `message.deliver` job for each of `message_ids` with the jobs sender on the same `tx` (else the sweeper
   delivers it within a minute). `already_recorded`: show the same success, no audit, no job.
 - **How the worker and slice B use it (#98):** the teacher's attendance save enqueues, for each
   student saved `absent` without a `recorded` report (`app_session_absences`), one

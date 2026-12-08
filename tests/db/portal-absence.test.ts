@@ -104,7 +104,8 @@ type Fixture = {
   sCancelled: string;
   s3: string;
   s40: string;
-  /** Session of the class today at 10:00 local (for marked attendance). */
+  /** Session of the class today that has already started (one minute ago, or at local midnight
+   *  just after it): starts_at <= now() for the whole test transaction. */
   sToday: string;
   roster: Map<string, string>;
 };
@@ -189,7 +190,15 @@ async function fixture(tx: Tx): Promise<Fixture> {
                     (${day}::date + time '11:30') at time zone ${tz}, ${status}) returning id`,
       )
     ).id;
-  const sToday = await session(1, today, "scheduled");
+  const sToday = (
+    await one<{ id: string }>(
+      tx,
+      sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, status)
+          select ${A.id}, ${B1}, ${classId}, 1, x.at, x.at + interval '90 minutes', 'scheduled'
+            from (select greatest((${today}::date + time '00:00') at time zone ${tz}, now() - interval '1 minute') as at) x
+          returning id`,
+    )
+  ).id;
   const s1 = await session(2, addDays(today, 1), "scheduled");
   const sCancelled = await session(3, addDays(today, 2), "cancelled");
   const s3 = await session(4, addDays(today, 3), "scheduled");
@@ -222,20 +231,62 @@ async function mark(tx: Tx, f: Fixture, sessionId: string, studentId: string, st
                        on conflict (tenant_id, class_session_id, student_id) do update set status = excluded.status`);
 }
 
-type SessionRow = { class_session_id: string; class_name: string; session_day: string; status: string; attendance_taken: boolean };
+type SessionRow = { class_session_id: string; class_name: string; session_day: string; status: string; attendance_taken: boolean; started: boolean };
 const sessions = (tx: Tx, account: string, student: string, from: string, to: string) =>
   rows<SessionRow>(
     tx,
-    sql`select class_session_id, class_name, session_day::text, status, attendance_taken
+    sql`select class_session_id, class_name, session_day::text, status, attendance_taken, started
           from app_portal_absence_sessions(${account}, ${student}, ${from}::date, ${to}::date)`,
   );
-type Recorded = { outcome: string; absence_report_id: string | null; branch_id: string | null; class_session_ids: string[]; message_id: string | null };
+type Recorded = { outcome: string; absence_report_id: string | null; branch_id: string | null; class_session_ids: string[]; message_ids: string[] };
 const record = (tx: Tx, account: string, student: string, from: string, to: string, reason: string | null = REASON) =>
   one<Recorded>(
     tx,
-    sql`select outcome, absence_report_id, branch_id, class_session_ids, message_id
+    sql`select outcome, absence_report_id, branch_id, class_session_ids, message_ids
           from app_portal_record_absence(${account}, ${student}, ${from}::date, ${to}::date, ${reason})`,
   );
+/**
+ * As the owner: a student with their own portal account, on the fixture class roster, linked to
+ * the fixture guardian and to a second guardian, with portal consent from the fixture guardian
+ * (a minor needs it, ADR 0010). dob: an ISO date or null (unknown). Returns to the anonymous context.
+ */
+async function ownAccountStudent(tx: Tx, f: Fixture, dob: string | null) {
+  await setRequestContext(tx, ownerCtx());
+  const phone = newPhone();
+  const { id } = await one<{ id: string }>(
+    tx,
+    sql`insert into student (tenant_id, branch_id, student_code, status, full_name, date_of_birth, phone, portal_access)
+        values (${A.id}, ${B1}, ${`PA-${randomUUID().slice(0, 8)}`}, 'enrolled', 'Trần Em Tự Báo (Mẫu)', ${dob}::date, ${phone}, true)
+        returning id`,
+  );
+  const e = await one<{ id: string }>(
+    tx,
+    sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+        values (${A.id}, ${B1}, ${id}, ${COURSE.id}, '2020-01-01') returning id`,
+  );
+  const ce = await one<{ id: string }>(
+    tx,
+    sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+        values (${A.id}, ${B1}, ${f.classId}, ${e.id}, ${id}, '2020-01-01') returning id`,
+  );
+  f.roster.set(id, ce.id);
+  const other = await one<{ id: string }>(
+    tx,
+    sql`insert into guardian (tenant_id, full_name, phone) values (${A.id}, 'Bố Em Tự Báo (Mẫu)', ${newPhone()}) returning id`,
+  );
+  await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship, is_primary)
+                       values (${A.id}, ${id}, ${f.guardianId}, 'mother', true), (${A.id}, ${id}, ${other.id}, 'father', false)`);
+  await tx.execute(sql`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, recorded_by_user_id)
+                       values (${A.id}, ${id}, ${f.guardianId}, 'portal', 'granted', 'staff', ${userOf("owner").id})`);
+  const acc = await one<{ id: string }>(
+    tx,
+    sql`insert into portal_account (tenant_id, kind, student_id, phone) values (${A.id}, 'student', ${id}, ${phone}) returning id`,
+  );
+  await tx.execute(sql`insert into portal_account_student (tenant_id, portal_account_id, student_id) values (${A.id}, ${acc.id}, ${id})`);
+  await setRequestContext(tx, anon());
+  return { student: id, account: acc.id, otherGuardian: other.id };
+}
+
 /** As the owner (sees every report and message of the branch). */
 async function written(tx: Tx, studentId: string) {
   await setRequestContext(tx, ownerCtx());
@@ -261,10 +312,10 @@ describe("app_portal_absence_sessions (#97 AC2, AC4)", () => {
       await mark(tx, f, f.sToday, f.an, "present");
       await setRequestContext(tx, anon());
       const r = await sessions(tx, f.guardianAccount, f.an, f.today, addDays(f.today, 3));
-      expect(r.map((x) => [x.class_session_id, x.session_day, x.status, x.attendance_taken])).toEqual([
-        [f.sToday, f.today, "scheduled", true],
-        [f.s1, addDays(f.today, 1), "scheduled", false],
-        [f.s3, addDays(f.today, 3), "scheduled", false],
+      expect(r.map((x) => [x.class_session_id, x.session_day, x.status, x.attendance_taken, x.started])).toEqual([
+        [f.sToday, f.today, "scheduled", true, true],
+        [f.s1, addDays(f.today, 1), "scheduled", false, false],
+        [f.s3, addDays(f.today, 3), "scheduled", false, false],
       ]);
       expect(r[0].class_name).toMatch(/^Lớp PA-/);
       // A day without sessions (AC2: the form shows its message).
@@ -310,6 +361,7 @@ describe("app_portal_record_absence (#97 AC3-AC5)", () => {
       const f = await fixture(tx);
       const r = await record(tx, f.guardianAccount, f.an, addDays(f.today, 1), addDays(f.today, 3));
       expect(r).toMatchObject({ outcome: "recorded", branch_id: B1, class_session_ids: [f.s1, f.s3] });
+      expect(r.message_ids).toHaveLength(1);
       const w = await written(tx, f.an);
       expect(w.reports).toEqual([
         {
@@ -327,7 +379,7 @@ describe("app_portal_record_absence (#97 AC3-AC5)", () => {
       ]);
       expect(w.messages).toEqual([
         {
-          id: r.message_id,
+          id: r.message_ids[0],
           branch_id: B1,
           message_type: "absence_confirmation",
           recipient_kind: "guardian",
@@ -362,7 +414,7 @@ describe("app_portal_record_absence (#97 AC3-AC5)", () => {
         absence_report_id: first.absence_report_id,
         branch_id: B1,
         class_session_ids: [f.s1],
-        message_id: null,
+        message_ids: [],
       });
       expect((await written(tx, f.an)).messages.length).toBe(1);
       // Not merged (defaults row 88): an overlapping range is its own report with its own confirmation.
@@ -372,6 +424,10 @@ describe("app_portal_record_absence (#97 AC3-AC5)", () => {
       expect(w.reports.length).toBe(2);
       // One transaction: equal created_at, so compare as sets.
       expect(w.messages.map((m) => m.related_id).sort()).toEqual([first.absence_report_id, other.absence_report_id].sort());
+      // A repeat after the teacher marked the session is still the same report, not session_marked.
+      await mark(tx, f, f.s1, f.an, "excused");
+      await setRequestContext(tx, anon());
+      expect((await record(tx, f.guardianAccount, f.an, addDays(f.today, 1), addDays(f.today, 1))).outcome).toBe("already_recorded");
     });
   });
 
@@ -399,14 +455,48 @@ describe("app_portal_record_absence (#97 AC3-AC5)", () => {
       expect((await record(tx, f.guardianAccount, f.an, addDays(f.today, -1), addDays(f.today, 1))).outcome).toBe("in_past");
       expect((await record(tx, f.guardianAccount, f.an, addDays(f.today, 2), addDays(f.today, 1))).outcome).toBe("invalid_range");
       expect((await record(tx, f.guardianAccount, f.an, f.today, addDays(f.today, 62))).outcome).toBe("invalid_range");
-      for (const reason of [null, "   ", "x".repeat(501)]) {
+      // Blank: white space, control, zero-width and other invisible characters only.
+      for (const reason of [null, "", "   ", "x".repeat(501), "\u200b\u200c\u200d", "\u00a0\u3000\t\n", "\ufeff\u2060\u202f", "\u200e\u2028"]) {
         expect(
           await codeOf(tx, sql`select * from app_portal_record_absence(${f.guardianAccount}, ${f.an}, ${f.today}::date, ${f.today}::date, ${reason})`),
         ).toBe("22023");
       }
       expect(await written(tx, f.an)).toEqual({ reports: [], messages: [] });
-      // Today itself is allowed (a session later today that is not marked yet).
+      // A Vietnamese letter with invisible characters around it is a reason.
+      expect((await record(tx, f.guardianAccount, f.an, addDays(f.today, 3), addDays(f.today, 3), "\u200bố\u00a0")).outcome).toBe("recorded");
+      // Today itself is allowed while today's session has not started yet.
+      await setRequestContext(tx, ownerCtx());
+      await tx.execute(sql`update class_session set starts_at = now() + interval '1 minute', ends_at = now() + interval '91 minutes'
+                            where id = ${f.sToday}`);
+      await setRequestContext(tx, anon());
       expect((await record(tx, f.guardianAccount, f.an, f.today, f.today)).outcome).toBe("recorded");
+    });
+  });
+
+  it("refuses dates with a session that has already started (session_started), naming it; a repeat stays already_recorded", async () => {
+    await inRolledBack(async (tx) => {
+      const f = await fixture(tx);
+      // Today's class is running (or over) and the teacher has not marked it yet.
+      expect(await record(tx, f.guardianAccount, f.an, f.today, addDays(f.today, 3))).toEqual({
+        outcome: "session_started",
+        absence_report_id: null,
+        branch_id: null,
+        class_session_ids: [f.sToday],
+        message_ids: [],
+      });
+      expect(await written(tx, f.an)).toEqual({ reports: [], messages: [] });
+      // The form lists it as started.
+      expect((await sessions(tx, f.guardianAccount, f.an, f.today, f.today)).map((x) => x.started)).toEqual([true]);
+      // From tomorrow on is fine.
+      const r = await record(tx, f.guardianAccount, f.an, addDays(f.today, 1), addDays(f.today, 3));
+      expect(r.outcome).toBe("recorded");
+      // A report that is no longer `recorded` is not a repeat: the same submit records anew.
+      await setRequestContext(tx, ownerCtx());
+      await tx.execute(sql`update absence_report set status = 'needs_review' where id = ${r.absence_report_id}`);
+      await setRequestContext(tx, anon());
+      const again = await record(tx, f.guardianAccount, f.an, addDays(f.today, 1), addDays(f.today, 3));
+      expect(again.outcome).toBe("recorded");
+      expect(again.absence_report_id).not.toBe(r.absence_report_id);
     });
   });
 
@@ -420,7 +510,7 @@ describe("app_portal_record_absence (#97 AC3-AC5)", () => {
         absence_report_id: null,
         branch_id: null,
         class_session_ids: [f.sToday],
-        message_id: null,
+        message_ids: [],
       });
       expect(await written(tx, f.an)).toEqual({ reports: [], messages: [] });
       // Another child's mark does not matter.
@@ -557,6 +647,83 @@ describe("insert paths of absence_report and message (#97)", () => {
       updated: "1",
     });
   });
+
+  it("the owner role's anonymous context writes a parent's copy only for a minor's own report, to a linked parent", async () => {
+    const out: Record<string, string> = {};
+    try {
+      await owner.begin(async (tx) => {
+        const setCtx = async (s: Record<string, string>) => {
+          for (const [k, v] of Object.entries(s)) await tx`select set_config(${k}, ${v}, true)`;
+        };
+        await setCtx(contextSettings(ownerCtx()));
+        const g = async (name: string) =>
+          (await tx<{ id: string }[]>`insert into guardian (tenant_id, full_name, phone) values (${A.id}, ${name}, ${newPhone()}) returning id`)[0].id;
+        const linked = await g("Mẹ Được Báo (Mẫu)");
+        const unlinked = await g("Người Lạ (Mẫu)");
+        const own = async (dob: string) => {
+          const phone = newPhone();
+          const [st] = await tx<{ id: string }[]>`
+            insert into student (tenant_id, branch_id, student_code, status, full_name, date_of_birth, phone, portal_access)
+            values (${A.id}, ${B1}, ${`PA-${randomUUID().slice(0, 8)}`}, 'enrolled', 'Học Viên Tự Báo (Mẫu)', ${dob}::date, ${phone}, true)
+            returning id`;
+          await tx`insert into student_guardian (tenant_id, student_id, guardian_id, relationship) values (${A.id}, ${st.id}, ${linked}, 'mother')`;
+          await tx`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, recorded_by_user_id)
+                   values (${A.id}, ${st.id}, ${linked}, 'portal', 'granted', 'staff', ${userOf("owner").id})`;
+          const [pa] = await tx<{ id: string }[]>`
+            insert into portal_account (tenant_id, kind, student_id, phone) values (${A.id}, 'student', ${st.id}, ${phone}) returning id`;
+          await tx`insert into portal_account_student (tenant_id, portal_account_id, student_id) values (${A.id}, ${pa.id}, ${st.id})`;
+          return { student: st.id, account: pa.id };
+        };
+        const minor = await own("2020-01-01");
+        const adult = await own("2000-01-01");
+        await setCtx(contextSettings(anon()));
+        const attempt = async (key: string, q: () => Promise<unknown>) => {
+          await tx`savepoint s`;
+          try {
+            await q();
+            out[key] = "ok";
+            await tx`release savepoint s`;
+          } catch (e) {
+            out[key] = (e as { code?: string }).code ?? "unknown";
+            await tx`rollback to savepoint s`;
+          }
+        };
+        const report = async (x: { student: string; account: string }) => {
+          const id = randomUUID();
+          await tx`insert into absence_report (id, tenant_id, branch_id, student_id, from_date, to_date, reason, source, status, portal_account_id)
+                   values (${id}, ${A.id}, ${B1}, ${x.student}, '2099-01-01', '2099-01-01', ${REASON}, 'portal', 'recorded', ${x.account})`;
+          return id;
+        };
+        const msg = (student: string, kind: string, guardian: string | null, related: string) =>
+          tx`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id)
+             values (${A.id}, ${B1}, 'absence_confirmation', ${kind}, ${student}, ${guardian}, 'absence_report', ${related})`;
+        const rm = await report(minor);
+        const ra = await report(adult);
+        await attempt("minorSelf", () => msg(minor.student, "student", null, rm));
+        await attempt("minorLinkedParent", () => msg(minor.student, "guardian", linked, rm));
+        await attempt("minorUnlinkedGuardian", () => msg(minor.student, "guardian", unlinked, rm));
+        await attempt("adultSelf", () => msg(adult.student, "student", null, ra));
+        await attempt("adultParent", () => msg(adult.student, "guardian", linked, ra));
+        // Eligibility in the report policy: a minor whose portal consent is withdrawn.
+        await setCtx(contextSettings(ownerCtx()));
+        await tx`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, recorded_by_user_id)
+                 values (${A.id}, ${minor.student}, ${linked}, 'portal', 'withdrawn', 'staff', ${userOf("owner").id})`;
+        await setCtx(contextSettings(anon()));
+        await attempt("noLongerEligible", () => report(minor));
+        throw new Rollback();
+      });
+    } catch (e) {
+      if (!(e instanceof Rollback)) throw e;
+    }
+    expect(out).toEqual({
+      minorSelf: "ok",
+      minorLinkedParent: "ok",
+      minorUnlinkedGuardian: "42501",
+      adultSelf: "ok",
+      adultParent: "42501",
+      noLongerEligible: "42501",
+    });
+  });
 });
 
 describe("delivering the confirmation (#97 AC3)", () => {
@@ -573,11 +740,11 @@ describe("delivering the confirmation (#97 AC3)", () => {
       await setRequestContext(tx, ownerCtx());
       await tx.execute(sql`update student set message_recipient = 'student' where id = ${f.an}`);
       await setRequestContext(tx, system());
-      expect(await facts(tx, r.message_id!)).toMatchObject({ recipient_allowed: true, linked: true });
+      expect(await facts(tx, r.message_ids[0])).toMatchObject({ recipient_allowed: true, linked: true });
       const v = await one<Record<string, unknown>>(
         tx,
         sql`select related_ok, cancelled, absence_from::text, absence_to::text, student_name
-              from app_message_render_values(${r.message_id})`,
+              from app_message_render_values(${r.message_ids[0]})`,
       );
       expect(v).toEqual({ related_ok: true, cancelled: false, absence_from: addDays(f.today, 1), absence_to: addDays(f.today, 3), student_name: "Nguyễn Văn An Báo Nghỉ (Mẫu)" });
       // Control: a staff-requested confirmation follows the choice as before.
@@ -605,8 +772,61 @@ describe("delivering the confirmation (#97 AC3)", () => {
       const r = await record(tx, f.studentAccount, f.dung, addDays(f.today, 1), addDays(f.today, 1));
       await setRequestContext(tx, system());
       // message_recipient defaults to `parent`, which would forward a student-kind request.
-      expect(await guardians(tx, r.message_id!)).toEqual([]);
-      expect(await facts(tx, r.message_id!)).toMatchObject({ recipient_allowed: true, linked: true });
+      expect(await guardians(tx, r.message_ids[0])).toEqual([]);
+      expect(await facts(tx, r.message_ids[0])).toMatchObject({ recipient_allowed: true, linked: true });
+    });
+  });
+  it("a minor's own report is also confirmed to every linked parent, whatever the recipient choice (defaults row 97)", async () => {
+    for (const dob of ["minor", "unknown", "18 today"] as const) {
+      await inRolledBack(async (tx) => {
+        const f = await fixture(tx);
+        const { adult } = await one<{ adult: string }>(tx, sql`select (${f.today}::date - interval '18 years')::date::text as adult`);
+        const birth = dob === "minor" ? addDays(f.today, -3650) : dob === "unknown" ? null : adult;
+        const em = await ownAccountStudent(tx, f, birth);
+        await setRequestContext(tx, ownerCtx());
+        await tx.execute(sql`update student set message_recipient = 'student' where id = ${em.student}`);
+        await setRequestContext(tx, anon());
+        const r = await record(tx, em.account, em.student, addDays(f.today, 1), addDays(f.today, 1));
+        expect(r.outcome).toBe("recorded");
+        const w = await written(tx, em.student);
+        if (dob === "18 today") {
+          // An adult on the report's day (the birthday counts, as for portal eligibility): only the student.
+          expect(r.message_ids).toHaveLength(1);
+          expect(w.messages.map((m) => [m.recipient_kind, m.guardian_id])).toEqual([["student", null]]);
+          return;
+        }
+        expect(r.message_ids).toHaveLength(3);
+        // The student's own first, then the primary guardian, then the other.
+        const byId = new Map(w.messages.map((m) => [m.id as string, m]));
+        expect(r.message_ids.map((id) => [byId.get(id)!.recipient_kind, byId.get(id)!.guardian_id])).toEqual([
+          ["student", null],
+          ["guardian", f.guardianId],
+          ["guardian", em.otherGuardian],
+        ]);
+        for (const m of w.messages) expect(m).toMatchObject({ related_id: r.absence_report_id, status: "queued", requested_by: null });
+        await setRequestContext(tx, system());
+        for (const id of r.message_ids) {
+          expect(await facts(tx, id)).toMatchObject({ recipient_allowed: true, linked: true });
+          expect(await guardians(tx, id)).toEqual([]);
+        }
+        // An unlinked parent no longer receives it.
+        await setRequestContext(tx, ownerCtx());
+        await tx.execute(sql`delete from student_guardian where student_id = ${em.student} and guardian_id = ${em.otherGuardian}`);
+        await setRequestContext(tx, system());
+        expect(await facts(tx, r.message_ids[2])).toMatchObject({ recipient_allowed: false, linked: false, phone: null });
+      });
+    }
+  });
+
+  it("a confirmation whose reporting account was disabled since falls back to the recipient choice", async () => {
+    await inRolledBack(async (tx) => {
+      const f = await fixture(tx);
+      const r = await record(tx, f.guardianAccount, f.an, addDays(f.today, 1), addDays(f.today, 1));
+      await setRequestContext(tx, ownerCtx());
+      await tx.execute(sql`update student set message_recipient = 'student' where id = ${f.an}`);
+      await tx.execute(sql`update portal_account set status = 'disabled' where id = ${f.guardianAccount}`);
+      await setRequestContext(tx, system());
+      expect(await facts(tx, r.message_ids[0])).toMatchObject({ recipient_allowed: false, phone: null });
     });
   });
 });

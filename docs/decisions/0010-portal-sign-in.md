@@ -299,8 +299,10 @@ consent (`0020`, `app_portal_record_consent`) and, since `0037` (#97), the absen
 (`app_portal_absence_sessions`, `app_portal_record_absence`). For the absence form the owner
 role has anonymous-only insert and read policies on `absence_report` and one insert path on
 `message` (the confirmation, ADR `0011` §3b); restrictive owner-role policies keep those
-inserts to a `recorded` portal report of an active account linked to the student and its one
-confirmation. The anonymous context of the app role still reads and writes neither table.
+inserts to a `recorded` portal report of an active account linked to a student it is still
+eligible for (`app_portal_eligible_students`, the holder still having the account's phone) and
+its confirmations (to the reporter, and for a minor's own report to the linked guardians, ADR
+`0011` §3b). The anonymous context of the app role still reads and writes neither table.
 
 ## Consequences
 

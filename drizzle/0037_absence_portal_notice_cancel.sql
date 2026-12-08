@@ -7,18 +7,22 @@
 --
 -- #97, the portal absence form (definers in the anonymous context, as 0015/0020/0031):
 -- * app_portal_absence_sessions(): the sessions a report for a child and dates would cover,
---   with whether attendance is already taken (the form lists them before the parent confirms).
+--   with whether attendance is already taken and whether the session has started (the form
+--   lists them before the parent confirms).
 -- * app_portal_record_absence(): records one `portal` report (no merging, defaults row 88) and,
---   in the same transaction, its one `absence_confirmation` message to the account holder; the
---   worker's sweeper (or a job the app sends after commit) delivers it.
+--   in the same transaction, its `absence_confirmation` message to the account holder and, for
+--   a minor's own report, one to each linked guardian (defaults row 97); the worker's sweeper
+--   (or a job the app sends after commit) delivers them. Refused once a covered session has
+--   started or been marked.
 -- * absence_report: the portal's insert and read paths for the owner role (the anonymous actor
---   has no branch), restricted to portal rows of an active account linked to the student; the
---   app role may no longer insert `portal` rows itself (closes the open item of 0022).
+--   has no branch), restricted to portal rows of an active account linked to an eligible
+--   student; the app role may no longer insert `portal` rows itself (closes the open item of
+--   0022).
 -- * message: the portal's one insert path for the owner role: a queued absence confirmation of
---   a portal report, addressed to the account holder who reported it. A confirmation of a
---   portal report goes to the reporter whatever the student's recipient choice (a reply, not a
---   notice): app_message_recipient allows it and app_message_family_guardians does not fan it
---   out.
+--   a portal report, addressed to the account holder who reported it or, for a minor's own
+--   report, to a linked guardian. A confirmation of a portal report goes to them whatever the
+--   student's recipient choice (a reply, not a notice): app_message_recipient allows it and
+--   app_message_family_guardians does not fan it out.
 -- #98, cancellable absent notices:
 -- * status `cancelled` (final, message_guard): the worker withdraws a message that is no
 --   longer due when it picks it up; app_message_render_values gains a `cancelled` column. For
@@ -76,9 +80,11 @@ ALTER POLICY absence_report_insert ON absence_report
 --   as the app role, and inserts no `portal` row;
 -- * the anonymous actor inserts portal rows only: source `portal`, status `recorded`, a date
 --   range (no session), no original message, no staff user (absence_report_stamp sets
---   recorded_by NULL before the check), and an active portal account that is linked to the
---   student (portal_account_student, the account's current family). The definer below adds
---   the eligibility, date and attendance rules.
+--   recorded_by NULL before the check), and an active portal account whose holder still has
+--   the account's phone, linked to the student (portal_account_student), with the student
+--   still eligible (app_portal_eligible_students): the rule of app_portal_account_student_ids
+--   (0009), inlined because that definer raises outside the anonymous context. The definer
+--   below adds the date, session and attendance rules.
 -- The system actor inserts nothing through a definer yet (automatic Zalo/email reports, week 4,
 -- add their clause). No UPDATE or DELETE for the anonymous actor: portal reports are not edited
 -- or cancelled from the portal (#97 out of scope).
@@ -99,16 +105,31 @@ CREATE POLICY absence_report_owner_insert ON absence_report AS RESTRICTIVE FOR I
                                        WHERE pa.tenant_id = absence_report.tenant_id
                                          AND pa.id = absence_report.portal_account_id
                                          AND pa.status = 'active'
-                                         AND l.student_id = absence_report.student_id), false));
+                                         AND l.student_id = absence_report.student_id
+                                         AND (EXISTS (SELECT 1 FROM guardian g
+                                                       WHERE g.tenant_id = pa.tenant_id AND g.id = pa.guardian_id
+                                                         AND g.phone = pa.phone)
+                                              OR EXISTS (SELECT 1 FROM student s
+                                                          WHERE s.tenant_id = pa.tenant_id AND s.id = pa.student_id
+                                                            AND s.phone = pa.phone))
+                                         AND absence_report.student_id IN (
+                                               SELECT e.id FROM app_portal_eligible_students(
+                                                 pa.kind, coalesce(pa.guardian_id, pa.student_id)) e(id))), false));
 --> statement-breakpoint
 
 -- ===== A portal reply: the confirmation of a portal report (#97 AC3) ============================
 -- app_message_portal_reply: true when, in the current tenant, the message is an absence
--- confirmation of a `portal` absence report of this student and branch, addressed to the holder
--- of the account that sent the report (a guardian account: that guardian; a student account:
--- the student, recipient kind `student`). Such a message answers the person who reported, so
--- it goes to them whatever the student's recipient choice (message_recipient is about notices
--- the center starts), and it is not fanned out to the family. SECURITY INVOKER with no grant to
+-- confirmation of a `portal` absence report of this student and branch, sent from a portal
+-- account that is still `active`, and addressed to
+-- * the holder of that account (a guardian account: that guardian; a student account: the
+--   student, recipient kind `student`), or
+-- * for a student account's own report while the student is a minor on the report's date (no
+--   date of birth, or under 18 on the tenant-local day the report was created; the adult rule
+--   of app_portal_eligible_students, 0009), a guardian linked to the student (student_guardian):
+--   the parents are told of an excused absence their child reported (defaults row 97).
+-- Such a message answers the report, so it goes to them whatever the student's recipient
+-- choice (message_recipient is about notices the center starts), and it is not fanned out to
+-- the family (the definer writes the parents' copies itself). SECURITY INVOKER with no grant to
 -- the app role (as app_message_related_holds): reached only from the owner-role policy below
 -- and the worker's definers, so it runs as iem_owner (anonymous: absence_report_portal_read,
 -- portal_account_owner_select; system: every branch, portal_account_owner_select).
@@ -124,9 +145,19 @@ CREATE FUNCTION app_message_portal_reply(p_message_type text, p_related_type tex
              JOIN public.portal_account pa ON pa.tenant_id = a.tenant_id AND pa.id = a.portal_account_id
             WHERE a.tenant_id = public.app_current_tenant_id() AND a.id = p_related_id
               AND a.student_id = p_student_id AND a.branch_id = p_branch_id AND a.source = 'portal'
+              AND pa.status = 'active'
               AND ((p_recipient_kind = 'guardian' AND pa.kind = 'guardian' AND pa.guardian_id = p_guardian_id)
                    OR (p_recipient_kind = 'student' AND p_guardian_id IS NULL AND pa.kind = 'student'
-                       AND pa.student_id = p_student_id))), false) $$;
+                       AND pa.student_id = p_student_id)
+                   OR (p_recipient_kind = 'guardian' AND pa.kind = 'student' AND pa.student_id = p_student_id
+                       AND EXISTS (SELECT 1 FROM public.student_guardian sg
+                                    WHERE sg.tenant_id = a.tenant_id AND sg.student_id = p_student_id
+                                      AND sg.guardian_id = p_guardian_id)
+                       AND EXISTS (SELECT 1 FROM public.student s JOIN public.tenant t ON t.id = s.tenant_id
+                                    WHERE s.tenant_id = a.tenant_id AND s.id = p_student_id
+                                      AND (s.date_of_birth IS NULL
+                                           OR s.date_of_birth + interval '18 years'
+                                              > (a.created_at AT TIME ZONE t.time_zone)::date))))), false) $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION app_message_portal_reply(text, text, uuid, text, uuid, uuid, uuid) FROM PUBLIC;
 --> statement-breakpoint
@@ -136,8 +167,9 @@ REVOKE ALL ON FUNCTION app_message_portal_reply(text, text, uuid, text, uuid, uu
 -- role gets message_owner_insert: the same rule, OR the anonymous actor inserting exactly the
 -- confirmation of a portal report: a queued request like a staff one (no params, occasion,
 -- requester, rendering, attempt, channel, error, provider id or cost), type
--- absence_confirmation, a portal reply (above) whose report came from an active account still
--- linked to the student, and for a guardian recipient a guardian still linked to the student.
+-- absence_confirmation, a portal reply (above: to the reporter, or to a linked guardian of a
+-- minor who reported for themselves) whose report came from an active account still linked to
+-- the student, and for a guardian recipient a guardian still linked to the student.
 -- With message_portal_insert (permissive, anonymous actor of the current tenant: the anonymous
 -- actor has no branch) this is the only message the portal's definers can write. The definer
 -- inserts without RETURNING or ON CONFLICT (the report is new, so the idempotency key is free),
@@ -186,7 +218,8 @@ CREATE POLICY message_portal_insert ON message FOR INSERT TO iem_owner
 
 -- ===== app_message_recipient: a portal reply goes to the reporter (#97 AC3) =====================
 -- Same function as 0030, except recipient_allowed: also true for a portal reply
--- (app_message_portal_reply), whatever the student's message_recipient.
+-- (app_message_portal_reply: the reporter, or a linked guardian of a minor's own report),
+-- whatever the student's message_recipient.
 CREATE OR REPLACE FUNCTION app_message_recipient(p_message_id uuid)
   RETURNS TABLE (recipient_kind text, phone text, linked boolean, in_branch boolean, message_recipient text,
                  recipient_allowed boolean, student_status text, messages_consent text)
@@ -248,7 +281,8 @@ $$;
 
 -- ===== app_message_family_guardians: no fan-out of a portal reply; `cancelled` is final =========
 -- Same function as 0033, except: no rows for a portal reply (it answers the student who
--- reported, app_message_recipient allows the student), and `cancelled` counts as final.
+-- reported, app_message_recipient allows the student; for a minor the definer has written the
+-- guardians' copies itself), and `cancelled` counts as final.
 CREATE OR REPLACE FUNCTION app_message_family_guardians(p_message_id uuid)
   RETURNS TABLE (guardian_id uuid)
   LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -427,19 +461,21 @@ GRANT EXECUTE ON FUNCTION app_message_render_values(uuid) TO iem_app;
 -- app_absence_sessions(student, from, to): the student's sessions on tenant-local days in
 -- [from, to] that are not cancelled, of any class the student is on the roster of that day
 -- (joined_on <= day, left_on NULL or >= day), in time order; with whether the student's
--- attendance is already taken. The rule of sessionsInRange (src/features/absences/service.ts,
--- #96). SECURITY INVOKER with no grant to the app role: reached only through the two portal
--- definers below, as iem_owner in the anonymous context (class, class_session, class_enrolment
--- and attendance *_portal_read policies of 0015/0031).
+-- attendance is already taken, and whether the session has started (starts_at <= now(), the
+-- transaction's time). The rule of sessionsInRange (src/features/absences/service.ts, #96).
+-- SECURITY INVOKER with no grant to the app role: reached only through the two portal definers
+-- below, as iem_owner in the anonymous context (class, class_session, class_enrolment and
+-- attendance *_portal_read policies of 0015/0031).
 CREATE FUNCTION app_absence_sessions(p_student_id uuid, p_from date, p_to date)
   RETURNS TABLE (class_session_id uuid, class_id uuid, class_name text, starts_at timestamptz, ends_at timestamptz,
-                 session_day date, status text, attendance_taken boolean)
+                 session_day date, status text, attendance_taken boolean, started boolean)
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, public, pg_temp
   AS $$ SELECT cs.id, c.id, c.name, cs.starts_at, cs.ends_at, (cs.starts_at AT TIME ZONE t.time_zone)::date,
                cs.status,
                EXISTS (SELECT 1 FROM public.attendance a
-                        WHERE a.tenant_id = cs.tenant_id AND a.class_session_id = cs.id AND a.student_id = p_student_id)
+                        WHERE a.tenant_id = cs.tenant_id AND a.class_session_id = cs.id AND a.student_id = p_student_id),
+               cs.starts_at <= now()
           FROM public.class_session cs
           JOIN public.tenant t ON t.id = cs.tenant_id
           JOIN public.class c ON c.tenant_id = cs.tenant_id AND c.id = cs.class_id
@@ -456,15 +492,16 @@ REVOKE ALL ON FUNCTION app_absence_sessions(uuid, date, date) FROM PUBLIC;
 --> statement-breakpoint
 -- app_portal_absence_sessions(account, student, from, to): what the form lists before the parent
 -- confirms (#97 AC2, AC4): the sessions a report for these dates would cover
--- (app_absence_sessions), with attendance_taken = the teacher already marked the student (the
--- form refuses those, AC4). Any dates, also past ones (the form says which days can no longer
--- be reported). Empty when the student is not one of the account's eligible students (another
--- family, a student account for someone else: the page answers 404) or a date is NULL; 22023
--- when p_to is before p_from or the range is longer than 62 days (MAX_ABSENCE_DAYS, defaults
--- row 88); 42501 outside the anonymous context of a tenant.
+-- (app_absence_sessions), with attendance_taken = the teacher already marked the student and
+-- started = the session has already begun (the form refuses both, AC4: "contact the center").
+-- Any dates, also past ones (the form says which days can no longer be reported). Empty when
+-- the student is not one of the account's eligible students (another family, a student account
+-- for someone else: the page answers 404) or a date is NULL; 22023 when p_to is before p_from or
+-- the range is longer than 62 days (MAX_ABSENCE_DAYS, defaults row 88); 42501 outside the
+-- anonymous context of a tenant.
 CREATE FUNCTION app_portal_absence_sessions(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date)
   RETURNS TABLE (class_session_id uuid, class_id uuid, class_name text, starts_at timestamptz, ends_at timestamptz,
-                 session_day date, status text, attendance_taken boolean)
+                 session_day date, status text, attendance_taken boolean, started boolean)
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp
   AS $$
@@ -485,11 +522,13 @@ $$;
 --> statement-breakpoint
 -- app_portal_record_absence(account, student, from, to, reason): the parent's (or the student's
 -- own, #97 AC5) report. One row:
---   outcome            'recorded'          a new `portal` report and its confirmation;
---                      'already_recorded'  the same account already reported exactly this
---                                          (same student, dates and reason): a repeated submit
---                                          (double tap, retried request); nothing new is written,
---                                          absence_report_id is the earlier report;
+--   outcome            'recorded'          a new `portal` report and its confirmation(s);
+--                      'already_recorded'  the same account already has a `recorded` report of
+--                                          exactly this (same student, dates and reason): a
+--                                          repeated submit (double tap, retried request, also
+--                                          one retried after midnight or after the session
+--                                          began); nothing new is written, absence_report_id
+--                                          is the earlier report;
 --                      'not_found'         the student is not one of the account's eligible
 --                                          students (another family, a stale or disabled
 --                                          account, another tenant's: the page answers 404);
@@ -498,19 +537,33 @@ $$;
 --                                          the form suggests calling the center);
 --                      'session_marked'    the teacher already took the student's attendance of
 --                                          a covered session (AC4); class_session_ids = those;
+--                      'session_started'   a covered session (not marked) has already started
+--                                          (starts_at <= now()): today's class that is running
+--                                          or over cannot be excused from the portal after the
+--                                          fact (AC4, as session_marked: "contact the center");
+--                                          class_session_ids = those;
 --   absence_report_id  the report (recorded, already_recorded), else NULL;
 --   branch_id          the report's branch = the student's home branch (as staff reports,
 --                      absence_report_guard), for the audit entry; NULL when nothing is recorded;
 --   class_session_ids  the covered sessions (app_absence_sessions; empty when the dates have
 --                      none: the report is still recorded, AC2's message is the form's), or the
---                      marked ones for session_marked; '{}' otherwise;
---   message_id         the confirmation (recorded only): an absence_confirmation, queued now,
---                      related to the report, to the account holder (a guardian account: that
---                      guardian; a student account: the student, recipient kind `student`). The
---                      worker delivers it (sweeper, or a job the app sends after commit with this
---                      id); app_message_recipient lets it reach the reporter whatever the
---                      student's recipient choice; consent, quiet hours and the type's on/off
---                      switch still apply.
+--                      marked / started ones for session_marked / session_started; '{}'
+--                      otherwise;
+--   message_ids        the confirmations (recorded only; '{}' otherwise), each an
+--                      absence_confirmation, queued now, related to the report:
+--                      first the account holder's (a guardian account: that guardian; a student
+--                      account: the student, recipient kind `student`), then, for a student
+--                      account whose student is a minor today (no date of birth, or under 18 in
+--                      the tenant's time zone), one per guardian linked to the student
+--                      (student_guardian, primary first), whatever the student's recipient
+--                      choice (defaults row 97: the parents of a minor learn of an excused
+--                      absence their child reported, which also cancels their absent notice,
+--                      #98). The worker delivers them (sweeper, or jobs the app sends after
+--                      commit with these ids); app_message_recipient lets them through whatever
+--                      the recipient choice; consent, quiet hours and the type's on/off switch
+--                      still apply.
+-- Checks run in this order: reason (raises), invalid_range, not_found, then under the lock
+-- already_recorded, in_past, session_marked, session_started.
 -- The report: source `portal`, status `recorded`, the reason, the dates, no session, the
 -- account as portal_account_id, recorded_by NULL; never merged with other reports (defaults
 -- row 88). Teachers see it as an excused pre-mark (app_session_absences); nothing writes
@@ -518,12 +571,15 @@ $$;
 -- Concurrency: one portal report per student at a time (a transaction-level advisory lock on
 -- the tenant and student; a row lock on student needs an UPDATE policy the anonymous actor does
 -- not have), so a double submit finds the first report. Staff writes (#96) touch staff reports
--- only and need no lock against this one.
--- Raises 22023 for a reason that is NULL, blank or longer than 500 characters (the app trims and
+-- only and need no lock against this one. A teacher's mark committed while this runs is not
+-- seen (READ COMMITTED; ADR 0011 §3b): the report and the mark then both stand. The started
+-- check confines that race to marks taken before the session starts.
+-- Raises 22023 for a reason that is NULL, longer than 500 characters, or has nothing but white
+-- space, control, zero-width and other invisible format characters (the app trims and
 -- normalises it first, as #96), and 42501 outside the anonymous context of a tenant.
 CREATE FUNCTION app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date,
                                           p_reason text)
-  RETURNS TABLE (outcome text, absence_report_id uuid, branch_id uuid, class_session_ids uuid[], message_id uuid)
+  RETURNS TABLE (outcome text, absence_report_id uuid, branch_id uuid, class_session_ids uuid[], message_ids uuid[])
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp
   AS $$
@@ -536,21 +592,29 @@ DECLARE
   v_guardian uuid;
   v_today date;
   v_branch uuid;
+  v_minor boolean;
   v_report uuid;
   v_message uuid;
+  v_messages uuid[] := '{}';
   v_sessions uuid[];
   v_marked uuid[];
+  v_started uuid[];
+  g record;
 BEGIN
-  IF p_reason IS NULL OR btrim(p_reason) = '' OR char_length(p_reason) > 500 THEN
+  -- Blank: only white space ([:space:], NBSP and the Unicode spaces), control characters, and
+  -- zero-width / bidi / other invisible format characters (U+180E, U+200B-U+200F,
+  -- U+2028-U+202F, U+205F-U+206F, U+FEFF).
+  IF p_reason IS NULL OR char_length(p_reason) > 500
+     OR p_reason ~ '^[[:space:][:cntrl:]  ᠎ -‏ -  -⁯　﻿]*$' THEN
     RAISE EXCEPTION 'a reason of 1 to 500 characters is required'
       USING ERRCODE = 'invalid_parameter_value';
   END IF;
   IF p_from IS NULL OR p_to IS NULL OR p_to < p_from OR p_to - p_from + 1 > 62 THEN
-    RETURN QUERY SELECT 'invalid_range'::text, NULL::uuid, NULL::uuid, '{}'::uuid[], NULL::uuid;
+    RETURN QUERY SELECT 'invalid_range'::text, NULL::uuid, NULL::uuid, '{}'::uuid[], '{}'::uuid[];
     RETURN;
   END IF;
   IF p_student_id IS NULL OR NOT p_student_id = ANY (v_ids) THEN
-    RETURN QUERY SELECT 'not_found'::text, NULL::uuid, NULL::uuid, '{}'::uuid[], NULL::uuid;
+    RETURN QUERY SELECT 'not_found'::text, NULL::uuid, NULL::uuid, '{}'::uuid[], '{}'::uuid[];
     RETURN;
   END IF;
   SELECT pa.kind, pa.guardian_id INTO v_kind, v_guardian
@@ -559,36 +623,45 @@ BEGIN
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('app_portal_record_absence:' || v_tenant::text || ':' || p_student_id::text, 0));
 
-  SELECT (now() AT TIME ZONE t.time_zone)::date INTO v_today FROM public.tenant t WHERE t.id = v_tenant;
-  IF p_from < v_today THEN
-    RETURN QUERY SELECT 'in_past'::text, NULL::uuid, NULL::uuid, '{}'::uuid[], NULL::uuid;
-    RETURN;
-  END IF;
-  SELECT s.branch_id INTO v_branch FROM public.student s WHERE s.tenant_id = v_tenant AND s.id = p_student_id;
+  SELECT s.branch_id, (s.date_of_birth IS NULL OR s.date_of_birth + interval '18 years' > (now() AT TIME ZONE t.time_zone)::date),
+         (now() AT TIME ZONE t.time_zone)::date
+    INTO v_branch, v_minor, v_today
+    FROM public.student s JOIN public.tenant t ON t.id = s.tenant_id
+   WHERE s.tenant_id = v_tenant AND s.id = p_student_id;
   SELECT coalesce(array_agg(x.class_session_id ORDER BY x.starts_at, x.class_session_id), '{}'),
          coalesce(array_agg(x.class_session_id ORDER BY x.starts_at, x.class_session_id)
-                    FILTER (WHERE x.attendance_taken), '{}')
-    INTO v_sessions, v_marked
+                    FILTER (WHERE x.attendance_taken), '{}'),
+         coalesce(array_agg(x.class_session_id ORDER BY x.starts_at, x.class_session_id)
+                    FILTER (WHERE x.started), '{}')
+    INTO v_sessions, v_marked, v_started
     FROM public.app_absence_sessions(p_student_id, p_from, p_to) x;
 
   SELECT a.id INTO v_report
     FROM public.absence_report a
-   WHERE a.tenant_id = v_tenant AND a.student_id = p_student_id AND a.source = 'portal'
+   WHERE a.tenant_id = v_tenant AND a.student_id = p_student_id AND a.source = 'portal' AND a.status = 'recorded'
      AND a.portal_account_id = p_portal_account_id AND a.class_session_id IS NULL
      AND a.from_date = p_from AND a.to_date = p_to AND a.reason = p_reason
    ORDER BY a.created_at, a.id
    LIMIT 1;
   IF v_report IS NOT NULL THEN
-    RETURN QUERY SELECT 'already_recorded'::text, v_report, v_branch, v_sessions, NULL::uuid;
+    RETURN QUERY SELECT 'already_recorded'::text, v_report, v_branch, v_sessions, '{}'::uuid[];
+    RETURN;
+  END IF;
+  IF p_from < v_today THEN
+    RETURN QUERY SELECT 'in_past'::text, NULL::uuid, NULL::uuid, '{}'::uuid[], '{}'::uuid[];
     RETURN;
   END IF;
   IF cardinality(v_marked) > 0 THEN
-    RETURN QUERY SELECT 'session_marked'::text, NULL::uuid, NULL::uuid, v_marked, NULL::uuid;
+    RETURN QUERY SELECT 'session_marked'::text, NULL::uuid, NULL::uuid, v_marked, '{}'::uuid[];
+    RETURN;
+  END IF;
+  IF cardinality(v_started) > 0 THEN
+    RETURN QUERY SELECT 'session_started'::text, NULL::uuid, NULL::uuid, v_started, '{}'::uuid[];
     RETURN;
   END IF;
 
   v_report := gen_random_uuid();
-  -- No RETURNING: the ids are generated here, so the insert needs no read policy.
+  -- No RETURNING: the ids are generated here, so the inserts need no read policy.
   INSERT INTO public.absence_report (id, tenant_id, branch_id, student_id, from_date, to_date, class_session_id,
                                      reason, source, status, portal_account_id)
   VALUES (v_report, v_tenant, v_branch, p_student_id, p_from, p_to, NULL, p_reason, 'portal', 'recorded',
@@ -599,7 +672,20 @@ BEGIN
   VALUES (v_message, v_tenant, v_branch, 'absence_confirmation',
           CASE WHEN v_kind = 'guardian' THEN 'guardian' ELSE 'student' END, p_student_id,
           CASE WHEN v_kind = 'guardian' THEN v_guardian END, 'absence_report', v_report);
-  RETURN QUERY SELECT 'recorded'::text, v_report, v_branch, v_sessions, v_message;
+  v_messages := ARRAY[v_message];
+  IF v_kind = 'student' AND v_minor THEN
+    FOR g IN SELECT sg.guardian_id FROM public.student_guardian sg
+              WHERE sg.tenant_id = v_tenant AND sg.student_id = p_student_id
+              ORDER BY sg.is_primary DESC, sg.guardian_id LOOP
+      v_message := gen_random_uuid();
+      INSERT INTO public.message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id,
+                                  related_type, related_id)
+      VALUES (v_message, v_tenant, v_branch, 'absence_confirmation', 'guardian', p_student_id, g.guardian_id,
+              'absence_report', v_report);
+      v_messages := v_messages || v_message;
+    END LOOP;
+  END IF;
+  RETURN QUERY SELECT 'recorded'::text, v_report, v_branch, v_sessions, v_messages;
 END
 $$;
 --> statement-breakpoint
