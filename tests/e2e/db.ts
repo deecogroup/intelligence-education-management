@@ -224,6 +224,7 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
   await asOwner(t, async (tx) => {
     // Attendance taken in the tests (#41) blocks deleting the roster rows and sessions, and so
     // do lesson reports (#92).
+    await tx.execute(sql`delete from exercise where class_session_id in (select id from class_session where class_id = ${f.classId})`);
     await tx.execute(sql`delete from lesson_report where class_id = ${f.classId}`);
     await tx.execute(sql`delete from attendance where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
@@ -366,6 +367,15 @@ export async function lessonReportOf(t: SeedCenter, sessionId: string): Promise<
     )) as unknown as StoredLessonReport[];
     return row ?? null;
   });
+}
+
+/** A session's stored exercises (#93), in order. */
+export async function exercisesOf(t: SeedCenter, sessionId: string): Promise<{ title: string; due_date: string; instructions: string | null }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(
+      sql`select title, due_date::text, instructions from exercise where class_session_id = ${sessionId} order by sort_order`,
+    )) as unknown as { title: string; due_date: string; instructions: string | null }[],
+  );
 }
 
 export type TeacherLoginFixture = { userId: string; teacherId: string; email: string };

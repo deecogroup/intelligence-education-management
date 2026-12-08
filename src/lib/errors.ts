@@ -95,6 +95,7 @@ export const ERROR_CODES = [
   "lesson_report.reason_required",
   "lesson_report.carry_over_required",
   "lesson_report.session_cancelled",
+  "lesson_report.due_before_session",
   // Import from Excel (#26-#28): upload, column mapping, check and commit.
   "import.too_large",
   "import.too_many_rows",
@@ -212,6 +213,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "lesson_report.reason_required": 422,
   "lesson_report.carry_over_required": 422,
   "lesson_report.session_cancelled": 409,
+  "lesson_report.due_before_session": 422,
   "import.too_large": 413,
   "import.too_many_rows": 400,
   "import.empty": 400,
