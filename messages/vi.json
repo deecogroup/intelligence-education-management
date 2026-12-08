@@ -596,7 +596,11 @@
       "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
       "range_too_long": "Mỗi lần báo vắng tối đa 62 ngày. Vui lòng tách thành nhiều lần.",
       "already_started": "Lần báo vắng này đã bắt đầu nên không xóa được.",
-      "in_past": "Không ghi nhận vắng cho ngày đã qua. Hãy chọn từ hôm nay trở đi."
+      "in_past": "Không ghi nhận vắng cho ngày đã qua. Hãy chọn từ hôm nay trở đi.",
+      "too_far_ahead": "Ngày bắt đầu quá xa. Vui lòng chọn ngày gần hơn hoặc liên hệ trung tâm."
+    },
+    "portal": {
+      "consent_pending": "Vui lòng xác nhận đồng ý trước khi dùng cổng thông tin."
     },
     "attendance": {
       "not_open": "Chưa đến giờ điểm danh. Điểm danh mở lúc {time} ngày {date}.",
@@ -1906,8 +1910,8 @@
     "successSelf": "Trung tâm đã ghi nhận báo vắng của bạn từ ngày {from} đến ngày {to}.",
     "successSelfDay": "Trung tâm đã ghi nhận báo vắng của bạn ngày {date}.",
     "successLessons": "{count, plural, =0 {Không có buổi học nào trong những ngày này.} other {Giáo viên sẽ thấy học viên vắng có phép ở # buổi học.}}",
-    "successMessageChild": "Phụ huynh sẽ nhận tin nhắn xác nhận từ trung tâm.",
-    "successMessageSelf": "Bạn sẽ nhận tin nhắn xác nhận từ trung tâm.",
+    "successMessageChild": "Nếu phụ huynh đã đồng ý nhận tin nhắn, trung tâm sẽ gửi tin nhắn xác nhận.",
+    "successMessageSelf": "Nếu bạn đã đồng ý nhận tin nhắn, trung tâm sẽ gửi tin nhắn xác nhận.",
     "another": "Báo vắng thêm",
     "backHome": "Về trang chủ",
     "failed": "Chưa gửi được. Vui lòng thử lại.",

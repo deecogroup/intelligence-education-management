@@ -18,6 +18,21 @@ export const REASON_NOTE_MAX = 400;
 /** The database's limit of absence_report.reason. */
 export const REASON_MAX = 500;
 
+/** Tenant setting: how many days ahead a portal report may start (defaults row 98). */
+export const PORTAL_MAX_DAYS_AHEAD_SETTING = "absence.portal_max_days_ahead";
+export const DEFAULT_PORTAL_MAX_DAYS_AHEAD = 365;
+const MAX_DAYS_AHEAD_LIMIT = 3650;
+
+/** The setting's JSON value: a whole number 0 to 3650, else the default. */
+export function readPortalMaxDaysAhead(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_DAYS_AHEAD_LIMIT ? value : DEFAULT_PORTAL_MAX_DAYS_AHEAD;
+}
+
+/** The start day is further ahead than the center allows (the later end is bounded by the range limit). */
+export function horizonError(fromDate: string, today: string, maxDaysAhead: number): Record<string, "absences.too_far_ahead"> | null {
+  return daysBetween(today, fromDate) > maxDaysAhead ? { fromDate: "absences.too_far_ahead" } : null;
+}
+
 const requiredDate = optionalDate.pipe(z.string("validation.required"));
 
 /** As recordAbsenceSchema (#96): NFC, trimmed, runs of white space as one space. */

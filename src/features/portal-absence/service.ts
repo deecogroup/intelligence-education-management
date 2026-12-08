@@ -13,8 +13,8 @@
 // the job the worker's sweeper still delivers it within a minute. A repeated submit
 // (already_recorded) shows the same success and writes nothing.
 import "server-only";
-import { sql } from "drizzle-orm";
-import type { Tx } from "@/db";
+import { and, eq, sql } from "drizzle-orm";
+import { tenantSetting, type Tx } from "@/db";
 import { toLocal } from "@/features/classes/plan";
 import { portalChildren, portalTimeZone } from "@/features/portal-timetable/service";
 import { selectChild, showChildSwitcher, type PortalChild } from "@/features/portal-timetable/selection";
@@ -26,6 +26,9 @@ import { deliverPayload } from "@/lib/messaging/queue/queues";
 import { fieldErrors } from "@/features/students/schemas";
 import {
   composeReason,
+  horizonError,
+  PORTAL_MAX_DAYS_AHEAD_SETTING,
+  readPortalMaxDaysAhead,
   mapOutcome,
   previewAbsenceSchema,
   previewRefusal,
@@ -129,6 +132,15 @@ export async function loadPortalAbsenceForm(tx: Tx, account: Account, requested:
   };
 }
 
+/** absence.portal_max_days_ahead of the request's center (defaults row 98). */
+async function maxDaysAhead(tx: Tx, tenantId: string): Promise<number> {
+  const [row] = await tx
+    .select({ value: tenantSetting.value })
+    .from(tenantSetting)
+    .where(and(eq(tenantSetting.tenantId, tenantId), eq(tenantSetting.key, PORTAL_MAX_DAYS_AHEAD_SETTING)));
+  return readPortalMaxDaysAhead(row?.value);
+}
+
 /** True when the student is one the account may see now (app_portal_children). */
 async function isChild(tx: Tx, account: Account, studentId: string): Promise<boolean> {
   const children = await portalChildren(tx, account.portalAccountId);
@@ -142,6 +154,8 @@ export async function previewPortalAbsence(tx: Tx, account: Account, raw: unknow
   const input = parsed.data;
   const bad = rangeError(input);
   if (bad) return invalid(bad);
+  const far = horizonError(input.fromDate, todayIn(await portalTimeZone(tx), now), await maxDaysAhead(tx, account.tenantId));
+  if (far) return invalid(far);
   // No rows also means "no sessions": another family's child must be a 404, not an empty list.
   if (!(await isChild(tx, account, input.studentId))) return fail("not_found");
 
@@ -186,12 +200,14 @@ export type SubmitDeps = {
  * and sends its confirmation job(s). A refusal (past day, marked or started session) is a result
  * for the form, not an error.
  */
-export async function submitPortalAbsence(tx: Tx, account: Account, raw: unknown, deps: SubmitDeps): Promise<Result<PortalAbsenceSubmitted>> {
+export async function submitPortalAbsence(tx: Tx, account: Account, raw: unknown, deps: SubmitDeps, now = new Date()): Promise<Result<PortalAbsenceSubmitted>> {
   const parsed = submitAbsenceSchema.safeParse(raw);
   if (!parsed.success) return invalid(fieldErrors(parsed.error));
   const input = parsed.data;
   const bad = rangeError(input);
   if (bad) return invalid(bad);
+  const far = horizonError(input.fromDate, todayIn(await portalTimeZone(tx), now), await maxDaysAhead(tx, account.tenantId));
+  if (far) return invalid(far);
   const reason = composeReason(input.reasonChoice, input.reasonNote, deps.reasonText);
 
   const rows = await refusingInvalid(

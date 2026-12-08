@@ -14,6 +14,7 @@ import {
   type PortalAbsencePreview,
   type PortalAbsenceSubmitted,
 } from "@/features/portal-absence/service";
+import { portalConsentPending } from "@/features/portal-consent/guard";
 import { portalTimetableEnabled } from "@/features/portal-timetable/flag";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requirePortal } from "@/lib/auth/portal";
@@ -23,12 +24,16 @@ export async function previewPortalAbsenceAction(input: unknown): Promise<Result
   const session = await requirePortal();
   // Child data only while the consent step is on (portal-timetable/flag.ts).
   if (!portalTimetableEnabled()) return fail("not_found");
+  // The page redirects to the consent screen; a direct post is refused the same way (as a Result).
+  if (await portalConsentPending(session)) return fail("portal.consent_pending");
   return withTenant(anonymousContext(session.tenantId), (tx) => previewPortalAbsence(tx, session, input));
 }
 
 export async function submitPortalAbsenceAction(input: unknown): Promise<Result<PortalAbsenceSubmitted>> {
   const session = await requirePortal();
   if (!portalTimetableEnabled()) return fail("not_found");
+  // The page redirects to the consent screen; a direct post is refused the same way (as a Result).
+  if (await portalConsentPending(session)) return fail("portal.consent_pending");
   const request = auditRequestFromHeaders(await headers());
   const t = await getTranslations("portalAbsence");
   const reasonText = {

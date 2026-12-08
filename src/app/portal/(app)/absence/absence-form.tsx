@@ -16,6 +16,8 @@ import { formatDate, formatTimeRange } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 import { previewPortalAbsenceAction, submitPortalAbsenceAction } from "./actions";
 
+const SHOWN_FIELDS = ["fromDate", "toDate", "reasonChoice", "reasonNote"];
+
 type Recorded = Extract<PortalAbsenceSubmitted, { kind: "recorded" }>;
 
 // Issue #97: dates (AC1), a reason (quick choice and free text, AC1), the sessions that would be
@@ -95,7 +97,9 @@ export function AbsenceForm({
       then(r.data);
       return;
     }
-    if (r.error.fields) {
+    // Field errors are shown only for fields the form has; anything else is the generic message.
+    const shown = Object.keys(r.error.fields ?? {}).some((name) => SHOWN_FIELDS.includes(name));
+    if (shown) {
       setError(r.error);
       setFailed(null);
     } else {

@@ -3,6 +3,8 @@ import vi from "../../../messages/vi.json";
 import { MAX_ABSENCE_DAYS } from "@/features/absences/schema";
 import {
   composeReason,
+  horizonError,
+  readPortalMaxDaysAhead,
   isBlank,
   mapOutcome,
   previewAbsenceSchema,
@@ -126,5 +128,21 @@ describe("portal absence form (#97): outcomes", () => {
     expect(previewRefusal(range, "2026-12-11", [{ attendanceTaken: true, started: true }])).toBe("in_past");
     expect(previewRefusal(range, "2026-12-10", [{ attendanceTaken: false, started: true }, { attendanceTaken: true, started: true }])).toBe("session_marked");
     expect(previewRefusal(range, "2026-12-10", [free, { attendanceTaken: false, started: true }])).toBe("session_started");
+  });
+});
+
+describe("start-date horizon", () => {
+  it("reads the setting as a whole number of days, else 365", () => {
+    expect(readPortalMaxDaysAhead(30)).toBe(30);
+    expect(readPortalMaxDaysAhead(0)).toBe(0);
+    for (const bad of [undefined, null, "30", -1, 1.5, 99999]) expect(readPortalMaxDaysAhead(bad)).toBe(365);
+  });
+  it("refuses a start day beyond the limit as a field error", () => {
+    expect(horizonError("2026-02-10", "2026-01-11", 30)).toBeNull();
+    expect(horizonError("2026-02-11", "2026-01-11", 30)).toEqual({ fromDate: "absences.too_far_ahead" });
+  });
+  it("has Vietnamese text for the new codes", () => {
+    expect(vi.errors.absences.too_far_ahead).toBeTruthy();
+    expect(vi.errors.portal.consent_pending).toBeTruthy();
   });
 });

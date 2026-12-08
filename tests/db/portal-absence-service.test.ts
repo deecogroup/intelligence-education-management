@@ -462,3 +462,39 @@ describe("submitPortalAbsence (#97 AC3, AC4, AC5)", () => {
     }, anon());
   });
 });
+
+describe("start-date horizon (#97, defaults row 98)", () => {
+  const setHorizon = async (tx: Tx, days: unknown) => {
+    await setRequestContext(tx, ownerCtx());
+    await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'absence.portal_max_days_ahead', ${JSON.stringify(days)}::jsonb)`);
+    await setRequestContext(tx, anon());
+  };
+  it("refuses a start date beyond 365 days by default, on the preview and the submit, writing nothing", async () => {
+    await inRolledBack(async (tx) => {
+      const f = await fixture(tx);
+      const far = addDays(f.today, 366);
+      const fields = { fromDate: "absences.too_far_ahead" };
+      expect(await previewPortalAbsence(tx, f.guardian, { studentId: f.an, fromDate: far })).toMatchObject({ ok: false, error: { fields } });
+      const d = deps();
+      const r = await submitPortalAbsence(tx, f.guardian, { studentId: f.an, fromDate: far, reasonChoice: "sick" }, d);
+      expect(r).toMatchObject({ ok: false, error: { fields } });
+      expect(d.jobs.sendDeliver).not.toHaveBeenCalled();
+      expect((await written(tx, f.an)).reports).toHaveLength(0);
+      expect((await previewPortalAbsence(tx, f.guardian, { studentId: f.an, fromDate: addDays(f.today, 365) })).ok).toBe(true);
+    }, anon());
+  });
+  it("follows the tenant setting, and a malformed value falls back to 365", async () => {
+    await inRolledBack(async (tx) => {
+      const f = await fixture(tx);
+      await setHorizon(tx, 30);
+      const at = (n: number) => previewPortalAbsence(tx, f.guardian, { studentId: f.an, fromDate: addDays(f.today, n) });
+      expect((await at(30)).ok).toBe(true);
+      expect(await at(31)).toMatchObject({ ok: false, error: { fields: { fromDate: "absences.too_far_ahead" } } });
+    }, anon());
+    await inRolledBack(async (tx) => {
+      const f = await fixture(tx);
+      await setHorizon(tx, "soon");
+      expect((await previewPortalAbsence(tx, f.guardian, { studentId: f.an, fromDate: addDays(f.today, 365) })).ok).toBe(true);
+    }, anon());
+  });
+});

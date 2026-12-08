@@ -123,7 +123,7 @@ test("a parent previews the sessions, sends the report and gets a confirmation q
   await expect(success).toContainText("Đã gửi báo vắng");
   await expect(success).toContainText(`Trung tâm đã ghi nhận báo vắng của học viên ${first.fullName} từ ngày ${ddmmyyyy(day0)} đến ngày ${ddmmyyyy(day2)}.`);
   await expect(success).toContainText("Giáo viên sẽ thấy học viên vắng có phép ở 2 buổi học.");
-  await expect(success).toContainText("Phụ huynh sẽ nhận tin nhắn xác nhận từ trung tâm.");
+  await expect(success).toContainText("trung tâm sẽ gửi tin nhắn xác nhận.");
   await expectNoHorizontalScroll(page);
   await shot(page, info, "success");
   const w = await portalAbsenceOf(SEED.A, first.id);
@@ -199,7 +199,7 @@ test("a student reports for themself; a session that has started is refused with
   await expect(page.getByTestId("absence-session")).toHaveCount(1);
   await page.getByRole("button", { name: "Gửi báo vắng" }).click();
   await expect(page.getByTestId("absence-success")).toContainText(`Trung tâm đã ghi nhận báo vắng của bạn ngày ${ddmmyyyy(day1)}.`);
-  await expect(page.getByTestId("absence-success")).toContainText("Bạn sẽ nhận tin nhắn xác nhận từ trung tâm.");
+  await expect(page.getByTestId("absence-success")).toContainText("trung tâm sẽ gửi tin nhắn xác nhận.");
   const w = await portalAbsenceOf(SEED.A, f.adult.id);
   expect(w.reports.map((r) => r.reason)).toEqual(["Việc gia đình"]);
   expect(w.messages).toEqual([{ id: expect.any(String), recipient_kind: "student", status: "queued", job: true }]);

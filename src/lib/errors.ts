@@ -30,6 +30,9 @@ export const ERROR_CODES = [
   "absences.range_too_long",
   "absences.already_started",
   "absences.in_past",
+  "absences.too_far_ahead",
+  // Portal (#97): the parent has not answered the consent screen yet
+  "portal.consent_pending",
   "syllabus.lesson_taught",
   "syllabus.invalid_link",
   "syllabus.too_many_lessons",
@@ -167,6 +170,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "absences.range_too_long": 422,
   "absences.already_started": 409,
   "absences.in_past": 422,
+  "absences.too_far_ahead": 422,
+  "portal.consent_pending": 422,
   "syllabus.lesson_taught": 409,
   "syllabus.invalid_link": 422,
   "syllabus.too_many_lessons": 422,
