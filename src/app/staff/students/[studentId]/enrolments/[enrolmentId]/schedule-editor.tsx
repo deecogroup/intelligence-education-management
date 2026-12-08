@@ -98,7 +98,7 @@ export function ScheduleEditor({
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = parseScheduleDraft(drafts, { agreedPriceVnd, maxInstalments, paidVnd });
+    const parsed = parseScheduleDraft(drafts, { agreedPriceVnd, maxInstalments, paidVnd, stored: initial.flatMap((d) => (d.id ? [{ id: d.id, paidVnd: d.paidVnd }] : [])) });
     if (!parsed.ok) {
       setRowErrors(parsed.rows);
       setFormError(parsed.form);

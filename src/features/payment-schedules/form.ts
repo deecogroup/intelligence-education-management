@@ -154,9 +154,8 @@ export function paidInstalmentsLocked(paidVnd: number, agreedPriceVnd: number): 
  */
 export function parseScheduleDraft(
   drafts: readonly InstalmentDraft[],
-  rules: { agreedPriceVnd: number; maxInstalments: number; paidVnd?: number },
+  rules: { agreedPriceVnd: number; maxInstalments: number; paidVnd?: number; stored?: readonly { id: string; paidVnd: number }[] },
 ): ParsedDraft {
-  const locked = rules.paidVnd === undefined || paidInstalmentsLocked(rules.paidVnd, rules.agreedPriceVnd);
   if (drafts.length === 0) return { ok: false, rows: {}, form: { code: "payment_schedule.empty" } };
   const rows: Record<number, DraftFieldErrors> = {};
   const out: InstalmentInput[] = [];
@@ -168,7 +167,6 @@ export function parseScheduleDraft(
     const amount = d.amount.trim() === "" ? null : parseVnd(d.amount);
     if (d.amount.trim() === "") e.amount = "validation.required";
     else if (amount === null || amount < 1) e.amount = "payment_schedule.invalid_amount";
-    else if (locked && amount < d.paidVnd) e.amount = "payment_schedule.below_paid";
     if (e.dueDate || e.amount) rows[i] = e;
     else out.push({ id: d.id, dueDate: due!, amountVnd: amount! });
   });
@@ -180,7 +178,33 @@ export function parseScheduleDraft(
   if (total !== rules.agreedPriceVnd) {
     return { ok: false, rows, form: { code: "payment_schedule.sum_mismatch", meta: sumMismatchMeta(rules.agreedPriceVnd, total) } };
   }
+  // AC3, as the database checks it after the save (#84): the enrolment's total payments are spread
+  // oldest first (new order) over the new amounts; while they do not cover the new total, no kept
+  // instalment may end up with less paid than it shows now and none with payments may be removed.
+  const totalPaid = rules.paidVnd ?? drafts.reduce((s, d) => s + (d.id ? d.paidVnd : 0), 0);
+  if (paidInstalmentsLocked(totalPaid, total)) {
+    const ordered = out.map((o, idx) => ({ ...o, idx })).sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : a.idx - b.idx));
+    const newPaid = spreadPaid(totalPaid, ordered.map((o) => o.amountVnd));
+    const below: Record<number, DraftFieldErrors> = {};
+    ordered.forEach((o, k) => {
+      if (o.id !== null && newPaid[k] < drafts[o.idx].paidVnd) below[o.idx] = { amount: "payment_schedule.below_paid" };
+    });
+    if (Object.keys(below).length > 0) return { ok: false, rows: below, form: null };
+    const kept = new Set(out.map((o) => o.id));
+    const removed = (rules.stored ?? []).some((s) => s.paidVnd > 0 && !kept.has(s.id));
+    if (removed) return { ok: false, rows: {}, form: { code: "payment_schedule.paid_removed" } };
+  }
   return { ok: true, instalments: byDueDate(out) };
+}
+
+/** Payments applied oldest instalment first: each takes min(amount, what is left). */
+export function spreadPaid(totalPaidVnd: number, amounts: readonly number[]): number[] {
+  let left = totalPaidVnd;
+  return amounts.map((a) => {
+    const take = Math.min(a, Math.max(left, 0));
+    left -= take;
+    return take;
+  });
 }
 
 /**

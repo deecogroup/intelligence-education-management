@@ -83,10 +83,19 @@ export function startOfDayUtc(date: string, timeZone: string): Date {
   return new Date(guess);
 }
 
-/** The note as stored: trimmed, blank = none. */
+/**
+ * The note as stored: trimmed, blank = none. JavaScript's trim() also strips tabs and line breaks
+ * at the ends, where the database's btrim() strips spaces only; the result never has a space at
+ * either end, so it always satisfies payment_note_check (slightly stricter, never looser).
+ */
 export function cleanNote(note: string | null | undefined): string | null {
   const t = (note ?? "").trim();
   return t === "" ? null : t;
+}
+
+/** Length of a note in characters (code points), as the database's char_length counts. */
+export function noteLength(note: string): number {
+  return [...note].length;
 }
 
 /** The value of payments.backdate_note_days as the database reads it: a JSON whole number 0 to 3650, else the default. */
@@ -135,7 +144,7 @@ export function parsePaymentDraft(draft: PaymentDraft, rules: { today: string; b
   else if (paidOn > rules.today) fields.paidOn = { code: "payments.date_in_future" };
 
   const note = cleanNote(draft.note);
-  if (note !== null && note.length > PAYMENT_NOTE_MAX) fields.note = { code: "validation.too_long" };
+  if (note !== null && noteLength(note) > PAYMENT_NOTE_MAX) fields.note = { code: "validation.too_long" };
   else if (note === null && !fields.paidOn && paidOn !== null && needsNote(paidOn, rules.today, rules.backdateNoteDays)) {
     fields.note = { code: "payments.note_required", meta: { days: rules.backdateNoteDays } };
   }

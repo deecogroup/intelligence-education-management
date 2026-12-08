@@ -13,7 +13,7 @@
 // - AC4: recordPayment() writes `payment.recorded`, the receipt and the commission accrual request
 //   in the same transaction.
 // - AC5: a date after today (tenant time zone) is refused; older than payments.backdate_note_days
-//   (default 30) needs a note. The payment's time is the start of that day in the tenant's time
+//   (default 30) needs a note (checked by the database, after the idempotency lookup). The payment's time is the start of that day in the tenant's time
 //   zone, so a repeat with the same input is the same payment (AC7) and never in the future.
 // - AC7: the idempotency key from the dialog; a repeat returns the first payment (`replayed`).
 import { and, eq, inArray } from "drizzle-orm";
@@ -23,7 +23,7 @@ import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { PAYMENT_DB_ERRORS as E, paymentErrorFigures, recordPayment } from "@/modules/records";
-import { cleanNote, needsNote, startOfDayUtc, overpaymentMeta, PAYMENT_NOTE_MAX, readBackdateNoteDays, readRecordRoles, recordPaymentSchema } from "./form";
+import { cleanNote, noteLength, startOfDayUtc, overpaymentMeta, PAYMENT_NOTE_MAX, readBackdateNoteDays, readRecordRoles, recordPaymentSchema } from "./form";
 
 export type PaymentDeps = { tx: Tx; request?: AuditRequest; now?: () => Date };
 
@@ -106,10 +106,10 @@ export async function recordEnrolmentPayment(deps: PaymentDeps, ctx: PermissionC
   // AC5 before the database, with the same figures it would use.
   if (input.paidOn > settings.today) return fail("validation.invalid", { fields: { paidOn: "payments.date_in_future" } });
   const note = cleanNote(input.note);
-  if (note !== null && note.length > PAYMENT_NOTE_MAX) return fail("validation.invalid", { fields: { note: "validation.too_long" } });
-  if (note === null && needsNote(input.paidOn, settings.today, settings.backdateNoteDays)) {
-    return fail("payments.note_required", { fields: { note: "payments.note_required" }, meta: { days: settings.backdateNoteDays } });
-  }
+  if (note !== null && noteLength(note) > PAYMENT_NOTE_MAX) return fail("validation.invalid", { fields: { note: "validation.too_long" } });
+  // The note rule (backdate days) is left to the database: a resend with the same key after
+  // midnight must replay the first payment (AC7), and the database looks the key up before it
+  // applies the rule. `payments.note_required` comes back from the error below.
 
   const call = () =>
     tx.transaction((sp) =>

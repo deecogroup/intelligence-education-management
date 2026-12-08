@@ -448,12 +448,33 @@ export async function getInstalmentAllocation(tx: Tx, enrolmentIds: readonly str
  * apart with can() first).
  */
 export async function getPaymentSchedule(tx: Tx, enrolmentId: string): Promise<PaymentSchedule | null> {
-  const [status] = await getPaymentScheduleStatus(tx, [enrolmentId]);
-  if (!status) return null;
-  const [tuition] = await getTuitionStatus(tx, [enrolmentId]);
-  if (!tuition) return null;
-  const instalments = (await getInstalmentAllocation(tx, [enrolmentId])).get(enrolmentId) ?? [];
-  return { ...status, instalments, paidVnd: tuition.paidVnd, balanceVnd: tuition.balanceVnd, tuitionStatus: tuition.status };
+  return (await getPaymentSchedules(tx, [enrolmentId])).get(enrolmentId.toLowerCase()) ?? null;
+}
+
+/**
+ * Schedules of several enrolments (at most 1000 ids) in three queries, by enrolment id. Enrolments
+ * the context may not read tuition for are absent, as with getPaymentSchedule.
+ */
+export async function getPaymentSchedules(tx: Tx, enrolmentIds: readonly string[]): Promise<Map<string, PaymentSchedule>> {
+  const out = new Map<string, PaymentSchedule>();
+  const [statuses, tuitions, allocation] = [
+    await getPaymentScheduleStatus(tx, enrolmentIds),
+    await getTuitionStatus(tx, enrolmentIds),
+    await getInstalmentAllocation(tx, enrolmentIds),
+  ];
+  const tuitionById = new Map(tuitions.map((t) => [t.enrolmentId, t]));
+  for (const status of statuses) {
+    const tuition = tuitionById.get(status.enrolmentId);
+    if (!tuition) continue;
+    out.set(status.enrolmentId, {
+      ...status,
+      instalments: allocation.get(status.enrolmentId) ?? [],
+      paidVnd: tuition.paidVnd,
+      balanceVnd: tuition.balanceVnd,
+      tuitionStatus: tuition.status,
+    });
+  }
+  return out;
 }
 
 export type ReplacePaymentScheduleInput = {

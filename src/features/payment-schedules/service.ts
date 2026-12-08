@@ -23,6 +23,7 @@ import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import {
   getPaymentSchedule,
+  getPaymentSchedules,
   PAYMENT_SCHEDULE_DB_ERRORS as E,
   paymentScheduleErrorFigures,
   replacePaymentSchedule,
@@ -115,13 +116,8 @@ export async function getEnrolmentSchedule(
  * enrolments whose tuition the user may read (the database drops the others).
  */
 export async function listEnrolmentSchedules(tx: Tx, ctx: PermissionContext, enrolments: readonly { id: string; branchId?: string }[]): Promise<Map<string, PaymentSchedule>> {
-  const out = new Map<string, PaymentSchedule>();
-  for (const e of enrolments) {
-    if (e.branchId && !can(ctx, "read", "tuition", e.branchId)) continue;
-    const s = await getPaymentSchedule(tx, e.id);
-    if (s) out.set(e.id, s);
-  }
-  return out;
+  const readable = enrolments.filter((e) => !e.branchId || can(ctx, "read", "tuition", e.branchId)).map((e) => e.id);
+  return getPaymentSchedules(tx, readable);
 }
 
 export type PaymentScheduleSaved = { stamp: string; changed: boolean };

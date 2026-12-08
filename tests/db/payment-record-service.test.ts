@@ -162,6 +162,42 @@ describe("recordEnrolmentPayment (AC1, AC3, AC4)", () => {
   });
 });
 
+describe("a concurrent request with the same key (AC7)", () => {
+  const race = () => Object.assign(new Error("duplicate key"), { code: "23505", constraint_name: "payment_tenant_idempotency_key_key" });
+  // A tx whose first savepoint fails as if another request had just inserted the key.
+  const racing = (tx: Tx, times: number): { tx: Tx; calls: () => number } => {
+    let n = 0;
+    const wrapped = new Proxy(tx, {
+      get(target, prop, receiver) {
+        if (prop === "transaction") {
+          return (fn: never) => {
+            if (n++ < times) return Promise.reject(race());
+            return (target.transaction as (f: never) => Promise<unknown>)(fn);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    return { tx: wrapped, calls: () => n };
+  };
+
+  it("retries once and returns the winner's payment; a second race is idempotency.mismatch", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const c = ctx("owner");
+      const input = body();
+      const once = racing(tx, 1);
+      const retried = await recordEnrolmentPayment({ tx: once.tx }, c, input);
+      const twice = racing(tx, 2);
+      const gaveUp = await recordEnrolmentPayment({ tx: twice.tx }, c, body());
+      return { retried, retriedCalls: once.calls(), gaveUp, gaveUpCalls: twice.calls() };
+    });
+    expect(r.retried).toMatchObject({ ok: true, data: { replayed: false } });
+    expect(r.retriedCalls).toBe(2);
+    expect(r.gaveUp).toEqual({ ok: false, error: { code: "idempotency.mismatch" } });
+    expect(r.gaveUpCalls).toBe(2);
+  });
+});
+
 describe("dates and note (AC5)", () => {
   it("refuses a date after today", async () => {
     const tomorrow = new Date(Date.parse(`${TODAY}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);

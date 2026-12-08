@@ -10,6 +10,7 @@ export {
 export {
   getInstalmentAllocation,
   getPaymentSchedule,
+  getPaymentSchedules,
   getPaymentScheduleStatus,
   getTuitionStatus,
   MAX_PAYMENT_VND,
