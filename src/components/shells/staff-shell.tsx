@@ -26,10 +26,10 @@ export async function StaffShell({
 }) {
   const t = await getTranslations("shell");
   return (
-    <div className="flex min-h-dvh flex-col" data-shell="staff">
+    <div className="flex min-h-dvh flex-col print:block print:min-h-0" data-shell="staff">
       <TenantThemeStyle theme={theme} />
       <SkipLink />
-      <header className="sticky top-0 z-40 flex h-14 items-center gap-2 bg-primary px-2 text-primary-foreground lg:px-4">
+      <header className="sticky top-0 z-40 flex print:hidden h-14 items-center gap-2 bg-primary px-2 text-primary-foreground lg:px-4">
         <MobileNav branchSwitcher={branchSwitcher ? <div className="mb-3">{branchSwitcher}</div> : null} />
         <Brand theme={theme} className="flex-1" />
         {userMenu}
@@ -37,7 +37,7 @@ export async function StaffShell({
       <div className="flex flex-1">
         <aside
           data-testid="staff-sidebar"
-          className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-64 shrink-0 flex-col gap-3 overflow-y-auto border-r bg-muted/40 p-3 lg:flex"
+          className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-64 shrink-0 flex-col gap-3 overflow-y-auto border-r bg-muted/40 p-3 lg:flex print:hidden"
         >
           {branchSwitcher ? (
             <div data-testid="branch-switcher" aria-label={t("branch.label")} role="group">
@@ -46,7 +46,7 @@ export async function StaffShell({
           ) : null}
           <SideNav />
         </aside>
-        <main id="main" className="min-w-0 flex-1 p-4 lg:p-6">
+        <main id="main" className="min-w-0 flex-1 p-4 lg:p-6 print:p-0">
           {children}
         </main>
       </div>

@@ -59,6 +59,8 @@ export function canRecordPayment(ctx: PermissionContext, branchId: string, setti
 
 export type PaymentRecorded = {
   paymentId: string;
+  /** The receipt (issue #85): the dialog links to /staff/receipts/<receiptId>. */
+  receiptId: string;
   receiptNumber: string;
   /** Balance after the payment (negative = credit); null without an agreed price. */
   balanceVnd: number | null;
@@ -132,7 +134,7 @@ export async function recordEnrolmentPayment(deps: PaymentDeps, ctx: PermissionC
     try {
       // A savepoint: the database's refusals below answer an error code instead of failing the request.
       const r = await call();
-      return ok({ paymentId: r.paymentId, receiptNumber: r.receiptNumber, balanceVnd: r.balanceVnd, replayed: r.replayed });
+      return ok({ paymentId: r.paymentId, receiptId: r.receiptId, receiptNumber: r.receiptNumber, balanceVnd: r.balanceVnd, replayed: r.replayed });
     } catch (err) {
       const c = pgError(err);
       const figures = paymentErrorFigures(err);
