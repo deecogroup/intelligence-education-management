@@ -311,8 +311,10 @@ export type CourseAuditField = (typeof COURSE_AUDIT_FIELDS)[number];
 
 /**
  * Lesson report fields named in `lesson_report.saved` and `lesson_report.corrected`
- * metadata.fields (issue #92), as the camelCase columns of `lesson_report`. Names only: the
- * topic, content, carry-over, materials and teacher note are never logged.
+ * metadata.fields (issue #92), as the camelCase columns of `lesson_report`, plus "exercises"
+ * (issue #93: any exercise of the report added, removed or changed, including its due date).
+ * Names only: the topic, content, carry-over, materials, teacher note and exercise texts are
+ * never logged.
  */
 export const LESSON_REPORT_AUDIT_FIELDS = [
   "syllabusLessonId",
@@ -322,6 +324,7 @@ export const LESSON_REPORT_AUDIT_FIELDS = [
   "carryOver",
   "materials",
   "teacherNote",
+  "exercises",
 ] as const;
 
 export type LessonReportAuditField = (typeof LESSON_REPORT_AUDIT_FIELDS)[number];

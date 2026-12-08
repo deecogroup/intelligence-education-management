@@ -1253,6 +1253,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_import_used_records(p_job_id uuid)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
+      // 0028_next_session_day: the exercise due date default (same gate and switch as the pre-fill).
+      "app_next_session_day(p_class_session_id uuid)",
       "app_next_student_codes(p_count integer)",
       "app_portal_account_student_ids(p_portal_account_id uuid)",
       "app_portal_children(p_portal_account_id uuid)",
