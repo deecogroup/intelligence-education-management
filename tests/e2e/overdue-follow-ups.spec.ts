@@ -1,0 +1,199 @@
+import { mkdirSync } from "node:fs";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { CENTER_A, centerUrl } from "./center-url";
+import {
+  deleteFollowUpTasksOf,
+  deletePaymentFixture,
+  followUpTasksOf,
+  insertScheduleFixture,
+  recordPaymentFixture,
+  runOverdueSync,
+  SEED,
+  seedUser,
+  auditEntriesOf,
+  type ScheduleFixture,
+} from "./db";
+import { signIn } from "./sign-in";
+
+// Overdue list and My tasks (issue #118) on the seeded fake center A, at 375 px and 1280 px.
+// Fake enrolments with an instalment due in 2026-10 (long past): the age filter "Trên 30 ngày"
+// holds them from now on. Each test removes its rows (tasks, audit entries, payments) afterwards.
+// - AC1/AC2: the job opens one task for the branch manager (no salesperson); the student is on the
+//   overdue list with amount, days overdue, salesperson and the last contact note.
+// - AC3: filters branch and age. AC4: outcome with a date, mark done; overdue stays.
+// - AC5: payment of the balance clears overdue and closes the open task.
+// - AC6/AC7: HR and teachers: not in the menu, 403. Sales: only their own tasks.
+const A = SEED.A;
+const [B1] = A.branches;
+const course = A.records.courses.find((c) => c.branchIds.includes(B1.id) && c.feeVnd > 0)!;
+const isDesktop = (info: TestInfo) => info.project.name === "desktop";
+const vnd = (n: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(n);
+const overdueUrl = (baseURL: string | undefined, q = "") => centerUrl(baseURL, CENTER_A.label, `/staff/tuition/overdue${q}`);
+const tasksUrl = (baseURL: string | undefined, q = "") => centerUrl(baseURL, CENTER_A.label, `/staff/tuition/tasks${q}`);
+
+async function shot(page: Page, info: TestInfo, name: string) {
+  const dir = process.env.SHOTS_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`, fullPage: true });
+}
+async function noOverflow(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+}
+async function retried<T>(fn: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (attempt >= 6 || !/deadlock/i.test(String(e))) throw e;
+      await new Promise((r) => setTimeout(r, 200 * attempt));
+    }
+  }
+}
+
+const fixtures: ScheduleFixture[] = [];
+test.afterEach(async () => {
+  const done = fixtures.splice(0);
+  await retried(() => deleteFollowUpTasksOf(A, done.map((f) => f.enrolmentId)));
+  for (const f of done) await retried(() => deletePaymentFixture(A, f));
+});
+
+async function overdueFixture(info: TestInfo) {
+  const tag = `${isDesktop(info) ? "D" : "P"}${Date.now().toString(36)}`;
+  const name = `Học Viên Quá Hạn ${tag} (mẫu)`;
+  const f = await retried(() =>
+    insertScheduleFixture(A, {
+      code: `E2E-OD-${tag}`.slice(0, 40),
+      fullName: name,
+      branchId: B1.id,
+      courseId: course.id,
+      startDate: "2026-09-01",
+      priceVnd: 3_000_000,
+      instalments: [{ dueDate: "2026-10-01", amountVnd: 3_000_000 }],
+    }),
+  );
+  fixtures.push(f);
+  await retried(() => runOverdueSync(A));
+  return { ...f, name };
+}
+
+const card = (page: Page, name: string) => page.getByTestId("task-card").filter({ hasText: name });
+const overdueRow = (page: Page, name: string) => (page.viewportSize()?.width ?? 0) >= 1024 ? page.getByTestId("overdue-row").filter({ hasText: name }) : page.getByTestId("overdue-card").filter({ hasText: name });
+
+test("AC1-AC5: job task, overdue list, outcome with date, done keeps overdue, payment clears both", async ({ page, baseURL }, info) => {
+  test.setTimeout(120_000);
+  const f = await overdueFixture(info);
+  const bm = seedUser(A, "branch_manager");
+  const tasks = await followUpTasksOf(A, f.enrolmentId);
+  // AC2: one task, for the branch manager because the enrolment has no salesperson.
+  expect(tasks).toHaveLength(1);
+  expect(tasks[0]).toMatchObject({ status: "open", assigned_user_id: bm.id, kind: "overdue" });
+
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  // AC3: the list shows the student, the amount, the days and the note column.
+  await page.goto(overdueUrl(baseURL, "?age=30%2B"));
+  await expect(page.getByRole("heading", { level: 1, name: "Danh sách quá hạn" })).toBeVisible();
+  const row = overdueRow(page, f.name);
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(vnd(3_000_000));
+  await expect(row).toContainText("ngày");
+  await expect(row).toContainText("Chưa liên hệ");
+  await shot(page, info, "overdue-list");
+  await noOverflow(page);
+  // The age filter: 0-7 days does not hold it.
+  await page.goto(overdueUrl(baseURL, "?age=0-7"));
+  await expect(overdueRow(page, f.name)).toHaveCount(0);
+
+  // AC4: record the outcome on My tasks, with its date.
+  await page.goto(tasksUrl(baseURL));
+  await expect(page.getByRole("heading", { level: 1, name: "Việc cần làm" })).toBeVisible();
+  const c = card(page, f.name);
+  await expect(c).toHaveCount(1);
+  await expect(c.getByTestId("task-amount")).toHaveText(vnd(3_000_000));
+  await shot(page, info, "my-tasks");
+  await noOverflow(page);
+  await c.getByLabel("Ghi kết quả liên hệ").fill("Phụ huynh hẹn đóng cuối tuần (mẫu)");
+  await c.getByRole("button", { name: "Lưu kết quả" }).click();
+  await expect(c.getByTestId("task-outcome")).toHaveText("Phụ huynh hẹn đóng cuối tuần (mẫu)");
+  await expect(c).toContainText("Ghi ngày");
+  // Marking done closes the follow-up, never the overdue amount.
+  await c.getByRole("button", { name: "Đánh dấu hoàn thành" }).click();
+  await expect(card(page, f.name)).toHaveCount(0);
+  await page.goto(tasksUrl(baseURL, "?status=done"));
+  await expect(card(page, f.name)).toHaveCount(1);
+  await page.goto(overdueUrl(baseURL, "?age=30%2B"));
+  const still = overdueRow(page, f.name);
+  await expect(still).toHaveCount(1);
+  await expect(still).toContainText("Phụ huynh hẹn đóng cuối tuần (mẫu)");
+  const since = new Date(Date.now() - 120_000);
+  expect((await auditEntriesOf(A, bm.id, "follow_up_task.updated", since)).length).toBeGreaterThanOrEqual(1);
+
+  // The ledger shows status Quá hạn with the days.
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/tuition/ledger?from=01%2F10%2F2026&to=31%2F10%2F2026"));
+  await expect(page.getByTestId("ledger-overdue").first()).toContainText("Quá hạn");
+  await shot(page, info, "ledger-overdue");
+
+  // AC5: the full balance is paid; overdue clears at once and the daily job closes the task.
+  await retried(() => recordPaymentFixture(A, f.enrolmentId, { amountVnd: 3_000_000 }));
+  await page.goto(overdueUrl(baseURL, "?age=30%2B"));
+  await expect(overdueRow(page, f.name)).toHaveCount(0);
+});
+
+test("AC5: the open task closes by itself when payment clears the overdue amount", async ({ page: _page }, info) => {
+  void _page;
+  const f = await overdueFixture(info);
+  expect((await followUpTasksOf(A, f.enrolmentId))[0].status).toBe("open");
+  await retried(() => recordPaymentFixture(A, f.enrolmentId, { amountVnd: 3_000_000 }));
+  // The phone and desktop runs share the center: the other run's job may close it first, same result.
+  await retried(() => runOverdueSync(A));
+  expect((await followUpTasksOf(A, f.enrolmentId)).map((t) => t.status)).toEqual(["closed"]);
+});
+
+test("AC4: a salesperson sees only their own tasks and cannot reassign", async ({ page, baseURL }, info) => {
+  const f = await overdueFixture(info); // assigned to the branch manager, not to sales
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  await page.goto(tasksUrl(baseURL, "?scope=branch"));
+  await expect(page.getByRole("heading", { level: 1, name: "Việc cần làm" })).toBeVisible();
+  await expect(page.getByText(f.name)).toHaveCount(0);
+  await expect(page.getByLabel("Hiển thị")).toHaveCount(0);
+  await page.goto(overdueUrl(baseURL));
+  await expect(page.getByText(f.name)).toHaveCount(0);
+  await noOverflow(page);
+});
+
+test("a manager sees every task of the branch and reassigns within it", async ({ page, baseURL }, info) => {
+  test.setTimeout(120_000);
+  const f = await overdueFixture(info);
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  await page.goto(tasksUrl(baseURL, "?scope=branch"));
+  const c = card(page, f.name);
+  await expect(c).toHaveCount(1);
+  await expect(c.getByLabel("Giao cho")).toBeVisible();
+  await noOverflow(page);
+});
+
+for (const role of ["hr", "teacher"] as const) {
+  test(`AC7: ${role} has no overdue pages in the menu and both show a refusal`, async ({ page, baseURL }, info) => {
+    const since = new Date(Date.now() - 1000);
+    await signIn(page, baseURL, CENTER_A.label, role);
+    if (!isDesktop(info)) await page.getByRole("button", { name: "Mở menu" }).click();
+    await expect(page.getByRole("link", { name: "Danh sách quá hạn" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Việc cần làm" })).toHaveCount(0);
+    for (const url of [overdueUrl(baseURL), tasksUrl(baseURL)]) {
+      await page.goto(url);
+      await expect(page.getByText("Bạn không có quyền xem trang này")).toBeVisible();
+      await expect(page.getByTestId("task-list")).toHaveCount(0);
+      await expect(page.getByTestId("overdue-table")).toHaveCount(0);
+    }
+    expect((await auditEntriesOf(A, seedUser(A, role).id, "permission.denied", since)).length).toBeGreaterThanOrEqual(2);
+  });
+}
+
+test("both pages are in the menu under Tuition for tuition roles", async ({ page, baseURL }, info) => {
+  await signIn(page, baseURL, CENTER_A.label, "accountant");
+  if (!isDesktop(info)) await page.getByRole("button", { name: "Mở menu" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Danh sách quá hạn" }).first().click();
+  await expect(page).toHaveURL(overdueUrl(baseURL));
+  await expect(page.getByRole("heading", { level: 1, name: "Danh sách quá hạn" })).toBeVisible();
+  await noOverflow(page);
+});

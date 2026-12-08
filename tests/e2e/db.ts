@@ -1142,3 +1142,54 @@ export async function insertUnpricedEnrolment(
     return { studentId: s.id, enrolmentId: e.id, priceVnd: 0, startDate: input.startDate };
   });
 }
+
+// ===== Overdue follow-up tasks (issue #118) ======================================================
+
+/**
+ * Runs the daily overdue job's database call for a seed center as the `system` actor (what
+ * src/jobs/overdue-sync.ts does), so tasks exist without waiting for the schedule. Returns how
+ * many tasks it opened and closed (no audit entries: the job's own audit is tested in tests/db).
+ */
+export async function runOverdueSync(t: SeedCenter): Promise<{ created: number; closed: number }> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const rows = await withTenant({ actorType: "system", tenantId: t.id, userId: null, role: null, branchIds: t.branches.map((b) => b.id) }, async (tx) =>
+      (await tx.execute(sql`select change from app_follow_up_overdue_sync(null::date)`)) as unknown as { change: string }[], db);
+    return { created: rows.filter((r) => r.change === "created").length, closed: rows.filter((r) => r.change === "closed").length };
+  } finally {
+    await close();
+  }
+}
+
+export type FollowUpTaskRow = { id: string; status: string; assigned_user_id: string | null; outcome: string | null; kind: string };
+
+/** Follow-up tasks of an enrolment (as the owner). */
+export async function followUpTasksOf(t: SeedCenter, enrolmentId: string): Promise<FollowUpTaskRow[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select id, status, assigned_user_id, outcome, kind from follow_up_task where enrolment_id = ${enrolmentId} order by created_at, id`)) as unknown as FollowUpTaskRow[],
+  );
+}
+
+/** Removes the follow-up tasks of fixture enrolments and the audit entries about them (before deleting the enrolment). */
+export async function deleteFollowUpTasksOf(t: SeedCenter, enrolmentIds: string[]): Promise<void> {
+  if (enrolmentIds.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove follow-up task fixtures (see .env.example)");
+  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    await s.begin(async (q) => {
+      for (const table of ["follow_up_task", "audit_log"]) await q.unsafe(`alter table ${table} no force row level security`);
+      const ids = ((await q`select id from follow_up_task where tenant_id = ${t.id} and enrolment_id in ${q(enrolmentIds)}`) as unknown as { id: string }[]).map((r) => r.id);
+      if (ids.length > 0) {
+        await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(ids)}`;
+        await q`delete from follow_up_task where tenant_id = ${t.id} and id in ${q(ids)}`;
+      }
+      await q`delete from audit_log where tenant_id = ${t.id} and data->>'enrolmentId' in ${q(enrolmentIds)}`;
+      for (const table of ["follow_up_task", "audit_log"]) await q.unsafe(`alter table ${table} force row level security`);
+    });
+  } finally {
+    await s.end();
+  }
+}

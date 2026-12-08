@@ -46,6 +46,9 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/receipts/[receiptId]": { action: "read", resource: "tuition" },
   // Tuition ledger (issue #89): the tuition roles; HR and teachers are refused (AC6).
   "/staff/tuition/ledger": { action: "read", resource: "tuition" },
+  // Overdue list and My tasks (issue #118): the tuition roles; HR and teachers are refused (AC7).
+  "/staff/tuition/overdue": { action: "read", resource: "tuition" },
+  "/staff/tuition/tasks": { action: "read", resource: "tuition" },
   // Center rules (issue #78): the owner edits, branch managers read; everyone else is refused.
   "/staff/settings/rules": { action: "read", resource: "center_rules" },
   "/staff/courses/[courseId]/syllabus": { action: "read", resource: "courses" },
