@@ -3,7 +3,7 @@
 // reads, so the accountant works), the check's warnings and errors, the commit (no receipt, no
 // counter, no commission accrual, counts-only audit), the undo, and who may do what (AC6).
 // Each commit is rolled back, so the seed stays as it is. The checked jobs and the saved mapping
-// this file creates are removed in afterAll (the 0046 rollback tests refuse while any payments job
+// this file creates are removed in afterAll (the 0048 rollback tests refuse while any payments job
 // or mapping exists, and CI runs every file on one fresh database).
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";

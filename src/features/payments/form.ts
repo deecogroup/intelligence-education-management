@@ -17,7 +17,7 @@ import { parseDisplayDate } from "@/features/payment-schedules/form";
 /**
  * Payment methods offered at the desk (payment_method_check; glossary: Tiền mặt / Chuyển khoản /
  * Thẻ). The database also accepts `other` ("Khác"), which only a payment-history import stores
- * for an unknown method (#87 AC3, migration 0046); a correction form that pre-fills an imported
+ * for an unknown method (#87 AC3, migration 0048); a correction form that pre-fills an imported
  * payment must show it.
  */
 export const PAYMENT_METHOD_OPTIONS = ["cash", "bank_transfer", "card"] as const;
@@ -103,12 +103,16 @@ export function noteLength(note: string): number {
   return [...note].length;
 }
 
-/** The value of payments.backdate_note_days as the database reads it: a JSON whole number 0 to 3650, else the default. */
+/** The value of payments.backdate_note_days as the database reads it: a JSON whole number 0 to 3650, else the default.
+ * @deprecated Read settings with getTenantSettings() from "@/lib/settings" (ADR 0013); kept for its tests.
+ */
 export function readBackdateNoteDays(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_BACKDATE_NOTE_DAYS ? value : DEFAULT_BACKDATE_NOTE_DAYS;
 }
 
-/** The value of payments.record_roles: a JSON array of role names, else the default. */
+/** The value of payments.record_roles: a JSON array of role names, else the default.
+ * @deprecated Read settings with getTenantSettings() from "@/lib/settings" (ADR 0013); kept for its tests.
+ */
 export function readRecordRoles(value: unknown): readonly string[] {
   return Array.isArray(value) && value.every((r) => typeof r === "string") ? value : DEFAULT_RECORD_ROLES;
 }
@@ -229,7 +233,9 @@ export function correctionChanged(
 export const DEFAULT_VOID_ROLES = ["owner", "branch_manager", "accountant"] as const;
 export const DEFAULT_VOID_OWN_SAME_DAY_ROLES = ["sales"] as const;
 
-/** The value of payments.void_roles / payments.void_own_same_day_roles: a JSON array of role names, else `fallback`. */
+/** The value of payments.void_roles / payments.void_own_same_day_roles: a JSON array of role names, else `fallback`.
+ * @deprecated Read settings with getTenantSettings() from "@/lib/settings" (ADR 0013); kept for its tests.
+ */
 export function readRoleList(value: unknown, fallback: readonly string[]): readonly string[] {
   return Array.isArray(value) && value.every((r) => typeof r === "string") ? value : fallback;
 }

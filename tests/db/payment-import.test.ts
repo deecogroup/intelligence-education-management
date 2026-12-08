@@ -1,4 +1,4 @@
-// Payment history import (issue #87, drizzle/0046_payment_import.sql), against the seeded database
+// Payment history import (issue #87, drizzle/0048_payment_import.sql), against the seeded database
 // as the APP role (iem_app) unless stated otherwise. Seed tenant A: the branch manager works at
 // branch 1, sales at branch 2, accountant, HR and teacher at both; the owner sees both.
 // Every case rolls back, except one job committed for real in beforeAll by branch-2 sales (so the
@@ -153,8 +153,8 @@ describe("kind, columns and checks (AC1, AC3, AC4)", () => {
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const [job] = await rows<{ id: string }>(tx, newJob("accountant", B2));
       await tx.execute(sql`insert into import_mapping (tenant_id, branch_id, kind, header_signature, headers, mapping, updated_by)
-          values (${A.id}, ${B2}, 'payments', 'sig-0046', '{a}', '{"amount": "Số tiền"}'::jsonb, ${userId("accountant")})`);
-      const kinds = await rows<{ kind: string }>(tx, sql`select kind from import_mapping where header_signature = 'sig-0046'`);
+          values (${A.id}, ${B2}, 'payments', 'sig-0048', '{a}', '{"amount": "Số tiền"}'::jsonb, ${userId("accountant")})`);
+      const kinds = await rows<{ kind: string }>(tx, sql`select kind from import_mapping where header_signature = 'sig-0048'`);
       return { job, kinds };
     });
     expect(r.job.id).toBeTruthy();
@@ -360,7 +360,7 @@ describe("who (AC6, roles allowed)", () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const j = await stageJob(tx, "owner", B2, 1);
       await tx.execute(sql`insert into import_mapping (tenant_id, branch_id, kind, header_signature, headers, mapping, updated_by)
-          values (${A.id}, ${B2}, 'payments', 'sig-0046', '{a}', '{}'::jsonb, ${userId("owner")})`);
+          values (${A.id}, ${B2}, 'payments', 'sig-0048', '{a}', '{}'::jsonb, ${userId("owner")})`);
       await setRequestContext(tx, ctx(role));
       return {
         create: await fails(tx, newJob(role, B2)),
@@ -390,7 +390,7 @@ describe("who (AC6, roles allowed)", () => {
         const pay = await stageJob(tx, "owner", B2, 1);
         const stu = await stageJob(tx, "owner", B2, 1, "students");
         await tx.execute(sql`insert into import_mapping (tenant_id, branch_id, kind, header_signature, headers, mapping, updated_by)
-            values (${A.id}, ${B2}, 'payments', 'sig-0046', '{a}', '{}'::jsonb, ${userId("owner")})`);
+            values (${A.id}, ${B2}, 'payments', 'sig-0048', '{a}', '{}'::jsonb, ${userId("owner")})`);
         await tx.execute(sql.raw(`CREATE OR REPLACE FUNCTION app_can_see_student_records() RETURNS boolean LANGUAGE sql STABLE PARALLEL SAFE
           AS $$ SELECT coalesce(public.app_current_role() IN ('owner', 'branch_manager', 'accountant', 'sales', 'hr'), false) $$`));
         await setRequestContext(tx, ctx("hr"));
@@ -479,7 +479,7 @@ describe("undo (AC5, defaults row 18)", () => {
     expect(r.desk.map((j) => j.event)).toEqual(["payment_recorded", "payment_voided"]);
   });
 
-  it("a correction of an imported payment queues payment_recorded for the new payment only (defaults row 109)", async () => {
+  it("a correction of an imported payment queues payment_recorded for the new payment only (defaults row 110)", async () => {
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const [c] = await rows<{ payment_id: string }>(
         tx,
@@ -530,9 +530,9 @@ describe("undo (AC5, defaults row 18)", () => {
   });
 });
 
-describe("migration 0046 down and up (owner, rolled back)", () => {
-  const upSql = readFileSync(path.join(process.cwd(), "drizzle/0046_payment_import.sql"), "utf8");
-  const downSql = readFileSync(path.join(process.cwd(), "drizzle/down/0046_payment_import.sql"), "utf8");
+describe("migration 0048 down and up (owner, rolled back)", () => {
+  const upSql = readFileSync(path.join(process.cwd(), "drizzle/0048_payment_import.sql"), "utf8");
+  const downSql = readFileSync(path.join(process.cwd(), "drizzle/down/0048_payment_import.sql"), "utf8");
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     let out: T | Error = new Error("not run");

@@ -248,7 +248,8 @@ export const userCredential = pgTable(
 
 /**
  * Per-tenant configuration ("everything that varies between centers is a tenant setting").
- * Keys are namespaced by slice, e.g. `care.quiet_hours`, `money.overdue_rules`.
+ * Keys are namespaced by slice, e.g. `messaging.quiet_hours_start_minute`;
+ * every key is declared in src/lib/settings/registry.ts and read with getTenantSettings (ADR 0013).
  */
 export const tenantSetting = pgTable(
   "tenant_setting",
@@ -368,7 +369,7 @@ export const ENROLMENT_SOURCES = ["manual", "import"] as const;
 export const PAYMENT_SCHEDULE_STATUSES = ["due", "cancelled"] as const;
 export type PaymentScheduleStatus = (typeof PAYMENT_SCHEDULE_STATUSES)[number];
 /**
- * How money was received. `other` (migration 0046, issue #87 AC3) is what a payment-history import
+ * How money was received. `other` (migration 0048, issue #87 AC3) is what a payment-history import
  * stores when the file's method is unknown; the record form offers the first three
  * (PAYMENT_METHOD_OPTIONS in src/features/payments/form.ts).
  */
@@ -429,7 +430,7 @@ export type ImportJobStatus = (typeof IMPORT_JOB_STATUSES)[number];
 /**
  * What an import job writes (issue #30): `students` (with guardians and links, #28),
  * `enrolments` of existing students (#30), the lessons of one course's syllabus (#91,
- * import_job.course_id), or past `payments` of existing enrolments (#87, migration 0046; jobs,
+ * import_job.course_id), or past `payments` of existing enrolments (#87, migration 0048; jobs,
  * rows and mappings of this kind are tuition-restricted). Fixed when the job is created: the app
  * has no UPDATE grant on import_job.kind (0016).
  */
@@ -1316,7 +1317,7 @@ export const payment = pgTable(
      */
     correctsPaymentId: uuid("corrects_payment_id"),
     /**
-     * The payment-history import that wrote this payment (issue #87, migration 0046): set only by
+     * The payment-history import that wrote this payment (issue #87, migration 0048): set only by
      * app_import_payment() in the transaction that commits that job (payment_guard), never
      * changed. Such a payment has no receipt row and no commission accrual request; the import's
      * undo deletes it (the one DELETE a payment allows) unless it was voided or corrected.
@@ -1554,7 +1555,7 @@ export const importRow = pgTable(
      */
     syllabusLessonId: uuid("syllabus_lesson_id"),
     /**
-     * Payment-history imports (#87, migration 0046): the payment this row created, written only by
+     * Payment-history imports (#87, migration 0048): the payment this row created, written only by
      * app_import_payment() in the commit transaction (import_row_result_guard), always a payment
      * of the row's job; cleared when the import's undo deletes the payment.
      */

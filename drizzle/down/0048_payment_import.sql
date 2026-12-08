@@ -1,4 +1,4 @@
--- Rollback of 0046_payment_import. Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0048_payment_import. Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while a payment import job or saved mapping exists, or a payment has method 'other'
 -- (an imported payment can only leave through its import's undo, and an undone job is removed by
 -- the owner by hand; a payment, its method and its import trail are never cut down by a
@@ -15,10 +15,10 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "import_job" WHERE "kind" = 'payments')
      OR EXISTS (SELECT 1 FROM "import_mapping" WHERE "kind" = 'payments') THEN
-    RAISE EXCEPTION 'payment import jobs or saved mappings exist; remove them by hand before rolling back 0046';
+    RAISE EXCEPTION 'payment import jobs or saved mappings exist; remove them by hand before rolling back 0048';
   END IF;
   IF EXISTS (SELECT 1 FROM "payment" WHERE "method" = 'other' OR "import_job_id" IS NOT NULL) THEN
-    RAISE EXCEPTION 'payments with method other or from an import exist; 0046 cannot be rolled back';
+    RAISE EXCEPTION 'payments with method other or from an import exist; 0048 cannot be rolled back';
   END IF;
 END $$;
 ALTER TABLE "import_job" FORCE ROW LEVEL SECURITY;

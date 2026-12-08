@@ -370,7 +370,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
@@ -2605,13 +2605,19 @@ programming errors once input went through `tuitionLedgerFilterSchema`.
   guard's attacks, the rate check by phone and window, the definer refused to owner, branch
   manager, teacher, accountant and anonymous contexts and empty for another tenant, rollback).
 
-### Migrated: payment history import (issue #87, `drizzle/0046_payment_import.sql`)
+### Migrated: payment history import (issue #87, `drizzle/0048_payment_import.sql`)
 
-Journal idx 44, tag `0046_payment_import` (`when` 1796738000000, runs after
-`0045_message_queue_followups`; snapshot `0046_snapshot.json` chained after `0045_snapshot.json`, the
-snapshot chain tip). No object overlap with 0044 (ledger readers, `app_current_actor_type`, audit
-category) or 0045 (message tables, `message_guard`, `audit_log_action_check`: 0046 adds no audit
-action, so 0045's list stands). Drizzle-visible
+Journal idx 45, tag `0048_payment_import` (`when` 1796741000000, runs after
+`0047_tenant_settings`, which landed first; snapshot `0048_snapshot.json` chained after
+`0047_snapshot.json`, the snapshot chain tip). Numbered 0046 while the PR was open and renumbered
+0048 when 0047 landed first: drizzle-kit diffs against the highest-numbered snapshot file, so a
+migration that runs later must also carry the higher number, or `drizzle-kit generate` would
+re-emit its changes (and re-chaining would mean editing 0047's landed snapshot). No object overlap with 0044 (ledger readers,
+`app_current_actor_type`, audit category), 0045 (message tables, `message_guard`,
+`audit_log_action_check`) or 0047 (`audit_log_action_check` only): 0048 adds no audit action, so
+0047's list (0045's plus `setting.changed`) stands, and the two rollbacks are independent. The app
+reads `payments.record_roles` through `getTenantSetting()` (ADR `0013`; registry `usedBy` 84, 87).
+Drizzle-visible
 changes: kind `payments` in `import_job_kind_check` and `import_mapping_kind_check`
 (`IMPORT_KINDS`), method `other` in `payment_method_check` (`PAYMENT_METHODS`), `payment.import_job_id`
 (`payment_import_job_fk` to `import_job (tenant_id, id, branch_id)`, so an imported payment is at its
@@ -2621,17 +2627,17 @@ job's branch; NO ACTION: a job with payments cannot be deleted), `payment.extern
 `payment_tenant_import_job_idx` and `payment_tenant_branch_external_receipt_idx` (duplicate
 warnings; on `lower(external_receipt_number)`, as the check compares case-insensitively), and `import_row.payment_id` (`import_row_payment_fk`, `ON DELETE SET NULL (payment_id)`,
 index `import_row_tenant_payment_idx`). **No audit action is added** (see below). Rollback
-`drizzle/down/0046_payment_import.sql` restores every replaced function and policy and refuses while a
+`drizzle/down/0048_payment_import.sql` restores every replaced function and policy and refuses while a
 `payments` job or mapping, or a payment with method `other` or an import job, exists (rolled back and
 re-applied by hand and in the test). Old rollback tests that drop `import_job.kind` (0016) or the
-`payment` table (0032) now run 0046's down first, as `pnpm db:rollback` would. Tested as `iem_app` in
+`payment` table (0032) now run 0048's down first, as `pnpm db:rollback` would. Tested as `iem_app` in
 `tests/db/payment-import.test.ts`.
 
 **Design decisions.**
 
 - **Kind `payments`, tuition data** (AC6). The import tables were readable by the student-records
   roles (owner, branch manager, accountant, sales: `app_can_see_student_records`, role only, plus
-  the branch policy), which today is the same set as the tuition roles. 0046 does not rely on that
+  the branch policy), which today is the same set as the tuition roles. 0048 does not rely on that
   coincidence: restrictive policies `import_job_payments_tuition`, `import_mapping_payments_tuition`
   (`kind <> 'payments' OR app_can_read_tuition(branch_id)`, writes `app_can_write_tuition`) and
   `import_row_payments_tuition` (tuition at the row's branch, or the row's job is visible and of
@@ -2639,7 +2645,7 @@ re-applied by hand and in the test). Old rollback tests that drop `import_job.ki
   (preview, amounts) or mapping; the test proves it stays so even when student records are widened
   to HR. The error file is built from `import_row`, so it is covered by the same rows; the route must
   still answer 403 first (below).
-- **Who** (#87 "roles allowed", defaults row 108). `import_job_status_guard` now asks
+- **Who** (#87 "roles allowed", defaults row 109). `import_job_status_guard` now asks
   `app_import_job_saver(kind, branch)`: kinds `students`, `enrolments`, `syllabus` as before (owner,
   branch manager, sales; syllabus narrowed by its own guard); kind `payments`: a signed-in tuition
   writer of the job's branch, i.e. also the **accountant** (only for this kind). The writers
@@ -2664,7 +2670,7 @@ re-applied by hand and in the test). Old rollback tests that drop `import_job.ki
   for past payments is out of scope).
 - **Not applied to imports:** the overpayment confirmation and the back-dating note of 0038 (history
   is all back-dated, and a credit in the file is a fact). The check step turns them into warnings
-  (defaults row 110). The table checks still apply (amount 1 to 999 999 999 999, date from 2000 and
+  (defaults row 111). The table checks still apply (amount 1 to 999 999 999 999, date from 2000 and
   not in the future, note at most 500 after trim).
 - **Read side unchanged:** imported payments are ordinary `payment` rows, so `app_tuition_status`,
   `app_payment_allocation` (oldest instalment first), `app_replace_payment_schedule`'s "paid now"
@@ -2673,13 +2679,13 @@ re-applied by hand and in the test). Old rollback tests that drop `import_job.ki
   for an imported payment `receipt_id` and `receipt_number` are NULL, so the screen shows the file's
   number without a receipt link. `app_receipt_detail` is never reached for them.
 - **Void and correction** of an imported payment work as for any payment (0041), except for
-  commission: 0046 replaces `app_void_payment` (0041's body otherwise verbatim; the down restores
+  commission: 0048 replaces `app_void_payment` (0041's body otherwise verbatim; the down restores
   0041's) so it queues `payment_voided` only for a payment without `import_job_id`. An imported
   payment never had a `payment_recorded` request, so the #117 worker never sees an unmatched void.
   A correction is a desk payment: new receipt number of ours, `payment_recorded` accrual request for
   the new payment, no import link (`payment_import_job_check`); `app_correct_payment` calls
-  `app_void_payment`, so the original gets no accrual request either. Defaults row 109.
-- **Undo** (AC5, defaults rows 18 and 109). Whole job, same order as #31. `app_import_used_records`
+  `app_void_payment`, so the original gets no accrual request either. Defaults row 110.
+- **Undo** (AC5, defaults rows 18 and 110). Whole job, same order as #31. `app_import_used_records`
   for kind `payments` takes the enrolment locks in enrolment order, locks the job's payments and
   returns `('payment', payment id, student id, 'voided' | 'edited')`; any row refuses the undo (a
   correction voids its original, so it shows as `voided`). Then the job is set `undone` and
@@ -2759,7 +2765,7 @@ for other kinds.
   no match or still ambiguous = error. Amount with `parseVnd`, missing or 0 = error. Method through a
   heading list (`Tiền mặt`/`TM` cash, `Chuyển khoản`/`CK` bank_transfer, `Thẻ`/`POS` card); anything
   else or blank = `other` with a warning. `paidOn` as a date; stored `paid_at` = start of that day in
-  the tenant's time zone (defaults row 105); future or before 2000 = error. Warnings of row 110
+  the tenant's time zone (defaults row 105); future or before 2000 = error. Warnings of row 111
   (over the agreed price, finished/cancelled enrolment, likely duplicate by enrolment + date + amount
   or by receipt number at the branch, unknown method). Store the matched `student_id` on the row at
   the check (as the enrolment import); the enrolment id goes in `data` until the commit.
@@ -2776,6 +2782,33 @@ for other kinds.
   a `paymentsRemoved` count (add the key to the metadata allowlist in `src/lib/audit/metadata.ts`).
 - **Error file and preview** (AC6): served only after the tuition read check above; the error file
   download keeps `import.error_file_downloaded` (counts only).
+
+### Migrated: center rules (issue #78, `drizzle/0047_tenant_settings.sql`, ADR `0013`)
+
+Journal idx 44, tag `0047_tenant_settings` (`when` 1796740000000, runs after
+`0045_message_queue_followups`; snapshot `0047_snapshot.json` chained after `0045_snapshot.json`).
+It landed before `0048_payment_import`, which runs after it (idx 45). Drizzle-visible change:
+`setting.changed` in `audit_log_action_check`. No table,
+column, index, policy, grant or function change. Rollback `drizzle/down/0047_tenant_settings.sql`
+restores the 0045 action list and refuses while `setting.changed` entries exist. Tested in
+`tests/db/tenant-settings.test.ts` (service as `iem_app`, SQL readers probed as the owner role).
+
+- **Registry and read path** (ADR `0013`): `src/lib/settings/registry.ts` declares every setting
+  (kind, default, range, group, defaults row, `managerVisible`, `usedBy`, `db`);
+  `getTenantSettings(tx, keys)` (`src/lib/settings/read.ts`) is the only reader of
+  `tenant_setting` outside `src/db` (unit-tested), reading the transaction's own center.
+  Migrated readers: `readPaymentSettings`, `readScheduleSettings` (now `(tx)`), portal absence
+  `maxDaysAhead`.
+- **Writes**: `saveCenterRules` (owner only, `center_rules.write`), advisory lock per center,
+  per-key `version` check (`conflict.stale`), a value equal to the default deletes the row, one
+  `setting.changed` audit entry per changed key (metadata `setting`, `oldValue`, `newValue`,
+  `wasDefault`, `isDefault`, or `valuesOmitted`); not a restricted action. RLS unchanged
+  (`0015`: owner user, `system` or `platform` writes; every actor reads).
+- **Agreement**: the DB test compares the registry with the live function sources
+  (`app_setting_int` calls, keys read by SQL, range messages, role defaults) and probes each SQL
+  reader with valid and invalid values.
+- **Never in `tenant_setting`**: restricted figures (pay rates, commission rules, targets, prices),
+  because every actor reads the table.
 
 ## 5. Open items
 
@@ -2868,10 +2901,10 @@ for other kinds.
   amounts as the `system` actor (a `system` clause or a definer, see "Migrated: payments");
   portal tuition reads (week 4); refunds, transfers, pauses and overdue (week 4 schema); a
   generic idempotency store for other commands (ADR `0007`). The payment-history import (#87)
-  landed with `0046` (sibling definer `app_import_payment()`, undone with its import). For #117:
+  landed with `0048` (sibling definer `app_import_payment()`, undone with its import). For #117:
   imported payments have no `payment_recorded` request, so a `payment_voided` request for a payment
   without an earlier `payment_recorded` one must be a no-op; whether a correction of an imported
-  payment earns commission is defaults row 109.
+  payment earns commission is defaults row 110.
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.

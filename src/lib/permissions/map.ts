@@ -70,6 +70,12 @@ export const PERMISSION_RESOURCES = [
   "lesson_reports",
   /** Center settings (branding, rules, templates). */
   "settings",
+  /**
+   * Center rules (issue #78, ADR 0013): the tenant settings of the registry
+   * (src/lib/settings/registry.ts), shown on Settings → Center rules. Branch managers read the
+   * rules that affect their work; only the owner changes them.
+   */
+  "center_rules",
   /** Staff accounts, roles and branch assignments. */
   "users",
 ] as const;
@@ -210,6 +216,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   },
   // roles.md: settings and users belong to the owner.
   settings: { read: OWNER_ONLY, write: OWNER_ONLY },
+  // Issue #78 AC6: the owner edits; branch managers read (the rules they work under, filtered
+  // per setting by `managerVisible`); accountant, HR, sales and teachers have no screen. The
+  // database also allows only the owner (or a system/platform actor) to write tenant_setting
+  // (0015); every actor of the center still reads it, because SQL rules read it as the caller.
+  center_rules: { read: { owner: "all", branch_manager: "branch" }, write: OWNER_ONLY },
   users: { read: OWNER_ONLY, write: OWNER_ONLY },
 };
 

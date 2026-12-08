@@ -15,9 +15,11 @@
 -- app_import_used_records(), app_enrolment_payments(), app_void_payment() (no payment_voided
 -- accrual request for an imported payment) and the new functions app_import_job_saver(),
 -- app_import_payment() and app_import_undo_payments().
--- Runs after 0045_message_queue_followups (message tables, audit_log_action_check and
--- message_guard only; no object shared with this migration, so 0045's audit check stays as is).
--- Rollback: drizzle/down/0046_payment_import.sql (reversible; it refuses while a payment import
+-- Runs after 0047_tenant_settings (audit_log_action_check only) and 0045_message_queue_followups
+-- (message tables, audit_log_action_check, message_guard): no object shared with this migration,
+-- so 0047's audit check stays as is. Numbered 0046 while open; renumbered 0048 because 0047
+-- landed first and drizzle-kit diffs against the highest-numbered snapshot.
+-- Rollback: drizzle/down/0048_payment_import.sql (reversible; it refuses while a payment import
 -- job or mapping, or a payment with method 'other', exists: money rows and their import trail are
 -- never cut down by a rollback). architecture.md §4, "Migrated: payment history import".
 ALTER TABLE "import_job" DROP CONSTRAINT "import_job_kind_check";--> statement-breakpoint
@@ -385,7 +387,7 @@ BEGIN
     RAISE EXCEPTION 'imports are undone by the owner, branch managers and sales only'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  -- The job, under the caller's own branches (and tuition rights for a payment import, 0046).
+  -- The job, under the caller's own branches (and tuition rights for a payment import, 0048).
   SELECT j.kind, j.committed_xact, j.course_id, j.branch_id INTO v_kind, v_xact, v_course, v_branch
     FROM public.import_job j WHERE j.tenant_id = v_tenant AND j.id = p_job_id;
   IF NOT FOUND THEN
@@ -859,7 +861,7 @@ GRANT EXECUTE ON FUNCTION app_enrolment_payments(uuid[]) TO iem_app;
 -- 9. app_void_payment, replaced: 0041's version verbatim (checks, lock order, effects, signature
 -- and grants unchanged) except that the payment_voided accrual request is only queued for a
 -- payment without import_job_id. app_correct_payment calls it, so correcting an imported payment
--- queues only the new payment's payment_recorded (defaults row 109).
+-- queues only the new payment's payment_recorded (defaults row 110).
 CREATE OR REPLACE FUNCTION app_void_payment(p_payment_id uuid, p_reason text)
   RETURNS TABLE (payment_id uuid, enrolment_id uuid, branch_id uuid, amount_vnd bigint,
                  voided_at timestamptz, own_same_day boolean)

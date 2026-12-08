@@ -21,6 +21,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   promotions: null,
   reports: null,
   settings: { action: "read", resource: "settings" },
+  // Center rules (issue #78, ADR 0013): the owner edits, branch managers read; everyone else is refused.
+  "settings/rules": { action: "read", resource: "center_rules" },
 };
 
 export function staffSectionPermission(segment: string): SectionPermission {

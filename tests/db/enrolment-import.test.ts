@@ -584,9 +584,9 @@ describe("undo exception cannot be forged (enrolment_price stamps)", () => {
 
 describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
   const downSql = readFileSync(path.resolve(import.meta.dirname, "../../drizzle/down/0016_enrolment_import.sql"), "utf8");
-  // 0046 (payment imports) has policies on import_job.kind and committed_xact, which 0016's down
+  // 0048 (payment imports) has policies on import_job.kind and committed_xact, which 0016's down
   // drops: roll it back first, as `pnpm db:rollback` would (newest first).
-  const down0046 = readFileSync(path.resolve(import.meta.dirname, "../../drizzle/down/0046_payment_import.sql"), "utf8");
+  const down0048 = readFileSync(path.resolve(import.meta.dirname, "../../drizzle/down/0048_payment_import.sql"), "utf8");
 
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
@@ -619,7 +619,7 @@ describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
 
   it("restores the pre-0016 mapping key, grants and 0014 action list, and drops the stamps, once the enrolment imports are gone", async () => {
     const r = await ownerRolledBack(async (tx) => {
-      // down0046 refuses while payment imports exist (other files may have left some).
+      // down0048 refuses while payment imports exist (other files may have left some).
       await tx.unsafe(`ALTER TABLE payment NO FORCE ROW LEVEL SECURITY; ALTER TABLE payment DISABLE TRIGGER payment_guard;
         ALTER TABLE import_job NO FORCE ROW LEVEL SECURITY; ALTER TABLE import_mapping NO FORCE ROW LEVEL SECURITY;
         ALTER TABLE import_job DISABLE TRIGGER USER; ALTER TABLE import_row DISABLE TRIGGER USER;
@@ -636,7 +636,7 @@ describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
         DELETE FROM import_job WHERE kind = 'enrolments';
         DELETE FROM import_mapping WHERE kind = 'enrolments';
         UPDATE enrolment SET end_date = NULL WHERE end_date IS NOT NULL;`);
-      await tx.unsafe(down0046);
+      await tx.unsafe(down0048);
       await tx.unsafe(downSql);
       const [pk] = await tx<{ def: string }[]>`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'import_mapping_pkey'`;
       const [chk] = await tx<{ def: string }[]>`select pg_get_constraintdef(oid) as def from pg_constraint

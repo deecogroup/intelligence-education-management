@@ -85,7 +85,7 @@ describe("updated_at is maintained by the database (ADR 0005, #49)", () => {
       );
       const [setting] = await rows<{ touched: boolean; later: boolean }>(
         tx,
-        sql`update tenant_setting set value = value where key = 'care.quiet_hours'
+        sql`update tenant_setting set value = value where key = 'schedule.travel_buffer_minutes'
             returning updated_at = now() as touched, updated_at > created_at as later`,
       );
       // tenant has a column-level UPDATE grant without updated_at being required.
@@ -155,7 +155,7 @@ describe("optimistic locking with version (ADR 0005, 0007, #49)", () => {
         tenant: sql`id = ${A.id}`,
         branch: sql`id = ${A.branches[0].id}`,
         app_user: sql`id = ${user("teacher").id}`,
-        tenant_setting: sql`key = 'care.quiet_hours'`,
+        tenant_setting: sql`key = 'schedule.travel_buffer_minutes'`,
       } as const;
       for (const [table, where] of Object.entries(targets) as [keyof typeof targets, ReturnType<typeof sql>][]) {
         out[table] = {

@@ -486,10 +486,10 @@ describe("attendance window (#41, defaults row 22)", () => {
     const write = {
       insert: sql`insert into tenant_setting (tenant_id, key, value)
                   values (${A.id}, 'attendance.teacher_edit_days_after', '31'::jsonb) returning 1`,
-      update: sql`update tenant_setting set value = value where key = 'care.quiet_hours' returning 1`,
-      upsert: sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'care.quiet_hours', '1'::jsonb)
+      update: sql`update tenant_setting set value = value where key = 'schedule.travel_buffer_minutes' returning 1`,
+      upsert: sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'schedule.travel_buffer_minutes', '1'::jsonb)
                   on conflict (tenant_id, key) do update set value = excluded.value returning 1`,
-      delete: sql`delete from tenant_setting where key = 'care.quiet_hours' returning 1`,
+      delete: sql`delete from tenant_setting where key = 'schedule.travel_buffer_minutes' returning 1`,
     };
     const denied: [string, RequestContext][] = [
       ...(["teacher", "sales", "hr", "branch_manager", "accountant"] as const).map(
@@ -503,7 +503,7 @@ describe("attendance window (#41, defaults row 22)", () => {
       expect(await inRolledBack(c, (tx) => rows(tx, write.update)), name).toHaveLength(0);
       expect(await inRolledBack(c, (tx) => rows(tx, write.delete)), name).toHaveLength(0);
       // Still readable: the attendance window and the import code prefix need it.
-      expect((await read(c, sql`select 1 from tenant_setting where key = 'care.quiet_hours'`)).length, name).toBe(1);
+      expect((await read(c, sql`select 1 from tenant_setting where key = 'schedule.travel_buffer_minutes'`)).length, name).toBe(1);
     }
     const system: RequestContext = { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [] };
     for (const c of [ctx("owner"), system]) {

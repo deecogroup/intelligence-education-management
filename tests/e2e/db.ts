@@ -1070,3 +1070,29 @@ export async function enrolmentIdStartingOn(t: SeedCenter, studentId: string, st
     return r.id;
   });
 }
+
+export type StoredSettingRow = { key: string; value: unknown; version: number };
+
+/** Stored `tenant_setting` rows of the seed center for `keys` (the owner's context, RLS applies). */
+export async function settingRowsOf(t: SeedCenter, keys: string[]): Promise<StoredSettingRow[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select key, value, version from tenant_setting
+      where tenant_id = ${t.id} and key in ${keys} order by key`)) as unknown as StoredSettingRow[],
+  );
+}
+
+/** Removes the stored rows of `keys`: the center follows the defaults again (end-to-end clean-up). */
+export async function clearSettings(t: SeedCenter, keys: string[]): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from tenant_setting where tenant_id = ${t.id} and key in ${keys}`);
+  });
+}
+
+/** Stores a value as another user would have (fixture for the stale-version test). */
+export async function putSetting(t: SeedCenter, key: string, value: unknown): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`insert into tenant_setting (tenant_id, key, value, updated_by)
+      values (${t.id}, ${key}, ${JSON.stringify(value)}::jsonb, ${seedUser(t, "owner").id})
+      on conflict (tenant_id, key) do update set value = excluded.value, version = tenant_setting.version + 1`);
+  });
+}

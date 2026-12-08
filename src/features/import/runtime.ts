@@ -43,7 +43,7 @@ export async function paymentImportBranches(session: StaffSession): Promise<{ id
   const allowed = allowedBranchIdsFor(session, "write", "tuition");
   if (allowed.length === 0) return [];
   return withTenant(session.ctx, async (tx) => {
-    if (!(await new DbImportRepository(tx).paymentRecordRoles(session.ctx.tenantId)).includes(session.ctx.role)) return [];
+    if (!(await new DbImportRepository(tx).paymentRecordRoles()).includes(session.ctx.role)) return [];
     return tx
       .select({ id: branch.id, name: branch.name })
       .from(branch)

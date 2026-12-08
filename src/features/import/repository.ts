@@ -16,14 +16,13 @@ import {
   syllabus,
   syllabusLesson,
   tenant,
-  tenantSetting,
   type Tx,
 } from "@/db";
-import { readRecordRoles } from "@/features/payments/form";
+import { getTenantSetting } from "@/lib/settings";
 import { relinkSessions, taughtLessonIds } from "@/features/syllabus/service";
 import { getTuitionStatus, importPayment, listEnrolmentPayments, undoImportedPayments } from "@/modules/records";
 import { todayIn } from "@/lib/format/date";
-import { PAYMENT_SETTINGS, type ImportKind, type LeavingReason, type PaymentMethod, type SyllabusImportMode } from "@/db/schema";
+import { type ImportKind, type LeavingReason, type PaymentMethod, type SyllabusImportMode } from "@/db/schema";
 import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
 import type { CheckSummary, EnrolmentStatusValue, ExistingMatch, Problem, RowAction, RowData, StudentStatusValue } from "./check";
 import type { ActiveCourse, BranchStudent } from "./enrolment-check";
@@ -345,7 +344,7 @@ export interface ImportRepository {
   markRowsUndone(tenantId: string, jobId: string): Promise<number>;
   setUndoSummary(tenantId: string, jobId: string, summary: JobSummary): Promise<void>;
 
-  // Payment imports (#87, migration 0046), under the caller's row-level security.
+  // Payment imports (#87, migration 0048), under the caller's row-level security.
   /** The tenant's payments.record_roles (the default list when the setting is absent). */
   paymentRecordRoles(tenantId: string): Promise<readonly string[]>;
   /**
@@ -1339,14 +1338,13 @@ export class DbImportRepository implements ImportRepository {
     return current;
   }
 
-  // ----- Payment imports (#87, migration 0046) --------------------------------------------------
+  // ----- Payment imports (#87, migration 0048) --------------------------------------------------
 
-  async paymentRecordRoles(tenantId: string) {
-    const [row] = await this.tx
-      .select({ value: tenantSetting.value })
-      .from(tenantSetting)
-      .where(and(eq(tenantSetting.tenantId, tenantId), eq(tenantSetting.key, PAYMENT_SETTINGS.recordRoles)));
-    return readRecordRoles(row?.value);
+  // Through the settings read path (ADR 0013): the transaction's own center, which is the
+  // caller's tenant (the request context sets both); the default list when the setting is
+  // absent or not a valid role list (the SQL reader raises 22023 on the latter).
+  async paymentRecordRoles(): Promise<readonly string[]> {
+    return getTenantSetting(this.tx, "payments.record_roles");
   }
 
   async paymentFacts(tenantId: string, branchId: string, studentIds: string[], receiptNumbers: string[], timeZone: string): Promise<PaymentFacts> {

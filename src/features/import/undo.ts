@@ -37,7 +37,7 @@ async function undoableJob(deps: ImportDeps, ctx: PermissionContext, jobId: stri
   const job = await deps.repo.lockJob(ctx.tenantId, jobId);
   if (!job) return null;
   // The branch comes from the stored job (0007 step 3). Row-level security already hides another
-  // branch's job (404); this check is the backstop. A payments job (#87, defaults row 108): the
+  // branch's job (404); this check is the backstop. A payments job (#87, defaults row 109): the
   // roles that record payments at its branch (tuition write + payments.record_roles).
   await authorizeImportKind(deps.repo, ctx, "write", job.kind, job.branchId, { type: "import_job", id: job.id });
   // Syllabus imports (#91 AC5): undoing needs the right to edit the course's syllabus.
@@ -85,7 +85,7 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
 
   const counts: UndoCounts = { recordsRemoved: 0, familiesRemoved: 0, enrolmentsRemoved: 0, fieldsCleared: 0, statusesRestored: 0, rows: rows.length };
   if (job.kind === "payments") {
-    // The one DELETE a payment allows (0046): the job's unvoided payments. Row-level security skips
+    // The one DELETE a payment allows (0048): the job's unvoided payments. Row-level security skips
     // a refused row without an error, so the count must match the rows the commit marked imported.
     counts.paymentsRemoved = await deps.repo.deleteJobPayments(ctx.tenantId, job.id);
     if (counts.paymentsRemoved !== rows.length) throw new UndoConflict();

@@ -16,25 +16,21 @@
 //   (default 30) needs a note (checked by the database, after the idempotency lookup). The payment's time is the start of that day in the tenant's time
 //   zone, so a repeat with the same input is the same payment (AC7) and never in the future.
 // - AC7: the idempotency key from the dialog; a repeat returns the first payment (`replayed`).
-import { and, eq, inArray } from "drizzle-orm";
-import { enrolment, payment, PAYMENT_SETTINGS, tenant, tenantSetting, type Tx } from "@/db";
+import { eq } from "drizzle-orm";
+import { enrolment, payment, tenant, type Tx } from "@/db";
 import type { AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
+import { getTenantSettings } from "@/lib/settings";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { correctPayment, PAYMENT_DB_ERRORS as E, paymentErrorFigures, recordPayment, voidPayment, type PaymentLine } from "@/modules/records";
 import {
   cleanNote,
   correctPaymentSchema,
-  DEFAULT_VOID_OWN_SAME_DAY_ROLES,
-  DEFAULT_VOID_ROLES,
   noteLength,
   overpaymentMeta,
   parseVoidReason,
   PAYMENT_NOTE_MAX,
-  readBackdateNoteDays,
-  readRecordRoles,
-  readRoleList,
   recordPaymentSchema,
   startOfDayUtc,
   voidPaymentSchema,
@@ -56,18 +52,19 @@ export type PaymentSettings = {
 
 /** The tenant's payment recording settings (defaults rows 45 and 98) and today's date. */
 export async function readPaymentSettings(tx: Tx, tenantId: string, now: Date = new Date()): Promise<PaymentSettings> {
-  const rows = await tx
-    .select({ key: tenantSetting.key, value: tenantSetting.value })
-    .from(tenantSetting)
-    .where(and(eq(tenantSetting.tenantId, tenantId), inArray(tenantSetting.key, [PAYMENT_SETTINGS.recordRoles, PAYMENT_SETTINGS.backdateNoteDays, PAYMENT_SETTINGS.voidRoles, PAYMENT_SETTINGS.voidOwnSameDayRoles])));
-  const value = (key: string) => rows.find((r) => r.key === key)?.value;
+  const settings = await getTenantSettings(tx, [
+    "payments.record_roles",
+    "payments.backdate_note_days",
+    "payments.void_roles",
+    "payments.void_own_same_day_roles",
+  ]);
   const [t] = await tx.select({ timeZone: tenant.timeZone }).from(tenant).where(eq(tenant.id, tenantId));
   const timeZone = t?.timeZone ?? "Asia/Ho_Chi_Minh";
   return {
-    recordRoles: readRecordRoles(value(PAYMENT_SETTINGS.recordRoles)),
-    voidRoles: readRoleList(value(PAYMENT_SETTINGS.voidRoles), DEFAULT_VOID_ROLES),
-    voidOwnSameDayRoles: readRoleList(value(PAYMENT_SETTINGS.voidOwnSameDayRoles), DEFAULT_VOID_OWN_SAME_DAY_ROLES),
-    backdateNoteDays: readBackdateNoteDays(value(PAYMENT_SETTINGS.backdateNoteDays)),
+    recordRoles: settings["payments.record_roles"],
+    voidRoles: settings["payments.void_roles"],
+    voidOwnSameDayRoles: settings["payments.void_own_same_day_roles"],
+    backdateNoteDays: settings["payments.backdate_note_days"],
     timeZone,
     today: todayIn(timeZone, now),
   };

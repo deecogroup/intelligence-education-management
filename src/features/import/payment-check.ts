@@ -2,7 +2,7 @@
 // save, before anything is written. Pure functions: the service loads the file, the job branch's
 // students, their enrolments with price and paid so far, and the payments already recorded.
 //
-// Rules (docs/decisions/defaults.md rows 48 and 108):
+// Rules (docs/decisions/defaults.md rows 48 and 111):
 // - The student is found in the job's branch by student code first, else by name + parent phone
 //   (as in the enrolment import). Not found, or ambiguous = error.
 // - The enrolment is one of that student's enrolments at the branch whose course name matches
@@ -252,7 +252,7 @@ export function checkPaymentRows(rows: readonly SheetRow[], mapping: ColumnMappi
       };
       data.payment = payment;
 
-      // Warnings of defaults row 110. Only rows without errors count towards what is paid.
+      // Warnings of defaults row 111. Only rows without errors count towards what is paid.
       const hasError = problems.some((p) => p.level === "error");
       const key = `${enrolment.id}|${v.paidOn}|${v.amountVnd}`;
       const first = earlier.get(key);

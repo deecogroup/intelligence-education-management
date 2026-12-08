@@ -332,6 +332,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `dashboard` | Tổng quan | Dashboard | |
 | `report` | Báo cáo | | |
 | `settings` | Cài đặt | Thiết lập, cấu hình | |
+| `centerRules` | Quy định của trung tâm | Cấu hình, thiết lập, chính sách | Settings → the rules that have a default (issue #78). Badge: Đã thay đổi. Note: Chưa có tác dụng (no feature reads it yet). Reset button: Dùng mặc định; confirmation: Đã đặt lại về mặc định. |
 | `auditLog` | Nhật ký thao tác | Log | |
 | `import` | Nhập từ Excel | Import | |
 | `columnMapping` | Ghép cột | Map cột | |

@@ -350,7 +350,7 @@ export async function correctPayment(
 }
 
 /**
- * Constraint names of the payment-history import functions (#87, migration 0046; architecture.md §4
+ * Constraint names of the payment-history import functions (#87, migration 0048; architecture.md §4
  * "Migrated: payment history import"), for mapping to domain errors. `code` is the SQLSTATE. The
  * errors the check step catches first (amount, note, date, receipt number length) are row errors;
  * the rest are programming errors or 403 / 409.
