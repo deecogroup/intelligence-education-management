@@ -1252,6 +1252,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_active_tenant_ids()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",
       "app_class_roster(p_class_id uuid, p_on date)",
+      // 0041_payment_correct (#86): void + corrected payment in one call; calls app_void_payment.
+      "app_correct_payment(p_payment_id uuid, p_reason text, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_allow_overpayment boolean, p_idempotency_key uuid)",
       "app_course_has_class_outside(p_course_id uuid)",
       "app_find_guardian_by_phone(p_phone text)",
       "app_guardian_is_unlinked(p_guardian_id uuid)",

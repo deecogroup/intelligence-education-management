@@ -19,12 +19,17 @@ type Tx = Parameters<Parameters<typeof withTenant>[1]>[0];
 
 /** Runs `fn` in the owner's context of a seed center, as the APP role (RLS applies). */
 async function asOwner<T>(t: SeedCenter, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return asRole(t, "owner", fn);
+}
+
+/** Runs `fn` in the context of the seed center's first user of `role`, as the APP role (RLS applies). */
+async function asRole<T>(t: SeedCenter, role: "owner" | "sales" | "accountant", fn: (tx: Tx) => Promise<T>): Promise<T> {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
   const { db, close } = createDb(url, { max: 1 });
   try {
-    const owner = seedUser(t, "owner");
-    return await withTenant({ tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) }, fn, db);
+    const u = seedUser(t, role);
+    return await withTenant({ tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds }, fn, db);
   } finally {
     await close();
   }
@@ -642,6 +647,55 @@ export async function deletePortalFamilyFixture(t: SeedCenter, f: PortalFamilyFi
   });
 }
 
+/**
+ * A session of a portal family fixture's class today that has already started (one minute ago,
+ * or at the center's midnight just after it), for the portal absence form's refusal (#97 AC4).
+ * Removed with the fixture's other sessions.
+ */
+export async function insertStartedSession(t: SeedCenter, f: PortalFamilyFixture): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [s] = (await tx.execute(
+      sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status)
+          select c.tenant_id, c.branch_id, c.id, 200, x.at, x.at + interval '90 minutes', ${f.roomId}, ${f.teacherId}, 'scheduled'
+            from class c join tenant tn on tn.id = c.tenant_id
+            cross join lateral (select greatest(((now() at time zone tn.time_zone)::date + time '00:00') at time zone tn.time_zone,
+                                                now() - interval '1 minute') as at) x
+           where c.id = ${f.classId}
+          returning id`,
+    )) as unknown as { id: string }[];
+    return s.id;
+  });
+}
+
+export type PortalAbsenceWritten = {
+  reports: { id: string; from_date: string; to_date: string; reason: string; source: string; status: string }[];
+  /** Confirmations of those reports, with whether a delivery job was sent for each. */
+  messages: { id: string; recipient_kind: string; status: string; job: boolean }[];
+  audits: { actor_type: string; data: Record<string, unknown> | null }[];
+};
+
+/** What the portal absence form (#97) wrote for a student, read as the owner. */
+export async function portalAbsenceOf(t: SeedCenter, studentId: string): Promise<PortalAbsenceWritten> {
+  return asOwner(t, async (tx) => {
+    const reports = (await tx.execute(
+      sql`select id, from_date::text, to_date::text, reason, source, status from absence_report
+           where student_id = ${studentId} order by created_at, id`,
+    )) as unknown as PortalAbsenceWritten["reports"];
+    const messages = (await tx.execute(
+      sql`select m.id, m.recipient_kind, m.status,
+                 exists (select 1 from pgboss.job j where j.name = 'message.deliver' and j.data->>'messageId' = m.id::text) as job
+            from message m
+           where m.student_id = ${studentId} and m.message_type = 'absence_confirmation' and m.related_type = 'absence_report'
+           order by m.created_at, m.id`,
+    )) as unknown as PortalAbsenceWritten["messages"];
+    const audits = (await tx.execute(
+      sql`select actor_type, data from audit_log where action = 'absence.recorded' and data->>'studentId' = ${studentId}
+           order by occurred_at, id`,
+    )) as unknown as PortalAbsenceWritten["audits"];
+    return { reports, messages, audits };
+  });
+}
+
 export type ScheduleFixture = { studentId: string; enrolmentId: string; priceVnd: number; startDate: string };
 
 /**
@@ -832,15 +886,24 @@ export async function receiptOfEnrolment(t: SeedCenter, enrolmentId: string): Pr
 export async function recordPaymentFixture(
   t: SeedCenter,
   enrolmentId: string,
-  input: { amountVnd: number; method?: "cash" | "bank_transfer" | "card" },
+  input: { amountVnd: number; method?: "cash" | "bank_transfer" | "card"; role?: "owner" | "sales" | "accountant" },
 ): Promise<{ id: string; number: string; paymentId: string }> {
-  await asOwner(t, async (tx) => {
+  await asRole(t, input.role ?? "owner", async (tx) => {
     await tx.execute(
       sql`select * from app_record_payment(${enrolmentId}::uuid, ${input.amountVnd}::bigint, ${input.method ?? "cash"},
                                            now() - interval '1 hour', null::text, false, gen_random_uuid())`,
     );
   });
-  return receiptOfEnrolment(t, enrolmentId);
+  // The receipt of the payment just recorded (the newest of the enrolment).
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select r.id, r.receipt_number as number, r.payment_id as "paymentId"
+        from receipt r join payment p on p.id = r.payment_id where p.enrolment_id = ${enrolmentId} order by p.created_at desc, p.id limit 1`)) as unknown as {
+      id: string;
+      number: string;
+      paymentId: string;
+    }[];
+    return r;
+  });
 }
 
 /** Voids a payment as the owner through app_void_payment() (issue #85 fixtures). */
@@ -907,4 +970,25 @@ export async function markStudentsLeft(t: SeedCenter, studentIds: string[]): Pro
   await asOwner(t, async (tx) => {
     for (const id of studentIds) await tx.execute(sql`update student set status = 'left', leaving_reason = 'other' where id = ${id}`);
   });
+}
+
+/**
+ * Makes a payment look recorded two days ago (issue #86 sales rule), as the database owner with
+ * the guard trigger and FORCE RLS lifted inside one transaction: created_at and paid_at move back.
+ */
+export async function makePaymentOlder(t: SeedCenter, paymentId: string): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to age a payment (see .env.example)");
+  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    await s.begin(async (q) => {
+      await q.unsafe("alter table payment no force row level security");
+      await q.unsafe("alter table payment disable trigger payment_guard");
+      await q`update payment set created_at = now() - interval '2 days', paid_at = now() - interval '2 days 1 hour' where tenant_id = ${t.id} and id = ${paymentId}`;
+      await q.unsafe("alter table payment enable trigger payment_guard");
+      await q.unsafe("alter table payment force row level security");
+    });
+  } finally {
+    await s.end();
+  }
 }

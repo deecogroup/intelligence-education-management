@@ -91,6 +91,7 @@
         "home": "Trang chủ",
         "schedule": "Lịch học",
         "learning": "Học tập",
+        "absence": "Báo vắng",
         "tuition": "Học phí"
       }
     },
@@ -595,7 +596,11 @@
       "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
       "range_too_long": "Mỗi lần báo vắng tối đa 62 ngày. Vui lòng tách thành nhiều lần.",
       "already_started": "Lần báo vắng này đã bắt đầu nên không xóa được.",
-      "in_past": "Không ghi nhận vắng cho ngày đã qua. Hãy chọn từ hôm nay trở đi."
+      "in_past": "Không ghi nhận vắng cho ngày đã qua. Hãy chọn từ hôm nay trở đi.",
+      "too_far_ahead": "Ngày bắt đầu quá xa. Vui lòng chọn ngày gần hơn hoặc liên hệ trung tâm."
+    },
+    "portal": {
+      "consent_pending": "Vui lòng xác nhận đồng ý trước khi dùng cổng thông tin."
     },
     "attendance": {
       "not_open": "Chưa đến giờ điểm danh. Điểm danh mở lúc {time} ngày {date}.",
@@ -637,7 +642,9 @@
       "note_required": "Ngày thanh toán cách hôm nay hơn {days} ngày. Vui lòng nhập ghi chú giải thích.",
       "overpayment": "Số tiền lớn hơn số còn phải đóng ({balance}). Nếu ghi nhận, học viên sẽ đóng dư {credit}.",
       "overpayment_plain": "Số tiền lớn hơn số còn phải đóng. Vui lòng kiểm tra lại số tiền.",
-      "receipt_number_taken": "Không tạo được số phiếu thu mới. Vui lòng báo chủ trung tâm kiểm tra cách đánh số phiếu thu."
+      "receipt_number_taken": "Không tạo được số phiếu thu mới. Vui lòng báo chủ trung tâm kiểm tra cách đánh số phiếu thu.",
+      "already_voided": "Khoản thanh toán này đã được hủy hoặc đã được sửa trước đó. Vui lòng tải lại trang.",
+      "correction_unchanged": "Chưa có thay đổi nào so với khoản thanh toán cũ. Vui lòng sửa số tiền, hình thức, ngày thanh toán hoặc ghi chú."
     }
   },
   "messageTemplates": {
@@ -1900,6 +1907,63 @@
       }
     }
   },
+  "portalAbsence": {
+    "metaTitle": "Báo vắng",
+    "title": "Báo vắng",
+    "introChild": "Báo trước những ngày học viên sẽ vắng. Giáo viên sẽ thấy học viên vắng có phép khi điểm danh.",
+    "introSelf": "Báo trước những ngày bạn sẽ vắng. Giáo viên sẽ thấy bạn vắng có phép khi điểm danh.",
+    "switcherLabel": "Báo vắng cho",
+    "child": "Học viên: {name}",
+    "fromDate": "Từ ngày",
+    "toDate": "Đến ngày",
+    "toDateHint": "Để trống nếu chỉ vắng 1 ngày.",
+    "reason": "Lý do",
+    "reasons": {
+      "sick": "Ốm",
+      "family": "Việc gia đình",
+      "travel": "Đi xa",
+      "other": "Lý do khác"
+    },
+    "reasonWithNote": "{reason}: {note}",
+    "reasonRequired": "Vui lòng chọn lý do.",
+    "note": "Ghi chú thêm",
+    "noteOther": "Lý do cụ thể",
+    "noteHint": "Không bắt buộc. Tối đa {max} ký tự.",
+    "noteOtherHint": "Vui lòng ghi rõ lý do. Tối đa {max} ký tự.",
+    "required": "Bắt buộc",
+    "preview": "Xem buổi học",
+    "previewing": "Đang tải…",
+    "previewHint": "Chọn lý do rồi bấm “Xem buổi học” để kiểm tra các buổi học sẽ vắng trước khi gửi.",
+    "sessionsTitle": "Buổi học sẽ vắng",
+    "sessionsCount": "{count} buổi học trong những ngày đã chọn.",
+    "sessionDate": "{weekday}, {date}",
+    "marked": "Đã điểm danh",
+    "started": "Đã bắt đầu",
+    "noSessionsChild": "Không có buổi học nào trong những ngày này. Trung tâm vẫn ghi nhận báo vắng nếu được gửi.",
+    "noSessionsSelf": "Không có buổi học nào trong những ngày này. Trung tâm vẫn ghi nhận báo vắng nếu bạn gửi.",
+    "refusalTitle": "Chưa gửi được báo vắng",
+    "refusal": {
+      "in_past": "Chưa báo vắng được cho ngày đã qua. Vui lòng chọn từ hôm nay trở đi, hoặc liên hệ trung tâm.",
+      "session_marked": "Giáo viên đã điểm danh buổi học trong những ngày này. Vui lòng liên hệ trung tâm để báo vắng.",
+      "session_started": "Buổi học trong những ngày này đã bắt đầu. Vui lòng liên hệ trung tâm để báo vắng."
+    },
+    "submit": "Gửi báo vắng",
+    "submitting": "Đang gửi…",
+    "successTitle": "Đã gửi báo vắng",
+    "successChild": "Trung tâm đã ghi nhận báo vắng của học viên {name} từ ngày {from} đến ngày {to}.",
+    "successChildDay": "Trung tâm đã ghi nhận báo vắng của học viên {name} ngày {date}.",
+    "successSelf": "Trung tâm đã ghi nhận báo vắng của bạn từ ngày {from} đến ngày {to}.",
+    "successSelfDay": "Trung tâm đã ghi nhận báo vắng của bạn ngày {date}.",
+    "successLessons": "{count, plural, =0 {Không có buổi học nào trong những ngày này.} other {Giáo viên sẽ thấy học viên vắng có phép ở # buổi học.}}",
+    "successMessageChild": "Nếu phụ huynh đã đồng ý nhận tin nhắn, trung tâm sẽ gửi tin nhắn xác nhận.",
+    "successMessageSelf": "Nếu bạn đã đồng ý nhận tin nhắn, trung tâm sẽ gửi tin nhắn xác nhận.",
+    "another": "Báo vắng thêm",
+    "backHome": "Về trang chủ",
+    "failed": "Chưa gửi được. Vui lòng thử lại.",
+    "network": "Chưa gửi được. Vui lòng kiểm tra mạng rồi thử lại.",
+    "fromTomorrow": "Báo vắng từ ngày mai",
+    "notFound": "Không tìm thấy học viên này. Vui lòng tải lại trang."
+  },
   "paymentSchedule": {
     "title": "Lịch đóng học phí",
     "subtitle": "{name} · {code} · {branch}",
@@ -2010,7 +2074,52 @@
     "balanceAfter": "{state, select, credit {Đóng dư: {amount}} settled {Đã đóng đủ học phí áp dụng.} due {Còn phải đóng: {amount}} other {Chưa có học phí áp dụng.}}",
     "replayed": "Khoản thanh toán này đã được ghi nhận trước đó, không ghi nhận thêm lần nữa.",
     "close": "Đóng",
-    "viewReceipt": "Xem phiếu thu"
+    "viewReceipt": "Xem phiếu thu",
+    "list": {
+      "title": "Các khoản thanh toán",
+      "empty": "Chưa có khoản thanh toán nào.",
+      "recordedBy": "Người ghi nhận: {name}",
+      "receipt": "Phiếu thu {number}",
+      "voidedMark": "Đã hủy",
+      "voidedOn": "Hủy ngày {date}",
+      "voidedBy": "bởi {name}",
+      "showReason": "Xem lý do hủy",
+      "hideReason": "Ẩn lý do hủy",
+      "reason": "Lý do hủy: {reason}",
+      "note": "Ghi chú: {note}",
+      "corrects": "Thanh toán thay thế cho phiếu thu {number}",
+      "correctedBy": "Được thay thế bởi phiếu thu {number}",
+      "void": "Hủy thanh toán",
+      "correct": "Sửa thanh toán",
+      "viewReceipt": "Xem phiếu thu {number}"
+    },
+    "voidDialog": {
+      "title": "Hủy thanh toán",
+      "description": "Khoản thanh toán {amount} ngày {date}.",
+      "intro": "Khoản thanh toán không bị xóa: số tiền không còn được tính vào số đã đóng, phiếu thu được giữ và hiển thị là đã hủy cùng lý do.",
+      "reason": "Lý do hủy",
+      "reasonHint": "Bắt buộc, tối đa 500 ký tự.",
+      "submit": "Hủy thanh toán",
+      "submitting": "Đang hủy…",
+      "dismiss": "Không hủy",
+      "doneTitle": "Đã hủy thanh toán",
+      "done": "Khoản thanh toán đã được hủy. Số đã đóng của ghi danh đã được tính lại.",
+      "forbidden": "Bạn không thể hủy khoản thanh toán này. Nhân viên kinh doanh chỉ hủy được khoản do mình ghi nhận trong ngày hôm nay; khoản cũ hơn cần kế toán, quản lý chi nhánh hoặc chủ trung tâm hủy.",
+      "close": "Đóng"
+    },
+    "correctDialog": {
+      "title": "Sửa thanh toán",
+      "description": "Sửa khoản thanh toán {amount} ngày {date}.",
+      "intro": "Khoản thanh toán cũ được hủy và một khoản thay thế được ghi nhận với số liệu đã sửa, cùng một phiếu thu mới. Phiếu thu cũ được giữ và hiển thị là đã hủy.",
+      "reason": "Lý do sửa",
+      "reasonHint": "Bắt buộc, tối đa 500 ký tự. Lý do được lưu cùng khoản thanh toán cũ.",
+      "dismiss": "Không sửa",
+      "submit": "Lưu thay đổi",
+      "submitting": "Đang lưu…",
+      "doneTitle": "Đã sửa thanh toán",
+      "newReceipt": "Phiếu thu mới số {number}",
+      "forbidden": "Bạn không thể sửa khoản thanh toán này. Nhân viên kinh doanh chỉ sửa được khoản do mình ghi nhận trong ngày hôm nay; khoản cũ hơn cần kế toán, quản lý chi nhánh hoặc chủ trung tâm sửa."
+    }
   },
   "receipt": {
     "title": "Phiếu thu",

@@ -236,13 +236,17 @@ export const AUDIT_ACTIONS = [
    * and a commission accrual request in one transaction. Entity = the `payment`; metadata: the
    * enrolment, amount in VND (a restricted tuition figure, like `enrolment.created`), method,
    * whether a note was entered and whether the payment left a credit (#84; never the note's
-   * text). Not written for an idempotent repeat.
+   * text); for a correction (#86, app_correct_payment) also the payment it replaces. Not written
+   * for an idempotent repeat.
    */
   "payment.recorded",
   /**
    * A payment was voided (issue #72, app_void_payment; defaults row 45). Entity = the
    * `payment`; metadata: the enrolment, amount in VND and whether the void used the "own
-   * payment, same day" rule. The free-text reason stays on the payment row, never in the log.
+   * payment, same day" rule; for a correction (#86) also the payment recorded in its place (a
+   * correction is audited as this entry plus `payment.recorded`, no action of its own). The
+   * free-text reason stays on the payment row (void_reason, write-once: payment_guard), which
+   * the entry names as its entity; never in the log (#86 AC1, architecture.md §4).
    */
   "payment.voided",
   /**
@@ -425,7 +429,12 @@ export const GUARDIAN_AUDIT_FIELDS = ["fullName", "phone", "email"] as const;
 
 export type GuardianAuditField = (typeof GUARDIAN_AUDIT_FIELDS)[number];
 
-/** Why a sign-in failed (`auth.sign_in_failed` metadata.reason). Never the password itself. */
+/**
+ * Why a sign-in failed (`auth.sign_in_failed` metadata.reason and login_attempt.reason, whose
+ * CHECK is generated from this list). Never the password itself. `account_disabled`: the account
+ * is `disabled`; `account_not_active`: the account is still `invited` (issue #54, 0042). Both are
+ * recorded only; the person signing in gets the same generic answer for every reason.
+ */
 export const SIGN_IN_FAILURE_REASONS = [
   "unknown_account",
   "wrong_password",
@@ -433,6 +442,7 @@ export const SIGN_IN_FAILURE_REASONS = [
   "rate_limited",
   "invalid_code",
   "code_expired",
+  "account_not_active",
 ] as const;
 
 export type SignInFailureReason = (typeof SIGN_IN_FAILURE_REASONS)[number];

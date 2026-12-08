@@ -30,6 +30,9 @@ export const ERROR_CODES = [
   "absences.range_too_long",
   "absences.already_started",
   "absences.in_past",
+  "absences.too_far_ahead",
+  // Portal (#97): the parent has not answered the consent screen yet
+  "portal.consent_pending",
   "syllabus.lesson_taught",
   "syllabus.invalid_link",
   "syllabus.too_many_lessons",
@@ -115,6 +118,9 @@ export const ERROR_CODES = [
   "payments.overpayment",
   "payments.overpayment_plain",
   "payments.receipt_number_taken",
+  // Void or correct a payment (#86)
+  "payments.already_voided",
+  "payments.correction_unchanged",
   // Import from Excel (#26-#28): upload, column mapping, check and commit.
   "import.too_large",
   "import.too_many_rows",
@@ -175,6 +181,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "absences.range_too_long": 422,
   "absences.already_started": 409,
   "absences.in_past": 422,
+  "absences.too_far_ahead": 422,
+  "portal.consent_pending": 422,
   "syllabus.lesson_taught": 409,
   "syllabus.invalid_link": 422,
   "syllabus.too_many_lessons": 422,
@@ -250,6 +258,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "payments.overpayment": 409,
   "payments.overpayment_plain": 409,
   "payments.receipt_number_taken": 409,
+  "payments.already_voided": 409,
+  "payments.correction_unchanged": 422,
   "import.too_large": 413,
   "import.too_many_rows": 400,
   "import.empty": 400,
