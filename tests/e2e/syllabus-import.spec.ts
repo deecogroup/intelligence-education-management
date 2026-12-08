@@ -17,7 +17,7 @@ async function importFile(page: Page, baseURL: string | undefined, courseName: s
   await step.getByLabel("Chi nhánh").click();
   await page.getByRole("option", { name: BRANCH_1.name, exact: true }).click();
   await step.getByLabel("Loại dữ liệu").click();
-  await page.getByRole("option", { name: "Giáo trình khóa học (danh sách bài học)" }).click();
+  await page.getByRole("option", { name: "Chương trình học của khóa học (danh sách bài học)" }).click();
   await step.getByLabel("Khóa học").click();
   await page.getByRole("option", { name: courseName, exact: true }).click();
   await page.getByLabel("File Excel hoặc CSV").setInputFiles(file);
@@ -65,11 +65,11 @@ test("import a course syllabus, replace it, then undo the replace", async ({ pag
     await page.getByRole("button", { name: "Nhập vào hệ thống" }).click();
     const confirm = page.getByRole("button", { name: "Xác nhận nhập" });
     await expect(confirm).toBeDisabled();
-    await page.getByLabel("Thay thế toàn bộ giáo trình hiện có (xóa 2 bài học cũ)").check();
+    await page.getByLabel("Thay thế toàn bộ chương trình học hiện có (xóa 2 bài học cũ)").check();
     await confirm.click();
     await expect(page.locator('[data-result="lessonsCreated"] dd')).toHaveText("2");
     await expect(page.locator('[data-result="lessonsRemoved"] dd')).toHaveText("2");
-    await page.getByRole("link", { name: "Mở giáo trình" }).click();
+    await page.getByRole("link", { name: "Mở chương trình học" }).click();
     await expect(page).toHaveURL(new RegExp(`/staff/courses/${courseId}/syllabus`));
     const titles = page.getByLabel("Tên bài học");
     await expect(titles).toHaveCount(2);
@@ -100,7 +100,7 @@ test("sales does not get the syllabus kind; the upload API refuses it (403)", as
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
   const step = page.getByRole("region", { name: "Bước 1: Tải file lên" });
   await step.getByLabel("Loại dữ liệu").click();
-  await expect(page.getByRole("option", { name: "Giáo trình khóa học (danh sách bài học)" })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Chương trình học của khóa học (danh sách bài học)" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   const course = SEED.A.records.courses.find((c) => c.branchIds.length === 2)!;
   const status = await page.evaluate(

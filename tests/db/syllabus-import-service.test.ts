@@ -36,17 +36,20 @@ function ctx(role: StaffRole): StaffContext {
 
 let app: { db: Db; close: () => Promise<void> };
 const storage = new MemoryFileStorage();
-const depsFor = (tx: Tx): ImportDeps => ({
+// Audit entries are written only in rolled-back transactions: a committed entry with a newer
+// action would make the older migrations' rollback tests fail (the audit log is append-only).
+const depsFor = (tx: Tx, audit = true): ImportDeps => ({
   storage,
   repo: new DbImportRepository(tx),
   newId: randomUUID,
   now: () => new Date(),
   audit: async (e) => {
+    if (!audit) return;
     if (e.action === "import.student_filled" || e.action === "import.student_enrolled") throw new Error("unexpected student audit");
     await writeAudit(tx, { action: e.action, entityType: "import_job", entityId: e.jobId, branchId: e.branchId, metadata: e.metadata });
   },
 });
-const run = <T>(c: StaffContext, fn: (deps: ImportDeps, tx: Tx) => Promise<T>) => withTenant(c, (tx) => fn(depsFor(tx), tx), app.db);
+const run = <T>(c: StaffContext, fn: (deps: ImportDeps, tx: Tx) => Promise<T>) => withTenant(c, (tx) => fn(depsFor(tx, false), tx), app.db);
 
 class Rollback extends Error {}
 async function rolledBack<T>(c: StaffContext, fn: (deps: ImportDeps, tx: Tx) => Promise<T>): Promise<T> {
@@ -263,9 +266,10 @@ describe("syllabus import in the database (#91)", () => {
     // Sales (branch 2) cannot see the branch-1 job at all.
     expect(await run(ctx("sales"), (d) => undoImport(d, ctx("sales"), { jobId }))).toEqual({ ok: false, status: 404 });
 
-    const undone = await run(bm, (d) => undoImport(d, bm, { jobId }));
-    expect(undone).toMatchObject({ ok: true, counts: { lessonsRemoved: 3, lessonsRestored: 2 } });
-    await run(bm, async (_d, tx) => {
+    // Undone in a rolled-back transaction, so its audit entry can be checked and leaves nothing.
+    await rolledBack(bm, async (d, tx) => {
+      const undone = await undoImport(d, bm, { jobId });
+      expect(undone).toMatchObject({ ok: true, counts: { lessonsRemoved: 3, lessonsRestored: 2 } });
       expect((await lessonsOf(tx, C)).map((l) => [l.sequence_no, l.title, l.vocabulary])).toEqual([
         [1, "Bài cũ 1 (mẫu)", "cũ"],
         [2, "Bài cũ 2 (mẫu)", null],
@@ -276,6 +280,8 @@ describe("syllabus import in the database (#91)", () => {
       );
       expect(audit.data).toMatchObject({ kind: "syllabus", lessonsRemoved: 3, lessonsRestored: 2 });
     });
+    // Undone for real (no audit entry, see depsFor) so later cases start from the two old lessons.
+    expect(await run(bm, (d) => undoImport(d, bm, { jobId }))).toMatchObject({ ok: true, counts: { lessonsRestored: 2 } });
   });
 
   it("a same-branch user who may not edit the course gets 403 at every step (AC5)", async () => {

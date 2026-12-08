@@ -1,9 +1,9 @@
 // Course syllabus editor (issue #90): the service against the seeded database as the APP role
 // (iem_app). Every test runs in a transaction that is rolled back.
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
-import { classSession, syllabus, syllabusLesson, type StaffRole } from "@/db/schema";
+import { syllabus, syllabusLesson, type StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { getSyllabus, saveSyllabus, type SyllabusView } from "@/features/syllabus/service";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
@@ -74,11 +74,32 @@ const asInput = (v: SyllabusView): { courseId: string; version: number; lessons:
 });
 
 const sessionsOfClass = (tx: Tx) =>
-  tx
-    .select({ seq: classSession.sequenceNo, status: classSession.status, lessonId: classSession.syllabusLessonId })
-    .from(classSession)
-    .where(eq(classSession.classId, B1_CLASS.id))
-    .orderBy(asc(classSession.sequenceNo));
+  tx.execute(sql`select cs.sequence_no as seq, cs.status, cs.syllabus_lesson_id as "lessonId", l.sequence_no as "lessonNo", r.coverage
+                   from class_session cs
+                   left join syllabus_lesson l on l.id = cs.syllabus_lesson_id
+                   left join lesson_report r on r.class_session_id = cs.id
+                  where cs.class_id = ${B1_CLASS.id}
+                  order by cs.starts_at, cs.sequence_no, cs.id`) as unknown as Promise<
+    { seq: number; status: string; lessonId: string | null; lessonNo: number | null; coverage: string | null }[]
+  >;
+
+/**
+ * The lesson each untaught session should have under the #99 rule (0026, defaults row 94): date
+ * order, taught sessions keep theirs and move the pointer (a partly covered lesson repeats),
+ * cancelled ones get none, the others take the next lesson in turn.
+ */
+function expectedLinks(sessions: Awaited<ReturnType<typeof sessionsOfClass>>, byNumber: Map<number, string>): (string | null)[] {
+  let next = 1;
+  return sessions.map((s) => {
+    if (s.status === "taught") {
+      if (s.lessonNo !== null) next = s.coverage === "partial" ? s.lessonNo : s.lessonNo + 1;
+      else if (s.coverage !== "partial") next += 1;
+      return s.lessonId;
+    }
+    if (s.status === "cancelled") return null;
+    return byNumber.get(next++) ?? null;
+  });
+}
 
 const auditOf = (tx: Tx, id: string) =>
   tx.execute(sql`select data from audit_log where action = 'syllabus.changed' and entity_id = ${id} order by id`) as unknown as Promise<{ data: Record<string, unknown> }[]>;
@@ -116,7 +137,7 @@ describe("getSyllabus (AC1, AC5)", () => {
 });
 
 describe("saveSyllabus (AC1–AC5)", () => {
-  it("edits, reorders and adds lessons; sessions not yet taught follow by number; audited", async () => {
+  it("edits, reorders and adds lessons; sessions not yet taught follow in date order; audited", async () => {
     await inRollback(ctx("branch_manager"), async (tx) => {
       const v = (await getSyllabus(tx, ctx("branch_manager"), B1_COURSE.id))!;
       const input = asInput(v);
@@ -135,13 +156,12 @@ describe("saveSyllabus (AC1–AC5)", () => {
       expect(after.lessons[n]).toMatchObject({ title: "Bài mới (mẫu)", vocabulary: "a\nb", grammar: null, sequenceNo: n + 1 });
       expect(after.lessons[n].plannedExercises).toEqual([{ title: "Bài tập mới", instructions: null }]);
 
-      // Every session not yet taught points at the lesson with its number (none past the last).
+      // Sessions not yet taught follow the lessons in date order (#99); taught ones keep theirs.
       const byNumber = new Map(after.lessons.map((l) => [l.sequenceNo, l.id]));
       const before = new Map(v.lessons.map((l) => [l.sequenceNo, l.id]));
-      for (const s of await sessionsOfClass(tx)) {
-        if (s.status === "taught") expect(s.lessonId).toBe(before.get(s.seq) ?? null);
-        else expect(s.lessonId).toBe(byNumber.get(s.seq) ?? null);
-      }
+      const sessions = await sessionsOfClass(tx);
+      expect(sessions.map((s) => s.lessonId)).toEqual(expectedLinks(sessions, byNumber));
+      for (const s of sessions) if (s.status === "taught") expect(s.lessonId).toBe(before.get(s.seq) ?? null);
       const [s] = await tx.select({ id: syllabus.id }).from(syllabus).where(eq(syllabus.courseId, B1_COURSE.id));
       const audit = await auditOf(tx, s.id);
       expect(audit.at(-1)!.data).toMatchObject({ courseId: B1_COURSE.id, lessonCount: n + 1, addedCount: 1, changedCount: 3, removedCount: 0 });
@@ -160,7 +180,7 @@ describe("saveSyllabus (AC1–AC5)", () => {
     });
   });
 
-  it("removes a lesson not yet taught; its sessions move to the lesson now at their number", async () => {
+  it("removes a lesson not yet taught; its sessions follow the remaining lessons", async () => {
     await inRollback(ctx("owner"), async (tx) => {
       const v = (await getSyllabus(tx, ctx("owner"), B1_COURSE.id))!;
       const input = asInput(v);
@@ -168,8 +188,11 @@ describe("saveSyllabus (AC1–AC5)", () => {
       const r = await saveSyllabus({ tx }, ctx("owner"), input);
       expect(r.ok).toBe(true);
       expect(await tx.select().from(syllabusLesson).where(eq(syllabusLesson.id, gone.id!))).toHaveLength(0);
-      const s = (await sessionsOfClass(tx)).find((x) => x.seq === SEED_SYLLABUS_LESSONS)!;
-      expect(s.lessonId).toBeNull();
+      // No untaught session points at the removed lesson; they follow the remaining lessons (#99).
+      const sessions = await sessionsOfClass(tx);
+      expect(sessions.some((x) => x.lessonId === gone.id)).toBe(false);
+      const left = (await getSyllabus(tx, ctx("owner"), B1_COURSE.id))!;
+      expect(sessions.map((x) => x.lessonId)).toEqual(expectedLinks(sessions, new Map(left.lessons.map((l) => [l.sequenceNo, l.id]))));
     });
   });
 
