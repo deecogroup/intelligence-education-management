@@ -365,6 +365,18 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Whether agreed prices (restricted tuition figures) were in the response (ADR 0007 step 5). */
     tuitionShown: z.boolean(),
   },
+  "absence.recorded": {
+    studentId: z.uuid(),
+    fromDate: DATE,
+    toDate: DATE,
+    /** Existing reports of the student that overlapped or touched the new dates (AC4), including the kept one (the entity). */
+    mergedCount: COUNT,
+    /** The merged reports that were removed into the kept one (the kept one is the entity). */
+    mergedIds: z.array(z.uuid()).max(100),
+    /** Scheduled sessions (lessons) of the student in the range when it was saved (AC1); not "session…": the sanitiser drops such keys. */
+    lessonCount: COUNT,
+  },
+  "absence.deleted": { studentId: z.uuid(), fromDate: DATE, toDate: DATE },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {
