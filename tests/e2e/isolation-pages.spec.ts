@@ -28,6 +28,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/rooms": { action: "read", resource: "rooms" },
   "/staff/holidays": { action: "read", resource: "holidays" },
   "/staff/teachers": { action: "read", resource: "teachers" },
+  "/staff/classes": { action: "read", resource: "classes" },
   "/staff/students": { action: "read", resource: "students" },
   "/staff/students/[studentId]": { action: "read", resource: "students" },
   "/staff/students/new": { action: "write", resource: "students" },

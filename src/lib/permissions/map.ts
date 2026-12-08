@@ -254,7 +254,7 @@ export function allowedBranchIdsFor(
 
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
-  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "room" | "holiday" | "teacher";
+  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "room" | "holiday" | "teacher" | "class";
   id?: string | null;
 };
 
