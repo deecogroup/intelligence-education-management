@@ -160,3 +160,18 @@ test("AC5: sales see the dates on the profile and no pause card; the accountant 
     await expect(page.getByText("Bạn không có quyền xem trang này")).toBeVisible();
   }
 });
+
+test("AC5 (QA): a branch manager of another branch cannot open or pause the enrolment; sales, HR and teachers get no pause card", async ({ page, baseURL }, info) => {
+  test.skip(!isDesktop(info), "permission checks run once (desktop project)");
+  const f = await fixture(info, "X", A2.id); // branch 2; the seeded branch manager works at branch 1 only
+  await open(page, baseURL, enrolmentPath(f), "branch_manager");
+  await expect(card(page)).toHaveCount(0);
+  await expect(page.getByTestId("pause-open")).toHaveCount(0);
+  await expect(page.getByText(f.name)).toHaveCount(0);
+  for (const role of ["sales", "hr", "teacher"]) {
+    await open(page, baseURL, enrolmentPath(f), role);
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.getByTestId("pause-open")).toHaveCount(0);
+  }
+  expect(await pausesOf(A, f.enrolmentId)).toHaveLength(0);
+});
