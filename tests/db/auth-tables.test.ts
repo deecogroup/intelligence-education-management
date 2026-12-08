@@ -3,13 +3,17 @@
 // the narrow UPDATE grant), and the seeded dev password. Runs as the APP role. The session
 // policies themselves are covered in schema-v2-records.test.ts ("B4: sign-in tables").
 import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { verify } from "@node-rs/argon2";
+import postgres from "postgres";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { authSession as session, loginAttempt } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { anonymousContext, type RequestContext } from "@/db/context";
+import { SIGN_IN_FAILURE_REASONS } from "@/lib/audit/actions";
 import { SEED_PASSWORD, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
@@ -327,6 +331,85 @@ describe("login_attempt", () => {
         .returning({ id: loginAttempt.id }),
     );
     expect(ok).toHaveLength(1);
+  });
+});
+
+/** The values listed in login_attempt_reason_check, as the database has it. */
+async function reasonCheckValues(q: (text: string) => Promise<{ def: string }[]>): Promise<string[]> {
+  const [{ def }] = await q(
+    `select pg_get_constraintdef(oid) as def from pg_constraint
+      where conrelid = 'public.login_attempt'::regclass and conname = 'login_attempt_reason_check'`,
+  );
+  return [...def.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
+}
+
+describe("login_attempt reasons (issue #54, 0023)", () => {
+  it("the reason CHECK lists exactly SIGN_IN_FAILURE_REASONS, including account_not_active", async () => {
+    const values = await reasonCheckValues((text) => rows<{ def: string }>(app.db, sql.raw(text)));
+    expect(values).toEqual([...SIGN_IN_FAILURE_REASONS].sort());
+    expect(values).toContain("account_not_active");
+    const ok = await inRolledBackTenant(preSignIn(A), (tx) =>
+      tx
+        .insert(loginAttempt)
+        .values({
+          tenantId: A.id,
+          emailHmac: digest32("invited-reason"),
+          ip: "198.51.100.9",
+          success: false,
+          reason: "account_not_active",
+        })
+        .returning({ id: loginAttempt.id }),
+    );
+    expect(ok).toHaveLength(1);
+  });
+
+  it("rollback restores the pre-0023 list and maps account_not_active attempts to account_disabled", async () => {
+    const downSql = readFileSync(
+      path.resolve(import.meta.dirname, "../../drizzle/down/0023_sign_in_not_active_reason.sql"),
+      "utf8",
+    );
+    const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+    let out: { values: string[]; reasons: string[]; insertError: string; forced: boolean } | undefined;
+    try {
+      await s
+        .begin(async (tx) => {
+          await tx.unsafe(`ALTER TABLE login_attempt NO FORCE ROW LEVEL SECURITY`);
+          const [{ id }] = await tx<{ id: string }[]>`insert into login_attempt (tenant_id, email_hmac, ip, success, reason)
+            values (${A.id}, ${digest32("rollback-0023")}, '198.51.100.10', false, 'account_not_active') returning id`;
+          await tx.unsafe(`ALTER TABLE login_attempt FORCE ROW LEVEL SECURITY`);
+          await tx.unsafe(downSql);
+          const values = await reasonCheckValues((text) => tx.unsafe(text) as unknown as Promise<{ def: string }[]>);
+          await tx.unsafe(`ALTER TABLE login_attempt NO FORCE ROW LEVEL SECURITY`);
+          const reasons = (await tx<{ reason: string }[]>`select reason from login_attempt where id = ${id}`).map(
+            (r) => r.reason,
+          );
+          await tx.unsafe(`ALTER TABLE login_attempt FORCE ROW LEVEL SECURITY`);
+          const [{ forced }] = await tx<{ forced: boolean }[]>`select relforcerowsecurity as forced from pg_class
+            where oid = 'public.login_attempt'::regclass`;
+          let insertError = "";
+          await tx.unsafe(`SAVEPOINT s; ALTER TABLE login_attempt NO FORCE ROW LEVEL SECURITY`);
+          try {
+            await tx`insert into login_attempt (tenant_id, email_hmac, ip, success, reason)
+              values (${A.id}, ${digest32("rollback-0023-b")}, '198.51.100.10', false, 'account_not_active')`;
+          } catch (e) {
+            insertError = (e as Error).message;
+          }
+          await tx.unsafe(`ROLLBACK TO SAVEPOINT s`);
+          out = { values, reasons, insertError, forced };
+          throw new Rollback();
+        })
+        .catch((e) => {
+          if (!(e instanceof Rollback)) throw e;
+        });
+    } finally {
+      await s.end({ timeout: 5 });
+    }
+    expect(out).toEqual({
+      values: [...SIGN_IN_FAILURE_REASONS].filter((r) => r !== "account_not_active").sort(),
+      reasons: ["account_disabled"],
+      insertError: expect.stringMatching(/login_attempt_reason_check/),
+      forced: true,
+    });
   });
 });
 
