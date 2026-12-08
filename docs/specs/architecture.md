@@ -362,7 +362,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`), message queue (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
 
@@ -1259,8 +1259,8 @@ app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)
   -- lessons of the courses of the student's current classes (as app_portal_student_classes)
 ```
 
-- **Deferred (§5):** portal reads of lesson reports, exercises and syllabus progress (#95), the
-  portal absence form (#97) and automatic (Zalo, email) absence reports (week 4).
+- **Deferred (§5):** portal reads of lesson reports, exercises and syllabus progress (#95,
+  landed in `0031`), the portal absence form (#97) and automatic (Zalo, email) absence reports (week 4).
 - **Left to slice code:** one report per session (`lesson_report_tenant_session_key`; lock
   then insert or update, not upsert, since `0027`); the next session's pre-fill is
   `app_lesson_report_prefill` (`0027`, #92 AC3); default due
@@ -1501,6 +1501,71 @@ Tested as `iem_app` in `tests/db/next-session-day.test.ts`.
 app_next_session_day(p_class_session_id uuid) RETURNS date  -- SECURITY DEFINER; NULL when none or not allowed
 ```
 
+### Migrated: portal lessons (issue #95, `drizzle/0031_portal_lessons.sql`)
+
+Parents and students read lesson reports, exercises and syllabus progress in the portal. No
+table, column, index or audit action changes. Journal idx 28, tag `0031_portal_lessons`
+(`when` 1796706000000; snapshot a copy chained to 0029's; 0028 and 0030 are claimed by the
+message-queue PR and chain after whichever merges first). Rollback
+`drizzle/down/0031_portal_lessons.sql` drops the functions and owner policies and restores the
+three select policies exactly (tested). Tested as `iem_app` in the anonymous portal context in
+`tests/db/portal-lessons.test.ts`.
+
+- **Policies, as `0009`/`0015`** (ADR `0010`): the definer (`iem_owner`) is bound by FORCE RLS,
+  and `lesson_report`, `exercise` and `attendance` had restrictive SELECT policies for every
+  role. Those are now `TO iem_app` (unchanged expressions); `*_owner_select` (restrictive,
+  `TO iem_owner`) keeps the staff rule OR the anonymous actor; `*_portal_read` (permissive,
+  `TO iem_owner`, SELECT, current tenant and anonymous actor) has the shape of
+  `class_session_portal_read` and is listed in `BRANCHLESS_PERMISSIVE_POLICIES`. The app
+  role's anonymous context still reads none of these rows (tested).
+- **Roster rule** (list and detail): a session counts when the student has a
+  `class_enrolment` row of the session's class with `joined_on <=` the session's local date
+  (tenant time zone) and `left_on` NULL or `>=` it. Classes of any status (the child's
+  history). An absent student still sees the report, with their status (AC4).
+- **Never returned:** `attendance.note` (defaults row 92), `recorded_by`/`updated_by`,
+  `lesson_report.saved_by`, other students' attendance, staff names, money. The teacher note is
+  returned: the #92 form tells teachers the class's parents read it.
+- **Progress marks** (per current class, as `app_portal_student_classes`; two classes of the
+  same course each get their own rows): `done` = the class has a `full` report whose
+  `syllabus_lesson_id` (the report's own link) is the lesson, `done_on` the latest such local
+  date; `next` = otherwise, the lesson linked (0026 walk) to the class's first session in walk
+  order (`starts_at`, `sequence_no`, `id`) that is `scheduled` or `moved` and has a lesson,
+  i.e. what the class teaches next (a partly covered lesson stays next; a past session without
+  saved attendance is not taught yet, so its lesson stays next); none when no such session
+  exists or its lesson is done; `upcoming` = every other lesson (also a lesson taught without a
+  report yet or without a full one). Class-level: independent of the student's attendance.
+- **Functions** (SECURITY DEFINER, STABLE, pinned `search_path`, EXECUTE for `iem_app` only;
+  42501 outside the anonymous context of a tenant; no rows when the student is not one of the
+  account's eligible students, so the page answers 404):
+
+```sql
+app_portal_student_lessons(p_portal_account_id uuid, p_student_id uuid,
+                           p_before_starts_at timestamptz, p_before_session_id uuid, p_limit integer)
+  RETURNS TABLE (class_session_id uuid, class_id uuid, class_code text, class_name text,
+                 starts_at timestamptz, ends_at timestamptz, session_day date, topic text,
+                 coverage text, exercise_count integer, attendance_status text)
+  -- sessions with a report, roster rule, starts_at DESC, id DESC; keyset: pass the last row's
+  -- (starts_at, class_session_id), both NULL = first page, id NULL = strictly earlier;
+  -- p_limit 1-50 (NULL or < 1: none; > 50: 54000)
+app_portal_student_lesson(p_portal_account_id uuid, p_student_id uuid, p_class_session_id uuid)
+  RETURNS TABLE (class_session_id uuid, class_id uuid, class_code text, class_name text, course_name text,
+                 starts_at timestamptz, ends_at timestamptz, session_day date, topic text, coverage text,
+                 covered_content jsonb, carry_over jsonb, materials jsonb, teacher_note text,
+                 syllabus_lesson_id uuid, lesson_sequence_no smallint, lesson_title text,
+                 attendance_status text, saved_at timestamptz, exercises jsonb)
+  -- one row or none (roster rule, report exists); exercises: [{exercise_id, sort_order, title,
+  -- instructions, link, due_date "YYYY-MM-DD"}] by sort_order, id; [] when none
+app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid)
+  RETURNS TABLE (class_id uuid, class_code text, class_name text, course_id uuid, course_name text,
+                 syllabus_lesson_id uuid, sequence_no smallint, title text, mark text, done_on date)
+  -- mark 'done' | 'next' | 'upcoming'; join app_portal_student_syllabus on syllabus_lesson_id
+  -- for the lesson content; ordered by class start date, name, id, then lesson number
+```
+
+- **Left to slice B:** materials and links in JSON are not checked by the database: render
+  http(s) links only, in a new tab (AC2); 404 for an empty result; the Vietnamese labels of
+  attendance statuses and marks.
+
 ## 5. Open items
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
@@ -1548,9 +1613,8 @@ app_next_session_day(p_class_session_id uuid) RETURNS date  -- SECURITY DEFINER;
   user administration story (#5 follow-up) whether `teacher_branch` drives a teacher's
   `branchIds`, or slice C keeps both in one transaction (current rule).
 - **Student care in the portal** (#73, `0022`): `app_portal_student_syllabus` serves the
-  syllabus content. Lesson reports, exercises and syllabus progress (#95) need portal read
-  policies (`TO iem_owner`, anonymous actor, like `*_portal_read`) on `lesson_report` and
-  `exercise` and a definer that checks the roster row covers the session; the portal absence
+  syllabus content; lesson reports, exercises and syllabus progress landed with `0031` (#95,
+  §4 "Migrated: portal lessons"); the portal absence
   form (#97) needs a definer that inserts `source = 'portal'` with `portal_account_id`, plus an
   `iem_owner` insert policy on `absence_report` (the anonymous actor has no branch). Automatic
   absence reports from Zalo or email (week 4) run as the `system` actor, which has no role:

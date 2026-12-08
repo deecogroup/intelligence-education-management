@@ -81,6 +81,39 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "functions app_portal_student_classes / app_portal_student_sessions, which filter to the " +
       "account's linked students; never applies to iem_app or any staff context",
   },
+  "lesson_report.lesson_report_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheck: null,
+    reason:
+      "portal lessons (0031): same shape as class_session_portal_read; read only by the definer " +
+      "functions app_portal_student_lessons / app_portal_student_lesson / " +
+      "app_portal_student_syllabus_progress, which filter to the account's linked students and the " +
+      "roster; never applies to iem_app or any staff context",
+  },
+  "exercise.exercise_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheck: null,
+    reason:
+      "portal lessons (0031): same shape as class_session_portal_read; read only by the definer " +
+      "functions app_portal_student_lessons / app_portal_student_lesson / " +
+      "app_portal_student_syllabus_progress, which filter to the account's linked students and the " +
+      "roster; never applies to iem_app or any staff context",
+  },
+  "attendance.attendance_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheck: null,
+    reason:
+      "portal lessons (0031): same shape as class_session_portal_read; read only by the definer " +
+      "functions app_portal_student_lessons / app_portal_student_lesson / " +
+      "app_portal_student_syllabus_progress, which filter to the account's linked students and the " +
+      "roster; never applies to iem_app or any staff context",
+  },
   "room.room_portal_read": {
     roles: ["iem_owner"],
     cmd: "SELECT",

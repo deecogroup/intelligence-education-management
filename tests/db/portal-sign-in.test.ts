@@ -1263,8 +1263,12 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
       "app_portal_sign_in_eligible(p_phone text)",
       "app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)",
+      // 0031_portal_lessons: lesson detail and list, syllabus progress (read-only, #95).
+      "app_portal_student_lesson(p_portal_account_id uuid, p_student_id uuid, p_class_session_id uuid)",
+      "app_portal_student_lessons(p_portal_account_id uuid, p_student_id uuid, p_before_starts_at timestamp with time zone, p_before_session_id uuid, p_limit integer)",
       "app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)",
       "app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)",
+      "app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid)",
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
       "app_student_codes_taken(p_codes text[])",
@@ -1288,9 +1292,13 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_record_consent", pinned, true, "v"],
       ["app_portal_sign_in_eligible", pinned, true, "s"],
       ["app_portal_student_classes", pinned, true, "s"],
+      // 0031_portal_lessons: lesson reports, exercises and syllabus progress, read-only.
+      ["app_portal_student_lesson", pinned, true, "s"],
+      ["app_portal_student_lessons", pinned, true, "s"],
       ["app_portal_student_sessions", pinned, true, "s"],
       // 0022_student_care: a child's course syllabus, read-only.
       ["app_portal_student_syllabus", pinned, true, "s"],
+      ["app_portal_student_syllabus_progress", pinned, true, "s"],
     ]);
     // Added by 0015_schedule_chain: pinned, callable by the app, read-only.
     // ... and app_session_absences by 0022_student_care (excused pre-fill).
