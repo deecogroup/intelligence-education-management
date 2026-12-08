@@ -9,7 +9,8 @@
 // * Transfers (course and branch), pauses, overdue follow-up tasks.
 // * Portal: family A against family B, the student-account setting (defaults row 31).
 // * Rollback of 0050: refuses while rows exist; down and up again inside one transaction.
-// * 0053: transfers checked as of their date (app_transfer_carry_limit), no future date; rollback.
+// * 0053: transfers checked as of their date (app_transfer_carry_limit), no future date; replays
+//   compare every input; transfer_amount.kind; rollback.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -130,10 +131,11 @@ const transfer = (
   fromId: string,
   courseId: string,
   toBranch: string | null,
-  o: { carried?: number; released?: number; key?: string; on?: string } = {},
+  o: { carried?: number; released?: number; key?: string; on?: string; sessions?: number | null; price?: number | null; salesperson?: string | null } = {},
 ) =>
   sql`select * from app_transfer_enrolment(${fromId}::uuid, ${courseId}::uuid, ${toBranch}::uuid, ${o.on ?? TODAY}::date,
-        ${o.on ?? TODAY}::date, null::integer, null::bigint, null::uuid, ${o.carried ?? 0}::bigint, ${o.released ?? 0}::bigint,
+        ${o.on ?? TODAY}::date, ${o.sessions ?? null}::integer, ${o.price ?? null}::bigint, ${o.salesperson ?? null}::uuid,
+        ${o.carried ?? 0}::bigint, ${o.released ?? 0}::bigint,
         null::integer, 'Chuyển theo nguyện vọng (mẫu)', ${o.key ?? randomUUID()}::uuid)`;
 /**
  * Approves as the branch-1 manager, a second person (the owner requested it; defaults row 122),
@@ -492,27 +494,28 @@ describe("transfers (#122)", () => {
   });
 });
 
+/** A fresh student at `branch` (default 1) with a 10 000 000 đ enrolment on STARTERS from 2026-03-02. */
+async function fresh(tx: Tx, branch: string = B1): Promise<string> {
+  const code = `TA${randomUUID().slice(0, 8)}`;
+  const [s] = await rows<{ id: string }>(
+    tx,
+    sql`insert into student (tenant_id, branch_id, student_code, full_name)
+        values (${A.id}, ${branch}, ${code}, ${`Học Viên Chuyển ${code} (Mẫu)`}) returning id`,
+  );
+  const [e] = await rows<{ id: string }>(
+    tx,
+    sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+        values (${A.id}, ${branch}, ${s.id}, ${STARTERS.id}, '2026-03-02') returning id`,
+  );
+  await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, list_price_vnd, agreed_price_vnd, created_by)
+                       values (${A.id}, ${branch}, ${e.id},
+                               (select f.fee_vnd from course_fee f where f.course_id = ${STARTERS.id} and f.branch_id = ${branch}),
+                               10000000, ${userId("owner")})`);
+  return e.id;
+}
+
 // ===== Transfers as of their date (0053) ==========================================================
 describe("transfers as of their date (#122, 0053)", () => {
-  /** A fresh student at branch 1 with a 10 000 000 đ enrolment on STARTERS from 2026-03-02. */
-  async function fresh(tx: Tx): Promise<string> {
-    const code = `TA${randomUUID().slice(0, 8)}`;
-    const [s] = await rows<{ id: string }>(
-      tx,
-      sql`insert into student (tenant_id, branch_id, student_code, full_name)
-          values (${A.id}, ${B1}, ${code}, ${`Học Viên Chuyển ${code} (Mẫu)`}) returning id`,
-    );
-    const [e] = await rows<{ id: string }>(
-      tx,
-      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
-          values (${A.id}, ${B1}, ${s.id}, ${STARTERS.id}, '2026-03-02') returning id`,
-    );
-    await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, list_price_vnd, agreed_price_vnd, created_by)
-                         values (${A.id}, ${B1}, ${e.id},
-                                 (select f.fee_vnd from course_fee f where f.course_id = ${STARTERS.id} and f.branch_id = ${B1}),
-                                 10000000, ${userId("owner")})`);
-    return e.id;
-  }
   const pay = (enrolmentId: string, amount: number, day: string) =>
     sql`select * from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash', ${`${day}T09:00:00+07:00`}::timestamptz,
           'Nhập bù phiếu thu cũ (mẫu)', false, ${randomUUID()}::uuid)`;
@@ -588,6 +591,122 @@ describe("transfers as of their date (#122, 0053)", () => {
     out.system = await asSystem((tx) => limit(tx, E1.id, TODAY));
     expect(out.owner).not.toBeNull();
     expect(out).toMatchObject({ nullDate: null, bmOtherBranch: null, hr: null, teacher: null, otherTenant: null, system: null });
+  });
+});
+
+// ===== Replays and the kind on the amount rows (0053, PR #260 review) ===========================
+describe("transfer replays compare every input; the kind is on the amount rows (#122, 0053)", () => {
+  /** A sessions course offered at branch 2 other than STARTERS (the new course of a branch transfer). */
+  const SESSIONS2 = rec.courses.find((c) => c.billingUnit === "sessions" && c.branchIds.includes(B2))!;
+
+  it("a repeat with another agreed price, sessions purchased or salesperson is a mismatch; the same input replays", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const id = E1.id;
+      const key = randomUUID();
+      const base = { key, price: 9_000_000, sessions: 20, salesperson: userId("sales") };
+      const [t] = await rows<Transferred>(tx, transfer(id, SESSIONS2.id, B2, base));
+      return {
+        t,
+        same: (await rows<Transferred>(tx, transfer(id, SESSIONS2.id, B2, base)))[0],
+        price: await fails(tx, transfer(id, SESSIONS2.id, B2, { ...base, price: 1 })),
+        noPrice: await fails(tx, transfer(id, SESSIONS2.id, B2, { ...base, price: null })),
+        sessions: await fails(tx, transfer(id, SESSIONS2.id, B2, { ...base, sessions: 21 })),
+        noSessions: await fails(tx, transfer(id, SESSIONS2.id, B2, { ...base, sessions: null })),
+        salesperson: await fails(tx, transfer(id, SESSIONS2.id, B2, { ...base, salesperson: userId("owner") })),
+        noSalesperson: await fails(tx, transfer(id, SESSIONS2.id, B2, { ...base, salesperson: null })),
+        transfers: await count(tx, "transfer"),
+      };
+    });
+    expect(SESSIONS2.sessionCount).not.toBe(20);
+    expect(SESSIONS2.feeVnd).not.toBe(9_000_000);
+    expect(r.t).toMatchObject({ kind: "branch", replayed: false });
+    expect(r.same).toMatchObject({ transfer_id: r.t.transfer_id, to_enrolment_id: r.t.to_enrolment_id, replayed: true });
+    for (const k of ["price", "noPrice", "sessions", "noSessions", "salesperson", "noSalesperson"] as const) {
+      expect(r[k], k).toMatchObject({ code: "23505", constraint: "transfer_idempotency_mismatch" });
+    }
+  });
+
+  it("defaults count as given: no price means the fee then, no sessions the course's count; a later fee change still replays", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const key = randomUUID();
+      const [t] = await rows<Transferred>(tx, transfer(E1.id, SESSIONS2.id, B2, { key }));
+      const stored = await one<{ agreed_price_vnd: string; list_price_vnd: string; sessions_purchased: number }>(
+        tx,
+        sql`select p.agreed_price_vnd, p.list_price_vnd, e.sessions_purchased
+              from enrolment e join enrolment_price p on p.enrolment_id = e.id and p.revision = 1
+             where e.id = ${t.to_enrolment_id}`,
+      );
+      // The explicit values equal to the defaults are the same input.
+      const explicit = (
+        await rows<Transferred>(tx, transfer(E1.id, SESSIONS2.id, B2, { key, price: SESSIONS2.feeVnd, sessions: SESSIONS2.sessionCount }))
+      )[0];
+      await tx.execute(sql`update course_fee set fee_vnd = fee_vnd + 1000 where course_id = ${SESSIONS2.id} and branch_id = ${B2}`);
+      const afterFeeChange = (await rows<Transferred>(tx, transfer(E1.id, SESSIONS2.id, B2, { key })))[0];
+      return { t, stored, explicit, afterFeeChange };
+    });
+    expect(r.stored).toEqual({
+      agreed_price_vnd: String(SESSIONS2.feeVnd),
+      list_price_vnd: String(SESSIONS2.feeVnd),
+      sessions_purchased: SESSIONS2.sessionCount,
+    });
+    expect(r.explicit).toMatchObject({ transfer_id: r.t.transfer_id, replayed: true });
+    expect(r.afterFeeChange).toMatchObject({ transfer_id: r.t.transfer_id, replayed: true });
+  });
+
+  it("both amount rows carry the transfer's kind; a viewer holding only the new branch reads 'branch'", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      // From branch 2 to branch 1: the seeded branch manager holds branch 1 only.
+      const id = await fresh(tx, B2);
+      const [t] = await rows<Transferred>(tx, transfer(id, STARTERS.id, B1));
+      const amounts = await rows<{ direction: string; kind: string }>(
+        tx,
+        sql`select direction, kind from transfer_amount where transfer_id = ${t.transfer_id} order by direction`,
+      );
+      await as(tx, seeded("branch_manager"));
+      const bm = {
+        transfer: (await rows(tx, sql`select 1 from transfer where id = ${t.transfer_id}`)).length,
+        amounts: await rows<{ direction: string; kind: string }>(
+          tx,
+          sql`select direction, kind from transfer_amount where transfer_id = ${t.transfer_id}`,
+        ),
+      };
+      return { t, amounts, bm };
+    });
+    expect(seeded("branch_manager").branchIds).toEqual([B1]);
+    expect(r.t).toMatchObject({ kind: "branch", branch_id: B2, to_branch_id: B1 });
+    expect(r.amounts).toEqual([
+      { direction: "in", kind: "branch" },
+      { direction: "out", kind: "branch" },
+    ]);
+    expect(r.bm).toEqual({ transfer: 0, amounts: [{ direction: "in", kind: "branch" }] });
+  });
+
+  it("a course transfer's rows say 'course'; the seeded rows were backfilled; the FK keeps the copy equal", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const b1Only = rec.courses.find((c) => c.branchIds.length === 1 && c.branchIds[0] === B1)!;
+      const [t] = await rows<Transferred>(tx, transfer(await fresh(tx), b1Only.id, null));
+      const kinds = await rows<{ kind: string }>(tx, sql`select distinct kind from transfer_amount where transfer_id = ${t.transfer_id}`);
+      const differ = await one<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from transfer_amount ta join transfer t on t.id = ta.transfer_id where ta.kind <> t.kind`,
+      );
+      const seededKinds = await rows<{ kind: string }>(
+        tx,
+        sql`select distinct ta.kind from transfer_amount ta join transfer t on t.id = ta.transfer_id
+             where t.idempotency_key in (${sql.join(rec.week4.transfers.map((x) => sql`${x.idempotencyKey}::uuid`), sql`, `)})`,
+      );
+      const fk = await one<{ def: string }>(
+        tx,
+        sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'transfer_amount_transfer_fk'`,
+      );
+      return { kinds, differ: differ.n, seededKinds, fk: fk.def };
+    });
+    expect(r.kinds).toEqual([{ kind: "course" }]);
+    expect(r.differ).toBe(0);
+    expect(r.seededKinds).toEqual([{ kind: "course" }]);
+    expect(r.fk).toBe(
+      "FOREIGN KEY (tenant_id, transfer_id, transfer_on, kind) REFERENCES transfer(tenant_id, id, transfer_on, kind)",
+    );
   });
 });
 
@@ -1088,8 +1207,13 @@ describe("rollback of 0053 (owner role, rolled back)", () => {
       (
         await tx`select (select prosrc from pg_proc where proname = 'app_transfer_enrolment') as src,
                         (select count(*)::int from pg_proc where proname = 'app_transfer_carry_limit') as reader,
-                        (select has_function_privilege('iem_app', 'app_transfer_enrolment(uuid, uuid, uuid, date, date, integer, bigint, uuid, bigint, bigint, integer, text, uuid)', 'EXECUTE')) as app_exec`
-      )[0] as { src: string; reader: number; app_exec: boolean };
+                        (select has_function_privilege('iem_app', 'app_transfer_enrolment(uuid, uuid, uuid, date, date, integer, bigint, uuid, bigint, bigint, integer, text, uuid)', 'EXECUTE')) as app_exec,
+                        (select count(*)::int from information_schema.columns
+                          where table_name = 'transfer_amount' and column_name = 'kind') as kind_column,
+                        (select array_agg(conname || ': ' || pg_get_constraintdef(oid) order by conname)::text[] from pg_constraint
+                          where conname in ('transfer_amount_transfer_fk', 'transfer_tenant_id_transfer_on_key',
+                                            'transfer_tenant_id_transfer_on_kind_key')) as constraints`
+      )[0] as { src: string; reader: number; app_exec: boolean; kind_column: number; constraints: string[] };
     let out: { before: Awaited<ReturnType<typeof state>>; down: Awaited<ReturnType<typeof state>>; up: Awaited<ReturnType<typeof state>> } | undefined;
     await pg
       .begin(async (tx) => {
@@ -1103,9 +1227,27 @@ describe("rollback of 0053 (owner role, rolled back)", () => {
       .catch((e) => {
         if (!(e instanceof Done)) throw e;
       });
-    expect(out!.before).toMatchObject({ reader: 1, app_exec: true });
+    expect(out!.before).toMatchObject({
+      reader: 1,
+      app_exec: true,
+      kind_column: 1,
+      constraints: [
+        "transfer_amount_transfer_fk: FOREIGN KEY (tenant_id, transfer_id, transfer_on, kind) REFERENCES transfer(tenant_id, id, transfer_on, kind)",
+        "transfer_tenant_id_transfer_on_kind_key: UNIQUE (tenant_id, id, transfer_on, kind)",
+      ],
+    });
     expect(out!.before.src).toContain("transfer_on_check");
-    expect(out!.down).toEqual({ src: body52, reader: 0, app_exec: true });
+    // 0052's state: its function body, FK and unique key, no kind column.
+    expect(out!.down).toEqual({
+      src: body52,
+      reader: 0,
+      app_exec: true,
+      kind_column: 0,
+      constraints: [
+        "transfer_amount_transfer_fk: FOREIGN KEY (tenant_id, transfer_id, transfer_on) REFERENCES transfer(tenant_id, id, transfer_on)",
+        "transfer_tenant_id_transfer_on_key: UNIQUE (tenant_id, id, transfer_on)",
+      ],
+    });
     expect(out!.up).toEqual(out!.before);
   });
 });

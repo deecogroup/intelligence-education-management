@@ -1745,8 +1745,9 @@ export const transfer = pgTable(
     unique("transfer_tenant_from_enrolment_key").on(t.tenantId, t.fromEnrolmentId),
     unique("transfer_tenant_to_enrolment_key").on(t.tenantId, t.toEnrolmentId),
     unique("transfer_tenant_idempotency_key_key").on(t.tenantId, t.idempotencyKey),
-    // Target of transfer_amount_transfer_fk: each amount row repeats the transfer date (0052).
-    unique("transfer_tenant_id_transfer_on_key").on(t.tenantId, t.id, t.transferOn),
+    // Target of transfer_amount_transfer_fk: each amount row repeats the transfer date (0052)
+    // and kind (0053).
+    unique("transfer_tenant_id_transfer_on_kind_key").on(t.tenantId, t.id, t.transferOn, t.kind),
     foreignKey({
       name: "transfer_from_enrolment_fk",
       columns: [t.tenantId, t.fromEnrolmentId, t.branchId],
@@ -1804,14 +1805,19 @@ export const transferAmount = pgTable(
      * without reading `transfer` (visible at the old branch only). The FK keeps it equal.
      */
     transferOn: date("transfer_on").notNull(),
+    /**
+     * The transfer's kind, repeated (0053) so the new branch, which cannot read `transfer`, shows
+     * a branch transfer as one. The FK keeps it equal.
+     */
+    kind: text("kind").$type<TransferKind>().notNull(),
     createdAt: createdAt(),
   },
   (t) => [
     unique("transfer_amount_tenant_transfer_direction_key").on(t.tenantId, t.transferId, t.direction),
     foreignKey({
       name: "transfer_amount_transfer_fk",
-      columns: [t.tenantId, t.transferId, t.transferOn],
-      foreignColumns: [transfer.tenantId, transfer.id, transfer.transferOn],
+      columns: [t.tenantId, t.transferId, t.transferOn, t.kind],
+      foreignColumns: [transfer.tenantId, transfer.id, transfer.transferOn, transfer.kind],
     }),
     foreignKey({
       name: "transfer_amount_enrolment_fk",

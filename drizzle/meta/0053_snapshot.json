@@ -13965,14 +13965,15 @@
           ],
           "nullsNotDistinct": false
         },
-        "transfer_tenant_id_transfer_on_key": {
-          "name": "transfer_tenant_id_transfer_on_key",
+        "transfer_tenant_id_transfer_on_kind_key": {
+          "name": "transfer_tenant_id_transfer_on_kind_key",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id",
-            "transfer_on"
-          ],
-          "nullsNotDistinct": false
+            "transfer_on",
+            "kind"
+          ]
         }
       },
       "policies": {},
@@ -14060,6 +14061,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -14111,13 +14118,15 @@
           "columnsFrom": [
             "tenant_id",
             "transfer_id",
-            "transfer_on"
+            "transfer_on",
+            "kind"
           ],
           "tableTo": "transfer",
           "columnsTo": [
             "tenant_id",
             "id",
-            "transfer_on"
+            "transfer_on",
+            "kind"
           ],
           "onUpdate": "no action",
           "onDelete": "no action"

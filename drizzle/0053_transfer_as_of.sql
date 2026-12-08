@@ -1,6 +1,7 @@
--- Transfers as of their date (issue #122; review of PR #253, comment on #122). No table change:
--- one invoker reader and app_transfer_enrolment replaced (same signature, privileges kept by
--- CREATE OR REPLACE).
+-- Transfers as of their date (issue #122; review of PR #253, comment on #122), and the transfer's
+-- kind repeated on transfer_amount (PR #260 review). One invoker reader added, one column on
+-- transfer_amount, app_transfer_enrolment replaced (same signature, privileges kept by CREATE OR
+-- REPLACE).
 --
 -- 0050 checked the money carried against what is paid NOW, so a transfer dated in the past could
 -- carry out a payment made after its date. Now:
@@ -20,8 +21,55 @@
 -- The reader is also the #122 form's cap and proposal input (EXECUTE for iem_app), so the screen
 -- and the database agree on one figure.
 --
--- Rollback: drizzle/down/0053_transfer_as_of.sql restores 0052's app_transfer_enrolment verbatim
--- and drops the reader (nothing stored).
+-- Idempotency (ADR 0007, PR #260 review): a repeat with the same key is a replay only when every
+-- input matches the first transfer, now including the new enrolment's sessions purchased (the
+-- course's session count when none was given, as on the first call), its agreed price (revision
+-- 1; when none is given, the list price stored with it, i.e. the fee at the time of the first
+-- call, so a later fee change does not turn a true replay into a mismatch) and its salesperson.
+-- Any other difference is 23505 transfer_idempotency_mismatch.
+--
+-- Rollback: drizzle/down/0053_transfer_as_of.sql restores 0052's app_transfer_enrolment verbatim,
+-- transfer_amount_transfer_fk on (tenant_id, transfer_id, transfer_on) and
+-- transfer_tenant_id_transfer_on_key, drops transfer_amount.kind (a copy of transfer.kind, so
+-- nothing is lost) and the reader.
+
+-- ===== 1. transfer_amount.kind =================================================================
+-- `transfer` is readable at the OLD branch only (0050 tenant_branch_isolation on branch_id), so
+-- the new branch could not tell a branch transfer from a course transfer and showed every
+-- incoming transfer as a course transfer (PR #260 review). The kind is stored on each amount row,
+-- as transfer_on is (0052): transfer_amount_transfer_fk now covers it, so it always equals
+-- transfer.kind (FK target transfer_tenant_id_transfer_on_kind_key, which replaces 0052's
+-- transfer_tenant_id_transfer_on_key; the values allowed are transfer_kind_check's). The
+-- `transfer` policy is not widened (tests/db/branch-isolation.test.ts).
+ALTER TABLE "transfer_amount" DROP CONSTRAINT "transfer_amount_transfer_fk";
+--> statement-breakpoint
+ALTER TABLE "transfer" DROP CONSTRAINT "transfer_tenant_id_transfer_on_key";
+--> statement-breakpoint
+ALTER TABLE "transfer" ADD CONSTRAINT "transfer_tenant_id_transfer_on_kind_key" UNIQUE("tenant_id","id","transfer_on","kind");
+--> statement-breakpoint
+ALTER TABLE "transfer_amount" ADD COLUMN "kind" text;
+--> statement-breakpoint
+-- Backfill (FORCE RLS lifted for the owner in the migration's transaction only, as in 0015 and
+-- 0052; the append-only UPDATE policy of transfer_amount is a row policy and is lifted with it).
+ALTER TABLE "transfer_amount" NO FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+ALTER TABLE "transfer" NO FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+UPDATE public.transfer_amount ta
+   SET kind = t.kind
+  FROM public.transfer t
+ WHERE t.tenant_id = ta.tenant_id AND t.id = ta.transfer_id;
+--> statement-breakpoint
+ALTER TABLE "transfer" FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+ALTER TABLE "transfer_amount" FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+ALTER TABLE "transfer_amount" ALTER COLUMN "kind" SET NOT NULL;
+--> statement-breakpoint
+ALTER TABLE "transfer_amount" ADD CONSTRAINT "transfer_amount_transfer_fk" FOREIGN KEY ("tenant_id","transfer_id","transfer_on","kind") REFERENCES "public"."transfer"("tenant_id","id","transfer_on","kind") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
+
+-- ===== 2. As-of carry limit ======================================================================
 CREATE FUNCTION app_transfer_carry_limit(p_enrolment_id uuid, p_transfer_on date) RETURNS bigint
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, public, pg_temp
@@ -63,7 +111,8 @@ REVOKE ALL ON FUNCTION app_transfer_carry_limit(uuid, date) FROM PUBLIC;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app_transfer_carry_limit(uuid, date) TO iem_app;
 --> statement-breakpoint
--- The only writer of transfers: as 0052, plus the date check and the carry limit (marked 0053).
+-- The only writer of transfers: as 0052, plus the date check, the carry limit, the full replay
+-- check and kind on both amount rows (marked 0053).
 CREATE OR REPLACE FUNCTION app_transfer_enrolment(p_from_enrolment_id uuid, p_to_course_id uuid, p_to_branch_id uuid,
                                        p_transfer_on date, p_start_date date, p_sessions_purchased integer,
                                        p_agreed_price_vnd bigint, p_salesperson_user_id uuid,
@@ -142,16 +191,26 @@ BEGIN
 
   SELECT * INTO v_t FROM public.transfer t WHERE t.tenant_id = v_tenant AND t.idempotency_key = p_idempotency_key;
   IF FOUND THEN
+    -- 0053: also the new enrolment's sessions purchased, agreed price (revision 1; the list price
+    -- stored with it stands for "no price given") and salesperson (ADR 0007).
     SELECT (v_t.from_enrolment_id, v_t.transfer_on, v_t.sessions_carried::integer, v_t.reason, v_t.created_by,
-            e.course_id, e.branch_id, e.start_date, o.amount_vnd, o.price_released_vnd)
+            e.course_id, e.branch_id, e.start_date, o.amount_vnd, o.price_released_vnd,
+            e.sessions_purchased::integer, ep.agreed_price_vnd, e.salesperson_user_id)
            IS NOT DISTINCT FROM
            (p_from_enrolment_id, p_transfer_on, p_sessions_carried, v_reason, v_user,
             p_to_course_id, coalesce(p_to_branch_id, v_t.branch_id), p_start_date, p_amount_carried_vnd,
-            p_price_released_vnd)
+            p_price_released_vnd,
+            CASE WHEN c.billing_unit = 'sessions' THEN coalesce(p_sessions_purchased, c.session_count::integer)
+                 ELSE p_sessions_purchased END,
+            coalesce(p_agreed_price_vnd, ep.list_price_vnd), p_salesperson_user_id)
       INTO v_same
       FROM public.enrolment e
       LEFT JOIN public.transfer_amount o
         ON o.tenant_id = v_tenant AND o.transfer_id = v_t.id AND o.direction = 'out'
+      LEFT JOIN public.enrolment_price ep
+        ON ep.tenant_id = v_tenant AND ep.enrolment_id = e.id AND ep.revision = 1
+      LEFT JOIN public.course c
+        ON c.tenant_id = v_tenant AND c.id = e.course_id
      WHERE e.tenant_id = v_tenant AND e.id = v_t.to_enrolment_id;
     IF coalesce(v_same, false) THEN
       RETURN QUERY SELECT v_t.id, v_t.to_enrolment_id, v_t.kind, v_t.branch_id, v_t.to_branch_id, true,
@@ -256,10 +315,12 @@ BEGIN
   VALUES (v_tenant, v_e.branch_id, v_to_branch, v_e.id, v_new, v_kind, p_transfer_on, p_sessions_carried,
           v_reason, v_user, p_idempotency_key)
   RETURNING id INTO v_transfer;
-  INSERT INTO public.transfer_amount (tenant_id, branch_id, transfer_id, transfer_on, enrolment_id, direction,
+  -- 0053: kind on both amount rows (transfer_amount_transfer_fk).
+  INSERT INTO public.transfer_amount (tenant_id, branch_id, transfer_id, transfer_on, enrolment_id, direction, kind,
                                       amount_vnd, price_released_vnd)
-  VALUES (v_tenant, v_e.branch_id, v_transfer, p_transfer_on, v_e.id, 'out', p_amount_carried_vnd, p_price_released_vnd),
-         (v_tenant, v_to_branch, v_transfer, p_transfer_on, v_new, 'in', p_amount_carried_vnd, 0);
+  VALUES (v_tenant, v_e.branch_id, v_transfer, p_transfer_on, v_e.id, 'out', v_kind, p_amount_carried_vnd,
+          p_price_released_vnd),
+         (v_tenant, v_to_branch, v_transfer, p_transfer_on, v_new, 'in', v_kind, p_amount_carried_vnd, 0);
 
   PERFORM public.app_enrolment_end(v_e.id, p_transfer_on);
 

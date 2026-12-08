@@ -1,6 +1,9 @@
 -- Rollback of 0053_transfer_as_of (#122). Applied by `pnpm db:rollback` as the owner role. Puts
 -- back 0052's app_transfer_enrolment verbatim (carried checked against what is paid now, no date
--- check) and drops app_transfer_carry_limit. Nothing is stored by 0053, so nothing is lost.
+-- check, the shorter replay check), drops app_transfer_carry_limit, and drops transfer_amount.kind
+-- with its FK and unique key, restoring 0052's transfer_amount_transfer_fk and
+-- transfer_tenant_id_transfer_on_key. transfer_amount.kind is a copy of transfer.kind, so nothing
+-- is lost.
 CREATE OR REPLACE FUNCTION app_transfer_enrolment(p_from_enrolment_id uuid, p_to_course_id uuid, p_to_branch_id uuid,
                                        p_transfer_on date, p_start_date date, p_sessions_purchased integer,
                                        p_agreed_price_vnd bigint, p_salesperson_user_id uuid,
@@ -192,3 +195,13 @@ END
 $$;
 --> statement-breakpoint
 DROP FUNCTION IF EXISTS app_transfer_carry_limit(uuid, date);
+--> statement-breakpoint
+ALTER TABLE "transfer_amount" DROP CONSTRAINT IF EXISTS "transfer_amount_transfer_fk";
+--> statement-breakpoint
+ALTER TABLE "transfer_amount" DROP COLUMN IF EXISTS "kind";
+--> statement-breakpoint
+ALTER TABLE "transfer" DROP CONSTRAINT IF EXISTS "transfer_tenant_id_transfer_on_kind_key";
+--> statement-breakpoint
+ALTER TABLE "transfer" ADD CONSTRAINT "transfer_tenant_id_transfer_on_key" UNIQUE("tenant_id","id","transfer_on");
+--> statement-breakpoint
+ALTER TABLE "transfer_amount" ADD CONSTRAINT "transfer_amount_transfer_fk" FOREIGN KEY ("tenant_id","transfer_id","transfer_on") REFERENCES "public"."transfer"("tenant_id","id","transfer_on") ON DELETE no action ON UPDATE no action;
