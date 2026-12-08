@@ -411,7 +411,8 @@ describe("refactored readers (0032 and 0038 rules unchanged)", () => {
       const alloc0038 = await rows(
         tx,
         sql`select a.enrolment_id, a.id as payment_schedule_id, a.sequence, a.due_date, a.amount_vnd, a.paid as paid_vnd,
-                   case when a.paid >= a.amount_vnd then 'paid' when a.paid > 0 then 'partly_paid' else 'unpaid' end as status
+                   case when a.paid >= a.amount_vnd then 'paid' when a.paid > 0 then 'partly_paid' else 'unpaid' end as status,
+                   0::bigint as released_vnd -- 0050: nothing released without refunds or transfers
               from (select s.enrolment_id, s.id, s.sequence, s.due_date, s.amount_vnd,
                            app_payment_allocated(pd.paid::bigint, coalesce(sum(s.amount_vnd) over (partition by s.enrolment_id order by s.sequence, s.id
                              rows between unbounded preceding and 1 preceding), 0)::bigint, s.amount_vnd) as paid
