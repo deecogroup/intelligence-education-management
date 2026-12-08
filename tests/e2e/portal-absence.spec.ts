@@ -122,7 +122,7 @@ test("a parent previews the sessions, sends the report and gets a confirmation q
   const success = page.getByTestId("absence-success");
   await expect(success).toContainText("Đã gửi báo vắng");
   await expect(success).toContainText(`Trung tâm đã ghi nhận báo vắng của học viên ${first.fullName} từ ngày ${ddmmyyyy(day0)} đến ngày ${ddmmyyyy(day2)}.`);
-  await expect(success).toContainText("Giáo viên sẽ thấy vắng có phép ở 2 buổi học.");
+  await expect(success).toContainText("Giáo viên sẽ thấy học viên vắng có phép ở 2 buổi học.");
   await expect(success).toContainText("Phụ huynh sẽ nhận tin nhắn xác nhận từ trung tâm.");
   await expectNoHorizontalScroll(page);
   await shot(page, info, "success");
@@ -145,7 +145,7 @@ test("a parent previews the sessions, sends the report and gets a confirmation q
   await expect(page.getByLabel("Lý do cụ thể")).toBeVisible();
   await page.getByRole("button", { name: "Xem buổi học" }).click();
   await expect(page.getByTestId("absence-no-sessions")).toHaveText(
-    "Không có buổi học nào trong những ngày này. Trung tâm vẫn ghi nhận nếu Phụ huynh gửi báo vắng.",
+    "Không có buổi học nào trong những ngày này. Trung tâm vẫn ghi nhận báo vắng nếu được gửi.",
   );
   // "Lý do khác" needs the parent's words.
   await page.getByRole("button", { name: "Gửi báo vắng" }).click();
@@ -153,7 +153,7 @@ test("a parent previews the sessions, sends the report and gets a confirmation q
   await page.getByLabel("Lý do cụ thể").fill("Đi khám răng (mẫu)");
   await page.getByRole("button", { name: "Gửi báo vắng" }).click();
   await expect(page.getByTestId("absence-success")).toContainText(`ngày ${ddmmyyyy(later)}`);
-  await expect(page.getByTestId("absence-success")).toContainText("Không có buổi học nào trong thời gian này.");
+  await expect(page.getByTestId("absence-success")).toContainText("Không có buổi học nào trong những ngày này.");
   const w2 = await portalAbsenceOf(SEED.A, second.id);
   expect(w2.reports.map((r) => r.reason)).toEqual(["Lý do khác: Đi khám răng (mẫu)"]);
   expect(w2.messages).toHaveLength(1);
@@ -181,12 +181,21 @@ test("a student reports for themself; a session that has started is refused with
   await expect(page.getByRole("button", { name: "Gửi báo vắng" })).toHaveCount(0);
   await expectNoHorizontalScroll(page);
   await shot(page, info, "refusal-started");
+  if (info.project.name === "phone" && process.env.SHOTS_DIR) {
+    // 320 px: the five nav labels must fit (no horizontal scroll).
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectNoHorizontalScroll(page);
+    await page.getByRole("navigation", { name: "Điều hướng chính" }).screenshot({ path: `${process.env.SHOTS_DIR}/nav-320.png` });
+    await page.setViewportSize({ width: 375, height: 667 });
+  }
   expect((await portalAbsenceOf(SEED.A, f.adult.id)).reports).toHaveLength(0);
 
   // From tomorrow on it goes through; the confirmation goes to the student.
-  const day1 = localDay(f.sessions[2].startsAt);
-  await page.getByLabel("Từ ngày").fill(day1);
-  await page.getByRole("button", { name: "Xem buổi học" }).click();
+  const day1 = localDay(f.sessions[0].startsAt);
+  await expect(refusal).toBeFocused();
+  await page.getByRole("button", { name: "Báo vắng từ ngày mai" }).click();
+  await expect(page.getByLabel("Từ ngày")).toHaveValue(day1);
+  await expect(page.getByRole("heading", { name: "Buổi học sẽ vắng" })).toBeFocused();
   await expect(page.getByTestId("absence-session")).toHaveCount(1);
   await page.getByRole("button", { name: "Gửi báo vắng" }).click();
   await expect(page.getByTestId("absence-success")).toContainText(`Trung tâm đã ghi nhận báo vắng của bạn ngày ${ddmmyyyy(day1)}.`);

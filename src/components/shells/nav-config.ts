@@ -3,7 +3,7 @@ import {
   BookOpenIcon,
   CalendarDaysIcon,
   CalendarOffIcon,
-  CalendarXIcon,
+  UserRoundXIcon,
   ChartColumnIcon,
   ClipboardListIcon,
   DoorOpenIcon,
@@ -66,7 +66,7 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "", labelKey: "home", icon: HouseIcon },
     { segment: "schedule", labelKey: "schedule", icon: CalendarDaysIcon },
     { segment: "learning", labelKey: "learning", icon: BookOpenIcon },
-    { segment: "absence", labelKey: "absence", icon: CalendarXIcon },
+    { segment: "absence", labelKey: "absence", icon: UserRoundXIcon },
     { segment: "tuition", labelKey: "tuition", icon: WalletIcon },
   ],
 };

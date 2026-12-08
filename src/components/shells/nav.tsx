@@ -42,10 +42,7 @@ export function BottomNav({ shell }: { shell: Exclude<ShellKind, "staff"> }) {
   const pathname = usePathname();
   const t = useTranslations("shell");
   return (
-    <nav
-      aria-label={t("mainNav")}
-      className="fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-[env(safe-area-inset-bottom)]"
-    >
+    <nav aria-label={t("mainNav")} className="fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-[env(safe-area-inset-bottom)]">
       <ul className={cn("mx-auto grid max-w-2xl", NAV[shell].length === 5 ? "grid-cols-5" : "grid-cols-4")}>
         {NAV[shell].map(({ segment, labelKey, icon: Icon }) => {
           const active = isActive(pathname, shell, segment);
@@ -55,7 +52,7 @@ export function BottomNav({ shell }: { shell: Exclude<ShellKind, "staff"> }) {
                 href={navHref(shell, segment)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1 text-xs leading-tight font-medium text-muted-foreground",
+                  "flex min-h-14 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[11px] leading-tight min-[375px]:px-1 min-[375px]:text-xs font-medium text-muted-foreground",
                   active && "text-primary-text",
                 )}
               >

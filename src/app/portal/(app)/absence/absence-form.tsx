@@ -1,9 +1,9 @@
 "use client";
 
-import { CalendarCheckIcon, CircleAlertIcon, CircleCheckIcon } from "lucide-react";
+import { CalendarCheckIcon, CheckIcon, CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,7 +47,9 @@ export function AbsenceForm({
   const [preview, setPreview] = useState<PortalAbsencePreview | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [error, setError] = useState<AppError | null>(null);
-  const [failed, setFailed] = useState<"failed" | "notFound" | null>(null);
+  const [failed, setFailed] = useState<"failed" | "network" | "notFound" | null>(null);
+  const [focusTarget, setFocusTarget] = useState(0);
+  const resultRef = useRef<HTMLElement>(null);
   const [done, setDone] = useState<Recorded | null>(null);
 
   const reset = () => {
@@ -102,30 +104,66 @@ export function AbsenceForm({
     }
   };
 
-  const runPreview = () =>
+  // After the preview loads, move focus to its heading (or the refusal) and scroll it into view.
+  useEffect(() => {
+    if (focusTarget === 0) return;
+    const el = resultRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "center" });
+  }, [focusTarget]);
+
+  const runPreview = (from = fromDate, to = toDate) => {
+    if (!choice) {
+      setError({
+        code: "validation.invalid",
+        fields: { reasonChoice: "validation.required" },
+      });
+      return;
+    }
     startTransition(async () => {
       setRefusal(null);
       try {
-        const r = await previewPortalAbsenceAction({ studentId, fromDate, toDate });
+        const r = await previewPortalAbsenceAction({
+          studentId,
+          fromDate: from,
+          toDate: to,
+        });
         onResult(r, (p) => {
           setPreview(p);
           setRefusal(p.refusal);
+          setFocusTarget((n) => n + 1);
         });
       } catch {
-        setFailed("failed");
+        setFailed("network");
       }
     });
+  };
+
+  // Today's class already ran: offer to start from tomorrow and check again.
+  const tomorrow = addDay(today);
+  const fromTomorrow = () => {
+    const to = toDate && toDate >= tomorrow ? toDate : "";
+    changeDates(tomorrow, to);
+    runPreview(tomorrow, to);
+  };
 
   const runSubmit = () =>
     startTransition(async () => {
       try {
-        const r = await submitPortalAbsenceAction({ studentId, fromDate, toDate, reasonChoice: choice ?? undefined, reasonNote: note });
+        const r = await submitPortalAbsenceAction({
+          studentId,
+          fromDate,
+          toDate,
+          reasonChoice: choice ?? undefined,
+          reasonNote: note,
+        });
         onResult(r, (s) => {
           if (s.kind === "recorded") setDone(s);
           else setRefusal(s.refusal);
         });
       } catch {
-        setFailed("failed");
+        setFailed("network");
       }
     });
 
@@ -144,93 +182,114 @@ export function AbsenceForm({
         else runPreview();
       }}
     >
-      <Card>
-        <CardContent className="flex flex-col gap-4 pt-4 md:pt-6">
-          <Field id={`${ids}-fromDate`} label={t("fromDate")} required={t("required")} error={errorLine("fromDate")}>
-            <Input
-              id={`${ids}-fromDate`}
-              name="fromDate"
-              type="date"
-              required
-              min={today}
-              value={fromDate}
-              onChange={(e) => changeDates(e.target.value, toDate)}
-              {...invalid("fromDate")}
-            />
-          </Field>
-          <Field id={`${ids}-toDate`} label={t("toDate")} hint={t("toDateHint")} error={errorLine("toDate")}>
-            <Input
-              id={`${ids}-toDate`}
-              name="toDate"
-              type="date"
-              min={fromDate || today}
-              value={toDate}
-              onChange={(e) => changeDates(fromDate, e.target.value)}
-              {...invalid("toDate")}
-            />
-          </Field>
-          <fieldset className="flex flex-col gap-2" {...(fieldError("reasonChoice") ? { "aria-describedby": `${ids}-reasonChoice-error` } : {})}>
-            <legend className="mb-2 text-sm font-medium">
-              {t("reason")} <span aria-hidden>*</span>
-            </legend>
-            <div className="grid grid-cols-2 gap-2">
-              {REASON_CHOICES.map((c) => (
-                <label
-                  key={c}
-                  className={cn(
-                    "flex min-h-touch cursor-pointer items-center justify-center rounded-full border px-3 text-center text-sm font-medium",
-                    "has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground",
-                    "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2",
-                  )}
-                  data-testid="absence-reason"
-                >
-                  <input
-                    type="radio"
-                    name="reasonChoice"
-                    value={c}
-                    className="sr-only"
-                    checked={choice === c}
-                    onChange={() => setChoice(c)}
-                  />
-                  {t(`reasons.${c}`)}
-                </label>
-              ))}
-            </div>
-            {errorLine("reasonChoice")}
-          </fieldset>
-          <Field
-            id={`${ids}-reasonNote`}
-            label={choice === "other" ? t("noteOther") : t("note")}
-            required={choice === "other" ? t("required") : undefined}
-            hint={choice === "other" ? t("noteOtherHint", { max: noteMax }) : t("noteHint", { max: noteMax })}
-            error={errorLine("reasonNote")}
-          >
-            <textarea
+      <fieldset disabled={pending} className="contents">
+        <Card>
+          <CardContent className="flex flex-col gap-4 pt-4 md:pt-6">
+            <Field id={`${ids}-fromDate`} label={t("fromDate")} required={t("required")} error={errorLine("fromDate")}>
+              <Input
+                id={`${ids}-fromDate`}
+                name="fromDate"
+                type="date"
+                lang="vi"
+                required
+                min={today}
+                value={fromDate}
+                onChange={(e) => changeDates(e.target.value, toDate)}
+                {...invalid("fromDate")}
+              />
+            </Field>
+            <Field id={`${ids}-toDate`} label={t("toDate")} hint={t("toDateHint")} error={errorLine("toDate")}>
+              <Input
+                id={`${ids}-toDate`}
+                name="toDate"
+                type="date"
+                lang="vi"
+                min={fromDate || today}
+                value={toDate}
+                onChange={(e) => changeDates(fromDate, e.target.value)}
+                {...invalid("toDate")}
+              />
+            </Field>
+            <fieldset
+              className="flex flex-col gap-2"
+              {...(fieldError("reasonChoice") ? { "aria-describedby": `${ids}-reasonChoice-error` } : {})}
+            >
+              <legend className="mb-2 text-sm font-medium">
+                {t("reason")} <span aria-hidden>*</span>
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {REASON_CHOICES.map((c) => (
+                  <label
+                    key={c}
+                    className={cn(
+                      "flex min-h-touch cursor-pointer items-center justify-center rounded-full border px-3 text-center text-sm font-medium",
+                      "has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground",
+                      "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2",
+                    )}
+                    data-testid="absence-reason"
+                  >
+                    <input
+                      type="radio"
+                      name="reasonChoice"
+                      value={c}
+                      className="sr-only"
+                      checked={choice === c}
+                      onChange={() => setChoice(c)}
+                    />
+                    {choice === c ? <CheckIcon className="mr-1.5 size-4 shrink-0" aria-hidden /> : null}
+                    {t(`reasons.${c}`)}
+                  </label>
+                ))}
+              </div>
+              {errorLine("reasonChoice")}
+            </fieldset>
+            <Field
               id={`${ids}-reasonNote`}
-              name="reasonNote"
-              rows={3}
-              maxLength={noteMax}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:text-sm"
-              {...invalid("reasonNote")}
-            />
-          </Field>
-        </CardContent>
-      </Card>
+              label={choice === "other" ? t("noteOther") : t("note")}
+              required={choice === "other" ? t("required") : undefined}
+              hint={choice === "other" ? t("noteOtherHint", { max: noteMax }) : t("noteHint", { max: noteMax })}
+              error={errorLine("reasonNote")}
+            >
+              <textarea
+                id={`${ids}-reasonNote`}
+                name="reasonNote"
+                rows={3}
+                maxLength={noteMax}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:text-sm"
+                {...invalid("reasonNote")}
+              />
+            </Field>
+          </CardContent>
+        </Card>
+      </fieldset>
 
-      {preview ? (
-        <PreviewList preview={preview} self={self} />
+      {preview && !refusal ? (
+        <PreviewList preview={preview} self={self} headingRef={resultRef} />
       ) : (
         <p className="text-sm text-muted-foreground">{t("previewHint")}</p>
       )}
 
+      {preview && refusal ? <PreviewList preview={preview} self={self} headingRef={null} /> : null}
+
       {refusal ? (
-        <div role="alert" className="flex gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-3 text-sm" data-testid="absence-refusal">
+        <div
+          ref={resultRef as RefObject<HTMLDivElement>}
+          tabIndex={-1}
+          role="alert"
+          className="flex outline-none gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-3 text-sm"
+          data-testid="absence-refusal"
+        >
           <CircleAlertIcon className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
           <div className="flex flex-col gap-1">
             <p className="font-medium">{t("refusalTitle")}</p>
             <p>{t(`refusal.${refusal}`)}</p>
+            {refusal === "session_started" && fromDate <= today ? (
+              <Button type="button" variant="outline" className="mt-1 w-full sm:w-auto" disabled={pending} onClick={fromTomorrow}>
+                {t("fromTomorrow")}
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -246,7 +305,14 @@ export function AbsenceForm({
           {pending ? t("submitting") : t("submit")}
         </Button>
       ) : (
-        <Button type="submit" size="lg" variant={preview ? "outline" : "default"} className="w-full" disabled={pending} aria-busy={pending || undefined}>
+        <Button
+          type="submit"
+          size="lg"
+          variant={preview ? "outline" : "default"}
+          className="w-full"
+          disabled={pending}
+          aria-busy={pending || undefined}
+        >
           {pending ? t("previewing") : t("preview")}
         </Button>
       )}
@@ -289,12 +355,28 @@ function Field({
   );
 }
 
-function PreviewList({ preview, self }: { preview: PortalAbsencePreview; self: boolean }) {
+function addDay(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function PreviewList({
+  preview,
+  self,
+  headingRef,
+}: {
+  preview: PortalAbsencePreview;
+  self: boolean;
+  headingRef: RefObject<HTMLElement | null> | null;
+}) {
   const t = useTranslations("portalAbsence");
   const tw = useTranslations("timetable.weekday");
   return (
     <section className="flex flex-col gap-2" data-testid="absence-preview" aria-live="polite">
-      <h2 className="text-base font-semibold">{t("sessionsTitle")}</h2>
+      <h2 ref={headingRef as RefObject<HTMLHeadingElement | null>} tabIndex={-1} className="text-base font-semibold outline-none">
+        {t("sessionsTitle")}
+      </h2>
       {preview.sessions.length === 0 ? (
         <p className="rounded-md border border-dashed px-3 py-3 text-sm text-muted-foreground" data-testid="absence-no-sessions">
           {self ? t("noSessionsSelf") : t("noSessionsChild")}
@@ -313,7 +395,12 @@ function PreviewList({ preview, self }: { preview: PortalAbsencePreview; self: b
                   data-blocked={blocked ?? undefined}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium">{t("sessionDate", { weekday: tw(String(s.weekday)), date: formatDate(s.date) })}</span>
+                    <span className="font-medium">
+                      {t("sessionDate", {
+                        weekday: tw(String(s.weekday)),
+                        date: formatDate(s.date),
+                      })}
+                    </span>
                     {blocked ? <Badge variant="destructive">{t(blocked)}</Badge> : null}
                   </div>
                   <span className="text-sm tabular-nums">{formatTimeRange(s.startTime, s.endTime)}</span>

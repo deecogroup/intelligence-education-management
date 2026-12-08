@@ -48,6 +48,7 @@ export function ChildSwitcher({
           aria-busy={pending || undefined}
           className="bg-background text-foreground md:h-touch disabled:opacity-60"
           data-testid="child-switcher"
+          title={items.find((c) => c.id === (value ?? items[0].id))?.name}
         >
           <SelectValue />
         </SelectTrigger>
