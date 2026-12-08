@@ -4,9 +4,7 @@
 -- to syllabus_lesson. Session-to-lesson links are cleared first: after the rollback the column
 -- has no foreign key again, and stale ids would make re-applying 0022 fail. No audit actions
 -- were added by 0022, so audit history is untouched.
-REVOKE ALL ON FUNCTION app_portal_student_syllabus(uuid, uuid) FROM iem_app;
 DROP FUNCTION IF EXISTS app_portal_student_syllabus(uuid, uuid);
-REVOKE ALL ON FUNCTION app_session_absences(uuid) FROM iem_app;
 DROP FUNCTION IF EXISTS app_session_absences(uuid);
 
 DROP TRIGGER IF EXISTS class_session_syllabus_guard ON class_session;
@@ -35,6 +33,5 @@ DROP FUNCTION IF EXISTS absence_report_guard();
 DROP FUNCTION IF EXISTS absence_report_stamp();
 DROP FUNCTION IF EXISTS exercise_guard();
 DROP FUNCTION IF EXISTS lesson_report_guard();
-REVOKE ALL ON FUNCTION app_can_read_lesson_report(uuid), app_can_write_lesson_report(uuid) FROM iem_app;
 DROP FUNCTION IF EXISTS app_can_write_lesson_report(uuid);
 DROP FUNCTION IF EXISTS app_can_read_lesson_report(uuid);

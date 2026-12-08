@@ -1248,6 +1248,12 @@ app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)
 
 ## 5. Open items
 
+- **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
+  the old class's branch do not see the excused pre-fill (the `system` actor does). Revisit with the
+  transfer flow (week 4). Also open: staff may insert `source='portal'` rows with any
+  `portal_account_id` of the tenant (traceable through `recorded_by`); narrow it to the portal
+  definer when #97 lands. Whether viewing an absence reason (possibly health details of a minor)
+  is audited is for slice B (#96).
 - **v1 schema gaps** (`0005`, issue #49): closed in `0004_schema_v2_records` (updated_at
   trigger, `version`, `tenant_setting.created_at` and its `updated_by` index).
 - **Commission helpers must accept `system`** (slice D, when the first commission table is
