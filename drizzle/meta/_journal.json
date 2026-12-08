@@ -264,8 +264,15 @@
     {
       "idx": 37,
       "version": "7",
+      "when": 1796722000000,
+      "tag": "0039_receipt_view",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
       "when": 1796730000000,
-      "tag": "0039_portal_links",
+      "tag": "0040_portal_links",
       "breakpoints": true
     }
   ]

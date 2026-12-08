@@ -462,6 +462,12 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Sum of the instalments = the agreed price when saved. */
     totalVnd: VND,
   },
+  "receipt.downloaded": {
+    paymentId: z.uuid(),
+    enrolmentId: z.uuid(),
+    /** The payment was voided: the PDF carries the "Đã huỷ" mark (#85 AC4). */
+    voided: z.boolean(),
+  },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

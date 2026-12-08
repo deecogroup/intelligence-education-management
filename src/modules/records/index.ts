@@ -34,3 +34,4 @@ export {
   type RecordPaymentInput,
   type VoidedPayment,
 } from "./payments";
+export { getReceipt, recordReceiptDownload, type ReceiptView } from "./receipts";

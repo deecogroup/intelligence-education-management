@@ -9,7 +9,7 @@ Implemented by #80 (§8): retries are scheduled by the worker, not by pg-boss (�
 Amended for #97 and #98 (migration `0037_absence_portal_notice_cancel`, same delegation): the
 portal's confirmation path and replies to the reporter (§3b), and the final status `cancelled`
 for a message that is no longer due (§3c); business defaults in row 97.
-Amended for #79 and #230 item 3 (migration `0039_portal_links`, same delegation): links are
+Amended for #79 and #230 item 3 (migration `0040_portal_links`, same delegation): links are
 created and used only through definers, and the worker reads the portal address (§5, §8; design
 and contract in ADR `0010` §4).
 
@@ -468,7 +468,7 @@ previews in chat apps open links once), and the session a link opens (`auth_meth
 'portal_link'`, already in `AUTH_METHODS`) are for the portal-link story; the account must
 still pass `app_portal_account_student_ids` on every request, as for code sign-in.
 
-**Since `0039` (#79, ADR `0010` §4):** the app role no longer reads, inserts or updates link rows
+**Since `0040` (#79, ADR `0010` §4):** the app role no longer reads, inserts or updates link rows
 (it keeps the cleanup DELETE and SELECT of `tenant_id` and `expires_at`). The worker mints a link with
 `app_portal_link_create(message_id, token_hash, target_path)` (system only), which picks the
 recipient's account by the rule of "Which portal account a link opens" (§4) and the lifetime
@@ -563,7 +563,7 @@ Revisit if the worker ever needs a privilege the web app must not have.
   worker has no portal address yet. Zalo texts with a link then do not render and those messages
   go by their SMS text (no link). A system-only read of the tenant's subdomain (and the signed
   link of §5) is needed before real Zalo sending.
-  **Resolved by `0039` (#230 item 3):** `app_tenant_subdomain()` (system only) returns the
+  **Resolved by `0040` (#230 item 3):** `app_tenant_subdomain()` (system only) returns the
   subdomain; the worker builds `portalOrigin(subdomain, APP_ROOT_DOMAIN)` and either a signed
   link (`app_portal_link_create`, §5) or, when the recipient has no eligible account, the plain
   `<origin>/portal`. Wiring it into `deliver.ts` (`portalAddress`) is the worker's follow-up; the

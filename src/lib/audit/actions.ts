@@ -89,7 +89,7 @@ export const AUDIT_ACTIONS = [
   "portal.account_detached",
   /**
    * A parent or student opened a signed portal link from a message and a portal session started
-   * (issue #79, migration 0039). Actor = `anonymous`; entity = the `portal_account`. Masked
+   * (issue #79, migration 0040). Actor = `anonymous`; entity = the `portal_account`. Masked
    * phone of the account; never the token or its hash. Refusals of a live link (access removed)
    * are `portal.sign_in_failed` with method `portal_link`.
    */
@@ -253,6 +253,14 @@ export const AUDIT_ACTIONS = [
    * time: a restricted tuition figure). Never dates or per-instalment amounts.
    */
   "payment_schedule.changed",
+  /**
+   * Office staff downloaded a receipt as a PDF (issue #85 AC6, getReceipt + the PDF route,
+   * migration 0039). Entity = the `receipt`; metadata: the payment and enrolment ids and whether
+   * the payment was voided (the PDF then carries "Đã huỷ"). Never the amount, the number's
+   * figures or any name: the receipt row holds them. Restricted as tuition anyway, because the
+   * entry itself says that an enrolment has a payment. Printing in the browser is not audited.
+   */
+  "receipt.downloaded",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -283,6 +291,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "payment.recorded": "tuition",
   "payment.voided": "tuition",
   "payment_schedule.changed": "tuition",
+  "receipt.downloaded": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -318,6 +327,7 @@ export const AUDIT_ENTITY_TYPES = [
   "syllabus",
   "lesson_report",
   "payment",
+  "receipt",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

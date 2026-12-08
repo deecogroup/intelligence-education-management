@@ -2,7 +2,7 @@
 
 **Status:** Accepted by the architect on 2026-12-07, under the owner's delegation of technical
 decisions (issue #43). Business questions it raises go to `defaults.md` rows 25, 26, 27 and 43.
-Amended for #79 (signed portal links, §4, migration `0039_portal_links`) under the same
+Amended for #79 (signed portal links, §4, migration `0040_portal_links`) under the same
 delegation; business default in row 100.
 
 ## Context
@@ -306,7 +306,7 @@ eligible for (`app_portal_eligible_students`, the holder still having the accoun
 its confirmations (to the reporter, and for a minor's own report to the linked guardians, ADR
 `0011` §3b). The anonymous context of the app role still reads and writes neither table.
 
-### 4. Signed portal links (amendment for #79, migration `0039_portal_links`)
+### 4. Signed portal links (amendment for #79, migration `0040_portal_links`)
 
 A message to a family can carry a link that opens the portal without a code (`{lien_ket}`,
 ADR `0011` §5). Requirements (#79): random single-use token stored as a hash, tied to the
@@ -343,7 +343,7 @@ policies (INSERT by `system`, SELECT/UPDATE by `anonymous`) already bind the def
   the holder's phone kills every live link sent to the old number, by whichever path the change
   happens; no move function has to remember to expire links. (Should the account later move back
   to that number, its links work again: they reach the same number they were sent to.) Links
-  minted before `0039` had no phone and were deleted by the migration.
+  minted before `0040` had no phone and were deleted by the migration.
 - **One live link per message.** Creating a link for a message ends that message's earlier
   unused links (`expires_at = now()`; one minted earlier in the same transaction is marked used,
   since `expires_at` must stay after `created_at`), so a retry never leaves two live links for
@@ -471,7 +471,7 @@ logged anywhere (audit metadata drops unknown keys).
 - 2026-12-08: Issue #97, migration `0037_absence_portal_notice_cancel`: the portal absence form
   (§3); a portal report and its confirmation are written by one definer in the anonymous
   context.
-- 2026-12-08: Issues #79 and #230 (item 3), migration `0039_portal_links`: signed portal links
+- 2026-12-08: Issues #79 and #230 (item 3), migration `0040_portal_links`: signed portal links
   (§4): mint and redeem definers, no direct link access for the app role, portal-only target
   paths, no tokens in stored message texts or params, audit action `portal.link_sign_in`, the
   tenant's subdomain for the worker. After review of PR 239: links bound to the phone they were

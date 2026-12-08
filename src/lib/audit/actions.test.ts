@@ -50,9 +50,16 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     for (const k of Object.keys(REVIEWED_NON_FIGURE_KEYS)) expect(present.has(k), k).toBe(true);
   });
 
-  it("covers the tuition actions of issue #227 and #83", () => {
+  it("covers the tuition actions of issues #227, #83 and #85", () => {
     expect(Object.keys(AUDIT_RESTRICTED_ACTIONS).sort()).toEqual(
-      ["course.fee_changed", "enrolment.created", "payment.recorded", "payment.voided", "payment_schedule.changed"].sort(),
+      [
+        "course.fee_changed",
+        "enrolment.created",
+        "payment.recorded",
+        "payment.voided",
+        "payment_schedule.changed",
+        "receipt.downloaded",
+      ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();
   });

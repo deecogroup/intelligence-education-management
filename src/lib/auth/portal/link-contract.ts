@@ -1,4 +1,4 @@
-// Signed portal links (issue #79, migration 0039_portal_links, ADR 0010 §4, ADR 0011 §5): the
+// Signed portal links (issue #79, migration 0040_portal_links, ADR 0010 §4, ADR 0011 §5): the
 // shared constants, pure helpers and row types of the contract. No I/O and no "server-only", so
 // the message worker (mints links), the portal link route (redeems them) and unit tests can all
 // import it. The database functions are the source of truth for every rule here; the helpers

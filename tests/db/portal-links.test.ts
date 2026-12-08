@@ -1,5 +1,5 @@
 // Signed portal links (issue #79) and the portal address for `{lien_ket}` (issue #230 item 3):
-// drizzle/0039_portal_links.sql, ADR 0010 §4, ADR 0011 §5. Runs as the APP role unless stated
+// drizzle/0040_portal_links.sql, ADR 0010 §4, ADR 0011 §5. Runs as the APP role unless stated
 // otherwise. Every case runs in a rolled-back transaction: the worker's part as the system actor,
 // the visitor's part as the anonymous actor of the center, switched with setRequestContext.
 import { createHash } from "node:crypto";
@@ -91,7 +91,7 @@ async function linkMessage(tx: Tx, id: string, type = "consent_request", kind: "
     sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id,
                              related_type, related_id, occasion)
         values (${id}, ${A.id}, ${b}, ${type}, ${kind}, ${studentId}, ${kind === "guardian" ? portal.guardianId : null},
-                'student', ${studentId}, ${`test0039_${id.slice(-4)}`})`,
+                'student', ${studentId}, ${`test0040_${id.slice(-4)}`})`,
   );
 }
 
@@ -680,7 +680,7 @@ describe("tokens never stored in message texts (#79 AC6, roles denied)", () => {
           sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id,
                                    related_type, related_id, occasion, params)
               values (${msgId(31)}, ${A.id}, ${b}, 'consent_request', 'guardian', ${studentId}, ${portal.guardianId},
-                      'student', ${studentId}, 'test0039', ${params}::jsonb)`,
+                      'student', ${studentId}, 'test0040', ${params}::jsonb)`,
         )
       ).message;
     });
@@ -688,10 +688,10 @@ describe("tokens never stored in message texts (#79 AC6, roles denied)", () => {
   });
 });
 
-describe("rollback of 0039 (drizzle/down/0039_portal_links.sql)", () => {
+describe("rollback of 0040 (drizzle/down/0040_portal_links.sql)", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
-  const upSql = readFileSync(path.join(DIR, "0039_portal_links.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-  const downSql = readFileSync(path.join(DIR, "down", "0039_portal_links.sql"), "utf8");
+  const upSql = readFileSync(path.join(DIR, "0040_portal_links.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
+  const downSql = readFileSync(path.join(DIR, "down", "0040_portal_links.sql"), "utf8");
 
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });

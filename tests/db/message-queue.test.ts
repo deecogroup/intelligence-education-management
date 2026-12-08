@@ -205,7 +205,7 @@ describe("grants", () => {
     expect(by("message_setting")).toEqual(["DELETE", "INSERT", "SELECT"]);
     expect(by("message_template")).toEqual(["INSERT", "SELECT"]);
     expect(by("message_template_default")).toEqual(["SELECT"]);
-    // 0039_portal_links: links are created and used only through definers; DELETE (and SELECT of
+    // 0040_portal_links: links are created and used only through definers; DELETE (and SELECT of
     // tenant_id and expires_at, below) stays for the anonymous cleanup and the isolation suites.
     expect(by("portal_link_token")).toEqual(["DELETE"]);
     const cols = await rows<{ table_name: string; column_name: string }>(
@@ -1177,8 +1177,8 @@ describe("message templates (#74 AC1)", () => {
   });
 });
 
-describe("portal_link_token (#74 AC4; access narrowed by 0039)", () => {
-  // Since 0039 the app role neither reads, inserts nor updates link rows: the definers
+describe("portal_link_token (#74 AC4; access narrowed by 0040)", () => {
+  // Since 0040 the app role neither reads, inserts nor updates link rows: the definers
   // app_portal_link_create / app_portal_link_redeem do (tests/db/portal-links.test.ts). The table's
   // CHECKs, guard and policies still bind those definers (owner role, FORCE RLS), so they are
   // tested here as the owner role in the same request contexts.
@@ -1218,7 +1218,7 @@ describe("portal_link_token (#74 AC4; access narrowed by 0039)", () => {
       expect((await ownerFailsIn(staff(role), create())).message, role).toMatch(/row-level security/);
     }
     expect(await ownerCount(anonymousContext(A.id), tokenCount)).toBeGreaterThanOrEqual(1);
-    // Since 0039 the system actor reads and updates links when the current user is the owner
+    // Since 0040 the system actor reads and updates links when the current user is the owner
     // role (app_portal_link_create ends a message's earlier links); the app role has neither
     // privilege, so a job running as the app role still reads and updates none.
     expect(await ownerCount(system(), tokenCount)).toBeGreaterThanOrEqual(1);

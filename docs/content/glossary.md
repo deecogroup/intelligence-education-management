@@ -236,6 +236,11 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `creditBalance` | Đóng dư | Tiền thừa, dư nợ, số dư | A negative balance: paid more than the agreed price (issue #84 AC2). Shown with the positive amount, e.g. "Đóng dư: 500.000 ₫". |
 | `cash` / `bankTransfer` / `card` | Tiền mặt / Chuyển khoản / Thẻ | | |
 | `receipt` | Phiếu thu | Biên lai, hóa đơn | "Hóa đơn" is the tax invoice. |
+| `receiptVoided` | Đã hủy | Đã huỷ, Vô hiệu, Xóa | The mark on the receipt of a voided payment (issue #85 AC4; the issue's "huỷ" follows the glossary spelling "hủy"). The receipt keeps its number. |
+| `receiptNumber` | Số phiếu thu | Mã phiếu | Heading "Phiếu thu số PT-2026-000123"; on the paper "Số phiếu thu: PT-2026-000123". |
+| `amountInWords` | Bằng chữ | | The amount in Vietnamese words on the receipt, first letter capitalised ("Một triệu năm trăm nghìn đồng"). Four is read "bốn" (21 "hai mươi mốt", 25 "hai mươi lăm"). |
+| `recordedBy` | Người ghi nhận | Người thu, Thu ngân | Who recorded the payment, shown on the receipt. |
+| `printReceipt` / `downloadPdf` | In phiếu thu / Tải PDF | Xuất PDF | Print opens the A5 print layout; download is the server-made PDF. |
 | `eInvoice` | Hóa đơn điện tử | | Later release. |
 | `paymentSchedule` | Lịch đóng học phí | | |
 | `instalment` | Đợt đóng | Kỳ, trả góp | "Đợt 1/3". |

@@ -2975,7 +2975,7 @@ export const messageSetting = pgTable(
 );
 
 /**
- * Portal paths a signed link may open (0039, issue #79): `/portal`, or `/portal/` followed by
+ * Portal paths a signed link may open (0040, issue #79): `/portal`, or `/portal/` followed by
  * segments of safe characters that never start with a dot (no `.`/`..` segments, no `//`), and
  * an optional query without percent-escapes (no `%`, so nothing decodes into a `/`, `.` or other
  * character the pattern refuses). Relative to the center's own host, so a link never leaves the
@@ -2986,7 +2986,7 @@ export const PORTAL_LINK_TARGET_PATH_PATTERN =
 export const PORTAL_LINK_TARGET_PATH_MAX = 500;
 /**
  * A link token inside a text: `/l/` and 16 or more token characters (a token is 43). Stored
- * message texts must not match (message_no_link_token_check, 0039).
+ * message texts must not match (message_no_link_token_check, 0040).
  */
 export const PORTAL_LINK_TOKEN_IN_TEXT_PATTERN = "/l/[A-Za-z0-9_-]{16}";
 
@@ -3144,7 +3144,7 @@ export const message = pgTable(
       "message_rendered_text_check",
       sql`${t.renderedText} is null or (btrim(${t.renderedText}) <> '' and char_length(${t.renderedText}) <= ${sql.raw(String(MESSAGE_TEXT_MAX))})`,
     ),
-    // A stored message never carries a portal-link token (0039, issue #79), neither in its text
+    // A stored message never carries a portal-link token (0040, issue #79), neither in its text
     // nor in its parameters: the worker stores the text with the token replaced
     // (PORTAL_LINK_STORED_TOKEN), so the owner and branch managers, who read message rows,
     // cannot open a family's portal from the message log.
@@ -3203,7 +3203,7 @@ export const portalLinkToken = pgTable(
     /** The message that carried the link, when there is one. */
     messageId: uuid("message_id"),
     /**
-     * The phone the link was sent to: the account's phone when it was minted (0039). A link
+     * The phone the link was sent to: the account's phone when it was minted (0040). A link
      * opens the account only while the account still holds this phone, so a link sent to a
      * number the account has since moved away from is dead (ADR 0010 §4).
      */
