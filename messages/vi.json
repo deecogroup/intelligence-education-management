@@ -697,7 +697,13 @@
       "receipt_format_invalid": "Mẫu số phiếu thu phải có đúng một '{branch}' và một '{seq}', tối đa 40 ký tự, chỉ gồm chữ không dấu, số và ký hiệu thường.",
       "receipt_format_year": "Đánh số lại hằng năm cần '{yyyy}' hoặc '{yy}' trong mẫu; không đánh số lại thì mẫu không được có năm.",
       "quiet_hours_equal": "Giờ bắt đầu và giờ kết thúc không được trùng nhau.",
-      "escalate_before_grace": "Số ngày báo quản lý chi nhánh không được nhỏ hơn số ngày ân hạn."
+      "escalate_before_grace": "Số ngày báo quản lý chi nhánh không được nhỏ hơn số ngày ân hạn.",
+      "text_too_long": "Nội dung quá dài: tối đa 4000 ký tự và 120 dòng.",
+      "text_invalid": "Nội dung có ký tự không in được. Vui lòng gõ lại hoặc dán dưới dạng văn bản thường."
+    },
+    "registration_form": {
+      "no_price": "Ghi danh này chưa có học phí áp dụng nên chưa in được phiếu ghi danh.",
+      "schedule_mismatch": "Lịch đóng học phí không khớp với học phí áp dụng. Vui lòng sửa lịch đóng trước khi in phiếu ghi danh."
     }
   },
   "messageTemplates": {
@@ -2079,7 +2085,8 @@
       "reset": "Hoàn tác thay đổi",
       "reload": "Tải lại trang",
       "paidNoteUnlocked": "Đã đóng {amount}. Học phí áp dụng đã được đóng đủ nên có thể chia lại các đợt."
-    }
+    },
+    "registrationForm": "In phiếu ghi danh"
   },
   "payments": {
     "title": "Học phí",
@@ -2200,6 +2207,70 @@
       "balance": "Sau thanh toán"
     },
     "balance": "{state, select, credit {Đóng dư: {amount}} settled {Đã đóng đủ học phí áp dụng} due {Còn phải đóng: {amount}} other {Chưa có học phí áp dụng}}"
+  },
+  "registrationForm": {
+    "title": "Phiếu ghi danh",
+    "heading": "Phiếu ghi danh của {name}",
+    "open": "In phiếu ghi danh",
+    "back": "Quay lại lịch đóng học phí",
+    "print": "In phiếu",
+    "placeholderMark": "Nội dung mẫu",
+    "placeholderNote": "Trung tâm chưa nhập quy định. Phiếu đang in nội dung mẫu; chủ trung tâm nhập nội dung tại Cài đặt, mục Quy định của trung tâm.",
+    "statusWarning": "{status, select, finished {Ghi danh này đã hoàn thành. } cancelled {Ghi danh này đã hủy. } other {}}Vẫn có thể in phiếu.",
+    "printedOn": "Ngày in: {date}",
+    "sections": {
+      "student": "Học viên",
+      "parents": "Phụ huynh",
+      "enrolment": "Thông tin ghi danh",
+      "tuition": "Học phí",
+      "schedule": "Lịch đóng học phí",
+      "policy": "Quy định"
+    },
+    "fields": {
+      "studentName": "Họ và tên",
+      "studentCode": "Mã học viên",
+      "branch": "Chi nhánh",
+      "course": "Khóa học",
+      "startDate": "Ngày bắt đầu",
+      "sessions": "Số buổi",
+      "months": "Số tháng",
+      "salesperson": "Tư vấn viên",
+      "listPrice": "Học phí niêm yết",
+      "discount": "Giảm giá",
+      "agreedPrice": "Học phí áp dụng"
+    },
+    "sessionsCount": "{count} buổi",
+    "monthsCount": "{count} tháng",
+    "noGuardians": "Chưa có phụ huynh nào được liên kết.",
+    "primary": "Liên hệ chính",
+    "guardianLine": "{relationship}: {name} · {phone}",
+    "guardianLinePrimary": "{relationship}: {name} · {phone} (Liên hệ chính)",
+    "courseWithLevel": "{name} ({level})",
+    "discountValue": "-{amount}",
+    "instalmentOf": "Đợt {n}/{count}",
+    "columns": {
+      "instalment": "Đợt đóng",
+      "dueDate": "Hạn đóng",
+      "amount": "Số tiền"
+    },
+    "defaultSchedule": "Chưa chia đợt: đóng một lần toàn bộ học phí áp dụng vào ngày bắt đầu.",
+    "policyPlaceholder": "Quy định của trung tâm về học phí, hoàn phí, bảo lưu, chuyển lớp, học bù và nội quy lớp học sẽ được in tại đây. Vui lòng hỏi nhân viên tư vấn để biết chi tiết.",
+    "signatures": {
+      "parent": "Phụ huynh (ký, ghi rõ họ tên)",
+      "center": "Đại diện trung tâm (ký, ghi rõ họ tên)",
+      "date": "Ngày ... tháng ... năm ......"
+    },
+    "blocked": {
+      "title": "Chưa in được phiếu ghi danh"
+    },
+    "relationship": {
+      "mother": "Mẹ",
+      "father": "Bố",
+      "grandmother": "Bà",
+      "grandfather": "Ông",
+      "guardian": "Người giám hộ",
+      "other": "Khác"
+    }
   },
   "tuitionLedger": {
     "title": "Sổ học phí",
@@ -2488,6 +2559,14 @@
     "unsaved": "Có thay đổi chưa lưu",
     "errorSummary": "Chưa lưu được. Vui lòng kiểm tra các ô báo lỗi.",
     "groupNav": "Nhóm quy định",
-    "savedStatus": "Đã lưu."
+    "savedStatus": "Đã lưu.",
+    "registration_form": {
+      "policy_text": {
+        "label": "Quy định in trên phiếu ghi danh",
+        "help": "Văn bản thường, tối đa 4000 ký tự. Xuống dòng được giữ nguyên; để một dòng trống giữa các đoạn; dòng bắt đầu bằng \"- \" là một mục liệt kê. Để trống thì phiếu in nội dung mẫu. Thay đổi áp dụng cho các phiếu in sau đó."
+      }
+    },
+    "textCount": "{count}/{max} ký tự",
+    "textOverLimit": "Vượt quá giới hạn, hãy rút gọn trước khi lưu."
   }
 }

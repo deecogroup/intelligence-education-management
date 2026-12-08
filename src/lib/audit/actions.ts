@@ -311,6 +311,16 @@ export const AUDIT_ACTIONS = [
    * the entry is not restricted.
    */
   "setting.changed",
+  /**
+   * Office staff opened the print view of an enrolment's registration form ("Phiếu ghi danh",
+   * issue #88 AC4, migration 0049): opening the A4 print page generates the form and counts as
+   * one print (browser printing itself cannot be observed). Entity = the `enrolment`, branch =
+   * its branch. Metadata: the student id, the price revision and number of instalments printed,
+   * and whether the schedule or the policy text was the built-in default; never an amount, a
+   * name or the policy text. Restricted as tuition: the entry says which price revision a family
+   * was given, a tuition fact HR and teachers do not learn.
+   */
+  "registration_form.printed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -350,6 +360,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "payment_schedule.changed": "tuition",
   "receipt.downloaded": "tuition",
   "ledger.exported": "tuition",
+  "registration_form.printed": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */

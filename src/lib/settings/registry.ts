@@ -105,10 +105,15 @@ export type IntegerListSetting = Common & {
   maxItems: number;
   default: readonly number[];
 };
-/** A short text with a fixed format checked by `validateText`. */
+/**
+ * A text with a fixed format checked by `validateText`: a short code-like value
+ * (`code_prefix`, `receipt_number_format`, one line) or a printed document text
+ * (`policy_text`: plain multi-line Vietnamese text, see `normalizePolicyText`).
+ * `maxLength` counts Unicode code points of the stored form.
+ */
 export type TextSetting = Common & {
   kind: "text";
-  format: "code_prefix" | "receipt_number_format";
+  format: "code_prefix" | "receipt_number_format" | "policy_text";
   maxLength: number;
   default: string;
 };
@@ -124,6 +129,11 @@ export type SettingDefinition =
   | TextSetting;
 
 export type SettingKind = SettingDefinition["kind"];
+
+/** Most characters (code points) of `registration_form.policy_text` (about two A4 pages of small print). */
+export const POLICY_TEXT_MAX_LENGTH = 4000;
+/** Most lines of `registration_form.policy_text`, blank lines included. */
+export const POLICY_TEXT_MAX_LINES = 120;
 
 /**
  * The registry. Keys are `<area>.<name>` (CHECK tenant_setting_key_check). Object order is the
@@ -378,6 +388,26 @@ export const TENANT_SETTINGS = {
     options: ["yearly", "never"],
     default: "yearly",
   },
+  /**
+   * Defaults rows 47 and 112: the center's policy text printed on the registration form
+   * ("Phiếu ghi danh", issue #88 AC3). Plain text (`policy_text`): line breaks kept, a blank line
+   * starts a paragraph, a line starting with "- " is a list item; no markup. The default "" means
+   * "not written yet": the form prints the neutral built-in placeholder from the i18n files and
+   * marks it as a placeholder on screen (AC2). Read when a form is opened, so a change applies to
+   * forms printed afterwards. Not a restricted figure (ADR 0013): text only, no prices.
+   */
+  "registration_form.policy_text": {
+    kind: "text",
+    format: "policy_text",
+    group: "tuition",
+    defaultsRow: 112,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [88],
+    db: null,
+    maxLength: POLICY_TEXT_MAX_LENGTH,
+    default: "",
+  },
 
   // ----- Schedule -------------------------------------------------------------------------------
   /** Defaults row 12: minimum gap for a teacher between sessions at two different branches. */
@@ -619,6 +649,8 @@ export type SettingErrorCode =
   | "settings.code_prefix_invalid"
   | "settings.receipt_format_invalid"
   | "settings.receipt_format_year"
+  | "settings.text_too_long"
+  | "settings.text_invalid"
   | "settings.quiet_hours_equal"
   | "settings.escalate_before_grace";
 
@@ -670,12 +702,45 @@ export function receiptFormatHasYear(format: string): boolean {
   return /\{(yyyy|yy)\}/.test(format);
 }
 
+/**
+ * Control characters refused in a policy text: C0 and C1 controls other than line feed and tab,
+ * and the Unicode line and paragraph separators (they would print as line breaks the screen does
+ * not show). Carriage returns are normalised away before this check.
+ */
+const POLICY_TEXT_FORBIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/u;
+
+/**
+ * The stored form of a policy text (`policy_text` format): line endings as "\n", Unicode NFC
+ * (Vietnamese marks typed either way compare equal), trailing spaces of each line removed, and
+ * blank lines at the start and end removed. An all-blank text becomes "" (= the default: the
+ * placeholder prints). Leading spaces of a line are kept (indentation).
+ */
+export function normalizePolicyText(value: string): string {
+  return value
+    .replace(/\r\n?/g, "\n")
+    .normalize("NFC")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/u, ""))
+    .join("\n")
+    .replace(/^\n+/u, "")
+    .replace(/\n+$/u, "");
+}
+
 function validateText(
   def: TextSetting,
   value: string,
 ): SettingErrorCode | null {
   if (def.format === "code_prefix")
     return CODE_PREFIX.test(value) ? null : "settings.code_prefix_invalid";
+  if (def.format === "policy_text") {
+    if (POLICY_TEXT_FORBIDDEN.test(value)) return "settings.text_invalid";
+    if (
+      [...value].length > def.maxLength ||
+      value.split("\n").length > POLICY_TEXT_MAX_LINES
+    )
+      return "settings.text_too_long";
+    return null;
+  }
   return receiptFormatValid(value) ? null : "settings.receipt_format_invalid";
 }
 
@@ -745,11 +810,13 @@ export function parseSettingValue<K extends SettingKey>(
         return bad("settings.out_of_range");
       return done([...value].sort((a, b) => b - a));
     }
-    case "text":
+    case "text": {
       if (typeof value !== "string") return bad("settings.invalid_value");
-      return validateText(def, value) === null
-        ? done(value)
-        : bad(validateText(def, value)!);
+      const stored =
+        def.format === "policy_text" ? normalizePolicyText(value) : value;
+      const code = validateText(def, stored);
+      return code === null ? done(stored) : bad(code);
+    }
   }
 }
 

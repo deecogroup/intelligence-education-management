@@ -3,7 +3,10 @@ import path from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   checkSettingRules,
+  normalizePolicyText,
   parseSettingValue,
+  POLICY_TEXT_MAX_LENGTH,
+  POLICY_TEXT_MAX_LINES,
   receiptFormatValid,
   SETTING_GROUPS,
   SETTING_KEYS,
@@ -255,6 +258,49 @@ describe("parseSettingValue (AC3, AC4)", () => {
     ]) {
       expect(receiptFormatValid(bad), bad).toBe(false);
     }
+  });
+});
+
+describe("registration form policy text (issue #88 AC3)", () => {
+  const KEY = "registration_form.policy_text" as const;
+  const parse = (v: unknown) => parseSettingValue(KEY, v);
+
+  it("is a string setting whose default is empty (the placeholder prints)", () => {
+    expectTypeOf<SettingValue<typeof KEY>>().toEqualTypeOf<string>();
+    expect(TENANT_SETTINGS[KEY].default).toBe("");
+    expect(parse("")).toEqual({ ok: true, value: "" });
+  });
+
+  it("keeps Vietnamese text, line breaks, list lines and indentation", () => {
+    const text =
+      "Điều 1. Học phí đã đóng không hoàn lại.\n\n- Bảo lưu tối đa 1 lần.\n  - Báo trước 7 ngày.\tXin cảm ơn.";
+    expect(parse(text)).toEqual({ ok: true, value: text });
+  });
+
+  it("stores a normalised form: LF line ends, NFC, no trailing spaces or edge blank lines", () => {
+    const decomposed = "Hoc phi\u0301"; // "í" typed as i + combining acute
+    expect(normalizePolicyText(decomposed)).toBe("Hoc phí");
+    expect(parse("\r\n\r\nDòng 1  \r\nDòng 2\t\rDòng 3\n\n \n")).toEqual({
+      ok: true,
+      value: "Dòng 1\nDòng 2\nDòng 3",
+    });
+    // Blank only = the default: the row is removed and the placeholder prints again.
+    expect(parse(" \n\t\r\n ")).toEqual({ ok: true, value: "" });
+  });
+
+  it("refuses control characters and text that is too long", () => {
+    for (const bad of ["a\u0000b", "a\u0007b", "a\u001bb", "a\u0085b", "a\u2028b", "a\u2029b", "a\u007fb"])
+      expect(parse(bad), JSON.stringify(bad)).toEqual({ ok: false, code: "settings.text_invalid" });
+    expect(parse("ư".repeat(POLICY_TEXT_MAX_LENGTH))).toMatchObject({ ok: true });
+    expect(parse("ư".repeat(POLICY_TEXT_MAX_LENGTH + 1))).toEqual({ ok: false, code: "settings.text_too_long" });
+    // Counted after normalisation: trailing spaces do not count.
+    expect(parse(`${"a".repeat(POLICY_TEXT_MAX_LENGTH)}   `)).toMatchObject({ ok: true });
+    expect(parse(Array(POLICY_TEXT_MAX_LINES).fill("x").join("\n"))).toMatchObject({ ok: true });
+    expect(parse(Array(POLICY_TEXT_MAX_LINES + 1).fill("x").join("\n"))).toEqual({
+      ok: false,
+      code: "settings.text_too_long",
+    });
+    expect(parse(42)).toEqual({ ok: false, code: "settings.invalid_value" });
   });
 });
 
