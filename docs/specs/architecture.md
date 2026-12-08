@@ -1267,6 +1267,65 @@ app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)
   other, one transaction); "no sessions in the range" messages; audit entries with reasons for
   late corrections.
 
+### Migrated: syllabus import (issue #91, `drizzle/0025_syllabus_import.sql`)
+
+A third import kind, `syllabus`, writes the lessons of **one** course's syllabus with the same
+wizard, job tracking, audit and undo as #28/#31. Journal idx 24, tag `0025_syllabus_import`
+(snapshot chained to 0024's). Rollback `drizzle/down/0025_syllabus_import.sql` is exact and
+refuses while an import job or saved mapping of kind `syllabus` exists. Tested as `iem_app` in
+`tests/db/syllabus-import-schema.test.ts`.
+
+- **Scope:** `import_job`/`import_row` stay branch-scoped (job branch = the user's current
+  branch); the syllabus is tenant-level (0022). Every student-records role of the branch still
+  reads the job in the history.
+- **Columns:** `import_job.course_id` (FK `import_job_course_fk` to `course`, no cascade; set on
+  INSERT only, no app UPDATE grant; `import_job_course_check`: set iff `kind = 'syllabus'`),
+  `import_job.syllabus_mode` (`append | replace`, `SYLLABUS_IMPORT_MODES`; NULL until the check
+  step, app may change it until the commit; `import_job_syllabus_mode_committed_check`: required
+  for `committed`/`undone`), `import_job.undo_data` (JSON object; job-level undo data, written
+  only by the committing transaction), `import_row.syllabus_lesson_id` (FK to `syllabus_lesson`,
+  `ON DELETE SET NULL (syllabus_lesson_id)`; a result like `enrolment_id`),
+  `syllabus.last_write_xact` and `syllabus_lesson.last_write_xact` (stamps). New app grants:
+  UPDATE (`syllabus_mode`, `undo_data`) on `import_job`; UPDATE (`last_write_xact`) on
+  `syllabus` (for the stamp trigger; the stamp overwrites whatever is sent).
+- **Who (#91 AC5):** trigger `import_job_syllabus_guard` (BEFORE INSERT OR UPDATE) refuses any
+  write of a `syllabus` job unless `app_can_manage_course(course_id)` (owner; branch manager for
+  a course offered only at their branches with no class elsewhere, 0024): `42501`, also for
+  sales, whom `import_job_status_guard` admits for the other kinds. `import_row_result_guard`
+  refuses client writes of a syllabus job's rows on the same rule. `app_import_used_records`
+  refuses such callers with `42501`.
+- **Stamps:** `<table>_stamp_write_xact` on `syllabus` and `syllabus_lesson`; trigger
+  `syllabus_lesson_stamp_syllabus` (AFTER INSERT/UPDATE/DELETE, invoker) also stamps the
+  lesson's syllabus, so `syllabus.last_write_xact` is the last transaction that changed the
+  syllabus or any lesson (including a delete, and writers that do not bump `version`).
+- **Commit** (one transaction, after `update import_job set syllabus_mode = $mode` and
+  `status = 'committed'`): lock the syllabus row (`for update`), insert it if missing, else
+  bump `version` (the editor's lock: an open editor gets `conflict.stale`). Append: insert the
+  file's lessons numbered after the last one. Replace: refuse early (friendly error) if a lesson
+  is taught or reported (`taughtLessonIds` of the editor); snapshot every existing lesson
+  (`id, sequence_no, title, vocabulary, grammar, skills, materials, planned_exercises,
+  extra_content, version, created_at`) into `import_job.undo_data` (`{"removedLessons": [...]}`),
+  park them (`sequence_no + 10000`), insert the file's lessons 1..n, re-link the sessions not
+  yet taught by number (the editor's `relinkSessions`), delete the parked lessons (the foreign
+  keys from `class_session` and `lesson_report` still refuse a referenced lesson, `23503`).
+  Each `import_row` gets `status = 'imported'` and `syllabus_lesson_id` (only while the job is
+  committed by this transaction, only a lesson of the job's course).
+- **Used check:** `app_import_used_records` for kind `syllabus` locks the syllabus row and the
+  job's lessons and returns (`student_id` NULL): `syllabus` `edited` (stamp is not the job's
+  `committed_xact`, or a created lesson no longer exists), `course` `edited` (no syllabus any
+  more), `syllabus_lesson` `edited | taught | lesson_report`. Any later editor save or import
+  blocks the undo (fail closed; also an earlier job whose lessons a later replace removed and
+  whose undo restored them).
+- **Undo order:** (1) lock the job, 404/409; (2) `app_import_used_records`: any row, refuse;
+  (3) `status = 'undone'`; (4) lock the syllabus row, bump `version`; park the created lessons;
+  re-insert `undo_data.removedLessons` with their ids and values (replace); re-link the
+  sessions not yet taught by number excluding the parked lessons; delete the created lessons
+  (`import_row.syllabus_lesson_id` is cleared by the foreign key); (5) rows `undone`;
+  (6) `import.undone`. A session marked taught concurrently makes step 4 fail (`23503`): the
+  transaction rolls back.
+- **Audit:** no new actions; `import.uploaded/checked/committed/undone` with `kind: 'syllabus'`
+  (counts-only metadata keys are the service's to add in `src/lib/audit/metadata.ts`).
+
 ## 5. Open items
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to

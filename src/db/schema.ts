@@ -371,12 +371,20 @@ export const IMPORT_JOB_STATUSES = [
 ] as const;
 export type ImportJobStatus = (typeof IMPORT_JOB_STATUSES)[number];
 /**
- * What an import job writes (issue #30): `students` (with guardians and links, #28) or
- * `enrolments` of existing students (#30). Fixed when the job is created: the app has no
- * UPDATE grant on import_job.kind (0016).
+ * What an import job writes (issue #30): `students` (with guardians and links, #28),
+ * `enrolments` of existing students (#30), or the lessons of one course's syllabus (#91,
+ * import_job.course_id). Fixed when the job is created: the app has no UPDATE grant on
+ * import_job.kind (0016).
  */
-export const IMPORT_KINDS = ["students", "enrolments"] as const;
+export const IMPORT_KINDS = ["students", "enrolments", "syllabus"] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
+/**
+ * How a syllabus import writes the course's lessons (#91 AC3): `append` numbers the file's
+ * lessons after the last existing one; `replace` removes every existing lesson (refused by the
+ * database while a session or lesson report points at one) and inserts the file's.
+ */
+export const SYLLABUS_IMPORT_MODES = ["append", "replace"] as const;
+export type SyllabusImportMode = (typeof SYLLABUS_IMPORT_MODES)[number];
 export const IMPORT_ROW_STATUSES = ["pending", "valid", "error", "skipped", "imported", "undone"] as const;
 export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];
 export const IMPORT_ROW_ACTIONS = ["create", "fill", "link", "skip"] as const;
@@ -421,6 +429,22 @@ export const importJob = pgTable(
     /** Counts per outcome after validation/commit, e.g. {"created": 10, "error": 2}. */
     summary: jsonb("summary"),
     errorFileKey: text("error_file_key"),
+    /**
+     * Syllabus imports (#91): the course whose syllabus the job writes, chosen at upload; set for
+     * kind `syllabus` only (import_job_course_check) and never changed (no UPDATE grant, 0025).
+     */
+    courseId: uuid("course_id"),
+    /**
+     * Syllabus imports: `append` or `replace`, chosen at the check step; NULL before that and for
+     * other kinds; required to commit (import_job_syllabus_mode_check). Frozen once committed.
+     */
+    syllabusMode: text("syllabus_mode").$type<SyllabusImportMode>(),
+    /**
+     * Job-level undo data (a JSON object), written only by the transaction that commits the job
+     * (import_job_syllabus_guard, 0025), frozen afterwards. Syllabus `replace` imports keep the
+     * lessons they removed here, so the undo can restore them.
+     */
+    undoData: jsonb("undo_data"),
     committedAt: timestamp("committed_at", { withTimezone: true }),
     committedBy: uuid("committed_by"),
     undoneAt: timestamp("undone_at", { withTimezone: true }),
@@ -467,6 +491,11 @@ export const importJob = pgTable(
       columns: [t.tenantId, t.undoneBy],
       foreignColumns: [appUser.tenantId, appUser.id],
     }),
+    foreignKey({
+      name: "import_job_course_fk",
+      columns: [t.tenantId, t.courseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
     index("import_job_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt.desc()),
     index("import_job_tenant_created_by_idx").on(t.tenantId, t.createdBy),
     index("import_job_tenant_committed_by_idx")
@@ -475,9 +504,22 @@ export const importJob = pgTable(
     index("import_job_tenant_undone_by_idx")
       .on(t.tenantId, t.undoneBy)
       .where(sql`${t.undoneBy} is not null`),
+    index("import_job_tenant_course_idx")
+      .on(t.tenantId, t.courseId)
+      .where(sql`${t.courseId} is not null`),
     check("import_job_status_check", sql`${t.status} in (${inList(IMPORT_JOB_STATUSES)})`),
     check("import_job_kind_check", sql`${t.kind} in (${inList(IMPORT_KINDS)})`),
     check("import_job_total_rows_check", sql`${t.totalRows} >= 0`),
+    check("import_job_course_check", sql`(${t.kind} = 'syllabus') = (${t.courseId} is not null)`),
+    check(
+      "import_job_syllabus_mode_check",
+      sql`${t.syllabusMode} is null or (${t.kind} = 'syllabus' and ${t.syllabusMode} in (${inList(SYLLABUS_IMPORT_MODES)}))`,
+    ),
+    check(
+      "import_job_syllabus_mode_committed_check",
+      sql`${t.kind} <> 'syllabus' or ${t.status} not in ('committed', 'undone') or ${t.syllabusMode} is not null`,
+    ),
+    check("import_job_undo_data_check", sql`${t.undoData} is null or jsonb_typeof(${t.undoData}) = 'object'`),
   ],
 );
 
@@ -1132,6 +1174,12 @@ export const importRow = pgTable(
     studentId: uuid("student_id"),
     guardianId: uuid("guardian_id"),
     enrolmentId: uuid("enrolment_id"),
+    /**
+     * Syllabus imports (#91): the lesson this row created, written by the commit only (like the
+     * other results, import_row_result_guard) and always a lesson of the job's course; cleared
+     * when the lesson is deleted.
+     */
+    syllabusLessonId: uuid("syllabus_lesson_id"),
     /** What undo must restore: created ids and previous values of filled fields. */
     undoData: jsonb("undo_data"),
     /**
@@ -1174,6 +1222,12 @@ export const importRow = pgTable(
       columns: [t.tenantId, t.enrolmentId],
       foreignColumns: [enrolment.tenantId, enrolment.id],
     }).onDelete("set null"),
+    // Migration: ON DELETE SET NULL (syllabus_lesson_id).
+    foreignKey({
+      name: "import_row_syllabus_lesson_fk",
+      columns: [t.tenantId, t.syllabusLessonId],
+      foreignColumns: [syllabusLesson.tenantId, syllabusLesson.id],
+    }).onDelete("set null"),
     index("import_row_tenant_job_status_idx").on(t.tenantId, t.importJobId, t.status),
     index("import_row_tenant_branch_idx").on(t.tenantId, t.branchId),
     index("import_row_tenant_student_idx")
@@ -1185,6 +1239,9 @@ export const importRow = pgTable(
     index("import_row_tenant_enrolment_idx")
       .on(t.tenantId, t.enrolmentId)
       .where(sql`${t.enrolmentId} is not null`),
+    index("import_row_tenant_syllabus_lesson_idx")
+      .on(t.tenantId, t.syllabusLessonId)
+      .where(sql`${t.syllabusLessonId} is not null`),
     check("import_row_status_check", sql`${t.status} in (${inList(IMPORT_ROW_STATUSES)})`),
     check(
       "import_row_action_check",
@@ -1948,6 +2005,12 @@ export const syllabus = pgTable(
       .references(() => tenant.id, { onDelete: "cascade" }),
     courseId: uuid("course_id").notNull(),
     version: version(),
+    /**
+     * The last transaction that wrote the syllabus or any of its lessons (0025: stamped by
+     * app_stamp_write_xact and by syllabus_lesson_stamp_syllabus, never by the app). The undo of
+     * a syllabus import (#91) is refused once it differs from the job's committed_xact.
+     */
+    lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1990,6 +2053,8 @@ export const syllabusLesson = pgTable(
     plannedExercises: jsonb("planned_exercises").notNull().default(sql`'[]'::jsonb`),
     extraContent: jsonb("extra_content").notNull().default(sql`'{}'::jsonb`),
     version: version(),
+    /** The last transaction that wrote the lesson (0025, app_stamp_write_xact; never the app). */
+    lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

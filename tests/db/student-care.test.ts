@@ -665,6 +665,9 @@ describe("rollback of 0022", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
   const upSql = readFileSync(path.join(DIR, "0022_student_care.sql"), "utf8");
   const downSql = readFileSync(path.join(DIR, "down", "0022_student_care.sql"), "utf8");
+  // 0025 (syllabus import) references syllabus_lesson: rolled back first and re-applied last.
+  const up25 = readFileSync(path.join(DIR, "0025_syllabus_import.sql"), "utf8");
+  const down25 = readFileSync(path.join(DIR, "down", "0025_syllabus_import.sql"), "utf8");
 
   it("runs down and up again cleanly with seeded data (inside one rolled-back transaction)", async () => {
     const seen: Record<string, unknown> = {};
@@ -683,6 +686,7 @@ describe("rollback of 0022", () => {
         seen.linksBefore = (await tx`select count(*)::int as n from class_session where syllabus_lesson_id is not null`)[0].n;
         await tx`alter table class_session force row level security`;
         seen.before = await state();
+        await tx.unsafe(down25);
         await tx.unsafe(downSql);
         seen.down = await state();
         await tx`alter table class_session no force row level security`;
@@ -690,6 +694,7 @@ describe("rollback of 0022", () => {
         await tx`alter table class_session force row level security`;
         await tx.unsafe(upSql);
         seen.up = await state();
+        await tx.unsafe(up25);
         throw new Rollback();
       });
     } catch (e) {
