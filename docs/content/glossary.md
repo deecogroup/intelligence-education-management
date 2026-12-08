@@ -95,6 +95,9 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `classTransfer` | Chuyển lớp | | |
 | `branchTransfer` | Chuyển chi nhánh | | |
 | `refund` | Hoàn học phí | Hoàn tiền, trả lại tiền | |
+| `refundAmount` | Số tiền hoàn | Số tiền trả lại | Money paid back in a refund. |
+| `refundMethod` | Hình thức hoàn học phí | Hình thức hoàn tiền | |
+| `refundPaidOn` | Ngày hoàn học phí | Ngày hoàn tiền | Date the money went back. |
 | `customField` | Trường tùy chỉnh | | |
 | `consent` | Xác nhận đồng ý | Chấp thuận | Parental consent. |
 | `consentNotRecorded` | Chưa có xác nhận đồng ý | | |

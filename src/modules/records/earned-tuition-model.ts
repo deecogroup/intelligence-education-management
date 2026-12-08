@@ -82,7 +82,7 @@ export function dayNumber(date: string): number {
 }
 
 /** Days from startDate to `last` (both included) that fall in no pause. */
-function accruedDays(
+export function accruedDays(
   startDate: string,
   last: number,
   pauses: EarnedTuitionInput["pauses"],

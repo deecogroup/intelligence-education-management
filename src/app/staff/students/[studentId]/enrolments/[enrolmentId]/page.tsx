@@ -16,6 +16,7 @@ import { initialDrafts } from "@/features/payment-schedules/form";
 import { getEnrolmentSchedule } from "@/features/payment-schedules/service";
 import { toPaymentItems } from "@/features/payments/list";
 import { canRecordPayment, readPaymentSettings } from "@/features/payments/service";
+import { getRefundScreen } from "@/features/refunds/service";
 import { listEnrolmentPayments } from "@/modules/records";
 import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
@@ -24,6 +25,7 @@ import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
 import { PaymentList } from "../../../payment-list";
 import { RecordPaymentDialog } from "../../../record-payment-dialog";
+import { RefundCard } from "./refund-card";
 import { ScheduleEditor } from "./schedule-editor";
 
 // An enrolment with its payment schedule (issue #83), desktop-first, one column on phones.
@@ -72,7 +74,15 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
       request,
     });
     const lines = (await listEnrolmentPayments(tx, [v.enrolment.id])).get(v.enrolment.id) ?? [];
-    return { ...v, payments, paymentItems: toPaymentItems(lines, session, payments), canRecord: canRecordPayment(session, v.enrolment.branchId, payments) };
+    const refund = await getRefundScreen(tx, session, v.enrolment);
+    return {
+      ...v,
+      payments,
+      refund,
+      // The money rule's paid amount (payments less approved refunds): voiding a payment after a refund can take it below zero.
+      paymentItems: toPaymentItems(lines, session, payments, refund?.breakdown.paidVnd ?? null),
+      canRecord: canRecordPayment(session, v.enrolment.branchId, payments),
+    };
   });
   if (!view) notFound();
   const { enrolment: e, schedule: s } = view;
@@ -120,7 +130,7 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
             <dt className="text-muted-foreground">{t("fields.startDate")}</dt>
             <dd className="tabular-nums">{formatDate(e.startDate)}</dd>
             <dt className="text-muted-foreground">{t("fields.status")}</dt>
-            <dd>{t(`enrolmentStatus.${e.status}`)}</dd>
+            <dd data-testid="enrolment-status">{t(`enrolmentStatus.${view.refund?.endedByRefund ? "refunded" : e.status}`)}</dd>
             {e.sessionsPurchased !== null ? (
               <>
                 <dt className="text-muted-foreground">{t("fields.sessions")}</dt>
@@ -173,6 +183,8 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
           <PaymentList items={view.paymentItems} today={view.payments.today} backdateNoteDays={view.payments.backdateNoteDays} />
         </CardContent>
       </Card>
+
+      {view.refund ? <RefundCard screen={view.refund} courseName={e.courseName} enrolmentId={e.id} enrolmentActive={e.status === "active"} /> : null}
 
       <Card data-testid="payment-schedule">
         <CardHeader>

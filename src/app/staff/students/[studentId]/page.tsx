@@ -76,7 +76,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     const payments = schedules.size > 0 ? await readPaymentSettings(tx, session.ctx.tenantId) : null;
     const lines = payments ? await listEnrolmentPayments(tx, [...schedules.keys()]) : new Map();
     const paymentItems = new Map<string, PaymentItem[]>();
-    if (payments) for (const [id, l] of lines) paymentItems.set(id, toPaymentItems(l, session, payments));
+    if (payments) for (const [id, l] of lines) paymentItems.set(id, toPaymentItems(l, session, payments, schedules.get(id)?.paidVnd ?? null));
     return { p, timeZone, schedules, payments, paymentItems };
   });
   if (!profile) notFound();

@@ -277,6 +277,8 @@ test("one refused visit writes exactly one permission.denied entry, by document 
 });
 
 test("a branch-1 user with the branch cookie set to branch 2 (or another center's branch) sees only branch 1", async ({ page, baseURL, context }) => {
+  // It walks every staff page twice (about 30 s on a loaded machine, with the default 30 s limit).
+  test.setTimeout(120_000);
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   const [branch1, branch2] = SEED.A.branches;
   const host = new URL(centerUrl(baseURL, CENTER_A.label)).hostname;

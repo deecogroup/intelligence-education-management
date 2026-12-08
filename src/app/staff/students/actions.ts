@@ -21,6 +21,7 @@ import { createEnrolment } from "@/features/enrolments/service";
 import { savePaymentSchedule } from "@/features/payment-schedules/service";
 import { runThenSyncOverdue } from "@/features/follow-ups/after-payment";
 import { correctEnrolmentPayment, recordEnrolmentPayment, voidEnrolmentPayment } from "@/features/payments/service";
+import { decideEnrolmentRefund, markStudentLeft, proposeEnrolmentRefund, requestEnrolmentRefund } from "@/features/refunds/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { ok, type Result } from "@/lib/errors";
@@ -123,4 +124,24 @@ export async function voidPaymentAction(input: unknown) {
 /** Issue #86: correct a payment (void plus a new linked payment); the dialog's idempotency key makes a resend a replay. */
 export async function correctPaymentAction(input: unknown) {
   return runPayment(correctEnrolmentPayment, input);
+}
+
+/** Issue #121: request a refund of an enrolment (recorded at once when the center needs no approval). */
+export async function requestRefundAction(input: unknown) {
+  return runPayment(requestEnrolmentRefund, input);
+}
+
+/** Issue #121: approve (record) or reject a requested refund. */
+export async function decideRefundAction(input: unknown) {
+  return runPayment(decideEnrolmentRefund, input);
+}
+
+/** Issue #121 AC1: the proposed refund for another effective date. */
+export async function refundProposalAction(input: unknown) {
+  return run(proposeEnrolmentRefund, input);
+}
+
+/** Issue #121 AC4: the refund ended the student's last enrolment; mark the student as left with a reason. */
+export async function markStudentLeftAction(input: unknown) {
+  return run(markStudentLeft, input);
 }

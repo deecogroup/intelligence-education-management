@@ -57,3 +57,21 @@ describe("toPaymentItems", () => {
     expect(items[0].correctedBy).toEqual({ id: "n", receiptNumber: "PT-2026-000002" });
   });
 });
+
+// #121: voiding a payment after an approved refund can take the paid amount below zero; the item carries the figure for the warning.
+describe("toPaymentItems: negative paid after a void (#121)", () => {
+  it("is null when the paid amount stays at or above zero, or when the paid amount is not given", () => {
+    expect(toPaymentItems([line({})], ctx, settings, 1_500_000)[0].paidAfterVoidVnd).toBeNull();
+    expect(toPaymentItems([line({})], ctx, settings, 2_000_000)[0].paidAfterVoidVnd).toBeNull();
+    expect(toPaymentItems([line({})], ctx, settings)[0].paidAfterVoidVnd).toBeNull();
+  });
+
+  it("is the paid amount after the void when it would be below zero", () => {
+    expect(toPaymentItems([line({})], ctx, settings, 500_000)[0].paidAfterVoidVnd).toBe(-1_000_000);
+  });
+
+  it("is null for a payment the user cannot void", () => {
+    const sales: PermissionContext = { ...ctx, role: "hr" as never };
+    expect(toPaymentItems([line({})], sales, settings, 0)[0].paidAfterVoidVnd).toBeNull();
+  });
+});

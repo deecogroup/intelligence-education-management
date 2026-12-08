@@ -23,7 +23,7 @@ async function asOwner<T>(t: SeedCenter, fn: (tx: Tx) => Promise<T>): Promise<T>
 }
 
 /** Runs `fn` in the context of the seed center's first user of `role`, as the APP role (RLS applies). */
-async function asRole<T>(t: SeedCenter, role: "owner" | "sales" | "accountant", fn: (tx: Tx) => Promise<T>): Promise<T> {
+async function asRole<T>(t: SeedCenter, role: "owner" | "sales" | "accountant" | "branch_manager", fn: (tx: Tx) => Promise<T>): Promise<T> {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
   const { db, close } = createDb(url, { max: 1 });
@@ -32,6 +32,49 @@ async function asRole<T>(t: SeedCenter, role: "owner" | "sales" | "accountant", 
     return await withTenant({ tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds }, fn, db);
   } finally {
     await close();
+  }
+}
+
+/**
+ * Runs `fn` as the database owner in one transaction with FORCE row-level security lifted on
+ * `tables` (the app role may not delete money or audit rows, and the owner is subject to FORCE
+ * RLS; no policy admits the delete). ALTER TABLE takes ACCESS EXCLUSIVE locks, so cleanups used
+ * to deadlock with each other and with requests of the running app (issue #248: the victim was
+ * sometimes the app's request, which then answered 500 to the test). Now the transaction never
+ * WAITS for a table lock while holding another: it takes the advisory lock that serialises every
+ * lifting transaction, then all its tables in one LOCK ... NOWAIT statement. When the app
+ * is using any of them the statement fails at once, the transaction rolls back and is retried
+ * after a short random pause. Holding every lock and waiting for none, it cannot be part of a
+ * deadlock cycle; requests of the app that meet its locks just wait for its commit.
+ */
+async function withRlsLifted<T>(ownerUrl: string, tables: string[], fn: (q: postgres.TransactionSql) => Promise<T>): Promise<T> {
+  const ordered = [...new Set(tables)].sort();
+  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return (await s.begin(async (q) => {
+          // Row locks (another transaction updating a row being removed) are the only thing left to wait for.
+          await q.unsafe("set local lock_timeout = '5s'");
+          await q`select pg_advisory_xact_lock(hashtext('iem-e2e-rls-lift'))`;
+          if (ordered.length > 0) await q.unsafe(`lock table ${ordered.join(", ")} in access exclusive mode nowait`);
+          for (const table of ordered) await q.unsafe(`alter table ${table} no force row level security`);
+          const result = await fn(q);
+          for (const table of ordered) await q.unsafe(`alter table ${table} force row level security`);
+          return result;
+        })) as T;
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        // 55P03: a table (or row) is in use; 40P01: deadlock on a row. Try again.
+        if ((code === "40P01" || code === "55P03") && attempt < 60) {
+          await new Promise((r) => setTimeout(r, 30 + Math.floor(Math.random() * 120)));
+          continue;
+        }
+        throw e;
+      }
+    }
+  } finally {
+    await s.end();
   }
 }
 
@@ -244,21 +287,14 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
   });
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the roster fixture's audit entries (see .env.example)");
-  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  try {
-    await s.begin(async (q) => {
-      await q`alter table audit_log no force row level security`;
+  await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('class.student_added', 'class.student_updated', 'class.student_removed')
         and entity_type = 'class_enrolment' and data->>'classId' = ${f.classId}`;
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('attendance.recorded', 'attendance.corrected')
         and data->>'classId' = ${f.classId}`;
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('lesson_report.saved', 'lesson_report.corrected')
         and data->>'classId' = ${f.classId}`;
-      await q`alter table audit_log force row level security`;
-    });
-  } finally {
-    await s.end();
-  }
+  });
 }
 
 /** Adds a course offered at one branch, with no syllabus, for a syllabus import test (#91). Returns its id. */
@@ -759,16 +795,9 @@ export async function deleteScheduleFixture(t: SeedCenter, f: ScheduleFixture | 
   });
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the schedule fixture's audit entries (see .env.example)");
-  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  try {
-    await s.begin(async (q) => {
-      await q`alter table audit_log no force row level security`;
-      await q`delete from audit_log where tenant_id = ${t.id} and entity_id in (${f.enrolmentId}, ${f.studentId})`;
-      await q`alter table audit_log force row level security`;
-    });
-  } finally {
-    await s.end();
-  }
+  await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and entity_id in (${f.enrolmentId}, ${f.studentId})`;
+  });
 }
 
 export type AbsentNoticeRow = { student_id: string; status: string; recipient_kind: string; requested_by: string | null };
@@ -777,19 +806,11 @@ export type AbsentNoticeRow = { student_id: string; status: string; recipient_ki
 export async function absentNoticesOf(t: SeedCenter, sessionId: string): Promise<AbsentNoticeRow[]> {
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to read messages (see .env.example)");
-  const q = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  try {
-    // message has FORCE RLS: lifted inside one transaction, as the audit clean-up does.
-    return await q.begin(async (tx) => {
-      await tx`alter table message no force row level security`;
-      const found = await tx<AbsentNoticeRow[]>`select student_id, status, recipient_kind, requested_by from message
-        where tenant_id = ${t.id} and related_id = ${sessionId} and message_type = 'absent_notice' order by created_at`;
-      await tx`alter table message force row level security`;
-      return found;
-    });
-  } finally {
-    await q.end();
-  }
+  // message has FORCE RLS: lifted inside one transaction, as the audit clean-up does.
+  return withRlsLifted(ownerUrl, ["message"], async (tx) =>
+    [...(await tx<AbsentNoticeRow[]>`select student_id, status, recipient_kind, requested_by from message
+      where tenant_id = ${t.id} and related_id = ${sessionId} and message_type = 'absent_notice' order by created_at`)],
+  );
 }
 
 export type LessonReportMessageRow = { student_id: string; status: string; recipient_kind: string; requested_by: string | null };
@@ -801,18 +822,10 @@ export async function lessonReportMessagesOf(t: SeedCenter, sessionId: string): 
   // The report's id first (lesson_report is read under the tenant context), then its messages.
   const [report] = await asOwner(t, async (tx) => (await tx.execute(sql`select id from lesson_report where class_session_id = ${sessionId}`)) as unknown as { id: string }[]);
   if (!report) return [];
-  const q = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  try {
-    return await q.begin(async (tx) => {
-      await tx`alter table message no force row level security`;
-      const found = await tx<LessonReportMessageRow[]>`select student_id, status, recipient_kind, requested_by from message
-        where tenant_id = ${t.id} and related_id = ${report.id} and message_type = 'lesson_report_ready' order by created_at`;
-      await tx`alter table message force row level security`;
-      return found;
-    });
-  } finally {
-    await q.end();
-  }
+  return withRlsLifted(ownerUrl, ["message"], async (tx) =>
+    [...(await tx<LessonReportMessageRow[]>`select student_id, status, recipient_kind, requested_by from message
+      where tenant_id = ${t.id} and related_id = ${report.id} and message_type = 'lesson_report_ready' order by created_at`)],
+  );
 }
 
 /** Removes the messages of fake students (a message references its student), as the database owner. */
@@ -820,16 +833,9 @@ export async function deleteMessagesOf(t: SeedCenter, studentIds: string[]): Pro
   if (studentIds.length === 0) return;
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove test messages (see .env.example)");
-  const q = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  try {
-    await q.begin(async (tx) => {
-      await tx`alter table message no force row level security`;
-      await tx`delete from message where tenant_id = ${t.id} and student_id in ${tx(studentIds)}`;
-      await tx`alter table message force row level security`;
-    });
-  } finally {
-    await q.end();
-  }
+  await withRlsLifted(ownerUrl, ["message"], async (tx) => {
+    await tx`delete from message where tenant_id = ${t.id} and student_id in ${tx(studentIds)}`;
+  });
 }
 
 /** Payments of an enrolment as stored (issue #84), oldest first. */
@@ -863,11 +869,18 @@ export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | u
   if (!f) return;
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the payment fixture (see .env.example)");
-  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  const tables = ["commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log"];
-  try {
-    await s.begin(async (q) => {
-      for (const table of tables) await q.unsafe(`alter table ${table} no force row level security`);
+  await deleteAttendedClassOf(t, f);
+  for (const id of extraEnrolments.get(f.enrolmentId) ?? []) await asOwner(t, (tx) => tx.execute(sql`delete from enrolment where id = ${id}`));
+  extraEnrolments.delete(f.enrolmentId);
+  const tables = ["commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log", "refund"];
+  await withRlsLifted(ownerUrl, tables, async (q) => {
+      // Refunds of the enrolment (issue #121): their commission requests and audit entries go first.
+      const refundIds = ((await q`select id from refund where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`) as unknown as { id: string }[]).map((r) => r.id);
+      if (refundIds.length > 0) {
+        await q`delete from commission_accrual_job where tenant_id = ${t.id} and refund_id in ${q(refundIds)}`;
+        await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(refundIds)}`;
+        await q`delete from refund where tenant_id = ${t.id} and id in ${q(refundIds)}`;
+      }
       const ids = (await q`select id, branch_id from payment where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`) as unknown as { id: string; branch_id: string }[];
       const paymentIds = ids.map((r) => r.id);
       if (paymentIds.length > 0) {
@@ -884,11 +897,7 @@ export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | u
                    where c.tenant_id = ${t.id} and c.branch_id = ${branchId}`;
         }
       }
-      for (const table of tables) await q.unsafe(`alter table ${table} force row level security`);
-    });
-  } finally {
-    await s.end();
-  }
+  });
   await deleteScheduleFixture(t, f);
 }
 
@@ -1003,18 +1012,11 @@ export async function markStudentsLeft(t: SeedCenter, studentIds: string[]): Pro
 export async function makePaymentOlder(t: SeedCenter, paymentId: string): Promise<void> {
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to age a payment (see .env.example)");
-  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  try {
-    await s.begin(async (q) => {
-      await q.unsafe("alter table payment no force row level security");
+  await withRlsLifted(ownerUrl, ["payment"], async (q) => {
       await q.unsafe("alter table payment disable trigger payment_guard");
       await q`update payment set created_at = now() - interval '2 days', paid_at = now() - interval '2 days 1 hour' where tenant_id = ${t.id} and id = ${paymentId}`;
       await q.unsafe("alter table payment enable trigger payment_guard");
-      await q.unsafe("alter table payment force row level security");
-    });
-  } finally {
-    await s.end();
-  }
+  });
 }
 
 /** Payments of an enrolment with their import marks (issue #87), oldest first; `receipts` counts receipt rows of the payment. */
@@ -1041,6 +1043,15 @@ export async function importedPaymentsOf(
 export async function commissionJobsOf(t: SeedCenter, enrolmentId: string): Promise<number> {
   return asOwner(t, async (tx) => {
     const [r] = (await tx.execute(sql`select count(*)::int as n from commission_accrual_job j join payment p on p.id = j.payment_id where p.enrolment_id = ${enrolmentId}`)) as unknown as { n: number }[];
+    return r.n;
+  });
+}
+
+/** Commission reversal requests (`refund_recorded`) queued for the refunds of an enrolment (issue #121 AC3). */
+export async function refundCommissionJobsOf(t: SeedCenter, enrolmentId: string): Promise<number> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select count(*)::int as n from commission_accrual_job j join refund r on r.id = j.refund_id
+                                       where r.enrolment_id = ${enrolmentId} and j.event = 'refund_recorded'`)) as unknown as { n: number }[];
     return r.n;
   });
 }
@@ -1177,19 +1188,161 @@ export async function deleteFollowUpTasksOf(t: SeedCenter, enrolmentIds: string[
   if (enrolmentIds.length === 0) return;
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove follow-up task fixtures (see .env.example)");
-  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  try {
-    await s.begin(async (q) => {
-      for (const table of ["follow_up_task", "audit_log"]) await q.unsafe(`alter table ${table} no force row level security`);
+  await withRlsLifted(ownerUrl, ["follow_up_task", "audit_log"], async (q) => {
       const ids = ((await q`select id from follow_up_task where tenant_id = ${t.id} and enrolment_id in ${q(enrolmentIds)}`) as unknown as { id: string }[]).map((r) => r.id);
       if (ids.length > 0) {
         await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(ids)}`;
         await q`delete from follow_up_task where tenant_id = ${t.id} and id in ${q(ids)}`;
       }
       await q`delete from audit_log where tenant_id = ${t.id} and data->>'enrolmentId' in ${q(enrolmentIds)}`;
-      for (const table of ["follow_up_task", "audit_log"]) await q.unsafe(`alter table ${table} force row level security`);
-    });
-  } finally {
-    await s.end();
-  }
+  });
+}
+
+const extraEnrolments = new Map<string, string[]>();
+const attendedClasses = new Map<string, { classId: string; roomId: string }>();
+
+/**
+ * Gives a schedule fixture's enrolment a class place and `count` past sessions with attendance
+ * (issue #121: sessions used and left). One open class of the enrolment's course in `branchId`,
+ * its sessions on the days before today (one a day, 08:00 local), every mark `present`; the
+ * place opens before the first session. Removed by deletePaymentFixture (and deleteScheduleFixture
+ * callers must remove it first with deleteAttendedClassOf).
+ */
+export async function attendFixture(
+  t: SeedCenter,
+  f: ScheduleFixture,
+  input: { code: string; branchId: string; courseId: string; teacherId: string; count: number; extraEnrolment?: boolean },
+): Promise<{ classId: string; roomId: string }> {
+  const created = await asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const today = (await one<{ d: string }>(sql`select (now() at time zone tn.time_zone)::date::text as d from tenant tn where tn.id = ${t.id}`)).d;
+    const room = await one<{ id: string }>(sql`insert into room (tenant_id, branch_id, name, capacity) values (${t.id}, ${input.branchId}, ${`Phòng ${input.code}`}, 12) returning id`);
+    const cls = await one<{ id: string }>(
+      sql`insert into class (tenant_id, branch_id, course_id, code, name, teacher_id, room_id, start_date, max_students, status)
+          values (${t.id}, ${input.branchId}, ${input.courseId}, ${input.code}, ${`Lớp ${input.code} (Mẫu)`}, ${input.teacherId}, ${room.id},
+                  (${today}::date - (${input.count + 1})::int), 12, 'open') returning id`,
+    );
+    const ce = await one<{ id: string }>(
+      sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+          values (${t.id}, ${input.branchId}, ${cls.id}, ${f.enrolmentId}, ${f.studentId}, (${today}::date - (${input.count + 1})::int)) returning id`,
+    );
+    for (let i = 1; i <= input.count; i++) {
+      const day = input.count - i + 1; // session 1 is the oldest
+      const ss = await one<{ id: string }>(
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status)
+            values (${t.id}, ${input.branchId}, ${cls.id}, ${i},
+                    ((${today}::date - (${day})::int)::timestamp + interval '8 hours') at time zone (select time_zone from tenant where id = ${t.id}),
+                    ((${today}::date - (${day})::int)::timestamp + interval '9 hours 30 minutes') at time zone (select time_zone from tenant where id = ${t.id}),
+                    ${room.id}, ${input.teacherId}, 'taught') returning id`,
+      );
+      await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status)
+        values (${t.id}, ${input.branchId}, ${ss.id}, ${cls.id}, ${ce.id}, ${f.studentId}, 'present')`);
+    }
+    return { classId: cls.id, roomId: room.id };
+  });
+  attendedClasses.set(f.enrolmentId, created);
+  return created;
+}
+
+/** Removes the class made by attendFixture() for a fixture (its marks, place, sessions, class and room). */
+export async function deleteAttendedClassOf(t: SeedCenter, f: ScheduleFixture): Promise<void> {
+  const c = attendedClasses.get(f.enrolmentId);
+  if (!c) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from attendance where class_id = ${c.classId}`);
+    await tx.execute(sql`delete from class_enrolment where class_id = ${c.classId}`);
+    await tx.execute(sql`delete from class where id = ${c.classId}`);
+    await tx.execute(sql`delete from room where id = ${c.roomId}`);
+  });
+  attendedClasses.delete(f.enrolmentId);
+}
+
+/** The class places of an enrolment (issue #121: a full refund closes them), oldest first. */
+export async function classPlacesOf(t: SeedCenter, enrolmentId: string): Promise<{ joined_on: string; left_on: string | null }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select joined_on::text, left_on::text from class_enrolment where enrolment_id = ${enrolmentId} order by joined_on`)) as unknown as { joined_on: string; left_on: string | null }[],
+  );
+}
+
+/** An enrolment's status and the student's status and leaving reason, as stored. */
+export async function enrolmentAndStudentOf(
+  t: SeedCenter,
+  f: ScheduleFixture,
+): Promise<{ enrolment_status: string; student_status: string; leaving_reason: string | null }> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select e.status as enrolment_status, s.status as student_status, s.leaving_reason
+        from enrolment e join student s on s.id = e.student_id where e.id = ${f.enrolmentId}`)) as unknown as {
+      enrolment_status: string;
+      student_status: string;
+      leaving_reason: string | null;
+    }[];
+    return r;
+  });
+}
+
+/** Another active enrolment for the fixture's student (a second course), so the leaving question is not asked (#121 AC4). */
+export async function addActiveEnrolment(t: SeedCenter, f: ScheduleFixture, input: { branchId: string; courseId: string; startDate: string }): Promise<string> {
+  const id = await asOwner(t, async (tx) => {
+    const [e] = (await tx.execute(
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source)
+          values (${t.id}, ${input.branchId}, ${f.studentId}, ${input.courseId}, ${input.startDate}, 'manual') returning id`,
+    )) as unknown as { id: string }[];
+    return e.id;
+  });
+  extraEnrolments.set(f.enrolmentId, [...(extraEnrolments.get(f.enrolmentId) ?? []), id]);
+  return id;
+}
+
+/** Audit entries with `action` about one enrolment (`data.enrolmentId`), oldest first: exact, whatever else runs in parallel. */
+export async function auditEntriesOfEnrolment(t: SeedCenter, action: string, enrolmentId: string): Promise<(AuditEntry & { actor_user_id: string | null })[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select action, entity_type, entity_id, branch_id, data, actor_user_id from audit_log
+      where action = ${action} and data->>'enrolmentId' = ${enrolmentId} order by id`)) as unknown as (AuditEntry & { actor_user_id: string | null })[],
+  );
+}
+
+/** Audit entries with `action` about one entity id, oldest first. */
+export async function auditEntriesOfEntity(t: SeedCenter, action: string, entityId: string): Promise<AuditEntry[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select action, entity_type, entity_id, branch_id, data from audit_log where action = ${action} and entity_id = ${entityId} order by id`)) as unknown as AuditEntry[],
+  );
+}
+
+/** Refund rows of an enrolment as stored, oldest first. */
+export async function refundsOf(t: SeedCenter, enrolmentId: string): Promise<{ id: string; status: string; amount_vnd: string; sessions_returned: number | null; ends_enrolment: boolean }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select id, status, amount_vnd::text, sessions_returned, ends_enrolment from refund where enrolment_id = ${enrolmentId} order by created_at, id`)) as unknown as {
+      id: string;
+      status: string;
+      amount_vnd: string;
+      sessions_returned: number | null;
+      ends_enrolment: boolean;
+    }[],
+  );
+}
+
+type RefundFixtureInput = { amountVnd: number; priceReleasedVnd: number; sessionsReturned: number | null; endsEnrolment: boolean; effectiveOn: string; reason: string };
+
+/** Requests a refund as the accountant through app_request_refund() and leaves it pending (issue #121 fixtures). Returns the refund id. */
+export async function requestRefundFixture(t: SeedCenter, enrolmentId: string, input: RefundFixtureInput): Promise<string> {
+  return asRole(t, "accountant", async (tx) => {
+    const [r] = (await tx.execute(
+      sql`select refund_id from app_request_refund(${enrolmentId}::uuid, ${input.amountVnd}::bigint, ${input.priceReleasedVnd}::bigint,
+            ${input.sessionsReturned}::integer, ${input.endsEnrolment}::boolean, ${input.effectiveOn}::date, ${input.reason}::text, null::text, null::timestamptz, gen_random_uuid())`,
+    )) as unknown as { refund_id: string }[];
+    return r.refund_id;
+  });
+}
+
+/**
+ * Records a refund through the database functions: requested by the accountant, approved by the
+ * branch manager (a second person, defaults row 122), as RLS-bound app-role calls. Returns the
+ * refund id. For fixtures of tests about something else (e.g. the void warning).
+ */
+export async function recordRefundFixture(t: SeedCenter, enrolmentId: string, input: RefundFixtureInput): Promise<string> {
+  const refundId = await requestRefundFixture(t, enrolmentId, input);
+  await asRole(t, "branch_manager", async (tx) => {
+    await tx.execute(sql`select * from app_decide_refund(${refundId}::uuid, true, 'cash', now() - interval '1 minute', null::text)`);
+  });
+  return refundId;
 }
