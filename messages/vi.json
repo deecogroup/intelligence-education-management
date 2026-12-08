@@ -2302,15 +2302,15 @@
         "help": "Trung tâm nhắc phụ huynh đóng học phí khi còn từng số ngày này đến hạn. Ví dụ: 14, 7 và 3 ngày trước hạn."
       },
       "send_unknown_after_minutes": {
-        "label": "Coi tin nhắn là không rõ đã gửi sau",
-        "help": "Nếu hệ thống dừng giữa lúc đang gửi, sau số phút này tin nhắn được ghi là thất bại với lý do không rõ đã gửi hay chưa, và không tự gửi lại để phụ huynh không nhận hai lần."
+        "label": "Chờ bao lâu thì coi tin nhắn chưa rõ kết quả gửi",
+        "help": "Nếu hệ thống bị gián đoạn lúc đang gửi, sau số phút này tin nhắn được ghi là chưa rõ đã gửi hay chưa. Tin nhắn không tự gửi lại, để phụ huynh không nhận hai lần."
       },
       "max_per_recipient": {
         "label": "Số tin nhắn tối đa cho một số điện thoại",
-        "help": "Tính chung cho mọi học viên và chi nhánh. Tin nhắn vượt quá số này không được gửi và được ghi là thất bại."
+        "help": "Tính chung cho mọi học viên và chi nhánh. Tin nhắn vượt quá số này không được gửi và được ghi là chưa gửi được."
       },
       "recipient_window_hours": {
-        "label": "Trong khoảng thời gian",
+        "label": "Khoảng thời gian tính số tin nhắn tối đa",
         "help": "Số giờ gần nhất dùng để đếm số tin nhắn đã gửi cho một số điện thoại. Ví dụ: 24 giờ."
       }
     },
