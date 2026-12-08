@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { readCodeFromOutbox, requestPortalCode, submitPortalCode } from "./portal";
+import { PORTAL_COOKIE, readCodeFromOutbox, requestPortalCode, submitPortalCode } from "./portal";
 import { randomTestIp, signIn } from "./sign-in";
 
 // Issue #45: a parent confirms consent at first portal sign-in (FEATURE_PORTAL_CONSENT=on in
@@ -82,6 +82,9 @@ test("declining the portal signs the parent out with a message", async ({ page, 
   // AC4: signed out, told to contact the center.
   await expect(page).toHaveURL(new RegExp("/portal/sign-in"));
   await expect(page.getByTestId("portal-sign-in-notice")).toContainText("vui lòng liên hệ trung tâm");
-  await page.goto(centerUrl(baseURL, CENTER_A.label, "/portal"));
-  await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/portal/sign-in"));
+  expect((await page.context().cookies()).some((c) => c.name === PORTAL_COOKIE)).toBe(false);
+  // The browser still holds the office session used to create the family: without a portal
+  // session, portal pages answer 403 for it (#44 AC8).
+  const res = await page.goto(centerUrl(baseURL, CENTER_A.label, "/portal"));
+  expect(res?.status()).toBe(403);
 });

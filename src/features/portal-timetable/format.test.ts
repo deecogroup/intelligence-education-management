@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { toSessionView, type PortalSessionRow } from "./format";
+
+const row = (over: Partial<PortalSessionRow> = {}): PortalSessionRow => ({
+  classSessionId: "s1",
+  className: "Lớp TN1-A (Mẫu)",
+  // 11:00 UTC = 18:00 in Asia/Ho_Chi_Minh (UTC+7), Monday 07/12/2026.
+  startsAt: new Date("2026-12-07T11:00:00Z"),
+  endsAt: new Date("2026-12-07T12:30:00Z"),
+  status: "scheduled",
+  branchName: "Chi nhánh 1 (Mẫu)",
+  roomName: "Phòng 101",
+  teacherDisplayName: "Cô Mẫu",
+  ...over,
+});
+
+describe("toSessionView (#44 AC2)", () => {
+  it("shows the center's local date (dd/MM/yyyy), weekday and 24-hour times", () => {
+    expect(toSessionView(row(), "Asia/Ho_Chi_Minh")).toEqual({
+      id: "s1",
+      className: "Lớp TN1-A (Mẫu)",
+      date: "07/12/2026",
+      weekday: 1,
+      startTime: "18:00",
+      endTime: "19:30",
+      cancelled: false,
+      branchName: "Chi nhánh 1 (Mẫu)",
+      roomName: "Phòng 101",
+      teacherName: "Cô Mẫu",
+    });
+  });
+
+  it("uses the local date across midnight UTC, and 24-hour times after noon", () => {
+    // 2026-12-06T17:30Z is 00:30 on Monday 07/12 in Ho Chi Minh City.
+    const v = toSessionView(row({ startsAt: new Date("2026-12-06T17:30:00Z"), endsAt: new Date("2026-12-06T19:00:00Z") }), "Asia/Ho_Chi_Minh");
+    expect(v).toMatchObject({ date: "07/12/2026", weekday: 1, startTime: "00:30", endTime: "02:00" });
+    const late = toSessionView(row({ startsAt: new Date("2026-12-13T13:15:00Z"), endsAt: new Date("2026-12-13T14:45:00Z") }), "Asia/Ho_Chi_Minh");
+    expect(late).toMatchObject({ date: "13/12/2026", weekday: 7, startTime: "20:15", endTime: "21:45" });
+  });
+
+  it("follows the tenant's time zone", () => {
+    expect(toSessionView(row(), "Asia/Tokyo")).toMatchObject({ date: "07/12/2026", startTime: "20:00", endTime: "21:30" });
+    expect(toSessionView(row(), "UTC")).toMatchObject({ startTime: "11:00", endTime: "12:30" });
+  });
+
+  it("marks cancelled sessions and keeps missing room and teacher empty", () => {
+    expect(toSessionView(row({ status: "cancelled", roomName: null, teacherDisplayName: null }), "Asia/Ho_Chi_Minh")).toMatchObject({
+      cancelled: true,
+      roomName: null,
+      teacherName: null,
+    });
+    for (const status of ["scheduled", "moved", "taught"]) expect(toSessionView(row({ status }), "UTC").cancelled).toBe(false);
+  });
+});

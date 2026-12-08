@@ -1,0 +1,138 @@
+import { CalendarClockIcon, SchoolIcon, UserRoundXIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { ChildSwitcher } from "@/components/shells/child-switcher";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import type { PortalSessionView } from "@/features/portal-timetable/format";
+import { CHILD_PARAM } from "@/features/portal-timetable/selection";
+import type { PortalClassView, PortalTimetable } from "@/features/portal-timetable/service";
+import { formatTimeRange } from "@/lib/format/date";
+import { cn } from "@/lib/utils";
+
+// Portal home timetable (issue #44): phone-first, one column. A parent with several children
+// chooses one with the switcher (AC1); the child's current classes and next sessions (AC2),
+// cancelled ones struck through with a badge. Parents are addressed as "Phụ huynh", a student
+// as "bạn" (copy-guidelines "Forms of address", glossary Q10). Read-only (AC5).
+
+type Ready = Extract<PortalTimetable, { status: "ok" }>;
+
+export function PortalTimetableView({ data, upcoming }: { data: Ready; upcoming: number }) {
+  const t = useTranslations("portalHome");
+  if (!data.child) {
+    return (
+      <div className="flex flex-col gap-4">
+        <h1 className="text-xl font-semibold">{t("metaTitle")}</h1>
+        <EmptyState icon={<UserRoundXIcon aria-hidden />} title={t("noChildren.title")} description={t("noChildren.body")} />
+      </div>
+    );
+  }
+  const self = data.kind === "student";
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <h1 className="text-xl font-semibold break-words" data-testid="portal-home-title">
+          {self ? t("titleSelf") : t("titleChild", { name: data.child.fullName })}
+        </h1>
+        {data.showSwitcher && (
+          <ChildSwitcher
+            items={data.children.map((c) => ({ id: c.studentId, name: c.fullName }))}
+            value={data.child.studentId}
+            param={CHILD_PARAM}
+          />
+        )}
+      </div>
+
+      <section aria-labelledby="portal-classes" className="flex flex-col gap-3">
+        <h2 id="portal-classes" className="text-lg font-semibold">
+          {t("classes.title")}
+        </h2>
+        {data.classes.length === 0 ? (
+          <EmptyState
+            icon={<SchoolIcon aria-hidden />}
+            title={t("classes.emptyTitle")}
+            description={self ? t("classes.emptySelf") : t("classes.emptyChild")}
+          />
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {data.classes.map((c) => (
+              <ClassCard key={c.classId} item={c} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="portal-sessions" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 id="portal-sessions" className="text-lg font-semibold">
+            {t("sessions.title")}
+          </h2>
+          <p className="text-sm text-muted-foreground">{t("sessions.note", { count: upcoming })}</p>
+        </div>
+        {data.sessions.length === 0 ? (
+          <EmptyState
+            icon={<CalendarClockIcon aria-hidden />}
+            title={t("sessions.emptyTitle")}
+            description={self ? t("sessions.emptySelf") : t("sessions.emptyChild")}
+          />
+        ) : (
+          <ol className="flex flex-col gap-2">
+            {data.sessions.map((s) => (
+              <SessionItem key={s.id} item={s} />
+            ))}
+          </ol>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function ClassCard({ item }: { item: PortalClassView }) {
+  const t = useTranslations("portalHome");
+  const rows: [string, string][] = [
+    [t("classes.course"), item.courseName],
+    [t("classes.branch"), item.branchName],
+    [t("classes.room"), item.roomName ?? t("noRoom")],
+    [t("classes.teacher"), item.teacherName ?? t("noTeacher")],
+  ];
+  return (
+    <li className="flex flex-col gap-2 rounded-lg border bg-card p-4 text-card-foreground" data-testid="portal-class">
+      <span className="font-semibold break-words">{item.className}</span>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </li>
+  );
+}
+
+function SessionItem({ item }: { item: PortalSessionView }) {
+  const t = useTranslations("portalHome");
+  const tw = useTranslations("timetable.weekday");
+  return (
+    <li
+      className={cn(
+        "flex min-h-touch flex-col gap-1 rounded-md border bg-card px-3 py-2 text-card-foreground",
+        item.cancelled && "bg-muted/60 text-muted-foreground",
+      )}
+      data-testid="portal-session"
+      data-cancelled={item.cancelled || undefined}
+    >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-semibold">{t("sessions.date", { weekday: tw(String(item.weekday)), date: item.date })}</span>
+        <span className={cn("font-semibold tabular-nums", item.cancelled && "line-through")}>
+          {formatTimeRange(item.startTime, item.endTime)}
+        </span>
+        {item.cancelled && <Badge variant="destructive">{t("sessions.cancelled")}</Badge>}
+      </div>
+      <span className="text-sm break-words">{item.className}</span>
+      <span className="text-sm break-words text-muted-foreground">
+        {[item.roomName ?? t("noRoom"), item.branchName].join(" · ")}
+      </span>
+      {item.teacherName && <span className="text-sm break-words text-muted-foreground">{t("sessions.teacher", { name: item.teacherName })}</span>}
+    </li>
+  );
+}

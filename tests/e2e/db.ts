@@ -319,3 +319,153 @@ export async function deleteTeacherLoginFixture(t: SeedCenter, f: TeacherLoginFi
     await tx.execute(sql`delete from app_user where tenant_id = ${t.id} and id = ${f.userId}`);
   });
 }
+
+export type PortalFamilyFixture = {
+  classId: string;
+  roomId: string;
+  teacherId: string;
+  courseName: string;
+  roomName: string;
+  className: string;
+  /** The parent of `children` (both placed in the class), with this fake phone. */
+  guardianPhone: string;
+  children: { id: string; fullName: string }[];
+  /** Placed in the class too, of another family: the parent never sees this name. */
+  classmate: { id: string; fullName: string };
+  /** An adult student with their own phone and portal access, placed in the class. */
+  adult: { id: string; fullName: string; phone: string };
+  /** A parent of one child who is in no class (empty states). */
+  emptyGuardianPhone: string;
+  emptyChild: { id: string; fullName: string };
+  /** UTC instants of the sessions, in order; `cancelledIndex` is cancelled. */
+  sessions: { id: string; startsAt: Date; endsAt: Date }[];
+  cancelledIndex: number;
+  studentIds: string[];
+  enrolmentIds: string[];
+};
+
+/**
+ * Portal timetable fixture (issue #44): a fresh teacher (display name `teacherDisplayName`,
+ * full name never shown to families), room and open class at branch 1 with 12 daily sessions
+ * from tomorrow (the 2nd cancelled); a parent with two children in the class, a classmate of
+ * another family, an adult student with their own portal phone, and a parent of one child in no
+ * class. Phones are fresh fake numbers (0100 9xx xxx). Remove with deletePortalFamilyFixture.
+ */
+export async function insertPortalFamilyFixture(
+  t: SeedCenter,
+  input: { tag: string; branchId: string; courseId: string; teacherDisplayName: string; phones: [string, string, string] },
+): Promise<PortalFamilyFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const { tag, branchId, courseId } = input;
+    const teacher = await one<{ id: string }>(
+      sql`insert into teacher (tenant_id, full_name, display_name, home_branch_id, employment_type)
+          values (${t.id}, ${`Giáo Viên Họ Tên Đầy Đủ ${tag} (Mẫu)`}, ${input.teacherDisplayName}, ${branchId}, 'part_time') returning id`,
+    );
+    await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${teacher.id}, ${branchId})`);
+    const roomName = `Phòng ${tag}`;
+    const room = await one<{ id: string }>(
+      sql`insert into room (tenant_id, branch_id, name, capacity) values (${t.id}, ${branchId}, ${roomName}, 12) returning id`,
+    );
+    const className = `Lớp ${tag} (Mẫu)`;
+    const cls = await one<{ id: string }>(
+      sql`insert into class (tenant_id, branch_id, course_id, code, name, teacher_id, room_id, start_date, max_students, status)
+          values (${t.id}, ${branchId}, ${courseId}, ${tag}, ${className}, ${teacher.id}, ${room.id}, current_date, 12, 'open') returning id`,
+    );
+    const course = await one<{ name: string }>(sql`select name from course where id = ${courseId}`);
+    const studentIds: string[] = [];
+    const enrolmentIds: string[] = [];
+    const student = async (fullName: string, o: { phone?: string; adult?: boolean; placed?: boolean } = {}) => {
+      const s = await one<{ id: string }>(
+        sql`insert into student (tenant_id, branch_id, student_code, status, full_name, date_of_birth, phone, portal_access)
+            values (${t.id}, ${branchId}, ${`${tag}-${studentIds.length + 1}`.slice(0, 40)}, 'enrolled', ${fullName},
+                    ${o.adult ? sql`'2000-01-01'::date` : sql`(current_date - interval '10 years')::date`},
+                    ${o.phone ?? null}, ${!!o.phone}) returning id`,
+      );
+      studentIds.push(s.id);
+      const e = await one<{ id: string }>(
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+            values (${t.id}, ${branchId}, ${s.id}, ${courseId}, current_date) returning id`,
+      );
+      enrolmentIds.push(e.id);
+      if (o.placed ?? true) {
+        await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+                             values (${t.id}, ${branchId}, ${cls.id}, ${e.id}, ${s.id}, current_date)`);
+      }
+      return { id: s.id, fullName };
+    };
+    const guardian = async (phone: string, children: { id: string }[]) => {
+      const g = await one<{ id: string }>(
+        sql`insert into guardian (tenant_id, full_name, phone) values (${t.id}, ${`Phụ Huynh ${tag} (Mẫu)`}, ${phone}) returning id`,
+      );
+      for (const c of children) {
+        await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship, is_primary)
+                             values (${t.id}, ${c.id}, ${g.id}, 'mother', true)`);
+      }
+    };
+    // Names sort as "Hai" before "Một" (the database orders children by name).
+    const children = [await student(`Học Viên Hai ${tag} (Mẫu)`), await student(`Học Viên Một ${tag} (Mẫu)`)];
+    await guardian(input.phones[0], children);
+    const classmate = await student(`Bạn Cùng Lớp ${tag} (Mẫu)`);
+    const adult = { ...(await student(`Học Viên Lớn ${tag} (Mẫu)`, { phone: input.phones[1], adult: true })), phone: input.phones[1] };
+    const emptyChild = await student(`Học Viên Chờ Lớp ${tag} (Mẫu)`, { placed: false });
+    await guardian(input.phones[2], [emptyChild]);
+
+    // 12 daily sessions from tomorrow at 11:00 UTC (18:00 in Ho Chi Minh City), 90 minutes.
+    const cancelledIndex = 1;
+    const sessions: PortalFamilyFixture["sessions"] = [];
+    const tomorrow = new Date();
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    tomorrow.setUTCHours(11, 0, 0, 0);
+    for (let i = 0; i < 12; i++) {
+      const startsAt = new Date(tomorrow.getTime() + i * 86_400_000);
+      const endsAt = new Date(startsAt.getTime() + 90 * 60_000);
+      const row = await one<{ id: string }>(
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status)
+            values (${t.id}, ${branchId}, ${cls.id}, ${i + 1}, ${startsAt.toISOString()}, ${endsAt.toISOString()}, ${room.id}, ${teacher.id},
+                    ${i === cancelledIndex ? "cancelled" : "scheduled"}) returning id`,
+      );
+      sessions.push({ id: row.id, startsAt, endsAt });
+    }
+    return {
+      classId: cls.id,
+      roomId: room.id,
+      teacherId: teacher.id,
+      courseName: course.name,
+      roomName,
+      className,
+      guardianPhone: input.phones[0],
+      children,
+      classmate,
+      adult,
+      emptyGuardianPhone: input.phones[2],
+      emptyChild,
+      sessions,
+      cancelledIndex,
+      studentIds,
+      enrolmentIds,
+    };
+  });
+}
+
+/**
+ * Removes the schedule part of a portal family fixture (sessions, roster, class, room, teacher)
+ * and the enrolments, and marks its students as left so they leave the portal and every list of
+ * active students. The students and parents themselves stay: consent records written through the
+ * portal are kept by design (as in portal-consent.spec.ts).
+ */
+export async function deletePortalFamilyFixture(t: SeedCenter, f: PortalFamilyFixture | undefined): Promise<void> {
+  if (!f) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from class_session where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from class where id = ${f.classId}`);
+    await tx.execute(sql`delete from room where id = ${f.roomId}`);
+    await tx.execute(sql`delete from teacher_branch where teacher_id = ${f.teacherId}`);
+    await tx.execute(sql`delete from teacher where id = ${f.teacherId}`);
+    for (const id of f.enrolmentIds) await tx.execute(sql`delete from enrolment where id = ${id}`);
+    for (const id of f.studentIds) {
+      await tx.execute(sql`update student set status = 'left', leaving_reason = 'other' where id = ${id}`);
+    }
+  });
+}
