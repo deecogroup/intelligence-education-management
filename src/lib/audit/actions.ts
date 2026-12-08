@@ -302,6 +302,15 @@ export const AUDIT_ACTIONS = [
    * the count found, the cap and the window in hours.
    */
   "message.rate_limited",
+  /**
+   * The owner changed a center rule on Settings → Center rules (issue #78, ADR 0013). One entry
+   * per changed setting. Entity = `tenant_setting`, id = the setting key; no branch (center-wide).
+   * Metadata: the key, the old and new effective values and whether each was the default.
+   * Setting values are rules (days, times, role names, formats), never personal data or a
+   * restricted figure: tenant_setting holds no pay rates, commission or prices (ADR 0013), so
+   * the entry is not restricted.
+   */
+  "setting.changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

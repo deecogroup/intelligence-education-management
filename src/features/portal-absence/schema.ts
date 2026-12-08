@@ -23,7 +23,9 @@ export const PORTAL_MAX_DAYS_AHEAD_SETTING = "absence.portal_max_days_ahead";
 export const DEFAULT_PORTAL_MAX_DAYS_AHEAD = 365;
 const MAX_DAYS_AHEAD_LIMIT = 3650;
 
-/** The setting's JSON value: a whole number 0 to 3650, else the default. */
+/** The setting's JSON value: a whole number 0 to 3650, else the default.
+ * @deprecated Read settings with getTenantSettings() from "@/lib/settings" (ADR 0013); kept for its tests.
+ */
 export function readPortalMaxDaysAhead(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_DAYS_AHEAD_LIMIT ? value : DEFAULT_PORTAL_MAX_DAYS_AHEAD;
 }

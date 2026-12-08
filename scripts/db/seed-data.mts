@@ -796,8 +796,14 @@ export const SEED_TENANTS = buildSeedTenants();
  */
 export const SEED_PASSWORD = "MatKhauMau#2026";
 
-/** Example tenant settings (non-commercial defaults from docs/decisions/defaults.md). */
+/**
+ * Example tenant settings: registered keys (src/lib/settings/registry.ts, ADR 0013) with
+ * non-commercial values, only settings that no code reads yet (the DB tests rely on the
+ * defaults of the others). The travel buffer equals its default (shown as "default" on Center
+ * rules); make-up credits expire after 90 days, so the screen has one changed value.
+ * tests/db/tenant-settings.test.ts checks every key is registered and valid.
+ */
 export const SEED_SETTINGS: Record<string, unknown> = {
   "schedule.travel_buffer_minutes": 30,
-  "care.quiet_hours": { start: "21:00", end: "07:00" },
+  "makeup.credit_valid_days": 90,
 };

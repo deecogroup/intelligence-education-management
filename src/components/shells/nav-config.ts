@@ -14,6 +14,7 @@ import {
   NotebookPenIcon,
   ReceiptTextIcon,
   SettingsIcon,
+  SlidersHorizontalIcon,
   SunIcon,
   UserIcon,
   UserPlusIcon,
@@ -29,7 +30,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" };
+  requires?: { action: "read"; resource: "tuition" | "settings" | "center_rules" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -57,7 +58,10 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "tuition/ledger", labelKey: "tuitionLedger", icon: ReceiptTextIcon, requires: { action: "read", resource: "tuition" } },
     { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon },
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
-    { segment: "settings", labelKey: "settings", icon: SettingsIcon },
+    // Settings (owner only) and, under it, Center rules (issue #78): the owner edits, branch managers
+    // read, so a branch manager sees only the second entry. Other roles see neither.
+    { segment: "settings", labelKey: "settings", icon: SettingsIcon, requires: { action: "read", resource: "settings" } },
+    { segment: "settings/rules", labelKey: "centerRules", icon: SlidersHorizontalIcon, requires: { action: "read", resource: "center_rules" } },
   ],
   // Bottom navigation: four items for teachers; the portal has a fifth, the absence form (#97),
   // the one thing a family does rather than reads (BOTTOM_NAV_MAX).
