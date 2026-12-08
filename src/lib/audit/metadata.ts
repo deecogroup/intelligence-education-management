@@ -377,6 +377,15 @@ export const AUDIT_METADATA_SCHEMAS = {
     lessonCount: COUNT,
   },
   "absence.deleted": { studentId: z.uuid(), fromDate: DATE, toDate: DATE },
+  "syllabus.changed": {
+    courseId: z.uuid(),
+    lessonCount: COUNT,
+    addedCount: COUNT,
+    changedCount: COUNT,
+    removedCount: COUNT,
+    /** Sessions not yet taught whose lesson was set again by number (lesson n = session n); not "…link…": the sanitiser drops such keys. */
+    upcomingUpdatedCount: COUNT,
+  },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

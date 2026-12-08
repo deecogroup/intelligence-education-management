@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
@@ -91,11 +92,18 @@ export function CoursesView({
                     <Badge variant={c.status === "active" ? "success" : "outline"}>{t(`status.${c.status}`)}</Badge>
                   </TableCell>
                   <TableCell className="text-right">
-                    {c.canEdit && (
-                      <Button type="button" variant="outline" size="sm" aria-label={t("editLabel", { name: c.name })} onClick={() => setEditing(c)}>
-                        {t("edit")}
+                    <span className="inline-flex flex-wrap justify-end gap-2">
+                      <Button asChild variant="ghost" size="sm">
+                        <Link href={`/staff/courses/${c.id}/syllabus`} aria-label={t("syllabus.linkLabel", { name: c.name })}>
+                          {t("syllabus.link")}
+                        </Link>
                       </Button>
-                    )}
+                      {c.canEdit && (
+                        <Button type="button" variant="outline" size="sm" aria-label={t("editLabel", { name: c.name })} onClick={() => setEditing(c)}>
+                          {t("edit")}
+                        </Button>
+                      )}
+                    </span>
                   </TableCell>
                 </TableRow>
               ))}
@@ -113,11 +121,18 @@ export function CoursesView({
                 </span>
                 <span>{names(c.branchIds)}</span>
                 {showFees && <span className="tabular-nums">{feeText(c)}</span>}
-                {c.canEdit && (
-                  <Button type="button" variant="outline" size="sm" className="self-start" aria-label={t("editLabel", { name: c.name })} onClick={() => setEditing(c)}>
-                    {t("edit")}
+                <span className="flex flex-wrap gap-2">
+                  <Button asChild variant="ghost" size="sm">
+                    <Link href={`/staff/courses/${c.id}/syllabus`} aria-label={t("syllabus.linkLabel", { name: c.name })}>
+                      {t("syllabus.link")}
+                    </Link>
                   </Button>
-                )}
+                  {c.canEdit && (
+                    <Button type="button" variant="outline" size="sm" aria-label={t("editLabel", { name: c.name })} onClick={() => setEditing(c)}>
+                      {t("edit")}
+                    </Button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
