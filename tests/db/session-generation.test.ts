@@ -2,7 +2,8 @@
 // service and the session hook: N sessions numbered 1..N with the class's teacher and room
 // (AC1), month-based courses (AC2), closures of the center or the class's branch skipped and
 // pushed to the end, other branches ignored (AC3, AC4), 18:00 local stored as 11:00 UTC (AC5),
-// regeneration replacing untaught sessions and never touching taught ones (AC7), the planned end
+// regeneration replacing untaught sessions and never touching taught ones or ones with
+// attendance (AC7; a schedule change is refused while there are any), the planned end
 // date, the audit entry, two concurrent runs not doubling sessions, and who may read the class
 // detail (AC8). Every case rolls back, except the concurrency case, which removes its class and
 // audit entries afterwards.
@@ -13,7 +14,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { createClass, getClassDetail, listClasses, updateClass, type ClassView } from "@/features/classes/service";
-import { classSessionHooks } from "@/features/classes/sessions";
+import { classSessionHooks, ScheduleLockedError, type ClassSessionHooks } from "@/features/classes/sessions";
 import { planSessions } from "@/features/classes/plan";
 import type { StaffContext } from "@/lib/auth/session";
 import { ForbiddenError } from "@/lib/permissions/map";
@@ -26,6 +27,9 @@ const [starters, , monthly] = A.records.courses;
 const [T1, T2, T3] = teachers;
 const roomB1 = rooms.find((r) => r.branchId === B1 && r.capacity === 12)!;
 const roomB2 = rooms.find((r) => r.branchId === B2 && r.capacity === 12)!;
+const placed = new Set(A.records.schedule.classEnrolments.map((ce) => ce.enrolmentId));
+/** A branch-1 enrolment in the starters course that is in no class yet (an imported one). */
+const waitingB1 = A.records.enrolments.find((e) => e.branchId === B1 && e.courseId === starters.id && !placed.has(e.id))!;
 const tn1a = seedClasses.find((c) => c.code === "TN1-A")!; // B1, teacher 1 (the teacher login)
 const gtb1 = seedClasses.find((c) => c.code === "GT-B1")!; // B1, teacher 2; teacher 1 substitutes one session
 const ltt = seedClasses.find((c) => c.code === "LT-T")!; // B2
@@ -86,6 +90,13 @@ const generatedAudits = (tx: Tx, id: string) =>
   tx.execute(
     sql`select action, branch_id, data from audit_log where entity_type = 'class' and entity_id = ${id} and action = 'class.sessions_generated' order by id`,
   ) as unknown as Promise<Entry[]>;
+/** Puts the waiting branch-1 student on the class and records them present in one session. */
+async function attend(tx: Tx, classId: string, sessionId: string) {
+  const [ce] = (await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+      values (${A.id}, ${B1}, ${classId}, ${waitingB1.id}, ${waitingB1.studentId}, '2026-01-01') returning id::text`)) as unknown as { id: string }[];
+  await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status)
+      values (${A.id}, ${B1}, ${sessionId}, ${classId}, ${ce.id}, ${waitingB1.studentId}, 'present')`);
+}
 const addHoliday = (tx: Tx, branchId: string | null, start: string, end = start) =>
   tx.execute(sql`insert into holiday (tenant_id, branch_id, name, start_date, end_date) values (${A.id}, ${branchId}, 'Nghỉ kiểm thử', ${start}, ${end})`);
 
@@ -227,22 +238,81 @@ describe("regeneration", () => {
     expect(new Set(seen.map((s) => `${s.local_start} ${new Date(`${s.local_date}T00:00:00Z`).getUTCDay()}`))).toEqual(new Set(["17:00 2"]));
   });
 
-  it("AC7: taught sessions are never changed; the missing sessions are planned after them, numbered after them", async () => {
+  it("AC7: a schedule change is refused while a session is taught; called directly, regeneration refuses too and changes nothing", async () => {
     const seen = await rolledBack(owner, async (tx) => {
       // Started in the past so sessions can be taught (taught_at >= starts_at).
       const id = await create(tx, owner, { startDate: "2026-10-05" });
       const before = await sessionsOf(tx, id);
       await tx.execute(sql`update class_session set status = 'taught' where id in (${before[0].id}, ${before[1].id})`);
-      const taughtBefore = (await sessionsOf(tx, id)).slice(0, 2);
-      // The service refuses schedule changes now; a direct run must still be safe.
-      const r = await classSessionHooks.regenerate(tx, owner, { classId: id, reason: "schedule_changed" });
-      return { r, taughtBefore, after: await sessionsOf(tx, id), end: await plannedEnd(tx, id) };
+      const marked = await sessionsOf(tx, id);
+      const c = await find(tx, owner, id);
+      const r = await updateClass({ tx }, owner, asUpdate(c, { startDate: "2026-10-12" }));
+      const direct = await tx
+        .transaction((sp) => classSessionHooks.regenerate(sp, owner, { classId: id, reason: "schedule_changed" }))
+        .then(() => null, (e: unknown) => e);
+      return { r, direct, marked, after: await sessionsOf(tx, id) };
+    });
+    expect(seen.r).toEqual({ ok: false, error: { code: "classes.schedule_locked", fields: { startDate: "classes.schedule_locked" } } });
+    expect(seen.direct).toBeInstanceOf(ScheduleLockedError);
+    expect(seen.after).toEqual(seen.marked);
+  });
+
+  it("an untaught session with attendance locks the schedule (no 500): refused, nothing changes", async () => {
+    const seen = await rolledBack(owner, async (tx) => {
+      const id = await create(tx, owner);
+      const before = await sessionsOf(tx, id);
+      await attend(tx, id, before[2].id); // a scheduled (not yet taught) session
+      const c = await find(tx, owner, id);
+      const r = await updateClass({ tx }, owner, asUpdate(c, { startDate: "2027-02-01", slots: [{ weekday: 2, startTime: "17:00", endTime: "18:30" }] }));
+      return { r, before, after: await sessionsOf(tx, id), cls: await find(tx, owner, id) };
+    });
+    expect(seen.r).toEqual({
+      ok: false,
+      error: { code: "classes.schedule_locked", fields: { startDate: "classes.schedule_locked", slots: "classes.schedule_locked" } },
+    });
+    expect(seen.after).toEqual(seen.before);
+    expect(seen.cls.startDate).toBe("2027-01-04");
+  });
+
+  it("a session taught between the check and the regeneration (race): refused, and the class edit is rolled back", async () => {
+    const seen = await rolledBack(owner, async (tx) => {
+      const id = await create(tx, owner, { startDate: "2026-10-05" });
+      const before = await sessionsOf(tx, id);
+      const racing: ClassSessionHooks = {
+        ...classSessionHooks,
+        async regenerate(sp, c, input) {
+          await sp.execute(sql`update class_session set status = 'taught' where id = ${before[3].id}`);
+          return classSessionHooks.regenerate(sp, c, input);
+        },
+      };
+      const c = await find(tx, owner, id);
+      const r = await updateClass({ tx, sessions: racing }, owner, asUpdate(c, { startDate: "2026-10-12", name: "Lớp Đổi Tên" }));
+      return { r, before, after: await sessionsOf(tx, id), cls: await find(tx, owner, id), audits: await generatedAudits(tx, id) };
+    });
+    expect(seen.r).toEqual({ ok: false, error: { code: "classes.schedule_locked", fields: { startDate: "classes.schedule_locked" } } });
+    expect(seen.after).toEqual(seen.before);
+    expect(seen.cls).toMatchObject({ startDate: "2026-10-05", name: "Lớp Sinh Buổi", version: 1 });
+    expect(seen.audits).toHaveLength(1);
+  });
+
+  it("AC7: regeneration keeps taught sessions and those with attendance, plans the rest after the last kept one, numbered with the free numbers up to N", async () => {
+    const seen = await rolledBack(owner, async (tx) => {
+      const id = await create(tx, owner, { startDate: "2026-10-05" });
+      const before = await sessionsOf(tx, id);
+      await tx.execute(sql`update class_session set status = 'taught' where id = ${before[0].id}`);
+      await attend(tx, id, before[3].id); // session 4 has attendance; 2 and 3 have none
+      const keptBefore = [(await sessionsOf(tx, id))[0], (await sessionsOf(tx, id))[3]];
+      // Not a schedule change (that is refused): the direct run used for a new class.
+      const r = await classSessionHooks.regenerate(tx, owner, { classId: id, reason: "created" });
+      return { r, before, keptBefore, after: await sessionsOf(tx, id), end: await plannedEnd(tx, id) };
     });
     expect(seen.r).toMatchObject({ created: 22, removed: 22, kept: 2 });
     expect(seen.after).toHaveLength(24);
-    expect(seen.after.slice(0, 2)).toEqual(seen.taughtBefore);
-    expect(seen.after.map((s) => s.seq)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
-    expect(seen.after[2].local_date > seen.after[1].local_date).toBe(true);
+    expect(seen.after.slice(0, 2)).toEqual(seen.keptBefore);
+    expect(seen.after.map((s) => s.seq)).toEqual([1, 4, 2, 3, ...Array.from({ length: 20 }, (_, i) => i + 5)]);
+    expect(Math.max(...seen.after.map((s) => s.seq))).toBe(24);
+    expect(new Set(seen.after.map((s) => s.seq)).size).toBe(24);
+    expect(seen.after[2].local_date > seen.keptBefore[1].local_date).toBe(true);
     expect(seen.end).toBe(seen.after.at(-1)!.local_date);
   });
 
@@ -283,7 +353,13 @@ describe("regeneration", () => {
       // refuse while audit_log holds class.* actions): removed as the database owner.
       const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
       try {
-        await s`delete from audit_log where entity_type = 'class' and entity_id = ${id}`;
+        // FORCE RLS applies to the owner too and audit_log has no delete policy: lifted for
+        // this delete only (same transaction), as the migration tests do.
+        await s.begin(async (tx) => {
+          await tx`alter table audit_log no force row level security`;
+          await tx`delete from audit_log where tenant_id = ${A.id} and entity_type = 'class' and entity_id = ${id} and action like 'class.%'`;
+          await tx`alter table audit_log force row level security`;
+        });
       } finally {
         await s.end();
       }

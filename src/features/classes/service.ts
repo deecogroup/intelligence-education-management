@@ -15,8 +15,8 @@
 //   effective limit (AC2, defaults row 24: nobody exceeds the room capacity).
 // - Status starts `planned`; the user sets `open`, and back to `planned` while no session is
 //   taught (AC6). Finished and cancelled are not set here.
-// - Start date and pattern change only while no session is taught (AC5); then the sessions are
-//   regenerated (#38, ./sessions.ts; refused while the class teacher or room could not be given
+// - Start date and pattern change only while no session is taught or has attendance (AC5,
+//   defaults row 87); then the sessions are regenerated (#38, ./sessions.ts; refused while the class teacher or room could not be given
 //   to new sessions). Name, code, limits, teacher and room change at any time; a new teacher or
 //   room applies to future scheduled sessions.
 // - Class detail (#38 AC6, AC8): the class and its sessions for whoever reads the class (404
@@ -50,7 +50,7 @@ import { todayIn } from "@/lib/format/date";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { toLocal } from "./plan";
 import { MAX_SLOTS, samePattern, slotProblems, sortSlots, toHhMm, type Slot } from "./pattern";
-import { classSessionHooks, taughtSessionCount, type ClassSessionHooks } from "./sessions";
+import { classSessionHooks, ScheduleLockedError, scheduleLockingSessionCount, taughtSessionCount, type ClassSessionHooks } from "./sessions";
 
 /** Largest class maximum accepted (class.max_students is a smallint; rooms hold at most 500). */
 export const MAX_CLASS_SIZE = 500;
@@ -506,14 +506,16 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
   if (patternChanged) changed.push("pattern");
 
   const scheduleChanged = patternChanged || changed.includes("startDate");
-  const taught = scheduleChanged || changed.includes("status") ? await taughtSessionCount(tx, ctx, current.id) : 0;
-  // AC5: once a session is taught, the start date and pattern stay (one-off moves: week 3).
-  if (scheduleChanged && taught > 0) {
+  const taught = changed.includes("status") ? await taughtSessionCount(tx, ctx, current.id) : 0;
+  const scheduleLocked = () => {
     const fields: Record<string, ErrorCode> = {};
     if (changed.includes("startDate")) fields.startDate = "classes.schedule_locked";
     if (patternChanged) fields.slots = "classes.schedule_locked";
     return fail("classes.schedule_locked", { fields });
-  }
+  };
+  // AC5: once a session is taught or has attendance, the start date and pattern stay (one-off
+  // moves: week 3). Attendance rows also keep their session from being deleted.
+  if (scheduleChanged && (await scheduleLockingSessionCount(tx, ctx, current.id)) > 0) return scheduleLocked();
   // AC6: planned <-> open only; back to planned only while nothing is taught.
   if (changed.includes("status")) {
     const move = `${current.status}>${input.status}`;
@@ -558,39 +560,42 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
         await sp.delete(classPattern).where(and(eq(classPattern.tenantId, ctx.tenantId), eq(classPattern.classId, current.id)));
         await sp.insert(classPattern).values(patternRows(ctx, current, input.slots, await tenantTimeZone(sp, ctx.tenantId)));
       }
+
+      // In the savepoint too: when regeneration refuses (a session was taught or given
+      // attendance meanwhile), the class edit is rolled back with it.
+      const hooks = deps.sessions ?? classSessionHooks;
+      const now = deps.now?.() ?? new Date();
+      if (changed.includes("teacherId") || changed.includes("roomId")) {
+        await hooks.carryTeacherAndRoom(sp, ctx, {
+          classId: current.id,
+          teacher: changed.includes("teacherId") ? { from: current.teacherId, to: input.teacherId } : undefined,
+          room: changed.includes("roomId") ? { from: current.roomId, to: input.roomId } : undefined,
+          from: now,
+        });
+      }
+
+      await writeAudit(sp, {
+        action: "class.updated",
+        entityType: "class",
+        entityId: current.id,
+        branchId: current.branchId,
+        metadata: {
+          fields: changed,
+          status: input.status,
+          teacherId: input.teacherId,
+          roomId: input.roomId,
+          appliedFrom: todayIn(await tenantTimeZone(sp, ctx.tenantId), now),
+        },
+        request: deps.request,
+      });
+      if (scheduleChanged) await hooks.regenerate(sp, ctx, { classId: current.id, reason: "schedule_changed", request: deps.request });
     });
   } catch (e) {
+    if (e instanceof ScheduleLockedError) return scheduleLocked();
     const known = guardFailure(e);
     if (known) return known;
     throw e;
   }
-
-  const hooks = deps.sessions ?? classSessionHooks;
-  const now = deps.now?.() ?? new Date();
-  if (changed.includes("teacherId") || changed.includes("roomId")) {
-    await hooks.carryTeacherAndRoom(tx, ctx, {
-      classId: current.id,
-      teacher: changed.includes("teacherId") ? { from: current.teacherId, to: input.teacherId } : undefined,
-      room: changed.includes("roomId") ? { from: current.roomId, to: input.roomId } : undefined,
-      from: now,
-    });
-  }
-
-  await writeAudit(tx, {
-    action: "class.updated",
-    entityType: "class",
-    entityId: current.id,
-    branchId: current.branchId,
-    metadata: {
-      fields: changed,
-      status: input.status,
-      teacherId: input.teacherId,
-      roomId: input.roomId,
-      appliedFrom: todayIn(await tenantTimeZone(tx, ctx.tenantId), now),
-    },
-    request: deps.request,
-  });
-  if (scheduleChanged) await hooks.regenerate(tx, ctx, { classId: current.id, reason: "schedule_changed", request: deps.request });
   return ok({ id: current.id, overRoomCapacity });
 }
 

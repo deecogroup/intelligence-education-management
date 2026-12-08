@@ -4,8 +4,11 @@
 // - `regenerate` runs after a class is created, and after its start date or weekly pattern
 //   changed while no session is taught (#38 AC1-AC3, AC7: generate, or replace the untaught
 //   sessions, and set planned_end_date). It locks the class's sessions (SELECT ... FOR UPDATE)
-//   and deletes only rows with status <> 'taught': a teacher can mark a session taught between
-//   updateClass's taught-session count and this call, and that session must survive.
+//   and never deletes a taught session or one with attendance (attendance_session_fk does not
+//   cascade, and attendance_guard accepts attendance on scheduled and moved sessions). A teacher
+//   can mark a session taught (or take attendance) between updateClass's check and this call:
+//   then a schedule change is refused with ScheduleLockedError, which updateClass answers as
+//   `classes.schedule_locked` after rolling its savepoint back.
 // - `carryTeacherAndRoom` runs after the class teacher or room changed (#37 AC5): future
 //   scheduled sessions that still had the class's old teacher (or room) take the new one.
 //   Taught, cancelled and moved sessions keep theirs (a moved session may have its own room).
@@ -17,11 +20,13 @@
 // Regeneration (#38, defaults rows 20, 28 and 87): the class row and all its sessions are locked
 // (FOR UPDATE), so two runs for one class wait for each other and never double the sessions (the
 // unique key on class and start instant is the backstop). Taught sessions stay exactly as they
-// are; every other session (scheduled, moved or cancelled) belongs to the old plan and is
-// deleted; the sessions still missing are planned after the last taught one (./plan.ts) with the
-// class's teacher and room. planned_end_date becomes the local date of the last session.
+// are, and so do sessions with attendance; every other session (scheduled, moved or cancelled)
+// belongs to the old plan and is deleted; the sessions still missing are planned after the last
+// kept one (./plan.ts), numbered with the numbers 1 .. N the kept ones leave free, with the
+// class's teacher and room.
+// planned_end_date becomes the local date of the last session.
 import { and, asc, eq, inArray, isNull, ne, or, gte, sql } from "drizzle-orm";
-import { classPattern, classSession, course, holiday, schoolClass, type Tx } from "@/db";
+import { attendance, classPattern, classSession, course, holiday, schoolClass, type Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { planSessions, toLocal, type CourseLength } from "./plan";
@@ -54,6 +59,35 @@ export async function taughtSessionCount(tx: Tx, ctx: PermissionContext, classId
   return row?.n ?? 0;
 }
 
+/**
+ * Sessions that lock the class's start date and pattern (#38 AC7, defaults row 87): taught ones
+ * and those with any attendance. Planners read every attendance row of their branch (row 42).
+ */
+export async function scheduleLockingSessionCount(tx: Tx, ctx: PermissionContext, classId: string): Promise<number> {
+  const [row] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(classSession)
+    .where(
+      and(
+        eq(classSession.tenantId, ctx.tenantId),
+        eq(classSession.classId, classId),
+        or(
+          eq(classSession.status, "taught"),
+          sql`exists (select 1 from ${attendance} a where a.tenant_id = ${classSession.tenantId} and a.class_session_id = ${classSession.id})`,
+        ),
+      ),
+    );
+  return row?.n ?? 0;
+}
+
+/** A schedule change found taught sessions or attendance after all (a concurrent write). */
+export class ScheduleLockedError extends Error {
+  constructor(readonly classId: string) {
+    super("regenerate: the class has taught sessions or attendance; its schedule is locked");
+    this.name = "ScheduleLockedError";
+  }
+}
+
 export type RegenerateResult = {
   created: number;
   removed: number;
@@ -63,7 +97,7 @@ export type RegenerateResult = {
 };
 
 export const classSessionHooks: ClassSessionHooks = {
-  async regenerate(tx, ctx, { classId, request }) {
+  async regenerate(tx, ctx, { classId, reason, request }) {
     authorize(ctx, "write", "classes", null, { entity: { type: "class", id: classId } });
     // Locked again here (the caller holds it already), so a direct call is safe too.
     const [c] = await tx
@@ -89,6 +123,7 @@ export const classSessionHooks: ClassSessionHooks = {
     if (!crs) throw new Error("regenerate: course not found");
     const length: CourseLength =
       crs.billingUnit === "months" ? { unit: "months", months: crs.monthCount ?? 0 } : { unit: "sessions", count: crs.sessionCount ?? 0 };
+    // A course without its length (course_check requires it) makes planSessions throw.
     const slots = await tx
       .select({ weekday: classPattern.weekday, startTime: classPattern.startTime, endTime: classPattern.endTime, timeZone: classPattern.timeZone })
       .from(classPattern)
@@ -102,9 +137,25 @@ export const classSessionHooks: ClassSessionHooks = {
       .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, c.id)))
       .orderBy(asc(classSession.startsAt))
       .for("update");
-    const taught = existing.filter((s) => s.status === "taught");
-    const replaced = existing.filter((s) => s.status !== "taught").map((s) => s.id);
-    const lastTaught = taught.at(-1);
+    // Read after the sessions are locked: a new attendance row needs a key-share lock on its
+    // session (attendance_session_fk), so none can appear until this transaction ends.
+    const withAttendance = new Set(
+      existing.length === 0
+        ? []
+        : (
+            await tx
+              .selectDistinct({ id: attendance.classSessionId })
+              .from(attendance)
+              .where(and(eq(attendance.tenantId, ctx.tenantId), eq(attendance.classId, c.id)))
+          ).map((r) => r.id),
+    );
+    const keep = (s: (typeof existing)[number]) => s.status === "taught" || withAttendance.has(s.id);
+    const kept = existing.filter(keep);
+    const replaced = existing.filter((s) => !keep(s)).map((s) => s.id);
+    // updateClass refused already when it saw any; finding some now means a concurrent write,
+    // and the new plan could not be numbered around them: refuse (classes.schedule_locked).
+    if (reason === "schedule_changed" && kept.length > 0) throw new ScheduleLockedError(c.id);
+    const lastKept = kept.at(-1);
 
     const closures = await tx
       .select({ branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate })
@@ -122,14 +173,13 @@ export const classSessionHooks: ClassSessionHooks = {
       length,
       branchId: c.branchId,
       closures,
-      kept: lastTaught
-        ? { count: taught.length, lastSequenceNo: Math.max(...taught.map((s) => s.sequenceNo)), lastStartsAt: lastTaught.startsAt }
-        : null,
+      kept: lastKept ? { count: kept.length, lastStartsAt: lastKept.startsAt, sequenceNos: kept.map((s) => s.sequenceNo) } : null,
     });
 
     let removed = 0;
     if (replaced.length > 0) {
-      // Locked above; `status <> 'taught'` again so a taught session can never be deleted here.
+      // Locked above; `status <> 'taught'` again so a taught session can never be deleted here
+      // (attendance rows cannot appear meanwhile, see above).
       const rows = await tx
         .delete(classSession)
         .where(and(eq(classSession.tenantId, ctx.tenantId), inArray(classSession.id, replaced), ne(classSession.status, "taught")))
@@ -151,7 +201,7 @@ export const classSessionHooks: ClassSessionHooks = {
       );
     }
     const lastPlanned = plan.sessions.at(-1)?.date ?? null;
-    const plannedEndDate = lastPlanned ?? (lastTaught ? toLocal(lastTaught.startsAt, timeZone).date : null);
+    const plannedEndDate = lastPlanned ?? (lastKept ? toLocal(lastKept.startsAt, timeZone).date : null);
     // A derived date, not an edit: the class version stays, so an open form is not made stale.
     await tx
       .update(schoolClass)
@@ -161,7 +211,7 @@ export const classSessionHooks: ClassSessionHooks = {
     const result: RegenerateResult = {
       created: plan.sessions.length,
       removed,
-      kept: taught.length,
+      kept: kept.length,
       closedDaysSkipped: plan.closedDaysSkipped,
       plannedEndDate,
     };

@@ -12,8 +12,10 @@
 //   other branches are ignored (AC4).
 // - Pattern times are local wall-clock times in the slot's IANA zone; `startsAt`/`endsAt` are
 //   the UTC instants (AC5), the same as Postgres `(date + time) AT TIME ZONE zone`.
-// - `kept` describes sessions that stay as they are (taught ones, AC7): the plan only adds the
-//   sessions still missing, after the last kept one, numbered after it.
+// - `kept` describes sessions that stay as they are (taught ones and ones with attendance, AC7):
+//   the plan only adds the sessions still missing, after the last kept one, numbered with the
+//   numbers 1 .. N the kept ones do not use, in order: kept.count + 1 .. N when the kept ones
+//   are 1 .. kept.count, and never a number above N, a gap or a duplicate.
 import { sortSlots, toHhMm, type Slot } from "./pattern";
 
 export type CourseLength = { unit: "sessions"; count: number } | { unit: "months"; months: number };
@@ -21,7 +23,7 @@ export type CourseLength = { unit: "sessions"; count: number } | { unit: "months
 export type Closure = { branchId: string | null; startDate: string; endDate: string };
 export type PlanSlot = Slot & { timeZone: string };
 /** Sessions that stay as they are. */
-export type KeptSessions = { count: number; lastSequenceNo: number; lastStartsAt: Date };
+export type KeptSessions = { count: number; lastStartsAt: Date; /** Their numbers (default 1 .. count). */ sequenceNos?: readonly number[] };
 
 export type PlannedSession = {
   sequenceNo: number;
@@ -168,6 +170,9 @@ export function planSessions(input: {
   closures: readonly Closure[];
   kept?: KeptSessions | null;
 }): SessionPlan {
+  const size = input.length.unit === "months" ? input.length.months : input.length.count;
+  // Never "plan" a class with no sessions silently: the course lacks its length.
+  if (!Number.isInteger(size) || size < 1) throw new Error(`session plan: the course has no ${input.length.unit === "months" ? "month" : "session"} count`);
   const slots = sortSlots(input.slots);
   const total = totalSessions(input.startDate, slots, input.length);
   const kept = input.kept ?? null;
@@ -179,7 +184,13 @@ export function planSessions(input: {
 
   const sessions: PlannedSession[] = [];
   let closedDaysSkipped = 0;
-  let next = (kept?.lastSequenceNo ?? 0) + 1;
+  const used = new Set(kept ? (kept.sequenceNos ?? Array.from({ length: kept.count }, (_, i) => i + 1)) : []);
+  let free = 0;
+  const nextNumber = () => {
+    do free++;
+    while (used.has(free));
+    return free;
+  };
   let day = input.startDate;
   for (let walked = 0; sessions.length < missing; walked++, day = addDays(day, 1)) {
     if (walked > MAX_PLAN_DAYS) throw new Error("session plan does not end: the pattern has no open day");
@@ -195,7 +206,7 @@ export function planSessions(input: {
     for (const { s, startsAt } of candidates) {
       if (sessions.length >= missing) break;
       sessions.push({
-        sequenceNo: next++,
+        sequenceNo: nextNumber(),
         date: day,
         weekday,
         startTime: toHhMm(s.startTime),

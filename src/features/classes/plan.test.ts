@@ -125,6 +125,22 @@ describe("closed days (AC3, AC4)", () => {
     expect(p.closedDaysSkipped).toBe(0);
   });
 
+  it("two overlapping closures on the same day skip it once", () => {
+    const p = plan({
+      closures: [
+        { branchId: null, startDate: "2027-01-06", endDate: "2027-01-06" },
+        { branchId: B1, startDate: "2027-01-05", endDate: "2027-01-07" },
+      ],
+    });
+    expect(dates(p)).toEqual(["2027-01-04", "2027-01-11", "2027-01-13", "2027-01-18", "2027-01-20", "2027-01-25"]);
+    expect(p.closedDaysSkipped).toBe(1);
+  });
+
+  it("refuses a course without its number of sessions or months instead of planning none", () => {
+    expect(() => plan({ length: { unit: "sessions", count: 0 } })).toThrow(/no session count/);
+    expect(() => plan({ length: { unit: "months", months: 0 } })).toThrow(/no month count/);
+  });
+
   it("a closed day with two slots skips both and counts one day", () => {
     const p = plan({
       slots: [slot(6, "08:00", "09:30"), slot(6, "09:30", "11:00")],
@@ -167,7 +183,7 @@ describe("month-based course (AC2, defaults row 28)", () => {
 
 describe("after taught sessions (AC7)", () => {
   it("plans only the missing sessions, after the last kept one, numbered after it", () => {
-    const kept = { count: 2, lastSequenceNo: 2, lastStartsAt: new Date("2027-01-06T11:00:00Z") };
+    const kept = { count: 2, lastStartsAt: new Date("2027-01-06T11:00:00Z") };
     const p = plan({ kept });
     expect(p.total).toBe(6);
     expect(p.sessions.map((s) => [s.sequenceNo, s.date])).toEqual([
@@ -178,12 +194,25 @@ describe("after taught sessions (AC7)", () => {
     ]);
   });
 
+  it("kept sessions in the middle of the plan: new ones come after the last kept one, numbered with the free numbers up to N", () => {
+    // Sessions 1 and 4 kept (4 = 13/01); 2 and 3 were replaced. New: 18, 20, 25, 27/01.
+    const p = plan({ kept: { count: 2, lastStartsAt: new Date("2027-01-13T11:00:00Z"), sequenceNos: [1, 4] } });
+    expect(p.sessions.map((s) => [s.sequenceNo, s.date])).toEqual([
+      [2, "2027-01-18"],
+      [3, "2027-01-20"],
+      [5, "2027-01-25"],
+      [6, "2027-01-27"],
+    ]);
+    // Without their numbers, kept ones are taken as 1 .. count: new ones are count + 1 .. N.
+    expect(plan({ kept: { count: 2, lastStartsAt: new Date("2027-01-13T11:00:00Z") } }).sessions.map((s) => s.sequenceNo)).toEqual([3, 4, 5, 6]);
+  });
+
   it("closed days before the last kept session are not counted; nothing is planned when all are kept", () => {
-    const kept = { count: 2, lastSequenceNo: 2, lastStartsAt: new Date("2027-01-11T11:00:00Z") };
+    const kept = { count: 2, lastStartsAt: new Date("2027-01-11T11:00:00Z") };
     const p = plan({ kept, closures: [{ branchId: null, startDate: "2027-01-06", endDate: "2027-01-06" }] });
     expect(p.closedDaysSkipped).toBe(0);
     expect(p.sessions[0]).toMatchObject({ sequenceNo: 3, date: "2027-01-13" });
-    expect(plan({ kept: { count: 6, lastSequenceNo: 6, lastStartsAt: new Date("2027-01-20T11:00:00Z") } }).sessions).toEqual([]);
+    expect(plan({ kept: { count: 6, lastStartsAt: new Date("2027-01-20T11:00:00Z") } }).sessions).toEqual([]);
   });
 });
 
