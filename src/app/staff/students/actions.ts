@@ -19,7 +19,7 @@ import {
 } from "@/features/students/service";
 import { createEnrolment } from "@/features/enrolments/service";
 import { savePaymentSchedule } from "@/features/payment-schedules/service";
-import { recordEnrolmentPayment } from "@/features/payments/service";
+import { correctEnrolmentPayment, recordEnrolmentPayment, voidEnrolmentPayment } from "@/features/payments/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { ok, type Result } from "@/lib/errors";
@@ -96,4 +96,14 @@ export async function savePaymentScheduleAction(input: unknown) {
  */
 export async function recordPaymentAction(input: unknown) {
   return run(recordEnrolmentPayment, input);
+}
+
+/** Issue #86: void a payment with a required reason (the payment stays, shown struck through). */
+export async function voidPaymentAction(input: unknown) {
+  return run(voidEnrolmentPayment, input);
+}
+
+/** Issue #86: correct a payment (void plus a new linked payment); the dialog's idempotency key makes a resend a replay. */
+export async function correctPaymentAction(input: unknown) {
+  return run(correctEnrolmentPayment, input);
 }

@@ -1,6 +1,6 @@
 {
   "id": "34faf890-6b1e-45d0-b84e-2b257fb7394e",
-  "prevId": "15f199da-4e70-4c5d-95be-0a935a462cdb",
+  "prevId": "309a1459-ccd3-4179-8597-ce9be9a8d3a7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7251,6 +7251,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "corrects_payment_id": {
+          "name": "corrects_payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7378,6 +7384,28 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "payment_tenant_corrects_payment_key": {
+          "name": "payment_tenant_corrects_payment_key",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "corrects_payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"payment\".\"corrects_payment_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -7450,6 +7478,21 @@
           "columnsFrom": [
             "tenant_id",
             "voided_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "payment_corrects_payment_fk": {
+          "name": "payment_corrects_payment_fk",
+          "tableFrom": "payment",
+          "tableTo": "payment",
+          "columnsFrom": [
+            "tenant_id",
+            "corrects_payment_id"
           ],
           "columnsTo": [
             "tenant_id",

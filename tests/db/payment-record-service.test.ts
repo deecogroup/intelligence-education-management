@@ -268,7 +268,13 @@ describe("who may record (AC6)", () => {
 
   it("reads the defaults: the tuition roles, 30 days, today in the center's time zone", async () => {
     const s = await inRollback(ctx("owner"), (tx) => readPaymentSettings(tx, A.id));
-    expect(s).toEqual({ recordRoles: ["owner", "branch_manager", "accountant", "sales"], backdateNoteDays: 30, timeZone: "Asia/Ho_Chi_Minh", today: TODAY });
+    expect(s).toEqual({
+      recordRoles: ["owner", "branch_manager", "accountant", "sales"],
+      voidRoles: ["owner", "branch_manager", "accountant"],
+      voidOwnSameDayRoles: ["sales"],
+      backdateNoteDays: 30, timeZone: "Asia/Ho_Chi_Minh",
+      today: TODAY,
+    });
     for (const role of ["teacher", "hr"] as const) expect(canRecordPayment(ctx(role), B1, s)).toBe(false);
     expect(canRecordPayment(ctx("sales"), B1, s)).toBe(false);
   });

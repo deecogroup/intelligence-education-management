@@ -1,0 +1,51 @@
+// The payment list of an enrolment as the screens show it (issue #86 AC6): plain serialisable
+// items built on the server from listEnrolmentPayments(), with the day-of-payment in the tenant's
+// time zone and whether the user may void or correct each payment. The money rules stay in the
+// database; `canVoid` only decides whether the buttons are offered.
+import { todayIn } from "@/lib/format/date";
+import type { PermissionContext } from "@/lib/permissions/map";
+import type { PaymentLine } from "@/modules/records";
+import { canVoidPayment, type PaymentSettings } from "./service";
+
+export type PaymentItem = {
+  id: string;
+  amountVnd: number;
+  method: "cash" | "bank_transfer" | "card";
+  /** Calendar date the money was received, in the tenant's time zone (`YYYY-MM-DD`). */
+  paidOn: string;
+  recordedByName: string | null;
+  receiptId: string | null;
+  receiptNumber: string | null;
+  note: string | null;
+  voided: boolean;
+  voidedOn: string | null;
+  voidedByName: string | null;
+  voidReason: string | null;
+  /** The payment this one replaces, with its receipt number for the link text. */
+  corrects: { id: string; receiptNumber: string | null } | null;
+  /** The payment that replaced this (voided) one. */
+  correctedBy: { id: string; receiptNumber: string | null } | null;
+  canVoid: boolean;
+};
+
+export function toPaymentItems(lines: readonly PaymentLine[], ctx: PermissionContext, settings: PaymentSettings): PaymentItem[] {
+  const byId = new Map(lines.map((l) => [l.paymentId, l]));
+  const link = (id: string | null) => (id === null ? null : { id, receiptNumber: byId.get(id)?.receiptNumber ?? null });
+  return lines.map((l) => ({
+    id: l.paymentId,
+    amountVnd: l.amountVnd,
+    method: l.method,
+    paidOn: todayIn(settings.timeZone, l.paidAt),
+    recordedByName: l.recordedByName,
+    receiptId: l.receiptId,
+    receiptNumber: l.receiptNumber,
+    note: l.note,
+    voided: l.voidedAt !== null,
+    voidedOn: l.voidedAt ? todayIn(settings.timeZone, l.voidedAt) : null,
+    voidedByName: l.voidedByName,
+    voidReason: l.voidReason,
+    corrects: link(l.correctsPaymentId),
+    correctedBy: link(l.correctedByPaymentId),
+    canVoid: canVoidPayment(ctx, l, settings),
+  }));
+}

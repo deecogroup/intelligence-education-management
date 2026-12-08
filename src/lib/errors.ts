@@ -115,6 +115,9 @@ export const ERROR_CODES = [
   "payments.overpayment",
   "payments.overpayment_plain",
   "payments.receipt_number_taken",
+  // Void or correct a payment (#86)
+  "payments.already_voided",
+  "payments.correction_unchanged",
   // Import from Excel (#26-#28): upload, column mapping, check and commit.
   "import.too_large",
   "import.too_many_rows",
@@ -250,6 +253,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "payments.overpayment": 409,
   "payments.overpayment_plain": 409,
   "payments.receipt_number_taken": 409,
+  "payments.already_voided": 409,
+  "payments.correction_unchanged": 422,
   "import.too_large": 413,
   "import.too_many_rows": 400,
   "import.empty": 400,
