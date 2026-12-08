@@ -291,6 +291,17 @@ same exposure the per-IP send limit already has.
 `expires_at` (the daily limit needs them that long) and `code_check_failure` rows older than
 24 hours (`0010`).
 
+### 3. Portal writes beyond sign-in (amendments)
+
+Portal pages that write family data do it only through definers that check the account's
+eligible students (`app_portal_account_student_ids`) and are listed in the definer inventory:
+consent (`0020`, `app_portal_record_consent`) and, since `0037` (#97), the absence form
+(`app_portal_absence_sessions`, `app_portal_record_absence`). For the absence form the owner
+role has anonymous-only insert and read policies on `absence_report` and one insert path on
+`message` (the confirmation, ADR `0011` §3b); restrictive owner-role policies keep those
+inserts to a `recorded` portal report of an active account linked to the student and its one
+confirmation. The anonymous context of the app role still reads and writes neither table.
+
 ## Consequences
 
 - The anonymous context stays narrow; the only new reach is three functions with fixed
@@ -322,3 +333,6 @@ same exposure the per-IP send limit already has.
   answering `phone_conflict` (audit `portal.account_detached`; `portal_account.phone`
   nullable); `code_check_failure` stores failed code checks per IP bucket for a per-IP limit
   on the verify step.
+- 2026-12-08: Issue #97, migration `0037_absence_portal_notice_cancel`: the portal absence form
+  (§3); a portal report and its confirmation are written by one definer in the anonymous
+  context.

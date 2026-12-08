@@ -209,3 +209,37 @@ describe("enrolment.created metadata (issue #34)", () => {
     expect(dropped.sort()).toEqual(["agreedPriceVnd", "previousStudentStatus", "reasonCode", "sessionsPurchased"]);
   });
 });
+
+describe("portal absence metadata (issue #97)", () => {
+  const id = "00000000-0000-4000-8000-000000000097";
+  it("keeps the source and the portal account, never the reason", () => {
+    const r = validateAuditMetadata("absence.recorded", {
+      studentId: id,
+      fromDate: "2027-01-04",
+      toDate: "2027-01-05",
+      mergedCount: 0,
+      mergedIds: [],
+      lessonCount: 2,
+      source: "portal",
+      portalAccountId: id,
+      reason: "Bé bị sốt (mẫu)",
+    });
+    expect(r.data).toEqual({
+      studentId: id,
+      fromDate: "2027-01-04",
+      toDate: "2027-01-05",
+      mergedCount: 0,
+      mergedIds: [],
+      lessonCount: 2,
+      source: "portal",
+      portalAccountId: id,
+    });
+    expect(r.dropped).toEqual(["reason"]);
+  });
+
+  it("drops an unknown source and a malformed account id", () => {
+    const r = validateAuditMetadata("absence.recorded", { source: "sms", portalAccountId: "acc-1" });
+    expect(r.data).toEqual({});
+    expect(r.dropped).toEqual(["source", "portalAccountId"]);
+  });
+});
