@@ -615,7 +615,8 @@
       "closed": "Đã hết thời gian sửa báo cáo buổi học này. Vui lòng liên hệ quản lý chi nhánh nếu cần sửa.",
       "reason_required": "Vui lòng chọn lý do sửa báo cáo rồi lưu lại.",
       "carry_over_required": "Học chưa hết bài: hãy chọn phần chưa dạy hoặc ghi chú phần còn lại.",
-      "session_cancelled": "Buổi học này đã hủy nên không có báo cáo buổi học."
+      "session_cancelled": "Buổi học này đã hủy nên không có báo cáo buổi học.",
+      "due_before_session": "Hạn nộp không được trước ngày học ({date})."
     }
   },
   "messageTemplates": {
@@ -1742,6 +1743,19 @@
       "error": "Vui lòng chọn lý do.",
       "cancel": "Hủy",
       "submit": "Lưu báo cáo"
+    },
+    "exercises": {
+      "title": "Bài tập về nhà",
+      "empty": "Chưa có bài tập.",
+      "untitled": "Bài tập mới",
+      "exerciseTitle": "Tên bài tập",
+      "instructions": "Hướng dẫn (không bắt buộc)",
+      "link": "Đường dẫn (không bắt buộc)",
+      "dueDate": "Hạn nộp",
+      "noNextSession": "Lớp chưa có buổi học sau. Hãy chọn hạn nộp.",
+      "add": "Thêm bài tập",
+      "remove": "Xóa bài tập {title}",
+      "due": "Hạn nộp: {date}"
     }
   }
 }

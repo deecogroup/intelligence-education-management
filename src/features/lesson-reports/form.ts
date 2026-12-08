@@ -14,7 +14,16 @@ import { z } from "zod";
 import { LESSON_COVERAGES, type LessonCoverage } from "@/db/schema";
 import type { LessonReportAuditField } from "@/lib/audit/actions";
 import { CORRECTION_REASONS } from "@/features/attendance/sheet";
-import { linkUrl, MAX_LINKS, notes, oneLine, readMaterials, type Material } from "@/features/syllabus/schema";
+import {
+  linkUrl,
+  MAX_EXERCISES,
+  MAX_LINKS,
+  notes,
+  oneLine,
+  readExercises,
+  readMaterials,
+  type Material,
+} from "@/features/syllabus/schema";
 
 export const CONTENT_PARTS = ["vocabulary", "grammar", "skills"] as const;
 export type ContentPart = (typeof CONTENT_PARTS)[number];
@@ -27,6 +36,29 @@ export const MAX_REPORT_MATERIALS = MAX_LINKS;
 
 const material = z.strictObject({ label: oneLine(120), url: linkUrl });
 
+export const MAX_REPORT_EXERCISES = MAX_EXERCISES;
+export const MAX_EXERCISE_INSTRUCTIONS = 500;
+
+/** A real calendar day as `yyyy-mm-dd`. */
+const isoDay = z.iso.date("validation.invalid");
+
+/** An exercise as the form sends it: the ticked ones only, in order (#93). */
+export const exerciseInputSchema = z.strictObject({
+  /** The stored exercise's id; null for a new one (planned or added). */
+  id: z.uuid().nullable(),
+  title: oneLine(200).pipe(z.string().min(1, "validation.required")),
+  instructions: oneLine(MAX_EXERCISE_INSTRUCTIONS).transform((s) =>
+    s === "" ? null : s,
+  ),
+  link: z
+    .string()
+    .trim()
+    .transform((s) => (s === "" ? null : s))
+    .pipe(linkUrl.nullable()),
+  dueDate: isoDay,
+});
+export type ExerciseInput = z.output<typeof exerciseInputSchema>;
+
 export const saveLessonReportSchema = z.strictObject({
   sessionId: z.uuid(),
   /** The lesson the form showed (null without one): a new report refuses a changed link (stale). */
@@ -38,13 +70,128 @@ export const saveLessonReportSchema = z.strictObject({
   content: z.strictObject({ vocabulary: notes, grammar: notes, skills: notes }),
   /** Parts not covered (partial only; ignored when full). */
   notCovered: z.array(z.enum(CONTENT_PARTS)).max(CONTENT_PARTS.length),
-  carryOverNote: notes.pipe(z.string().max(MAX_CARRY_OVER_NOTE, "validation.too_long").nullable()),
+  carryOverNote: notes.pipe(
+    z.string().max(MAX_CARRY_OVER_NOTE, "validation.too_long").nullable(),
+  ),
   materials: z.array(material).max(MAX_REPORT_MATERIALS, "validation.too_long"),
   teacherNote: notes,
+  /** The exercises to keep, ticked ones only (#93): an unticked stored exercise is removed. */
+  exercises: z
+    .array(exerciseInputSchema)
+    .max(MAX_REPORT_EXERCISES, "validation.too_long"),
   reasonCode: z.enum(CORRECTION_REASONS).nullish(),
 });
 export type SaveLessonReportInput = z.input<typeof saveLessonReportSchema>;
 export type ParsedLessonReport = z.output<typeof saveLessonReportSchema>;
+
+/** An exercise row on the form: stored ones ticked, planned ones ticked on a new report. */
+export type ExerciseDraft = {
+  id: string | null;
+  title: string;
+  instructions: string | null;
+  link: string | null;
+  /** `yyyy-mm-dd`; null when no default is known (no later session). */
+  dueDate: string | null;
+  ticked: boolean;
+};
+
+export type StoredExercise = {
+  id: string;
+  title: string;
+  instructions: string | null;
+  link: string | null;
+  dueDate: string;
+};
+
+/**
+ * The exercise rows of the form (#93 AC1): a new report lists the lesson's planned exercises
+ * ticked with the default due date; a saved report lists its stored exercises ticked, then the
+ * lesson's planned exercises it does not hold (by title) unticked.
+ */
+export function exerciseDrafts(
+  stored: StoredExercise[] | null,
+  planned: unknown,
+  defaultDue: string | null,
+): ExerciseDraft[] {
+  const plan = readExercises(planned);
+  if (stored === null)
+    return plan.map((e) => ({
+      id: null,
+      title: e.title,
+      instructions: e.instructions,
+      link: null,
+      dueDate: defaultDue,
+      ticked: true,
+    }));
+  const titles = new Set(stored.map((e) => e.title));
+  return [
+    ...stored.map((e) => ({ ...e, ticked: true })),
+    ...plan
+      .filter((e) => !titles.has(e.title))
+      .map((e) => ({
+        id: null,
+        title: e.title,
+        instructions: e.instructions,
+        link: null,
+        dueDate: defaultDue,
+        ticked: false,
+      })),
+  ];
+}
+
+export type ExercisePlan = {
+  inserts: (ExerciseInput & { sortOrder: number })[];
+  updates: (ExerciseInput & { id: string; sortOrder: number })[];
+  deletes: string[];
+  /** An id the form sent that is not stored (removed meanwhile). */
+  unknownIds: boolean;
+};
+
+/** What saving `next` over `stored` (in sort order) writes. Equal rows are left alone. */
+export function planExercises(
+  stored: (StoredExercise & { sortOrder: number })[],
+  next: ExerciseInput[],
+): ExercisePlan {
+  const byId = new Map(stored.map((e) => [e.id, e]));
+  const kept = new Set<string>();
+  const plan: ExercisePlan = {
+    inserts: [],
+    updates: [],
+    deletes: [],
+    unknownIds: false,
+  };
+  next.forEach((e, i) => {
+    const sortOrder = i + 1;
+    const id = e.id?.toLowerCase() ?? null;
+    if (id === null) return plan.inserts.push({ ...e, sortOrder });
+    const before = byId.get(id);
+    if (!before || kept.has(id)) {
+      plan.unknownIds = true;
+      return;
+    }
+    kept.add(id);
+    if (
+      before.sortOrder !== sortOrder ||
+      before.title !== e.title ||
+      before.instructions !== e.instructions ||
+      before.link !== e.link ||
+      before.dueDate !== e.dueDate
+    ) {
+      plan.updates.push({ ...e, id, sortOrder });
+    }
+  });
+  plan.deletes = stored.filter((e) => !kept.has(e.id)).map((e) => e.id);
+  return plan;
+}
+
+export const exercisesChanged = (p: ExercisePlan) =>
+  p.inserts.length + p.updates.length + p.deletes.length > 0;
+
+/** Index of the first exercise due before the session's local day, or -1 (#93 AC3). */
+export const firstDueBefore = (
+  exercises: { dueDate: string | null }[],
+  sessionDay: string,
+) => exercises.findIndex((e) => e.dueDate !== null && e.dueDate < sessionDay);
 
 /** What the form edits. */
 export type LessonReportForm = {
@@ -67,10 +214,18 @@ export type StoredReport = {
   teacherNote: string | null;
 };
 
-export type CarryOver = { parts: Partial<Record<ContentPart, string>>; note: string | null };
+export type CarryOver = {
+  parts: Partial<Record<ContentPart, string>>;
+  note: string | null;
+};
 
 const text = z.string().max(MAX_LESSON_REPORT_TEXT * 2);
-const storedParts = z.object({ vocabulary: text.nullish(), grammar: text.nullish(), skills: text.nullish(), note: text.nullish() });
+const storedParts = z.object({
+  vocabulary: text.nullish(),
+  grammar: text.nullish(),
+  skills: text.nullish(),
+  note: text.nullish(),
+});
 
 function parts(v: unknown): Partial<Record<ContentPart, string>> {
   const r = storedParts.safeParse(v);
@@ -91,8 +246,21 @@ export function readCarryOver(v: unknown): CarryOver | null {
 }
 
 /** The form's values as stored: parts not covered move to carry_over (partial only). */
-export function toStored(input: Pick<ParsedLessonReport, "coverage" | "topic" | "content" | "notCovered" | "carryOverNote" | "materials" | "teacherNote">): StoredReport {
-  const notCovered = new Set(input.coverage === "partial" ? input.notCovered : []);
+export function toStored(
+  input: Pick<
+    ParsedLessonReport,
+    | "coverage"
+    | "topic"
+    | "content"
+    | "notCovered"
+    | "carryOverNote"
+    | "materials"
+    | "teacherNote"
+  >,
+): StoredReport {
+  const notCovered = new Set(
+    input.coverage === "partial" ? input.notCovered : [],
+  );
   const coveredContent: StoredReport["coveredContent"] = {};
   const carry: NonNullable<StoredReport["carryOver"]> = {};
   for (const p of CONTENT_PARTS) {
@@ -101,7 +269,8 @@ export function toStored(input: Pick<ParsedLessonReport, "coverage" | "topic" | 
     if (notCovered.has(p)) carry[p] = v;
     else coveredContent[p] = v;
   }
-  if (input.coverage === "partial" && input.carryOverNote) carry.note = input.carryOverNote;
+  if (input.coverage === "partial" && input.carryOverNote)
+    carry.note = input.carryOverNote;
   return {
     coverage: input.coverage,
     topic: input.topic,
@@ -114,15 +283,27 @@ export function toStored(input: Pick<ParsedLessonReport, "coverage" | "topic" | 
 
 /** A partly covered lesson must say what is left: a part with text, or a note (AC3). */
 export function carryOverMissing(s: StoredReport): boolean {
-  return s.coverage === "partial" && (s.carryOver === null || Object.keys(s.carryOver).length === 0);
+  return (
+    s.coverage === "partial" &&
+    (s.carryOver === null || Object.keys(s.carryOver).length === 0)
+  );
 }
 
 /** A stored report as the form shows it (the inverse of toStored). */
-export function fromStored(row: { coverage: LessonCoverage; topic: string; coveredContent: unknown; carryOver: unknown; materials: unknown; teacherNote: string | null }): LessonReportForm {
+export function fromStored(row: {
+  coverage: LessonCoverage;
+  topic: string;
+  coveredContent: unknown;
+  carryOver: unknown;
+  materials: unknown;
+  teacherNote: string | null;
+}): LessonReportForm {
   const covered = parts(row.coveredContent);
-  const carry = row.coverage === "partial" ? readCarryOver(row.carryOver) : null;
+  const carry =
+    row.coverage === "partial" ? readCarryOver(row.carryOver) : null;
   const content = {} as ContentTexts;
-  for (const p of CONTENT_PARTS) content[p] = carry?.parts[p] ?? covered[p] ?? null;
+  for (const p of CONTENT_PARTS)
+    content[p] = carry?.parts[p] ?? covered[p] ?? null;
   return {
     coverage: row.coverage,
     topic: row.topic,
@@ -148,9 +329,21 @@ export type PrefillLesson = {
  * when the previous session left part of this same lesson (the 0026 rule repeats it), only the
  * parts left. Topic: the lesson's title (AC5: empty without a lesson, then required).
  */
-export function prefillForm(lesson: PrefillLesson | null, carry: { lessonId: string | null; value: CarryOver } | null): LessonReportForm {
-  const content: ContentTexts = { vocabulary: lesson?.vocabulary ?? null, grammar: lesson?.grammar ?? null, skills: lesson?.skills ?? null };
-  if (lesson && carry && carry.lessonId === lesson.id && Object.keys(carry.value.parts).length > 0) {
+export function prefillForm(
+  lesson: PrefillLesson | null,
+  carry: { lessonId: string | null; value: CarryOver } | null,
+): LessonReportForm {
+  const content: ContentTexts = {
+    vocabulary: lesson?.vocabulary ?? null,
+    grammar: lesson?.grammar ?? null,
+    skills: lesson?.skills ?? null,
+  };
+  if (
+    lesson &&
+    carry &&
+    carry.lessonId === lesson.id &&
+    Object.keys(carry.value.parts).length > 0
+  ) {
     for (const p of CONTENT_PARTS) content[p] = carry.value.parts[p] ?? null;
   }
   return {
@@ -164,7 +357,8 @@ export function prefillForm(lesson: PrefillLesson | null, carry: { lessonId: str
   };
 }
 
-const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const sameJson = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Fields a save changes (names only, LESSON_REPORT_AUDIT_FIELDS). For a new report: every field
@@ -178,30 +372,55 @@ export function changedFields(
     const out: LessonReportAuditField[] = [];
     if (after.syllabusLessonId) out.push("syllabusLessonId");
     out.push("coverage", "topic");
-    if (Object.keys(after.coveredContent).length > 0) out.push("coveredContent");
-    if (after.carryOver && Object.keys(after.carryOver).length > 0) out.push("carryOver");
+    if (Object.keys(after.coveredContent).length > 0)
+      out.push("coveredContent");
+    if (after.carryOver && Object.keys(after.carryOver).length > 0)
+      out.push("carryOver");
     if (after.materials.length > 0) out.push("materials");
     if (after.teacherNote) out.push("teacherNote");
     return out;
   }
   const out: LessonReportAuditField[] = [];
-  if (before.syllabusLessonId !== after.syllabusLessonId) out.push("syllabusLessonId");
+  if (before.syllabusLessonId !== after.syllabusLessonId)
+    out.push("syllabusLessonId");
   if (before.coverage !== after.coverage) out.push("coverage");
   if (before.topic !== after.topic) out.push("topic");
-  if (!sameJson(sortKeys(before.coveredContent), sortKeys(after.coveredContent))) out.push("coveredContent");
-  if (!sameJson(before.carryOver && sortKeys(before.carryOver), after.carryOver && sortKeys(after.carryOver))) out.push("carryOver");
+  if (
+    !sameJson(sortKeys(before.coveredContent), sortKeys(after.coveredContent))
+  )
+    out.push("coveredContent");
+  if (
+    !sameJson(
+      before.carryOver && sortKeys(before.carryOver),
+      after.carryOver && sortKeys(after.carryOver),
+    )
+  )
+    out.push("carryOver");
   if (!sameJson(before.materials, after.materials)) out.push("materials");
-  if ((before.teacherNote ?? null) !== (after.teacherNote ?? null)) out.push("teacherNote");
+  if ((before.teacherNote ?? null) !== (after.teacherNote ?? null))
+    out.push("teacherNote");
   return out;
 }
 
 function sortKeys(o: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+  return Object.fromEntries(
+    Object.entries(o).sort(([a], [b]) => a.localeCompare(b)),
+  );
 }
 
 /** A stored row in the shape changedFields compares (lenient: rows other writers stored). */
-export function storedFromRow(row: { coverage: LessonCoverage; topic: string; coveredContent: unknown; carryOver: unknown; materials: unknown; teacherNote: string | null }): StoredReport {
-  const carry = row.carryOver === null || row.carryOver === undefined ? null : storedParts.safeParse(row.carryOver);
+export function storedFromRow(row: {
+  coverage: LessonCoverage;
+  topic: string;
+  coveredContent: unknown;
+  carryOver: unknown;
+  materials: unknown;
+  teacherNote: string | null;
+}): StoredReport {
+  const carry =
+    row.carryOver === null || row.carryOver === undefined
+      ? null
+      : storedParts.safeParse(row.carryOver);
   return {
     coverage: row.coverage,
     topic: row.topic,
@@ -210,7 +429,10 @@ export function storedFromRow(row: { coverage: LessonCoverage; topic: string; co
       carry === null
         ? null
         : carry.success
-          ? { ...parts(row.carryOver), ...(carry.data.note ? { note: carry.data.note } : {}) }
+          ? {
+              ...parts(row.carryOver),
+              ...(carry.data.note ? { note: carry.data.note } : {}),
+            }
           : // Unreadable stored JSON: compare as changed whatever the form sends.
             ({ note: "\u0000" } as NonNullable<StoredReport["carryOver"]>),
     materials: readMaterials(row.materials),
