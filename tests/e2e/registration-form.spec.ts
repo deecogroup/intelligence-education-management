@@ -276,6 +276,8 @@ test("AC3: the owner edits the policy text; the next form shows it without the p
     await owner.page.goto(rulesUrl);
     await area.fill(`<b>đậm</b> <script>window.__x=1</script> mẫu ${m.tag}`);
     await row.locator("xpath=ancestor::form").getByRole("button", { name: "Lưu" }).click();
+    // Wait for the save itself: the "changed" badge is already there from the first save.
+    await expect(row.locator("xpath=ancestor::form").getByRole("status")).toHaveText("Đã lưu quy định.");
     await expect(row.getByText("Đã thay đổi")).toBeVisible();
     await owner.page.goto(formUrl(baseURL, m.f));
     await expect(owner.page.getByTestId("registration-form-policy")).toContainText(`<b>đậm</b> <script>window.__x=1</script> mẫu ${m.tag}`);

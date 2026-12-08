@@ -8,6 +8,8 @@ import type {
   ClassSessionStatus,
   ConsentScope,
   GuardianRelationship,
+  LeadSourceKey,
+  LeadStage,
   LeavingReason,
   LessonCoverage,
   StaffRole,
@@ -260,7 +262,38 @@ export type SeedSchedule = {
   exercises: SeedExercise[];
   absenceReports: SeedAbsenceReport[];
 };
+/** Slice D sample data (#75): promotions, the discounts they gave, and pipeline leads. */
+export type SeedPromotion = {
+  id: string;
+  name: string;
+  discountType: "percent" | "amount";
+  percentBp: number | null;
+  amountVnd: number | null;
+  allCourses: boolean;
+  courseIds: string[];
+  branchIds: string[];
+  validFrom: string;
+  combinable: boolean;
+  status: "draft" | "active";
+};
+export type SeedLead = {
+  studentId: string;
+  branchId: string;
+  sourceKey: LeadSourceKey;
+  nextFollowUpDate: string;
+  /** A stage move after creation (app_lead_move), if any. */
+  moveTo: LeadStage | null;
+  /** Assign round-robin among the branch's sales users (app_lead_assign_round_robin); nobody when there is none. */
+  roundRobin: boolean;
+};
+export type SeedGrowth = {
+  promotions: SeedPromotion[];
+  /** Enrolments whose revision-1 price got the first promotion, with the amount. */
+  discounts: { enrolmentId: string; branchId: string; promotionId: string; amountVnd: number }[];
+  leads: SeedLead[];
+};
 export type SeedRecords = {
+  growth: SeedGrowth;
   courses: SeedCourse[];
   guardians: SeedGuardian[];
   students: SeedStudent[];
@@ -695,8 +728,9 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
         courseId: course.id,
         startDate: p.enrolledOn,
         sessionsPurchased: course.sessionCount,
-        // Most pay the course fee; every fourth has an owner-agreed lower price.
-        agreedPriceVnd: i % 4 === 1 ? course.feeVnd - 200_000 : course.feeVnd,
+        // Most pay the course fee; every fourth, and one at branch 1, have an owner-agreed lower
+        // price: the seeded promotion's discount (#75).
+        agreedPriceVnd: i % 4 === 1 || i === 6 ? course.feeVnd - 200_000 : course.feeVnd,
         salespersonUserId: imported ? null : byRole("sales"),
         source: imported ? "import" : "manual",
         importJobId: imported ? importJobId : null,
@@ -741,6 +775,53 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
     };
   });
 
+  // Slice D (#75): one active promotion at both branches (the discount of the enrolments with a
+  // lower agreed price, all manual ones), one branch-1 draft for the first course, and a
+  // pipeline row for every lead.
+  const promoId = (n: number) => `00000000-0000-4000-800d-0000000${t}${String(n).padStart(4, "0")}`;
+  const promotions: SeedPromotion[] = [
+    {
+      id: promoId(1),
+      name: `Ưu đãi khai giảng (Mẫu ${T})`,
+      discountType: "amount",
+      percentBp: null,
+      amountVnd: 200_000,
+      allCourses: true,
+      courseIds: [],
+      branchIds: [b1, b2],
+      validFrom: "2026-01-01",
+      combinable: false,
+      status: "active",
+    },
+    {
+      id: promoId(2),
+      name: `Giảm học phí mùa hè (Mẫu ${T})`,
+      discountType: "percent",
+      percentBp: 1000,
+      amountVnd: null,
+      allCourses: false,
+      courseIds: [courses[0].id],
+      branchIds: [b1],
+      validFrom: "2026-01-01",
+      combinable: true,
+      status: "draft",
+    },
+  ];
+  const discounts = enrolments
+    .filter((e) => e.source === "manual" && e.agreedPriceVnd < courses.find((c) => c.id === e.courseId)!.feeVnd)
+    .map((e) => ({ enrolmentId: e.id, branchId: e.branchId, promotionId: promotions[0].id, amountVnd: 200_000 }));
+  const leads: SeedLead[] = students
+    .filter((s) => s.status === "lead")
+    .map((s, i) => ({
+      studentId: s.id,
+      branchId: s.branchId,
+      sourceKey: i % 2 === 0 ? "facebook" : "walk_in",
+      nextFollowUpDate: "2026-12-15",
+      moveTo: s.branchId === b1 ? "placement_test" : null,
+      // Branch 1 has no sales user: its lead stays unassigned, but the pointer row exists.
+      roundRobin: true,
+    }));
+
   const portalGuardian = guardians[0];
   const schedule = makeSchedule(
     createRng(deriveSeed(rng.int(0, 2 ** 31), `schedule-${t}`)),
@@ -754,6 +835,7 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
   const week4 = makeWeek4(t, [b1, b2], users, courses, guardians, students, studentGuardians, enrolments, payments);
   return {
     week4,
+    growth: { promotions, discounts, leads },
     schedule,
     courses,
     guardians,

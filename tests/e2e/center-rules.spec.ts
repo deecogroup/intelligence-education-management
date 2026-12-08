@@ -85,6 +85,7 @@ test("owner sees every group with current values and badges, and screenshots", a
     "Học phí",
     "Lịch học",
     "Chăm sóc học viên",
+    "Tư vấn và bán hàng",
     "Cổng phụ huynh và học viên",
   ]) {
     await expect(
@@ -105,12 +106,12 @@ test("owner sees every group with current values and badges, and screenshots", a
   await expect(quiet.getByText("Chưa có tác dụng")).toHaveCount(0);
   await expect(
     page.getByRole("navigation", { name: "Nhóm quy định" }).getByRole("link"),
-  ).toHaveCount(5);
-  await expect(page.getByText("Chưa có thay đổi nào để lưu.")).toHaveCount(5);
+  ).toHaveCount(6);
+  await expect(page.getByText("Chưa có thay đổi nào để lưu.")).toHaveCount(6);
   await expect(
     page.getByRole("button", { name: "Lưu" }).first(),
   ).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Lưu" })).toHaveCount(5);
+  await expect(page.getByRole("button", { name: "Lưu" })).toHaveCount(6);
   // No raw message key leaks into the page (a missing translation shows its key).
   await expect(page.getByText(/centerRules\.|shell\.roles/)).toHaveCount(0);
   await expect(
@@ -123,6 +124,7 @@ test("owner sees every group with current values and badges, and screenshots", a
     "tuition",
     "schedule",
     "student_care",
+    "sales",
     "portal",
   ]) {
     await page.locator(`[data-group="${group}"]`).screenshot({

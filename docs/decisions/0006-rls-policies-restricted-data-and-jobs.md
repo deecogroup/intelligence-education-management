@@ -23,6 +23,21 @@ restrictive `restricted_tuition_select` policies of `enrolment_price`, `payment`
 `restricted_tuition_owner_select` twin `TO iem_owner`. `refund` and `transfer_amount` are
 restricted as whole tables; `transfer` and `pause` hold no figures and are not restricted.
 
+2026-12-08, `drizzle/0051_leads_promotions.sql` (issue #75; details in `architecture.md` §4,
+"Migrated: leads, lead sources and promotions"). §2 classifications (defaults row 36):
+`course_fee` is in the **tuition family** (branch-scoped, read `app_can_read_tuition`, written by
+the owner only, as migrated in `0004`); `enrolment_discount` is in the tuition family and strictly
+append-only. New **promotion family** (`promotion`, `promotion_branch`, `promotion_course`): read
+helper `app_can_read_promotion(p_promotion_id, p_status)` (owner; branch manager, accountant and
+sales when the promotion is offered at one of their branches; sales never read drafts), write
+helper `app_can_manage_promotion(p_promotion_id)` (owner; a branch manager for a draft whose
+branches are all theirs). HR, teachers, the portal and the `anonymous`/`system` actors read
+nothing. **Recorded exception to "every restricted table carries `branch_id`"**: `promotion` is
+a tenant-level header because one promotion spans branches; its visibility comes from its
+`promotion_branch` rows (which hold no figure and are readable center-wide by the family's roles
+so the write helper can see every branch of a draft). Splitting it per branch like `course_fee`
+would split usage limits and counts that are center-wide.
+
 ## Context
 
 `0003` decided the mechanism (forced RLS, `iem_owner`/`iem_app`, `withTenant`, composite
@@ -97,9 +112,10 @@ Rules:
   (per branch, `teacher_user_id`, `app_can_read_pay` / `app_can_write_pay`) and
   `sales_target` is in the commission family (per branch, `sales_user_id`,
   `app_can_read_commission` / `app_can_write_commission`). A center-wide rate is stored as one
-  row per branch. Unclassified tables that hold prices or rates (`course_fee`,
-  `discount_request`, `commission_rule`) are classified when they are migrated, following
-  `defaults.md` #36; until then they default to restricted.
+  row per branch. Unclassified tables that hold prices or rates (`discount_request`,
+  `commission_rule`) are classified when they are migrated, following `defaults.md` #36; until
+  then they default to restricted. `course_fee` (tuition family) and promotions (promotion
+  family) were classified by `0051` (see Amendments).
 - **Every restricted table carries `branch_id NOT NULL`** and uses the branch-scoped
   `tenant_branch_isolation` policy (§1). Figures that span branches are split into per-branch
   rows: a teacher's pay for a period is `pay_statement` + `pay_statement_line` rows **per

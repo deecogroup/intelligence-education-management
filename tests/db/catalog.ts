@@ -29,6 +29,12 @@ export const TENANT_WIDE_BRANCH_TABLES: Record<string, { reason: string; branchC
   },
   holiday: { reason: "a holiday with branch_id NULL applies to all branches; writes are branch-checked", branchCheckedWrites: true },
   teacher_busy_slot: { reason: "cross-branch clash projection, holds no personal data (0006 §3)", branchCheckedWrites: false },
+  promotion_branch: {
+    reason:
+      "where a promotion applies, no figures; read center-wide by the promotion family so a branch " +
+      "manager's draft rights can check every branch (0051, #75); writes are branch-checked",
+    branchCheckedWrites: true,
+  },
 };
 
 /**
