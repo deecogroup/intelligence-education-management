@@ -1,0 +1,116 @@
+// Named parameters of the built-in message templates (issue #82). Single source: the catalog
+// (catalog.ts) may only use parameters declared here, the docs in docs/content/messages/ and
+// the rows of message_template_default are generated from both files.
+//
+// Names are snake_case because message_template(_default).parameters only accepts
+// `^[a-z][a-z0-9_]{0,39}$` (0030); they are unaccented Vietnamese so the center's owner can read
+// them in the template editor (week 4). Every value is formatted by the worker (#80) with the
+// shared formatters (glossary "Formatting rules") before rendering.
+
+/** How a value is formatted; drives the example checks and whether a long value may be cut. */
+export type TemplateParamKind =
+  | "greeting" // one of GREETINGS, chosen by recipient kind
+  | "name" // a person, class, course, branch or center name as staff entered it
+  | "date" // dd/MM/yyyy
+  | "date_range" // dd/MM – dd/MM/yyyy
+  | "time" // HH:mm, 24-hour
+  | "money" // formatVnd(): 1.500.000 ₫
+  | "count" // whole number
+  | "percent" // 92%
+  | "link"; // signed portal link (ADR 0011 §5)
+
+export type TemplateParam = {
+  kind: TemplateParamKind;
+  /** English, for docs and the template editor's help text. */
+  description: string;
+  /**
+   * Longest rendered value. Lengths of every channel are checked with each parameter at this
+   * length, so a template fits its channel whatever the data. Names longer than this are cut
+   * with "…" by `renderTemplate`; any other kind longer than this is an error.
+   */
+  maxLength: number;
+  /** Generated, obviously fake example (the repo is public). */
+  example: string;
+};
+
+/** The greeting that opens a Zalo message, by recipient kind (copy-guidelines "Forms of address", Q10). */
+export const GREETINGS = {
+  guardian: "Kính gửi Quý phụ huynh,",
+  student: "Chào bạn,",
+} as const;
+
+// U+00A0 between number and ₫, as Intl.NumberFormat('vi-VN', VND) and formatVnd() produce.
+const NBSP = " ";
+
+export const TEMPLATE_PARAMS = {
+  loi_chao: {
+    kind: "greeting",
+    description:
+      "Greeting by recipient kind: guardian \"Kính gửi Quý phụ huynh,\", student \"Chào bạn,\" (i18n `messageTemplates.greeting`).",
+    maxLength: 25,
+    example: GREETINGS.guardian,
+  },
+  ten_trung_tam: {
+    kind: "name",
+    description: "The center's name as entered in tenant settings.",
+    maxLength: 30,
+    example: "Trung tâm Mẫu A",
+  },
+  ten_hoc_vien: {
+    kind: "name",
+    description: "Student's full name (family, middle, given).",
+    maxLength: 30,
+    example: "Lê Thu Hà (Mẫu)",
+  },
+  ten_lop: {
+    kind: "name",
+    description: "Class name as the center entered it.",
+    maxLength: 30,
+    example: "Lớp A1-01 (Mẫu)",
+  },
+  ten_khoa_hoc: {
+    kind: "name",
+    description: "Course name of the enrolment.",
+    maxLength: 30,
+    example: "Tiếng Anh thiếu nhi A1 (Mẫu)",
+  },
+  ten_chi_nhanh: {
+    kind: "name",
+    description: "Branch where the session takes place.",
+    maxLength: 30,
+    example: "Chi nhánh 1 (Mẫu)",
+  },
+  ngay: { kind: "date", description: "Session date.", maxLength: 10, example: "10/12/2026" },
+  gio: { kind: "time", description: "Session start time.", maxLength: 5, example: "18:00" },
+  ngay_cu: { kind: "date", description: "Session date before the change.", maxLength: 10, example: "10/12/2026" },
+  gio_cu: { kind: "time", description: "Start time before the change.", maxLength: 5, example: "18:00" },
+  ngay_moi: { kind: "date", description: "Session date after the change.", maxLength: 10, example: "12/12/2026" },
+  gio_moi: { kind: "time", description: "Start time after the change.", maxLength: 5, example: "17:30" },
+  han_nop: { kind: "date", description: "Homework due date.", maxLength: 10, example: "14/12/2026" },
+  han_dong: { kind: "date", description: "Payment due date of the instalment or enrolment.", maxLength: 10, example: "15/12/2026" },
+  so_tien: {
+    kind: "money",
+    description: "Amount still to pay (Còn phải đóng), full amount, never compact.",
+    maxLength: 20,
+    example: `1.500.000${NBSP}₫`,
+  },
+  so_buoi: { kind: "count", description: "Sessions left in the enrolment.", maxLength: 3, example: "3" },
+  lien_ket: {
+    kind: "link",
+    description:
+      "Signed portal link created by the worker (ADR 0011 §5). In Zalo ZNS it becomes the button URL when the template is registered.",
+    maxLength: 100,
+    example: "https://mau-a.example.com/l/Xy7mau",
+  },
+  khoang_ngay: { kind: "date_range", description: "The week, Monday to Sunday.", maxLength: 18, example: "07/12 – 13/12/2026" },
+  tien_da_thu: { kind: "money", description: "Cash collected in the week (Tiền đã thu).", maxLength: 20, example: `42.500.000${NBSP}₫` },
+  so_tien_qua_han: { kind: "money", description: "Tuition overdue at the end of the week.", maxLength: 20, example: `3.000.000${NBSP}₫` },
+  ty_le_chuyen_can: { kind: "percent", description: "Attendance rate of the week (Tỷ lệ chuyên cần).", maxLength: 4, example: "92%" },
+  so_hoc_vien_can_gia_han: { kind: "count", description: "Students due for renewal under the tenant's renewal reminder rule.", maxLength: 4, example: "7" },
+} as const satisfies Record<string, TemplateParam>;
+
+export type TemplateParamName = keyof typeof TEMPLATE_PARAMS;
+
+export function isTemplateParamName(name: string): name is TemplateParamName {
+  return Object.prototype.hasOwnProperty.call(TEMPLATE_PARAMS, name);
+}

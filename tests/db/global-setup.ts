@@ -1,7 +1,8 @@
-// Applies migrations and (re)creates the deterministic seed tenants before the DB suite.
+// Applies migrations, syncs the built-in message templates and (re)creates the deterministic seed tenants before the DB suite.
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { createDb } from "../../src/db/client";
 import { assertFakeSeedAllowed } from "../../scripts/db/seed-guard.mts";
+import { syncMessageTemplateDefaults } from "../../scripts/db/message-templates.mts";
 import { seedTenants } from "../../scripts/db/seed-lib.mts";
 import { MIGRATIONS_DIR, MIGRATIONS_SCHEMA, MIGRATIONS_TABLE } from "../../scripts/db/shared.mts";
 import { dbTestEnv } from "./load-env";
@@ -21,6 +22,7 @@ export default async function setup(): Promise<void> {
       migrationsSchema: MIGRATIONS_SCHEMA,
       migrationsTable: MIGRATIONS_TABLE,
     });
+    await syncMessageTemplateDefaults(db);
     await seedTenants(db);
   } finally {
     await close();

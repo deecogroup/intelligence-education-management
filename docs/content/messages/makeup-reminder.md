@@ -1,0 +1,63 @@
+<!-- Generated from `src/lib/messaging/templates/catalog.ts` by `pnpm content:messages`. Do not edit by hand. -->
+
+# Nhắc buổi học bù
+
+| | |
+|---|---|
+| Message type | `makeup_reminder` |
+| i18n name | `messageTemplates.types.makeupReminder` |
+| Sent when | Before a booked make-up session (timing is a tenant setting). |
+| Related record | `class_session` |
+| Audience | Guardian (default) or the student, per the student's message recipient choice. Zalo text opens with `{loi_chao}`; SMS uses no form of address. |
+| Stored as | `message_template_default` rows for `zalo` and `sms`, synced by `pnpm db:migrate` |
+
+## Zalo ZNS
+
+```text
+{loi_chao}
+Trung tâm xin nhắc lịch học bù của học viên {ten_hoc_vien}:
+Lớp: {ten_lop}
+Thời gian: {gio} ngày {ngay}
+Chi nhánh: {ten_chi_nhanh}
+Trân trọng,
+{ten_trung_tam}
+```
+
+## SMS
+
+```text
+{ten_trung_tam}: Nhắc lịch học bù của học viên {ten_hoc_vien}: lớp {ten_lop}, {gio} ngày {ngay}, chi nhánh {ten_chi_nhanh}.
+```
+
+## Parameters
+
+| Parameter | Kind | Max length | Used in | Meaning | Example (fake) |
+|---|---|---|---|---|---|
+| `{loi_chao}` | greeting | 25 | Zalo | Greeting by recipient kind: guardian "Kính gửi Quý phụ huynh,", student "Chào bạn," (i18n `messageTemplates.greeting`). | Kính gửi Quý phụ huynh, |
+| `{ten_hoc_vien}` | name | 30 | Zalo, SMS | Student's full name (family, middle, given). | Lê Thu Hà (Mẫu) |
+| `{ten_lop}` | name | 30 | Zalo, SMS | Class name as the center entered it. | Lớp A1-01 (Mẫu) |
+| `{gio}` | time | 5 | Zalo, SMS | Session start time. | 18:00 |
+| `{ngay}` | date | 10 | Zalo, SMS | Session date. | 10/12/2026 |
+| `{ten_chi_nhanh}` | name | 30 | Zalo, SMS | Branch where the session takes place. | Chi nhánh 1 (Mẫu) |
+| `{ten_trung_tam}` | name | 30 | Zalo, SMS | The center's name as entered in tenant settings. | Trung tâm Mẫu A |
+
+## Example (fake data)
+
+```text
+Kính gửi Quý phụ huynh,
+Trung tâm xin nhắc lịch học bù của học viên Lê Thu Hà (Mẫu):
+Lớp: Lớp A1-01 (Mẫu)
+Thời gian: 18:00 ngày 10/12/2026
+Chi nhánh: Chi nhánh 1 (Mẫu)
+Trân trọng,
+Trung tâm Mẫu A
+```
+
+```text
+Trung tâm Mẫu A: Nhắc lịch học bù của học viên Lê Thu Hà (Mẫu): lớp Lớp A1-01 (Mẫu), 18:00 ngày 10/12/2026, chi nhánh Chi nhánh 1 (Mẫu).
+```
+
+## Length
+
+- Zalo: 255 characters with every parameter at its maximum (limit 400); example 195.
+- SMS: 194 characters, 3 segments with every parameter at its maximum (limit 4); example 136 characters, 3 segments.

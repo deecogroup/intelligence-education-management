@@ -1,0 +1,282 @@
+// Built-in Vietnamese message templates (issue #82): THE single source.
+//
+// Generated from this file (`pnpm content:messages`, checked by catalog.test.ts):
+//   - docs/content/messages/<type>.md and docs/content/messages/README.md
+//   - the `messageTemplates.greeting` and `messageTemplates.types` keys of messages/vi.json
+// Synced from this file into message_template_default by scripts/db/message-templates.mts,
+// which `pnpm db:migrate` runs after the migrations (new revision when a text changes, never an
+// edit of a stored revision; ADR 0011).
+//
+// Wording rules: docs/content/copy-guidelines.md and glossary.md. Parameters: params.ts.
+// Changing a text here and deploying adds a new revision for every center that has not
+// overridden that type and channel: the owner reviews wording changes (issue #82).
+import { MESSAGE_TEMPLATE_CHANNELS, type MessageRelatedType, type MessageTemplateChannel, type MessageType } from "@/db/schema";
+import type { TemplateParamName } from "./params";
+
+/** Types written as content only, not yet in the message_type CHECK list of 0030. */
+export const DRAFT_MESSAGE_TYPES = ["weekly_owner_summary"] as const;
+export type DraftMessageType = (typeof DRAFT_MESSAGE_TYPES)[number];
+
+export type TemplateAudience = "guardian_or_student" | "guardian" | "owner";
+
+export type MessageTemplateSource = {
+  type: MessageType | DraftMessageType;
+  /** camelCase key under `messageTemplates.types` in messages/vi.json. */
+  i18nKey: string;
+  /** Vietnamese name of the message type (settings, template editor, message log). */
+  name: string;
+  /** English: when the message is sent and by what (docs only). */
+  trigger: string;
+  /** The record the message is about (`message.related_type`); null for drafts. */
+  relatedType: MessageRelatedType | null;
+  audience: TemplateAudience;
+  /** Every parameter the two texts use; the checks require each to appear in at least one. */
+  params: readonly TemplateParamName[];
+  /** Zalo ZNS text. Lines are separated by "\n". */
+  zalo: string;
+  /** SMS fallback, one paragraph, with diacritics (defaults row 26). */
+  sms: string;
+  /** English open points for the owner or other stories (docs only). */
+  notes?: readonly string[];
+};
+
+const CLOSING = "Trân trọng,\n{ten_trung_tam}";
+
+export const MESSAGE_TEMPLATE_SOURCES = [
+  {
+    type: "absent_notice",
+    i18nKey: "absentNotice",
+    name: "Thông báo vắng mặt",
+    trigger:
+      "Attendance saved with the student marked absent and no absence report for the session (attendance, #41 / #80).",
+    relatedType: "class_session",
+    audience: "guardian_or_student",
+    params: ["loi_chao", "ten_hoc_vien", "ten_lop", "gio", "ngay", "ten_trung_tam"],
+    zalo: [
+      "{loi_chao}",
+      "Trung tâm xin thông báo học viên {ten_hoc_vien} vắng mặt buổi học lớp {ten_lop} lúc {gio} ngày {ngay}.",
+      "Nếu thông tin chưa đúng, vui lòng liên hệ trung tâm.",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Học viên {ten_hoc_vien} vắng mặt buổi học lớp {ten_lop} lúc {gio} ngày {ngay}. Nếu thông tin chưa đúng, vui lòng liên hệ trung tâm.",
+    notes: [
+      "No portal link: the portal does not show attendance yet (defaults row 93). Add `{lien_ket}` as a new revision when it does.",
+      "Replies to this message arrive with inbound messages (week 4); until then the text asks the family to contact the center.",
+    ],
+  },
+  {
+    type: "absence_confirmation",
+    i18nKey: "absenceConfirmation",
+    name: "Xác nhận báo vắng",
+    trigger: "A parent's absence report is recorded for a session.",
+    relatedType: "absence_report",
+    audience: "guardian_or_student",
+    params: ["loi_chao", "ten_hoc_vien", "ten_lop", "gio", "ngay", "ten_trung_tam"],
+    zalo: [
+      "{loi_chao}",
+      "Trung tâm đã nhận báo vắng của học viên {ten_hoc_vien} cho buổi học lớp {ten_lop} lúc {gio} ngày {ngay}.",
+      "Xin cảm ơn đã báo cho trung tâm.",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Đã nhận báo vắng của học viên {ten_hoc_vien} cho buổi học lớp {ten_lop} lúc {gio} ngày {ngay}. Xin cảm ơn.",
+    notes: [
+      "The text confirms receipt only. It does not promise a make-up session or say whether the absence counts as excused: those depend on the center's rules and come in the make-up confirmation.",
+    ],
+  },
+  {
+    type: "lesson_report_ready",
+    i18nKey: "lessonReportReady",
+    name: "Thông báo báo cáo buổi học",
+    trigger: "A lesson report is saved and visible to the family.",
+    relatedType: "lesson_report",
+    audience: "guardian_or_student",
+    params: ["loi_chao", "ten_lop", "ngay", "ten_hoc_vien", "lien_ket", "ten_trung_tam"],
+    zalo: [
+      "{loi_chao}",
+      "Báo cáo buổi học lớp {ten_lop} ngày {ngay} của học viên {ten_hoc_vien} đã có trên cổng thông tin.",
+      "Xem báo cáo buổi học: {lien_ket}",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Đã có báo cáo buổi học lớp {ten_lop} ngày {ngay} của học viên {ten_hoc_vien}. Xem tại: {lien_ket}",
+  },
+  {
+    type: "homework_reminder",
+    i18nKey: "homeworkReminder",
+    name: "Nhắc bài tập về nhà",
+    trigger: "Before the due date of homework that is not yet handed in (timing is a tenant setting).",
+    relatedType: "exercise",
+    audience: "guardian_or_student",
+    params: ["loi_chao", "ten_hoc_vien", "ten_lop", "han_nop", "lien_ket", "ten_trung_tam"],
+    zalo: [
+      "{loi_chao}",
+      "Trung tâm xin nhắc học viên {ten_hoc_vien} có bài tập về nhà của lớp {ten_lop}, hạn nộp ngày {han_nop}.",
+      "Xem bài tập: {lien_ket}",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Học viên {ten_hoc_vien} có bài tập về nhà của lớp {ten_lop}, hạn nộp ngày {han_nop}. Xem tại: {lien_ket}",
+  },
+  {
+    type: "payment_reminder",
+    i18nKey: "paymentReminder",
+    name: "Nhắc đóng học phí",
+    trigger: "Before a payment due date with an amount still to pay (timing is a tenant setting).",
+    relatedType: "enrolment",
+    audience: "guardian_or_student",
+    params: ["loi_chao", "ten_khoa_hoc", "ten_hoc_vien", "so_tien", "han_dong", "ten_trung_tam"],
+    zalo: [
+      "{loi_chao}",
+      "Trung tâm xin thông báo học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien}:",
+      "Còn phải đóng: {so_tien}",
+      "Hạn đóng: {han_dong}",
+      "Nếu đã đóng học phí, vui lòng bỏ qua tin nhắn này.",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn phải đóng {so_tien}, hạn đóng {han_dong}. Nếu đã đóng, vui lòng bỏ qua tin nhắn này.",
+    notes: ["No portal link: the portal has no tuition screen yet."],
+  },
+  {
+    type: "overdue_reminder",
+    i18nKey: "overdueReminder",
+    name: "Nhắc học phí quá hạn",
+    trigger: "After a payment due date has passed with an amount still to pay (overdue rules are tenant settings).",
+    relatedType: "enrolment",
+    audience: "guardian_or_student",
+    params: ["loi_chao", "ten_khoa_hoc", "ten_hoc_vien", "han_dong", "so_tien", "ten_trung_tam"],
+    zalo: [
+      "{loi_chao}",
+      "Học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} đã quá hạn đóng ngày {han_dong}.",
+      "Còn phải đóng: {so_tien}",
+      "Vui lòng liên hệ trung tâm để hoàn tất học phí. Nếu đã đóng, vui lòng bỏ qua tin nhắn này.",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} đã quá hạn đóng ngày {han_dong}, còn phải đóng {so_tien}. Vui lòng liên hệ trung tâm.",
+    notes: ["Factual, no penalty or blame wording (copy guidelines \"No blame, no drama\")."],
+  },
+  {
+    type: "renewal_reminder",
+    i18nKey: "renewalReminder",
+    name: "Nhắc gia hạn",
+    trigger: "An enrolment reaches the tenant's renewal threshold (sessions left).",
+    relatedType: "enrolment",
+    audience: "guardian_or_student",
+    params: ["loi_chao", "ten_khoa_hoc", "ten_hoc_vien", "so_buoi", "ten_trung_tam"],
+    zalo: [
+      "{loi_chao}",
+      "Khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn {so_buoi} buổi học.",
+      "Để việc học không bị gián đoạn, vui lòng liên hệ trung tâm để gia hạn khóa học.",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} còn {so_buoi} buổi học. Vui lòng liên hệ trung tâm để gia hạn khóa học.",
+    notes: [
+      "No price or promotion in the text: a care message with an offer reads as advertising, which Zalo refuses for ZNS (copy guidelines).",
+    ],
+  },
+  {
+    type: "makeup_confirmation",
+    i18nKey: "makeupConfirmation",
+    name: "Xác nhận buổi học bù",
+    trigger: "Staff book a make-up session for the student.",
+    relatedType: "class_session",
+    audience: "guardian_or_student",
+    params: ["loi_chao", "ten_hoc_vien", "ten_lop", "gio", "ngay", "ten_chi_nhanh", "lien_ket", "ten_trung_tam"],
+    zalo: [
+      "{loi_chao}",
+      "Trung tâm xác nhận buổi học bù của học viên {ten_hoc_vien}:",
+      "Lớp: {ten_lop}",
+      "Thời gian: {gio} ngày {ngay}",
+      "Chi nhánh: {ten_chi_nhanh}",
+      "Xem lịch học: {lien_ket}",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Đã xếp buổi học bù cho học viên {ten_hoc_vien}: lớp {ten_lop}, {gio} ngày {ngay}, chi nhánh {ten_chi_nhanh}.",
+    notes: ["SMS has no link, to stay within 4 segments; the Zalo text links to the portal timetable."],
+  },
+  {
+    type: "makeup_reminder",
+    i18nKey: "makeupReminder",
+    name: "Nhắc buổi học bù",
+    trigger: "Before a booked make-up session (timing is a tenant setting).",
+    relatedType: "class_session",
+    audience: "guardian_or_student",
+    params: ["loi_chao", "ten_hoc_vien", "ten_lop", "gio", "ngay", "ten_chi_nhanh", "ten_trung_tam"],
+    zalo: [
+      "{loi_chao}",
+      "Trung tâm xin nhắc lịch học bù của học viên {ten_hoc_vien}:",
+      "Lớp: {ten_lop}",
+      "Thời gian: {gio} ngày {ngay}",
+      "Chi nhánh: {ten_chi_nhanh}",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Nhắc lịch học bù của học viên {ten_hoc_vien}: lớp {ten_lop}, {gio} ngày {ngay}, chi nhánh {ten_chi_nhanh}.",
+  },
+  {
+    type: "schedule_change",
+    i18nKey: "scheduleChange",
+    name: "Thay đổi lịch học",
+    trigger: "A session the student is on the roster of is moved to another date or time.",
+    relatedType: "class_session",
+    audience: "guardian_or_student",
+    params: ["loi_chao", "ten_hoc_vien", "ten_lop", "gio_cu", "ngay_cu", "gio_moi", "ngay_moi", "lien_ket", "ten_trung_tam"],
+    zalo: [
+      "{loi_chao}",
+      "Trung tâm xin thông báo thay đổi lịch học của học viên {ten_hoc_vien}:",
+      "Buổi học lớp {ten_lop} lúc {gio_cu} ngày {ngay_cu} được dời sang {gio_moi} ngày {ngay_moi}.",
+      "Xem lịch học: {lien_ket}",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Buổi học lớp {ten_lop} của học viên {ten_hoc_vien} lúc {gio_cu} ngày {ngay_cu} được dời sang {gio_moi} ngày {ngay_moi}.",
+    notes: [
+      "Covers a moved session only (glossary \"Dời buổi học\"). A cancelled session has no new time: it needs its own wording, either a new message type or a variant. Open question for the analyst; not invented here.",
+      "A change of teacher or room alone sends nothing.",
+    ],
+  },
+  {
+    type: "consent_request",
+    i18nKey: "consentRequest",
+    name: "Đề nghị xác nhận đồng ý",
+    trigger: "A student has no recorded consent; sent to a guardian only (CHECK in 0030, defaults row 27).",
+    relatedType: "student",
+    audience: "guardian",
+    params: ["ten_hoc_vien", "lien_ket", "ten_trung_tam"],
+    zalo: [
+      "Kính gửi Quý phụ huynh,",
+      "Để nhận thông báo và xem thông tin học tập của học viên {ten_hoc_vien}, vui lòng xác nhận đồng ý trên cổng thông tin.",
+      "Xác nhận đồng ý: {lien_ket}",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Để nhận thông báo và xem thông tin học tập của học viên {ten_hoc_vien}, vui lòng xác nhận đồng ý tại: {lien_ket}",
+    notes: [
+      "Exempt from \"no messages without consent\" (defaults row 27). Always to a guardian, so the greeting is fixed.",
+      "The consent screen wording is still a placeholder pending the legal check (docs/content/portal-consent.md, defaults rows 27 and 80); this text names no scope details so it need not change with it.",
+    ],
+  },
+  {
+    type: "weekly_owner_summary",
+    i18nKey: "weeklyOwnerSummary",
+    name: "Báo cáo tuần",
+    trigger: "Monday morning, the previous week's figures for the center's owner (week 5).",
+    relatedType: null,
+    audience: "owner",
+    params: ["khoang_ngay", "ten_trung_tam", "tien_da_thu", "so_tien_qua_han", "ty_le_chuyen_can", "so_hoc_vien_can_gia_han", "lien_ket"],
+    zalo: [
+      "Báo cáo tuần {khoang_ngay} – {ten_trung_tam}",
+      "Tiền đã thu: {tien_da_thu}",
+      "Học phí quá hạn: {so_tien_qua_han}",
+      "Tỷ lệ chuyên cần: {ty_le_chuyen_can}",
+      "Học viên cần gia hạn: {so_hoc_vien_can_gia_han}",
+      "Xem tổng quan: {lien_ket}",
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Báo cáo tuần {khoang_ngay}. Tiền đã thu {tien_da_thu}, học phí quá hạn {so_tien_qua_han}. Xem tổng quan: {lien_ket}",
+    notes: [
+      "DRAFT, NOT SEEDED: `weekly_owner_summary` is not in the message_type CHECK list of 0030 (ADR 0011: it goes to staff and comes with its own recipient kind in week 5). The sync skips it.",
+      "Staff wording: no form of address (copy guidelines). Figures and layout are decided by the owner summary story (week 5); `{lien_ket}` there is a staff sign-in link, not a portal link.",
+    ],
+  },
+] as const satisfies readonly MessageTemplateSource[];
+
+export type TemplateChannel = MessageTemplateChannel;
+export const TEMPLATE_CHANNELS: readonly TemplateChannel[] = MESSAGE_TEMPLATE_CHANNELS;
+
+export function isSeededType(type: MessageTemplateSource["type"]): type is MessageType {
+  return !(DRAFT_MESSAGE_TYPES as readonly string[]).includes(type);
+}

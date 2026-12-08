@@ -622,6 +622,24 @@
   "messageTemplates": {
     "oneTimeCode": {
       "sms": "Mã xác nhận đăng nhập {centerName}: {code}. Mã có hiệu lực trong 5 phút. Vui lòng không chia sẻ mã này cho bất kỳ ai."
+    },
+    "greeting": {
+      "guardian": "Kính gửi Quý phụ huynh,",
+      "student": "Chào bạn,"
+    },
+    "types": {
+      "absentNotice": "Thông báo vắng mặt",
+      "absenceConfirmation": "Xác nhận báo vắng",
+      "lessonReportReady": "Thông báo báo cáo buổi học",
+      "homeworkReminder": "Nhắc bài tập về nhà",
+      "paymentReminder": "Nhắc đóng học phí",
+      "overdueReminder": "Nhắc học phí quá hạn",
+      "renewalReminder": "Nhắc gia hạn",
+      "makeupConfirmation": "Xác nhận buổi học bù",
+      "makeupReminder": "Nhắc buổi học bù",
+      "scheduleChange": "Thay đổi lịch học",
+      "consentRequest": "Đề nghị xác nhận đồng ý",
+      "weeklyOwnerSummary": "Báo cáo tuần"
     }
   },
   "devOutbox": {

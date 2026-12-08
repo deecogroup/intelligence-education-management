@@ -76,11 +76,12 @@ One line saying what will appear here, and one action if the user can create it:
 
 ## Messages to parents (Zalo, email)
 
-Templates themselves live in `docs/content/messages/` (week 3). Rules for writing them:
+Templates themselves live in `docs/content/messages/`, generated from `src/lib/messaging/templates/catalog.ts` (see the README there). Rules for writing them:
 
 - Factual and short, so Zalo approves them: one purpose per message, no advertising inside a care message.
 - Structure: greeting ("Kính gửi Quý phụ huynh,") → the fact → what the parent can do (with a portal link) → "Trân trọng, {centerName}".
-- Variables in `{camelCase}`, built from glossary code keys: `{studentName}`, `{sessionDate}`, `{amount}`. Formatting rules from `glossary.md` apply to every variable.
+- Variables in i18n strings are `{camelCase}`, built from glossary code keys: `{studentName}`, `{sessionDate}`, `{amount}`. Variables in stored message templates are `{snake_case}` in unaccented Vietnamese (`{ten_hoc_vien}`, `{ngay}`, `{so_tien}`, `{lien_ket}`), because the database accepts only `[a-z][a-z0-9_]*` parameter names; each is declared once in `src/lib/messaging/templates/params.ts`. Formatting rules from `glossary.md` apply to every variable.
+- A template is stored per message type and channel, not per recipient: Zalo texts to a guardian or a student open with `{loi_chao}` ("Kính gửi Quý phụ huynh," or "Chào bạn,") and address nobody after it ("Vui lòng …").
 - Money in messages is always the full amount: `1.500.000 ₫`.
 - Never include anything a parent of another child could misuse: no other students' names, no teacher phone numbers.
 
