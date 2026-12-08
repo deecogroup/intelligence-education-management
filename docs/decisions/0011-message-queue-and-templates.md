@@ -12,6 +12,10 @@ for a message that is no longer due (§3c); business defaults in row 97.
 Amended for #79 and #230 item 3 (migration `0040_portal_links`, same delegation): links are
 created and used only through definers, and the worker reads the portal address (§5, §8; design
 and contract in ADR `0010` §4).
+Amended for #94 (migration `0043_lesson_report_message`, same delegation): lesson report
+messages are filed by the save as student requests (no new enqueue path), the worker's read
+returns the session whose portal lesson page a link opens, and a student who left the center is
+no longer due (§3d).
 
 ## Context
 
@@ -370,6 +374,47 @@ the cancellation earlier; and it would freeze a cancellation that a later correc
   hours end), then becomes `cancelled`. Once cancelled, a later absent mark of the same session
   does not send a new notice (one notice per session and student, §2 idempotency; row 97).
 
+### 3d. Lesson report messages (amendment for #94)
+
+One `lesson_report_ready` per student on the roster after each lesson, linking to that lesson in
+the portal (#94 AC1, AC2, AC5).
+
+**Enqueue: no new path.** The lesson report save (the session's teacher, or an owner or branch
+manager correcting it) calls `enqueueMessage` in its own transaction, once per student of
+`app_session_roster(session)` (the roster on the session's local day: absent students included,
+students whose roster entry ended before the day or began after it excluded), as a student
+request (§3a) with related record the report. The existing `message_insert` admits it for every
+role that may save a report: the teacher's type table has `lesson_report_ready`;
+`app_message_related_belongs` accepts the teacher's own report (the owner-role read of
+`lesson_report` keeps the teacher-of-the-session rule) and a student with a place in the class;
+every place carries an enrolment of the class's branch, so `app_message_recipient_in_branch`
+holds. A definer fan-out was not needed, so the reasons of §3 against one stand.
+
+**Idempotency: per report and student, which is per session and student.** `lesson_report` is
+unique per session (`lesson_report_tenant_session_key`) and the app has no delete path, so the
+idempotency key (§2) makes every later save or correction a no-op. Only an owner or branch
+manager deleting the report through SQL and writing a new one would file a second message; a
+message still pending for the deleted report fails `related_mismatch`. Relating the message to
+the session instead would make this structural, but would change `message_type_related_check`
+and stored rows for a case the app does not offer; not done.
+
+**Re-check at send time (`0043`).** `related_ok` (`app_message_related_holds`, `0033`) already
+requires the report to exist, in the message's branch, with the student on the class roster on
+the session's day: otherwise `failed` / `related_mismatch`. `app_message_obsolete` gains one
+rule: a `lesson_report_ready` whose student's status is `left` is `cancelled` (§3c), before the
+fan-out. A roster entry closed later than the session does not stop the message (the child was
+in that lesson).
+
+**The lesson page.** The worker reads no lesson report, so `app_message_render_values` returns a
+last column `class_session_id` (`0043`; the function is re-created, columns are selected by
+name): the report's session for `lesson_report_ready`, the exercise's session for
+`homework_reminder`, only when `related_ok`; NULL otherwise. The worker links to
+`/portal/learning/<class_session_id>?child=<message.student_id>` (the page of
+`app_portal_student_lesson`, `0031`; `child` selects the child for a parent with several), a
+path `portal_link_token_target_path_check` accepts; without a session id it keeps
+`PORTAL_LINK_TARGET_PATHS`. The page itself re-checks the account, the child and the roster on
+every request.
+
 ### 4. Reads the worker needs
 
 - `app_message_rules(p_message_type, p_at DEFAULT now())` (`SECURITY INVOKER`, `STABLE`,
@@ -598,6 +643,8 @@ Revisit if the worker ever needs a privilege the web app must not have.
   `message_owner_insert`.
 - A message can become moot before delivery; the worker's `cancelled` check (§3c) is the one
   place that decides it, per type, in `app_message_obsolete`.
+- Messages about a lesson link to the lesson itself (§3d): the worker builds the path from
+  `class_session_id`; adding another session page target needs no migration.
 - Until a reminder names its instalment (architecture.md §5, "Values the worker cannot render
   yet"), payment and overdue reminders cannot be rendered (the worker records `value_missing`); likewise renewal reminders of courses sold by months, and schedule
   changes until session moves are recorded (`previous_starts_at`).
