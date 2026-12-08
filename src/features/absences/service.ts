@@ -10,7 +10,7 @@ import { fieldErrors } from "@/features/students/schemas";
 import { writeAudit } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
-import { cover, daysBetween, deleteAbsenceSchema, MAX_ABSENCE_DAYS, nextDay, recordAbsenceSchema } from "./schema";
+import { cover, daysBetween, deleteAbsenceSchema, MAX_ABSENCE_DAYS, nextDay, prevDay, recordAbsenceSchema } from "./schema";
 
 const invalid = (fields: Record<string, string>) => fail("validation.invalid", { fields: fields as Record<string, ErrorCode> });
 
@@ -31,6 +31,7 @@ export type StudentAbsence = {
   status: string;
   /** Before its first day (tenant time zone): it can still be deleted (AC5). */
   upcoming: boolean;
+  version: number;
   sessions: AbsenceSession[];
 };
 
@@ -98,7 +99,7 @@ export async function recordAbsence(deps: StudentDeps, ctx: PermissionContext, r
   const { today, timeZone } = await tenantToday(deps, ctx.tenantId);
   if (input.fromDate < today) return invalid({ fromDate: "absences.in_past" });
 
-  const dayBefore = new Date(Date.parse(`${input.fromDate}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const dayBefore = prevDay(input.fromDate);
   const touching = await tx
     .select()
     .from(absenceReport)
@@ -127,7 +128,7 @@ export async function recordAbsence(deps: StudentDeps, ctx: PermissionContext, r
     const [keep, ...rest] = touching;
     const updated = await tx
       .update(absenceReport)
-      .set({ ...range, reason: joinReasons([...touching.map((t) => t.reason), input.reason]), updatedAt: sql`now()` })
+      .set({ ...range, reason: joinReasons([...touching.map((t) => t.reason), input.reason]), version: sql`${absenceReport.version} + 1` })
       .where(eq(absenceReport.id, keep.id))
       .returning({ id: absenceReport.id });
     // Under the student lock nothing else changes these rows; a miss rolls the whole save back.
@@ -165,6 +166,9 @@ export async function deleteAbsence(deps: StudentDeps, ctx: PermissionContext, r
     .from(absenceReport)
     .where(and(eq(absenceReport.id, parsed.data.id), eq(absenceReport.studentId, s.id)));
   if (!row) return fail("not_found");
+  // Staff delete only what staff recorded; portal, Zalo and email reports go through review (#97).
+  if (row.source !== "staff") return fail("not_found");
+  if (row.version !== parsed.data.version) return fail("conflict.stale");
   const { today } = await tenantToday(deps, ctx.tenantId);
   if (row.fromDate <= today) return fail("absences.already_started");
   await tx.delete(absenceReport).where(eq(absenceReport.id, row.id));
@@ -198,6 +202,7 @@ export async function listStudentAbsences(deps: StudentDeps, ctx: PermissionCont
       source: r.source,
       status: r.status,
       upcoming: r.fromDate > today,
+      version: r.version,
       sessions: await sessionsInRange(tx, studentId, r.fromDate, r.toDate, timeZone),
     });
   }

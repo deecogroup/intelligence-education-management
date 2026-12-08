@@ -21,6 +21,7 @@ type Absence = {
   source: string;
   status: string;
   upcoming: boolean;
+  version: number;
   sessions: Session[];
 };
 
@@ -113,7 +114,7 @@ export function AbsencePanel({ studentId, today, timeZone, absences }: { student
                     {t(`source.${a.source}` as never)}
                   </p>
                 </div>
-                {a.upcoming ? (
+                {a.upcoming && a.source === "staff" ? (
                   <Button
                     variant="outline"
                     size="sm"
@@ -121,7 +122,7 @@ export function AbsencePanel({ studentId, today, timeZone, absences }: { student
                     onClick={() => {
                       if (!window.confirm(t("deleteConfirm"))) return;
                       startTransition(async () => {
-                        const r = await deleteAbsenceAction({ id: a.id, studentId });
+                        const r = await deleteAbsenceAction({ id: a.id, studentId, version: a.version });
                         if (!r.ok) setError(r.error);
                         else router.refresh();
                       });

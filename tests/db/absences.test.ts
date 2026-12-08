@@ -187,7 +187,7 @@ describe("recordAbsence (AC1, AC4)", () => {
       const r = await recordAbsence({ tx, now: NOW }, c, { studentId: STUDENT, fromDate: DAY1, reason: "x" });
       expect(r).toMatchObject({ ok: false, error: { code: "not_found" } });
       const seeded = SCHED.absenceReports[0];
-      const d = await deleteAbsence({ tx, now: NOW }, c, { id: seeded.id, studentId: seeded.studentId });
+      const d = await deleteAbsence({ tx, now: NOW }, c, { id: seeded.id, studentId: seeded.studentId, version: 1 });
       expect(d).toMatchObject({ ok: false, error: { code: "not_found" } });
     });
   });
@@ -218,11 +218,31 @@ describe("deleteAbsence (AC5) and listStudentAbsences", () => {
       expect(list).toHaveLength(1);
       expect(list[0]).toMatchObject({ id: r.data.id, upcoming: true });
       expect(list[0].sessions.map((s) => s.id)).toEqual([SESSIONS[0].id]);
-      const d = await deleteAbsence(deps, ctx("branch_manager"), { id: r.data.id, studentId: STUDENT });
+      const d = await deleteAbsence(deps, ctx("branch_manager"), { id: r.data.id, studentId: STUDENT, version: 1 });
       expect(d.ok).toBe(true);
       expect(await reportsOf(tx)).toHaveLength(0);
       const audit = await auditOf(tx, "absence.deleted", r.data.id);
       expect(audit.at(-1)).toMatchObject({ entity_id: r.data.id, data: { studentId: STUDENT, fromDate: DAY1, toDate: DAY1 } });
+    });
+  });
+
+  it("refuses a stale delete (the report was widened by a merge since it was loaded) and a portal report", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      await fresh(tx);
+      const deps = { tx, now: NOW };
+      const r = await recordAbsence(deps, ctx("owner"), { studentId: STUDENT, fromDate: "2027-05-10", reason: "A (mẫu)" });
+      if (!r.ok) throw new Error("record failed");
+      await recordAbsence(deps, ctx("owner"), { studentId: STUDENT, fromDate: "2027-05-11", reason: "B (mẫu)" });
+      const stale = await deleteAbsence(deps, ctx("owner"), { id: r.data.id, studentId: STUDENT, version: 1 });
+      expect(stale).toMatchObject({ ok: false, error: { code: "conflict.stale" } });
+      const ok = await deleteAbsence(deps, ctx("owner"), { id: r.data.id, studentId: STUDENT, version: 2 });
+      expect(ok.ok).toBe(true);
+      const [portal] = await tx
+        .insert(absenceReport)
+        .values({ tenantId: A.id, branchId: B1, studentId: STUDENT, fromDate: "2027-05-20", toDate: "2027-05-20", reason: null, source: "zalo", status: "needs_review" })
+        .returning();
+      const d = await deleteAbsence(deps, ctx("owner"), { id: portal.id, studentId: STUDENT, version: portal.version });
+      expect(d).toMatchObject({ ok: false, error: { code: "not_found" } });
     });
   });
 
@@ -232,7 +252,7 @@ describe("deleteAbsence (AC5) and listStudentAbsences", () => {
       const r = await recordAbsence({ tx, now: NOW }, ctx("owner"), { studentId: STUDENT, fromDate: DAY1, toDate: DAY2, reason: "x" });
       if (!r.ok) throw new Error("record failed");
       const onTheDay = () => new Date(`${DAY1}T05:00:00Z`);
-      const d = await deleteAbsence({ tx, now: onTheDay }, ctx("owner"), { id: r.data.id, studentId: STUDENT });
+      const d = await deleteAbsence({ tx, now: onTheDay }, ctx("owner"), { id: r.data.id, studentId: STUDENT, version: 1 });
       expect(d).toMatchObject({ ok: false, error: { code: "absences.already_started" } });
       const list = await listStudentAbsences({ tx, now: onTheDay }, ctx("owner"), STUDENT);
       expect(list[0]).toMatchObject({ id: r.data.id, upcoming: false });
@@ -244,7 +264,7 @@ describe("deleteAbsence (AC5) and listStudentAbsences", () => {
     await inRollback(ctx("owner"), async (tx) => {
       await fresh(tx);
       const seeded = SCHED.absenceReports.find((x) => x.studentId !== STUDENT)!;
-      const d = await deleteAbsence({ tx, now: NOW }, ctx("owner"), { id: seeded.id, studentId: STUDENT });
+      const d = await deleteAbsence({ tx, now: NOW }, ctx("owner"), { id: seeded.id, studentId: STUDENT, version: 1 });
       expect(d).toMatchObject({ ok: false, error: { code: "not_found" } });
     });
   });
@@ -252,7 +272,7 @@ describe("deleteAbsence (AC5) and listStudentAbsences", () => {
   it("a branch-1 manager cannot delete a branch-2 report", async () => {
     await inRollback(ctx("branch_manager"), async (tx) => {
       const b2 = SCHED.absenceReports.find((x) => x.branchId !== B1)!;
-      const d = await deleteAbsence({ tx, now: NOW }, ctx("branch_manager"), { id: b2.id, studentId: b2.studentId });
+      const d = await deleteAbsence({ tx, now: NOW }, ctx("branch_manager"), { id: b2.id, studentId: b2.studentId, version: 1 });
       expect(d).toMatchObject({ ok: false, error: { code: "not_found" } });
     });
   });
@@ -260,7 +280,7 @@ describe("deleteAbsence (AC5) and listStudentAbsences", () => {
   it("the accountant cannot delete", async () => {
     await inRollback(ctx("accountant"), async (tx) => {
       const seeded = SCHED.absenceReports[0];
-      await expect(deleteAbsence({ tx, now: NOW }, ctx("accountant"), { id: seeded.id, studentId: seeded.studentId })).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(deleteAbsence({ tx, now: NOW }, ctx("accountant"), { id: seeded.id, studentId: seeded.studentId, version: 1 })).rejects.toBeInstanceOf(ForbiddenError);
     });
   });
 });

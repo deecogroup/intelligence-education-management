@@ -21,11 +21,17 @@ export const recordAbsenceSchema = z
   .transform((v) => ({ ...v, toDate: v.toDate ?? v.fromDate }));
 export type RecordAbsenceInput = z.input<typeof recordAbsenceSchema>;
 
-export const deleteAbsenceSchema = z.strictObject({ id: z.uuid(), studentId: z.uuid() });
+/** `version` is the report as the user saw it: a report widened by a merge since then is stale. */
+export const deleteAbsenceSchema = z.strictObject({ id: z.uuid(), studentId: z.uuid(), version: z.number().int().min(1) });
 
 /** Whole days from `a` to `b` (`YYYY-MM-DD`), b − a. */
 export function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+}
+
+/** The day before `d` (`YYYY-MM-DD`). */
+export function prevDay(d: string): string {
+  return new Date(Date.parse(`${d}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 }
 
 /** The day after `d` (`YYYY-MM-DD`). */

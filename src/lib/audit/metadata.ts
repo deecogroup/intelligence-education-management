@@ -369,7 +369,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     studentId: z.uuid(),
     fromDate: DATE,
     toDate: DATE,
-    /** Existing reports of the student that overlapped or touched the new dates, now merged (AC4). */
+    /** Existing reports of the student that overlapped or touched the new dates (AC4), including the kept one (the entity). */
     mergedCount: COUNT,
     /** The merged reports that were removed into the kept one (the kept one is the entity). */
     mergedIds: z.array(z.uuid()).max(100),
