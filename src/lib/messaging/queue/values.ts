@@ -10,6 +10,11 @@ import { TemplateRenderError, placeholders, renderTemplate } from "@/lib/messagi
 /** One row of app_message_render_values (0033), as the worker reads it (dates as text). */
 export type RenderValues = {
   relatedOk: boolean;
+  /**
+   * 0037: the message is no longer due (an absent notice whose student is no longer marked
+   * absent, or whose absence was reported). The worker cancels it without sending.
+   */
+  cancelled: boolean;
   centerName: string | null;
   studentName: string | null;
   className: string | null;

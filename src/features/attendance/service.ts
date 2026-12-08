@@ -35,6 +35,8 @@ import { toLocal } from "@/features/classes/plan";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format/date";
+import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
+import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import {
   ATTENDANCE_STATUSES,
@@ -323,7 +325,12 @@ export type AttendanceSaved = {
   sessionStatus: ClassSessionStatus;
 };
 
-export type AttendanceDeps = { tx: Tx; request?: AuditRequest };
+export type AttendanceDeps = {
+  tx: Tx;
+  request?: AuditRequest;
+  /** Tests only: where delivery jobs of the absent notices go (defaults to pg-boss). */
+  jobs?: JobSender;
+};
 
 type PgError = { code?: string; constraint_name?: string; message?: string };
 const pgError = (e: unknown): PgError => {
@@ -448,6 +455,24 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
           .update(classSession)
           .set({ status: "taught", version: sql`${classSession.version} + 1` })
           .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.id, s.id)));
+      }
+      // Absent notice (#98 AC1, AC2; defaults rows 51, 97): one request per student newly marked
+      // absent, in this savepoint. The message's unique key (session, student, type, recipient)
+      // makes a repeat a no-op, and a notice already cancelled or sent stays as it is. A change
+      // from absent to present or excused needs nothing here: the worker re-checks the mark
+      // when it picks the message up and cancels it (0037). The family is the student's choice
+      // (student.message_recipient), applied by the worker; a teacher may only file this kind.
+      const newlyAbsent = [
+        ...plan.inserts.filter((m) => m.status === "absent").map((m) => m.studentId),
+        ...plan.corrections.filter((c) => c.status === "absent" && c.previous.status !== "absent").map((c) => c.studentId),
+      ];
+      for (const studentId of newlyAbsent) {
+        await enqueueMessage(
+          sp,
+          { ...ctx, branchIds: [...ctx.branchIds] },
+          { type: "absent_notice", branchId: s.branch_id, studentId, recipient: { kind: "student" }, relatedId: s.id },
+          deps.jobs,
+        );
       }
       const finalStatuses = marks.map((m) => m.status);
       if (plan.inserts.length > 0 || markTaught) {

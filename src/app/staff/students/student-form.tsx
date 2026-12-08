@@ -192,6 +192,7 @@ export function StudentForm({
               </option>
             ))}
           </select>,
+          t("form.messageRecipientHint"),
         )}
         {field("phone", t("form.phone"), <Input id={`${ids}-phone`} name="phone" type="tel" inputMode="tel" autoComplete="off" defaultValue={values?.phone} {...invalid("phone")} />)}
         {editing &&
