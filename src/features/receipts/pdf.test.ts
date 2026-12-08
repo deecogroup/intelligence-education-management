@@ -75,6 +75,11 @@ describe("receiptDisplay", () => {
 });
 
 describe("renderReceiptPdf", () => {
+  // Locally the text tests skip without poppler; in CI a missing pdftotext must fail, not skip.
+  it("has pdftotext in CI so the Vietnamese-letter assertions run", () => {
+    if (process.env.CI) expect(hasPdftotext).toBe(true);
+  });
+
   it("makes an A5 PDF with the embedded Vietnamese font", async () => {
     const pdf = await renderReceiptPdf(view(), labels);
     const head = Buffer.from(pdf.slice(0, 8)).toString("latin1");
@@ -85,7 +90,7 @@ describe("renderReceiptPdf", () => {
     expect(raw).toMatch(/\/MediaBox \[0 0 419\.5\d* 595\.2\d*\]/);
   });
 
-  it.skipIf(!hasPdftotext)("keeps the number and the Vietnamese letters (text extraction)", async () => {
+  it.skipIf(!hasPdftotext && !process.env.CI)("keeps the number and the Vietnamese letters (text extraction)", async () => {
     const out = text(await renderReceiptPdf(view(), labels));
     for (const s of ["PT-2026-000123", "Trung tâm Mẫu", "Nguyễn Thị Ánh Tuyết", "Một triệu năm trăm nghìn đồng", "Chuyển khoản", "PHIẾU THU", "1.500.000"]) {
       expect(out).toContain(s);
@@ -93,7 +98,7 @@ describe("renderReceiptPdf", () => {
     expect(out).not.toContain("Đã hủy");
   });
 
-  it.skipIf(!hasPdftotext)("marks a voided receipt and keeps its number", async () => {
+  it.skipIf(!hasPdftotext && !process.env.CI)("marks a voided receipt and keeps its number", async () => {
     const out = text(
       await renderReceiptPdf(view({ voided: { at: new Date("2026-03-06T05:00:00Z"), reason: "Nhập nhầm số tiền", byName: null } }), labels),
     );
@@ -102,7 +107,7 @@ describe("renderReceiptPdf", () => {
     expect(out).toContain("PT-2026-000123");
   });
 
-  it.skipIf(!hasPdftotext)("never fetches a remote logo and still renders a receipt for a missing local one", async () => {
+  it.skipIf(!hasPdftotext && !process.env.CI)("never fetches a remote logo and still renders a receipt for a missing local one", async () => {
     const out = text(await renderReceiptPdf(view({ center: { ...view().center, logoUrl: "/sample/does-not-exist.png" } }), labels));
     expect(out).toContain("Trung tâm Mẫu");
   });
