@@ -31,11 +31,20 @@ export type PaymentItem = {
   /** The payment that replaced this (voided) one. */
   correctedBy: { id: string; receiptNumber: string | null } | null;
   canVoid: boolean;
+  /**
+   * What the enrolment's paid amount would be after voiding this payment, when that is below zero
+   * (a refund was approved against it, issue #121); null otherwise. The void dialog warns.
+   */
+  paidAfterVoidVnd: number | null;
   /** Void rights plus payments.record_roles: a correction records a new payment too (issue #86). */
   canCorrect: boolean;
 };
 
-export function toPaymentItems(lines: readonly PaymentLine[], ctx: PermissionContext, settings: PaymentSettings): PaymentItem[] {
+/**
+ * `paidVnd` is the enrolment's paid amount by the money rule (payments - approved refunds - ...);
+ * pass it from the enrolment screen to warn before a void would make it negative.
+ */
+export function toPaymentItems(lines: readonly PaymentLine[], ctx: PermissionContext, settings: PaymentSettings, paidVnd: number | null = null): PaymentItem[] {
   const byId = new Map(lines.map((l) => [l.paymentId, l]));
   const link = (id: string | null) => (id === null ? null : { id, receiptNumber: byId.get(id)?.receiptNumber ?? byId.get(id)?.externalReceiptNumber ?? null });
   return lines.map((l) => {
@@ -58,6 +67,7 @@ export function toPaymentItems(lines: readonly PaymentLine[], ctx: PermissionCon
     corrects: link(l.correctsPaymentId),
     correctedBy: link(l.correctedByPaymentId),
     canVoid,
+    paidAfterVoidVnd: canVoid && paidVnd !== null && paidVnd - l.amountVnd < 0 ? paidVnd - l.amountVnd : null,
     canCorrect: canVoid && canRecordPayment(ctx, l.branchId, settings),
     };
   });

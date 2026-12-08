@@ -864,10 +864,17 @@ export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | u
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the payment fixture (see .env.example)");
   const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  const tables = ["commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log"];
+  const tables = ["commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log", "refund"];
   try {
     await s.begin(async (q) => {
       for (const table of tables) await q.unsafe(`alter table ${table} no force row level security`);
+      // Refunds of the enrolment (issue #121): their commission requests and audit entries go first.
+      const refundIds = ((await q`select id from refund where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`) as unknown as { id: string }[]).map((r) => r.id);
+      if (refundIds.length > 0) {
+        await q`delete from commission_accrual_job where tenant_id = ${t.id} and refund_id in ${q(refundIds)}`;
+        await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(refundIds)}`;
+        await q`delete from refund where tenant_id = ${t.id} and id in ${q(refundIds)}`;
+      }
       const ids = (await q`select id, branch_id from payment where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`) as unknown as { id: string; branch_id: string }[];
       const paymentIds = ids.map((r) => r.id);
       if (paymentIds.length > 0) {
@@ -1041,6 +1048,15 @@ export async function importedPaymentsOf(
 export async function commissionJobsOf(t: SeedCenter, enrolmentId: string): Promise<number> {
   return asOwner(t, async (tx) => {
     const [r] = (await tx.execute(sql`select count(*)::int as n from commission_accrual_job j join payment p on p.id = j.payment_id where p.enrolment_id = ${enrolmentId}`)) as unknown as { n: number }[];
+    return r.n;
+  });
+}
+
+/** Commission reversal requests (`refund_recorded`) queued for the refunds of an enrolment (issue #121 AC3). */
+export async function refundCommissionJobsOf(t: SeedCenter, enrolmentId: string): Promise<number> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select count(*)::int as n from commission_accrual_job j join refund r on r.id = j.refund_id
+                                       where r.enrolment_id = ${enrolmentId} and j.event = 'refund_recorded'`)) as unknown as { n: number }[];
     return r.n;
   });
 }

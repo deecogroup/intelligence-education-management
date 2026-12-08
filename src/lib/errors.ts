@@ -171,6 +171,21 @@ export const ERROR_CODES = [
   "follow_up.not_yet_overdue",
   "follow_up.assignee_invalid",
   "follow_up.assign_not_allowed",
+  // Refund flow (#121)
+  "refunds.invalid_amount",
+  "refunds.invalid_date",
+  "refunds.date_in_future",
+  "refunds.reason_required",
+  "refunds.note_required",
+  "refunds.no_effect",
+  "refunds.amount_exceeds_paid",
+  "refunds.release_exceeds_due",
+  "refunds.release_exceeds_due_plain",
+  "refunds.not_active",
+  "refunds.already_decided",
+  "refunds.self_approval",
+  "refunds.attendance_conflict",
+  "refunds.student_still_enrolled",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -328,6 +343,20 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "follow_up.not_yet_overdue": 409,
   "follow_up.assignee_invalid": 422,
   "follow_up.assign_not_allowed": 422,
+  "refunds.invalid_amount": 422,
+  "refunds.invalid_date": 422,
+  "refunds.date_in_future": 422,
+  "refunds.reason_required": 422,
+  "refunds.note_required": 422,
+  "refunds.no_effect": 422,
+  "refunds.amount_exceeds_paid": 409,
+  "refunds.release_exceeds_due": 409,
+  "refunds.release_exceeds_due_plain": 409,
+  "refunds.not_active": 409,
+  "refunds.already_decided": 409,
+  "refunds.self_approval": 409,
+  "refunds.attendance_conflict": 409,
+  "refunds.student_still_enrolled": 409,
 };
 
 export type AppError = {

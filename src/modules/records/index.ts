@@ -129,3 +129,23 @@ export {
   type TaskListStatus,
   type TaskScope,
 } from "./overdue-params";
+export {
+  decideRefund,
+  getRefund,
+  getRefundProposal,
+  getTuitionBreakdown,
+  listEnrolmentRefunds,
+  MAX_REFUND_SESSIONS,
+  MAX_REFUND_VND,
+  REFUND_DB_ERRORS,
+  refundErrorFigures,
+  requestRefund,
+  type DecideRefundInput,
+  type DecidedRefund,
+  type RefundLine,
+  type RefundSuggestion,
+  type RequestRefundInput,
+  type RequestedRefund,
+  type TuitionBreakdown,
+} from "./refunds";
+export { proposedMoney, proposeRefund, type RefundBasisInput, type RefundProposal } from "./refund-model";
