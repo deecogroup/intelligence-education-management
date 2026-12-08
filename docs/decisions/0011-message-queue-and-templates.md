@@ -2,7 +2,7 @@
 
 **Status:** Accepted by the architect on 2026-12-08, under the owner's delegation of technical
 decisions (issue #74). Business questions it touches stay in `defaults.md` rows 2, 27 and 53.
-Amended for #80 (migration `0032_message_render`): the worker's render read path (§3, §4),
+Amended for #80 (migration `0033_message_render`): the worker's render read path (§3, §4),
 fan-out of student requests to guardians (§3a, status `forwarded`) and the worker's database
 role (§7). The amendment follows the same delegation; its business defaults are rows 29 and 51.
 
@@ -101,13 +101,13 @@ only** / have the queue write one log row per attempt there as well (the plan in
 - **Statuses:** `queued`, `waiting_approval`, `held_quiet_hours`, `sending` (set just before
   the channel call, so a crash shows an unknown outcome instead of a silent resend),
   `sent`, `failed`, `skipped_no_consent`, `skipped_disabled` (the type is switched off; kept so
-  the owner sees why nothing went out), and since `0032` `forwarded` (a student request handed
+  the owner sees why nothing went out), and since `0033` `forwarded` (a student request handed
   on to the guardians, §3a). The last five are final: trigger `message_guard`
   refuses any change to a final row, any change outside the delivery columns, `attempts`
   going down, and replacing a stored provider id or cost (for every role, so also for
   definer functions). `sent` requires `sent_at`, `channel`, `rendered_text` and `cost_vnd`;
   `failed` requires `last_error_code`; `forwarded` requires a student recipient and nothing
-  rendered, sent, charged, attempted or failed (CHECKs). Error code `value_missing` (`0032`): a
+  rendered, sent, charged, attempted or failed (CHECKs). Error code `value_missing` (`0033`): a
   value the template needs is not available from §4's render read; nothing is sent.
 - **Idempotency (#80 AC6):** `UNIQUE NULLS NOT DISTINCT (tenant_id, related_type, related_id,
   message_type, occasion, recipient_kind, student_id, guardian_id)`. Enqueue uses
@@ -202,7 +202,7 @@ dates) to Y's family. So:
   enqueue (a student leaves a class, an absence report is deleted) and system rows were not
   checked. If the check fails it records `failed` with `related_mismatch`, renders and sends
   nothing. The worker reads the record it renders through a narrow read path,
-  `app_message_render_values` (§4, `0032`), not through wider `system` policies of the app
+  `app_message_render_values` (§4, `0033`), not through wider `system` policies of the app
   role: one definer returns `related_ok` (this check) and only the values the message's type
   needs.
 
@@ -284,7 +284,7 @@ none of the app role's restrictions). **Decision: the worker fans out.**
   `messages_consent` (latest `messages` consent decision of the student, NULL if none; consent
   request is exempt, row 27, `CONSENT_EXEMPT_MESSAGE_TYPES`). The worker records `not_linked`
   (link gone or student no longer in the branch) or `recipient_not_allowed` and sends nothing.
-- `app_message_render_values(p_message_id)` (`0032`; `SECURITY DEFINER`, `STABLE`, pinned
+- `app_message_render_values(p_message_id)` (`0033`; `SECURITY DEFINER`, `STABLE`, pinned
   `search_path`, `system` actor of the current tenant only, else 42501; EXECUTE to `iem_app`
   only; no row for an unknown id or another tenant's): `related_ok` (the §3 worker check: the
   record exists, is of the type's kind, is in the message's branch and is the student's, by the
@@ -313,14 +313,14 @@ none of the app role's restrictions). **Decision: the worker fans out.**
   the plain portal address in `{lien_ket}` (sign-in with a code), never a link for another
   holder. The portal-link sign-in must refresh the account's `portal_account_student` rows as
   code sign-in does, since a child linked after the last sign-in is not in them yet.
-- `app_message_family_guardians(p_message_id)` (`0032`; same definer rules as above): the
+- `app_message_family_guardians(p_message_id)` (`0033`; same definer rules as above): the
   guardian ids a student request fans out to (§3a), primary contact first: only for a
   student-kind, non-final message whose related record holds, when the student's
   `message_recipient` is `parent` or `both`, the student still belongs to the message's branch
   (home branch or an enrolment there) and the guardian is linked. Ids only; phone, consent and
   quiet hours are checked per guardian row afterwards.
 - For these definers (which run as `iem_owner` under the `system` context, bound by FORCE
-  RLS), `0032` lets the owner-role SELECT policies `lesson_report_owner_select`,
+  RLS), `0033` lets the owner-role SELECT policies `lesson_report_owner_select`,
   `exercise_owner_select` and `attendance_owner_select` admit `system`, and splits
   `restricted_portal_identity` on `portal_account` (until then for every role) into the
   unchanged policy `TO iem_app` and per-command owner-role policies with the same rule, SELECT
@@ -406,7 +406,7 @@ Revisit if the worker ever needs a privilege the web app must not have.
 - The owner role sees guardians, links and consent in `system` contexts; any new definer must
   check its actor (inventory in `tests/db/portal-sign-in.test.ts`).
 - Teacher-triggered messages to parents (the absent notice) are enqueued as student requests
-  and fanned out by the worker (§3a, `0032`).
+  and fanned out by the worker (§3a, `0033`).
 - Until a payment schedule exists, payment and overdue reminders cannot be rendered (the worker
   records `value_missing`); likewise renewal reminders of courses sold by months, and schedule
   changes until session moves are recorded (`previous_starts_at`).

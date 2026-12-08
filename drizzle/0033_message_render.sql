@@ -22,7 +22,7 @@
 --   system actor;
 --   restricted_portal_identity on portal_account becomes TO iem_app and the owner role gets
 --   per-command policies with the same rule, SELECT also admitting the system actor.
--- No tables, columns, indexes or audit actions. Rollback: drizzle/down/0032_message_render.sql
+-- No tables, columns, indexes or audit actions. Rollback: drizzle/down/0033_message_render.sql
 -- (reversible while no message uses `forwarded` or `value_missing`; it refuses otherwise,
 -- rather than rewrite stored message history).
 ALTER TABLE "message" DROP CONSTRAINT "message_status_check";--> statement-breakpoint

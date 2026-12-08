@@ -1,4 +1,4 @@
-// Message rendering and fan-out for the queue worker (issue #80, drizzle/0032_message_render.sql,
+// Message rendering and fan-out for the queue worker (issue #80, drizzle/0033_message_render.sql,
 // ADR 0011 §3, §3a). Runs as the APP role. Every case runs in a rolled-back transaction: the
 // facts are read the staff way (as the owner, who sees every record), then the worker's view is
 // read as the system actor.
@@ -121,7 +121,7 @@ function insertMessage(
   return sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id,
                                   related_type, related_id, occasion)
              values (${id}, ${A.id}, ${p.branch_id}, ${type}, ${kind}, ${p.student_id},
-                     ${kind === "guardian" ? p.guardian_id : null}, ${MESSAGE_RELATED_TYPE_OF[type]}, ${p.related_id}, 'test0032')`;
+                     ${kind === "guardian" ? p.guardian_id : null}, ${MESSAGE_RELATED_TYPE_OF[type]}, ${p.related_id}, 'test0033')`;
 }
 const msgId = (n: number) => `00000000-0000-4000-8032-${String(n).padStart(12, "0")}`;
 
@@ -582,10 +582,10 @@ describe("fan-out of student-kind requests (ADR 0011 §3a)", () => {
   });
 });
 
-describe("rollback of 0032", () => {
+describe("rollback of 0033", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
-  const upSql = readFileSync(path.join(DIR, "0032_message_render.sql"), "utf8");
-  const downSql = readFileSync(path.join(DIR, "down", "0032_message_render.sql"), "utf8");
+  const upSql = readFileSync(path.join(DIR, "0033_message_render.sql"), "utf8");
+  const downSql = readFileSync(path.join(DIR, "down", "0033_message_render.sql"), "utf8");
   const state = async (tx: postgres.TransactionSql) =>
     (
       await tx`select (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace
@@ -636,7 +636,7 @@ describe("rollback of 0032", () => {
               sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, related_type,
                                        related_id, occasion)
                   select ${msgId(700)}, tenant_id, branch_id, message_type, 'student', student_id, related_type,
-                         related_id, 'test0032'
+                         related_id, 'test0033'
                     from message where id = ${sentMessageSeedId(A)}`,
             );
             await tx.execute(sql`update message set status = 'forwarded' where id = ${msgId(700)}`);
@@ -646,7 +646,7 @@ describe("rollback of 0032", () => {
           ownerDb.db,
         ),
       );
-      expect(err.message).toMatch(/cannot roll back 0032_message_render/);
+      expect(err.message).toMatch(/cannot roll back 0033_message_render/);
     } finally {
       await ownerDb.close();
     }

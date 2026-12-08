@@ -1,4 +1,4 @@
--- Rollback of 0032_message_render. Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0033_message_render. Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while any message is `forwarded` or carries `value_missing`: the 0030 CHECKs do not
 -- admit them and stored message history is not rewritten (message_guard freezes final rows).
 -- Otherwise exact: drops the two worker definers and their helper, restores message_guard, the
@@ -7,7 +7,7 @@
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM message WHERE status = 'forwarded' OR last_error_code = 'value_missing') THEN
-    RAISE EXCEPTION 'cannot roll back 0032_message_render: messages use status forwarded or error value_missing';
+    RAISE EXCEPTION 'cannot roll back 0033_message_render: messages use status forwarded or error value_missing';
   END IF;
 END
 $$;

@@ -1181,7 +1181,7 @@ describe("staff policies unchanged", () => {
       "guardian.tenant_isolation": "PERMISSIVE ALL public",
       "portal_account.portal_account_staff_delete": "RESTRICTIVE DELETE public",
       "portal_account.portal_account_staff_insert": "RESTRICTIVE INSERT iem_app",
-      // 0032_message_render: the app keeps the rule; the owner role (definers) gets it per
+      // 0033_message_render: the app keeps the rule; the owner role (definers) gets it per
       // command, its SELECT also admitting the system actor (the message worker's link lookup).
       "portal_account.portal_account_owner_delete": "RESTRICTIVE DELETE iem_owner",
       "portal_account.portal_account_owner_insert": "RESTRICTIVE INSERT iem_owner",
@@ -1259,7 +1259,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_import_used_records(p_job_id uuid)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
-      // 0032_message_render: the worker's fan-out targets and render values (system actor only).
+      // 0033_message_render: the worker's fan-out targets and render values (system actor only).
       "app_message_family_guardians(p_message_id uuid)",
       // 0030_message_queue: recipient resolution and the enqueue checks (architecture.md §4).
       "app_message_recipient(p_message_id uuid)",
@@ -1325,10 +1325,10 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_message_recipient", pinned, true, "s"],
       ["app_message_recipient_in_branch", pinned, true, "s"],
       ["app_message_related_belongs", pinned, true, "s"],
-      // 0032_message_render: the worker's render values (system actor only, read-only).
+      // 0033_message_render: the worker's render values (system actor only, read-only).
       ["app_message_render_values", pinned, true, "s"],
     ]);
-    // 0032_message_render: the worker's fan-out targets (system actor only, read-only).
+    // 0033_message_render: the worker's fan-out targets (system actor only, read-only).
     expect(r.filter((x) => x.name.startsWith("app_message_family")).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
       ["app_message_family_guardians", pinned, true, "s"],
     ]);

@@ -91,7 +91,7 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 |---|---|---|---|---|
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
 | `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, `portal_link_token`, §4) and tenant-level rows; no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
-| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (except creating `portal_link_token` rows), no student records, tuition or schedule writes (no role); reads, inserts (fan-out to guardians, ADR `0011` §3a) and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`), `app_message_render_values` and `app_message_family_guardians` (`0032`); creates `portal_link_token` rows but reads, updates or deletes none; commission and other helpers that name `system` (§5) |
+| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (except creating `portal_link_token` rows), no student records, tuition or schedule writes (no role); reads, inserts (fan-out to guardians, ADR `0011` §3a) and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`), `app_message_render_values` and `app_message_family_guardians` (`0033`); creates `portal_link_token` rows but reads, updates or deletes none; commission and other helpers that name `system` (§5) |
 | `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
 
 - A context with `userId: null` **must** say `anonymous` or `system`; there is no implicit
@@ -1617,13 +1617,13 @@ app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid
   http(s) links only, in a new tab (AC2); 404 for an empty result; the Vietnamese labels of
   attendance statuses and marks.
 
-### Migrated: message rendering and fan-out (issue #80, `drizzle/0032_message_render.sql`, ADR `0011` §3a, §4, §7)
+### Migrated: message rendering and fan-out (issue #80, `drizzle/0033_message_render.sql`, ADR `0011` §3a, §4, §7)
 
 What the queue worker renders and to whom a student request goes. Journal idx 30, tag
-`0032_message_render` (`when` 1796708000000; snapshot chained after `0031_portal_lessons`).
+`0033_message_render` (`when` 1796708000000; snapshot chained after `0031_portal_lessons`).
 Generated part: `message_status_check` adds `forwarded`, `message_last_error_code_check` adds
 `value_missing`, new `message_forwarded_check`. No tables, columns, indexes or audit actions.
-Rollback `drizzle/down/0032_message_render.sql` is exact, and refuses while a message is
+Rollback `drizzle/down/0033_message_render.sql` is exact, and refuses while a message is
 `forwarded` or carries `value_missing` (it never rewrites message history). Tested as `iem_app`
 in `tests/db/message-render.test.ts`.
 
@@ -1756,8 +1756,8 @@ app_message_family_guardians(p_message_id uuid) RETURNS TABLE (guardian_id uuid)
   also decides whether other roles read messages (#74 denies them in week 3). The weekly owner
   summary (week 5) needs a staff recipient kind. A staff "resend" needs its own path (staff rows
   have `occasion = ''`). Teacher-triggered guardian messages are settled: the worker fans out
-  student requests (`0032`, ADR `0011` §3a).
-- **Values the worker cannot render yet** (`0032`): payment and overdue reminders need a
+  student requests (`0033`, ADR `0011` §3a).
+- **Values the worker cannot render yet** (`0033`): payment and overdue reminders need a
   payment schedule (amount and due date per instalment, slice A), and that migration fills
   `amount_due_vnd`, `payment_due_date`, `course_name` and `student_name` for them in
   `app_message_render_values`; a schedule change needs the session's previous start (slice C
