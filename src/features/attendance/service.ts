@@ -467,12 +467,18 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
         ...plan.corrections.filter((c) => c.status === "absent" && c.previous.status !== "absent").map((c) => c.studentId),
       ];
       for (const studentId of newlyAbsent) {
-        await enqueueMessage(
-          sp,
-          { ...ctx, branchIds: [...ctx.branchIds] },
-          { type: "absent_notice", branchId: s.branch_id, studentId, recipient: { kind: "student" }, relatedId: s.id },
-          deps.jobs,
-        );
+        try {
+          await enqueueMessage(
+            sp,
+            { ...ctx, branchIds: [...ctx.branchIds] },
+            { type: "absent_notice", branchId: s.branch_id, studentId, recipient: { kind: "student" }, relatedId: s.id },
+            deps.jobs,
+          );
+        } catch (e) {
+          // Not an attendance refusal: keep the queue's own error out of writeFailure's mapping
+          // (42501 there would read "attendance closed").
+          throw new EnqueueFailure(e);
+        }
       }
       const finalStatuses = marks.map((m) => m.status);
       if (plan.inserts.length > 0 || markTaught) {
@@ -506,6 +512,7 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
     });
   } catch (e) {
     if (e instanceof StaleWrite) return fail("conflict.stale");
+    if (e instanceof EnqueueFailure) throw e.cause;
     const known = writeFailure(e);
     if (known) return known;
     throw e;
@@ -523,6 +530,14 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
     markedTaught: markTaught,
     sessionStatus: status?.status ?? s.status,
   });
+}
+
+/** An error of the notice enqueue, carried past `writeFailure` so it is rethrown unmapped. */
+class EnqueueFailure extends Error {
+  constructor(readonly cause: unknown) {
+    super("attendance: the absent notice could not be filed");
+    this.name = "EnqueueFailure";
+  }
 }
 
 class StaleWrite extends Error {

@@ -95,7 +95,7 @@ test("office staff choose who receives a student's messages; the teacher cannot"
   await page.getByRole("link", { name: "Sửa hồ sơ" }).click();
   const select = page.getByLabel("Người nhận tin nhắn").filter({ visible: true });
   await expect(select).toBeVisible();
-  await expect(page.getByText("Thông báo vắng mặt và các tin nhắn tự động khác sẽ gửi đến người này.").filter({ visible: true })).toBeVisible();
+  await expect(page.getByText("Thông báo vắng và các tin nhắn tự động khác sẽ gửi đến người được chọn.").filter({ visible: true })).toBeVisible();
   await expect(select.locator("option")).toHaveText(["Phụ huynh", "Học viên", "Phụ huynh và học viên"]);
   await select.scrollIntoViewIfNeeded();
   await shot(page, info, "recipient-edit");

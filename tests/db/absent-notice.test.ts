@@ -260,6 +260,55 @@ describe("the worker sends it to the family (AC1, row 51)", () => {
   });
 });
 
+describe("the family choice both, and atomicity (review follow-ups)", () => {
+  it("sends a notice to the guardian and to the student when the choice is both", async () => {
+    const r = await rolledBack(async (tx) => {
+      const f = await fixture(tx);
+      await as(tx, ctx("owner"));
+      await tx.execute(sql`update student set message_recipient = 'both', phone = '0100123457' where id = ${f.students[0]}`);
+      await save(tx, f, marks(f, "absent"), recordingJobs());
+      const [req] = await messagesOf(tx, f);
+      const outcome = await deliver(tx, req.id);
+      const all = await messagesOf(tx, f);
+      for (const m of all.filter((x) => x.status !== "sent")) await deliver(tx, m.id);
+      return { outcome, all: await messagesOf(tx, f), f };
+    });
+    expect(r.outcome).toBe("sent");
+    const kinds = r.all.map((m) => m.recipient_kind).sort();
+    expect(kinds).toContain("guardian");
+    expect(kinds).toContain("student");
+    expect(r.all.find((m) => m.recipient_kind === "guardian")!.guardian_id).toBe(r.f.guardianId);
+    expect(r.all.every((m) => m.student_id === r.f.students[0])).toBe(true);
+    expect(r.all.every((m) => m.status === "sent")).toBe(true);
+  });
+
+  it("a failure after the enqueue rolls back the marks and the request, and is rethrown as is", async () => {
+    const r = await rolledBack(async (tx) => {
+      const f = await fixture(tx);
+      await as(tx, ctx("teacher"));
+      const boom = new Error("boom after enqueue");
+      const request = {
+        get requestId(): string {
+          throw boom;
+        },
+      };
+      let thrown: unknown;
+      try {
+        await saveAttendance({ tx, jobs: recordingJobs(), request }, ctx("teacher"), { sessionId: f.sessionId, marks: marks(f, "absent") });
+      } catch (e) {
+        thrown = e;
+      }
+      const messages = await messagesOf(tx, f);
+      await as(tx, ctx("owner"));
+      const stored = await rows<{ id: string }>(tx, sql`select id from attendance where class_session_id = ${f.sessionId}`);
+      return { thrown, boom, messages, stored };
+    });
+    expect(r.thrown).toBe(r.boom);
+    expect(r.messages).toHaveLength(0);
+    expect(r.stored).toHaveLength(0);
+  });
+});
+
 describe("no notice when the student is no longer absent (AC2, AC3; defaults row 97)", () => {
   it("cancels a pending notice when the teacher changes absent to present, and it stays cancelled when marked absent again", async () => {
     const r = await rolledBack(async (tx) => {
