@@ -1,14 +1,16 @@
 // Deterministic seed: two obviously fake tenants, two branches each, one user per role, and
 // fake students, guardians, courses, enrolments, an import and a portal account per tenant, plus
-// rooms, holidays, teachers, classes with generated sessions, rosters and attendance (#26).
+// rooms, holidays, teachers, classes with generated sessions, rosters and attendance (#26), and
+// message settings, a template override, queued and sent messages and a portal link (#74).
 // Runs as the migration owner role. Re-running replaces the seed tenants (and only them).
 // Used by scripts/db/seed.mts and the DB test suite setup.
 import { createHash, randomBytes } from "node:crypto";
 import { hash } from "@node-rs/argon2";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
 import { maskPhone } from "../../src/lib/phone";
 import {
+  absenceReport,
   appUser,
   attendance,
   auditLog,
@@ -24,21 +26,29 @@ import {
   courseFee,
   enrolment,
   enrolmentPrice,
+  exercise,
   guardian,
   holiday,
   importJob,
   importMapping,
   importRow,
+  lessonReport,
   loginAttempt,
+  message,
   messageSendLog,
+  messageSetting,
+  messageTemplate,
   oneTimeCode,
   portalAccount,
   portalAccountStudent,
+  portalLinkToken,
   room,
   schoolClass,
   student,
   studentCodeCounter,
   studentGuardian,
+  syllabus,
+  syllabusLesson,
   teacher,
   teacherBranch,
   tenant,
@@ -49,7 +59,7 @@ import {
 } from "../../src/db/schema";
 import type { Tx } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
-import { withTenant } from "../../src/db/tenant";
+import { withSystemActor, withTenant } from "../../src/db/tenant";
 import { SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
 /** argon2id with the 0004-auth parameters (19 MiB, 2 passes, parallelism 1). */
@@ -110,10 +120,14 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
       { tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) },
       async (tx) => {
         await seedRecords(tx, t);
+        await seedPayments(tx, t);
         await seedSchedule(tx, t);
+        await seedMessages(tx, t);
       },
       db,
     );
+    // The message worker's part (#74): it marks one message sent and creates a portal link.
+    await withSystemActor(t.id, (tx) => seedMessageDelivery(tx, t), db);
     // Sign-in rows are written as the sign-in flow writes them: before anyone is signed in
     // (one_time_code is closed to signed-in contexts, session to other users' contexts).
     await withTenant(
@@ -269,6 +283,32 @@ async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
     .values(pa.studentIds.map((studentId) => ({ tenantId, portalAccountId: pa.id, studentId })));
 }
 
+/**
+ * Instalment plans and one payment per branch (#72). The app writes instalments only through
+ * app_replace_payment_schedule() (#83), and payments, receipts, receipt counters and commission
+ * accrual requests only through app_record_payment() (it has SELECT only on those tables), so
+ * the seed takes the same path, as the center's owner.
+ */
+async function seedPayments(tx: Tx, t: SeedTenant): Promise<void> {
+  for (const p of t.records.payments) {
+    const ordered = [...p.instalments].sort((a, b) => a.sequence - b.sequence);
+    const instalments = ordered.map((i) => ({ dueDate: i.dueDate, amountVnd: i.amountVnd }));
+    const [{ stamp }] = (await tx.execute(
+      sql`select schedule_stamp as stamp from app_payment_schedule_status(array[${p.enrolmentId}]::uuid[])`,
+    )) as unknown as { stamp: string }[];
+    await tx.execute(
+      sql`select * from app_replace_payment_schedule(${p.enrolmentId}::uuid, ${stamp}, ${JSON.stringify(instalments)}::jsonb)`,
+    );
+    // Payments name no instalment (#84): the allocation applies this one to instalment 1.
+    const first = ordered[0];
+    const paidAt = new Date(Date.now() - 24 * 3600 * 1000);
+    await tx.execute(
+      sql`select * from app_record_payment(${p.enrolmentId}::uuid, ${first.amountVnd}::bigint, ${p.method},
+                                           ${paidAt.toISOString()}::timestamptz, null::text, false, ${p.idempotencyKey}::uuid)`,
+    );
+  }
+}
+
 /** Expired sign-in rows so every table has data; their secrets were never kept. */
 async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
   const tenantId = t.id;
@@ -355,6 +395,9 @@ async function seedSchedule(tx: Tx, t: SeedTenant): Promise<void> {
       c.patterns.map((p) => ({ tenantId, branchId: c.branchId, classId: c.id, ...p, timeZone: "Asia/Ho_Chi_Minh" })),
     ),
   );
+  // Syllabi before sessions: sessions link to their lessons (#73).
+  await tx.insert(syllabus).values(sc.syllabi.map((x) => ({ ...x, tenantId })));
+  await tx.insert(syllabusLesson).values(sc.syllabusLessons.map((x) => ({ ...x, tenantId })));
   await tx.insert(classSession).values(
     sc.sessions.map((s) => ({
       ...s,
@@ -366,4 +409,119 @@ async function seedSchedule(tx: Tx, t: SeedTenant): Promise<void> {
   );
   await tx.insert(classEnrolment).values(sc.classEnrolments.map((ce) => ({ ...ce, tenantId })));
   await tx.insert(attendance).values(sc.attendance.map((a) => ({ ...a, tenantId })));
+  // Student care (#73), entered as the owner (saved_by / recorded_by stamped by the database).
+  await tx.insert(lessonReport).values(sc.lessonReports.map((x) => ({ ...x, tenantId })));
+  await tx.insert(exercise).values(sc.exercises.map((x) => ({ ...x, tenantId })));
+  await tx.insert(absenceReport).values(sc.absenceReports.map((x) => ({ ...x, tenantId })));
+}
+
+/** The seeded message that the system actor marks sent (seedMessageDelivery). */
+function sentMessageSeed(t: SeedTenant) {
+  const r = t.records;
+  const sc = r.schedule;
+  // A session of branch 1 and a guardian of a student on its class roster (0030 checks that a
+  // staff request's related record belongs to the student).
+  for (const session of sc.sessions.filter((x) => x.branchId === t.branches[0].id)) {
+    const link = r.studentGuardians.find(
+      (l) =>
+        r.students.find((s) => s.id === l.studentId)?.branchId === session.branchId &&
+        sc.classEnrolments.some((ce) => ce.classId === session.classId && ce.studentId === l.studentId),
+    );
+    if (link) return { session, link };
+  }
+  throw new Error("seed: no branch-1 session with a linked student on its roster");
+}
+
+/**
+ * Message settings, a template override and queued messages (#74), entered as the owner: one
+ * consent request per branch (both branches have rows, for the branch-isolation suite) and an
+ * absent notice that seedMessageDelivery marks sent. Fake text, no real numbers.
+ */
+async function seedMessages(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const owner = t.users.find((u) => u.role === "owner")!.id;
+  const r = t.records;
+  await tx.insert(messageSetting).values({
+    tenantId,
+    messageType: "homework_reminder",
+    sendingMode: "staff_approval",
+    enabled: true,
+    updatedBy: owner,
+  });
+  await tx.insert(messageTemplate).values({
+    id: messageTemplateSeedId(t),
+    tenantId,
+    messageType: "absent_notice",
+    channel: "sms",
+    revision: 1,
+    body: "Trung tâm mẫu thông báo: {ten_hoc_vien} vắng mặt buổi học ngày {ngay}.",
+    parameters: ["ten_hoc_vien", "ngay"],
+    createdBy: owner,
+  });
+  const perBranch = t.branches.map((b) => {
+    const link = r.studentGuardians.find((l) => r.students.find((s) => s.id === l.studentId)?.branchId === b.id)!;
+    return {
+      tenantId,
+      branchId: b.id,
+      messageType: "consent_request" as const,
+      recipientKind: "guardian" as const,
+      studentId: link.studentId,
+      guardianId: link.guardianId,
+      relatedType: "student" as const,
+      relatedId: link.studentId,
+      requestedBy: owner,
+    };
+  });
+  const { session, link } = sentMessageSeed(t);
+  await tx.insert(message).values([
+    ...perBranch,
+    {
+      id: sentMessageSeedId(t),
+      tenantId,
+      branchId: session.branchId,
+      messageType: "absent_notice" as const,
+      recipientKind: "guardian" as const,
+      studentId: link.studentId,
+      guardianId: link.guardianId,
+      relatedType: "class_session" as const,
+      relatedId: session.id,
+      // No params: staff enqueue requests only (0030); the worker derives the values.
+      requestedBy: owner,
+    },
+  ]);
+}
+
+/** Stable ids (unique per tenant) so seedMessageDelivery finds the rows it updates. */
+export const messageTemplateSeedId = (t: SeedTenant) => `00000000-0000-4000-800a-${t.id.slice(-12)}`;
+export const sentMessageSeedId = (t: SeedTenant) => `00000000-0000-4000-800b-${t.id.slice(-12)}`;
+
+/** As the worker would: render and mark the absent notice sent; create one portal link. */
+async function seedMessageDelivery(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const { session } = sentMessageSeed(t);
+  await tx
+    .update(message)
+    .set({
+      status: "sent",
+      channel: "fake",
+      templateId: messageTemplateSeedId(t),
+      templateRevision: 1,
+      renderedText: `Trung tâm mẫu thông báo: Học viên Mẫu vắng mặt buổi học ngày ${session.startsAt.slice(0, 10)}.`,
+      attempts: 1,
+      lastAttemptAt: new Date(),
+      providerMessageId: "fake-seed-1",
+      costVnd: 0,
+      sentAt: new Date(),
+    })
+    .where(eq(message.id, sentMessageSeedId(t)));
+  // A link nobody can use: only the hash of random bytes is stored, and the bytes are dropped.
+  await tx.insert(portalLinkToken).values({
+    tenantId,
+    portalAccountId: t.records.portalAccount.id,
+    targetPath: "/portal",
+    tokenHash: unusableHash(),
+    messageId: sentMessageSeedId(t),
+    sentToPhone: t.records.portalAccount.phone,
+    expiresAt: new Date(Date.now() + 3600 * 1000),
+  });
 }

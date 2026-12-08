@@ -100,7 +100,8 @@ test("a branch manager creates a class: room smaller than the maximum warns, ove
 
   // AC6: the user sets the class open.
   await row.getByRole("button", { name: `Sửa lớp học ${code}` }).click();
-  await expect(dialog.getByText("Sẽ có sau khi tạo các buổi học.")).toBeVisible();
+  // #38: sessions were generated on save; 24 Mondays and Wednesdays from 04/01/2027.
+  await expect(dialog.getByText("24/03/2027")).toBeVisible();
   await pick(page, dialog, "Trạng thái", "Đã mở lớp");
   await dialog.getByRole("button", { name: "Lưu" }).click();
   await expect(dialog).toBeHidden();

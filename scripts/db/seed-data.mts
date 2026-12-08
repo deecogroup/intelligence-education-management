@@ -1,12 +1,15 @@
 // Deterministic, obviously fake seed data for local development and the DB test suite.
 // Never put real centers, people, phone numbers or prices here (public repository).
 import type {
+  AbsenceReportSource,
+  AbsenceReportStatus,
   AttendanceStatus,
   BillingUnit,
   ClassSessionStatus,
   ConsentScope,
   GuardianRelationship,
   LeavingReason,
+  LessonCoverage,
   StaffRole,
   StudentStatus,
 } from "../../src/db/schema";
@@ -26,6 +29,10 @@ const RECORD_KIND = { course: 1, guardian: 2, student: 3, enrolment: 4, importJo
 const schedId = (tenant: "a" | "b", sub: number, n: number) =>
   `00000000-0000-4000-8008-0000000${tenant}${String(sub * 1000 + n).padStart(4, "0")}`;
 const SCHED_KIND = { room: 1, teacher: 2, class: 3, session: 4, classEnrolment: 5, holiday: 6 };
+/** Student-care ids (#73) use kind digit 9 with a sub-kind prefix, like schedule ids. */
+const careId = (tenant: "a" | "b", sub: number, n: number) =>
+  `00000000-0000-4000-8009-0000000${tenant}${String(sub * 1000 + n).padStart(4, "0")}`;
+const CARE_KIND = { syllabus: 1, lesson: 2, report: 3, exercise: 4, absence: 5 };
 
 const RELATION: Record<string, GuardianRelationship> = { "Bố": "father", "Mẹ": "mother", "Ông": "grandfather", "Bà": "grandmother" };
 const GOALS = ["Giao tiếp tự tin", "Thi chứng chỉ", "Học tốt trên lớp"];
@@ -85,6 +92,23 @@ export type SeedEnrolment = {
   salespersonUserId: string | null;
   source: "manual" | "import";
   importJobId: string | null;
+};
+/**
+ * A sample payment (#72): an enrolment's two-instalment plan and a payment of the first
+ * instalment, recorded through app_record_payment() so the receipt and the commission accrual
+ * request are the database's. Amounts are made up and add up to the agreed price.
+ */
+export type SeedPayment = {
+  enrolmentId: string;
+  branchId: string;
+  /**
+   * ADR 0007 idempotency key, fixed so seeded data is predictable. The seed records each payment
+   * once; it is not a replay guard: paid_at is relative to the time of seeding, so the same call
+   * made later would differ in input and raise payment_idempotency_mismatch.
+   */
+  idempotencyKey: string;
+  method: "cash" | "bank_transfer";
+  instalments: { sequence: number; dueDate: string; amountVnd: number }[];
 };
 export type SeedConsent = {
   studentId: string;
@@ -154,6 +178,8 @@ export type SeedSession = {
   substituteTeacherId: string | null;
   status: ClassSessionStatus;
   taughtAt: string | null;
+  /** The syllabus lesson with the same number, while the course's syllabus has one (#73). */
+  syllabusLessonId: string | null;
 };
 export type SeedClassEnrolment = {
   id: string;
@@ -173,6 +199,52 @@ export type SeedAttendance = {
   status: AttendanceStatus;
   note: string | null;
 };
+export type SeedSyllabus = { id: string; courseId: string };
+export type SeedSyllabusLesson = {
+  id: string;
+  syllabusId: string;
+  courseId: string;
+  sequenceNo: number;
+  title: string;
+  vocabulary: string;
+  grammar: string;
+  skills: string;
+  materials: { label: string; url: string }[];
+  plannedExercises: { title: string; instructions: string }[];
+};
+export type SeedLessonReport = {
+  id: string;
+  branchId: string;
+  classSessionId: string;
+  classId: string;
+  syllabusLessonId: string;
+  coverage: LessonCoverage;
+  topic: string;
+  coveredContent: Record<string, string>;
+  carryOver: Record<string, string> | null;
+  teacherNote: string | null;
+};
+export type SeedExercise = {
+  id: string;
+  branchId: string;
+  lessonReportId: string;
+  classSessionId: string;
+  title: string;
+  instructions: string;
+  dueDate: string;
+};
+export type SeedAbsenceReport = {
+  id: string;
+  branchId: string;
+  studentId: string;
+  fromDate: string;
+  toDate: string;
+  classSessionId: string | null;
+  reason: string | null;
+  source: AbsenceReportSource;
+  status: AbsenceReportStatus;
+  originalMessage: string | null;
+};
 export type SeedSchedule = {
   rooms: SeedRoom[];
   holidays: SeedHoliday[];
@@ -181,6 +253,12 @@ export type SeedSchedule = {
   sessions: SeedSession[];
   classEnrolments: SeedClassEnrolment[];
   attendance: SeedAttendance[];
+  /** Student care (#73): one syllabus per course, reports of taught sessions, absences. */
+  syllabi: SeedSyllabus[];
+  syllabusLessons: SeedSyllabusLesson[];
+  lessonReports: SeedLessonReport[];
+  exercises: SeedExercise[];
+  absenceReports: SeedAbsenceReport[];
 };
 export type SeedRecords = {
   courses: SeedCourse[];
@@ -188,6 +266,7 @@ export type SeedRecords = {
   students: SeedStudent[];
   studentGuardians: SeedStudentGuardian[];
   enrolments: SeedEnrolment[];
+  payments: SeedPayment[];
   consents: SeedConsent[];
   importJob: SeedImport;
   draftImport: SeedDraftImport;
@@ -285,6 +364,7 @@ export function generateSeedSessions(
         substituteTeacherId: null,
         status: taught ? "taught" : "scheduled",
         taughtAt: taught ? endsAt : null,
+        syllabusLessonId: null,
       });
     }
   }
@@ -402,7 +482,127 @@ function makeSchedule(
       });
     }
   }
-  return { rooms, holidays, teachers, classes, sessions, classEnrolments, attendance };
+  return { rooms, holidays, teachers, classes, sessions, classEnrolments, attendance, ...makeCare(t, courses, classes, sessions, classEnrolments) };
+}
+
+/** Lessons per seed syllabus: fewer than every course's session count (the editor's warning case). */
+export const SEED_SYLLABUS_LESSONS = 12;
+
+/**
+ * Student care for one tenant (#73), fully deterministic (no random stream): a syllabus of
+ * SEED_SYLLABUS_LESSONS lessons per course; sessions numbered up to that linked to the lesson
+ * with their number (sets `syllabusLessonId` on the sessions); a lesson report with one
+ * exercise for each linked taught session (the last one of each class partly covered); and per
+ * branch one recorded absence (staff, the next session of the branch's first class) and one
+ * needing review (Zalo, a date range from the next session of its second class).
+ */
+function makeCare(
+  t: "a" | "b",
+  courses: SeedCourse[],
+  classes: SeedClass[],
+  sessions: SeedSession[],
+  classEnrolments: SeedClassEnrolment[],
+): Pick<SeedSchedule, "syllabi" | "syllabusLessons" | "lessonReports" | "exercises" | "absenceReports"> {
+  const syllabi: SeedSyllabus[] = courses.map((c, i) => ({ id: careId(t, CARE_KIND.syllabus, i + 1), courseId: c.id }));
+  const syllabusLessons: SeedSyllabusLesson[] = syllabi.flatMap((sy, i) =>
+    Array.from({ length: SEED_SYLLABUS_LESSONS }, (_, k) => ({
+      id: careId(t, CARE_KIND.lesson, i * 100 + k + 1),
+      syllabusId: sy.id,
+      courseId: sy.courseId,
+      sequenceNo: k + 1,
+      title: `Bài ${k + 1}: Chủ đề mẫu ${k + 1}`,
+      vocabulary: `Từ vựng mẫu của bài ${k + 1}`,
+      grammar: `Ngữ pháp mẫu của bài ${k + 1}`,
+      skills: "Nghe, nói",
+      materials: [{ label: "Tài liệu mẫu", url: `https://example.com/tai-lieu/bai-${k + 1}` }],
+      plannedExercises: [{ title: `Bài tập ${k + 1}`, instructions: "Làm bài trong sách (mẫu)" }],
+    })),
+  );
+  const lessonOf = (courseId: string, n: number) =>
+    syllabusLessons.find((l) => l.courseId === courseId && l.sequenceNo === n) ?? null;
+  for (const s of sessions) {
+    const c = classes.find((x) => x.id === s.classId)!;
+    s.syllabusLessonId = lessonOf(c.courseId, s.sequenceNo)?.id ?? null;
+  }
+
+  const lessonReports: SeedLessonReport[] = [];
+  const exercises: SeedExercise[] = [];
+  for (const c of classes) {
+    const taught = sessions.filter((s) => s.classId === c.id && s.status === "taught" && s.syllabusLessonId !== null);
+    taught.forEach((s, i) => {
+      const lesson = syllabusLessons.find((l) => l.id === s.syllabusLessonId)!;
+      const partial = i === taught.length - 1;
+      const report: SeedLessonReport = {
+        id: careId(t, CARE_KIND.report, lessonReports.length + 1),
+        branchId: s.branchId,
+        classSessionId: s.id,
+        classId: s.classId,
+        syllabusLessonId: lesson.id,
+        coverage: partial ? "partial" : "full",
+        topic: lesson.title,
+        coveredContent: { vocabulary: lesson.vocabulary, grammar: lesson.grammar, skills: lesson.skills },
+        carryOver: partial ? { grammar: lesson.grammar } : null,
+        teacherNote: i === 0 ? "Lớp học sôi nổi (mẫu)" : null,
+      };
+      lessonReports.push(report);
+      exercises.push({
+        id: careId(t, CARE_KIND.exercise, exercises.length + 1),
+        branchId: s.branchId,
+        lessonReportId: report.id,
+        classSessionId: s.id,
+        title: lesson.plannedExercises[0].title,
+        instructions: lesson.plannedExercises[0].instructions,
+        dueDate: addDays(localDay(s.startsAt), 2),
+      });
+    });
+  }
+
+  const absenceReports: SeedAbsenceReport[] = [];
+  for (const branchId of [...new Set(classes.map((c) => c.branchId))]) {
+    // The first two classes of the branch with a student still on the roster: a recorded report
+    // for the next session of the first, one needing review (a week from the next session) in
+    // the second.
+    const withRoster = classes
+      .filter((c) => c.branchId === branchId)
+      .map((c) => ({
+        c,
+        student: classEnrolments.find((ce) => ce.classId === c.id && ce.leftOn === null)?.studentId,
+        next: sessions.find((s) => s.classId === c.id && s.status === "scheduled"),
+      }))
+      .filter((x) => x.student !== undefined && x.next !== undefined);
+    const [first, second] = withRoster;
+    if (first) {
+      const day = localDay(first.next!.startsAt);
+      absenceReports.push({
+        id: careId(t, CARE_KIND.absence, absenceReports.length + 1),
+        branchId,
+        studentId: first.student!,
+        fromDate: day,
+        toDate: day,
+        classSessionId: first.next!.id,
+        reason: "Ốm (mẫu)",
+        source: "staff",
+        status: "recorded",
+        originalMessage: null,
+      });
+    }
+    if (second) {
+      const day = localDay(second.next!.startsAt);
+      absenceReports.push({
+        id: careId(t, CARE_KIND.absence, absenceReports.length + 1),
+        branchId,
+        studentId: second.student!,
+        fromDate: day,
+        toDate: addDays(day, 6),
+        classSessionId: null,
+        reason: null,
+        source: "zalo",
+        status: "needs_review",
+        originalMessage: "Cháu xin nghỉ mấy buổi tới ạ (tin nhắn mẫu)",
+      });
+    }
+  }
+  return { syllabi, syllabusLessons, lessonReports, exercises, absenceReports };
 }
 
 /**
@@ -498,6 +698,25 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
       : [{ ...base, scope: "messages", decision: "granted" }, { ...base, scope: "data_use", decision: "granted" }];
   });
 
+  // One paid instalment per branch (#72), on the branch's last manual enrolment: imported
+  // enrolments stay without payments so the sample import can still be undone (defaults row 18).
+  const payments: SeedPayment[] = [b1, b2].map((b, i) => {
+    const e = enrolments.filter((x) => x.branchId === b && x.source === "manual").at(-1)!;
+    const first = Math.floor(e.agreedPriceVnd / 2 / 1000) * 1000;
+    const later = new Date(`${e.startDate}T00:00:00Z`);
+    later.setUTCDate(later.getUTCDate() + 30);
+    return {
+      enrolmentId: e.id,
+      branchId: b,
+      idempotencyKey: `00000000-0000-4000-800c-0000000${t}${String(i + 1).padStart(4, "0")}`,
+      method: i === 0 ? "cash" : "bank_transfer",
+      instalments: [
+        { sequence: 1, dueDate: e.startDate, amountVnd: first },
+        { sequence: 2, dueDate: later.toISOString().slice(0, 10), amountVnd: e.agreedPriceVnd - first },
+      ],
+    };
+  });
+
   const portalGuardian = guardians[0];
   const schedule = makeSchedule(
     createRng(deriveSeed(rng.int(0, 2 ** 31), `schedule-${t}`)),
@@ -515,6 +734,7 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
     students,
     studentGuardians,
     enrolments,
+    payments,
     consents,
     importJob: {
       job: {

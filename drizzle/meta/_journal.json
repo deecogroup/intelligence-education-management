@@ -152,8 +152,134 @@
     {
       "idx": 21,
       "version": "7",
-      "when": 1796690257427,
-      "tag": "0024_sign_in_not_active_reason",
+      "when": 1796690204664,
+      "tag": "0022_student_care",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796690742064,
+      "tag": "0023_absence_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796692224284,
+      "tag": "0024_syllabus_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796694498300,
+      "tag": "0025_syllabus_import",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796697870873,
+      "tag": "0026_lessons_relinked",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796700430141,
+      "tag": "0027_lesson_report_save",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796703000000,
+      "tag": "0029_next_session_day",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796704000000,
+      "tag": "0030_message_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796706000000,
+      "tag": "0031_portal_lessons",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796708000000,
+      "tag": "0032_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796712000000,
+      "tag": "0034_audit_restricted_read",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796714000000,
+      "tag": "0033_message_render",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796716000000,
+      "tag": "0036_payment_schedule_edit",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796717000000,
+      "tag": "0035_portal_teacher_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796718000000,
+      "tag": "0037_absence_portal_notice_cancel",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796720000000,
+      "tag": "0038_payment_record",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796722000000,
+      "tag": "0039_receipt_view",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796730000000,
+      "tag": "0040_portal_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796731000000,
+      "tag": "0042_sign_in_not_active_reason",
       "breakpoints": true
     }
   ]

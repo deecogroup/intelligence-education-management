@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "node scripts/start.mjs",
+    "worker": "tsx --env-file-if-exists=.env.local scripts/worker.mts",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
@@ -15,9 +16,11 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/db/migrate.mts",
     "db:rollback": "tsx --env-file-if-exists=.env.local scripts/db/rollback.mts",
+    "db:sync-templates": "tsx --env-file-if-exists=.env.local scripts/db/sync-message-templates.mts",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/db/seed.mts",
     "seed": "pnpm db:seed",
-    "seed:fixtures": "tsx scripts/fixtures/generate.mts"
+    "seed:fixtures": "tsx scripts/fixtures/generate.mts",
+    "content:messages": "tsx scripts/content/message-templates.mts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
@@ -28,6 +31,8 @@
     "lucide-react": "^1.88.0",
     "next": "16.5.1",
     "next-intl": "^4.16.4",
+    "pdfkit": "0.21.0",
+    "pg-boss": "12.41.0",
     "postgres": "^3.4.10",
     "radix-ui": "^1.8.3",
     "react": "19.3.1",
@@ -41,6 +46,7 @@
     "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/pdfkit": "0.17.7",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.1",
@@ -54,6 +60,6 @@
   },
   "packageManager": "pnpm@10.28.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   }
 }

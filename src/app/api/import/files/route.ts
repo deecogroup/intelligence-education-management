@@ -10,7 +10,7 @@ import { errorResponse } from "@/lib/errors";
 import { authorize, handleStaffRoute } from "@/lib/permissions";
 
 // Import wizard step 1: upload a file (multipart: "file", "branchId", optional "kind":
-// "students" (default) or "enrolments", issue #30).
+// "students" (default), "enrolments" (#30) or "syllabus" (#91, with "courseId")).
 // 0007 order: signed-in staff (401) → same origin → input → role × branch (403, audited) → work.
 // Never logs the file or its contents.
 export function POST(request: Request) {
@@ -42,6 +42,11 @@ export function POST(request: Request) {
     if (!(file instanceof File) || !branchId.success || !kind.success) {
       return errorResponse("validation.invalid");
     }
+    // A syllabus import names the course it fills; other kinds take no course.
+    const courseId = z.uuid().optional().safeParse(form.get("courseId") ?? undefined);
+    if (!courseId.success || (kind.data === "syllabus") !== (courseId.data !== undefined)) {
+      return errorResponse("validation.invalid");
+    }
     // The branch sent by the client must be one of the user's (403 even if the UI was bypassed).
     authorize(session, "write", "import", branchId.data, { entity: { type: "import_job" } });
     if (file.size > MAX_FILE_BYTES) return errorResponse("import.too_large");
@@ -53,12 +58,13 @@ export function POST(request: Request) {
       uploadImportFile(importDeps(tx, request.headers), ctx, {
         branchId: branchId.data,
         kind: kind.data,
+        courseId: courseId.data,
         fileName: file.name,
         contentType: file.type || "application/octet-stream",
         bytes,
       }),
     );
-    if (!result.ok) return parseErrorResponse(result.error);
+    if (!result.ok) return result.status === 404 ? errorResponse("not_found") : parseErrorResponse(result.error);
     return Response.json(result, { status: 201 });
   });
 }

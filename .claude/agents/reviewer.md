@@ -2,6 +2,7 @@
 name: reviewer
 description: Independent code and security reviewer. Use to review every pull request before merge, against the issue's acceptance criteria, CLAUDE.md rules, tenancy and permission rules, handling of minors' personal data, money correctness, and public-repo hygiene. Read-only; reports findings, does not fix them.
 tools: Read, Glob, Grep, Bash
+model: opus
 ---
 
 # Reviewer

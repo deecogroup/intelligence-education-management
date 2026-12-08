@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { AUDIT_ACTIONS, AUDIT_RESTRICTED_ACTIONS, AUDIT_RESTRICTED_CATEGORIES, auditActionCategory } from "./actions";
+import { AUDIT_METADATA_SCHEMAS } from "./metadata";
+
+// Issue #227: entries whose metadata carries restricted figures are hidden by the database from
+// roles that may not read them (policy audit_log_restricted_read, migration 0034). These tests
+// keep AUDIT_RESTRICTED_ACTIONS complete; tests/db/audit-restricted.test.ts keeps it equal to
+// app_audit_action_category() in the database.
+
+/** Money keys carry `Vnd` (amounts in VND are integers, CLAUDE.md). */
+const MONEY_KEY = /vnd$/i;
+/** Words that suggest a figure of a restricted family (tuition, pay, commission). */
+const SUSPECT_KEY = /price|fee|amount|tuition|salary|wage|pay|commission|rate|bonus|discount|target/i;
+/**
+ * Keys of unrestricted actions that match SUSPECT_KEY but carry no figure, each reviewed.
+ * Adding a key here means deciding it reveals no price, fee, amount, pay or commission.
+ */
+const REVIEWED_NON_FIGURE_KEYS: Record<string, string> = {
+  "import.committed.pricesUnknown": "a count of enrolments saved without a price",
+  "student.viewed.tuitionShown": "a boolean: whether prices were in the response, not the prices",
+};
+
+const entries = () =>
+  AUDIT_ACTIONS.flatMap((action) => Object.keys(AUDIT_METADATA_SCHEMAS[action]).map((key) => ({ action, key })));
+
+describe("AUDIT_RESTRICTED_ACTIONS", () => {
+  it("lists only known actions and families", () => {
+    for (const [action, category] of Object.entries(AUDIT_RESTRICTED_ACTIONS)) {
+      expect(AUDIT_ACTIONS, action).toContain(action);
+      expect(AUDIT_RESTRICTED_CATEGORIES, action).toContain(category);
+    }
+  });
+
+  it("classifies every action whose metadata has a VND amount", () => {
+    for (const { action, key } of entries()) {
+      if (MONEY_KEY.test(key)) expect(auditActionCategory(action), `${action}.${key}`).not.toBeNull();
+    }
+  });
+
+  it("leaves no unreviewed figure-like key on an unrestricted action", () => {
+    const unreviewed = entries()
+      .filter(({ action, key }) => auditActionCategory(action) === null && SUSPECT_KEY.test(key))
+      .map(({ action, key }) => `${action}.${key}`)
+      .filter((k) => !(k in REVIEWED_NON_FIGURE_KEYS));
+    expect(unreviewed).toEqual([]);
+  });
+
+  it("keeps the reviewed list current", () => {
+    const present = new Set(entries().map(({ action, key }) => `${action}.${key}`));
+    for (const k of Object.keys(REVIEWED_NON_FIGURE_KEYS)) expect(present.has(k), k).toBe(true);
+  });
+
+  it("covers the tuition actions of issues #227, #83 and #85", () => {
+    expect(Object.keys(AUDIT_RESTRICTED_ACTIONS).sort()).toEqual(
+      [
+        "course.fee_changed",
+        "enrolment.created",
+        "payment.recorded",
+        "payment.voided",
+        "payment_schedule.changed",
+        "receipt.downloaded",
+      ].sort(),
+    );
+    expect(auditActionCategory("auth.sign_in")).toBeNull();
+  });
+});

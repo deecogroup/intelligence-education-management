@@ -175,6 +175,15 @@ describe("other resources", () => {
     expect(can(ctx("owner"), "write", "teachers", Y)).toBe(true);
   });
 
+  it("teacher timetable (#40): teachers their own, owner and branch managers their branches; sales, accountant and HR refused", () => {
+    expect(allowed("teacher_timetable", "read")).toEqual(["owner", "branch_manager", "teacher"]);
+    expect(allowed("teacher_timetable", "write")).toEqual([]);
+    expect(permissionScope(ctx("teacher"), "read", "teacher_timetable")).toBe("own");
+    for (const role of ["sales", "accountant", "hr"] as const) expect(can(ctx(role), "read", "teacher_timetable")).toBe(false);
+    expect(can(ctx("branch_manager"), "read", "teacher_timetable", Y)).toBe(false);
+    expect(can(ctx("teacher"), "read", "teacher_timetable", X, { subjectUserId: SOMEONE_ELSE })).toBe(false);
+  });
+
   it("settings and users: owner only", () => {
     for (const resource of ["settings", "users"] as const) {
       for (const action of PERMISSION_ACTIONS) expect(allowed(resource, action)).toEqual(["owner"]);

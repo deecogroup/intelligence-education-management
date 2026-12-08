@@ -619,7 +619,7 @@ describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
       await tx.unsafe(`ALTER TABLE import_job NO FORCE ROW LEVEL SECURITY; ALTER TABLE enrolment NO FORCE ROW LEVEL SECURITY;
         ALTER TABLE enrolment_price NO FORCE ROW LEVEL SECURITY; ALTER TABLE import_mapping NO FORCE ROW LEVEL SECURITY;
         ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY;
-        DELETE FROM audit_log WHERE action = 'import.student_enrolled';
+        DELETE FROM audit_log; -- also later migrations' actions committed by other test files
         DELETE FROM enrolment WHERE import_job_id IN (SELECT id FROM import_job WHERE kind = 'enrolments');
         DELETE FROM import_job WHERE kind = 'enrolments';
         DELETE FROM import_mapping WHERE kind = 'enrolments';

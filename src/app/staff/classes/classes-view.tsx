@@ -1,6 +1,7 @@
 "use client";
 
 import { PlusIcon, Trash2Icon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
@@ -33,7 +34,8 @@ const STATUS_VARIANT: Record<ClassStatus, "secondary" | "success" | "outline"> =
 };
 
 // Class list and form (issue #37). Desktop: a table; below the md breakpoint each class is a
-// card. Add and edit buttons exist only where the server says the user plans classes.
+// card. Add and edit buttons exist only where the server says the user plans classes. The class
+// code (desktop) and "Xem buổi học" (phone) open the class detail with its sessions (#38).
 export function ClassesView({
   classes,
   branches,
@@ -121,7 +123,9 @@ export function ClassesView({
                 {sorted.map((c) => (
                   <TableRow key={c.id} data-class={c.code}>
                     <TableCell>
-                      <div className="whitespace-nowrap font-medium">{c.code}</div>
+                      <Link href={`/staff/classes/${c.id}`} className="whitespace-nowrap font-medium text-primary underline-offset-4 hover:underline" aria-label={t("viewLabel", { code: c.code })}>
+                        {c.code}
+                      </Link>
                       <div className="text-xs text-muted-foreground">{c.name}</div>
                     </TableCell>
                     {showBranch && <TableCell>{branchName.get(c.branchId) ?? "—"}</TableCell>}
@@ -156,7 +160,14 @@ export function ClassesView({
                 <span className="text-muted-foreground tabular-nums">
                   {t("card.startSize", { date: formatDate(c.startDate), size: size(c) })}
                 </span>
-                {c.canEdit && <div className="flex gap-2 pt-1">{edit(c)}</div>}
+                <div className="flex gap-2 pt-1">
+                  <Button asChild variant="outline" size="sm" className={ROW_BUTTON}>
+                    <Link href={`/staff/classes/${c.id}`} aria-label={t("viewLabel", { code: c.code })}>
+                      {t("view")}
+                    </Link>
+                  </Button>
+                  {edit(c)}
+                </div>
               </li>
             ))}
           </ul>

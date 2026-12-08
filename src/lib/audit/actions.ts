@@ -87,6 +87,13 @@ export const AUDIT_ACTIONS = [
    * `portal_account`; masked phone it lost.
    */
   "portal.account_detached",
+  /**
+   * A parent or student opened a signed portal link from a message and a portal session started
+   * (issue #79, migration 0040). Actor = `anonymous`; entity = the `portal_account`. Masked
+   * phone of the account; never the token or its hash. Refusals of a live link (access removed)
+   * are `portal.sign_in_failed` with method `portal_link`.
+   */
+  "portal.link_sign_in",
   // Schedule chain (issues #35-#41, migration 0015_schedule_chain). Entity ids are the row ids;
   // metadata holds ids, dates, counts and enums only (./metadata.ts), never names or notes.
   /** A room was added (issue #35). Entity = the `room`. */
@@ -183,9 +190,114 @@ export const AUDIT_ACTIONS = [
    * lead becomes enrolled) and whether an active enrolment in the same course was overridden.
    */
   "enrolment.created",
+  /**
+   * Staff recorded an absence a parent announced (issue #96), or a parent or student reported
+   * one in the portal (issue #97, anonymous actor, `source: "portal"` and the portal account's
+   * id). Entity = the `absence_report` kept; metadata: its dates after any merge, how many
+   * existing reports were merged into it and how many sessions it covers. Never the reason (it
+   * may describe a minor's health).
+   */
+  "absence.recorded",
+  /** Staff deleted an announced absence before it started (issue #96 AC5). Entity = the `absence_report`. */
+  "absence.deleted",
+  /**
+   * The owner or a branch manager saved a course syllabus (issue #90 AC4). Entity = the
+   * `syllabus`; metadata: the course, how many lessons it now has, how many were added, changed
+   * and removed, and how many not-yet-taught sessions were linked again by number. Never the
+   * lesson texts.
+   */
+  "syllabus.changed",
+  /**
+   * A planner (owner, branch manager or sales of the class's branch) ran "re-link lessons" on a
+   * class (issue #99 AC2): every session not yet taught was linked again to the next syllabus
+   * lesson in date order (app_relink_class_lessons, migration 0026). Entity = the `class`;
+   * metadata: how many sessions changed lesson. Generation, syllabus saves and imports re-link
+   * too but log under their own actions.
+   */
+  "class.lessons_relinked",
+  /**
+   * The session's teacher or substitute saved its lesson report inside the attendance edit
+   * window (issue #92 AC2, defaults rows 22 and 40): first save or edit. Entity = the
+   * `lesson_report`; metadata: the class, the lesson reported on, the coverage, whether this
+   * save created the report, and which fields changed (LESSON_REPORT_AUDIT_FIELDS), never their
+   * texts. The parent message (#94) follows this event, and `lesson_report.corrected` with
+   * created = true (an owner's or branch manager's first save of a report).
+   */
+  "lesson_report.saved",
+  /**
+   * The owner or a branch manager created or changed a lesson report (issue #92 AC2): inside or
+   * after the teacher's window. Entity = the `lesson_report`; metadata as `lesson_report.saved`
+   * plus the previous coverage, whether it was after the window and the reason code
+   * (OVERRIDE_REASON_CODES; required after the window). Never the texts or a free-text reason.
+   */
+  "lesson_report.corrected",
+  /**
+   * Office staff recorded a payment (issue #72, app_record_payment): one payment, its receipt
+   * and a commission accrual request in one transaction. Entity = the `payment`; metadata: the
+   * enrolment, amount in VND (a restricted tuition figure, like `enrolment.created`), method,
+   * whether a note was entered and whether the payment left a credit (#84; never the note's
+   * text). Not written for an idempotent repeat.
+   */
+  "payment.recorded",
+  /**
+   * A payment was voided (issue #72, app_void_payment; defaults row 45). Entity = the
+   * `payment`; metadata: the enrolment, amount in VND and whether the void used the "own
+   * payment, same day" rule. The free-text reason stays on the payment row, never in the log.
+   */
+  "payment.voided",
+  /**
+   * Sales, a branch manager, an accountant or the owner saved an enrolment's payment schedule
+   * (issue #83, app_replace_payment_schedule, migration 0036): the instalments now add up to the
+   * agreed price. Entity = the `enrolment`; metadata: how many instalments the schedule has and
+   * how many were added, changed and removed, and their total in VND (= the agreed price at the
+   * time: a restricted tuition figure). Never dates or per-instalment amounts.
+   */
+  "payment_schedule.changed",
+  /**
+   * Office staff downloaded a receipt as a PDF (issue #85 AC6, getReceipt + the PDF route,
+   * migration 0039). Entity = the `receipt`; metadata: the payment and enrolment ids and whether
+   * the payment was voided (the PDF then carries "Đã huỷ"). Never the amount, the number's
+   * figures or any name: the receipt row holds them. Restricted as tuition anyway, because the
+   * entry itself says that an enrolment has a payment. Printing in the browser is not audited.
+   */
+  "receipt.downloaded",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/**
+ * Restricted families of ADR 0006 §2 (roles.md): tuition (prices, fees, payments), teacher pay
+ * and sales commission. An audit entry whose metadata carries a figure of a family is readable
+ * only by the roles that read that family (issue #227).
+ */
+export const AUDIT_RESTRICTED_CATEGORIES = ["tuition", "pay", "commission"] as const;
+
+export type AuditRestrictedCategory = (typeof AUDIT_RESTRICTED_CATEGORIES)[number];
+
+/**
+ * Audit actions whose metadata carries restricted figures, with their family. The database has
+ * the same list in app_audit_action_category() (migration 0034), and the RESTRICTIVE policy
+ * audit_log_restricted_read lets only the family's readers see these entries: tuition = owner,
+ * branch manager, accountant and sales of the entry's branch (any branch of theirs for an entry
+ * without a branch); never teacher, HR, portal, anonymous or system contexts.
+ * tests/db/audit-restricted.test.ts fails until both lists agree, and
+ * src/lib/audit/actions.test.ts fails when an action's metadata has a money key (`...Vnd`)
+ * but the action is not listed here. Adding an action here needs a migration (architect).
+ * No pay or commission action exists yet.
+ */
+export const AUDIT_RESTRICTED_ACTIONS = {
+  "course.fee_changed": "tuition",
+  "enrolment.created": "tuition",
+  "payment.recorded": "tuition",
+  "payment.voided": "tuition",
+  "payment_schedule.changed": "tuition",
+  "receipt.downloaded": "tuition",
+} as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
+
+/** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
+export function auditActionCategory(action: AuditAction): AuditRestrictedCategory | null {
+  return (AUDIT_RESTRICTED_ACTIONS as Partial<Record<AuditAction, AuditRestrictedCategory>>)[action] ?? null;
+}
 
 /**
  * What an entry is about (`audit_log.entity_type`). Table names for stored records; add a
@@ -211,6 +323,11 @@ export const AUDIT_ENTITY_TYPES = [
   "attendance",
   "guardian",
   "enrolment",
+  "absence_report",
+  "syllabus",
+  "lesson_report",
+  "payment",
+  "receipt",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -226,7 +343,8 @@ export type ImportFillableField = (typeof IMPORT_FILLABLE_FIELDS)[number];
 
 /**
  * Why a rule was overridden (defaults rows 22 and 24): an attendance correction after the
- * teacher's edit window (`attendance.corrected`), or a class filled past its maximum
+ * teacher's edit window (`attendance.corrected`), a lesson report correction
+ * (`lesson_report.corrected`, #92 AC2), or a class filled past its maximum
  * (`class.student_added`). A code, never free text: the audit log holds no prose. The list is
  * TypeScript only (no migration to change it); labels come from the glossary (ux-content).
  */
@@ -266,6 +384,26 @@ export const COURSE_AUDIT_FIELDS = [
 
 export type CourseAuditField = (typeof COURSE_AUDIT_FIELDS)[number];
 
+/**
+ * Lesson report fields named in `lesson_report.saved` and `lesson_report.corrected`
+ * metadata.fields (issue #92), as the camelCase columns of `lesson_report`, plus "exercises"
+ * (issue #93: any exercise of the report added, removed or changed, including its due date).
+ * Names only: the topic, content, carry-over, materials, teacher note and exercise texts are
+ * never logged.
+ */
+export const LESSON_REPORT_AUDIT_FIELDS = [
+  "syllabusLessonId",
+  "coverage",
+  "topic",
+  "coveredContent",
+  "carryOver",
+  "materials",
+  "teacherNote",
+  "exercises",
+] as const;
+
+export type LessonReportAuditField = (typeof LESSON_REPORT_AUDIT_FIELDS)[number];
+
 /** Student fields named in `student.updated` metadata.fields (issue #33). Names only. */
 export const STUDENT_AUDIT_FIELDS = [
   "fullName",
@@ -290,7 +428,7 @@ export type GuardianAuditField = (typeof GUARDIAN_AUDIT_FIELDS)[number];
 /**
  * Why a sign-in failed (`auth.sign_in_failed` metadata.reason and login_attempt.reason, whose
  * CHECK is generated from this list). Never the password itself. `account_disabled`: the account
- * is `disabled`; `account_not_active`: the account is still `invited` (issue #54, 0024). Both are
+ * is `disabled`; `account_not_active`: the account is still `invited` (issue #54, 0042). Both are
  * recorded only; the person signing in gets the same generic answer for every reason.
  */
 export const SIGN_IN_FAILURE_REASONS = [

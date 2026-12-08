@@ -423,8 +423,11 @@ describe("rollback of 0013 (drizzle/down/0013_course_catalogue.sql)", () => {
 
   it("restores the 0012 action list", async () => {
     const def = await ownerRolledBack(async (tx) => {
+      // Other test files commit audit rows with actions of later migrations (e.g. import.undone from
+      // syllabus-import-service); the down script restores an older action list, so the log is
+      // cleared inside this rolled-back transaction.
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY;
-        DELETE FROM audit_log WHERE action LIKE 'course.%'`);
+        DELETE FROM audit_log`);
       await tx.unsafe(downSql);
       const [r] = await tx<{ def: string }[]>`select pg_get_constraintdef(oid) as def from pg_constraint
         where conrelid = 'public.audit_log'::regclass and conname = 'audit_log_action_check'`;

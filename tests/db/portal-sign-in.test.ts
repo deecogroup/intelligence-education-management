@@ -1181,7 +1181,13 @@ describe("staff policies unchanged", () => {
       "guardian.tenant_isolation": "PERMISSIVE ALL public",
       "portal_account.portal_account_staff_delete": "RESTRICTIVE DELETE public",
       "portal_account.portal_account_staff_insert": "RESTRICTIVE INSERT iem_app",
-      "portal_account.restricted_portal_identity": "RESTRICTIVE ALL public",
+      // 0033_message_render: the app keeps the rule; the owner role (definers) gets it per
+      // command, its SELECT also admitting the system actor (the message worker's link lookup).
+      "portal_account.portal_account_owner_delete": "RESTRICTIVE DELETE iem_owner",
+      "portal_account.portal_account_owner_insert": "RESTRICTIVE INSERT iem_owner",
+      "portal_account.portal_account_owner_select": "RESTRICTIVE SELECT iem_owner",
+      "portal_account.portal_account_owner_update": "RESTRICTIVE UPDATE iem_owner",
+      "portal_account.restricted_portal_identity": "RESTRICTIVE ALL iem_app",
       "portal_account.tenant_isolation": "PERMISSIVE ALL public",
       "portal_account_student.portal_account_student_owner": "RESTRICTIVE ALL iem_owner",
       "portal_account_student.portal_account_student_staff_delete": "RESTRICTIVE DELETE iem_app",
@@ -1246,23 +1252,58 @@ describe("SECURITY DEFINER inventory", () => {
       "app_active_tenant_ids()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",
       "app_class_roster(p_class_id uuid, p_on date)",
+      "app_course_has_class_outside(p_course_id uuid)",
       "app_find_guardian_by_phone(p_phone text)",
       "app_guardian_is_unlinked(p_guardian_id uuid)",
       "app_import_match_students(p_phones text[])",
       "app_import_used_records(p_job_id uuid)",
+      // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
+      "app_lesson_report_prefill(p_class_session_id uuid)",
+      // 0033_message_render: the worker's fan-out targets and render values (system actor only).
+      "app_message_family_guardians(p_message_id uuid)",
+      // 0030_message_queue: recipient resolution and the enqueue checks (architecture.md §4).
+      "app_message_recipient(p_message_id uuid)",
+      "app_message_recipient_in_branch(p_student_id uuid, p_guardian_id uuid, p_branch_id uuid)",
+      "app_message_related_belongs(p_related_type text, p_related_id uuid, p_student_id uuid, p_branch_id uuid)",
+      "app_message_render_values(p_message_id uuid)",
+      // 0029_next_session_day: the exercise due date default (same gate and switch as the pre-fill).
+      "app_next_session_day(p_class_session_id uuid)",
       "app_next_student_codes(p_count integer)",
+      // 0037_absence_portal_notice_cancel: the portal absence form (#97): the sessions a report covers, and the report with its confirmation.
+      "app_portal_absence_sessions(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date)",
       "app_portal_account_student_ids(p_portal_account_id uuid)",
       "app_portal_children(p_portal_account_id uuid)",
       "app_portal_consent_status(p_portal_account_id uuid)",
+      // 0040_portal_links (#79): the worker mints a link (system actor only); the portal redeems one (anonymous only).
+      "app_portal_link_create(p_message_id uuid, p_token_hash text, p_target_path text)",
+      "app_portal_link_redeem(p_token_hash text, p_ip_bucket text, p_max_failures integer, p_window_minutes integer)",
       "app_portal_open_account(p_one_time_code_id uuid)",
+      "app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
       "app_portal_sign_in_eligible(p_phone text)",
       "app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)",
+      // 0031_portal_lessons: lesson detail and list, syllabus progress (read-only, #95).
+      "app_portal_student_lesson(p_portal_account_id uuid, p_student_id uuid, p_class_session_id uuid)",
+      "app_portal_student_lessons(p_portal_account_id uuid, p_student_id uuid, p_before_starts_at timestamp with time zone, p_before_session_id uuid, p_limit integer)",
       "app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)",
+      "app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)",
+      "app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid)",
+      // 0032_payments: the only writers of payment, receipt, receipt_counter and payment accrual
+      // requests (the app has SELECT only on them); bound by the tables' policies in the caller's context.
+      // 0038_payment_record (#84): no instalment argument; note and overpayment confirmation.
+      "app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_allow_overpayment boolean, p_idempotency_key uuid)",
+      // 0036_payment_schedule_edit: the only writer of payment_schedule (the app has SELECT only);
+      // bound by the table's policies in the caller's context.
+      "app_replace_payment_schedule(p_enrolment_id uuid, p_expected_stamp text, p_instalments jsonb)",
+      "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
       "app_student_codes_taken(p_codes text[])",
+      // 0040_portal_links (#230 item 3): the tenant's subdomain for the portal address (system actor only).
+      "app_tenant_subdomain()",
+      "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
       "class_session_busy_sync()",
+      "lesson_report_relink()",
       "resolve_tenant(p_subdomain text)",
     ]);
     for (const f of r) {
@@ -1272,20 +1313,63 @@ describe("SECURITY DEFINER inventory", () => {
     }
     const portal = r.filter((f) => f.name.startsWith("app_portal_"));
     expect(portal.map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      // 0037_absence_portal_notice_cancel: read-only list of the sessions a report would cover.
+      ["app_portal_absence_sessions", pinned, true, "s"],
       ["app_portal_account_student_ids", pinned, true, "s"],
       ["app_portal_children", pinned, true, "s"],
       ["app_portal_consent_status", pinned, true, "s"],
+      // 0040_portal_links: writes one portal_link_token (system actor only).
+      ["app_portal_link_create", pinned, true, "v"],
+      // 0040_portal_links: marks a link used, counts code_check_failure, syncs portal_account_student (anonymous only).
+      ["app_portal_link_redeem", pinned, true, "v"],
       ["app_portal_open_account", pinned, true, "v"],
-      // 0020_portal_consent: the only portal definer besides sign-in that writes (consent_record).
+      // 0037_absence_portal_notice_cancel: writes one portal absence_report and its absence_confirmation message.
+      ["app_portal_record_absence", pinned, true, "v"],
+      // 0020_portal_consent: writes consent_record.
       ["app_portal_record_consent", pinned, true, "v"],
       ["app_portal_sign_in_eligible", pinned, true, "s"],
       ["app_portal_student_classes", pinned, true, "s"],
+      // 0031_portal_lessons: lesson reports, exercises and syllabus progress, read-only.
+      ["app_portal_student_lesson", pinned, true, "s"],
+      ["app_portal_student_lessons", pinned, true, "s"],
       ["app_portal_student_sessions", pinned, true, "s"],
+      // 0022_student_care: a child's course syllabus, read-only.
+      ["app_portal_student_syllabus", pinned, true, "s"],
+      ["app_portal_student_syllabus_progress", pinned, true, "s"],
     ]);
     // Added by 0015_schedule_chain: pinned, callable by the app, read-only.
-    for (const f of r.filter((x) => x.name.startsWith("app_class_roster") || x.name.startsWith("app_session_roster"))) {
+    // ... and app_session_absences by 0022_student_care (excused pre-fill).
+    for (const f of r.filter((x) => ["app_class_roster", "app_session_roster", "app_session_absences"].some((n) => x.name.startsWith(n)))) {
       expect([f.config, f.app, f.volatility], f.name).toEqual([pinned, true, "s"]);
     }
+    // Added by 0030_message_queue, all read-only: the message worker's recipient lookup (system
+    // actor only), and the boolean recipient-in-branch and related-record checks of the message
+    // INSERT policy.
+    expect(r.filter((x) => x.name.startsWith("app_message_re")).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      ["app_message_recipient", pinned, true, "s"],
+      ["app_message_recipient_in_branch", pinned, true, "s"],
+      ["app_message_related_belongs", pinned, true, "s"],
+      // 0033_message_render: the worker's render values (system actor only, read-only);
+      // 0037 added the `cancelled` column (#98).
+      ["app_message_render_values", pinned, true, "s"],
+    ]);
+    // 0033_message_render: the worker's fan-out targets (system actor only, read-only).
+    expect(r.filter((x) => x.name.startsWith("app_message_family")).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      ["app_message_family_guardians", pinned, true, "s"],
+    ]);
+    // Added by 0032_payments: pinned, callable by the app, writing (volatile).
+    expect(r.filter((x) => /^app_(record|void)_payment\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      ["app_record_payment", pinned, true, "v"],
+      ["app_void_payment", pinned, true, "v"],
+    ]);
+    // Added by 0036_payment_schedule_edit: pinned, callable by the app, writing (volatile).
+    expect(r.filter((x) => x.name.startsWith("app_replace_payment_schedule(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
+      [pinned, true, "v"],
+    ]);
+    // Added by 0040_portal_links: read-only, system actor only.
+    expect(r.filter((x) => x.name.startsWith("app_tenant_subdomain(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
+      [pinned, true, "s"],
+    ]);
     // Trigger functions are not callable by the app.
     for (const f of r.filter((x) => x.name.endsWith("_guard()") || x.name.endsWith("_sync()"))) {
       expect(f.app, f.name).toBe(false);

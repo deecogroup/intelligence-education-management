@@ -9,6 +9,7 @@ Decision records:
 - `docs/decisions/0007-api-conventions.md` – Server Actions vs Route Handlers, errors, pagination, wire formats, idempotency
 - `docs/decisions/0009-message-channels-and-deploy-env.md` – `DEPLOY_ENV`, `OTP_CHANNEL`, one-time code channel adapter, fake outbox, message send log
 - `docs/decisions/0010-portal-sign-in.md` – portal sign-in: eligibility, accounts created at sign-in, one-time code rules, portal sessions
+- `docs/decisions/0011-message-queue-and-templates.md` – pg-boss queue, message, templates and settings, enqueue by staff, signed portal links, `message_send_log` for one-time codes only; amended for #80: the worker's render read path, fan-out of student requests to guardians (`forwarded`), the worker shares `iem_app` and the pg-boss grants plan
 
 ## 1. Tenancy model
 
@@ -89,8 +90,8 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 | `actorType` | `userId` / `role` | `branchIds` | Built by | Reaches |
 |---|---|---|---|---|
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
-| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, §4) and tenant-level rows; no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
-| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables, no student records, tuition or schedule writes (no role); commission and other helpers that name `system` (§5) |
+| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, §4; `portal_link_token` only through `app_portal_link_redeem` and the cleanup delete since `0040`) and tenant-level rows; no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
+| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (portal links only through `app_portal_link_create`, `0040`), no student records, tuition or schedule writes (no role); reads, inserts (fan-out to guardians, ADR `0011` §3a) and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`), `app_message_render_values` and `app_message_family_guardians` (`0033`), `app_portal_link_create` and `app_tenant_subdomain` (`0040`); reads, updates or deletes no `portal_link_token` row itself (only `app_portal_link_create`, as the owner role, ends a message's earlier links); commission and other helpers that name `system` (§5) |
 | `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
 
 - A context with `userId: null` **must** say `anonymous` or `system`; there is no implicit
@@ -256,6 +257,15 @@ Constraints (migration `0003_audit_log_actor_action_user_agent`):
 - `user_agent text` (nullable, at most 256 characters; 0004-auth §5) holds the request's user
   agent as a column, not in `data`.
 
+Restricted entries (migration `0034_audit_restricted_read`, issue #227): entries whose metadata
+carries a tuition, pay or commission figure are read only by that family's readers (`0006` §2).
+`app_audit_action_category(action)` is the one SQL list (today: `course.fee_changed`,
+`enrolment.created`, `payment.recorded`, `payment.voided`, all `tuition`), mirrored by
+`AUDIT_RESTRICTED_ACTIONS` in `src/lib/audit/actions.ts`; the RESTRICTIVE policy
+`audit_log_restricted_read` hides them from teacher, HR, portal, anonymous and system contexts.
+A new action whose metadata has a money key (`...Vnd`) or a figure-like key must be classified
+(unit test `src/lib/audit/actions.test.ts`) and needs a migration. Details in §4.
+
 Data migrations on `audit_log` must lift `FORCE ROW LEVEL SECURITY` for their UPDATEs inside
 the migration transaction (`NO FORCE` ... `FORCE`): the owner role is subject to RLS too, and
 without a tenant context its UPDATEs silently match no rows.
@@ -331,7 +341,7 @@ Staff sign-in uses tables from two migrations: `0004_schema_v2_records` (`sessio
   later is a `SECURITY DEFINER` lookup by token hash.
 - **Without a trusted proxy (`TRUSTED_PROXY_HOPS=0`) the per-IP limit is off**; the server logs
   a warning on the first sign-in in production.
-- **`invited` users** are recorded as `account_not_active` (issue #54, `0024`), `disabled`
+- **`invited` users** are recorded as `account_not_active` (issue #54, `0042`), `disabled`
   users as `account_disabled`. The person signing in gets the same generic answer for both.
 
 ## 3. Migrations
@@ -360,11 +370,11 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`), message queue (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise`, `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()`), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -649,8 +659,8 @@ active `teacher` profile (NULL for any other role), and the policies compare it 
   the class `cancelled`, set `left_on`). Teacher links do not cascade from `teacher`.
   An enrolment placed in a class cannot be deleted (the roster key does not cascade), which
   is also what defaults row 18 means by "used" for import undo.
-- `class_session.syllabus_lesson_id` has no foreign key yet; slice B adds it with
-  `syllabus_lesson` (week 3, architect migration).
+- `class_session.syllabus_lesson_id` is a foreign key to `syllabus_lesson` since `0022`
+  (issue #73; see "Migrated: student care").
 
 **Session generation (slice C, #38).** `class_pattern` stores ISO `weekday` (1 = Monday),
 local `start_time` and `end_time`, and `time_zone` (filled from `tenant.time_zone` on insert).
@@ -701,8 +711,9 @@ Rollback refuses while `audit_log` holds any of its actions; teacher display nam
   (entity `attendance`, previous and new status, `afterWindow`, `reasonCode`). Reasons for
   overrides (defaults rows 22 and 24) are `OVERRIDE_REASON_CODES`, never free text. Metadata
   keys avoid the sanitiser's person words (`maxSize`, not `maxStudents`) and `session`.
-- **Schema:** `teacher.display_name` (optional, shown in the portal as
-  `coalesce(display_name, full_name)`); `class_session_tenant_class_starts_key` (one session
+- **Schema:** `teacher.display_name` (optional, the only teacher name the portal shows; since
+  `0035` NULL when unset, never `full_name`: see "Migrated: portal teacher names");
+  `class_session_tenant_class_starts_key` (one session
   per class and start: a repeated or concurrent generation fails with `23505`);
   `class_enrolment_tenant_enrolment_open_key` (an enrolment has at most one roster row without
   `left_on`).
@@ -1062,6 +1073,56 @@ by the owner, a branch manager or sales at the job's branch. Tested as `iem_app`
   and later the message queue (under `withSystemActor`); no `INSERT ... RETURNING` (the
   owner-only SELECT policy would refuse it).
 
+### Migrated: message queue, templates and portal links (issue #74, `drizzle/0030_message_queue.sql`, ADR `0011`)
+
+Journal idx 28, tag `0030_message_queue` (snapshot chained to 0029's; number 0028 is unused). Rollback
+`drizzle/down/0030_message_queue.sql` is exact (drops the five tables with their rows and
+restores the three `0009` owner-role policies, then drops the functions those tables' policies
+and triggers use). No audit actions. Tested as `iem_app` in
+`tests/db/message-queue.test.ts`.
+
+| Table | Owner | Scope (RLS) | Extra restriction | App grants |
+|---|---|---|---|---|
+| `message_template_default` | Platform (integrations, content from ux-content #82) | none: platform data, no `tenant_id`, RLS forced | read by any app context with a tenant; written only by the owner role with no tenant context (`message_template_default_sync`, the template sync); trigger `message_template_default_guard`: a stored revision only switches `active` | S |
+| `message_template` | Platform | tenant | INSERT, UPDATE by the owner (`user` actor), INSERT stamped `created_by` = self; no DELETE (restrictive `USING (false)`); trigger `message_template_guard` (every role, incl. `iem_owner`): a stored revision only switches `active` | S I, U on `active`, `updated_at` |
+| `message_setting` | Platform | tenant | INSERT, UPDATE, DELETE by the owner only, stamped `updated_by` = self | S I D, U on `sending_mode`, `enabled`, `version`, `updated_by`, `updated_at` |
+| `message` | Platform | branch | SELECT: `system`, or owner and branch managers; INSERT: `system`, or owner, branch manager, accountant, sales, teacher, each only for the types of its role (`app_message_type_allowed`, `MESSAGE_TYPES_BY_ROLE`, ADR `0011` §3: no tuition messages from teachers), with `requested_by` = self and only a queued request (`params = '{}'`, `occasion = ''`; no text, status, channel, template, cost, provider id, error, attempt); for every actor the recipient belongs to the branch (`app_message_recipient_in_branch`: student's home branch or an enrolment there; a guardian linked to the student, and only for owner, branch manager, accountant, sales or `system`, so a teacher enqueues student recipients only); for staff the related record exists, is in the branch and belongs to the student (`app_message_related_belongs`); `related_type` in `MESSAGE_RELATED_TYPES`, the related type the message type's own (`message_type_related_check`, `MESSAGE_RELATED_TYPE_OF`) and a consent request only to a guardian (CHECKs, every actor); UPDATE: `system` only; DELETE: nobody (restrictive `USING (false)`); trigger `message_guard` (final statuses frozen, only delivery columns change, attempts never down, provider id and cost never replaced) | S I, U on the delivery columns |
+| `portal_link_token` | Platform (sign-in table) | tenant | SELECT, UPDATE: `anonymous` only (since `0040` also `system` when `current_user` is the owner role, i.e. inside `app_portal_link_create`); DELETE: `anonymous`, used or expired links only (cleanup); INSERT: `system` only (plain INSERT, no `RETURNING`); since `0040` these policies bind only the definers `app_portal_link_create`/`app_portal_link_redeem` (the app role keeps DELETE and SELECT of `tenant_id` and `expires_at`, see "Migrated: signed portal links"); `expires_at` at most 30 days after `created_at` (CHECK); trigger `portal_link_token_guard` (new link unused, created now; then only `used_at` NULL to now() once and `expires_at` earlier) | D, S on `tenant_id`, `expires_at` (since `0040`; was S I D, U on `used_at`, `expires_at`) |
+
+- **Idempotency** (#80 AC6): `message_idempotency_key`, `UNIQUE NULLS NOT DISTINCT (tenant_id,
+  related_type, related_id, message_type, occasion, recipient_kind, student_id, guardian_id)`.
+  Staff enqueue with `INSERT ... ON CONFLICT DO NOTHING` and without `RETURNING` (they cannot
+  read messages). Staff rows have `occasion = ''`, so one message per related record, type and
+  recipient; occasions (`d14`, `d7`) are for system reminder jobs.
+- **Params:** staff rows carry no `params`; the worker derives every template value from the
+  related record as `system` (ADR `0011` §3), so no staff context puts text in front of a family.
+- **Functions:** `app_message_rules(p_message_type text, p_at timestamptz DEFAULT now())
+  RETURNS TABLE (message_type, sending_mode, enabled, quiet_hours_start time, quiet_hours_end
+  time, time_zone, quiet_until timestamptz)` (invoker, pinned `search_path`; tenant settings
+  `messaging.quiet_hours_start_minute` / `_end_minute`, defaults 1260 / 420);
+  `app_message_recipient(p_message_id uuid) RETURNS TABLE (recipient_kind, phone, linked,
+  in_branch, message_recipient, recipient_allowed, student_status, messages_consent)` (definer,
+  `system` actor only; `phone` is NULL unless linked, in the branch and allowed by the student's
+  `message_recipient`; the consent request always goes to a guardian);
+  `app_message_recipient_in_branch(p_student_id, p_guardian_id, p_branch_id) RETURNS boolean`
+  (definer, boolean only, used by `message_insert`);
+  `app_message_related_belongs(p_related_type, p_related_id, p_student_id, p_branch_id) RETURNS
+  boolean` (definer, boolean only, under the caller's request context; bypasses only the
+  `iem_app`-only `class_enrolment_not_teacher` for the roster check, repeats
+  `absence_report_select`, and needs the tuition read right for an enrolment; used by
+  `message_insert` for staff; the worker re-checks every message before rendering and records
+  `related_mismatch`, ADR `0011` §3); `app_message_type_allowed(p_message_type) RETURNS
+  boolean` (invoker, the role × type table). For the definers the
+  owner-role policies `guardian_owner_select`, `student_guardian_owner_select`,
+  `consent_record_owner_select` admit `system` as well as `anonymous`; `iem_app` policies are
+  unchanged.
+- **Cascades:** `message` goes with its student or guardian (import undo deletes rows created by
+  mistake) and its tenant; `portal_link_token` with its portal account or message.
+- **TypeScript lists** (`schema.ts`): `MESSAGE_TYPES`, `CONSENT_EXEMPT_MESSAGE_TYPES`,
+  `MESSAGE_SENDING_MODES`, `MESSAGE_RECIPIENT_KINDS`, `MESSAGE_TEMPLATE_CHANNELS`,
+  `MESSAGE_RELATED_TYPES`, `MESSAGE_RELATED_TYPE_OF`, `MESSAGE_TYPES_BY_ROLE`, `MESSAGE_STATUSES`, `MESSAGE_FINAL_STATUSES`, `MESSAGE_ERRORS`,
+  `MESSAGE_QUIET_HOURS_*_SETTING`, `MESSAGE_QUIET_HOURS_DEFAULTS`.
+
 ### Migrated: student list and profile (issue #32, `drizzle/0014_student_list_and_profile.sql`)
 
 - `app_fold_text(text)`: the shared database helper for accent- and case-insensitive search
@@ -1184,11 +1245,1039 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
   list and agreed price, `priceOverridden`, `reasonCode` (`PRICE_OVERRIDE_REASON_CODES`, a code
   only), `previousStatus`, `duplicateOverridden`. The rollback refuses while such entries exist.
 - Tested as `iem_app` in `tests/db/manual-enrolment.test.ts`.
+### Migrated: student care (issue #73, `drizzle/0022_student_care.sql`)
 
-### Migrated: sign-in reason for invited users (issue #54, `drizzle/0024_sign_in_not_active_reason.sql`)
+Schema v3 part 2 for slice B (#90-#97). Generated DDL plus hand-written policies, guards and
+two definer functions. No audit actions (the slice stories add theirs with their own
+migration: `syllabus.changed` #90, lesson report and absence actions #92/#96). Rollback
+`drizzle/down/0022_student_care.sql` is reversible; the five tables' rows and the
+session-to-lesson links are lost (the links are cleared first so 0022 can be re-applied).
+Journal: idx 21, tag `0022_student_care`, after `0021_manual_enrolment` (snapshot chained to 0021's).
 
-- Journal order: idx 21 after 0021_manual_enrolment (snapshot `prevId` = 0021's). File number
-  0022 is reserved by the student-care migration in flight; whichever merges second takes the
+| Table | Owner | Scope (RLS) | Extra restriction | App grants |
+|---|---|---|---|---|
+| `syllabus` (one per course) | B | tenant (every actor of the tenant reads, like `course`) | writes `app_can_manage_course(course_id)`: owner; branch manager for a course offered only at their branches (defaults row 30, #90) | S I D, U on `version`, `updated_at` |
+| `syllabus_lesson` | B | tenant | as `syllabus` (the lesson carries its syllabus's `course_id`, composite key); removed with its syllabus; a lesson referenced by a session or a lesson report cannot be deleted (`23503`) | S I D, U on `sequence_no`, `title`, `vocabulary`, `grammar`, `skills`, `materials`, `planned_exercises`, `extra_content`, `version`, `updated_at` |
+| `lesson_report` (one per session) | B | branch | reads `app_can_read_lesson_report(class_session_id)`: student-records roles, teacher or substitute of the session; **not HR** (defaults row 42, #73 AC5). Inserts and updates `app_can_write_lesson_report(class_session_id)`: owner, branch manager at any time; the effective teacher inside the attendance window (`app_attendance_teacher_may_write`, defaults rows 22, 40). Delete: owner, branch manager | S I D, U on `syllabus_lesson_id`, `coverage`, `topic`, `covered_content`, `carry_over`, `materials`, `teacher_note`, `version`, `updated_at` |
+| `exercise` | B | branch | same read and write helpers as the report (it carries the report's session and branch); delete also by the effective teacher inside the window (#93 "untick"); removed with its report | S I D, U on `sort_order`, `title`, `instructions`, `link`, `due_date`, `version`, `updated_at` |
+| `absence_report` | B | branch | `TO iem_app`: reads `app_can_see_student_records()`; writes `app_can_write_student_records()` (owner, branch manager, sales; the accountant reads only; HR and teachers nothing, #96 AC6) | S I D, U on `from_date`, `to_date`, `class_session_id`, `reason`, `status`, `version`, `updated_at` |
+
+- **Content fields are generic** while owner questions defaults rows 49 (syllabus format) and
+  50 (lesson report contents) are open: `syllabus_lesson` has text `vocabulary`, `grammar`,
+  `skills`, JSON arrays `materials` and `planned_exercises`, and a JSON object `extra_content`
+  for further columns of a center's file; `lesson_report` has `topic`, `coverage`
+  (`full`/`partial`), JSON objects `covered_content` and `carry_over` (only when partial),
+  `materials` (array) and `teacher_note`. The database checks only the JSON type; slice B owns
+  the element shapes (zod) and must render links as http(s) only (`exercise.link` is checked
+  `^https?://`, links inside JSON are not).
+- **Lesson numbers** are unique per syllabus and the key is not deferrable (Drizzle cannot
+  declare it): reorder in two statements (move the affected rows above the highest number,
+  then to their final numbers).
+- **Session links** (#73 AC2): `class_session_syllabus_lesson_fk` (`(tenant_id,
+  syllabus_lesson_id)`, no cascade) plus trigger `class_session_syllabus_guard` (AFTER INSERT
+  OR UPDATE OF `syllabus_lesson_id`): the lesson must belong to the syllabus of the class's
+  course. Teachers still cannot change the link (`class_session_guard`). Deleting a lesson
+  that a session points at fails, so the syllabus editor (#90 AC3) first clears or re-links
+  the untaught sessions through slice C's function; a lesson of a taught session is only
+  edited. Changing a class's course while its sessions are linked is slice C's to prevent.
+- **Guards** (SECURITY INVOKER, revoked from PUBLIC): `lesson_report_guard` (BEFORE INSERT OR
+  UPDATE) stamps `saved_by` (the signed-in user) and `saved_at` on every save, refuses a
+  session the writer cannot see (`42501`) or a cancelled one, and a lesson of another course;
+  `exercise_guard` (BEFORE INSERT OR UPDATE OF `due_date`) refuses a due date before the
+  session's local date (#93 AC3); `absence_report_stamp` (BEFORE) stamps `recorded_by` on
+  insert and keeps it; `absence_report_guard` (AFTER, so RLS refuses other branches first)
+  requires the student to be visible to the writer **at the report's branch**, and a
+  one-session report (`class_session_id`) to cover exactly that session's local date. If the
+  session is deleted (regeneration), `class_session_id` is set NULL and the report falls back
+  to its dates.
+- **Excused pre-fill (#73 AC4): a database read function, not stored state.**
+  `app_session_absences(p_class_session_id)` returns, per student on the session's roster that
+  day, the absence report that applies (its one session, or a date range containing the
+  session's local date; a `recorded` report before a `needs_review` one, newest first). Slice B's
+  attendance sheet pre-marks `recorded` rows as excused with the reason and flags
+  `needs_review` rows; the absent-notice job (#98) skips students with a `recorded` row.
+  Nothing writes `attendance` automatically: the teacher confirms every student (spec 01),
+  and a report recorded after the sheet was saved shows on the next load. Callers: student-records
+  roles, the session's teacher or substitute, the `system` actor; HR and anonymous get nothing.
+  It is the only way teachers see absence data (they cannot read `absence_report`).
+- **Not HR** (defaults row 42, #73 AC5): HR reads no lesson report, exercise or absence report
+  and gets no rows from `app_session_absences`. Note that `0015` (#41 AC7) let HR read
+  `attendance` and session rosters, which row 42's default ("HR sees none") contradicts; that
+  is unchanged here and is an open question for the owner (§5).
+- **Functions** (STABLE; definers owned by `iem_owner`, `search_path` pinned, EXECUTE for
+  `iem_app` only):
+
+```sql
+app_can_read_lesson_report(p_class_session_id uuid) RETURNS boolean   -- invoker
+app_can_write_lesson_report(p_class_session_id uuid) RETURNS boolean  -- invoker; the UI's "can edit"
+app_session_absences(p_class_session_id uuid)                         -- SECURITY DEFINER
+  RETURNS TABLE (student_id uuid, absence_report_id uuid, status text, reason text)
+-- Portal (anonymous actor of the tenant with the signed-in account, like 0015; 42501 otherwise):
+app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)
+  RETURNS TABLE (course_id uuid, course_name text, syllabus_lesson_id uuid, sequence_no smallint,
+                 title text, vocabulary text, grammar text, skills text, materials jsonb,
+                 planned_exercises jsonb, extra_content jsonb)
+  -- lessons of the courses of the student's current classes (as app_portal_student_classes)
+```
+
+- **Deferred (§5):** portal reads of lesson reports, exercises and syllabus progress (#95,
+  landed in `0031`), the portal absence form (#97) and automatic (Zalo, email) absence reports (week 4).
+- **Left to slice code:** one report per session (`lesson_report_tenant_session_key`; lock
+  then insert or update, not upsert, since `0027`); the next session's pre-fill is
+  `app_lesson_report_prefill` (`0027`, #92 AC3); default due
+  date (next session); merging overlapping absence reports (#96 AC4: widen one, delete the
+  other, one transaction); "no sessions in the range" messages; audit entries with reasons for
+  late corrections.
+
+### Migrated: syllabus import (issue #91, `drizzle/0025_syllabus_import.sql`)
+
+A third import kind, `syllabus`, writes the lessons of **one** course's syllabus with the same
+wizard, job tracking, audit and undo as #28/#31. Journal idx 24, tag `0025_syllabus_import`
+(snapshot chained to 0024's). Rollback `drizzle/down/0025_syllabus_import.sql` is exact and
+refuses while an import job or saved mapping of kind `syllabus` exists. Tested as `iem_app` in
+`tests/db/syllabus-import-schema.test.ts`.
+
+- **Scope:** `import_job`/`import_row` stay branch-scoped (job branch = the user's current
+  branch); the syllabus is tenant-level (0022). Every student-records role of the branch still
+  reads the job in the history.
+- **Columns:** `import_job.course_id` (FK `import_job_course_fk` to `course`, no cascade; set on
+  INSERT only, no app UPDATE grant; `import_job_course_check`: set iff `kind = 'syllabus'`),
+  `import_job.syllabus_mode` (`append | replace`, `SYLLABUS_IMPORT_MODES`; NULL until the check
+  step, app may change it until the commit; `import_job_syllabus_mode_committed_check`: required
+  for `committed`/`undone`), `import_job.undo_data` (JSON object; job-level undo data, written
+  only by the committing transaction), `import_row.syllabus_lesson_id` (FK to `syllabus_lesson`,
+  `ON DELETE SET NULL (syllabus_lesson_id)`; a result like `enrolment_id`),
+  `syllabus.last_write_xact` and `syllabus_lesson.last_write_xact` (stamps). New app grants:
+  UPDATE (`syllabus_mode`, `undo_data`) on `import_job`; UPDATE (`last_write_xact`) on
+  `syllabus` (for the stamp trigger; the stamp overwrites whatever is sent).
+- **Who (#91 AC5):** trigger `import_job_syllabus_guard` (BEFORE INSERT OR UPDATE) refuses any
+  write of a `syllabus` job unless `app_can_manage_course(course_id)` (owner; branch manager for
+  a course offered only at their branches with no class elsewhere, 0024): `42501`, also for
+  sales, whom `import_job_status_guard` admits for the other kinds. `import_row_result_guard`
+  refuses client writes of a syllabus job's rows on the same rule. `app_import_used_records`
+  refuses such callers with `42501`.
+- **Stamps:** `<table>_stamp_write_xact` on `syllabus` and `syllabus_lesson`; trigger
+  `syllabus_lesson_stamp_syllabus` (AFTER INSERT/UPDATE/DELETE, invoker) also stamps the
+  lesson's syllabus, so `syllabus.last_write_xact` is the last transaction that changed the
+  syllabus or any lesson (including a delete, and writers that do not bump `version`).
+- **Commit** (one transaction, after `update import_job set syllabus_mode = $mode` and
+  `status = 'committed'`): lock the syllabus row (`for update`), insert it if missing, else
+  bump `version` (the editor's lock: an open editor gets `conflict.stale`). Append: insert the
+  file's lessons numbered after the last one. Replace: refuse early (friendly error) if a lesson
+  is taught or reported (`taughtLessonIds` of the editor); snapshot every existing lesson
+  (`id, sequence_no, title, vocabulary, grammar, skills, materials, planned_exercises,
+  extra_content, version, created_at`) into `import_job.undo_data` (`{"removedLessons": [...]}`),
+  park them (`sequence_no + 10000`), insert the file's lessons 1..n, re-link the sessions not
+  yet taught by number (the editor's `relinkSessions`), delete the parked lessons (the foreign
+  keys from `class_session` and `lesson_report` still refuse a referenced lesson, `23503`).
+  Each `import_row` gets `status = 'imported'` and `syllabus_lesson_id` (only while the job is
+  committed by this transaction, only a lesson of the job's course).
+- **Used check:** `app_import_used_records` for kind `syllabus` locks the syllabus row and the
+  job's lessons and returns (`student_id` NULL): `syllabus` `edited` (stamp is not the job's
+  `committed_xact`, or a created lesson no longer exists), `course` `edited` (no syllabus any
+  more), `syllabus_lesson` `edited | taught | lesson_report`. Any later editor save or import
+  blocks the undo (fail closed; also an earlier job whose lessons a later replace removed and
+  whose undo restored them).
+- **Undo order:** (1) lock the job, 404/409; (2) `app_import_used_records`: any row, refuse;
+  (3) `status = 'undone'`; (4) lock the syllabus row, bump `version`; park the created lessons;
+  re-insert `undo_data.removedLessons` with their ids and values (replace); re-link the
+  sessions not yet taught by number excluding the parked lessons; delete the created lessons
+  (`import_row.syllabus_lesson_id` is cleared by the foreign key); (5) rows `undone`;
+  (6) `import.undone`. A session marked taught concurrently makes step 4 fail (`23503`): the
+  transaction rolls back.
+- **Audit:** no new actions; `import.uploaded/checked/committed/undone` with `kind: 'syllabus'`
+  (counts-only metadata keys are the service's to add in `src/lib/audit/metadata.ts`).
+
+### Migrated: lesson links follow the syllabus (issue #99, `drizzle/0026_lessons_relinked.sql`)
+
+One SQL rule sets `class_session.syllabus_lesson_id` for every session not yet taught; every
+path calls it instead of writing links itself: session generation (#38), the planners'
+"re-link lessons" action (#99 AC2), the syllabus editor (#90) and the syllabus import and its
+undo (#91), later the lesson report (#92) and session cancel/move. It replaces the
+"lesson n = session n" `relinkSessions` of `src/features/syllabus/service.ts` (defaults rows 90
+and 93). Journal idx 25, tag `0026_lessons_relinked` (snapshot chained to 0025's). Rollback
+`drizzle/down/0026_lessons_relinked.sql` drops the functions, the trigger and the audit action; it refuses
+while `audit_log` holds `class.lessons_relinked`; links already written stay. Tested as
+`iem_app` in `tests/db/lesson-relink.test.ts`.
+
+- **Rule, per class:** sessions in order of `starts_at`, then `sequence_no`, then `id`, with a
+  pointer `next = 1`. Taught: link unchanged (AC5); with lesson L, `next = L.sequence_no + 1`, or
+  `L.sequence_no` when its lesson report has `coverage = 'partial'` (AC3); without a lesson,
+  `next + 1`, or unchanged when its report is partial (AC2, defaults row 94, a guess).
+  Cancelled: no lesson (AC4). Scheduled or moved: the lesson numbered `next` of the course's
+  syllabus, none past the last lesson or without a syllabus (AC1); `next + 1`. Moves and
+  holiday pushes are handled by the date order. Parked lessons (`sequence_no + 10000`, import
+  replace and undo) are never reached.
+- **Who:** SECURITY INVOKER; the caller must pass `app_can_plan_schedule()` (owner, branch
+  manager, sales; defaults row 41) and `app_can_see_student_records()` (it reads lesson report
+  coverage): `42501` otherwise (teachers, HR, accountants), before anything is read. The class
+  must be one the caller may update (`SELECT ... FOR UPDATE` under RLS): `P0002` for another
+  branch's or tenant's class. `class_session_guard` and `class_session_syllabus_guard` still
+  apply to each write.
+- **Lock order (every path):** (syllabus row →) course row → the course's classes (id order) →
+  their sessions (class id, then walk order) → lessons. The relink takes the class row
+  `FOR UPDATE` (session generation already holds it), then its sessions `FOR NO KEY UPDATE`;
+  its updates key-share the linked lessons. A syllabus writer (editor, import and undo) writes
+  the syllabus row first (lock + version bump, before any lesson: keep it so), and the trigger
+  `syllabus_lock_course_plan` (BEFORE INSERT OR UPDATE ON syllabus) then locks the course row
+  `FOR UPDATE` (class and enrolment inserts key-share it, so a class created meanwhile is
+  generated before or after the save, never against half-renumbered lessons) and every class
+  and session of the course, before it renumbers or deletes a lesson. So no writer holds a
+  lesson while waiting for a class (deadlock with a relink or regeneration, #99 review). The
+  relink does not lock the syllabus row: a row lock needs the syllabus UPDATE policy
+  (`app_can_manage_course`), which sales and some branch managers fail (they would read "no
+  syllabus"), and generation would take it after the class. Non-editors lock nothing in the
+  trigger; the syllabus policies refuse their write as before.
+- **Writes:** only sessions whose link changes are updated (no `version` bump); returns the
+  number changed.
+- **Audit:** the functions write none. The manual action logs `class.lessons_relinked`
+  (entity = the class; metadata `upcomingUpdatedCount`, the function's result). Generation,
+  the editor and the import keep their own actions (`class.sessions_generated`,
+  `syllabus.changed` and `import.*` with `upcomingUpdatedCount`).
+- **Course variant:** every class of the course the caller may update, in id order (all
+  statuses, so an untaught session of a finished class also lets go of a removed lesson); call
+  it after the lessons are final and before deleting parked lessons. The syllabus editors
+  (owner; branch manager with no class of the course elsewhere, 0024) reach every class.
+
+```sql
+app_relink_class_lessons(p_class_id uuid) RETURNS integer    -- invoker; 42501, P0002
+app_relink_course_lessons(p_course_id uuid) RETURNS integer  -- invoker; 42501; sum over classes
+```
+
+### Migrated: lesson report save (issue #92, `drizzle/0027_lesson_report_save.sql`)
+
+What the teacher's lesson report needs from the database: the two audit actions, a report only
+for a taught session, the lesson links re-linked when a report's coverage changes, and the
+pre-fill read. No table or column changes. Journal idx 26, tag `0027_lesson_report_save`
+(snapshot chained to 0026's). Rollback `drizzle/down/0027_lesson_report_save.sql` drops the
+triggers and functions, restores the 0022 `lesson_report_guard` and the 0026 action list; it
+refuses while `audit_log` holds either new action; links already written stay. Tested as
+`iem_app` in `tests/db/lesson-report-save.test.ts`. Report contents stay generic while defaults
+row 50 is open (0022).
+
+- **Taught session first (AC1):** `lesson_report_guard` now also refuses an INSERT unless the
+  session's status is `taught` (`23514`, "needs the session's attendance first"). Saving
+  attendance marks a started session taught (#41, defaults row 8); the 0026 walk reads coverage
+  only for taught sessions, so a partial report on an untaught session would be ignored and
+  never re-linked. Updates (corrections) are unchanged. The guard fires before row security,
+  so a caller outside the window on an untaught session gets `23514`, not `42501`.
+- **Re-link (AC3), trigger, not service:** `lesson_report_relink()` (SECURITY DEFINER, pinned
+  `search_path`, not executable by PUBLIC) runs as two row triggers on `lesson_report`:
+  `lesson_report_lock_plan` (BEFORE) and `lesson_report_relink` (AFTER), both on INSERT, UPDATE
+  OF `coverage` and DELETE. They act only when the walk can change: an INSERT with `partial`,
+  an UPDATE that changes `coverage` (either way), a DELETE of a `partial` report. Every writer is
+  covered (teacher and substitute in the window, owner and branch managers at any time, their
+  deletes). A teacher cannot run `app_relink_class_lessons` nor write session links, so the
+  function switches context the way `app_course_has_class_outside` does (0024): it keeps the
+  caller's user id, sets role `branch_manager` and `branch_ids` = the class's branch only, does
+  one thing (BEFORE: lock the class row; AFTER: `app_relink_class_lessons(class)`), and restores
+  the caller's settings (an error aborts the (sub)transaction, which restores them too). It
+  switches only after the caller's own context shows the write is theirs: a signed-in `user`
+  of the row's tenant who sees the session; on INSERT (before row security runs) also
+  `app_branch_allowed` and `app_can_write_lesson_report`. Contexts without a user (the seed's
+  system actor, tenant offboarding cascades) never re-link.
+- **Lock order:** course → class → sessions → lessons, as in 0026. A report INSERT key-shares
+  its session and lesson in the foreign-key checks (AFTER triggers that fire before
+  `lesson_report_relink` by name), so the class lock is taken in the BEFORE trigger, before the
+  lesson. Otherwise a syllabus writer holding the course plan and renumbering that lesson
+  deadlocks with the save (`40P01`; the test reproduces it with the BEFORE trigger dropped). The
+  report row is outside the order: an UPDATE or DELETE locks it before the class, while
+  `INSERT ... ON CONFLICT DO UPDATE` takes the class (BEFORE INSERT) before the existing row. The
+  service must therefore lock an existing report first (`select ... for update`, which also
+  serves the `version` check) and then INSERT or UPDATE, never upsert. The service must also
+  not write the session (mark it taught) earlier in the same transaction: that locks a session
+  before the class. Mark it taught in the attendance transaction (#41) or a separate one.
+- **Pre-fill (AC1, AC3, AC5):** `app_lesson_report_prefill(p_class_session_id)` (SECURITY
+  DEFINER, VOLATILE, EXECUTE for `iem_app` only) returns one row: the session's syllabus lesson
+  (all NULL without a lesson, AC5) and, from the nearest earlier non-cancelled session of the
+  class in walk order (`starts_at`, `sequence_no`, `id`), its session id, report lesson and
+  `carry_over`, only when that session is taught and its report is `partial`. The previous
+  session may be another teacher's (a substitute, or the class teacher of a covered session),
+  which the caller cannot read (`class_session_teacher_select`, `app_can_read_lesson_report`),
+  so that one read runs in the same switched context as the trigger. Callers:
+  `app_can_read_lesson_report` (student-records roles, the teacher or substitute of the
+  session) for a session visible to them; no row for HR, other teachers, other branches or
+  tenants, system or anonymous actors (the service answers 404, and 403 for HR from its own
+  check, #92 AC6). It returns only lesson content and the structured `carry_over` object,
+  never the previous report's note or other fields.
+- **Audit:** the triggers write none; the service writes them (with its save, same transaction).
+  `lesson_report.saved`: the teacher's or substitute's save in the window; entity = the
+  `lesson_report`; metadata `classId`, `syllabusLessonId` (nullable), `coverage`, `created`,
+  `fields` (LESSON_REPORT_AUDIT_FIELDS: names, never texts). `lesson_report.corrected`: an owner's
+  or branch manager's create or change, inside or after the window; the same keys plus
+  `previousCoverage` (null when created), `afterWindow` and `reasonCode` (OVERRIDE_REASON_CODES,
+  as `attendance.corrected`; required after the window). The reason is a code, never free text
+  (the allowlist and the sanitiser drop `reason`, `teacherNote` and the like).
+- **Left to the service:** the "save attendance first" message before the INSERT; the window
+  (`app_can_write_lesson_report` is the UI's "can edit"); topic required when there is no lesson
+  (the column is NOT NULL, AC5); the reason code after the window; the shapes of
+  `covered_content`, `carry_over` and `materials` (zod); picking the audit action by role; the
+  parent message event (#94); the lock order above.
+
+```sql
+app_lesson_report_prefill(p_class_session_id uuid)  -- SECURITY DEFINER; no row unless the caller may read the report
+  RETURNS TABLE (syllabus_lesson_id uuid, sequence_no smallint, title text, vocabulary text, grammar text,
+                 skills text, materials jsonb, planned_exercises jsonb, extra_content jsonb,
+                 carry_over_class_session_id uuid, carry_over_syllabus_lesson_id uuid, carry_over jsonb)
+lesson_report_relink() RETURNS trigger              -- SECURITY DEFINER; triggers lesson_report_lock_plan (BEFORE), lesson_report_relink (AFTER)
+```
+
+### Migrated: exercise due date default (issue #93, `drizzle/0029_next_session_day.sql`)
+
+The one database gap of the exercises on a lesson report (`exercise`, its RLS and
+`exercise_guard` exist since 0022): AC2's default due date, the next session's date. No table,
+column or audit action changes. Journal idx 27, tag `0029_next_session_day` (snapshot a copy
+chained to 0027's). Rollback `drizzle/down/0029_next_session_day.sql` drops the function (exact).
+Tested as `iem_app` in `tests/db/next-session-day.test.ts`.
+
+- **`app_next_session_day(p_class_session_id)`** (SECURITY DEFINER, VOLATILE, pinned
+  `search_path`, EXECUTE for `iem_app` only) returns the local date, in the tenant's
+  `time_zone`, of the nearest later non-cancelled session (taught or scheduled) of the same
+  class in walk order (`starts_at`, `sequence_no`, `id`): the same local day `exercise_guard`
+  compares due dates with, so the default always passes the guard. NULL when there is no later
+  session (the service leaves the due date empty or asks for one) and when the caller may not
+  read this session's report. Only the date leaves the function: no id, teacher or status of
+  the next session.
+- **Why a definer:** the next session may be another teacher's (the caller substitutes this
+  session, or the next one was handed to another teacher), hidden by
+  `class_session_teacher_select`. Same gate and context switch as `app_lesson_report_prefill`
+  (0027): a signed-in `user` of the tenant, `app_can_read_lesson_report` (student-records roles
+  of the branch, the teacher or substitute of the session; not HR, not other teachers), the
+  session visible under the caller's policies; then role `branch_manager` with `branch_ids` =
+  the session's branch for the one read, settings restored. A separate function rather than a
+  column of the pre-fill: changing the pre-fill's result type means DROP and CREATE of a
+  function the service already calls, and the due date is only needed when the report has
+  exercises.
+- **Audit:** no new action. `lesson_report.saved` and `lesson_report.corrected` name exercise
+  changes in `metadata.fields` as `"exercises"` (LESSON_REPORT_AUDIT_FIELDS, TS only): any
+  exercise added, removed (unticked) or changed, due date included; never titles,
+  instructions or links. The exercises are written in the same transaction as the report and
+  its audit entry.
+- **Left to the service:** the Vietnamese message for a due date before the session (the guard
+  raises `23514`); exercises only on a saved report (they reference it); pre-ticking the
+  lesson's `planned_exercises` (AC1, from `app_lesson_report_prefill`); the lock order of 0027
+  (lock the report first; exercises after the report row).
+
+```sql
+app_next_session_day(p_class_session_id uuid) RETURNS date  -- SECURITY DEFINER; NULL when none or not allowed
+```
+
+### Migrated: portal lessons (issue #95, `drizzle/0031_portal_lessons.sql`)
+
+Parents and students read lesson reports, exercises and syllabus progress in the portal. No
+table, column, index or audit action changes. Journal idx 29, tag `0031_portal_lessons`
+(`when` 1796706000000; snapshot a copy of 0030's, chained after `0030_message_queue`; number
+0028 is unused). Rollback
+`drizzle/down/0031_portal_lessons.sql` drops the functions and owner policies and restores the
+three select policies exactly (tested). Tested as `iem_app` in the anonymous portal context in
+`tests/db/portal-lessons.test.ts`.
+
+- **Policies, as `0009`/`0015`** (ADR `0010`): the definer (`iem_owner`) is bound by FORCE RLS,
+  and `lesson_report`, `exercise` and `attendance` had restrictive SELECT policies for every
+  role. Those are now `TO iem_app` (unchanged expressions); `*_owner_select` (restrictive,
+  `TO iem_owner`) keeps the staff rule OR the anonymous actor; `*_portal_read` (permissive,
+  `TO iem_owner`, SELECT, current tenant and anonymous actor) has the shape of
+  `class_session_portal_read` and is listed in `BRANCHLESS_PERMISSIVE_POLICIES`. The app
+  role's anonymous context still reads none of these rows (tested).
+- **Roster rule** (list and detail): a session counts when the student has a
+  `class_enrolment` row of the session's class with `joined_on <=` the session's local date
+  (tenant time zone) and `left_on` NULL or `>=` it. Classes of any status (the child's
+  history). An absent student still sees the report, with their status (AC4).
+- **Never returned:** `attendance.note` (defaults row 92), `recorded_by`/`updated_by`,
+  `lesson_report.saved_by`, other students' attendance, staff names, money. The teacher note is
+  returned: the #92 form tells teachers the class's parents read it.
+- **Progress marks** (per current class, as `app_portal_student_classes`; two classes of the
+  same course each get their own rows): `done` = the class has a `full` report whose
+  `syllabus_lesson_id` (the report's own link) is the lesson, `done_on` the latest such local
+  date; `next` = otherwise, the lesson linked (0026 walk) to the class's first session in walk
+  order (`starts_at`, `sequence_no`, `id`) that is `scheduled` or `moved` and has a lesson,
+  i.e. what the class teaches next (a partly covered lesson stays next; a past session without
+  saved attendance is not taught yet, so its lesson stays next); none when no such session
+  exists or its lesson is done; `upcoming` = every other lesson (also a lesson taught without a
+  report yet or without a full one). Class-level: independent of the student's attendance.
+- **Functions** (SECURITY DEFINER, STABLE, pinned `search_path`, EXECUTE for `iem_app` only;
+  42501 outside the anonymous context of a tenant; no rows when the student is not one of the
+  account's eligible students, so the page answers 404):
+
+```sql
+app_portal_student_lessons(p_portal_account_id uuid, p_student_id uuid,
+                           p_before_starts_at timestamptz, p_before_session_id uuid, p_limit integer)
+  RETURNS TABLE (class_session_id uuid, class_id uuid, class_code text, class_name text,
+                 starts_at timestamptz, ends_at timestamptz, session_day date, topic text,
+                 coverage text, exercise_count integer, attendance_status text)
+  -- sessions with a report, roster rule, starts_at DESC, id DESC; keyset: pass the last row's
+  -- (starts_at, class_session_id), both NULL = first page, id NULL = strictly earlier;
+  -- p_limit 1-50 (NULL or < 1: none; > 50: 54000)
+app_portal_student_lesson(p_portal_account_id uuid, p_student_id uuid, p_class_session_id uuid)
+  RETURNS TABLE (class_session_id uuid, class_id uuid, class_code text, class_name text, course_name text,
+                 starts_at timestamptz, ends_at timestamptz, session_day date, topic text, coverage text,
+                 covered_content jsonb, carry_over jsonb, materials jsonb, teacher_note text,
+                 syllabus_lesson_id uuid, lesson_sequence_no smallint, lesson_title text,
+                 attendance_status text, saved_at timestamptz, exercises jsonb)
+  -- one row or none (roster rule, report exists); exercises: [{exercise_id, sort_order, title,
+  -- instructions, link, due_date "YYYY-MM-DD"}] by sort_order, id; [] when none
+app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid)
+  RETURNS TABLE (class_id uuid, class_code text, class_name text, course_id uuid, course_name text,
+                 syllabus_lesson_id uuid, sequence_no smallint, title text, mark text, done_on date)
+  -- mark 'done' | 'next' | 'upcoming'; join app_portal_student_syllabus on syllabus_lesson_id
+  -- for the lesson content; ordered by class start date, name, id, then lesson number
+```
+
+- **Left to slice B:** materials and links in JSON are not checked by the database: render
+  http(s) links only, in a new tab (AC2); 404 for an empty result; the Vietnamese labels of
+  attendance statuses and marks.
+
+### Migrated: payments (issue #72, `drizzle/0032_payments.sql`)
+
+Schema v3 part 1 for slice A (#83-#88): instalments, payments, receipts and receipt numbers,
+plus the commission accrual outbox for slice D. Journal idx 30, tag `0032_payments` (`when`
+1796708000000, snapshot chained after `0031_portal_lessons`). `audit_log_action_check` is 0031's
+list plus `payment.recorded` and `payment.voided`. Rollback `drizzle/down/0032_payments.sql`
+refuses while any payment or payment audit entry exists (money rows and audit history are
+never dropped by a rollback); otherwise it drops the functions and the five tables and restores
+the action list (tested). Tested as `iem_app` in `tests/db/payments.test.ts`.
+
+| Table | Scope (RLS) | Extra restriction | App grants |
+|---|---|---|---|
+| `payment_schedule` (instalments) | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition`; trigger `payment_schedule_guard`: new rows `due`, `created_by`/`created_at` stamped from the context; only `due` -> `cancelled`. Since `0036` (#83): written only by `app_replace_payment_schedule()` (see "Migrated: payment schedule editing") | S (was S I, U on `status`, `version`, `updated_at` until `0036`) |
+| `payment` (strictly append-only) | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition` (for the definers); restrictive DELETE `false`; trigger `payment_guard`: `created_at`/`last_write_xact` stamped, inserted unvoided, an update may only set the three void columns once | S |
+| `receipt` (strictly append-only) | branch | read `app_can_read_tuition`; insert `app_can_write_tuition`; restrictive UPDATE and DELETE `false` | S |
+| `receipt_counter` | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition`; restrictive DELETE `false` | S |
+| `commission_accrual_job` (outbox, ids only) | branch | read: `system` actor or `app_can_read_tuition`; insert `app_can_write_tuition` (the definers); update: `system` actor only; trigger `commission_accrual_job_guard`: new rows `pending`, only `pending` -> `done` with `processed_at` stamped | S, U on `status`, `processed_at`, `updated_at` |
+
+- **Restricted as whole tables** (`0006` §2, AC1-AC2): every table has `branch_id NOT NULL`, the
+  `tenant_branch_isolation` policy and restrictive per-command tuition policies. Teacher, HR,
+  anonymous (pre-sign-in and portal) and `system` contexts read zero rows of the four tuition
+  tables; the `system` actor reads only `commission_accrual_job`. Portal tuition comes with
+  its own definer helper (week 4).
+- **Writers** (AC4-AC5). The app role has SELECT only on `payment`, `receipt`, `receipt_counter`;
+  the only writers are two SECURITY DEFINER functions (pinned `search_path`, EXECUTE for
+  `iem_app`, in the definer inventory of `tests/db/portal-sign-in.test.ts`). None of the
+  tables' policies is `TO iem_app`, so inside the definers the owner role is bound by the same
+  policies, evaluated in the caller's context: the caller still needs tuition write rights at
+  the branch. Instalments: since `0036` (#83) written only by `app_replace_payment_schedule()`,
+  which enforces the plan rules (see "Migrated: payment schedule editing").
+
+```sql
+-- Replaced by 0038 (#84): no instalment argument, p_note and p_allow_overpayment added, balance
+-- returned; see "Migrated: recording payments".
+app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamptz,
+                   p_payment_schedule_id uuid, p_idempotency_key uuid)
+  RETURNS TABLE (payment_id uuid, receipt_id uuid, receipt_number text, branch_id uuid, replayed boolean)
+  -- signed-in staff (actor 'user') with app_can_write_tuition at the enrolment's branch and a
+  -- role in payments.record_roles; inserts payment, receipt (number from app_receipt_number)
+  -- and a 'payment_recorded' commission_accrual_job row in the caller's transaction
+app_void_payment(p_payment_id uuid, p_reason text)
+  RETURNS TABLE (payment_id uuid, enrolment_id uuid, branch_id uuid, amount_vnd bigint,
+                 voided_at timestamptz, own_same_day boolean)
+  -- role in payments.void_roles, or in payments.void_own_same_day_roles for a payment the
+  -- caller recorded on the same day (tenant time zone); reason 1-500 characters after trim;
+  -- enqueues 'payment_voided'; the receipt stays
+app_tuition_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at most 1000 ids
+  RETURNS TABLE (enrolment_id uuid, branch_id uuid, agreed_price_vnd bigint, paid_vnd bigint,
+                 balance_vnd bigint, status text)
+  -- agreed price = highest enrolment_price revision; paid = payments not voided; balance =
+  -- price - paid (negative when overpaid); status 'paid' | 'partly_paid' | 'unpaid' |
+  -- 'no_price' (no price row, issue #30: price and balance NULL). Only enrolments where
+  -- app_can_read_tuition(branch_id): teacher, HR and non-staff contexts get zero rows
+```
+
+  Errors carry the SQLSTATE and a constraint name (`PAYMENT_DB_ERRORS` in
+  `src/modules/records/payments.ts`): `42501` `payment_record_role` / `payment_void_role`,
+  `23503` `payment_enrolment_fk`; until `0038` also `payment_schedule_fk`, `23514`
+  `payment_schedule_cancelled` and `payment_schedule_mismatch` (`0036`), gone with the instalment
+  argument (#84; new codes in "Migrated: recording payments"); `23514` `payment_amount_vnd_check` (amount not 1 to 999 999 999 999; also on
+  `payment_schedule`), `payment_method_check`, `payment_paid_at_check` (before 2000 or more
+  than five minutes in the future), `payment_already_voided`, `payment_void_reason_check`,
+  `23505` `payment_idempotency_mismatch`, `payment_tenant_idempotency_key_key` (race, below),
+  `receipt_tenant_receipt_number_key` (no free receipt number after 1000 attempts), `P0002`
+  `payment_not_found`, `22023` for a malformed setting. `recordPayment` throws a `RangeError`
+  before calling the database when `amountVnd` is not a safe integer; `getTuitionStatus`
+  drops ids that are not UUIDs (they are absent from the result, like invisible ones) and
+  binds one parameter per id. Payments on finished or cancelled enrolments are not refused (no
+  rule yet; slice A may warn); overpayment needs a confirmation since `0038` (#84).
+- **TypeScript contract** (`@/modules/records`): `recordPayment(tx, input, request?)`,
+  `voidPayment(tx, { paymentId, reason }, request?)` (both write their audit entry in the same
+  transaction; a replay writes none) and `getTuitionStatus(tx, enrolmentIds)`. Slice A builds
+  validation, `can()` checks, screens and error copy on top.
+- **Idempotency** (ADR `0007`): stored on the row, `payment.idempotency_key` unique per tenant.
+  A repeat with the same input by the same user returns the first payment (`replayed = true`);
+  different input raises `payment_idempotency_mismatch`; two concurrent calls with one key:
+  the second fails on `payment_tenant_idempotency_key_key` and a retry returns the first. If
+  the first payment is not visible to the caller (another branch, or no longer readable), the
+  retry raises the same race error again, because the lookup runs under row security: the
+  client retries at most once and then reports `idempotency.mismatch` (a fresh key starts a
+  new payment). A generic idempotency table for other commands is still to come (ADR `0007`,
+  amended).
+- **Stamps**: `payment.last_write_xact` is set on INSERT only. A void does not stamp it
+  (`payment_guard` keeps it unchanged), so `app_xact_wrote(last_write_xact)` means "recorded
+  in this transaction", never "voided in this transaction"; read `voided_at`/`voided_by` for
+  voids.
+- **Receipt numbers** (AC3, defaults row 47). `app_receipt_number(branch, issued_at)` (internal,
+  no app EXECUTE) renders the tenant setting `payments.receipt_number_format` (JSON string;
+  tokens `{branch}` = branch code, `{yyyy}`/`{yy}` = year of issue in the tenant's time zone,
+  `{seq}`/`{seq:N}` = counter zero-padded to N digits and never truncated; default
+  `{branch}-{yyyy}-{seq:5}`; literal text is the prefix) with the per-branch counter for that
+  year (`payments.receipt_number_reset` `"yearly"`, default) or a single per-branch counter
+  (`"never"`, stored as year 0). The format must contain `{seq}` and `{branch}` once; a year
+  token when yearly and none when `"never"` (a counter that never restarts next to the year of
+  issue would render this year's numbers again, so the default format is refused with
+  `"never"`); and `{branch}` must start or end the format or be set off by a literal character
+  that is not a letter or digit on each side (`{branch}{yy}{seq}` is refused: `CS1`+`26`+`4`
+  and `CS12`+`6`+`4` both read `CS1264`). The counter row is taken with `INSERT ... ON CONFLICT DO UPDATE`, so
+  concurrent payments of a branch serialise on it until commit: distinct consecutive numbers,
+  and a rolled-back payment gives its number back (tested with two connections).
+  `receipt_tenant_receipt_number_key` backs uniqueness per tenant whatever the format, and
+  `app_record_payment()` skips a number that is already taken (a format or reset change, or a
+  branch code containing the separator) and draws the next one, up to 1000 times: numbers in
+  the caller's branches by a lookup, others by catching the unique key in a subtransaction
+  (nothing else about the other receipt is disclosed). Skipped counter values stay used. So a
+  settings change never locks a branch out of recording payments (tested).
+- **Commission accrual** (AC6, `0006` §2). The payment's transaction only inserts a
+  `commission_accrual_job` row (`payment_recorded` or `payment_voided`, unique per payment and
+  event, ids only). Smallest reversible option until #117: a plain outbox table, no pg-boss
+  call from SQL. #117's worker runs as the `system` actor, reads pending rows per tenant
+  (index `commission_accrual_job_tenant_pending_idx`), writes commission rows and marks the
+  request `done`. It will also need the payment amount: either the commission read helpers
+  get a `system` clause on `payment` or a definer returns the figures (decide with #117; today
+  `system` reads no payment row).
+- **Who records and voids** (defaults row 45, an owner question): tenant settings
+  `payments.record_roles` (default owner, branch_manager, accountant, sales),
+  `payments.void_roles` (default owner, branch_manager, accountant) and
+  `payments.void_own_same_day_roles` (default sales), JSON arrays of tuition roles, read by
+  the definers through the internal `app_payment_roles_setting()`. A setting can narrow the
+  tuition roles, never add teacher or HR (22023).
+- **Rounding** (defaults row 33): nothing here rounds; amounts are entered in whole đồng.
+  Splitting an agreed price into instalments uses slice A's shared rounding function.
+- **Deletion**: an enrolment with payments cannot be deleted (`payment_enrolment_fk` NO
+  ACTION), so an import with paid enrolments cannot be undone (defaults row 18: a payment
+  "uses" the record). Instalments are lines of the enrolment and cascade with it, like
+  `enrolment_price`.
+- **Seed**: each seed tenant has a two-instalment plan and one paid instalment per branch,
+  recorded through `app_record_payment()` (receipt `<branch code>-<year>-00001`).
+
+### Migrated: restricted audit entries (issue #227, `drizzle/0034_audit_restricted_read.sql`)
+
+No table change: two functions and one policy on `audit_log`. Journal idx 31, tag
+`0034_audit_restricted_read` (`when` 1796712000000, snapshot `0034_snapshot.json`: no schema
+change of its own; rechained after `0033_message_render` when that merged, see below). `0033` is reserved for the message queue thread; if
+it lands later its journal entry goes after this one (or is rechained before it) with its own
+`when`, since drizzle applies by journal order. Rollback `drizzle/down/0034_audit_restricted_read.sql`
+drops the policy and both functions (no data; tested). Tested as `iem_app` in
+`tests/db/audit-restricted.test.ts`.
+
+| Object | What it does |
+|---|---|
+| `app_audit_action_category(p_action text) RETURNS text` | `IMMUTABLE`. The single SQL list of restricted audit actions: `'tuition'`, `'pay'`, `'commission'` or NULL. Must equal `AUDIT_RESTRICTED_ACTIONS` (`src/lib/audit/actions.ts`); the DB test compares them for every action in `AUDIT_ACTIONS`. |
+| `app_can_read_audit_category(p_category text, p_branch_id uuid) RETURNS boolean` | `STABLE`. NULL category: true (unchanged access). `tuition` with a branch: `app_can_read_tuition(branch)`. Otherwise the branch must be allowed (when set) and the actor a signed-in `user` whose role reads the family: tuition owner, branch manager, accountant, sales; pay owner, branch manager, accountant, HR; commission owner, branch manager, accountant. Unknown category: false. |
+| policy `audit_log_restricted_read` | `AS RESTRICTIVE FOR SELECT USING (app_can_read_audit_category(app_audit_action_category(action), branch_id))`, AND-ed with the tenant policy `audit_log_select` (0001). INSERT is unchanged: a teacher's request may write an entry it cannot read back (the writer uses no `RETURNING`). |
+
+- **Who reads tuition entries**: owner, branch manager, accountant and sales of the entry's
+  branch (`payment.*`, `enrolment.created` carry the branch). Entries without a branch
+  (`course.fee_changed`, which spans the course's branches) are read by those roles in any of
+  their branches. Teacher, HR, anonymous (pre-sign-in, portal) and `system` contexts read none.
+  Other entries are read exactly as before.
+- **Pay and commission**: no audit action carries pay or commission figures yet. When one is
+  added, list it in both places with its family; its rule here is the family's role list
+  without the "own only" clause of `app_can_read_pay` / `app_can_read_commission` (an entry
+  has no subject column), so a teacher or salesperson reads none of them, even their own. If
+  "own" entries are wanted, the migration that adds the first such action extends
+  `app_can_read_audit_category` (e.g. a subject id in a column).
+- **Owner audit log screen (#180)** needs nothing else: it reads `audit_log` as the owner and
+  sees everything of the tenant; branch-limited viewers get restricted entries of their branches only.
+
+### Migrated: message rendering and fan-out (issue #80, `drizzle/0033_message_render.sql`, ADR `0011` §3a, §4, §7)
+
+What the queue worker renders and to whom a student request goes. Journal idx 32, tag
+`0033_message_render` (`when` 1796714000000, so it applies after `0032` and `0034`: file numbers
+are claimed, the journal sets the run order). Snapshots are chained in file order
+(`0032` -> `0033` -> `0034`), because drizzle-kit takes the last snapshot by file name as the
+base for the next migration: `0033_snapshot.json` is `0032`'s plus the message checks, and
+`0034_snapshot.json` (no schema change of its own) is `0033`'s with its own id, so
+`pnpm db:generate` reports no changes.
+Generated part: `message_status_check` adds `forwarded`, `message_last_error_code_check` adds
+`value_missing`, new `message_forwarded_check`. No tables, columns, indexes or audit actions.
+Rollback `drizzle/down/0033_message_render.sql` is exact, and refuses while a message is
+`forwarded` or carries `value_missing` (it never rewrites message history). The rollback runs as
+`iem_owner` with no request context, so the check lifts `FORCE ROW LEVEL SECURITY` on `message`
+for that one query, inside the rollback transaction, and restores it. Tested on that path (owner
+role, no `app.*` settings) in `tests/db/message-render.test.ts`.
+
+- **Status `forwarded`** (`MESSAGE_STATUSES`, `MESSAGE_FINAL_STATUSES`): final in
+  `message_guard`; only a student-kind row with nothing rendered, sent, charged, attempted or
+  failed (`message_forwarded_check`). **Error `value_missing`** (`MESSAGE_ERRORS`): a value the
+  template uses is NULL in the render read.
+- **Fan-out** (ADR `0011` §3a): a student-kind message is a request to the family as the
+  student chose. The worker, as `system`, in one transaction: `related_ok` false → `failed` /
+  `related_mismatch`; else one guardian row per `app_message_family_guardians` id
+  (`ON CONFLICT DO NOTHING`; copies branch, type, related record, occasion, params,
+  `send_after`, `requested_by`), then `forwarded` when ids came back and
+  `message_recipient = 'parent'` (with `both` the request also goes to the student). Fan-out
+  precedes the rules (enabled, approval, consent, quiet hours).
+- **Policies** (owner role only; the definers run as `iem_owner` under the `system` context):
+  `lesson_report_owner_select`, `exercise_owner_select`, `attendance_owner_select` admit
+  `system`; `restricted_portal_identity` on `portal_account` is now `TO iem_app` (unchanged
+  expression) and the owner role has `portal_account_owner_select` (same rule OR `system`),
+  `_insert`, `_update`, `_delete` (same rule). The app role reads nothing more as `system`
+  (tested).
+- **Worker role** (ADR `0011` §7): the worker shares `iem_app`; pg-boss's schema is created and
+  its queues declared by the migrate step as `iem_owner`, which then grants `iem_app` usage and
+  DML on it (no `CREATE`, plus default privileges for upgrades). Implemented by #80.
+- **Functions** (SECURITY DEFINER, STABLE, pinned `search_path`, `system` actor of the tenant
+  only, else 42501; EXECUTE for `iem_app` only; no row for an unknown id or another tenant's):
+
+```sql
+app_message_render_values(p_message_id uuid)
+  RETURNS TABLE (related_ok boolean, center_name text, student_name text, class_name text,
+                 branch_name text, session_starts_at timestamptz, previous_starts_at timestamptz,
+                 due_date date, absence_from date, absence_to date, course_name text,
+                 amount_due_vnd bigint, payment_due_date date, sessions_left integer,
+                 portal_account_id uuid)
+  -- related_ok false: every value NULL. Else only what the type's templates use (catalog.ts):
+  -- absent_notice        student, class, session start
+  -- absence_confirmation student, absence_from/_to
+  -- lesson_report_ready  student, class, session start (the report's session), portal account
+  -- homework_reminder    student, class, due_date, portal account
+  -- makeup_confirmation  student, class, branch, session start, portal account
+  -- makeup_reminder      student, class, branch, session start
+  -- schedule_change      student, class, session start (new), previous_starts_at (NULL until
+  --                      session moves are recorded), portal account
+  -- renewal_reminder     student, course, sessions_left (purchased - attendance present, late
+  --                      or absent, floor 0; NULL for courses sold by months; defaults row 29)
+  -- payment_reminder, overdue_reminder: nothing but center_name (instalment not identified by
+  --                      the message; see open items)
+  -- consent_request      student, portal account
+  -- center_name for every type. portal_account_id: the recipient's own account, active, holding
+  -- its holder's current phone, the student among its eligible students; else NULL.
+app_message_family_guardians(p_message_id uuid) RETURNS TABLE (guardian_id uuid)
+  -- student-kind, non-final, related record holds, message_recipient parent|both, student in
+  -- the message's branch, guardian linked; primary contact first
+  -- render_values likewise returns no row for a final message (sent, failed, skipped_*, forwarded)
+```
+
+  Both use the invoker helper `app_message_related_holds(p_message_type, p_related_type,
+  p_related_id, p_student_id, p_branch_id) RETURNS boolean` (no grant to `iem_app`): the rules
+  of `app_message_related_belongs` without its caller conditions, plus the type↔related pair,
+  and, for `class_session`, `lesson_report` and `exercise`, the student must have been on the
+  class roster **on the session's local day** (`joined_on <= day <= left_on`): a student who
+  left gets no notice about later sessions.
+- **Left to #80:** formatting (dates and times in the tenant's time zone, `formatVnd`), the
+  plain portal address when `portal_account_id` is NULL, `value_missing` when a used value is
+  NULL, pg-boss setup and grants, and refreshing `portal_account_student` at portal-link
+  sign-in.
+
+### Migrated: portal teacher names (issue #218, `drizzle/0035_portal_teacher_name.sql`)
+
+No table change. Journal idx 34, tag `0035_portal_teacher_name` (`when` 1796717000000, runs after 0036_payment_schedule_edit),
+snapshot `0035_snapshot.json` = `0034`'s with its own id
+(`prevId` = `0034`'s), so `pnpm db:generate` reports no changes.
+
+- `app_portal_student_classes` and `app_portal_student_sessions` (0015) are replaced with
+  identical signatures, owner, grants and pinned `search_path`; `teacher_display_name` is now
+  `teacher.display_name` (class teacher, or the session's substitute if set) instead of
+  `coalesce(display_name, full_name)`. NULL means "no name to show": no teacher assigned, or a
+  teacher without a display name. Families never see a teacher's legal name (minimum data).
+- **Portal UI:** a NULL name is left out (no teacher row on the class card, no teacher line on
+  the session), because NULL can also mean no teacher is assigned and any placeholder text
+  would claim one or the other. The staff teacher form says an empty display name shows no
+  name in the portal (glossary `displayName`). Requiring a display name for assigned teachers
+  was rejected: it would block class and substitute assignment on a portal-only field and
+  needs a backfill for existing teachers.
+- **Rollback** `drizzle/down/0035_portal_teacher_name.sql` restores the 0015 bodies exactly (no
+  data). Tested in `tests/db/portal-timetable.test.ts` (nameless class teacher and substitute).
+
+### Migrated: payment schedule editing (issue #83, `drizzle/0036_payment_schedule_edit.sql`)
+
+Journal idx 33, tag `0036_payment_schedule_edit` (`when` 1796716000000, snapshot
+`0036_snapshot.json`, chained in file order after `0035_portal_teacher_name`; the only Drizzle-visible change
+is `audit_log_action_check` plus `payment_schedule.changed`). Rollback
+`drizzle/down/0036_payment_schedule_edit.sql` restores 0032's `app_record_payment` and
+`payment_schedule_guard`, the app's INSERT and status UPDATE grants, 0034's
+`app_audit_action_category` and action list, and drops the three functions; rows edited in place
+stay valid 0032 rows; it refuses while `payment_schedule.changed` entries exist (tested). Tested
+as `iem_app` in `tests/db/payment-schedule.test.ts` (AC2-AC6, roles, concurrency with two
+connections, rollback).
+
+**Design decisions.**
+
+- **One writer, whole schedule.** The app role lost INSERT/UPDATE on `payment_schedule`;
+  `app_replace_payment_schedule()` (SECURITY DEFINER, in the definer inventory) saves the whole
+  schedule in one call. `payment_schedule_guard` now refuses any INSERT or UPDATE without the
+  transaction-local marker `app.payment_schedule_replace = 'on'`, which only the definer sets
+  (42501 `payment_schedule_writer`, binds the owner role too; the app could set the marker but
+  has no table privilege).
+- **Kept instalments are edited in place**, not cancelled and re-inserted: an element with an
+  `id` keeps that row, so payments (whose `payment_schedule_id` never changes) stay attached and
+  "paid per instalment" stays a plain sum. Date, amount and position may change while the row
+  is `due` (`version` + 1). Left-out rows are cancelled (kept as history). The 0032 promise
+  "amounts never change" is dropped for instalments (never for payments); the audit entry
+  records each save.
+- **AC3 in the guard** (binds every writer): a row with payments that are not voided is never
+  cancelled (`payment_schedule_paid_removed`); its amount never drops below the paid sum
+  (`payment_schedule_below_paid`). The rule is "not lowered below paid", so an overpaid
+  instalment keeps its amount and may move. Voided payments do not count. **Since `0038`
+  (#84)** "paid" is the allocation rule (oldest instalment first), the check moved from the guard
+  into `app_replace_payment_schedule()` (before writing, under the enrolment lock), and it applies
+  only while the payments do not cover the whole new schedule; see "Migrated: recording payments".
+- **AC2**: sum of the saved instalments = current agreed price (highest `enrolment_price`
+  revision), exactly; no price row = refused (`payment_schedule_no_price`). An empty array is a
+  valid input and only matches a price of 0.
+- **AC4**: no stored flag. `app_payment_schedule_status()` compares the `due` sum with the current
+  price on every read (`mismatch`), and `app_record_payment()` refuses a payment that names an
+  instalment while the enrolment's schedule does not match (`payment_schedule_mismatch`). A
+  payment naming no instalment is still accepted. **Since `0038` (#84)** no payment names an
+  instalment, so a mismatch no longer blocks taking money; the screen shows it and the allocation
+  follows the schedule once it is adjusted.
+- **Settings** (defaults row 46, owner question): `payments.max_instalments` (JSON integer
+  1-99, default 6; counts all instalments of the saved schedule) and `payments.schedule_roles`
+  (JSON array of tuition roles, default owner, branch_manager, accountant, sales; read with
+  `app_payment_roles_setting`, so it can narrow, never add teacher or HR). Malformed: 22023.
+- **Concurrency**: optimistic, on a schedule stamp = md5 of the `due` rows' `id:version`
+  (`app_payment_schedule_stamp`, md5('') when empty). The definer takes a transaction advisory
+  lock on the enrolment (serialises saves, also of empty schedules), then `FOR UPDATE` on the
+  `due` rows, then compares the stamp (40001 `payment_schedule_stale`). `app_record_payment()`
+  takes `FOR SHARE` on the named instalment, so a payment and a save of the same schedule run one
+  after the other and the second sees the first (tested both ways with committed transactions).
+  A concurrent price change is not locked: the schedule then shows `mismatch` and is adjusted.
+
+```sql
+app_replace_payment_schedule(p_enrolment_id uuid, p_expected_stamp text, p_instalments jsonb)
+  RETURNS TABLE (enrolment_id uuid, branch_id uuid, schedule_stamp text, instalment_count integer,
+                 total_vnd bigint, added integer, changed integer, removed integer)
+  -- SECURITY DEFINER, VOLATILE. p_instalments: JSON array in instalment order of
+  -- {"id"?: uuid|null, "dueDate": "YYYY-MM-DD", "amountVnd": integer}; sequence = position.
+  -- An unchanged save writes nothing (zeros, same stamp).
+app_payment_schedule_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at most 1000 ids
+  RETURNS TABLE (enrolment_id uuid, branch_id uuid, agreed_price_vnd bigint, scheduled_vnd bigint,
+                 instalment_count integer, status text, schedule_stamp text)
+  -- status 'matches' | 'mismatch' | 'none' (no instalments) | 'no_price'; rows only where
+  -- app_can_read_tuition(branch_id): teacher, HR and non-staff contexts get zero rows
+app_payment_schedule_stamp(p_enrolment_id uuid) RETURNS text   -- SECURITY INVOKER, STABLE
+```
+
+Errors (`PAYMENT_SCHEDULE_DB_ERRORS` in `src/modules/records/payments.ts`), in check order:
+`42501` `payment_schedule_role` (not a staff user, role not in `payments.schedule_roles`, or no
+tuition write right: checked before the lookup, so teacher/HR get 403 not 404); `22004` null
+argument; `22023` `payment_schedule_input` (not an array, unknown key, id not a UUID, date not a
+calendar `YYYY-MM-DD`, amount not a JSON integer, id given twice); `23514`
+`payment_schedule_max_instalments`, `payment_schedule_amount_vnd_check` (1 to 999 999 999 999),
+`payment_schedule_due_date_check` (2000-2099), `payment_schedule_due_date_order` (non-decreasing);
+`23503` `payment_schedule_enrolment_fk` (enrolment not visible: 404); `40001`
+`payment_schedule_stale` (reload; not a retry case); `23503` `payment_schedule_fk` (kept id is
+not a `due` instalment of the enrolment); `23514` `payment_schedule_no_price`,
+`payment_schedule_sum_mismatch` (DETAIL `agreed_price_vnd=<n> total_vnd=<n>`),
+`payment_schedule_paid_removed`, `payment_schedule_below_paid` (DETAIL `paid_vnd=<n>`).
+`paymentScheduleErrorFigures(err)` parses the DETAIL figures for the AC2 message.
+
+- **TypeScript contract** (`@/modules/records`): `getPaymentScheduleStatus(tx, enrolmentIds)`,
+  `getPaymentSchedule(tx, enrolmentId)` (status plus `due` instalments with `paidVnd` and
+  `paid` = `paid` | `partly_paid` | `unpaid`; null when not readable; since `0038` the figures come
+  from the allocation rule and the result also carries `paidVnd`, `balanceVnd`, `tuitionStatus`) and
+  `replacePaymentSchedule(tx, { enrolmentId, expectedStamp, instalments }, request?)` (writes
+  `payment_schedule.changed` in the same transaction unless nothing changed; `RangeError` for an
+  amount that is not a safe integer). AC1's proposal (one instalment of the full price due on the
+  start date) is built by the screen when `match = 'none'`.
+- **Audit** `payment_schedule.changed`: entity the `enrolment`, branch the enrolment's; metadata
+  `instalmentCount`, `added`, `changed`, `removed`, `totalVnd` (never dates or per-instalment
+  amounts). Restricted as `tuition` (`app_audit_action_category` and `AUDIT_RESTRICTED_ACTIONS`).
+- **Seed**: the sample plans are written through `app_replace_payment_schedule()`.
+
+### Migrated: portal absence form and cancellable absent notices (issues #97, #98, `drizzle/0037_absence_portal_notice_cancel.sql`, ADR `0011` §3b, §3c, ADR `0010` §3)
+
+Parents (and students with portal access) report absences in the portal; an absent notice that is
+no longer due is not sent. Journal idx 35, tag `0037_absence_portal_notice_cancel` (`when`
+1796718000000, above `0035`/`0036` of the other threads; file numbers are claimed, the journal
+sets the run order). Snapshot `0037_snapshot.json` chains after `0036`'s by file order
+(0034 → 0035 → 0036 → 0037). Generated part: `message_status_check` adds
+`cancelled`, new `message_cancelled_check`. No tables, columns, indexes or audit actions.
+Rollback `drizzle/down/0037_absence_portal_notice_cancel.sql` is exact and refuses while a
+message is `cancelled` (lifting FORCE RLS on `message` for that one check, as `0033`'s); portal
+reports and their confirmations are kept. The rollback tests of `0022` and `0033` now roll `0037`
+back first and re-apply it last. Tested in `tests/db/portal-absence.test.ts`.
+
+- **Policies, `absence_report`:** `absence_report_insert` (`TO iem_app`) refuses `source =
+  'portal'` (closes the open item of `0022`: staff no longer write portal rows naming any
+  account). Owner role: `absence_report_portal_read` and `absence_report_portal_insert`
+  (permissive, anonymous actor of the current tenant, in `BRANCHLESS_PERMISSIVE_POLICIES`, whose
+  shape now also documents `WITH CHECK` parts for INSERT policies) and the restrictive
+  `absence_report_owner_insert`: a staff context needs `app_can_write_student_records()` and a
+  non-portal source; the anonymous actor only a `recorded` portal report with no session, no
+  original message, no staff user, whose `portal_account_id` is an active account linked to the
+  student (`portal_account_student`), whose holder still has the account's phone, and for which
+  the student is still eligible (`app_portal_eligible_students`: the rule of
+  `app_portal_account_student_ids`, inlined). No update or delete for the anonymous actor.
+- **Policies, `message`:** `message_insert` is `TO iem_app` (unchanged); `message_owner_insert`
+  (restrictive, `TO iem_owner`) = the same rule OR the anonymous actor inserting a queued
+  `absence_confirmation` (no params, occasion, requester or delivery columns) of a portal report
+  of an active linked account, addressed to that account's holder or, for a student account's
+  own report while the student is a minor (no date of birth, or under 18 on the report's
+  tenant-local day), to a guardian linked to the student (`app_message_portal_reply`, which also
+  requires the reporting account to be `active`); `message_portal_insert` (permissive,
+  anonymous). Message reads are unchanged (the anonymous actor reads none).
+- **Worker changes:** `app_message_recipient` allows a portal reply (the reporter, or a linked
+  guardian of a minor's own report) whatever `message_recipient`, while the reporting account is
+  active (disabled since: the recipient choice applies); `app_message_family_guardians` does not fan out a portal reply and treats
+  `cancelled` as final; `app_message_render_values` gains `cancelled` (re-created; last column);
+  `message_guard` freezes `cancelled`. Invoker helpers without grant to the app role:
+  `app_message_portal_reply(...)`, `app_message_obsolete(type, related type, related id,
+  student)`, `app_absence_sessions(student, from, to)`.
+- **Functions** (SECURITY DEFINER, pinned `search_path`, EXECUTE for `iem_app` only; 42501
+  outside the anonymous context of a tenant):
+
+```sql
+app_portal_absence_sessions(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date)
+  RETURNS TABLE (class_session_id uuid, class_id uuid, class_name text, starts_at timestamptz,
+                 ends_at timestamptz, session_day date, status text, attendance_taken boolean,
+                 started boolean)
+  -- STABLE. Sessions not cancelled on tenant-local days in [from, to] of classes the student is
+  -- on the roster of that day (sessionsInRange's rule), in time order; attendance_taken = the
+  -- student's attendance exists, started = starts_at <= now() (the form refuses both). Empty
+  -- when not eligible or a date is NULL; 22023 when p_to < p_from or more than 62 days.
+app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)
+  RETURNS TABLE (outcome text, absence_report_id uuid, branch_id uuid, class_session_ids uuid[],
+                 message_ids uuid[])
+  -- VOLATILE. outcome, checked in this order: not_found | invalid_range | already_recorded
+  -- (a `recorded` report of the same account, student, dates and reason: nothing written, the
+  -- earlier report's id; also after midnight or once the session began) | in_past (p_from
+  -- before tenant-local today) | session_marked (class_session_ids = the marked sessions) |
+  -- session_started (a covered session has starts_at <= now(); class_session_ids = those) |
+  -- recorded: one absence_report (source portal, status recorded, the reason, no session,
+  -- portal_account_id, recorded_by NULL, branch = the student's) and its absence_confirmation
+  -- messages (queued): the account holder's first (the guardian, or the student for a student
+  -- account), then for a student account of a minor one per linked guardian (primary first,
+  -- whatever message_recipient; defaults row 97); message_ids = their ids ('{}' for every other
+  -- outcome). 22023 for a NULL or > 500 character reason or one of only white space, control
+  -- and invisible format characters (zero-width, bidi marks, BOM). Per-student advisory lock (a
+  -- row lock on student needs an UPDATE policy the anonymous actor lacks).
+```
+
+- **How the app calls them (#97):** in the portal request's `withTenant(anonymousContext(tenantId))`
+  transaction, after the session lookup: the form preview calls `app_portal_absence_sessions`
+  (404 on an empty result for an unknown child is the app's choice: no rows also means "no
+  sessions"; check the child against `app_portal_children` first). Submit: normalise the reason
+  as `recordAbsenceSchema` does, call `app_portal_record_absence` in a savepoint (22023 →
+  `validation.invalid`), map the outcome (`not_found` → 404; `in_past`, `session_marked`,
+  `session_started` → the refusal with "contact the center"; `invalid_range` → field error); on `recorded` write
+  `absence.recorded` (entity `absence_report`, `branchId`, metadata `studentId`, `fromDate`,
+  `toDate`, `mergedCount: 0`, `mergedIds: []`, `lessonCount`, `source: "portal"`,
+  `portalAccountId`; never the reason) as `{ type: "anonymous" }`, and send the
+  `message.deliver` job for each of `message_ids` with the jobs sender on the same `tx` (else the sweeper
+  delivers it within a minute). `already_recorded`: show the same success, no audit, no job.
+- **How the worker and slice B use it (#98):** the teacher's attendance save enqueues, for each
+  student saved `absent` without a `recorded` report (`app_session_absences`), one
+  `absent_notice` student request (recipient kind `student`, related `class_session`,
+  `requested_by` = the teacher, `ON CONFLICT DO NOTHING`; allowed for the session's teacher or
+  substitute by `message_insert`, tested); the worker fans it out per `message_recipient`. In
+  `deliverMessage`, right after `related_ok`: when `values.cancelled` is true, set the row
+  `cancelled` and return (no fan-out, no rules). Nothing has to be done on a correction or a late
+  report.
+
+### Migrated: recording payments (issue #84, `drizzle/0038_payment_record.sql`)
+
+Journal idx 36, tag `0038_payment_record` (`when` 1796720000000, runs after
+`0037_absence_portal_notice_cancel`; snapshot `0038_snapshot.json` chained after
+`0037_snapshot.json`, the snapshot chain tip). No object overlap with 0035 (that one only replaces
+two portal readers) or 0037 (message and absence-report objects; it adds no audit action and does
+not touch payments).
+Drizzle-visible change: `payment.note` and its CHECK `payment_note_check`. Rollback
+`drizzle/down/0038_payment_record.sql` restores 0036's six-argument `app_record_payment`,
+`payment_schedule_guard` and `app_replace_payment_schedule`, 0032's `payment_guard` and
+`app_void_payment`, drops the two new functions and the column; it refuses while any payment has a
+note (a money record is never cut down by a rollback). Payments recorded under 0038 are valid
+0036 rows (no instalment named). Tested as `iem_app` in `tests/db/payment-record.test.ts`, with
+the concurrency cases in `tests/db/payment-schedule.test.ts`.
+
+**Design decisions.**
+
+- **AC1, allocation at read time, not stored.** A payment belongs to the enrolment.
+  `app_payment_allocation(enrolment_ids)` is the one definition of "paid per instalment": total =
+  payments not voided; the `due` instalments in sequence (= due date) order take it oldest first,
+  `paid = least(amount, greatest(0, total - earlier amounts))`. The order of payments does not
+  matter, a void takes money back from the latest instalments, no instalment shows more than its
+  amount, and money beyond the schedule is the enrolment's credit (`app_tuition_status`, negative
+  balance). Rejected: allocation rows per payment (a second ledger to keep in step with voids,
+  schedule saves and price changes; no story needs "which payment paid which instalment").
+  `payment.payment_schedule_id` stays as legacy history; legacy payments count in the total like
+  any other (the pilot has none yet).
+- **AC3 of #83 under the allocation.** `app_replace_payment_schedule()` checks, under the
+  enrolment lock, before writing, "paid now" (`app_payment_allocation()` over the current
+  schedule) against "paid after" (the same rule over the new list: paid total spread oldest first
+  over the submitted instalments in their order). While paid total < new schedule total, a
+  removed instalment must have paid now = 0 (`payment_schedule_paid_removed`) and a kept one must
+  have paid after >= paid now (`payment_schedule_below_paid`, DETAIL `paid_vnd=<paid now>`, the
+  first such instalment by current sequence). So money never moves off an instalment that shows
+  it, whether by lowering it, inserting a new instalment before it or raising an earlier one
+  (review B1 of PR 234). The window `least(amount, greatest(0, total - earlier))` is one internal
+  SQL function, `app_payment_allocated(paid_total, earlier, amount)`, used by both, so the read
+  rule and the check cannot drift. Screens mirror it: for each kept instalment i in the form,
+  `paidAfter_i = min(amount_i, max(0, paidTotal - sum(amounts before i in the form)))`, refuse if
+  `paidAfter_i < paidVnd_i` or a removed row has `paidVnd > 0`, unless `paidTotal >= new total`. When the
+  payments cover the whole new schedule (overpaid, then a discount lowered the price) any shape
+  that adds up to the price is accepted, because every instalment shows paid anyway; otherwise
+  such a schedule could never be matched to the price again. The guard keeps the writer marker and
+  the structural rules only. **Screen follow-up for slice A:** `form.ts` still refuses an amount
+  below `paidVnd` in that fully paid case, where the database accepts it.
+- **AC4 of #83.** A mismatching schedule no longer blocks a payment (money received is recorded;
+  the reviewer's "allow unattached" option, which every payment now is).
+  `app_payment_schedule_status()` still reports `mismatch` for the screen.
+- **AC2, overpayment.** Refused unless `p_allow_overpayment` is true (`payment_overpayment`,
+  DETAIL `balance_vnd=<n>`, the balance before the payment, may be 0 or negative). The check runs
+  under the enrolment lock, so two payments that each fit but together overpay cannot both pass
+  without confirmation (tested with two connections). No agreed price (`no_price`): not checked.
+  The flag is not stored, so a replay does not need it again.
+- **AC5, dates and note.** `paid_at` later than now + 5 minutes or before 2000:
+  `payment_paid_at_check` (checked in the function first; the table CHECK stays). The calendar
+  date of `paid_at` in the tenant's time zone more than `payments.backdate_note_days` (JSON
+  integer 0-3650, default 30; 22023 when malformed) days before today: a note is required
+  (`payment_note_required`, DETAIL `backdate_note_days=<n>`). The note is trimmed, blank = none,
+  at most 500 characters (`payment_note_check`), part of the idempotent input, set only by
+  `app_record_payment()` (the app has no INSERT/UPDATE on `payment`) and never changed
+  (`payment_guard` lists it as immutable).
+- **One lock per enrolment.** `app_record_payment()`, `app_void_payment()` and
+  `app_replace_payment_schedule()` take the same transaction advisory lock
+  (`hashtextextended('payment_schedule:<tenant>:<enrolment>', 0)`), so payments, voids and
+  schedule saves of one enrolment run one after the other and every balance or allocation they
+  read is current. The FOR SHARE on a named instalment (0036) is gone with the argument.
+- **Audit** `payment.recorded`: metadata `enrolmentId`, `amountVnd`, `method`, `annotated`
+  (a note was entered; the sanitiser drops keys containing "note") and `overpaid` (the payment
+  left a credit). Never the note's text, never an instalment.
+
+```sql
+app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamptz,
+                   p_note text, p_allow_overpayment boolean, p_idempotency_key uuid)
+  RETURNS TABLE (payment_id uuid, receipt_id uuid, receipt_number text, branch_id uuid,
+                 replayed boolean, balance_vnd bigint)
+  -- SECURITY DEFINER, VOLATILE. balance_vnd = price - paid after this payment (for a replay: now);
+  -- NULL without a price. Receipt and commission accrual request as in 0032.
+app_payment_allocation(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at most 1000 ids
+  RETURNS TABLE (enrolment_id uuid, payment_schedule_id uuid, sequence smallint, due_date date,
+                 amount_vnd bigint, paid_vnd bigint, status text)
+  -- status 'paid' | 'partly_paid' | 'unpaid'; rows only where app_can_read_tuition(branch_id)
+app_payment_backdate_note_days() RETURNS integer   -- internal, no app EXECUTE
+app_payment_allocated(p_paid_total bigint, p_earlier bigint, p_amount bigint) RETURNS bigint
+  -- IMMUTABLE arithmetic, the allocation window; EXECUTE for iem_app (app_payment_allocation
+  -- runs as the invoker)
+```
+
+Errors of `app_record_payment()` in check order (`PAYMENT_DB_ERRORS`): `42501`
+`payment_record_role` (not a staff user); `22004` null argument; `23514`
+`payment_amount_vnd_check`, `payment_note_check`, `payment_paid_at_check`; replay, or `23505`
+`payment_idempotency_mismatch`; `23503` `payment_enrolment_fk` (404); `42501`
+`payment_record_role` (role or branch rights: 403); then under the lock `23514`
+`payment_note_required`, `payment_overpayment`; on insert `payment_method_check`; `23505`
+`payment_tenant_idempotency_key_key` (race), `receipt_tenant_receipt_number_key`; `22023` for a
+malformed setting. `paymentErrorFigures(err)` parses `balanceVnd` and `backdateNoteDays` from the
+DETAIL. To tell HR or a teacher (403) from another branch (404), the service calls `can()` first,
+because the database looks the enrolment up before the role check.
+
+- **TypeScript contract** (`@/modules/records`): `recordPayment(tx, { enrolmentId, amountVnd,
+  method, paidAt, note?, allowOverpayment?, idempotencyKey }, request?)` returns `{ paymentId,
+  receiptId, receiptNumber, replayed, balanceVnd }`; `getInstalmentAllocation(tx, enrolmentIds)`
+  (map of enrolment id to instalments with `paidVnd`/`paid`); `getPaymentSchedule(tx,
+  enrolmentId)` adds `paidVnd`, `balanceVnd`, `tuitionStatus`; `getTuitionStatus` unchanged.
+- **Setting** `payments.backdate_note_days` (`PAYMENT_SETTINGS.backdateNoteDays`), defaults row 98.
+
+### Migrated: receipt view and PDF (issue #85, `drizzle/0039_receipt_view.sql`, ADR `0012`)
+
+Journal idx 37, tag `0039_receipt_view` (`when` 1796722000000, runs after `0038_payment_record`;
+snapshot `0039_snapshot.json` chained after `0038_snapshot.json`). AC1
+(a numbered receipt in the payment's transaction) is `0032`'s; no table or column changes here.
+Drizzle-visible change: `audit_log_action_check` gains `receipt.downloaded`. Rollback
+`drizzle/down/0039_receipt_view.sql` drops `app_receipt_detail`, restores `0036`'s
+`app_audit_action_category` and action list, and refuses while `receipt.downloaded` entries
+exist (tested by hand: rollback and re-apply). Tested as `iem_app` in
+`tests/db/receipt-view.test.ts`.
+
+**Design decisions.**
+
+- **One read for everything a receipt shows** (AC2, AC4): `app_receipt_detail(receipt_id)`,
+  SECURITY INVOKER, STABLE, SQL. Zero rows unless the receipt is in the caller's tenant and
+  branches and `app_can_read_tuition(branch)`: owner, branch manager, accountant and sales of the
+  branch read it; teacher, HR, portal, anonymous and `system` contexts read nothing (AC5; the
+  `receipt` and `payment` policies say the same, the explicit check keeps it true if a policy is
+  ever widened). The screen, the A5 print page and the PDF all render this one row.
+- **Center branding** comes from the caller's own `tenant` row (name, `logo_url`,
+  `primary_color`, `time_zone`); the logo is rendered only through `safeLogoUrl()`, and the PDF
+  embeds only a same-origin file (ADR `0012`).
+- **"Recorded by"** is `app_user.full_name` of `payment.recorded_by` (and of `voided_by`):
+  `app_user` is tenant-level read for staff (§2), so no new exposure. No email or role.
+- **Balance after payment: derived, as at issue, not stored.** `agreed_price_vnd` = the
+  `enrolment_price` revision current when the payment was recorded (highest revision with
+  `created_at <= payment.created_at`; `created_at` is stamped by the database on both tables);
+  `paid_total_vnd` = the enrolment's payments with `created_at <= payment.created_at`, without
+  those voided at or before that instant, this payment always included (also once voided);
+  `balance_vnd` = price - paid (negative = credit, NULL without a price). A reprint shows the
+  figure the family was given (equal to what `app_record_payment()` returned), whatever happens
+  later: further payments, voids, backdated payments, price revisions. Rejected: ordering by
+  `paid_at` (a backdated payment recorded later would change receipts already handed out) and a
+  stored column (a second copy of money state for a figure the database can recompute;
+  `payment` is append-only and its guard lists its columns). `created_at` and `voided_at` are
+  transaction times, so payments recorded in one transaction count together; the app records
+  one per request. The current balance stays `getTuitionStatus`.
+- **Voided** (AC4): `voided_at`, `void_reason` (restricted text, shown to tuition readers only)
+  and the voider's name; the receipt keeps its number (`receipt` is append-only).
+- **Audit `receipt.downloaded`** (AC6): written by `recordReceiptDownload()` in the PDF route's
+  transaction; entity `receipt`, metadata `paymentId`, `enrolmentId`, `voided` only. Restricted
+  as tuition (`app_audit_action_category`, `AUDIT_RESTRICTED_ACTIONS`) although it carries no
+  amount: the entry itself says that an enrolment has a payment, which HR and teachers do not
+  learn. Viewing the receipt page writes `student.viewed` (metadata `tuitionShown`), like the enrolment
+  page; browser printing is not audited.
+
+```sql
+app_receipt_detail(p_receipt_id uuid)   -- SECURITY INVOKER, STABLE; EXECUTE for iem_app
+  RETURNS TABLE (receipt_id uuid, receipt_number text, issued_at timestamptz,
+                 tenant_name text, tenant_logo_url text, tenant_primary_color text, time_zone text,
+                 branch_id uuid, branch_code text, branch_name text, branch_address text,
+                 payment_id uuid, amount_vnd bigint, method text, paid_at timestamptz,
+                 recorded_by uuid, recorded_by_name text,
+                 enrolment_id uuid, student_id uuid, student_code text, student_name text,
+                 course_id uuid, course_name text, course_level text,
+                 agreed_price_vnd bigint, paid_total_vnd bigint, balance_vnd bigint,
+                 voided_at timestamptz, void_reason text, voided_by_name text)
+```
+
+- **TypeScript contract** (`@/modules/records`, `src/modules/records/receipts.ts`):
+  `getReceipt(tx, receiptId): Promise<ReceiptView | null>` (null for teacher/HR, another branch
+  or tenant, a missing id or a non-UUID; the service calls `can("tuition", "read")` first to
+  answer 403, then null = 404) and `recordReceiptDownload(tx, view, request?)`. `ReceiptView`
+  groups the row as `center`, `branch`, `student`, `course`, `recordedBy`, amounts as numbers
+  and `voided: { at, reason, byName } | null`. `recordPayment` already returns `receiptId`, so
+  the success message can link to the receipt; a payment history list per enrolment is not part
+  of #85.
+- **PDF and words** (ADR `0012`): PDFKit `0.21.0` with Be Vietnam Pro (OFL) in
+  `assets/fonts/be-vietnam-pro/`, renderer `src/features/receipts/pdf.ts`; amount in words
+  `vndInWords(amount)` in `src/lib/format/words.ts`.
+
+### Migrated: signed portal links and the portal address (issues #79, #230 item 3, `drizzle/0040_portal_links.sql`, ADR `0010` §4, ADR `0011` §5, §8)
+
+Journal idx 38, tag `0040_portal_links` (`when` 1796730000000, runs after `0039_receipt_view`;
+snapshot `0040_snapshot.json` chained after `0039_snapshot.json`, the snapshot chain tip). Drizzle-visible changes: the action
+`portal.link_sign_in` in `audit_log_action_check`, `portal_link_token.sent_to_phone` (NOT NULL,
+phone form: the phone the link was sent to), `portal_link_token_target_path_check` narrowed to
+portal pages without `%` (`PORTAL_LINK_TARGET_PATH_PATTERN`), and `message_no_link_token_check`
+on `rendered_text` and `params::text` (`PORTAL_LINK_TOKEN_IN_TEXT_PATTERN`). Hand-written: the
+deletion of links minted before `0040` (they have no phone; none exist outside tests), grants,
+the SELECT and UPDATE policies widened to `system` as the owner role, and three definers.
+Rollback `drizzle/down/0040_portal_links.sql` restores the shape (0030 grants, policies and
+CHECK back, column and functions dropped; the deleted links are not restored); it refuses while
+`portal.link_sign_in` audit rows exist. Tested as `iem_app` in
+`tests/db/portal-links.test.ts` (and the 0030 table rules in `tests/db/message-queue.test.ts`).
+
+| Object | Who | What |
+|---|---|---|
+| `portal_link_token` grants | app role | DELETE and SELECT of `tenant_id` and `expires_at` only: the anonymous cleanup `DELETE ... WHERE expires_at < now() - 30 days` (`PORTAL_LINK_RETENTION_DAYS`). No direct SELECT of hashes, accounts or paths, no INSERT, no UPDATE, in any context |
+| `app_tenant_subdomain() RETURNS text` | `system` only (else 42501) | The tenant's subdomain (oldest if several; NULL if none). The worker builds `portalOrigin(subdomain, APP_ROOT_DOMAIN)` for `{lien_ket}` |
+| `app_portal_link_create(p_message_id, p_token_hash, p_target_path) RETURNS TABLE (portal_account_id, expires_at)` | `system` only | Mints a link for the message recipient's own eligible account (rule of `app_message_render_values.portal_account_id`), bound to the account's current phone (`sent_to_phone`), lifetime `portal.link_valid_days` (default 7, 1..30); ends the message's earlier unused links (one live link per message); no row = no account, wrong type, final or unknown message; 22023 for a malformed hash or a non-portal path |
+| `app_portal_link_redeem(p_token_hash, p_ip_bucket, p_max_failures, p_window_minutes) RETURNS TABLE (outcome, portal_account_id, kind, student_ids, target_path, phone, phone_masked)` | `anonymous` only | Single use; per-IP throttle shared with code checks (`code_check_failure`, same advisory lock key; bucket only in the exact `ipRateLimitBucket()` spelling, else 22023); refuses accounts that lost access or no longer hold `sent_to_phone`; refreshes `portal_account_student`. `phone` (used/expired only) is for the server; the page gets `phone_masked` only. Outcomes in ADR `0010` §4 |
+
+The worker must store `redactPortalLinkTokens(text)` in `message.rendered_text` (the CHECK refuses
+a token), so the owner and branch managers, who read message rows, never see a working link.
+TypeScript contract: `src/lib/auth/portal/link-contract.ts`.
+
+### Migrated: sign-in reason for invited users (issue #54, `drizzle/0042_sign_in_not_active_reason.sql`)
+
+- Journal order: idx 39 after 0040_portal_links (snapshot `prevId` = 0040's). File number
+  0041 is left to the payment-correction migration in flight; whichever merges second takes the
   later journal position and re-chains its snapshot `prevId`. No audit action is added, so no
   `audit_log_action_check` list needs chaining.
 - `login_attempt_reason_check` gains `account_not_active` (generated from
@@ -1199,7 +2288,7 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
   `PORTAL_SIGN_IN_FAILURE_REASONS` includes it by spreading, but portal sign-in never produces
   it: portal accounts have no `invited` status.
 - Rollback rewrites `login_attempt` rows with `account_not_active` to `account_disabled` (what
-  was recorded for invited users before 0024; rate-limit counts are unchanged), the one place a
+  was recorded for invited users before 0042; rate-limit counts are unchanged), the one place a
   migration updates `login_attempt`, as the owner with FORCE RLS lifted in the same transaction.
   `audit_log` entries keep `account_not_active`: audit history is never rewritten.
 - Tested in `tests/db/auth.test.ts` (invited user) and `tests/db/auth-tables.test.ts`
@@ -1207,8 +2296,16 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
 
 ## 5. Open items
 
+- **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
+  the old class's branch do not see the excused pre-fill (the `system` actor does). Revisit with the
+  transfer flow (week 4). (Staff inserting `source='portal'` rows: closed by `0037`.) Whether
+  viewing an absence reason (possibly health details of a minor) is audited is for slice B (#96).
 - **v1 schema gaps** (`0005`, issue #49): closed in `0004_schema_v2_records` (updated_at
   trigger, `version`, `tenant_setting.created_at` and its `updated_by` index).
+- **`course.fee_changed` has no branch** (`0034`, #227): a branch manager or salesperson of one
+  branch reads list-price changes of courses offered only at other branches through the audit
+  log (list prices are not personal data, but `course_fee` is branch-scoped). To close it, slice A
+  writes one entry per branch whose fee changed (then the branch rule applies unchanged).
 - **Commission helpers must accept `system`** (slice D, when the first commission table is
   migrated; `0006` §2): `app_can_write_commission(p_branch_id)` and
   `app_can_read_commission(p_branch_id, p_sales_user_id)` include
@@ -1245,11 +2342,51 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
   branches in its `user_branch` rows, while classes need `teacher_branch`. Decide with the
   user administration story (#5 follow-up) whether `teacher_branch` drives a teacher's
   `branchIds`, or slice C keeps both in one transaction (current rule).
+- **Student care in the portal** (#73, `0022`): `app_portal_student_syllabus` serves the
+  syllabus content; lesson reports, exercises and syllabus progress landed with `0031` (#95,
+  §4 "Migrated: portal lessons"); the portal absence
+  form (#97) landed with `0037` (§4 "Migrated: portal absence form"). Automatic
+  absence reports from Zalo or email (week 4) run as the `system` actor, which has no role:
+  `absence_report` writes then need a clause naming `system`.
+- **HR and attendance** (defaults row 42 vs `0015`): row 42 says HR sees no attendance, but
+  `0015` (#41 AC7) lets HR read attendance and session rosters. `0022` keeps HR out of lesson
+  and absence reports as row 42 says; whether HR keeps attendance reads is for the owner.
+- **A taught session set back after its report** (`0027`): the owner or a branch manager may
+  set a taught session back to scheduled; its report stays and the 0026 walk then ignores its
+  coverage until it is taught again, and nothing re-links on that status change. Decide with
+  session cancel/move (slice C) whether a session with a report may leave `taught`.
 - **Make-up and trial roster tags**: `class_enrolment.tag` allows `regular` only; make-up and
   trial stories add values (and a one-day roster row per make-up).
 - **Own statements from former branches** (`0006` §2): teachers and sales see their own pay or
   commission rows only for branches currently in their list. Decide with the first pay story
   whether to add an own-rows clause to the select policy.
+- **Message approval and retry** (ADR `0011`): `waiting_approval` messages need an UPDATE path
+  for owners and branch managers (week 4, with the template editor and log screen), and a manual
+  retry of a `failed` message needs `message_guard` relaxed for that transition. The log screen
+  also decides whether other roles read messages (#74 denies them in week 3). The weekly owner
+  summary (week 5) needs a staff recipient kind. A staff "resend" needs its own path (staff rows
+  have `occasion = ''`). Teacher-triggered guardian messages are settled: the worker fans out
+  student requests (`0033`, ADR `0011` §3a).
+- **Values the worker cannot render yet** (`0033`): payment and overdue reminders. `0032` added
+  `payment_schedule`, but a reminder still cannot be filled safely: (1) the message names the
+  enrolment, not the instalment (defaults row 96 wants one reminder per instalment; `occasion`
+  is the timing, e.g. `d7`), so the function cannot tell which instalment's amount and date to
+  show; (2) "payments applied to it" is undefined for payments recorded without
+  `payment_schedule_id`; (3) the `system` actor reads no tuition row by design (`0032`, same
+  open question as #117). Proposed follow-up (with the reminder scheduler, slice A week 4):
+  related type `payment_schedule` for these two types (or the instalment sequence in
+  `occasion`), an allocation rule, and owner-role-only `system` read policies on
+  `payment_schedule` and `payment` like `lesson_report_owner_select`; that migration fills
+  `amount_due_vnd`, `payment_due_date`, `course_name` and `student_name` (same signature). A
+  schedule change needs the session's previous start (slice C records moves); renewal
+  reminders of courses sold by months need their own wording (defaults row 96). Until then the
+  worker records `value_missing`.
+- **Payments follow-ups** (`0032`, #72): the commission job (#117) needs to read payment
+  amounts as the `system` actor (a `system` clause or a definer, see "Migrated: payments");
+  portal tuition reads (week 4); refunds, transfers, pauses and overdue (week 4 schema); a
+  payment-history import (#87) must write through `app_record_payment()` or a sibling definer,
+  and decides whether such payments may be undone with their import; a generic idempotency
+  store for other commands (ADR `0007`).
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.
@@ -1265,3 +2402,5 @@ Closed: `system` actor in `RequestContext` (issue #50) and busy-slot / taught-se
 hardening (issue #56), in `drizzle/0008_job_context_and_schedule_hardening.sql`, which also
 narrows the `message_send_log` INSERT policy of `0007_message_send_log` to `anonymous` and
 `system`.
+Closed: lesson links after a teacher's report (#92): the `lesson_report_relink` triggers of
+`drizzle/0027_lesson_report_save.sql` re-link the class whenever a report's coverage changes.

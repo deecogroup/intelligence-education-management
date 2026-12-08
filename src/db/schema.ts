@@ -361,6 +361,57 @@ export type BillingUnit = (typeof BILLING_UNITS)[number];
 export const ENROLMENT_STATUSES = ["active", "finished", "cancelled"] as const;
 export type EnrolmentStatus = (typeof ENROLMENT_STATUSES)[number];
 export const ENROLMENT_SOURCES = ["manual", "import"] as const;
+/**
+ * Instalment rows (issue #72): `due` until a schedule save removes it (`cancelled`). Whether an
+ * instalment is paid is derived from payments, never stored (no row to keep in sync).
+ */
+export const PAYMENT_SCHEDULE_STATUSES = ["due", "cancelled"] as const;
+export type PaymentScheduleStatus = (typeof PAYMENT_SCHEDULE_STATUSES)[number];
+export const PAYMENT_METHODS = ["cash", "bank_transfer", "card"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** What the commission accrual job is told (issue #72 AC6; the worker comes with #117). */
+export const COMMISSION_ACCRUAL_EVENTS = ["payment_recorded", "payment_voided"] as const;
+export type CommissionAccrualEvent = (typeof COMMISSION_ACCRUAL_EVENTS)[number];
+export const COMMISSION_ACCRUAL_JOB_STATUSES = ["pending", "done"] as const;
+export type CommissionAccrualJobStatus = (typeof COMMISSION_ACCRUAL_JOB_STATUSES)[number];
+/** Result of app_tuition_status() per enrolment (issue #72 AC5); `no_price` = price unknown (#30). */
+export const TUITION_STATUSES = ["paid", "partly_paid", "unpaid", "no_price"] as const;
+export type TuitionStatus = (typeof TUITION_STATUSES)[number];
+/**
+ * Tenant settings read by the payment functions (migration 0032, defaults rows 45 and 47).
+ * Values are validated by the database; a malformed value raises 22023.
+ */
+export const PAYMENT_SETTINGS = {
+  /**
+   * JSON string; tokens {branch}, {yyyy}, {yy}, {seq} or {seq:N}. Default '{branch}-{yyyy}-{seq:5}'.
+   * {branch} is set off by a non-alphanumeric character (or starts/ends the format); a year
+   * token is required when the reset is "yearly" and refused when it is "never".
+   */
+  receiptNumberFormat: "payments.receipt_number_format",
+  /** "yearly" (default, AC3) or "never": when the per-branch receipt counter restarts at 1. */
+  receiptNumberReset: "payments.receipt_number_reset",
+  /** JSON array of roles that record payments. Default: owner, branch_manager, accountant, sales. */
+  recordRoles: "payments.record_roles",
+  /** JSON array of roles that void any payment. Default: owner, branch_manager, accountant. */
+  voidRoles: "payments.void_roles",
+  /** JSON array of roles that void only their own payments, on the day recorded. Default: sales. */
+  voidOwnSameDayRoles: "payments.void_own_same_day_roles",
+  /**
+   * JSON integer 1 to 99: most `due` instalments per enrolment, enforced by
+   * app_replace_payment_schedule() (migration 0036, issue #83). Default 6.
+   */
+  maxInstalments: "payments.max_instalments",
+  /**
+   * JSON array of roles that save payment schedules (migration 0036, issue #83). Default: owner,
+   * branch_manager, accountant, sales.
+   */
+  scheduleRoles: "payments.schedule_roles",
+  /**
+   * JSON integer 0 to 3650: a payment dated more than this many days before today (tenant time
+   * zone) needs a note; enforced by app_record_payment() (migration 0038, issue #84). Default 30.
+   */
+  backdateNoteDays: "payments.backdate_note_days",
+} as const;
 export const IMPORT_JOB_STATUSES = [
   "mapping",
   "validated",
@@ -371,12 +422,20 @@ export const IMPORT_JOB_STATUSES = [
 ] as const;
 export type ImportJobStatus = (typeof IMPORT_JOB_STATUSES)[number];
 /**
- * What an import job writes (issue #30): `students` (with guardians and links, #28) or
- * `enrolments` of existing students (#30). Fixed when the job is created: the app has no
- * UPDATE grant on import_job.kind (0016).
+ * What an import job writes (issue #30): `students` (with guardians and links, #28),
+ * `enrolments` of existing students (#30), or the lessons of one course's syllabus (#91,
+ * import_job.course_id). Fixed when the job is created: the app has no UPDATE grant on
+ * import_job.kind (0016).
  */
-export const IMPORT_KINDS = ["students", "enrolments"] as const;
+export const IMPORT_KINDS = ["students", "enrolments", "syllabus"] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
+/**
+ * How a syllabus import writes the course's lessons (#91 AC3): `append` numbers the file's
+ * lessons after the last existing one; `replace` removes every existing lesson (refused by the
+ * database while a session or lesson report points at one) and inserts the file's.
+ */
+export const SYLLABUS_IMPORT_MODES = ["append", "replace"] as const;
+export type SyllabusImportMode = (typeof SYLLABUS_IMPORT_MODES)[number];
 export const IMPORT_ROW_STATUSES = ["pending", "valid", "error", "skipped", "imported", "undone"] as const;
 export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];
 export const IMPORT_ROW_ACTIONS = ["create", "fill", "link", "skip"] as const;
@@ -421,6 +480,22 @@ export const importJob = pgTable(
     /** Counts per outcome after validation/commit, e.g. {"created": 10, "error": 2}. */
     summary: jsonb("summary"),
     errorFileKey: text("error_file_key"),
+    /**
+     * Syllabus imports (#91): the course whose syllabus the job writes, chosen at upload; set for
+     * kind `syllabus` only (import_job_course_check) and never changed (no UPDATE grant, 0025).
+     */
+    courseId: uuid("course_id"),
+    /**
+     * Syllabus imports: `append` or `replace`, chosen at the check step; NULL before that and for
+     * other kinds; required to commit (import_job_syllabus_mode_check). Frozen once committed.
+     */
+    syllabusMode: text("syllabus_mode").$type<SyllabusImportMode>(),
+    /**
+     * Job-level undo data (a JSON object), written only by the transaction that commits the job
+     * (import_job_syllabus_guard, 0025), frozen afterwards. Syllabus `replace` imports keep the
+     * lessons they removed here, so the undo can restore them.
+     */
+    undoData: jsonb("undo_data"),
     committedAt: timestamp("committed_at", { withTimezone: true }),
     committedBy: uuid("committed_by"),
     undoneAt: timestamp("undone_at", { withTimezone: true }),
@@ -467,6 +542,11 @@ export const importJob = pgTable(
       columns: [t.tenantId, t.undoneBy],
       foreignColumns: [appUser.tenantId, appUser.id],
     }),
+    foreignKey({
+      name: "import_job_course_fk",
+      columns: [t.tenantId, t.courseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
     index("import_job_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt.desc()),
     index("import_job_tenant_created_by_idx").on(t.tenantId, t.createdBy),
     index("import_job_tenant_committed_by_idx")
@@ -475,9 +555,22 @@ export const importJob = pgTable(
     index("import_job_tenant_undone_by_idx")
       .on(t.tenantId, t.undoneBy)
       .where(sql`${t.undoneBy} is not null`),
+    index("import_job_tenant_course_idx")
+      .on(t.tenantId, t.courseId)
+      .where(sql`${t.courseId} is not null`),
     check("import_job_status_check", sql`${t.status} in (${inList(IMPORT_JOB_STATUSES)})`),
     check("import_job_kind_check", sql`${t.kind} in (${inList(IMPORT_KINDS)})`),
     check("import_job_total_rows_check", sql`${t.totalRows} >= 0`),
+    check("import_job_course_check", sql`(${t.kind} = 'syllabus') = (${t.courseId} is not null)`),
+    check(
+      "import_job_syllabus_mode_check",
+      sql`${t.syllabusMode} is null or (${t.kind} = 'syllabus' and ${t.syllabusMode} in (${inList(SYLLABUS_IMPORT_MODES)}))`,
+    ),
+    check(
+      "import_job_syllabus_mode_committed_check",
+      sql`${t.kind} <> 'syllabus' or ${t.status} not in ('committed', 'undone') or ${t.syllabusMode} is not null`,
+    ),
+    check("import_job_undo_data_check", sql`${t.undoData} is null or jsonb_typeof(${t.undoData}) = 'object'`),
   ],
 );
 
@@ -1109,6 +1202,273 @@ export const enrolmentPrice = pgTable(
 );
 
 /**
+ * Instalment plan of an enrolment (issue #72; ADR 0006 §2: restricted as a whole table, tuition
+ * family). Written only by app_replace_payment_schedule() (SECURITY DEFINER, migration 0036,
+ * issue #83; the app role has SELECT only): it saves the whole schedule at once, adding up to
+ * the current agreed price, at most `payments.max_instalments` rows. A kept instalment is
+ * updated in place (date, amount, position; `version` + 1) so its payments stay attached; a
+ * removed one is cancelled (`due` -> `cancelled`, never back), and never while it has payments
+ * that are not voided; its amount never drops below what was paid (payment_schedule_guard).
+ * Paid or not is derived from `payment`, never stored. Removed only with its enrolment.
+ */
+export const paymentSchedule = pgTable(
+  "payment_schedule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    /** 1, 2, ... within the enrolment's current plan (unique among `due` rows). */
+    sequence: smallint("sequence").notNull(),
+    /** Calendar date in the tenant's time zone. */
+    dueDate: date("due_date").notNull(),
+    amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
+    status: text("status").$type<PaymentScheduleStatus>().notNull().default("due"),
+    /** Stamped by payment_schedule_guard from the context (NULL for non-user actors). */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("payment_schedule_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for payment, so a payment's instalment belongs to the payment's enrolment.
+    unique("payment_schedule_tenant_id_id_enrolment_id_key").on(t.tenantId, t.id, t.enrolmentId),
+    // Migration: ON DELETE CASCADE (lines of the enrolment, like enrolment_price).
+    foreignKey({
+      name: "payment_schedule_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "payment_schedule_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("payment_schedule_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    uniqueIndex("payment_schedule_tenant_enrolment_sequence_key")
+      .on(t.tenantId, t.enrolmentId, t.sequence)
+      .where(sql`${t.status} = 'due'`),
+    index("payment_schedule_tenant_branch_due_date_idx")
+      .on(t.tenantId, t.branchId, t.dueDate)
+      .where(sql`${t.status} = 'due'`),
+    index("payment_schedule_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check("payment_schedule_sequence_check", sql`${t.sequence} > 0`),
+    // Whole VND, 1 to 999 999 999 999 (below 10^12, far inside Number.MAX_SAFE_INTEGER).
+    check("payment_schedule_amount_vnd_check", sql`${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000`),
+    check("payment_schedule_status_check", sql`${t.status} in (${inList(PAYMENT_SCHEDULE_STATUSES)})`),
+  ],
+);
+
+/**
+ * Money received for an enrolment (issue #72; restricted as a whole table, tuition family).
+ * Written only by app_record_payment() and voided only by app_void_payment() (SECURITY DEFINER,
+ * migration 0032): the app role has SELECT only. Amounts are never updated: a correction is a
+ * void plus a new payment (ADR 0005). Never deleted (foreign keys from receipts and jobs, and to
+ * the enrolment, are NO ACTION).
+ */
+export const payment = pgTable(
+  "payment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    /**
+     * Legacy (0032-0036): the instalment a payment named. Since migration 0038 (issue #84) payments
+     * are applied to instalments at read time, oldest first (app_payment_allocation), and new
+     * payments leave this null; the column only keeps history.
+     */
+    paymentScheduleId: uuid("payment_schedule_id"),
+    amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
+    method: text("method").$type<PaymentMethod>().notNull(),
+    /** When the money was received, as entered by staff (not in the future). */
+    paidAt: timestamp("paid_at", { withTimezone: true }).notNull(),
+    recordedBy: uuid("recorded_by").notNull(),
+    /** ADR 0007: the form's idempotency key; a repeat returns the first payment. */
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by"),
+    voidReason: text("void_reason"),
+    /**
+     * Optional note entered with the payment (issue #84, migration 0038), trimmed, 1-500
+     * characters; required for a payment dated more than payments.backdate_note_days ago. Set only
+     * by app_record_payment(), never changed (payment_guard). Never copied into the audit log.
+     */
+    note: text("note"),
+    /** Set to now() on INSERT by payment_guard; a value from the caller is ignored. */
+    createdAt: createdAt(),
+    /** The inserting transaction, stamped by payment_guard; never set by the app. */
+    lastWriteXact: lastWriteXact(),
+  },
+  (t) => [
+    unique("payment_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for receipt and commission_accrual_job, so they carry the payment's branch.
+    unique("payment_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    unique("payment_tenant_idempotency_key_key").on(t.tenantId, t.idempotencyKey),
+    foreignKey({
+      name: "payment_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }),
+    foreignKey({
+      name: "payment_schedule_fk",
+      columns: [t.tenantId, t.paymentScheduleId, t.enrolmentId],
+      foreignColumns: [paymentSchedule.tenantId, paymentSchedule.id, paymentSchedule.enrolmentId],
+    }),
+    foreignKey({
+      name: "payment_recorded_by_fk",
+      columns: [t.tenantId, t.recordedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "payment_voided_by_fk",
+      columns: [t.tenantId, t.voidedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("payment_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    index("payment_tenant_branch_paid_at_idx").on(t.tenantId, t.branchId, t.paidAt),
+    index("payment_tenant_schedule_idx")
+      .on(t.tenantId, t.paymentScheduleId)
+      .where(sql`${t.paymentScheduleId} is not null`),
+    index("payment_tenant_recorded_by_idx").on(t.tenantId, t.recordedBy),
+    index("payment_tenant_voided_by_idx")
+      .on(t.tenantId, t.voidedBy)
+      .where(sql`${t.voidedBy} is not null`),
+    // Whole VND, 1 to 999 999 999 999 (below 10^12, far inside Number.MAX_SAFE_INTEGER).
+    check("payment_amount_vnd_check", sql`${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000`),
+    check("payment_method_check", sql`${t.method} in (${inList(PAYMENT_METHODS)})`),
+    // Not before 2000 (a typo guard), and five minutes of clock skew between the device and
+    // the server at most.
+    check(
+      "payment_paid_at_check",
+      sql`${t.paidAt} >= '2000-01-01 00:00:00+00'::timestamptz and ${t.paidAt} <= ${t.createdAt} + interval '5 minutes'`,
+    ),
+    check(
+      "payment_void_check",
+      sql`(${t.voidedAt} is null and ${t.voidedBy} is null and ${t.voidReason} is null)
+          or (${t.voidedAt} is not null and ${t.voidedBy} is not null and ${t.voidReason} is not null)`,
+    ),
+    check(
+      "payment_void_reason_check",
+      sql`${t.voidReason} is null or (char_length(btrim(${t.voidReason})) between 1 and 500)`,
+    ),
+    check(
+      "payment_note_check",
+      sql`${t.note} is null or (${t.note} = btrim(${t.note}) and char_length(${t.note}) between 1 and 500)`,
+    ),
+  ],
+);
+
+/**
+ * The receipt of a payment (issue #72; restricted as a whole table). One per payment, issued by
+ * app_record_payment() with a number from app_receipt_number() (per branch and year, format a
+ * tenant setting). Strictly append-only; a voided payment keeps its receipt.
+ */
+export const receipt = pgTable(
+  "receipt",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    paymentId: uuid("payment_id").notNull(),
+    receiptNumber: text("receipt_number").notNull(),
+    issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("receipt_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("receipt_tenant_receipt_number_key").on(t.tenantId, t.receiptNumber),
+    unique("receipt_tenant_payment_key").on(t.tenantId, t.paymentId),
+    foreignKey({
+      name: "receipt_payment_fk",
+      columns: [t.tenantId, t.paymentId, t.branchId],
+      foreignColumns: [payment.tenantId, payment.id, payment.branchId],
+    }),
+    index("receipt_tenant_branch_issued_at_idx").on(t.tenantId, t.branchId, t.issuedAt),
+    check("receipt_receipt_number_check", sql`char_length(${t.receiptNumber}) between 1 and 64`),
+  ],
+);
+
+/**
+ * Next receipt number per branch and year (AC3). Written only by app_receipt_number() inside
+ * app_record_payment(); the app may read it. `year` is 0 when the tenant numbers receipts
+ * without a yearly restart (setting payments.receipt_number_reset = "never").
+ */
+export const receiptCounter = pgTable(
+  "receipt_counter",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    year: smallint("year").notNull(),
+    nextNumber: bigint("next_number", { mode: "number" }).notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ name: "receipt_counter_pkey", columns: [t.tenantId, t.branchId, t.year] }),
+    foreignKey({
+      name: "receipt_counter_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    check("receipt_counter_year_check", sql`${t.year} = 0 or ${t.year} between 2000 and 9999`),
+    check("receipt_counter_next_number_check", sql`${t.nextNumber} >= 1`),
+  ],
+);
+
+/**
+ * Commission accrual requests (issue #72 AC6, ADR 0006 §2): one row per payment event, written
+ * by app_record_payment() / app_void_payment() in the payment's transaction, processed later by
+ * a job running as the `system` actor (#117), never in the user's transaction. A stub outbox
+ * until #117 decides whether the worker reads it directly or turns rows into pg-boss jobs.
+ * Ids only, no amounts. Owned by slice D (consumer); written only by slice A's functions.
+ */
+export const commissionAccrualJob = pgTable(
+  "commission_accrual_job",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    paymentId: uuid("payment_id").notNull(),
+    event: text("event").$type<CommissionAccrualEvent>().notNull(),
+    status: text("status").$type<CommissionAccrualJobStatus>().notNull().default("pending"),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("commission_accrual_job_tenant_payment_event_key").on(t.tenantId, t.paymentId, t.event),
+    foreignKey({
+      name: "commission_accrual_job_payment_fk",
+      columns: [t.tenantId, t.paymentId, t.branchId],
+      foreignColumns: [payment.tenantId, payment.id, payment.branchId],
+    }),
+    index("commission_accrual_job_tenant_pending_idx")
+      .on(t.tenantId, t.createdAt)
+      .where(sql`${t.status} = 'pending'`),
+    check("commission_accrual_job_event_check", sql`${t.event} in (${inList(COMMISSION_ACCRUAL_EVENTS)})`),
+    check(
+      "commission_accrual_job_status_check",
+      sql`${t.status} in (${inList(COMMISSION_ACCRUAL_JOB_STATUSES)})`,
+    ),
+    check(
+      "commission_accrual_job_processed_check",
+      sql`(${t.status} = 'done') = (${t.processedAt} is not null)`,
+    ),
+  ],
+);
+
+/**
  * One spreadsheet row of an import job: validation result and, after commit, what it created
  * or changed, so the job can be undone. Branch-scoped with the job's branch.
  */
@@ -1132,6 +1492,12 @@ export const importRow = pgTable(
     studentId: uuid("student_id"),
     guardianId: uuid("guardian_id"),
     enrolmentId: uuid("enrolment_id"),
+    /**
+     * Syllabus imports (#91): the lesson this row created, written by the commit only (like the
+     * other results, import_row_result_guard) and always a lesson of the job's course; cleared
+     * when the lesson is deleted.
+     */
+    syllabusLessonId: uuid("syllabus_lesson_id"),
     /** What undo must restore: created ids and previous values of filled fields. */
     undoData: jsonb("undo_data"),
     /**
@@ -1174,6 +1540,12 @@ export const importRow = pgTable(
       columns: [t.tenantId, t.enrolmentId],
       foreignColumns: [enrolment.tenantId, enrolment.id],
     }).onDelete("set null"),
+    // Migration: ON DELETE SET NULL (syllabus_lesson_id).
+    foreignKey({
+      name: "import_row_syllabus_lesson_fk",
+      columns: [t.tenantId, t.syllabusLessonId],
+      foreignColumns: [syllabusLesson.tenantId, syllabusLesson.id],
+    }).onDelete("set null"),
     index("import_row_tenant_job_status_idx").on(t.tenantId, t.importJobId, t.status),
     index("import_row_tenant_branch_idx").on(t.tenantId, t.branchId),
     index("import_row_tenant_student_idx")
@@ -1185,6 +1557,9 @@ export const importRow = pgTable(
     index("import_row_tenant_enrolment_idx")
       .on(t.tenantId, t.enrolmentId)
       .where(sql`${t.enrolmentId} is not null`),
+    index("import_row_tenant_syllabus_lesson_idx")
+      .on(t.tenantId, t.syllabusLessonId)
+      .where(sql`${t.syllabusLessonId} is not null`),
     check("import_row_status_check", sql`${t.status} in (${inList(IMPORT_ROW_STATUSES)})`),
     check(
       "import_row_action_check",
@@ -1656,7 +2031,11 @@ export const classPattern = pgTable(
  * One meeting of a class (spec 03), start and end in UTC. Named `class_session` so it does not
  * clash with the auth `session` table. Teachers see only sessions they teach or substitute;
  * everyone sees other teachers' time only as busy (`teacher_busy_slot`, kept by trigger).
- * `syllabus_lesson_id` gets its foreign key when `syllabus_lesson` exists (week 3, slice B).
+ * `syllabus_lesson_id` links the session to a lesson of its class's course syllabus (issue #73,
+ * migration 0022; the course match is checked by trigger `class_session_syllabus_guard`). The
+ * links of sessions not yet taught are set only by `app_relink_class_lessons(class_id)` /
+ * `app_relink_course_lessons(course_id)` (issue #99, migration 0026: the next lesson in date
+ * order; taught links never change).
  */
 export const classSession = pgTable(
   "class_session",
@@ -1708,6 +2087,13 @@ export const classSession = pgTable(
       columns: [t.tenantId, t.substituteTeacherId],
       foreignColumns: [teacher.tenantId, teacher.id],
     }),
+    // A lesson linked to any session cannot be deleted (NO ACTION): the syllabus editor first
+    // re-links untaught sessions (issue #73; #90 AC3 keeps lessons of taught sessions).
+    foreignKey({
+      name: "class_session_syllabus_lesson_fk",
+      columns: [t.tenantId, t.syllabusLessonId],
+      foreignColumns: [syllabusLesson.tenantId, syllabusLesson.id],
+    }),
     index("class_session_tenant_branch_starts_idx").on(t.tenantId, t.branchId, t.startsAt),
     index("class_session_tenant_class_seq_idx").on(t.tenantId, t.classId, t.sequenceNo),
     // One session of a class per start instant: a second (or concurrent) generation run fails
@@ -1722,6 +2108,9 @@ export const classSession = pgTable(
     index("class_session_tenant_room_starts_idx")
       .on(t.tenantId, t.roomId, t.startsAt)
       .where(sql`${t.roomId} is not null`),
+    index("class_session_tenant_syllabus_lesson_idx")
+      .on(t.tenantId, t.syllabusLessonId)
+      .where(sql`${t.syllabusLessonId} is not null`),
     check("class_session_status_check", sql`${t.status} in (${inList(CLASS_SESSION_STATUSES)})`),
     check("class_session_sequence_check", sql`${t.sequenceNo} > 0`),
     check("class_session_times_check", sql`${t.endsAt} > ${t.startsAt}`),
@@ -1899,6 +2288,318 @@ export const teacherBusySlot = pgTable(
 );
 
 // ---------------------------------------------------------------------------------------------
+// Student care: syllabus, lesson reports, exercises and absence reports (issue #73, slice B,
+// drizzle/0022_student_care.sql). Policies, triggers and functions are in that migration; the
+// access model is in docs/specs/architecture.md §4, "Migrated: student care".
+//
+// Content fields are deliberately generic while the owner's answers on the syllabus format
+// (defaults row 49) and the lesson report contents (row 50) are open: plain text for
+// vocabulary, grammar and skills, and jsonb arrays/objects whose shape slice B validates with
+// zod. The database only checks the JSON type (array or object).
+// ---------------------------------------------------------------------------------------------
+
+/** How much of the planned lesson a session covered (#92 AC3). */
+export const LESSON_COVERAGES = ["full", "partial"] as const;
+export type LessonCoverage = (typeof LESSON_COVERAGES)[number];
+/** Where an absence report came from (spec 01, "Pre-announced absences"). */
+export const ABSENCE_REPORT_SOURCES = ["staff", "portal", "zalo", "email"] as const;
+export type AbsenceReportSource = (typeof ABSENCE_REPORT_SOURCES)[number];
+/**
+ * `recorded`: complete; the student is pre-marked excused on the affected sessions
+ * (`app_session_absences()`). `needs_review`: incomplete (e.g. an automatic report with no
+ * clear dates or reason); it goes to the staff review queue and is only flagged on the roster.
+ */
+export const ABSENCE_REPORT_STATUSES = ["recorded", "needs_review"] as const;
+export type AbsenceReportStatus = (typeof ABSENCE_REPORT_STATUSES)[number];
+
+/**
+ * A course's syllabus: one per course (#90). Tenant-level like `course`: every staff role reads
+ * it; the owner, or a branch manager for a course offered only at their branches
+ * (`app_can_manage_course`, defaults row 30), writes it. `version` locks the lesson editor.
+ */
+export const syllabus = pgTable(
+  "syllabus",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull(),
+    version: version(),
+    /**
+     * The last transaction that wrote the syllabus or any of its lessons (0025: stamped by
+     * app_stamp_write_xact and by syllabus_lesson_stamp_syllabus, never by the app). The undo of
+     * a syllabus import (#91) is refused once it differs from the job's committed_xact.
+     */
+    lastWriteXact: lastWriteXact(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("syllabus_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for syllabus_lesson: a lesson carries its syllabus's course.
+    unique("syllabus_tenant_id_id_course_id_key").on(t.tenantId, t.id, t.courseId),
+    unique("syllabus_tenant_course_key").on(t.tenantId, t.courseId),
+    foreignKey({
+      name: "syllabus_course_fk",
+      columns: [t.tenantId, t.courseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
+  ],
+);
+
+/**
+ * One planned lesson of a syllabus (#90, #91; defaults row 49). `sequence_no` is unique per
+ * syllabus and not deferrable: reorder in two steps (move the affected rows above the highest
+ * number, then to their final numbers). `materials` and `planned_exercises` are JSON arrays,
+ * `extra_content` a JSON object for further columns of a center's syllabus file; their element
+ * shapes are slice B's (zod). Links must be http(s): renderers must not trust them.
+ */
+export const syllabusLesson = pgTable(
+  "syllabus_lesson",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    syllabusId: uuid("syllabus_id").notNull(),
+    /** Copied from the syllabus (composite key), so policies and lookups need no join. */
+    courseId: uuid("course_id").notNull(),
+    sequenceNo: smallint("sequence_no").notNull(),
+    title: text("title").notNull(),
+    vocabulary: text("vocabulary"),
+    grammar: text("grammar"),
+    skills: text("skills"),
+    materials: jsonb("materials").notNull().default(sql`'[]'::jsonb`),
+    plannedExercises: jsonb("planned_exercises").notNull().default(sql`'[]'::jsonb`),
+    extraContent: jsonb("extra_content").notNull().default(sql`'{}'::jsonb`),
+    version: version(),
+    /** The last transaction that wrote the lesson (0025, app_stamp_write_xact; never the app). */
+    lastWriteXact: lastWriteXact(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("syllabus_lesson_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("syllabus_lesson_tenant_syllabus_sequence_key").on(t.tenantId, t.syllabusId, t.sequenceNo),
+    // Lines of the syllabus: removed with it (same writers). Lessons referenced by a session or
+    // a lesson report cannot be removed (their foreign keys do not cascade).
+    foreignKey({
+      name: "syllabus_lesson_syllabus_fk",
+      columns: [t.tenantId, t.syllabusId, t.courseId],
+      foreignColumns: [syllabus.tenantId, syllabus.id, syllabus.courseId],
+    }).onDelete("cascade"),
+    index("syllabus_lesson_tenant_course_sequence_idx").on(t.tenantId, t.courseId, t.sequenceNo),
+    check("syllabus_lesson_sequence_check", sql`${t.sequenceNo} > 0`),
+    check("syllabus_lesson_title_check", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
+    check("syllabus_lesson_materials_check", sql`jsonb_typeof(${t.materials}) = 'array'`),
+    check("syllabus_lesson_planned_exercises_check", sql`jsonb_typeof(${t.plannedExercises}) = 'array'`),
+    check("syllabus_lesson_extra_content_check", sql`jsonb_typeof(${t.extraContent}) = 'object'`),
+  ],
+);
+
+/**
+ * What a session covered (#92; defaults row 50): at most one per session. Branch-scoped; read by
+ * the student-records roles and the teacher or substitute of the session, never by HR (defaults
+ * row 42); written by the owner and branch managers, and by the session's effective teacher
+ * inside the attendance window (`app_attendance_teacher_may_write`, defaults rows 22 and 40).
+ * `saved_by`/`saved_at` are stamped by the database on every save. `covered_content` (e.g.
+ * vocabulary, grammar, skills) and `carry_over` (what was not covered, `partial` only) are JSON
+ * objects whose shape is slice B's.
+ */
+export const lessonReport = pgTable(
+  "lesson_report",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    classSessionId: uuid("class_session_id").notNull(),
+    classId: uuid("class_id").notNull(),
+    /** The syllabus lesson covered (pre-filled from the session's); NULL when there is none. */
+    syllabusLessonId: uuid("syllabus_lesson_id"),
+    coverage: text("coverage").$type<LessonCoverage>().notNull().default("full"),
+    topic: text("topic").notNull(),
+    coveredContent: jsonb("covered_content").notNull().default(sql`'{}'::jsonb`),
+    carryOver: jsonb("carry_over"),
+    materials: jsonb("materials").notNull().default(sql`'[]'::jsonb`),
+    teacherNote: text("teacher_note"),
+    savedBy: uuid("saved_by"),
+    savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("lesson_report_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("lesson_report_tenant_session_key").on(t.tenantId, t.classSessionId),
+    // Target for exercise: an exercise carries its report's session and branch.
+    unique("lesson_report_tenant_id_id_session_branch_key").on(t.tenantId, t.id, t.classSessionId, t.branchId),
+    // A session with a report cannot be deleted (cancel it instead).
+    foreignKey({
+      name: "lesson_report_session_fk",
+      columns: [t.tenantId, t.classSessionId, t.classId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.classId, classSession.branchId],
+    }),
+    foreignKey({
+      name: "lesson_report_syllabus_lesson_fk",
+      columns: [t.tenantId, t.syllabusLessonId],
+      foreignColumns: [syllabusLesson.tenantId, syllabusLesson.id],
+    }),
+    foreignKey({
+      name: "lesson_report_saved_by_fk",
+      columns: [t.tenantId, t.savedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("lesson_report_tenant_branch_idx").on(t.tenantId, t.branchId),
+    index("lesson_report_tenant_syllabus_lesson_idx")
+      .on(t.tenantId, t.syllabusLessonId)
+      .where(sql`${t.syllabusLessonId} is not null`),
+    index("lesson_report_tenant_saved_by_idx").on(t.tenantId, t.savedBy).where(sql`${t.savedBy} is not null`),
+    check("lesson_report_coverage_check", sql`${t.coverage} in (${inList(LESSON_COVERAGES)})`),
+    check("lesson_report_topic_check", sql`btrim(${t.topic}) <> '' and char_length(${t.topic}) <= 200`),
+    check("lesson_report_covered_content_check", sql`jsonb_typeof(${t.coveredContent}) = 'object'`),
+    check(
+      "lesson_report_carry_over_check",
+      sql`${t.carryOver} is null or (${t.coverage} = 'partial' and jsonb_typeof(${t.carryOver}) = 'object')`,
+    ),
+    check("lesson_report_materials_check", sql`jsonb_typeof(${t.materials}) = 'array'`),
+  ],
+);
+
+/**
+ * Homework set in a lesson report (#93): lines of the report, removed with it. Same readers and
+ * writers as the report (a teacher may also remove an exercise inside the window). The due date
+ * is a local date not before the session's local date (trigger `exercise_guard`).
+ */
+export const exercise = pgTable(
+  "exercise",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    lessonReportId: uuid("lesson_report_id").notNull(),
+    classSessionId: uuid("class_session_id").notNull(),
+    sortOrder: smallint("sort_order").notNull().default(1),
+    title: text("title").notNull(),
+    instructions: text("instructions"),
+    link: text("link"),
+    dueDate: date("due_date").notNull(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("exercise_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "exercise_lesson_report_fk",
+      columns: [t.tenantId, t.lessonReportId, t.classSessionId, t.branchId],
+      foreignColumns: [lessonReport.tenantId, lessonReport.id, lessonReport.classSessionId, lessonReport.branchId],
+    }).onDelete("cascade"),
+    index("exercise_tenant_report_sort_idx").on(t.tenantId, t.lessonReportId, t.sortOrder),
+    index("exercise_tenant_session_idx").on(t.tenantId, t.classSessionId),
+    // Homework reminders (spec 01): exercises due soon, per branch.
+    index("exercise_tenant_branch_due_idx").on(t.tenantId, t.branchId, t.dueDate),
+    check("exercise_sort_order_check", sql`${t.sortOrder} > 0`),
+    check("exercise_title_check", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
+    check("exercise_link_check", sql`${t.link} is null or ${t.link} ~ '^https?://[^[:space:]]+$'`),
+  ],
+);
+
+/**
+ * A pre-announced absence (#96, #97; spec 01): a student, a local date range (both included)
+ * or one session (`class_session_id`, then the range is that session's local date), a reason,
+ * where it came from and the original message. Branch-scoped, at the student's branch when
+ * written (trigger). Read by the student-records roles; written by the owner, branch managers
+ * and sales; HR and teachers read no rows (defaults row 42). Teachers and the absent-notice job
+ * get the excused marks of a session from `app_session_absences()`; nothing writes attendance
+ * automatically (the teacher confirms every student, spec 01).
+ */
+export const absenceReport = pgTable(
+  "absence_report",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    /** Local dates in the tenant's time zone, both included. */
+    fromDate: date("from_date").notNull(),
+    toDate: date("to_date").notNull(),
+    /** One session only; NULL = every session of the student in the date range. */
+    classSessionId: uuid("class_session_id"),
+    reason: text("reason"),
+    source: text("source").$type<AbsenceReportSource>().notNull(),
+    status: text("status").$type<AbsenceReportStatus>().notNull().default("recorded"),
+    /** The parent's message as received (portal, Zalo, email); NULL for staff entries. */
+    originalMessage: text("original_message"),
+    /** Staff user who recorded it; stamped by the database (NULL for portal and automatic reports). */
+    recordedBy: uuid("recorded_by"),
+    /** Portal account that sent it (source `portal`). */
+    portalAccountId: uuid("portal_account_id"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("absence_report_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "absence_report_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "absence_report_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }),
+    // Regenerating sessions deletes future untaught ones: the report falls back to its dates.
+    // The migration narrows this to `ON DELETE SET NULL (class_session_id)` (see tenant_setting).
+    foreignKey({
+      name: "absence_report_session_fk",
+      columns: [t.tenantId, t.classSessionId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.branchId],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "absence_report_recorded_by_fk",
+      columns: [t.tenantId, t.recordedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "absence_report_portal_account_fk",
+      columns: [t.tenantId, t.portalAccountId],
+      foreignColumns: [portalAccount.tenantId, portalAccount.id],
+    }),
+    // Review queue and branch lists.
+    index("absence_report_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status, t.fromDate),
+    // Pre-fill: a student's reports covering a date.
+    index("absence_report_tenant_student_dates_idx").on(t.tenantId, t.studentId, t.fromDate, t.toDate),
+    index("absence_report_tenant_session_idx")
+      .on(t.tenantId, t.classSessionId)
+      .where(sql`${t.classSessionId} is not null`),
+    index("absence_report_tenant_recorded_by_idx")
+      .on(t.tenantId, t.recordedBy)
+      .where(sql`${t.recordedBy} is not null`),
+    index("absence_report_tenant_portal_account_idx")
+      .on(t.tenantId, t.portalAccountId)
+      .where(sql`${t.portalAccountId} is not null`),
+    check("absence_report_dates_check", sql`${t.toDate} >= ${t.fromDate}`),
+    check("absence_report_source_check", sql`${t.source} in (${inList(ABSENCE_REPORT_SOURCES)})`),
+    check("absence_report_status_check", sql`${t.status} in (${inList(ABSENCE_REPORT_STATUSES)})`),
+    // Excused means "absent with a reason the center accepted" (spec 01).
+    check(
+      "absence_report_reason_check",
+      sql`${t.status} <> 'recorded' or (${t.reason} is not null and btrim(${t.reason}) <> '')`,
+    ),
+    check("absence_report_portal_account_check", sql`${t.portalAccountId} is null or ${t.source} = 'portal'`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
 // Messaging (issue #42, drizzle/0007_message_send_log.sql, ADR 0009)
 // ---------------------------------------------------------------------------------------------
 
@@ -1957,6 +2658,587 @@ export const messageSendLog = pgTable(
     check(
       "message_send_log_recipient_masked_check",
       sql`${t.recipientMasked} ~ '${sql.raw(MASKED_PHONE_PATTERN)}'`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Message queue, templates and portal links (issue #74, drizzle/0030_message_queue.sql, ADR 0011)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Automatic message types (#80, #82). Code-defined (the code that triggers them), so a CHECK
+ * list, not rows. The weekly owner summary goes to staff, not families, and arrives with its
+ * own recipient kind in week 5.
+ */
+export const MESSAGE_TYPES = [
+  "absent_notice",
+  "absence_confirmation",
+  "lesson_report_ready",
+  "homework_reminder",
+  "payment_reminder",
+  "overdue_reminder",
+  "renewal_reminder",
+  "makeup_confirmation",
+  "makeup_reminder",
+  "schedule_change",
+  "consent_request",
+] as const;
+export type MessageType = (typeof MESSAGE_TYPES)[number];
+/** Types sent without recorded `messages` consent (defaults row 27). One-time codes never queue. */
+export const CONSENT_EXEMPT_MESSAGE_TYPES = ["consent_request"] as const satisfies readonly MessageType[];
+/** message_setting.sending_mode (defaults row 53: every type `automatic` until the owner says). */
+export const MESSAGE_SENDING_MODES = ["automatic", "staff_approval"] as const;
+export type MessageSendingMode = (typeof MESSAGE_SENDING_MODES)[number];
+/** Who a message goes to: a guardian of the student, or the student. */
+export const MESSAGE_RECIPIENT_KINDS = ["guardian", "student"] as const;
+export type MessageRecipientKind = (typeof MESSAGE_RECIPIENT_KINDS)[number];
+/**
+ * message.related_type: the record a message is about (no foreign key; related_id is its id).
+ * A CHECK list, extended by the migration that adds a new kind of record (e.g. a payment
+ * schedule). For a staff request the database checks that the record exists, is in the
+ * message's branch and belongs to the student (app_message_related_belongs, 0030); the worker
+ * re-checks before rendering and records `related_mismatch` (ADR 0011 §3).
+ * `student`: the student themselves (consent request); `enrolment`; `class_session`,
+ * `lesson_report` and `exercise` (the student is on the class roster); `absence_report`.
+ */
+export const MESSAGE_RELATED_TYPES = [
+  "student",
+  "enrolment",
+  "class_session",
+  "lesson_report",
+  "exercise",
+  "absence_report",
+] as const;
+export type MessageRelatedType = (typeof MESSAGE_RELATED_TYPES)[number];
+/**
+ * The related record each message type is about (message_type_related_check, 0030, review of
+ * #74): a tuition reminder names an enrolment, never a session or the student, so the worker
+ * renders amounts only from an enrolment, and a care message never names an enrolment.
+ */
+export const MESSAGE_RELATED_TYPE_OF = {
+  absent_notice: "class_session",
+  absence_confirmation: "absence_report",
+  lesson_report_ready: "lesson_report",
+  homework_reminder: "exercise",
+  payment_reminder: "enrolment",
+  overdue_reminder: "enrolment",
+  renewal_reminder: "enrolment",
+  makeup_confirmation: "class_session",
+  makeup_reminder: "class_session",
+  schedule_change: "class_session",
+  consent_request: "student",
+} as const satisfies Record<MessageType, MessageRelatedType>;
+/**
+ * Which message types a signed-in staff role may enqueue (message_insert through
+ * app_message_type_allowed, 0030, ADR 0011 §3; roles.md). Tuition messages (payment, overdue,
+ * renewal) only for roles that see tuition; a teacher only the care messages of their own
+ * sessions; HR none. The system actor (jobs) is not limited by role. Change together with
+ * app_message_type_allowed (tests/db/message-queue.test.ts compares them).
+ */
+export const MESSAGE_TYPES_BY_ROLE = {
+  owner: MESSAGE_TYPES,
+  branch_manager: MESSAGE_TYPES,
+  accountant: ["payment_reminder", "overdue_reminder"],
+  sales: [
+    "absence_confirmation",
+    "makeup_confirmation",
+    "makeup_reminder",
+    "payment_reminder",
+    "overdue_reminder",
+    "renewal_reminder",
+    "consent_request",
+  ],
+  hr: [],
+  teacher: [
+    "absent_notice",
+    "lesson_report_ready",
+    "homework_reminder",
+    "makeup_confirmation",
+    "makeup_reminder",
+    "schedule_change",
+  ],
+} as const satisfies Record<StaffRole, readonly MessageType[]>;
+/** Channels a template is written for; the fake channel renders the `sms` template. */
+export const MESSAGE_TEMPLATE_CHANNELS = ["zalo", "sms"] as const;
+export type MessageTemplateChannel = (typeof MESSAGE_TEMPLATE_CHANNELS)[number];
+/**
+ * message.status. `queued` waits for the worker (also after quiet hours end); `sending` is set
+ * just before the channel call, so a crash leaves a visible unknown outcome instead of a resend.
+ * `forwarded` (0033, ADR 0011 §3a): a student-kind request the worker handed on to the
+ * student's guardians (one guardian row each) instead of sending it to the student; nothing was
+ * rendered or sent for the row itself (CHECK message_forwarded_check).
+ * `cancelled` (0037, ADR 0011 §3b): the worker found, when it picked the message up, that it is
+ * no longer due (app_message_render_values.cancelled: an absent notice whose student is no
+ * longer marked absent, or is covered by a recorded absence report); nothing was sent or
+ * charged (CHECK message_cancelled_check).
+ * `sent`, `failed`, `skipped_no_consent`, `skipped_disabled`, `forwarded` and `cancelled` are
+ * final (trigger message_guard).
+ */
+export const MESSAGE_STATUSES = [
+  "queued",
+  "waiting_approval",
+  "held_quiet_hours",
+  "sending",
+  "sent",
+  "failed",
+  "skipped_no_consent",
+  "skipped_disabled",
+  "forwarded",
+  "cancelled",
+] as const;
+export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
+export const MESSAGE_FINAL_STATUSES = [
+  "sent",
+  "failed",
+  "skipped_no_consent",
+  "skipped_disabled",
+  "forwarded",
+  "cancelled",
+] as const satisfies readonly MessageStatus[];
+/**
+ * Error codes stored on a message (never provider text). The send-log codes plus: `rejected`
+ * (permanent provider refusal), `channel_not_configured`, `no_address` (no phone on record),
+ * `not_linked` (the guardian is no longer linked to the student, or the student no longer
+ * belongs to the message's branch), `recipient_not_allowed` (the student's `message_recipient`
+ * excludes this recipient kind), `template_missing`, `related_mismatch` (the related record is
+ * gone or no longer belongs to the message's student and branch; nothing is rendered),
+ * `value_missing` (0033: a value the template needs is not available from
+ * app_message_render_values, e.g. a tuition amount before payment schedules exist, or the
+ * previous time of a moved session; nothing is rendered).
+ */
+export const MESSAGE_ERRORS = [
+  ...MESSAGE_SEND_ERRORS,
+  "rejected",
+  "channel_not_configured",
+  "no_address",
+  "not_linked",
+  "recipient_not_allowed",
+  "template_missing",
+  "related_mismatch",
+  "value_missing",
+] as const;
+export type MessageError = (typeof MESSAGE_ERRORS)[number];
+/** Named template parameters: `{ten_hoc_vien}` is stored as `ten_hoc_vien`. */
+export const MESSAGE_PARAMETER_PATTERN = "^[a-z][a-z0-9_]{0,39}$";
+/** Longest template body and rendered text (an SMS of 3 segments is far below). */
+export const MESSAGE_TEXT_MAX = 2000;
+/** Quiet hours (defaults row 2): minutes after local midnight, tenant settings read by app_message_rules. */
+export const MESSAGE_QUIET_HOURS_START_SETTING = "messaging.quiet_hours_start_minute";
+export const MESSAGE_QUIET_HOURS_END_SETTING = "messaging.quiet_hours_end_minute";
+export const MESSAGE_QUIET_HOURS_DEFAULTS = { startMinute: 21 * 60, endMinute: 7 * 60 } as const;
+
+const templateChecks = (
+  name: string,
+  t: {
+    messageType: AnyColumn;
+    channel: AnyColumn;
+    revision: AnyColumn;
+    body: AnyColumn;
+    parameters: AnyColumn;
+    zaloTemplateId: AnyColumn;
+  },
+) => [
+  check(`${name}_message_type_check`, sql`${t.messageType} in (${inList(MESSAGE_TYPES)})`),
+  check(`${name}_channel_check`, sql`${t.channel} in (${inList(MESSAGE_TEMPLATE_CHANNELS)})`),
+  check(`${name}_revision_check`, sql`${t.revision} >= 1`),
+  check(
+    `${name}_body_check`,
+    sql`btrim(${t.body}) <> '' and char_length(${t.body}) <= ${sql.raw(String(MESSAGE_TEXT_MAX))}`,
+  ),
+  // At most 20 names, no NULL element (array_to_string would skip it), each a parameter name;
+  // an empty array passes.
+  check(
+    `${name}_parameters_check`,
+    sql`cardinality(${t.parameters}) <= 20 and array_position(${t.parameters}, null) is null and coalesce(array_to_string(${t.parameters}, ','), '') ~ '^([a-z][a-z0-9_]{0,39}(,[a-z][a-z0-9_]{0,39})*)?$'`,
+  ),
+  check(
+    `${name}_zalo_template_id_check`,
+    sql`${t.zaloTemplateId} is null or (${t.channel} = 'zalo' and ${t.zaloTemplateId} ~ '^[A-Za-z0-9_-]{1,64}$')`,
+  ),
+];
+
+/**
+ * Built-in templates, shared by every center (platform data, no tenant_id). Written only by the
+ * template sync (owner role, no tenant context: generated from docs/content/messages by #82);
+ * readable by every app context with a tenant. A new wording is a new revision; the previous
+ * one is deactivated, never edited, so a message's template_revision stays meaningful.
+ */
+export const messageTemplateDefault = pgTable(
+  "message_template_default",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    messageType: text("message_type").$type<MessageType>().notNull(),
+    channel: text("channel").$type<MessageTemplateChannel>().notNull(),
+    revision: integer("revision").notNull(),
+    /** Vietnamese text with named parameters in braces (`{ten_hoc_vien}`). */
+    body: text("body").notNull(),
+    /** The named parameters the body uses, without braces. */
+    parameters: text("parameters").array().notNull().default(sql`'{}'::text[]`),
+    /** A Zalo ZNS template id is registered per Official Account, so usually set on overrides. */
+    zaloTemplateId: text("zalo_template_id"),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("message_template_default_type_channel_revision_key").on(t.messageType, t.channel, t.revision),
+    uniqueIndex("message_template_default_active_key")
+      .on(t.messageType, t.channel)
+      .where(sql`${t.active}`),
+    ...templateChecks("message_template_default", t),
+  ],
+);
+
+/**
+ * A center's own template for a type and channel, overriding the built-in one while active
+ * (#74 AC1). Tenant-level: every staff role and the system actor read it; only the owner writes
+ * (template editor, week 4). Rows are never edited: a change is a new revision, and only
+ * `active` changes on an existing row (column grant).
+ */
+export const messageTemplate = pgTable(
+  "message_template",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    messageType: text("message_type").$type<MessageType>().notNull(),
+    channel: text("channel").$type<MessageTemplateChannel>().notNull(),
+    revision: integer("revision").notNull(),
+    body: text("body").notNull(),
+    parameters: text("parameters").array().notNull().default(sql`'{}'::text[]`),
+    zaloTemplateId: text("zalo_template_id"),
+    active: boolean("active").notNull().default(true),
+    createdBy: uuid("created_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("message_template_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("message_template_tenant_type_channel_revision_key").on(
+      t.tenantId,
+      t.messageType,
+      t.channel,
+      t.revision,
+    ),
+    uniqueIndex("message_template_tenant_active_key")
+      .on(t.tenantId, t.messageType, t.channel)
+      .where(sql`${t.active}`),
+    foreignKey({
+      name: "message_template_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("message_template_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    ...templateChecks("message_template", t),
+  ],
+);
+
+/**
+ * Per message type: sending mode and on/off (#74 AC2). No row = the default (defaults row 53:
+ * automatic, enabled). Read through app_message_rules(), which adds the quiet hours. Written by
+ * the owner only (like tenant_setting).
+ */
+export const messageSetting = pgTable(
+  "message_setting",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    messageType: text("message_type").$type<MessageType>().notNull(),
+    sendingMode: text("sending_mode").$type<MessageSendingMode>().notNull().default("automatic"),
+    enabled: boolean("enabled").notNull().default(true),
+    version: version(),
+    updatedBy: uuid("updated_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: "message_setting_pkey", columns: [t.tenantId, t.messageType] }),
+    foreignKey({
+      name: "message_setting_updated_by_fk",
+      columns: [t.tenantId, t.updatedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("message_setting_tenant_updated_by_idx")
+      .on(t.tenantId, t.updatedBy)
+      .where(sql`${t.updatedBy} is not null`),
+    check("message_setting_message_type_check", sql`${t.messageType} in (${inList(MESSAGE_TYPES)})`),
+    check(
+      "message_setting_sending_mode_check",
+      sql`${t.sendingMode} in (${inList(MESSAGE_SENDING_MODES)})`,
+    ),
+  ],
+);
+
+/**
+ * Portal paths a signed link may open (0040, issue #79): `/portal`, or `/portal/` followed by
+ * segments of safe characters that never start with a dot (no `.`/`..` segments, no `//`), and
+ * an optional query without percent-escapes (no `%`, so nothing decodes into a `/`, `.` or other
+ * character the pattern refuses). Relative to the center's own host, so a link never leaves the
+ * portal. Checked by portal_link_token_target_path_check and app_portal_link_create().
+ */
+export const PORTAL_LINK_TARGET_PATH_PATTERN =
+  "^/portal(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?([?][A-Za-z0-9._~=&-]*)?$";
+export const PORTAL_LINK_TARGET_PATH_MAX = 500;
+/**
+ * A link token inside a text: `/l/` and 16 or more token characters (a token is 43). Stored
+ * message texts must not match (message_no_link_token_check, 0040).
+ */
+export const PORTAL_LINK_TOKEN_IN_TEXT_PATTERN = "/l/[A-Za-z0-9_-]{16}";
+
+/**
+ * One outgoing message to one recipient (#74 AC3, #80). Branch-scoped. Read by the owner and
+ * branch managers of the branch and by the system actor; inserted by staff (queued, nothing
+ * rendered, requested_by = themselves) or the system actor; updated by the system actor only
+ * (the worker renders, sends and records the outcome). The idempotency key (#80 AC6) is the
+ * unique constraint on related record, type, recipient and occasion.
+ */
+export const message = pgTable(
+  "message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    messageType: text("message_type").$type<MessageType>().notNull(),
+    recipientKind: text("recipient_kind").$type<MessageRecipientKind>().notNull(),
+    /** The student the message is about; also the recipient when recipient_kind = 'student'. */
+    studentId: uuid("student_id").notNull(),
+    /** The recipient guardian (recipient_kind = 'guardian'), else NULL. */
+    guardianId: uuid("guardian_id"),
+    /** What triggered it (MESSAGE_RELATED_TYPES), e.g. `class_session` + id (no foreign key). */
+    relatedType: text("related_type").$type<MessageRelatedType>().notNull(),
+    relatedId: uuid("related_id").notNull(),
+    /** Distinguishes repeated messages about one record (`d14`, `d7`); '' for one-off messages. */
+    occasion: text("occasion").notNull().default(""),
+    /** Named template parameters given at enqueue (ids, dates, amounts as text). */
+    params: jsonb("params").notNull().default(sql`'{}'::jsonb`),
+    status: text("status").$type<MessageStatus>().notNull().default("queued"),
+    /** Earliest send time (UTC); moved to the end of quiet hours when held. */
+    sendAfter: timestamp("send_after", { withTimezone: true }).notNull().defaultNow(),
+    /** Set by the worker: channel used (last one tried), template and the rendered text. */
+    channel: text("channel"),
+    templateId: uuid("template_id"),
+    defaultTemplateId: uuid("default_template_id"),
+    templateRevision: integer("template_revision"),
+    renderedText: text("rendered_text"),
+    attempts: smallint("attempts").notNull().default(0),
+    lastErrorCode: text("last_error_code").$type<MessageError>(),
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    providerMessageId: text("provider_message_id"),
+    /** What the provider charged, whole đồng (0 for the fake channel). */
+    costVnd: bigint("cost_vnd", { mode: "number" }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    /** Staff user on whose action it was queued; NULL for system jobs. */
+    requestedBy: uuid("requested_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("message_tenant_id_id_key").on(t.tenantId, t.id),
+    // Idempotency (#80 AC6): one message per related record, type, recipient and occasion.
+    unique("message_idempotency_key")
+      .on(
+        t.tenantId,
+        t.relatedType,
+        t.relatedId,
+        t.messageType,
+        t.occasion,
+        t.recipientKind,
+        t.studentId,
+        t.guardianId,
+      )
+      .nullsNotDistinct(),
+    foreignKey({
+      name: "message_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // Cascades: students and guardians are hard-deleted only when created by mistake (import
+    // undo); their messages go with them instead of blocking the undo.
+    foreignKey({
+      name: "message_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_guardian_fk",
+      columns: [t.tenantId, t.guardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_template_fk",
+      columns: [t.tenantId, t.templateId],
+      foreignColumns: [messageTemplate.tenantId, messageTemplate.id],
+    }),
+    foreignKey({
+      name: "message_default_template_fk",
+      columns: [t.defaultTemplateId],
+      foreignColumns: [messageTemplateDefault.id],
+    }),
+    foreignKey({
+      name: "message_requested_by_fk",
+      columns: [t.tenantId, t.requestedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    // Log screen (week 4) per branch, newest first.
+    index("message_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt.desc()),
+    // Worker pickup and the hourly sweep of held messages.
+    index("message_tenant_status_send_after_idx")
+      .on(t.tenantId, t.status, t.sendAfter)
+      .where(sql`${t.status} in ('queued', 'held_quiet_hours', 'waiting_approval', 'sending')`),
+    // A student's messages (profile, week 4).
+    index("message_tenant_student_created_idx").on(t.tenantId, t.studentId, t.createdAt.desc()),
+    index("message_tenant_guardian_idx")
+      .on(t.tenantId, t.guardianId)
+      .where(sql`${t.guardianId} is not null`),
+    index("message_tenant_template_idx")
+      .on(t.tenantId, t.templateId)
+      .where(sql`${t.templateId} is not null`),
+    index("message_default_template_idx")
+      .on(t.defaultTemplateId)
+      .where(sql`${t.defaultTemplateId} is not null`),
+    index("message_tenant_requested_by_idx")
+      .on(t.tenantId, t.requestedBy)
+      .where(sql`${t.requestedBy} is not null`),
+    check("message_message_type_check", sql`${t.messageType} in (${inList(MESSAGE_TYPES)})`),
+    check(
+      "message_recipient_kind_check",
+      sql`${t.recipientKind} in (${inList(MESSAGE_RECIPIENT_KINDS)})`,
+    ),
+    check(
+      "message_recipient_check",
+      sql`(${t.recipientKind} = 'guardian') = (${t.guardianId} is not null)`,
+    ),
+    // The consent request goes to a guardian: the parent consents (defaults row 27).
+    check(
+      "message_consent_request_check",
+      sql`${t.messageType} <> 'consent_request' or ${t.recipientKind} = 'guardian'`,
+    ),
+    check("message_related_type_check", sql`${t.relatedType} in (${inList(MESSAGE_RELATED_TYPES)})`),
+    // Each type names its own kind of record (MESSAGE_RELATED_TYPE_OF): a payment or overdue
+    // reminder an enrolment, a lesson-report message a lesson report, and so on.
+    check(
+      "message_type_related_check",
+      sql`(${t.messageType} || ':' || ${t.relatedType}) in (${inList(
+        Object.entries(MESSAGE_RELATED_TYPE_OF).map(([type, related]) => `${type}:${related}`),
+      )})`,
+    ),
+    check("message_occasion_check", sql`${t.occasion} ~ '^[a-z0-9_]{0,32}$'`),
+    check(
+      "message_params_check",
+      sql`jsonb_typeof(${t.params}) = 'object' and octet_length(${t.params}::text) <= 4000`,
+    ),
+    check("message_status_check", sql`${t.status} in (${inList(MESSAGE_STATUSES)})`),
+    check("message_channel_check", sql`${t.channel} is null or ${t.channel} in (${inList(MESSAGE_CHANNELS)})`),
+    check(
+      "message_template_check",
+      sql`(${t.templateId} is null or ${t.defaultTemplateId} is null) and ((${t.templateId} is null and ${t.defaultTemplateId} is null) = (${t.templateRevision} is null))`,
+    ),
+    check(
+      "message_rendered_text_check",
+      sql`${t.renderedText} is null or (btrim(${t.renderedText}) <> '' and char_length(${t.renderedText}) <= ${sql.raw(String(MESSAGE_TEXT_MAX))})`,
+    ),
+    // A stored message never carries a portal-link token (0040, issue #79), neither in its text
+    // nor in its parameters: the worker stores the text with the token replaced
+    // (PORTAL_LINK_STORED_TOKEN), so the owner and branch managers, who read message rows,
+    // cannot open a family's portal from the message log.
+    check(
+      "message_no_link_token_check",
+      sql`(${t.renderedText} is null or ${t.renderedText} !~ '${sql.raw(PORTAL_LINK_TOKEN_IN_TEXT_PATTERN)}') and ${t.params}::text !~ '${sql.raw(PORTAL_LINK_TOKEN_IN_TEXT_PATTERN)}'`,
+    ),
+    check("message_attempts_check", sql`${t.attempts} between 0 and 20`),
+    check(
+      "message_last_error_code_check",
+      sql`${t.lastErrorCode} is null or ${t.lastErrorCode} in (${inList(MESSAGE_ERRORS)})`,
+    ),
+    check(
+      "message_provider_message_id_check",
+      sql`${t.providerMessageId} is null or (btrim(${t.providerMessageId}) <> '' and char_length(${t.providerMessageId}) <= 200)`,
+    ),
+    check("message_cost_vnd_check", sql`${t.costVnd} is null or ${t.costVnd} >= 0`),
+    // A sent message says how, what and for how much; a failed one says why.
+    check(
+      "message_sent_check",
+      sql`(${t.status} = 'sent') = (${t.sentAt} is not null) and (${t.status} <> 'sent' or (${t.channel} is not null and ${t.renderedText} is not null and ${t.costVnd} is not null))`,
+    ),
+    check("message_failed_check", sql`${t.status} <> 'failed' or ${t.lastErrorCode} is not null`),
+    // A forwarded request (0033) was a student-kind row handed on to guardians before any
+    // delivery: nothing rendered, sent, charged or failed for it.
+    check(
+      "message_forwarded_check",
+      sql`${t.status} <> 'forwarded' or (${t.recipientKind} = 'student' and ${t.channel} is null and ${t.templateId} is null and ${t.defaultTemplateId} is null and ${t.renderedText} is null and ${t.providerMessageId} is null and ${t.costVnd} is null and ${t.lastErrorCode} is null and ${t.attempts} = 0)`,
+    ),
+    // A cancelled message (0037) was withdrawn by the worker before delivery: nothing sent or
+    // charged (it may carry an earlier failed attempt's text and error).
+    check(
+      "message_cancelled_check",
+      sql`${t.status} <> 'cancelled' or (${t.providerMessageId} is null and ${t.costVnd} is null)`,
+    ),
+  ],
+);
+
+/**
+ * Signed one-time link into the portal (#74 AC4), e.g. `{lien_ket}` in a lesson-report message.
+ * Only sha256 of the random token is stored (as session.token_hash). Created by the system actor
+ * (the worker, when rendering); looked up and used by the anonymous actor (sign-in tables,
+ * ADR 0010), deleted by its cleanup. No staff context reads it.
+ */
+export const portalLinkToken = pgTable(
+  "portal_link_token",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    portalAccountId: uuid("portal_account_id").notNull(),
+    /** Portal path to open after sign-in: relative, starting with one `/` (no open redirect). */
+    targetPath: text("target_path").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    /** The message that carried the link, when there is one. */
+    messageId: uuid("message_id"),
+    /**
+     * The phone the link was sent to: the account's phone when it was minted (0040). A link
+     * opens the account only while the account still holds this phone, so a link sent to a
+     * number the account has since moved away from is dead (ADR 0010 §4).
+     */
+    sentToPhone: text("sent_to_phone").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("portal_link_token_tenant_token_hash_key").on(t.tenantId, t.tokenHash),
+    foreignKey({
+      name: "portal_link_token_portal_account_fk",
+      columns: [t.tenantId, t.portalAccountId],
+      foreignColumns: [portalAccount.tenantId, portalAccount.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "portal_link_token_message_fk",
+      columns: [t.tenantId, t.messageId],
+      foreignColumns: [message.tenantId, message.id],
+    }).onDelete("cascade"),
+    index("portal_link_token_tenant_account_idx").on(t.tenantId, t.portalAccountId),
+    index("portal_link_token_tenant_message_idx")
+      .on(t.tenantId, t.messageId)
+      .where(sql`${t.messageId} is not null`),
+    index("portal_link_token_tenant_expires_idx").on(t.tenantId, t.expiresAt),
+    phoneCheck("portal_link_token_sent_to_phone_check", t.sentToPhone),
+    check("portal_link_token_token_hash_check", sql`${t.tokenHash} ~ '${sql.raw(SESSION_TOKEN_HASH_PATTERN)}'`),
+    check(
+      "portal_link_token_target_path_check",
+      sql`${t.targetPath} ~ '${sql.raw(PORTAL_LINK_TARGET_PATH_PATTERN)}' and char_length(${t.targetPath}) <= ${sql.raw(String(PORTAL_LINK_TARGET_PATH_MAX))}`,
+    ),
+    // A link lives at most 30 days (the portal-link story picks the actual lifetime, shorter).
+    check(
+      "portal_link_token_expires_check",
+      sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '30 days'`,
     ),
   ],
 );

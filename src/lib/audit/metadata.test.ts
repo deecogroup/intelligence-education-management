@@ -110,6 +110,27 @@ describe("portal phone move and detach metadata (issue #64)", () => {
   });
 });
 
+describe("portal link sign-in metadata (issue #79)", () => {
+  it("keeps the method portal_link and the masked phone only; no token, hash or path", () => {
+    expect(
+      validateAuditMetadata("portal.link_sign_in", {
+        method: "portal_link",
+        recipientMasked: "*******123",
+        token: "Xy7mauXy7mauXy7mauXy7mauXy7mauXy7mauXy7mauX",
+        tokenHash: "ab".repeat(32),
+        targetPath: "/portal/learning",
+      }),
+    ).toEqual({
+      data: { method: "portal_link", recipientMasked: "*******123" },
+      dropped: ["token", "tokenHash", "targetPath"],
+    });
+    expect(validateAuditMetadata("portal.link_sign_in", { method: "otp_sms", recipientMasked: "0100456123" })).toEqual({
+      data: {},
+      dropped: ["method", "recipientMasked"],
+    });
+  });
+});
+
 describe("import commit metadata (issue #28)", () => {
   const jobId = "3f2a1c4e-0000-4000-8000-000000000001";
 
@@ -207,5 +228,39 @@ describe("enrolment.created metadata (issue #34)", () => {
     });
     expect(data).toEqual({ ...ids, salespersonUserId: null, purchasedCount: null, listPriceVnd: null });
     expect(dropped.sort()).toEqual(["agreedPriceVnd", "previousStudentStatus", "reasonCode", "sessionsPurchased"]);
+  });
+});
+
+describe("portal absence metadata (issue #97)", () => {
+  const id = "00000000-0000-4000-8000-000000000097";
+  it("keeps the source and the portal account, never the reason", () => {
+    const r = validateAuditMetadata("absence.recorded", {
+      studentId: id,
+      fromDate: "2027-01-04",
+      toDate: "2027-01-05",
+      mergedCount: 0,
+      mergedIds: [],
+      lessonCount: 2,
+      source: "portal",
+      portalAccountId: id,
+      reason: "Bé bị sốt (mẫu)",
+    });
+    expect(r.data).toEqual({
+      studentId: id,
+      fromDate: "2027-01-04",
+      toDate: "2027-01-05",
+      mergedCount: 0,
+      mergedIds: [],
+      lessonCount: 2,
+      source: "portal",
+      portalAccountId: id,
+    });
+    expect(r.dropped).toEqual(["reason"]);
+  });
+
+  it("drops an unknown source and a malformed account id", () => {
+    const r = validateAuditMetadata("absence.recorded", { source: "sms", portalAccountId: "acc-1" });
+    expect(r.data).toEqual({});
+    expect(r.dropped).toEqual(["source", "portalAccountId"]);
   });
 });

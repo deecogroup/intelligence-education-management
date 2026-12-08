@@ -1,8 +1,11 @@
 // Database access for end-to-end checks (audit entries) and clean-up of test data, as the APP
 // role with the owner's context of a seed center: RLS applies as in the app. Uses DATABASE_URL from the
 // environment or .env.local (playwright.config.ts loads it).
+import { hash } from "@node-rs/argon2";
 import { sql } from "drizzle-orm";
+import postgres from "postgres";
 import { createDb } from "../../src/db/client";
+import { anonymousContext } from "../../src/db/context";
 import { withTenant } from "../../src/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -128,6 +131,14 @@ export async function deleteHolidays(t: SeedCenter, opts: { names?: string[]; ye
   });
 }
 
+/** Adds a closure (fixture for an end-to-end test; remove with deleteHolidays, far-future years only). */
+export async function insertHoliday(t: SeedCenter, input: { name: string; branchId: string | null; startDate: string; endDate?: string }): Promise<void> {
+  await asOwner(t, (tx) =>
+    tx.execute(sql`insert into holiday (tenant_id, branch_id, name, start_date, end_date)
+      values (${t.id}, ${input.branchId}, ${input.name}, ${input.startDate}, ${input.endDate ?? input.startDate})`),
+  );
+}
+
 /** Adds a teacher profile without a login (fixture for an end-to-end test; remove with deleteTeachersNamed). */
 export async function insertTeacher(t: SeedCenter, input: { fullName: string; homeBranchId: string; branchIds: string[] }): Promise<void> {
   await asOwner(t, async (tx) => {
@@ -157,5 +168,644 @@ export async function deleteClassesCoded(t: SeedCenter, codes: string[]): Promis
   if (codes.length === 0) return;
   await asOwner(t, async (tx) => {
     for (const code of codes) await tx.execute(sql`delete from class where tenant_id = ${t.id} and code = ${code}`);
+  });
+}
+
+export type RosterFixture = { classId: string; roomId: string; students: { id: string; enrolmentId: string; fullName: string; code: string }[] };
+
+/**
+ * Class roster fixture (issue #39): a room and an open class of `courseId` at `branchId`
+ * (class teacher `teacherId`, started on `startDate`), and fake students with an active
+ * enrolment in that course; the first `placed` of them already on the roster from the start
+ * date. Remove with deleteRosterFixture.
+ */
+export async function insertRosterFixture(
+  t: SeedCenter,
+  input: { code: string; branchId: string; courseId: string; teacherId: string; startDate: string; max: number; roomCapacity: number; names: string[]; placed?: number },
+): Promise<RosterFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const room = await one<{ id: string }>(
+      sql`insert into room (tenant_id, branch_id, name, capacity) values (${t.id}, ${input.branchId}, ${`Phòng ${input.code}`}, ${input.roomCapacity}) returning id`,
+    );
+    const cls = await one<{ id: string }>(
+      sql`insert into class (tenant_id, branch_id, course_id, code, name, teacher_id, room_id, start_date, max_students, status)
+          values (${t.id}, ${input.branchId}, ${input.courseId}, ${input.code}, ${`Lớp ${input.code} (Mẫu)`}, ${input.teacherId}, ${room.id},
+                  ${input.startDate}, ${input.max}, 'open') returning id`,
+    );
+    const students: RosterFixture["students"] = [];
+    for (const [i, fullName] of input.names.entries()) {
+      const code = `${input.code}-${i + 1}`.slice(0, 40);
+      const s = await one<{ id: string }>(
+        sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${code}, ${fullName}) returning id`,
+      );
+      const e = await one<{ id: string }>(
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date) values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, ${input.startDate}) returning id`,
+      );
+      if (i < (input.placed ?? 0)) {
+        await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+          values (${t.id}, ${input.branchId}, ${cls.id}, ${e.id}, ${s.id}, ${input.startDate})`);
+      }
+      students.push({ id: s.id, enrolmentId: e.id, fullName, code });
+    }
+    return { classId: cls.id, roomId: room.id, students };
+  });
+}
+
+/**
+ * Removes a roster fixture: its roster rows, class, room, enrolments and students, and the
+ * class.student_* audit entries the flows wrote for it (committed entries would block the
+ * migration rollback tests). The audit entries are removed as the database owner with FORCE
+ * RLS lifted inside one transaction (as the DB race test and session generation do), scoped
+ * by tenant, action and class.
+ */
+export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | undefined): Promise<void> {
+  if (!f) return;
+  await asOwner(t, async (tx) => {
+    // Attendance taken in the tests (#41) blocks deleting the roster rows and sessions, and so
+    // do lesson reports (#92).
+    await tx.execute(sql`delete from exercise where class_session_id in (select id from class_session where class_id = ${f.classId})`);
+    await tx.execute(sql`delete from lesson_report where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from attendance where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from class where id = ${f.classId}`);
+    await tx.execute(sql`delete from room where id = ${f.roomId}`);
+    for (const s of f.students) {
+      await tx.execute(sql`delete from enrolment where id = ${s.enrolmentId}`);
+      await tx.execute(sql`delete from student where id = ${s.id}`);
+    }
+  });
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the roster fixture's audit entries (see .env.example)");
+  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    await s.begin(async (q) => {
+      await q`alter table audit_log no force row level security`;
+      await q`delete from audit_log where tenant_id = ${t.id} and action in ('class.student_added', 'class.student_updated', 'class.student_removed')
+        and entity_type = 'class_enrolment' and data->>'classId' = ${f.classId}`;
+      await q`delete from audit_log where tenant_id = ${t.id} and action in ('attendance.recorded', 'attendance.corrected')
+        and data->>'classId' = ${f.classId}`;
+      await q`delete from audit_log where tenant_id = ${t.id} and action in ('lesson_report.saved', 'lesson_report.corrected')
+        and data->>'classId' = ${f.classId}`;
+      await q`alter table audit_log force row level security`;
+    });
+  } finally {
+    await s.end();
+  }
+}
+
+/** Adds a course offered at one branch, with no syllabus, for a syllabus import test (#91). Returns its id. */
+export async function insertCourse(t: SeedCenter, input: { name: string; branchId: string }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [c] = (await tx.execute(
+      sql`insert into course (tenant_id, name, billing_unit, session_count, session_minutes)
+          values (${t.id}, ${input.name}, 'sessions', 12, 90) returning id`,
+    )) as unknown as { id: string }[];
+    await tx.execute(sql`insert into course_branch (tenant_id, course_id, branch_id) values (${t.id}, ${c.id}, ${input.branchId})`);
+    return c.id;
+  });
+}
+
+/** Removes a course made by insertCourse() with its syllabus, its import jobs and the saved syllabus mappings. */
+export async function deleteSyllabusImportCourse(t: SeedCenter, courseId: string | undefined): Promise<void> {
+  if (!courseId) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from import_job where tenant_id = ${t.id} and course_id = ${courseId}`);
+    await tx.execute(sql`delete from import_mapping where tenant_id = ${t.id} and kind = 'syllabus'`);
+    await tx.execute(sql`delete from syllabus where tenant_id = ${t.id} and course_id = ${courseId}`);
+    await tx.execute(sql`delete from course_branch where course_id = ${courseId}`);
+    await tx.execute(sql`delete from course where tenant_id = ${t.id} and id = ${courseId}`);
+  });
+}
+
+/**
+ * Teacher timetable fixture (issue #40): a roster fixture (see insertRosterFixture, every student
+ * placed) whose class has the given sessions (UTC instants, numbered in order). Remove with
+ * deleteRosterFixture (the sessions go with the class).
+ */
+export async function insertTimetableFixture(
+  t: SeedCenter,
+  input: { code: string; branchId: string; courseId: string; teacherId: string; startDate: string; names: string[]; sessions: { startsAt: Date; endsAt: Date; status?: "scheduled" | "cancelled" }[] },
+): Promise<RosterFixture & { sessionIds: string[] }> {
+  const f = await insertRosterFixture(t, { ...input, max: 12, roomCapacity: 12, placed: input.names.length });
+  const sessionIds = await asOwner(t, async (tx) => {
+    const ids: string[] = [];
+    for (const [i, s] of input.sessions.entries()) {
+      const [row] = (await tx.execute(
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status)
+            values (${t.id}, ${input.branchId}, ${f.classId}, ${i + 1}, ${s.startsAt.toISOString()}, ${s.endsAt.toISOString()}, ${f.roomId},
+                    ${input.teacherId}, ${s.status ?? "scheduled"}) returning id`,
+      )) as unknown as { id: string }[];
+      ids.push(row.id);
+    }
+    return ids;
+  });
+  return { ...f, sessionIds };
+}
+
+/** Attendance saved for a fixture session, as the owner (who may write at any time). */
+export async function insertAttendance(t: SeedCenter, sessionId: string, marks: { studentId: string; status: string; note?: string | null }[]): Promise<void> {
+  await asOwner(t, async (tx) => {
+    for (const m of marks) {
+      await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status, note)
+        select s.tenant_id, s.branch_id, s.id, s.class_id, ce.id, ce.student_id, ${m.status}, ${m.note ?? null}
+          from class_session s join class_enrolment ce on ce.tenant_id = s.tenant_id and ce.class_id = s.class_id
+         where s.id = ${sessionId} and ce.student_id = ${m.studentId}`);
+    }
+  });
+}
+
+/** Someone else changes a stored mark (status, version + 1), as the owner. */
+export async function changeAttendance(t: SeedCenter, sessionId: string, studentId: string, status: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update attendance set status = ${status}, version = version + 1 where class_session_id = ${sessionId} and student_id = ${studentId}`);
+  });
+}
+
+/** Stored marks of a session (student id → status and note). */
+export async function attendanceOf(t: SeedCenter, sessionId: string): Promise<Map<string, { status: string; note: string | null }>> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(sql`select student_id, status, note from attendance where class_session_id = ${sessionId}`)) as unknown as {
+      student_id: string;
+      status: string;
+      note: string | null;
+    }[];
+    return new Map(rows.map((r) => [r.student_id, { status: r.status, note: r.note }]));
+  });
+}
+
+/** A session's status. */
+export async function sessionStatusOf(t: SeedCenter, sessionId: string): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(sql`select status from class_session where id = ${sessionId}`)) as unknown as { status: string }[];
+    return row.status;
+  });
+}
+
+/** Links a fixture session to a syllabus lesson of its class's course (or none) and sets its status, as the owner. */
+export async function setSessionLesson(t: SeedCenter, sessionId: string, lessonId: string | null, status: "scheduled" | "taught"): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update class_session set syllabus_lesson_id = ${lessonId}, status = ${status} where id = ${sessionId}`);
+  });
+}
+
+export type StoredLessonReport = {
+  coverage: string;
+  topic: string;
+  covered_content: Record<string, string>;
+  carry_over: Record<string, string> | null;
+  materials: { label: string; url: string }[];
+  teacher_note: string | null;
+  saved_by: string | null;
+};
+
+/** A session's stored lesson report (#92), or null. */
+export async function lessonReportOf(t: SeedCenter, sessionId: string): Promise<StoredLessonReport | null> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(
+      sql`select coverage, topic, covered_content, carry_over, materials, teacher_note, saved_by from lesson_report where class_session_id = ${sessionId}`,
+    )) as unknown as StoredLessonReport[];
+    return row ?? null;
+  });
+}
+
+/** A session's stored exercises (#93), in order. */
+export async function exercisesOf(t: SeedCenter, sessionId: string): Promise<{ title: string; due_date: string; instructions: string | null }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(
+      sql`select title, due_date::text, instructions from exercise where class_session_id = ${sessionId} order by sort_order`,
+    )) as unknown as { title: string; due_date: string; instructions: string | null }[],
+  );
+}
+
+export type TeacherLoginFixture = { userId: string; teacherId: string; email: string };
+
+/**
+ * A fake teacher login (role teacher, signs in with `password`) whose only teacher profile is
+ * deactivated (issue #40 AC8: a login without an active profile). Its own email, so it never
+ * shares a session with other tests. Remove with deleteTeacherLoginFixture.
+ */
+export async function insertTeacherLoginFixture(
+  t: SeedCenter,
+  input: { email: string; fullName: string; branchId: string; password: string },
+): Promise<TeacherLoginFixture> {
+  const ids = await asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const user = await one<{ id: string }>(
+      sql`insert into app_user (tenant_id, email, full_name, role) values (${t.id}, ${input.email}, ${input.fullName}, 'teacher') returning id`,
+    );
+    await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${t.id}, ${user.id}, ${input.branchId})`);
+    const profile = await one<{ id: string }>(
+      sql`insert into teacher (tenant_id, full_name, home_branch_id, employment_type, app_user_id, is_active)
+          values (${t.id}, ${input.fullName}, ${input.branchId}, 'part_time', ${user.id}, false) returning id`,
+    );
+    await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${profile.id}, ${input.branchId})`);
+    return { userId: user.id, teacherId: profile.id };
+  });
+  // Credentials are written by the anonymous actor, as the invite flow does (drizzle/0008).
+  const url = process.env.DATABASE_URL!;
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const passwordHash = await hash(input.password, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
+    await withTenant(
+      anonymousContext(t.id),
+      (tx) => tx.execute(sql`insert into user_credential (tenant_id, user_id, password_hash) values (${t.id}, ${ids.userId}, ${passwordHash})`),
+      db,
+    );
+  } finally {
+    await close();
+  }
+  return { ...ids, email: input.email };
+}
+
+/** Removes a teacher login fixture: the profile, then the login (credential, sessions and branches go with it). */
+export async function deleteTeacherLoginFixture(t: SeedCenter, f: TeacherLoginFixture | undefined): Promise<void> {
+  if (!f) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from teacher_branch where tenant_id = ${t.id} and teacher_id = ${f.teacherId}`);
+    await tx.execute(sql`delete from teacher where tenant_id = ${t.id} and id = ${f.teacherId}`);
+    await tx.execute(sql`delete from app_user where tenant_id = ${t.id} and id = ${f.userId}`);
+  });
+}
+
+export type PortalFamilyFixture = {
+  classId: string;
+  roomId: string;
+  teacherId: string;
+  courseName: string;
+  roomName: string;
+  className: string;
+  /** The parent of `children` (both placed in the class), with this fake phone. */
+  guardianPhone: string;
+  children: { id: string; fullName: string }[];
+  /** Placed in the class too, of another family: the parent never sees this name. */
+  classmate: { id: string; fullName: string };
+  /** An adult student with their own phone and portal access, placed in the class. */
+  adult: { id: string; fullName: string; phone: string };
+  /** A parent of one child who is in no class (empty states). */
+  emptyGuardianPhone: string;
+  emptyChild: { id: string; fullName: string };
+  /** UTC instants of the sessions, in order; `cancelledIndex` is cancelled. */
+  sessions: { id: string; startsAt: Date; endsAt: Date }[];
+  cancelledIndex: number;
+  studentIds: string[];
+  enrolmentIds: string[];
+};
+
+/**
+ * Portal timetable fixture (issue #44): a fresh teacher (display name `teacherDisplayName`,
+ * full name never shown to families), room and open class at branch 1 with 12 daily sessions
+ * from tomorrow (the 2nd cancelled); a parent with two children in the class, a classmate of
+ * another family, an adult student with their own portal phone, and a parent of one child in no
+ * class. Phones are fresh fake numbers (0100 9xx xxx). Remove with deletePortalFamilyFixture.
+ */
+export async function insertPortalFamilyFixture(
+  t: SeedCenter,
+  input: { tag: string; branchId: string; courseId: string; teacherDisplayName: string; phones: [string, string, string] },
+): Promise<PortalFamilyFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const { tag, branchId, courseId } = input;
+    const teacher = await one<{ id: string }>(
+      sql`insert into teacher (tenant_id, full_name, display_name, home_branch_id, employment_type)
+          values (${t.id}, ${`Giáo Viên Họ Tên Đầy Đủ ${tag} (Mẫu)`}, ${input.teacherDisplayName}, ${branchId}, 'part_time') returning id`,
+    );
+    await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${teacher.id}, ${branchId})`);
+    const roomName = `Phòng ${tag}`;
+    const room = await one<{ id: string }>(
+      sql`insert into room (tenant_id, branch_id, name, capacity) values (${t.id}, ${branchId}, ${roomName}, 12) returning id`,
+    );
+    const className = `Lớp ${tag} (Mẫu)`;
+    const cls = await one<{ id: string }>(
+      sql`insert into class (tenant_id, branch_id, course_id, code, name, teacher_id, room_id, start_date, max_students, status)
+          values (${t.id}, ${branchId}, ${courseId}, ${tag}, ${className}, ${teacher.id}, ${room.id}, current_date, 12, 'open') returning id`,
+    );
+    const course = await one<{ name: string }>(sql`select name from course where id = ${courseId}`);
+    const studentIds: string[] = [];
+    const enrolmentIds: string[] = [];
+    const student = async (fullName: string, o: { phone?: string; adult?: boolean; placed?: boolean } = {}) => {
+      const s = await one<{ id: string }>(
+        sql`insert into student (tenant_id, branch_id, student_code, status, full_name, date_of_birth, phone, portal_access)
+            values (${t.id}, ${branchId}, ${`${tag}-${studentIds.length + 1}`.slice(0, 40)}, 'enrolled', ${fullName},
+                    ${o.adult ? sql`'2000-01-01'::date` : sql`(current_date - interval '10 years')::date`},
+                    ${o.phone ?? null}, ${!!o.phone}) returning id`,
+      );
+      studentIds.push(s.id);
+      const e = await one<{ id: string }>(
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+            values (${t.id}, ${branchId}, ${s.id}, ${courseId}, current_date) returning id`,
+      );
+      enrolmentIds.push(e.id);
+      if (o.placed ?? true) {
+        await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+                             values (${t.id}, ${branchId}, ${cls.id}, ${e.id}, ${s.id}, current_date)`);
+      }
+      return { id: s.id, fullName };
+    };
+    const guardian = async (phone: string, children: { id: string }[]) => {
+      const g = await one<{ id: string }>(
+        sql`insert into guardian (tenant_id, full_name, phone) values (${t.id}, ${`Phụ Huynh ${tag} (Mẫu)`}, ${phone}) returning id`,
+      );
+      for (const c of children) {
+        await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship, is_primary)
+                             values (${t.id}, ${c.id}, ${g.id}, 'mother', true)`);
+      }
+    };
+    // Surname "Vương" sorts these after the seeded students, so they never push a seeded one off the
+    // first page of the staff student list (students.spec.ts). "Hai" sorts before "Một" (children are ordered by name).
+    const children = [await student(`Vương Học Viên Hai ${tag} (Mẫu)`), await student(`Vương Học Viên Một ${tag} (Mẫu)`)];
+    await guardian(input.phones[0], children);
+    const classmate = await student(`Vương Bạn Cùng Lớp ${tag} (Mẫu)`);
+    const adult = { ...(await student(`Vương Học Viên Lớn ${tag} (Mẫu)`, { phone: input.phones[1], adult: true })), phone: input.phones[1] };
+    const emptyChild = await student(`Vương Học Viên Chờ Lớp ${tag} (Mẫu)`, { placed: false });
+    await guardian(input.phones[2], [emptyChild]);
+
+    // 12 daily sessions from tomorrow at 11:00 UTC (18:00 in Ho Chi Minh City), 90 minutes.
+    const cancelledIndex = 1;
+    const sessions: PortalFamilyFixture["sessions"] = [];
+    const tomorrow = new Date();
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    tomorrow.setUTCHours(11, 0, 0, 0);
+    for (let i = 0; i < 12; i++) {
+      const startsAt = new Date(tomorrow.getTime() + i * 86_400_000);
+      const endsAt = new Date(startsAt.getTime() + 90 * 60_000);
+      const row = await one<{ id: string }>(
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status)
+            values (${t.id}, ${branchId}, ${cls.id}, ${i + 1}, ${startsAt.toISOString()}, ${endsAt.toISOString()}, ${room.id}, ${teacher.id},
+                    ${i === cancelledIndex ? "cancelled" : "scheduled"}) returning id`,
+      );
+      sessions.push({ id: row.id, startsAt, endsAt });
+    }
+    return {
+      classId: cls.id,
+      roomId: room.id,
+      teacherId: teacher.id,
+      courseName: course.name,
+      roomName,
+      className,
+      guardianPhone: input.phones[0],
+      children,
+      classmate,
+      adult,
+      emptyGuardianPhone: input.phones[2],
+      emptyChild,
+      sessions,
+      cancelledIndex,
+      studentIds,
+      enrolmentIds,
+    };
+  });
+}
+
+export type PortalLessonFixture = { sessionId: string; startsAt: Date; topic: string; note: string; exercise: string; dueDate: string };
+
+/**
+ * A taught lesson for a portal family fixture (#95): the roster joined a week ago, one session
+ * yesterday (taught, linked to lesson `lessonNo` of the course), a fully covered report with a
+ * teacher's note, one exercise due in three days, attendance for every student on the roster
+ * (`absentId` absent, with a staff note families never see), all as the owner.
+ */
+export async function insertPortalLessonFixture(
+  t: SeedCenter,
+  f: PortalFamilyFixture,
+  input: { courseId: string; lessonNo: number; absentId: string; tag: string },
+): Promise<PortalLessonFixture> {
+  const lesson = t.records.schedule.syllabusLessons.find((l) => l.courseId === input.courseId && l.sequenceNo === input.lessonNo)!;
+  const startsAt = new Date(Date.now() - 24 * 60 * 60_000);
+  const topic = `Chủ đề ${input.tag} (mẫu)`;
+  const note = `Nhận xét ${input.tag} (mẫu)`;
+  const exercise = `Bài tập ${input.tag} (mẫu)`;
+  return asOwner(t, async (tx) => {
+    await tx.execute(sql`update class_enrolment set joined_on = current_date - 7 where class_id = ${f.classId}`);
+    const [s] = (await tx.execute(
+      sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id,
+                                     syllabus_lesson_id, status, taught_at)
+          select c.tenant_id, c.branch_id, c.id, 100, ${startsAt.toISOString()}::timestamptz, ${startsAt.toISOString()}::timestamptz + interval '90 minutes',
+                 ${f.roomId}, ${f.teacherId}, ${lesson.id}, 'taught', ${startsAt.toISOString()}::timestamptz
+            from class c where c.id = ${f.classId}
+          returning id, (starts_at at time zone 'Asia/Ho_Chi_Minh')::date::text as day`,
+    )) as unknown as { id: string; day: string }[];
+    await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status, note)
+      select ce.tenant_id, ce.branch_id, ${s.id}, ce.class_id, ce.id, ce.student_id,
+             case when ce.student_id = ${input.absentId}::uuid then 'absent' else 'present' end,
+             case when ce.student_id = ${input.absentId}::uuid then 'Ghi chú nội bộ (mẫu)' else null end
+        from class_enrolment ce where ce.class_id = ${f.classId}`);
+    const [r] = (await tx.execute(
+      sql`insert into lesson_report (tenant_id, branch_id, class_session_id, class_id, syllabus_lesson_id, coverage, topic, covered_content, materials, teacher_note)
+          select c.tenant_id, c.branch_id, ${s.id}, c.id, ${lesson.id}, 'full', ${topic},
+                 ${JSON.stringify({ vocabulary: lesson.vocabulary, grammar: lesson.grammar })}::jsonb,
+                 ${JSON.stringify(lesson.materials)}::jsonb, ${note}
+            from class c where c.id = ${f.classId} returning id`,
+    )) as unknown as { id: string }[];
+    const dueDate = (await tx.execute(sql`select (${s.day}::date + 3)::text as d`)) as unknown as { d: string }[];
+    await tx.execute(sql`insert into exercise (tenant_id, branch_id, lesson_report_id, class_session_id, title, instructions, link, due_date)
+      select c.tenant_id, c.branch_id, ${r.id}, ${s.id}, ${exercise}, 'Làm trong vở (mẫu)', 'https://example.com/bai-tap', ${dueDate[0].d}::date
+        from class c where c.id = ${f.classId}`);
+    return { sessionId: s.id, startsAt, topic, note, exercise, dueDate: dueDate[0].d };
+  });
+}
+
+/**
+ * Removes the schedule part of a portal family fixture (sessions, roster, class, room, teacher),
+ * the enrolments, the parent-student links and the portal accounts that recorded nothing, and
+ * marks its students as left so they leave the portal and every list of active students. The
+ * students and parents themselves stay, and so does a portal account that recorded a consent or
+ * an absence report: consent records written through the portal are kept by design (as in
+ * portal-consent.spec.ts) and reference them.
+ */
+export async function deletePortalFamilyFixture(t: SeedCenter, f: PortalFamilyFixture | undefined): Promise<void> {
+  if (!f) return;
+  await asOwner(t, async (tx) => {
+    // Lessons written for the portal lessons test (#95) block deleting the sessions.
+    await tx.execute(sql`delete from exercise where class_session_id in (select id from class_session where class_id = ${f.classId})`);
+    await tx.execute(sql`delete from lesson_report where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from attendance where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from class_session where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from class where id = ${f.classId}`);
+    await tx.execute(sql`delete from room where id = ${f.roomId}`);
+    await tx.execute(sql`delete from teacher_branch where teacher_id = ${f.teacherId}`);
+    await tx.execute(sql`delete from teacher where id = ${f.teacherId}`);
+    for (const id of f.enrolmentIds) await tx.execute(sql`delete from enrolment where id = ${id}`);
+    const students = sql.join(f.studentIds.map((id) => sql`${id}::uuid`), sql`, `);
+    await tx.execute(sql`delete from portal_account pa
+                         where (pa.student_id in (${students})
+                                or pa.guardian_id in (select guardian_id from student_guardian where student_id in (${students})))
+                           and not exists (select 1 from consent_record c where c.recorded_by_portal_account_id = pa.id)
+                           and not exists (select 1 from absence_report r where r.portal_account_id = pa.id)`);
+    await tx.execute(sql`delete from student_guardian where student_id in (${students})`);
+    for (const id of f.studentIds) {
+      await tx.execute(sql`update student set status = 'left', leaving_reason = 'other' where id = ${id}`);
+    }
+  });
+}
+
+export type ScheduleFixture = { studentId: string; enrolmentId: string; priceVnd: number; startDate: string };
+
+/**
+ * Payment schedule fixture (issue #83): a fake student of `branchId` with a manual enrolment in
+ * `courseId` (offered there, with a fee) priced at `priceVnd` (revision 1, set by the owner), no
+ * schedule and no payments. With `instalments`, the schedule is saved through
+ * app_replace_payment_schedule() as the owner. Remove with deleteScheduleFixture.
+ */
+export async function insertScheduleFixture(
+  t: SeedCenter,
+  input: { code: string; fullName: string; branchId: string; courseId: string; startDate: string; priceVnd: number; instalments?: { dueDate: string; amountVnd: number }[] },
+): Promise<ScheduleFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const s = await one<{ id: string }>(
+      sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${input.code}, ${input.fullName}) returning id`,
+    );
+    const e = await one<{ id: string }>(
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source)
+          values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, ${input.startDate}, 'manual') returning id`,
+    );
+    await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+      values (${t.id}, ${input.branchId}, ${e.id}, 1,
+              (select fee_vnd from course_fee where course_id = ${input.courseId} and branch_id = ${input.branchId}), ${input.priceVnd})`);
+    if (input.instalments) {
+      const { stamp } = await one<{ stamp: string }>(sql`select schedule_stamp as stamp from app_payment_schedule_status(array[${e.id}]::uuid[])`);
+      await tx.execute(sql`select * from app_replace_payment_schedule(${e.id}::uuid, ${stamp}, ${JSON.stringify(input.instalments)}::jsonb)`);
+    }
+    return { studentId: s.id, enrolmentId: e.id, priceVnd: input.priceVnd, startDate: input.startDate };
+  });
+}
+
+/** A new agreed price for an enrolment (the next revision, as the owner): an approved discount (#83 AC4). */
+export async function changeAgreedPrice(t: SeedCenter, enrolmentId: string, priceVnd: number): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+      select tenant_id, branch_id, enrolment_id, max(revision) + 1, null, ${priceVnd}
+        from enrolment_price where enrolment_id = ${enrolmentId} group by tenant_id, branch_id, enrolment_id`);
+  });
+}
+
+/** Instalments of an enrolment as stored (`due` ones, in order). */
+export async function instalmentsOf(t: SeedCenter, enrolmentId: string): Promise<{ due_date: string; amount_vnd: string }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select due_date::text, amount_vnd::text from payment_schedule
+      where enrolment_id = ${enrolmentId} and status = 'due' order by sequence`)) as unknown as { due_date: string; amount_vnd: string }[],
+  );
+}
+
+/**
+ * Removes a schedule fixture: its enrolment (prices and instalments cascade) and student, and the
+ * audit entries written about them (payment_schedule.changed would block rolling back 0036),
+ * removed as the database owner with FORCE RLS lifted inside one transaction.
+ */
+export async function deleteScheduleFixture(t: SeedCenter, f: ScheduleFixture | undefined): Promise<void> {
+  if (!f) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from enrolment where id = ${f.enrolmentId}`);
+    await tx.execute(sql`delete from student where id = ${f.studentId}`);
+  });
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the schedule fixture's audit entries (see .env.example)");
+  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    await s.begin(async (q) => {
+      await q`alter table audit_log no force row level security`;
+      await q`delete from audit_log where tenant_id = ${t.id} and entity_id in (${f.enrolmentId}, ${f.studentId})`;
+      await q`alter table audit_log force row level security`;
+    });
+  } finally {
+    await s.end();
+  }
+}
+
+/** Payments of an enrolment as stored (issue #84), oldest first. */
+export async function paymentsOf(
+  t: SeedCenter,
+  enrolmentId: string,
+): Promise<{ id: string; amount_vnd: string; method: string; note: string | null; paid_on: string; voided: boolean }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select p.id, p.amount_vnd::text, p.method, p.note,
+                                 to_char(p.paid_at at time zone tn.time_zone, 'YYYY-MM-DD') as paid_on, p.voided_at is not null as voided
+                            from payment p join tenant tn on tn.id = p.tenant_id
+                           where p.enrolment_id = ${enrolmentId} order by p.created_at, p.id`)) as unknown as {
+      id: string;
+      amount_vnd: string;
+      method: string;
+      note: string | null;
+      paid_on: string;
+      voided: boolean;
+    }[],
+  );
+}
+
+/**
+ * Removes a schedule fixture that has payments (issue #84): its payments with their receipts,
+ * commission accrual requests and audit entries, as the database owner with FORCE RLS lifted
+ * inside one transaction (the app role may not delete money rows), then the fixture itself. The
+ * receipt counters of the fixture's branch go back to the highest number still issued, so the
+ * database tests that expect the seed's next receipt number keep passing.
+ */
+export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | undefined): Promise<void> {
+  if (!f) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the payment fixture (see .env.example)");
+  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  const tables = ["commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log"];
+  try {
+    await s.begin(async (q) => {
+      for (const table of tables) await q.unsafe(`alter table ${table} no force row level security`);
+      const ids = (await q`select id, branch_id from payment where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`) as unknown as { id: string; branch_id: string }[];
+      const paymentIds = ids.map((r) => r.id);
+      if (paymentIds.length > 0) {
+        await q`delete from commission_accrual_job where tenant_id = ${t.id} and payment_id in ${q(paymentIds)}`;
+        await q`delete from receipt where tenant_id = ${t.id} and payment_id in ${q(paymentIds)}`;
+        await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(paymentIds)}`;
+        await q`delete from payment where tenant_id = ${t.id} and id in ${q(paymentIds)}`;
+        for (const branchId of new Set(ids.map((r) => r.branch_id))) {
+          await q`update receipt_counter c
+                     set next_number = 1 + coalesce((
+                       select max(substring(r.receipt_number from '(\\d+)$')::bigint) from receipt r join tenant tn on tn.id = r.tenant_id
+                        where r.tenant_id = c.tenant_id and r.branch_id = c.branch_id
+                          and (c.year = 0 or extract(year from r.issued_at at time zone tn.time_zone) = c.year)), 0)
+                   where c.tenant_id = ${t.id} and c.branch_id = ${branchId}`;
+        }
+      }
+      for (const table of tables) await q.unsafe(`alter table ${table} force row level security`);
+    });
+  } finally {
+    await s.end();
+  }
+  await deleteScheduleFixture(t, f);
+}
+
+/** The receipt of the first payment of an enrolment (issue #85), as stored. */
+export async function receiptOfEnrolment(t: SeedCenter, enrolmentId: string): Promise<{ id: string; number: string; paymentId: string }> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select r.id, r.receipt_number as number, r.payment_id as "paymentId"
+        from receipt r join payment p on p.id = r.payment_id where p.enrolment_id = ${enrolmentId} order by p.created_at, p.id limit 1`)) as unknown as {
+      id: string;
+      number: string;
+      paymentId: string;
+    }[];
+    if (!r) throw new Error(`no receipt for enrolment ${enrolmentId}`);
+    return r;
+  });
+}
+
+/** Records a payment as the owner through app_record_payment() (the only write path), issue #85 fixtures. */
+export async function recordPaymentFixture(
+  t: SeedCenter,
+  enrolmentId: string,
+  input: { amountVnd: number; method?: "cash" | "bank_transfer" | "card" },
+): Promise<{ id: string; number: string; paymentId: string }> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(
+      sql`select * from app_record_payment(${enrolmentId}::uuid, ${input.amountVnd}::bigint, ${input.method ?? "cash"},
+                                           now() - interval '1 hour', null::text, false, gen_random_uuid())`,
+    );
+  });
+  return receiptOfEnrolment(t, enrolmentId);
+}
+
+/** Voids a payment as the owner through app_void_payment() (issue #85 fixtures). */
+export async function voidPaymentFixture(t: SeedCenter, paymentId: string, reason: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`select * from app_void_payment(${paymentId}::uuid, ${reason})`);
   });
 }

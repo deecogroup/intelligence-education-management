@@ -343,7 +343,7 @@ async function reasonCheckValues(q: (text: string) => Promise<{ def: string }[]>
   return [...def.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
 }
 
-describe("login_attempt reasons (issue #54, 0024)", () => {
+describe("login_attempt reasons (issue #54, 0042)", () => {
   it("the reason CHECK lists exactly SIGN_IN_FAILURE_REASONS, including account_not_active", async () => {
     const values = await reasonCheckValues((text) => rows<{ def: string }>(app.db, sql.raw(text)));
     expect(values).toEqual([...SIGN_IN_FAILURE_REASONS].sort());
@@ -363,9 +363,9 @@ describe("login_attempt reasons (issue #54, 0024)", () => {
     expect(ok).toHaveLength(1);
   });
 
-  it("rollback restores the pre-0024 list and maps account_not_active attempts to account_disabled", async () => {
+  it("rollback restores the pre-0042 list and maps account_not_active attempts to account_disabled", async () => {
     const downSql = readFileSync(
-      path.resolve(import.meta.dirname, "../../drizzle/down/0024_sign_in_not_active_reason.sql"),
+      path.resolve(import.meta.dirname, "../../drizzle/down/0042_sign_in_not_active_reason.sql"),
       "utf8",
     );
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
@@ -375,7 +375,7 @@ describe("login_attempt reasons (issue #54, 0024)", () => {
         .begin(async (tx) => {
           await tx.unsafe(`ALTER TABLE login_attempt NO FORCE ROW LEVEL SECURITY`);
           const [{ id }] = await tx<{ id: string }[]>`insert into login_attempt (tenant_id, email_hmac, ip, success, reason)
-            values (${A.id}, ${digest32("rollback-0024")}, '198.51.100.10', false, 'account_not_active') returning id`;
+            values (${A.id}, ${digest32("rollback-0042")}, '198.51.100.10', false, 'account_not_active') returning id`;
           await tx.unsafe(`ALTER TABLE login_attempt FORCE ROW LEVEL SECURITY`);
           await tx.unsafe(downSql);
           const values = await reasonCheckValues((text) => tx.unsafe(text) as unknown as Promise<{ def: string }[]>);
@@ -390,7 +390,7 @@ describe("login_attempt reasons (issue #54, 0024)", () => {
           await tx.unsafe(`SAVEPOINT s; ALTER TABLE login_attempt NO FORCE ROW LEVEL SECURITY`);
           try {
             await tx`insert into login_attempt (tenant_id, email_hmac, ip, success, reason)
-              values (${A.id}, ${digest32("rollback-0024-b")}, '198.51.100.10', false, 'account_not_active')`;
+              values (${A.id}, ${digest32("rollback-0042-b")}, '198.51.100.10', false, 'account_not_active')`;
           } catch (e) {
             insertError = (e as Error).message;
           }

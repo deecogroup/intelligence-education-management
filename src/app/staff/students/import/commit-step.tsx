@@ -4,7 +4,8 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { ImportKind } from "@/db/schema";
+import Link from "next/link";
+import type { ImportKind, SyllabusImportMode } from "@/db/schema";
 import type { CheckSummary } from "@/features/import/check";
 import { commitErrorView } from "@/features/import/step-errors";
 import type { ImportFieldKey } from "@/features/import/fields";
@@ -27,6 +28,7 @@ function Alert({ message }: { message: string | null }) {
 export function ConfirmStep({
   jobId,
   kind,
+  course,
   summary,
   notSaved,
   branchName,
@@ -35,6 +37,7 @@ export function ConfirmStep({
 }: {
   jobId: string;
   kind: ImportKind;
+  course?: { id: string; name: string };
   summary: CheckSummary;
   notSaved: ImportFieldKey[];
   branchName: string;
@@ -47,16 +50,29 @@ export function ConfirmStep({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; recheck: boolean; final: boolean } | null>(null);
   const commitFailed = () => errorText({ code: "import.commit_failed" }, "");
+  // Syllabus imports (#91 AC3): append or replace when the course already has lessons; replace
+  // is offered only while none of them is taught (the server checks again).
+  const s = summary.syllabus;
+  // Also asked when lessons were added since the check (the server answered mode_required).
+  const [modeRequired, setModeRequired] = useState(false);
+  const askMode = kind === "syllabus" && ((s?.existingLessons ?? 0) > 0 || modeRequired);
+  const replaceAllowed = (s?.taughtLessons ?? 0) === 0;
+  const [mode, setMode] = useState<SyllabusImportMode | null>(null);
 
   async function commit() {
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch(`/api/import/jobs/${encodeURIComponent(jobId)}/commit`, { method: "POST" });
+      const res = await fetch(`/api/import/jobs/${encodeURIComponent(jobId)}/commit`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(askMode && mode ? { syllabusMode: mode } : {}),
+      });
       const body = await res.json().catch(() => ({}));
       if (res.ok) return onDone((body as { counts: CommitCounts }).counts);
       // Each known code shows its own text (#70); import.commit_failed only for unknown or 5xx.
       const view = commitErrorView(res.status, body);
+      if (typeof view.text === "object" && view.text.code === "import.mode_required") setModeRequired(true);
       setError({ message: errorText(view.text, commitFailed()), recheck: view.recheck, final: view.final });
     } catch {
       setError({ message: commitFailed(), recheck: false, final: true });
@@ -66,8 +82,11 @@ export function ConfirmStep({
   }
 
   const enrolments = kind === "enrolments";
+  const syllabus = kind === "syllabus";
   const e = summary.enrolments;
-  const items = enrolments
+  const items = syllabus
+    ? [t("commit.willCreateLessons", { count: s?.lessonsToCreate ?? 0 }), t("commit.willSkip", { count: summary.skipped })]
+    : enrolments
     ? [
         t("commit.willCreateEnrolments", { count: e?.toCreate ?? 0, current: e?.current ?? 0, finished: e?.finished ?? 0 }),
         t("commit.willEnrol", { count: e?.studentsToEnrol ?? 0 }),
@@ -84,13 +103,57 @@ export function ConfirmStep({
   return (
     <section aria-labelledby={`${ids}-confirm`} className="flex flex-col gap-4">
       <h2 id={`${ids}-confirm`} className="text-lg font-medium">{t("steps.confirm")}</h2>
-      <p className="text-sm">{t(enrolments ? "commit.introEnrolments" : "commit.intro", { branch: branchName })}</p>
+      <p className="text-sm">
+        {syllabus
+          ? t("commit.introSyllabus", { course: course?.name ?? "—" })
+          : t(enrolments ? "commit.introEnrolments" : "commit.intro", { branch: branchName })}
+      </p>
       <ul className="flex list-disc flex-col gap-1 pl-5 text-sm" data-confirm-counts>
         {items.map((text) => (
           <li key={text}>{text}</li>
         ))}
       </ul>
-      {enrolments ? (
+      {askMode && (
+        <fieldset className="flex flex-col gap-2 rounded-md border p-3 text-sm" data-syllabus-mode>
+          <legend className="px-1 font-medium">
+            {modeRequired && !s?.existingLessons ? t("commit.modeChanged") : t("commit.mode", { count: s?.existingLessons ?? 0 })}
+          </legend>
+          <label className="flex items-start gap-2">
+            <input
+              type="radio"
+              name={`${ids}-mode`}
+              value="append"
+              className="mt-1 size-4"
+              checked={mode === "append"}
+              onChange={() => setMode("append")}
+            />
+            <span>{t("commit.modeAppend")}</span>
+          </label>
+          <label className="flex items-start gap-2">
+            <input
+              type="radio"
+              name={`${ids}-mode`}
+              value="replace"
+              className="mt-1 size-4"
+              checked={mode === "replace"}
+              disabled={!replaceAllowed}
+              aria-describedby={replaceAllowed ? undefined : `${ids}-taught`}
+              onChange={() => setMode("replace")}
+            />
+            <span className={replaceAllowed ? undefined : "text-muted-foreground"}>
+              {t("commit.modeReplace", { count: s?.existingLessons ?? 0 })}
+            </span>
+          </label>
+          {!replaceAllowed && (
+            <p id={`${ids}-taught`} className="text-muted-foreground">
+              {t("commit.modeReplaceTaught", { count: s?.taughtLessons ?? 0 })}
+            </p>
+          )}
+        </fieldset>
+      )}
+      {syllabus ? (
+        <p className="text-sm text-muted-foreground">{t("commit.syllabusNote")}</p>
+      ) : enrolments ? (
         <p className="text-sm text-muted-foreground">{t("commit.enrolmentNote")}</p>
       ) : (
         <>
@@ -111,7 +174,7 @@ export function ConfirmStep({
         </div>
       )}
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button type="button" size="lg" disabled={saving || error?.final === true} onClick={() => void commit()}>
+        <Button type="button" size="lg" disabled={saving || error?.final === true || (askMode && mode === null)} onClick={() => void commit()}>
           {t("commit.confirm")}
         </Button>
         <Button type="button" size="lg" variant="outline" disabled={saving} onClick={() => onBack(error?.recheck === true)}>
@@ -127,12 +190,14 @@ export function ConfirmStep({
 export function ResultStep({
   jobId,
   kind,
+  course,
   counts,
   branchName,
   onAnother,
 }: {
   jobId: string;
   kind: ImportKind;
+  course?: { id: string; name: string };
   counts: CommitCounts;
   branchName: string;
   onAnother: () => void;
@@ -159,10 +224,40 @@ export function ResultStep({
     [base],
   );
 
+  const syllabus = kind === "syllabus";
   useEffect(() => {
+    // A syllabus import has no student rows to list: the syllabus page shows the lessons.
+    if (syllabus) return;
     const started = setTimeout(() => void load(0), 0);
     return () => clearTimeout(started);
-  }, [load]);
+  }, [load, syllabus]);
+
+  if (syllabus) {
+    return (
+      <section aria-labelledby={`${ids}-result`} className="flex flex-col gap-4">
+        <h2 id={`${ids}-result`} className="text-lg font-medium">{t("steps.result")}</h2>
+        <p role="status" className="text-sm">{t("result.doneSyllabus", { course: course?.name ?? "—" })}</p>
+        <dl aria-label={t("result.title")} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {(["lessonsCreated", "lessonsRemoved", "skipped"] as const).map((key) => (
+            <div key={key} className="rounded-md border p-3" data-result={key}>
+              <dt className="text-xs text-muted-foreground">{t(`result.${key}`)}</dt>
+              <dd className="text-xl font-semibold tabular-nums">{counts[key] ?? 0}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {course && (
+            <Button asChild size="lg">
+              <Link href={`/staff/courses/${encodeURIComponent(course.id)}/syllabus`}>{t("result.openSyllabus")}</Link>
+            </Button>
+          )}
+          <Button type="button" size="lg" variant="outline" onClick={onAnother}>
+            {t("result.another")}
+          </Button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby={`${ids}-result`} className="flex flex-col gap-4">

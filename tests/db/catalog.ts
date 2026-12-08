@@ -38,13 +38,21 @@ export const TENANT_WIDE_BRANCH_TABLES: Record<string, { reason: string; branchC
  */
 export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
   string,
-  { roles: string[]; cmd: string; qualIncludes: string[]; withCheck: null; reason: string }
+  {
+    roles: string[];
+    cmd: string;
+    /** Parts the USING expression must contain; null = no USING (an INSERT policy). */
+    qualIncludes: string[] | null;
+    /** Parts the WITH CHECK expression must contain; null = no WITH CHECK (a SELECT policy). */
+    withCheckIncludes: string[] | null;
+    reason: string;
+  }
 > = {
   "student.student_portal_sign_in": {
     roles: ["iem_owner"],
     cmd: "SELECT",
     qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
-    withCheck: null,
+    withCheckIncludes: null,
     reason:
       "portal sign-in (0009): applies only to the definer role iem_owner, never to the app role iem_app " +
       "(permissive policies are per role); read-only; and only in the anonymous context, which " +
@@ -55,7 +63,7 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
     roles: ["iem_owner"],
     cmd: "SELECT",
     qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
-    withCheck: null,
+    withCheckIncludes: null,
     reason:
       "portal timetable (0015): same shape as student_portal_sign_in; read only by the definer " +
       "functions app_portal_student_classes / app_portal_student_sessions, which filter to the " +
@@ -65,7 +73,7 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
     roles: ["iem_owner"],
     cmd: "SELECT",
     qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
-    withCheck: null,
+    withCheckIncludes: null,
     reason:
       "portal timetable (0015): same shape as student_portal_sign_in; read only by the definer " +
       "functions app_portal_student_classes / app_portal_student_sessions, which filter to the " +
@@ -75,17 +83,82 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
     roles: ["iem_owner"],
     cmd: "SELECT",
     qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
-    withCheck: null,
+    withCheckIncludes: null,
     reason:
       "portal timetable (0015): same shape as student_portal_sign_in; read only by the definer " +
       "functions app_portal_student_classes / app_portal_student_sessions, which filter to the " +
       "account's linked students; never applies to iem_app or any staff context",
   },
+  "lesson_report.lesson_report_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal lessons (0031): same shape as class_session_portal_read; read only by the definer " +
+      "functions app_portal_student_lessons / app_portal_student_lesson / " +
+      "app_portal_student_syllabus_progress, which filter to the account's linked students and the " +
+      "roster; never applies to iem_app or any staff context",
+  },
+  "exercise.exercise_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal lessons (0031): same shape as class_session_portal_read; read only by the definer " +
+      "functions app_portal_student_lessons / app_portal_student_lesson / " +
+      "app_portal_student_syllabus_progress, which filter to the account's linked students and the " +
+      "roster; never applies to iem_app or any staff context",
+  },
+  "attendance.attendance_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal lessons (0031): same shape as class_session_portal_read; read only by the definer " +
+      "functions app_portal_student_lessons / app_portal_student_lesson / " +
+      "app_portal_student_syllabus_progress, which filter to the account's linked students and the " +
+      "roster; never applies to iem_app or any staff context",
+  },
+  "absence_report.absence_report_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal absence form (0037): same shape as class_session_portal_read; read only by the definer " +
+      "app_portal_record_absence (a repeated submit) and the owner-role insert rule of message (the " +
+      "report a confirmation answers); never applies to iem_app or any staff context",
+  },
+  "absence_report.absence_report_portal_insert": {
+    roles: ["iem_owner"],
+    cmd: "INSERT",
+    qualIncludes: null,
+    withCheckIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    reason:
+      "portal absence form (0037): the anonymous actor has no branch; only the definer " +
+      "app_portal_record_absence inserts in that context, and the restrictive absence_report_owner_insert " +
+      "admits only a recorded portal report of an active account linked to the student; never applies to " +
+      "iem_app or any staff context",
+  },
+  "message.message_portal_insert": {
+    roles: ["iem_owner"],
+    cmd: "INSERT",
+    qualIncludes: null,
+    withCheckIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    reason:
+      "portal absence form (0037): the confirmation of a portal report; only the definer " +
+      "app_portal_record_absence inserts in that context, and the restrictive message_owner_insert admits " +
+      "only a queued absence_confirmation of a portal report to its reporter; never applies to iem_app or " +
+      "any staff context",
+  },
   "room.room_portal_read": {
     roles: ["iem_owner"],
     cmd: "SELECT",
     qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
-    withCheck: null,
+    withCheckIncludes: null,
     reason:
       "portal timetable (0015): same shape as student_portal_sign_in; read only by the definer " +
       "functions app_portal_student_classes / app_portal_student_sessions, which filter to the " +
@@ -226,6 +299,12 @@ async function permissivePolicies(db: Conn): Promise<PolicyRow[]> {
   );
 }
 
+/** An expression is absent when no parts are documented, else present and containing each part. */
+function matchesParts(expr: string | null, parts: string[] | null): boolean {
+  if (parts === null) return expr === null;
+  return expr !== null && parts.length > 0 && parts.every((part) => expr.includes(part));
+}
+
 /** Whether an allowlisted branchless policy still has exactly its documented shape. */
 function matchesAllowlist(p: PolicyRow): boolean {
   const allowed = BRANCHLESS_PERMISSIVE_POLICIES[`${p.tablename}.${p.policyname}`];
@@ -233,9 +312,8 @@ function matchesAllowlist(p: PolicyRow): boolean {
   return (
     JSON.stringify([...p.roles].sort()) === JSON.stringify([...allowed.roles].sort()) &&
     p.cmd === allowed.cmd &&
-    p.with_check === allowed.withCheck &&
-    p.qual !== null &&
-    allowed.qualIncludes.every((part) => p.qual!.includes(part))
+    matchesParts(p.qual, allowed.qualIncludes) &&
+    matchesParts(p.with_check, allowed.withCheckIncludes)
   );
 }
 

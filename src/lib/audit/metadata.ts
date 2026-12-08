@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ABSENCE_REPORT_SOURCES,
   ATTENDANCE_STATUSES,
   CLASS_STATUSES,
   EMPLOYMENT_TYPES,
@@ -8,7 +9,10 @@ import {
   CONSENT_SOURCES,
   GUARDIAN_RELATIONSHIPS,
   IMPORT_KINDS,
+  LESSON_COVERAGES,
+  SYLLABUS_IMPORT_MODES,
   MESSAGE_RECIPIENTS,
+  PAYMENT_METHODS,
   STAFF_ROLES,
   STUDENT_STATUSES,
 } from "@/db/schema";
@@ -17,6 +21,7 @@ import {
   GUARDIAN_AUDIT_FIELDS,
   STUDENT_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
+  LESSON_REPORT_AUDIT_FIELDS,
   OVERRIDE_REASON_CODES,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   PRICE_OVERRIDE_REASON_CODES,
@@ -105,6 +110,15 @@ export const AUDIT_METADATA_SCHEMAS = {
     enrolledCount: COUNT,
     /** Enrolment imports: enrolments saved without an agreed price (unknown, not 0). */
     pricesUnknown: COUNT,
+    /** Syllabus imports (#91): lessons created, and the course's lessons replaced (removed). */
+    lessonsCreated: COUNT,
+    lessonsRemoved: COUNT,
+    /** Syllabus imports: appended after the course's lessons, or replaced them. */
+    syllabusMode: z.enum(SYLLABUS_IMPORT_MODES),
+    /** Syllabus imports: the course whose syllabus changed (as in syllabus.changed). */
+    courseId: z.uuid(),
+    /** Syllabus imports: sessions not yet taught whose lesson changed (as in syllabus.changed). */
+    upcomingUpdatedCount: COUNT,
   },
   "import.student_filled": {
     importJobId: z.uuid(),
@@ -135,6 +149,11 @@ export const AUDIT_METADATA_SCHEMAS = {
     statusesRestored: COUNT,
     /** Import rows marked undone. */
     rows: COUNT,
+    /** Syllabus imports (#91): lessons the job created that were deleted, and replaced lessons put back. */
+    lessonsRemoved: COUNT,
+    lessonsRestored: COUNT,
+    courseId: z.uuid(),
+    upcomingUpdatedCount: COUNT,
   },
   "course.created": { branchCount: COUNT },
   "course.updated": {
@@ -159,6 +178,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     recipientMasked: z.string().regex(MASKED_PHONE),
   },
   "portal.account_detached": { previousMasked: z.string().regex(MASKED_PHONE) },
+  "portal.link_sign_in": { method: z.literal("portal_link"), recipientMasked: z.string().regex(MASKED_PHONE) },
   // Schedule chain (0015_schedule_chain). Keys avoid the sanitiser's person words unless they
   // are ids (`maxSize`, not `maxStudents`), and nothing carries a name, note or free text.
   "room.created": { capacity: COUNT, isActive: z.boolean() },
@@ -364,6 +384,89 @@ export const AUDIT_METADATA_SCHEMAS = {
   "student.viewed": {
     /** Whether agreed prices (restricted tuition figures) were in the response (ADR 0007 step 5). */
     tuitionShown: z.boolean(),
+  },
+  "absence.recorded": {
+    studentId: z.uuid(),
+    fromDate: DATE,
+    toDate: DATE,
+    /** Existing reports of the student that overlapped or touched the new dates (AC4), including the kept one (the entity). */
+    mergedCount: COUNT,
+    /** The merged reports that were removed into the kept one (the kept one is the entity). */
+    mergedIds: z.array(z.uuid()).max(100),
+    /** Scheduled sessions (lessons) of the student in the range when it was saved (AC1); not "session…": the sanitiser drops such keys. */
+    lessonCount: COUNT,
+    /** Where the report came from (#97: `portal`); absent on staff entries written before #97. */
+    source: z.enum(ABSENCE_REPORT_SOURCES),
+    /** The portal account that sent a `portal` report (#97); the actor is anonymous. */
+    portalAccountId: z.uuid(),
+  },
+  "absence.deleted": { studentId: z.uuid(), fromDate: DATE, toDate: DATE },
+  "syllabus.changed": {
+    courseId: z.uuid(),
+    lessonCount: COUNT,
+    addedCount: COUNT,
+    changedCount: COUNT,
+    removedCount: COUNT,
+    /** Sessions not yet taught whose lesson changed (they follow the lessons in date order, #99); not "…link…": the sanitiser drops such keys. */
+    upcomingUpdatedCount: COUNT,
+  },
+  "class.lessons_relinked": {
+    /** Sessions not yet taught whose lesson changed (the count app_relink_class_lessons returns); not "…link…": the sanitiser drops such keys. */
+    upcomingUpdatedCount: COUNT,
+  },
+  "lesson_report.saved": {
+    classId: z.uuid(),
+    /** The lesson the report covers (lesson_report.syllabus_lesson_id); null without a syllabus lesson (AC5). */
+    syllabusLessonId: z.uuid().nullable(),
+    coverage: z.enum(LESSON_COVERAGES),
+    /** This save created the report (first save of the session). */
+    created: z.boolean(),
+    /** Fields that differ from the stored report (every filled field on the first save); never their texts. */
+    fields: fieldList(LESSON_REPORT_AUDIT_FIELDS),
+  },
+  "lesson_report.corrected": {
+    classId: z.uuid(),
+    syllabusLessonId: z.uuid().nullable(),
+    /** Null when the correction created the report. */
+    previousCoverage: z.enum(LESSON_COVERAGES).nullable(),
+    coverage: z.enum(LESSON_COVERAGES),
+    created: z.boolean(),
+    fields: fieldList(LESSON_REPORT_AUDIT_FIELDS),
+    /** Saved after the teacher's edit window (defaults row 22): the reason code is then required. */
+    afterWindow: z.boolean(),
+    reasonCode: z.enum(OVERRIDE_REASON_CODES),
+  },
+  "payment.recorded": {
+    enrolmentId: z.uuid(),
+    amountVnd: VND,
+    method: z.enum(PAYMENT_METHODS),
+    /** Whether a note was entered (#84; named so the sanitiser, which drops keys containing "note", keeps it). The text stays on the payment row, never in the log. */
+    annotated: z.boolean(),
+    /** The payment left the enrolment in credit (balance below zero, confirmed overpayment, #84 AC2). */
+    overpaid: z.boolean(),
+  },
+  "payment.voided": {
+    enrolmentId: z.uuid(),
+    amountVnd: VND,
+    /** Allowed only by the "own payment, same day" rule (setting payments.void_own_same_day_roles). */
+    ownSameDay: z.boolean(),
+  },
+  "payment_schedule.changed": {
+    /** Instalments of the saved schedule (1 to payments.max_instalments). */
+    instalmentCount: COUNT,
+    added: COUNT,
+    /** Kept instalments whose date, amount or position changed. */
+    changed: COUNT,
+    /** Instalments cancelled (never one with payments). */
+    removed: COUNT,
+    /** Sum of the instalments = the agreed price when saved. */
+    totalVnd: VND,
+  },
+  "receipt.downloaded": {
+    paymentId: z.uuid(),
+    enrolmentId: z.uuid(),
+    /** The payment was voided: the PDF carries the "Đã huỷ" mark (#85 AC4). */
+    voided: z.boolean(),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

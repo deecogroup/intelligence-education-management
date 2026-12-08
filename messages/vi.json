@@ -81,15 +81,12 @@
       "nav": {
         "today": "Hôm nay",
         "timetable": "Thời khóa biểu",
-        "reports": "Báo cáo buổi học",
+        "reports": "Báo cáo",
         "me": "Cá nhân"
       }
     },
     "portal": {
       "title": "Trang chủ",
-      "child": {
-        "label": "Học viên"
-      },
       "nav": {
         "home": "Trang chủ",
         "schedule": "Lịch học",
@@ -187,9 +184,13 @@
       "kind": "Loại dữ liệu",
       "kinds": {
         "students": "Học viên và phụ huynh",
-        "enrolments": "Ghi danh (khóa học đang học và đã học)"
+        "enrolments": "Ghi danh (khóa học đang học và đã học)",
+        "syllabus": "Chương trình học của khóa học (danh sách bài học)"
       },
-      "kindHint": "Với ghi danh, học viên phải có sẵn trong hệ thống (nhập học viên trước) và khóa học phải có trong danh mục Khóa học."
+      "kindHint": "Với ghi danh, học viên phải có sẵn trong hệ thống (nhập học viên trước) và khóa học phải có trong danh mục Khóa học.",
+      "course": "Khóa học",
+      "courseHint": "Các bài học trong file sẽ được nhập vào chương trình học của khóa học này. Chỉ hiện các khóa học bạn được sửa chương trình học.",
+      "noCourses": "Bạn chưa được sửa chương trình học của khóa học nào nên chưa thể nhập chương trình học."
     },
     "errors": {
       "forbidden": "Bạn không có quyền nhập dữ liệu cho chi nhánh này.",
@@ -239,7 +240,14 @@
       "endDate": "Ngày kết thúc khóa",
       "sessionsPurchased": "Số buổi đã mua",
       "agreedPrice": "Học phí áp dụng",
-      "enrolmentStatus": "Trạng thái ghi danh"
+      "enrolmentStatus": "Trạng thái ghi danh",
+      "lessonNumber": "Số thứ tự bài học",
+      "lessonTitle": "Tên bài học",
+      "lessonVocabulary": "Từ vựng",
+      "lessonGrammar": "Ngữ pháp",
+      "lessonSkills": "Kỹ năng",
+      "lessonMaterials": "Tài liệu",
+      "lessonExercises": "Bài tập về nhà"
     },
     "check": {
       "intro": "Hệ thống đã kiểm tra từng dòng trước khi nhập. Chưa có dữ liệu nào được lưu.",
@@ -261,7 +269,11 @@
         "studentsToEnrol": "Học viên chuyển sang “Đang học”",
         "unknownCourses": "Khóa học chưa có trong danh mục",
         "unknownCoursesHint": "Thêm các khóa học này vào danh mục Khóa học (hoặc sửa tên trong file), rồi bấm “Kiểm tra lại”.",
-        "unknownCourseRows": "{name}: {rows, plural, other {# dòng}}"
+        "unknownCourseRows": "{name}: {rows, plural, other {# dòng}}",
+        "lessonsToCreate": "Bài học sẽ nhập",
+        "existingLessons": "Bài học đang có trong chương trình học",
+        "taughtLessons": "Bài học đã được dạy",
+        "overLimit": "Chương trình học có tối đa 300 bài học. Nếu thêm vào cuối, số bài học sẽ vượt giới hạn này: hãy bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có."
       },
       "result": {
         "ready": "Sẵn sàng",
@@ -284,7 +296,9 @@
         "action": "Xử lý",
         "empty": "Không có dòng nào cần xem lại.",
         "more": "Xem thêm",
-        "course": "Khóa học"
+        "course": "Khóa học",
+        "lessonNumber": "Số bài",
+        "lessonTitle": "Tên bài"
       },
       "action": {
         "label": "Xử lý dòng {row}",
@@ -327,7 +341,13 @@
         "priceMissing": "Chưa có {field}; ghi danh được lưu với học phí chưa rõ (không phải 0 ₫).",
         "invalidSessions": "{field} không đọc được, sẽ dùng số buổi của khóa học.",
         "sessionsIgnored": "Khóa học tính theo tháng nên {field} không được lưu.",
-        "existingEnrolment": "Học viên {code} đã có ghi danh khóa học này với cùng ngày bắt đầu."
+        "existingEnrolment": "Học viên {code} đã có ghi danh khóa học này với cùng ngày bắt đầu.",
+        "invalidLessonNumber": "{field} không đọc được. Ghi số bài, ví dụ 1, 2, 3.",
+        "lessonNumberRepeated": "{field} trùng với dòng {row}.",
+        "lessonNumberMissing": "Thiếu {field}. Khi file có cột số bài, mọi dòng đều cần số bài.",
+        "tooLong": "{field} quá dài. Vui lòng rút gọn trong file.",
+        "linkIgnored": "Có đường dẫn trong {field} không bắt đầu bằng http:// hoặc https:// nên sẽ không được lưu.",
+        "tooManyItems": "{field} có quá 20 mục; chỉ 20 mục đầu được lưu."
       },
       "commitReady": "Kiểm tra xong. Bấm “Nhập vào hệ thống” để xem lại lần cuối trước khi lưu.",
       "nothingToImport": "Không có dòng nào để nhập: mọi dòng đều đang bỏ qua."
@@ -349,7 +369,15 @@
       "willCreateEnrolments": "{count, plural, other {# ghi danh mới}} ({current} đang học, {finished} đã hoàn thành)",
       "willEnrol": "{count, plural, other {# học viên}} chuyển sang trạng thái “Đang học”",
       "willPriceUnknown": "{count, plural, other {# ghi danh}} chưa rõ học phí áp dụng",
-      "enrolmentNote": "Ghi danh đã hoàn thành chỉ được lưu làm lịch sử, không được xếp vào lớp."
+      "enrolmentNote": "Ghi danh đã hoàn thành chỉ được lưu làm lịch sử, không được xếp vào lớp.",
+      "introSyllabus": "Các bài học sẽ được nhập vào chương trình học của khóa học {course}.",
+      "willCreateLessons": "Nhập {count, plural, other {# bài học}}.",
+      "mode": "Khóa học đã có {count, plural, other {# bài học}}. Chọn cách nhập:",
+      "modeChanged": "Khóa học vừa có thêm bài học. Chọn cách nhập:",
+      "modeAppend": "Thêm vào cuối chương trình học hiện có",
+      "modeReplace": "Thay thế toàn bộ chương trình học hiện có (xóa {count, plural, other {# bài học}} cũ)",
+      "modeReplaceTaught": "Không thể thay thế vì đã có {count, plural, other {# bài học}} được dạy hoặc có báo cáo buổi học.",
+      "syllabusNote": "Các buổi học chưa dạy của các lớp thuộc khóa học sẽ được gắn lại theo thứ tự bài học. Có thể hoàn tác lần nhập trong mục Lịch sử nhập nếu chương trình học chưa được dùng."
     },
     "result": {
       "done": "Đã nhập xong. Các học viên dưới đây đã được lưu vào {branch}.",
@@ -378,7 +406,11 @@
       "doneEnrolments": "Đã nhập xong. Các ghi danh dưới đây đã được lưu vào {branch}.",
       "enrolmentsCreated": "Ghi danh đã tạo",
       "enrolledCount": "Học viên chuyển sang “Đang học”",
-      "pricesUnknown": "Chưa rõ học phí áp dụng"
+      "pricesUnknown": "Chưa rõ học phí áp dụng",
+      "doneSyllabus": "Đã nhập chương trình học cho khóa học {course}.",
+      "lessonsCreated": "Bài học đã nhập",
+      "lessonsRemoved": "Bài học cũ đã xóa",
+      "openSyllabus": "Mở chương trình học"
     },
     "history": {
       "title": "Lịch sử nhập",
@@ -394,11 +426,13 @@
       },
       "kinds": {
         "students": "Học viên",
-        "enrolments": "Ghi danh"
+        "enrolments": "Ghi danh",
+        "syllabus": "Chương trình học"
       },
       "createdCount": {
         "students": "{count, plural, other {# học viên}}",
-        "enrolments": "{count, plural, other {# ghi danh}}"
+        "enrolments": "{count, plural, other {# ghi danh}}",
+        "syllabus": "{count, plural, other {# bài học}}"
       },
       "status": {
         "committed": "Đã nhập",
@@ -417,11 +451,15 @@
         "usedFamily": "Phụ huynh do lần nhập tạo: {reason}",
         "confirm": {
           "students": "Hệ thống sẽ xóa {count, plural, other {# học viên}} do lần nhập này tạo ra, cùng các phụ huynh mới và liên kết anh chị em; các ô đã bổ sung cho hồ sơ có sẵn sẽ được để trống lại. Phụ huynh đã có từ trước được giữ nguyên. Không thể khôi phục sau khi hoàn tác.",
-          "enrolments": "Hệ thống sẽ xóa {count, plural, other {# ghi danh}} do lần nhập này tạo ra, cùng học phí áp dụng của các ghi danh đó; học viên được trả lại trạng thái trước khi nhập. Không thể khôi phục sau khi hoàn tác."
+          "enrolments": "Hệ thống sẽ xóa {count, plural, other {# ghi danh}} do lần nhập này tạo ra, cùng học phí áp dụng của các ghi danh đó; học viên được trả lại trạng thái trước khi nhập. Không thể khôi phục sau khi hoàn tác.",
+          "syllabus": "Hệ thống sẽ xóa {count, plural, other {# bài học}} do lần nhập này tạo ra; nếu lần nhập đã thay thế chương trình học, các bài học cũ được khôi phục. Không thể khôi phục sau khi hoàn tác."
         },
         "undo": "Hoàn tác lần nhập",
         "undoing": "Đang hoàn tác…",
-        "close": "Đóng"
+        "close": "Đóng",
+        "usedLesson": "Bài học do lần nhập tạo: {reason}",
+        "usedSyllabus": "Chương trình học của khóa học: {reason}",
+        "usedCourse": "Khóa học: {reason}"
       },
       "reasons": {
         "class": "đã được xếp lớp",
@@ -430,7 +468,9 @@
         "portal_account": "đã có tài khoản cổng thông tin",
         "enrolment": "đã có ghi danh",
         "price_changed": "học phí áp dụng đã được thay đổi",
-        "edited": "đã được sửa sau khi nhập"
+        "edited": "đã được sửa sau khi nhập",
+        "taught": "đã có buổi học được dạy theo bài này",
+        "lesson_report": "đã có báo cáo buổi học"
       }
     }
   },
@@ -481,7 +521,10 @@
       "missing_student_key": "Để tìm học viên, vui lòng ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh.",
       "not_undoable": "Lần nhập này không hoàn tác được: chỉ hoàn tác được lần nhập đã lưu và chưa hoàn tác.",
       "undo_blocked": "Không thể hoàn tác vì {count, plural, other {# hồ sơ}} đã được dùng sau khi nhập. Chưa có gì bị xóa.",
-      "undo_changed": "Dữ liệu vừa thay đổi trong lúc hoàn tác nên chưa có gì bị xóa. Vui lòng kiểm tra lại rồi thử lần nữa."
+      "lessons_taught": "Không thể thay thế chương trình học vì đã có buổi học được dạy theo chương trình học này. Hãy chọn thêm vào cuối.",
+      "mode_required": "Khóa học đã có chương trình học. Vui lòng chọn thêm vào cuối hoặc thay thế chương trình học hiện có.",
+      "undo_changed": "Dữ liệu vừa thay đổi trong lúc hoàn tác nên chưa có gì bị xóa. Vui lòng kiểm tra lại rồi thử lần nữa.",
+      "too_many_lessons": "Chương trình học chỉ có tối đa 300 bài học. Vui lòng bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có."
     },
     "rooms": {
       "name_taken": "Chi nhánh đã có phòng học với tên này.",
@@ -521,7 +564,21 @@
       "teacher_inactive": "Giáo viên này đã ngừng dạy. Vui lòng chọn giáo viên khác.",
       "room_inactive": "Phòng học này đã ngừng sử dụng. Vui lòng chọn phòng khác.",
       "schedule_locked": "Lớp đã có buổi học đã dạy nên không đổi được ngày khai giảng và lịch học hằng tuần.",
-      "status_locked": "Lớp đã có buổi học đã dạy nên không chuyển về “Chờ mở lớp” được."
+      "status_locked": "Lớp đã có buổi học đã dạy nên không chuyển về “Chờ mở lớp” được.",
+      "class_closed": "Lớp học đã kết thúc hoặc đã hủy nên không thay đổi được danh sách lớp.",
+      "joined_before_start": "Ngày vào lớp không được trước ngày khai giảng ({date}). Vui lòng chọn ngày khác.",
+      "joined_in_past": "Tư vấn viên chỉ xếp học viên vào lớp từ hôm nay ({date}) trở đi. Cần ghi ngày vào lớp sớm hơn, vui lòng nhờ quản lý chi nhánh.",
+      "joined_too_late": "Ngày vào lớp không được sau ngày {date}. Vui lòng chọn ngày khác.",
+      "student_other_branch": "Học viên này thuộc chi nhánh khác nên không xếp vào lớp này được.",
+      "student_not_eligible": "Ghi danh của học viên này không còn ở trạng thái “Đang học” nên không xếp lớp được. Vui lòng tải lại danh sách.",
+      "student_in_class": "Học viên này đã được xếp vào lớp khác của khóa học này. Vui lòng tải lại danh sách.",
+      "class_full": "Lớp đã đủ sĩ số tối đa ({limit} học viên). Vui lòng chọn lớp khác hoặc nhờ quản lý chi nhánh xếp thêm.",
+      "room_full": "Phòng học chỉ có {room} chỗ, lớp đang có {count} học viên. Vui lòng bỏ bớt học viên hoặc đổi sang phòng lớn hơn.",
+      "override_reason_required": "Lớp đã đủ sĩ số tối đa ({max} học viên). Vui lòng chọn lý do để xếp thêm.",
+      "student_already_left": "Học viên này đã rời lớp. Vui lòng tải lại danh sách.",
+      "left_before_joined": "Ngày rời lớp không được trước ngày vào lớp ({date}). Vui lòng chọn ngày khác.",
+      "left_before_attendance": "Học viên đã được điểm danh ngày {date}. Vui lòng chọn ngày rời lớp từ ngày đó trở đi.",
+      "left_after_current": "Học viên đã có ngày rời lớp {date}. Chỉ đổi được sang ngày sớm hơn, vui lòng chọn ngày không sau {date}."
     },
     "enrolments": {
       "invalid_date": "Ngày bắt đầu không hợp lệ.",
@@ -533,11 +590,77 @@
       "reason_required": "Vui lòng chọn lý do đổi học phí.",
       "price_required": "Khóa học chưa có học phí niêm yết: vui lòng nhập học phí áp dụng.",
       "already_enrolled": "Học viên đang học khóa này. Kiểm tra lại, rồi bấm Lưu lần nữa nếu vẫn muốn ghi danh thêm."
+    },
+    "absences": {
+      "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
+      "range_too_long": "Mỗi lần báo vắng tối đa 62 ngày. Vui lòng tách thành nhiều lần.",
+      "already_started": "Lần báo vắng này đã bắt đầu nên không xóa được.",
+      "in_past": "Không ghi nhận vắng cho ngày đã qua. Hãy chọn từ hôm nay trở đi."
+    },
+    "attendance": {
+      "not_open": "Chưa đến giờ điểm danh. Điểm danh mở lúc {time} ngày {date}.",
+      "closed": "Đã hết thời gian điểm danh buổi này. Vui lòng liên hệ quản lý chi nhánh nếu cần sửa.",
+      "incomplete": "Còn {count} học viên chưa điểm danh. Vui lòng chọn trạng thái cho từng học viên rồi lưu lại.",
+      "roster_changed": "Danh sách học viên của buổi học vừa thay đổi. Vui lòng tải lại trang rồi điểm danh lại.",
+      "reason_required": "Vui lòng chọn lý do sửa điểm danh rồi lưu lại.",
+      "session_cancelled": "Buổi học này đã hủy nên không điểm danh được."
+    },
+    "syllabus": {
+      "lesson_taught": "Có bài học đã được dạy nên không xóa được. Hãy giữ lại bài học đó.",
+      "invalid_link": "Đường dẫn phải bắt đầu bằng http:// hoặc https://.",
+      "too_many_lessons": "Chương trình học có tối đa 300 bài học."
+    },
+    "lesson_report": {
+      "attendance_first": "Cần điểm danh buổi học này trước, rồi mới viết báo cáo buổi học.",
+      "closed": "Đã hết thời gian sửa báo cáo buổi học này. Vui lòng liên hệ quản lý chi nhánh nếu cần sửa.",
+      "reason_required": "Vui lòng chọn lý do sửa báo cáo rồi lưu lại.",
+      "carry_over_required": "Học chưa hết bài: hãy chọn phần chưa dạy hoặc ghi chú phần còn lại.",
+      "session_cancelled": "Buổi học này đã hủy nên không có báo cáo buổi học.",
+      "due_before_session": "Hạn nộp không được trước ngày học ({date})."
+    },
+    "payment_schedule": {
+      "empty": "Lịch đóng học phí cần ít nhất một đợt đóng.",
+      "too_many": "Lịch đóng học phí chỉ được có tối đa {max} đợt đóng.",
+      "invalid_date": "Hạn đóng không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
+      "invalid_amount": "Số tiền phải là số đồng lớn hơn 0, ví dụ 1.500.000.",
+      "sum_mismatch": "Tổng các đợt đóng ({total}) không khớp học phí áp dụng ({agreed}): {direction, select, short {còn thiếu {difference}} other {thừa {difference}}}.",
+      "sum_mismatch_plain": "Tổng các đợt đóng không khớp học phí áp dụng. Vui lòng kiểm tra lại số tiền.",
+      "below_paid": "Số tiền không được thấp hơn số đã đóng cho đợt này.",
+      "below_paid_amount": "Số tiền của một đợt đóng không được thấp hơn số đã đóng ({paid}).",
+      "paid_removed": "Không thể xóa đợt đóng đã có thanh toán. Vui lòng tải lại trang.",
+      "no_price": "Ghi danh này chưa có học phí áp dụng nên chưa thể lập lịch đóng học phí."
+    },
+    "payments": {
+      "invalid_amount": "Số tiền phải là số đồng lớn hơn 0, ví dụ 1.500.000.",
+      "invalid_date": "Ngày thanh toán không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
+      "date_in_future": "Ngày thanh toán không được ở tương lai.",
+      "note_required": "Ngày thanh toán cách hôm nay hơn {days} ngày. Vui lòng nhập ghi chú giải thích.",
+      "overpayment": "Số tiền lớn hơn số còn phải đóng ({balance}). Nếu ghi nhận, học viên sẽ đóng dư {credit}.",
+      "overpayment_plain": "Số tiền lớn hơn số còn phải đóng. Vui lòng kiểm tra lại số tiền.",
+      "receipt_number_taken": "Không tạo được số phiếu thu mới. Vui lòng báo chủ trung tâm kiểm tra cách đánh số phiếu thu."
     }
   },
   "messageTemplates": {
     "oneTimeCode": {
       "sms": "Mã xác nhận đăng nhập {centerName}: {code}. Mã có hiệu lực trong 5 phút. Vui lòng không chia sẻ mã này cho bất kỳ ai."
+    },
+    "greeting": {
+      "guardian": "Kính gửi Quý phụ huynh,",
+      "student": "Chào bạn,"
+    },
+    "types": {
+      "absentNotice": "Thông báo vắng mặt",
+      "absenceConfirmation": "Xác nhận báo vắng",
+      "lessonReportReady": "Thông báo báo cáo buổi học",
+      "homeworkReminder": "Nhắc bài tập về nhà",
+      "paymentReminder": "Nhắc đóng học phí",
+      "overdueReminder": "Nhắc học phí quá hạn",
+      "renewalReminder": "Nhắc gia hạn",
+      "makeupConfirmation": "Xác nhận buổi học bù",
+      "makeupReminder": "Nhắc buổi học bù",
+      "scheduleChange": "Thay đổi lịch học",
+      "consentRequest": "Đề nghị xác nhận đồng ý",
+      "weeklyOwnerSummary": "Báo cáo tuần"
     }
   },
   "devOutbox": {
@@ -556,6 +679,21 @@
       "fake_phone_refused": "Kênh này không gửi tới số điện thoại mẫu.",
       "send_failed": "Không gửi được mã. Vui lòng thử lại.",
       "channel_not_configured": "Chưa cấu hình kênh gửi mã xác nhận."
+    },
+    "codesTitle": "Mã xác nhận",
+    "queueTitle": "Tin nhắn tự động",
+    "queueDescription": "Tin nhắn gửi cho phụ huynh và học viên qua hàng đợi, kênh thử nghiệm ghi lại thay vì gửi (50 tin gần nhất).",
+    "queueEmpty": "Chưa có tin nhắn tự động nào.",
+    "messageType": "Loại tin nhắn",
+    "route": "Kênh",
+    "routes": {
+      "zalo": "Zalo OA",
+      "sms": "SMS"
+    },
+    "recipient": "Người nhận",
+    "recipientKinds": {
+      "guardian": "Phụ huynh",
+      "student": "Học viên"
     }
   },
   "portalForbidden": {
@@ -651,6 +789,41 @@
       "saving": "Đang lưu…",
       "cancel": "Hủy",
       "saved": "Đã lưu khóa học."
+    },
+    "syllabus": {
+      "link": "Chương trình học",
+      "linkLabel": "Chương trình học của khóa {name}",
+      "title": "Chương trình học: {name}",
+      "intro": "Danh sách bài học theo thứ tự. Buổi học thứ n dạy bài học thứ n; các buổi chưa dạy sẽ theo chương trình mới khi lưu.",
+      "readOnly": "Bạn chỉ có quyền xem chương trình học này.",
+      "back": "Về danh sách khóa học",
+      "empty": "Chưa có bài học nào.",
+      "count": "{count, plural, other {# bài học}}",
+      "mismatch": "Khóa học có {sessions} buổi nhưng chương trình có {lessons} bài học. Bạn vẫn có thể lưu.",
+      "lesson": "Bài học {number}",
+      "lessonTitle": "Tên bài học",
+      "vocabulary": "Từ vựng",
+      "grammar": "Ngữ pháp",
+      "skills": "Kỹ năng",
+      "materials": "Tài liệu",
+      "materialLabel": "Tên tài liệu",
+      "materialUrl": "Đường dẫn",
+      "addMaterial": "Thêm tài liệu",
+      "homework": "Bài tập về nhà",
+      "homeworkTitle": "Tên bài tập",
+      "homeworkInstructions": "Hướng dẫn",
+      "addHomework": "Thêm bài tập",
+      "remove": "Xóa",
+      "removeLesson": "Xóa bài học",
+      "moveUp": "Chuyển bài học lên",
+      "moveDown": "Chuyển bài học xuống",
+      "addLesson": "Thêm bài học",
+      "taught": "Đã dạy",
+      "taughtHint": "Bài học này đã được dạy nên không xóa được, chỉ sửa được.",
+      "save": "Lưu chương trình học",
+      "saving": "Đang lưu…",
+      "saved": "Đã lưu chương trình học.",
+      "lineHint": "Mỗi ý một dòng."
     }
   },
   "rooms": {
@@ -868,7 +1041,7 @@
         "startDate": "Ngày bắt đầu",
         "sessions": "Số buổi",
         "status": "Trạng thái",
-        "agreedPrice": "Học phí thỏa thuận"
+        "agreedPrice": "Học phí áp dụng"
       },
       "enrolmentStatus": {
         "active": "Đang học",
@@ -888,7 +1061,6 @@
         "none": "Chưa có xác nhận đồng ý"
       },
       "consentAt": "ngày {date}",
-      "payments": "Học phí",
       "attendance": "Điểm danh",
       "messages": "Tin nhắn",
       "comingSoon": "Phần này sẽ có trong các bản cập nhật tới.",
@@ -990,6 +1162,37 @@
       "cancel": "Hủy",
       "saved": "Đã ghi danh học viên.",
       "noCourses": "Chi nhánh của học viên chưa có khóa học nào đang mở."
+    },
+    "absences": {
+      "title": "Vắng có báo trước",
+      "record": "Ghi nhận vắng",
+      "pageTitle": "Ghi nhận vắng có báo trước",
+      "intro": "Ghi nhận buổi vắng phụ huynh đã báo trước. Giáo viên sẽ thấy học viên được đánh dấu vắng có phép khi điểm danh.",
+      "fromDate": "Từ ngày",
+      "toDate": "Đến ngày (để trống nếu vắng 1 ngày)",
+      "reason": "Lý do",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "saved": "Đã ghi nhận. Có {count} buổi học trong thời gian này.",
+      "merged": "Đã gộp với lần báo vắng trùng ngày.",
+      "list": "Các lần báo vắng sắp tới",
+      "none": "Chưa có lần báo vắng nào sắp tới.",
+      "range": "{from} – {to}",
+      "oneDay": "{date}",
+      "sessions": "Buổi học bị ảnh hưởng",
+      "noSessions": "Không có buổi học nào trong thời gian này.",
+      "delete": "Xóa",
+      "deleteConfirm": "Xóa lần báo vắng này? Giáo viên sẽ không còn thấy đánh dấu vắng có phép.",
+      "status": {
+        "recorded": "Đã ghi nhận",
+        "needs_review": "Cần xem lại"
+      },
+      "source": {
+        "staff": "Nhân viên ghi nhận",
+        "portal": "Qua cổng thông tin",
+        "zalo": "Qua Zalo",
+        "email": "Qua email"
+      }
     }
   },
   "teachers": {
@@ -1036,7 +1239,7 @@
       "description": "Điền thông tin giáo viên. Mục có dấu * là bắt buộc.",
       "fullName": "Họ và tên *",
       "displayName": "Tên hiển thị với phụ huynh",
-      "displayNameHint": "Phụ huynh và học viên thấy tên này trong cổng thông tin. Để trống thì hiện họ và tên.",
+      "displayNameHint": "Phụ huynh và học viên thấy tên này trong cổng thông tin. Để trống thì phụ huynh và học viên không thấy tên giáo viên.",
       "homeBranch": "Chi nhánh chính *",
       "chooseBranch": "Chọn chi nhánh",
       "chooseEmployment": "Chọn hình thức",
@@ -1057,7 +1260,9 @@
       "saved": "Đã lưu hồ sơ giáo viên."
     },
     "readOnly": "Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.",
-    "notSet": "—"
+    "notSet": "—",
+    "timetable": "Lịch dạy",
+    "timetableLabel": "Xem lịch dạy của {name}"
   },
   "classes": {
     "title": "Lớp học",
@@ -1067,6 +1272,8 @@
     "readOnly": "Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên thêm hoặc sửa được lớp học.",
     "edit": "Sửa",
     "editLabel": "Sửa lớp học {code}",
+    "view": "Xem buổi học",
+    "viewLabel": "Xem buổi học của lớp {code}",
     "empty": {
       "title": "Chưa có lớp học nào",
       "body": "Thêm lớp học để xếp lịch học, giáo viên và phòng học."
@@ -1162,6 +1369,145 @@
       "saving": "Đang lưu…",
       "cancel": "Hủy",
       "saved": "Đã lưu lớp học."
+    },
+    "sessionStatus": {
+      "scheduled": "Đã lên lịch",
+      "moved": "Đã dời",
+      "cancelled": "Đã hủy",
+      "taught": "Đã dạy"
+    },
+    "detail": {
+      "back": "Danh sách lớp học",
+      "readOnly": "Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên sửa được lớp học. Các buổi học được tạo tự động từ lịch học hằng tuần, bỏ qua ngày nghỉ.",
+      "teacherNote": "Chỉ hiện các buổi học bạn dạy.",
+      "editHint": "Sửa lớp học ở <link>danh sách lớp học</link>. Khi đổi ngày khai giảng hoặc lịch học hằng tuần, mọi buổi học chưa dạy (kể cả buổi đã dời hoặc đã hủy) sẽ được tạo lại.",
+      "summary": "Thông tin lớp học",
+      "branch": "Chi nhánh",
+      "course": "Khóa học",
+      "teacher": "Giáo viên",
+      "room": "Phòng học",
+      "pattern": "Lịch học hằng tuần",
+      "startDate": "Ngày khai giảng",
+      "plannedEnd": "Ngày kết thúc dự kiến",
+      "plannedEndEmpty": "Chưa có",
+      "sessionCount": "Số buổi học",
+      "sessionCountValue": "{count} buổi",
+      "size": "Sĩ số",
+      "calendar": {
+        "title": "Lịch học theo tuần",
+        "previous": "Tuần trước",
+        "next": "Tuần sau",
+        "week": "Tuần {range}",
+        "noSessions": "Không có buổi học",
+        "session": "Buổi {n}",
+        "today": "Hôm nay"
+      },
+      "sessions": {
+        "title": "Các buổi học",
+        "caption": "Danh sách buổi học của lớp",
+        "number": "Buổi",
+        "date": "Ngày học",
+        "weekday": "Thứ",
+        "time": "Giờ học",
+        "room": "Phòng học",
+        "teacher": "Giáo viên",
+        "status": "Trạng thái",
+        "cardTitle": "Buổi {n}",
+        "cardDate": "{weekday}, {date}",
+        "cardTimeRoom": "{time} · {room}",
+        "cardTeacher": "Giáo viên: {teacher}",
+        "next": "Buổi tiếp theo",
+        "substitute": "{substitute} (dạy thay {teacher})",
+        "empty": "Chưa có buổi học nào",
+        "emptyBody": "Buổi học được tạo khi lưu lớp học có lịch học hằng tuần.",
+        "emptyTeacher": "Bạn chưa có buổi học nào ở lớp này.",
+        "attendance": "Điểm danh",
+        "attendanceOpen": "Điểm danh",
+        "attendanceLabel": "Điểm danh buổi {n}",
+        "lesson": "Bài học",
+        "lessonValue": "Bài học {n}: {title}",
+        "cardLesson": "Bài học: {lesson}",
+        "relink": "Gắn lại bài học theo chương trình học",
+        "relinking": "Đang gắn lại…",
+        "relinkDone": "Đã gắn lại bài học cho {count, plural, other {# buổi học}} chưa dạy.",
+        "relinkNone": "Không có buổi học nào cần đổi bài học: các buổi chưa dạy đã theo đúng chương trình học, hoặc khóa học chưa có chương trình học."
+      },
+      "tabs": {
+        "label": "Nội dung lớp học",
+        "sessions": "Buổi học",
+        "roster": "Danh sách lớp"
+      }
+    },
+    "roster": {
+      "title": "Danh sách lớp",
+      "caption": "Học viên trong lớp",
+      "name": "Học viên",
+      "code": "Mã học viên",
+      "joinedOn": "Ngày vào lớp",
+      "leftOn": "Ngày rời lớp",
+      "actions": "Thao tác",
+      "cardDates": "Vào lớp {date}",
+      "cardDatesLeaving": "Vào lớp {joined} · Rời lớp {left}",
+      "joining": "Vào lớp từ {date}",
+      "count": "Sĩ số {count}/{limit}",
+      "empty": "Lớp chưa có học viên nào",
+      "emptyBody": "Thêm học viên đã ghi danh khóa học của lớp.",
+      "emptyReadOnly": "Học viên sẽ hiện ở đây khi được xếp vào lớp.",
+      "teacherNote": "Giáo viên chỉ xem được họ tên và mã học viên.",
+      "readOnly": "Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên được thêm học viên hoặc cho học viên rời lớp.",
+      "past": "Đã rời lớp ({count})",
+      "pastCaption": "Học viên đã rời lớp",
+      "add": "Thêm học viên",
+      "remove": "Cho rời lớp",
+      "removeLabel": "Cho {name} rời lớp",
+      "closed": "Lớp đã kết thúc hoặc đã hủy nên không thay đổi được danh sách lớp.",
+      "addDialog": {
+        "title": "Thêm học viên vào lớp {code}",
+        "description": "Chỉ hiện học viên của chi nhánh đang học khóa {course} và chưa xếp lớp.",
+        "search": "Tìm học viên",
+        "searchHint": "Nhập họ tên hoặc mã học viên.",
+        "searchPlaceholder": "Họ tên hoặc mã học viên",
+        "loading": "Đang tải…",
+        "none": "Chưa có học viên nào đang học khóa {course} mà chưa xếp lớp. Vui lòng ghi danh học viên trước.",
+        "noneSearch": "Không tìm thấy học viên nào khớp với “{q}”.",
+        "more": "Chỉ hiện {count} học viên đầu tiên. Nhập họ tên hoặc mã để tìm chính xác hơn.",
+        "list": "Học viên có thể xếp lớp",
+        "selected": "Đã chọn {count} học viên",
+        "joinedOn": "Ngày vào lớp",
+        "joinedOnHint": "Học viên có tên trong các buổi học từ ngày này.",
+        "joinedOnError": "Vui lòng chọn ngày vào lớp.",
+        "capacity": "Sĩ số từ ngày vào lớp: {count}/{limit}.",
+        "overMax": "Thêm {adding} học viên sẽ vượt sĩ số tối đa ({max}). Chọn lý do bên dưới để xếp thêm, tối đa bằng sức chứa phòng ({room} chỗ).",
+        "overMaxNoRoom": "Thêm {adding} học viên sẽ vượt sĩ số tối đa ({max}). Chọn lý do bên dưới để xếp thêm.",
+        "blocked": "Thêm {adding} học viên sẽ vượt sĩ số tối đa ({limit}). Vui lòng bỏ bớt học viên hoặc nhờ quản lý chi nhánh xếp thêm.",
+        "roomBlocked": "Thêm {adding} học viên sẽ vượt sức chứa phòng ({room} chỗ). Vui lòng bỏ bớt học viên hoặc đổi sang phòng lớn hơn.",
+        "reason": "Lý do xếp vượt sĩ số",
+        "reasonPlaceholder": "Chọn lý do",
+        "reasonError": "Vui lòng chọn lý do.",
+        "submit": "Thêm {count} học viên",
+        "submitNone": "Thêm học viên",
+        "saving": "Đang lưu…",
+        "cancel": "Hủy",
+        "added": "Đã thêm {count} học viên vào lớp."
+      },
+      "removeDialog": {
+        "title": "Cho {name} rời lớp?",
+        "description": "Mã học viên {code}, vào lớp từ {date}.",
+        "leftOn": "Ngày rời lớp",
+        "leftOnHint": "Ngày học cuối cùng của học viên trong lớp. Học viên không còn trong các buổi học sau ngày này; điểm danh đã có được giữ nguyên.",
+        "leftOnError": "Vui lòng chọn ngày rời lớp.",
+        "submit": "Cho rời lớp",
+        "saving": "Đang lưu…",
+        "cancel": "Hủy",
+        "done": "Đã cập nhật ngày rời lớp của {name}."
+      },
+      "reason": {
+        "family_request": "Theo yêu cầu của gia đình",
+        "manager_decision": "Quản lý quyết định",
+        "entry_error": "Nhập nhầm",
+        "late_report": "Báo muộn",
+        "other": "Lý do khác"
+      }
     }
   },
   "portalConsent": {
@@ -1190,5 +1536,470 @@
     "submitting": "Đang lưu…",
     "failed": "Chưa lưu được lựa chọn. Vui lòng tải lại trang và thử lại.",
     "child": "Học viên {name}"
+  },
+  "timetable": {
+    "today": {
+      "title": "Hôm nay",
+      "date": "{weekday}, {date}",
+      "empty": "Hôm nay không có buổi học nào.",
+      "emptyBody": "Xem các buổi học khác trong thời khóa biểu tuần.",
+      "weekLink": "Xem thời khóa biểu tuần"
+    },
+    "week": {
+      "title": "Thời khóa biểu",
+      "nav": "Chọn tuần",
+      "previous": "Tuần trước",
+      "next": "Tuần sau",
+      "current": "Tuần này",
+      "range": "Tuần {range}",
+      "noSessions": "Không có buổi học",
+      "today": "Hôm nay"
+    },
+    "weekday": {
+      "1": "Thứ Hai",
+      "2": "Thứ Ba",
+      "3": "Thứ Tư",
+      "4": "Thứ Năm",
+      "5": "Thứ Sáu",
+      "6": "Thứ Bảy",
+      "7": "Chủ nhật"
+    },
+    "entry": {
+      "busyBranch": "Bận · {branch}",
+      "substitute": "Dạy thay",
+      "replaced": "Có giáo viên dạy thay",
+      "noRoom": "Chưa có phòng",
+      "otherBranch": "Chi nhánh khác"
+    },
+    "status": {
+      "scheduled": "Đã lên lịch",
+      "moved": "Đã dời",
+      "cancelled": "Đã hủy",
+      "taught": "Đã dạy"
+    },
+    "closure": "Ngày nghỉ: {name}",
+    "closureBranch": "Ngày nghỉ: {name} ({branch})",
+    "noProfile": {
+      "title": "Tài khoản chưa có hồ sơ giáo viên",
+      "body": "Tài khoản chưa được liên kết với hồ sơ giáo viên nên chưa xem được thời khóa biểu. Vui lòng liên hệ quản lý chi nhánh."
+    },
+    "notTeacher": {
+      "title": "Màn hình dành cho giáo viên",
+      "body": "Để xem lịch dạy của một giáo viên, mở danh sách giáo viên và chọn Lịch dạy.",
+      "link": "Mở danh sách giáo viên"
+    },
+    "session": {
+      "back": "Thời khóa biểu",
+      "summary": "Thông tin buổi học",
+      "course": "Khóa học",
+      "room": "Phòng học",
+      "branch": "Chi nhánh",
+      "cancelled": "Buổi học này đã hủy.",
+      "replaced": "Buổi học này có giáo viên dạy thay.",
+      "roster": "Danh sách lớp",
+      "rosterCount": "{count} học viên",
+      "rosterEmpty": "Chưa có học viên nào trong buổi học này.",
+      "attendance": "Điểm danh",
+      "attendanceEdit": "Sửa điểm danh",
+      "attendanceView": "Xem điểm danh",
+      "attendanceOpensAt": "Điểm danh mở lúc {time} ngày {date}.",
+      "attendanceClosed": "Đã hết thời gian điểm danh. Liên hệ quản lý chi nhánh nếu cần sửa.",
+      "timeLine": "{weekday}, {date} · {time}",
+      "none": "Chưa có",
+      "report": "Viết báo cáo buổi học",
+      "reportEdit": "Sửa báo cáo buổi học",
+      "reportView": "Xem báo cáo buổi học",
+      "reportAfterAttendance": "Báo cáo buổi học mở sau khi điểm danh."
+    },
+    "staff": {
+      "title": "Lịch dạy",
+      "teacher": "Giáo viên: {name}",
+      "back": "Danh sách giáo viên",
+      "note": "Buổi học ở chi nhánh khác chỉ hiện giờ bận, không hiện chi tiết.",
+      "noteOwner": "Hiện mọi buổi học của giáo viên ở tất cả chi nhánh."
+    }
+  },
+  "portalHome": {
+    "metaTitle": "Trang chủ",
+    "titleChild": "Lịch học của {name}",
+    "titleSelf": "Lịch học của bạn",
+    "titleMany": "Lịch học",
+    "switcherLabel": "Đang xem lịch học của",
+    "classes": {
+      "title": "Lớp đang học",
+      "course": "Khóa học",
+      "branch": "Chi nhánh",
+      "room": "Phòng học",
+      "teacher": "Giáo viên",
+      "emptyTitle": "Chưa có lớp đang học",
+      "emptyChild": "Lớp học sẽ hiện ở đây khi trung tâm xếp lớp cho học viên. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
+      "emptySelf": "Lớp học sẽ hiện ở đây khi trung tâm xếp lớp cho bạn."
+    },
+    "sessions": {
+      "title": "Buổi học sắp tới",
+      "note": "{count} buổi học tiếp theo, giờ theo giờ của trung tâm.",
+      "date": "{weekday}, {date}",
+      "cancelled": "Đã hủy",
+      "teacher": "Giáo viên: {name}",
+      "emptyTitle": "Chưa có buổi học sắp tới",
+      "emptyChild": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
+      "emptySelf": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
+    },
+    "noRoom": "Chưa có phòng",
+    "noChildren": {
+      "title": "Chưa xem được thông tin học viên",
+      "body": "Tài khoản này hiện chưa liên kết với học viên nào. Vui lòng liên hệ trung tâm để được hỗ trợ."
+    }
+  },
+  "staffOnPortalForbidden": {
+    "title": "Trang này dành cho phụ huynh và học viên",
+    "description": "Cổng thông tin chỉ dành cho phụ huynh và học viên, đăng nhập bằng số điện thoại đã đăng ký với trung tâm. Tài khoản nhân viên không dùng được ở đây.",
+    "backToStaff": "Về trang nhân viên",
+    "portalSignIn": "Đăng nhập cổng thông tin"
+  },
+  "attendance": {
+    "title": "Điểm danh",
+    "back": "Buổi học",
+    "staffBack": "Lớp {code}",
+    "staffSubtitle": "{code} · {name}",
+    "status": {
+      "present": "Có mặt",
+      "absent": "Vắng không phép",
+      "late": "Đi trễ",
+      "excused": "Vắng có phép"
+    },
+    "listLabel": "Học viên cần điểm danh",
+    "progress": "Đã điểm danh {marked}/{total} học viên",
+    "markAllPresent": "Đánh dấu tất cả có mặt",
+    "markAllHint": "Chỉ áp dụng cho học viên chưa điểm danh.",
+    "unmarkedRow": "Chưa điểm danh",
+    "unmarked": "Còn {count} học viên chưa điểm danh. Vui lòng chọn trạng thái cho từng học viên rồi lưu.",
+    "addNote": "Ghi chú",
+    "addNoteFor": "Thêm ghi chú cho {name}",
+    "noteLabel": "Ghi chú cho {name}",
+    "notePlaceholder": "Không bắt buộc",
+    "save": "Lưu điểm danh",
+    "saving": "Đang lưu…",
+    "saved": "Đã lưu điểm danh.",
+    "saveFailed": "Chưa lưu được điểm danh. Các lựa chọn vẫn được giữ; vui lòng kiểm tra mạng rồi bấm Thử lại.",
+    "retry": "Thử lại",
+    "reload": "Tải lại",
+    "staleReloaded": "Vừa có người khác lưu điểm danh buổi này. Màn hình đã cập nhật bản mới nhất và vẫn giữ các thay đổi của bạn; vui lòng kiểm tra rồi bấm Lưu điểm danh.",
+    "rosterChanged": "Danh sách học viên của buổi học vừa thay đổi. Bấm Tải lại để cập nhật danh sách; các lựa chọn của bạn vẫn được giữ.",
+    "lastSaved": "Lưu lần cuối lúc {time} ngày {date}.",
+    "notTaughtYet": "Đã lưu trước giờ học. Vui lòng bấm Lưu điểm danh lại từ {time} để buổi học được tính là đã dạy.",
+    "pendingTaught": "Buổi học chưa được tính là đã dạy. Bấm Lưu điểm danh để tính buổi dạy.",
+    "afterWindow": "Đã hết hạn giáo viên sửa điểm danh (lúc {time} ngày {date}). Khi sửa điểm danh đã lưu, cần chọn lý do; lý do được ghi vào nhật ký thao tác.",
+    "rosterEmpty": "Chưa có học viên nào trong buổi học này.",
+    "noneRecorded": "Buổi học này chưa có điểm danh.",
+    "notRecorded": "Chưa điểm danh",
+    "counts": "Có mặt {present} · Vắng không phép {absent} · Đi trễ {late} · Vắng có phép {excused}",
+    "notOpen": {
+      "title": "Chưa đến giờ điểm danh",
+      "body": "Điểm danh mở lúc {time} ngày {date}.",
+      "back": "Quay lại buổi học"
+    },
+    "readOnly": {
+      "role": "Chỉ xem. Giáo viên của buổi học, quản lý chi nhánh và chủ trung tâm mới được điểm danh hoặc sửa điểm danh.",
+      "closed": "Chỉ xem. Đã hết thời gian sửa điểm danh lúc {time} ngày {date}. Để sửa, vui lòng liên hệ quản lý chi nhánh.",
+      "closedEmpty": "Đã hết thời gian điểm danh lúc {time} ngày {date} mà buổi học chưa có điểm danh. Vui lòng liên hệ quản lý chi nhánh để điểm danh.",
+      "replaced": "Chỉ xem. Buổi học này có giáo viên dạy thay; giáo viên dạy thay điểm danh.",
+      "cancelled": "Buổi học này đã hủy nên không điểm danh.",
+      "notOpen": "Chưa đến giờ điểm danh. Điểm danh mở lúc {time} ngày {date}."
+    },
+    "table": {
+      "caption": "Điểm danh buổi học",
+      "number": "STT",
+      "name": "Học viên",
+      "code": "Mã học viên",
+      "status": "Điểm danh",
+      "note": "Ghi chú"
+    },
+    "reasonDialog": {
+      "title": "Lý do sửa điểm danh",
+      "description": "Đã hết hạn giáo viên sửa điểm danh. Chọn lý do cho {count} thay đổi dưới đây; lý do được ghi vào nhật ký thao tác.",
+      "change": "{name}: {from} → {to}",
+      "changeNote": "{name}: sửa ghi chú",
+      "label": "Lý do",
+      "placeholder": "Chọn lý do",
+      "error": "Vui lòng chọn lý do.",
+      "submit": "Lưu điểm danh",
+      "cancel": "Hủy"
+    },
+    "reason": {
+      "entry_error": "Nhập nhầm",
+      "late_report": "Báo muộn",
+      "family_request": "Theo yêu cầu của gia đình",
+      "manager_decision": "Quản lý quyết định",
+      "other": "Lý do khác"
+    },
+    "reportLink": "Báo cáo buổi học"
+  },
+  "lessonReport": {
+    "title": "Báo cáo buổi học",
+    "back": "Buổi học",
+    "staffBack": "Lớp {code}",
+    "staffSubtitle": "{code} · {name}",
+    "attendanceLink": "Điểm danh",
+    "lesson": "Bài học {number}: {title}",
+    "noLesson": "Buổi học này chưa gắn bài học trong chương trình học. Hãy nhập chủ đề bài học.",
+    "carriedSame": "Buổi trước học chưa hết bài này. Nội dung dưới đây là phần còn lại.",
+    "carriedOther": "Buổi trước còn phần chưa học:",
+    "carriedNote": "Ghi chú phần còn lại: {note}",
+    "topic": "Chủ đề bài học",
+    "covered": "Nội dung đã học",
+    "part": {
+      "vocabulary": "Từ vựng",
+      "grammar": "Ngữ pháp",
+      "skills": "Kỹ năng"
+    },
+    "coverage": {
+      "label": "Mức độ hoàn thành",
+      "full": "Học hết bài",
+      "partial": "Học chưa hết bài"
+    },
+    "notCovered": "Phần chưa dạy",
+    "notCoveredHint": "Chọn phần chưa dạy. Phần này sẽ chuyển sang buổi sau.",
+    "carryOverNote": "Ghi chú phần còn lại (không bắt buộc)",
+    "materials": "Tài liệu",
+    "materialsEmpty": "Chưa có tài liệu.",
+    "materialLabel": "Tên tài liệu",
+    "materialUrl": "Đường dẫn",
+    "addMaterial": "Thêm tài liệu",
+    "removeMaterial": "Xóa tài liệu {label}",
+    "teacherNote": "Nhận xét của giáo viên (không bắt buộc)",
+    "teacherNoteHint": "Phụ huynh cả lớp sẽ đọc được nhận xét này. Không ghi thông tin riêng của từng học viên.",
+    "save": "Lưu báo cáo",
+    "saving": "Đang lưu...",
+    "retry": "Thử lại",
+    "saved": "Đã lưu báo cáo buổi học.",
+    "unchanged": "Báo cáo không có thay đổi.",
+    "saveFailed": "Chưa lưu được. Nội dung vẫn còn trên màn hình, hãy thử lại.",
+    "stale": "Báo cáo vừa được người khác sửa. Tải lại để xem bản mới nhất.",
+    "reload": "Tải lại",
+    "lastSaved": "Đã lưu lúc {time} ngày {date}",
+    "afterWindow": "Đã hết thời gian sửa của giáo viên (đến {time} ngày {date}). Khi lưu, bạn cần chọn lý do sửa.",
+    "readOnly": {
+      "role": "Bạn chỉ xem được báo cáo buổi học này.",
+      "replaced": "Buổi học này có giáo viên dạy thay nên giáo viên dạy thay viết báo cáo.",
+      "cancelled": "Buổi học này đã hủy.",
+      "notTaught": "Cần điểm danh buổi học này trước, rồi mới viết báo cáo buổi học.",
+      "closed": "Đã hết thời gian sửa báo cáo (đến {time} ngày {date}). Liên hệ quản lý chi nhánh nếu cần sửa.",
+      "none": "Chưa có báo cáo buổi học."
+    },
+    "reasonDialog": {
+      "title": "Lý do sửa báo cáo",
+      "description": "Đã hết thời gian sửa của giáo viên. Chọn lý do để lưu vào nhật ký.",
+      "label": "Lý do",
+      "placeholder": "Chọn lý do",
+      "error": "Vui lòng chọn lý do.",
+      "cancel": "Hủy",
+      "submit": "Lưu báo cáo"
+    },
+    "exercises": {
+      "title": "Bài tập về nhà",
+      "empty": "Chưa có bài tập.",
+      "untitled": "Bài tập mới",
+      "exerciseTitle": "Tên bài tập",
+      "instructions": "Hướng dẫn (không bắt buộc)",
+      "link": "Đường dẫn (không bắt buộc)",
+      "dueDate": "Hạn nộp",
+      "noNextSession": "Lớp chưa có buổi học sau. Hãy chọn hạn nộp.",
+      "add": "Thêm bài tập",
+      "remove": "Xóa bài tập {title}",
+      "due": "Hạn nộp: {date}"
+    }
+  },
+  "portalLessons": {
+    "metaTitle": "Học tập",
+    "tabs": {
+      "label": "Học tập",
+      "lessons": "Bài học",
+      "syllabus": "Chương trình học"
+    },
+    "titleChild": "Bài học của {name}",
+    "titleSelf": "Bài học của bạn",
+    "titleMany": "Bài học",
+    "item": {
+      "exercises": "{count, plural, =0 {Không có bài tập} other {# bài tập}}",
+      "partial": "Học chưa hết bài",
+      "open": "Xem bài học"
+    },
+    "older": "Xem bài học cũ hơn",
+    "empty": {
+      "title": "Chưa có bài học nào",
+      "child": "Sau mỗi buổi học, giáo viên sẽ gửi báo cáo buổi học và bài tập về nhà ở đây.",
+      "self": "Sau mỗi buổi học, giáo viên sẽ gửi báo cáo buổi học và bài tập về nhà cho bạn ở đây."
+    },
+    "detail": {
+      "back": "Bài học",
+      "lesson": "Bài học {number}: {title}",
+      "attendance": "Điểm danh",
+      "notRecorded": "Chưa điểm danh",
+      "missed": "Học viên vắng buổi này. Phụ huynh xem nội dung và bài tập bên dưới để cùng ôn lại.",
+      "missedSelf": "Bạn vắng buổi này. Hãy xem nội dung và bài tập bên dưới để ôn lại.",
+      "covered": "Nội dung đã học",
+      "left": "Phần học tiếp ở buổi sau",
+      "leftNote": "Ghi chú: {note}",
+      "materials": "Tài liệu",
+      "teacherNote": "Nhận xét của giáo viên",
+      "exercises": "Bài tập về nhà",
+      "noExercises": "Buổi này không có bài tập về nhà.",
+      "due": "Hạn nộp: {date}",
+      "openLink": "Mở đường dẫn"
+    },
+    "progress": {
+      "titleChild": "Chương trình học của {name}",
+      "titleSelf": "Chương trình học của bạn",
+      "titleMany": "Chương trình học",
+      "summary": "Đã học xong {done}/{total} bài học",
+      "mark": {
+        "done": "Đã học",
+        "next": "Bài tiếp theo",
+        "upcoming": "Sắp học"
+      },
+      "doneOn": "Học xong ngày {date}",
+      "empty": {
+        "title": "Chưa có chương trình học",
+        "child": "Chương trình học sẽ hiện ở đây khi lớp của học viên có chương trình học.",
+        "self": "Chương trình học sẽ hiện ở đây khi lớp của bạn có chương trình học."
+      }
+    }
+  },
+  "paymentSchedule": {
+    "title": "Lịch đóng học phí",
+    "subtitle": "{name} · {code} · {branch}",
+    "enrolment": "Ghi danh",
+    "fields": {
+      "course": "Khóa học",
+      "branch": "Chi nhánh",
+      "startDate": "Ngày bắt đầu",
+      "status": "Trạng thái",
+      "sessions": "Số buổi",
+      "agreedPrice": "Học phí áp dụng",
+      "scheduled": "Tổng các đợt đóng"
+    },
+    "sessionsCount": "{count} buổi",
+    "enrolmentStatus": {
+      "active": "Đang học",
+      "finished": "Đã hoàn thành",
+      "cancelled": "Đã hủy"
+    },
+    "columns": {
+      "instalment": "Đợt đóng",
+      "dueDate": "Hạn đóng",
+      "amount": "Số tiền",
+      "paid": "Số tiền đã đóng",
+      "status": "Trạng thái"
+    },
+    "instalmentOf": "Đợt {n}/{count}",
+    "paidStatus": {
+      "unpaid": "Chưa đóng",
+      "partly_paid": "Đóng một phần",
+      "paid": "Đã đóng đủ"
+    },
+    "none": "Chưa có lịch đóng học phí.",
+    "proposal": "Chưa có lịch đóng học phí. Đề xuất: một đợt đóng toàn bộ học phí áp dụng, hạn đóng là ngày bắt đầu. Bấm Lưu để áp dụng, hoặc chia thành nhiều đợt.",
+    "noPrice": "Ghi danh này chưa có học phí áp dụng nên chưa thể lập lịch đóng học phí.",
+    "mismatchTitle": "Lịch đóng học phí không khớp học phí áp dụng",
+    "mismatchBody": "Học phí áp dụng hiện là {agreed}, nhưng tổng các đợt đóng là {scheduled}. Vẫn ghi nhận được thanh toán; vui lòng điều chỉnh lịch đóng học phí để số tiền đã đóng được tính đúng cho từng đợt.",
+    "mismatchBadge": "Không khớp học phí áp dụng",
+    "readOnly": "Bạn chỉ được xem lịch đóng học phí, không được sửa.",
+    "open": "Lịch đóng học phí",
+    "profileEmpty": "Chưa có ghi danh nào để xem lịch đóng học phí.",
+    "form": {
+      "heading": "Sửa lịch đóng học phí",
+      "instalment": "Đợt {n}",
+      "dueDate": "Hạn đóng",
+      "amount": "Số tiền (đồng)",
+      "datePlaceholder": "dd/mm/yyyy",
+      "add": "Thêm đợt đóng",
+      "remove": "Xóa đợt {n}",
+      "removeLocked": "Đợt đóng đã có thanh toán nên không thể xóa.",
+      "paidNote": "Đã đóng {amount}. Số tiền không được thấp hơn số này.",
+      "maxHint": "Tối đa {max} đợt đóng.",
+      "total": "Tổng các đợt đóng",
+      "agreed": "Học phí áp dụng",
+      "difference": "Chênh lệch",
+      "differenceValue": "{direction, select, short {Còn thiếu {amount}} over {Thừa {amount}} other {Đã khớp}}",
+      "save": "Lưu lịch đóng học phí",
+      "saved": "Đã lưu lịch đóng học phí.",
+      "unchanged": "Lịch đóng học phí không có thay đổi.",
+      "reset": "Hoàn tác thay đổi",
+      "reload": "Tải lại trang",
+      "paidNoteUnlocked": "Đã đóng {amount}. Học phí áp dụng đã được đóng đủ nên có thể chia lại các đợt."
+    }
+  },
+  "payments": {
+    "title": "Học phí",
+    "record": "Ghi nhận thanh toán",
+    "recordFor": "Khóa học: {course}",
+    "intro": "Khoản thanh toán được trừ vào đợt đóng cũ nhất chưa đóng đủ. Phiếu thu được tạo tự động.",
+    "summary": {
+      "agreedPrice": "Học phí áp dụng",
+      "paid": "Số tiền đã đóng",
+      "balance": "Còn phải đóng",
+      "credit": "Đóng dư",
+      "status": "Trạng thái học phí"
+    },
+    "tuitionStatus": {
+      "unpaid": "Chưa đóng",
+      "partly_paid": "Đóng một phần",
+      "paid": "Đã đóng đủ",
+      "no_price": "Chưa có học phí áp dụng"
+    },
+    "fields": {
+      "amount": "Số tiền (đồng)",
+      "amountHint": "Ví dụ: 1.500.000",
+      "method": "Hình thức thanh toán",
+      "methodPlaceholder": "Chọn hình thức thanh toán",
+      "paidOn": "Ngày thanh toán",
+      "datePlaceholder": "dd/mm/yyyy",
+      "note": "Ghi chú",
+      "noteOptional": "Ghi chú (không bắt buộc)",
+      "noteRequiredHint": "Bắt buộc khi ngày thanh toán cách hôm nay hơn {days} ngày."
+    },
+    "methods": {
+      "cash": "Tiền mặt",
+      "bank_transfer": "Chuyển khoản",
+      "card": "Thẻ"
+    },
+    "notActive": "Ghi danh này {status, select, finished {đã hoàn thành} cancelled {đã hủy} other {không còn hiệu lực}}. Vui lòng kiểm tra trước khi ghi nhận thanh toán.",
+    "save": "Ghi nhận",
+    "saving": "Đang ghi nhận…",
+    "cancel": "Hủy",
+    "confirmTitle": "Xác nhận đóng dư",
+    "confirm": "Vẫn ghi nhận",
+    "back": "Sửa số tiền",
+    "doneTitle": "Đã ghi nhận thanh toán",
+    "receipt": "Phiếu thu số {number}",
+    "balanceAfter": "{state, select, credit {Đóng dư: {amount}} settled {Đã đóng đủ học phí áp dụng.} due {Còn phải đóng: {amount}} other {Chưa có học phí áp dụng.}}",
+    "replayed": "Khoản thanh toán này đã được ghi nhận trước đó, không ghi nhận thêm lần nữa.",
+    "close": "Đóng",
+    "viewReceipt": "Xem phiếu thu"
+  },
+  "receipt": {
+    "title": "Phiếu thu",
+    "heading": "Phiếu thu số {number}",
+    "number": "Số phiếu thu: {number}",
+    "back": "Quay lại ghi danh",
+    "print": "In phiếu thu",
+    "download": "Tải PDF",
+    "voidedMark": "Đã hủy",
+    "voidedOn": "Đã hủy ngày {date}",
+    "voidReason": "Lý do: {reason}",
+    "voidedBy": "Người hủy: {name}",
+    "fields": {
+      "branch": "Chi nhánh",
+      "date": "Ngày thanh toán",
+      "student": "Học viên",
+      "course": "Khóa học",
+      "amount": "Số tiền",
+      "amountInWords": "Bằng chữ",
+      "method": "Hình thức thanh toán",
+      "recordedBy": "Người ghi nhận",
+      "balance": "Sau thanh toán"
+    },
+    "balance": "{state, select, credit {Đóng dư: {amount}} settled {Đã đóng đủ học phí áp dụng} due {Còn phải đóng: {amount}} other {Chưa có học phí áp dụng}}"
   }
 }

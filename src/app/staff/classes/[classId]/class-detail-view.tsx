@@ -1,0 +1,363 @@
+"use client";
+
+import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatPattern } from "@/features/classes/pattern";
+import { addDays, initialWeek } from "@/features/classes/plan";
+import type { ClassRoster } from "@/features/classes/roster";
+import type { ClassDetail, ClassSessionView } from "@/features/classes/service";
+import type { ClassSessionStatus, ClassStatus } from "@/db/schema";
+import { formatDate, formatDateRange, formatDayMonth, formatTimeRange } from "@/lib/format/date";
+import { RelinkLessonsButton } from "./relink-lessons-button";
+import { RosterTab } from "./roster-tab";
+
+const CLASS_STATUS_VARIANT: Record<ClassStatus, "secondary" | "success" | "outline"> = {
+  planned: "secondary",
+  open: "success",
+  finished: "outline",
+  cancelled: "outline",
+};
+const SESSION_STATUS_VARIANT: Record<ClassSessionStatus, "secondary" | "success" | "outline"> = {
+  scheduled: "secondary",
+  taught: "success",
+  moved: "outline",
+  cancelled: "outline",
+};
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+
+// Class detail (issue #38 AC6): summary, then two tabs: the sessions (a weekly calendar from md
+// up and the session list, a table on desktop, cards on phones; read-only for everyone) and the
+// roster (issue #39, ./roster-tab.tsx; not shown to HR, `roster` null).
+export function ClassDetailView({
+  detail,
+  branchName,
+  isTeacher,
+  roster,
+  tab,
+}: {
+  detail: ClassDetail;
+  branchName: string | null;
+  isTeacher: boolean;
+  roster: ClassRoster | null;
+  tab: "sessions" | "roster";
+}) {
+  const t = useTranslations("classes");
+  const { cls, sessions, today } = detail;
+  const weekdayShort = (d: number) => t(`weekdayShort.${d}` as never);
+  const limit = cls.roomCapacity !== null ? Math.min(cls.maxStudents, cls.roomCapacity) : cls.maxStudents;
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <Link
+          href="/staff/classes"
+          className="inline-flex min-h-touch items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground md:min-h-0"
+        >
+          <ArrowLeftIcon aria-hidden className="size-4" />
+          {t("detail.back")}
+        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-xl font-semibold lg:text-2xl">{cls.code}</h1>
+          <Badge variant={CLASS_STATUS_VARIANT[cls.status]}>{t(`status.${cls.status}`)}</Badge>
+        </div>
+        <p className="text-sm text-muted-foreground">{cls.name}</p>
+        <p className="text-sm text-muted-foreground" data-testid="class-detail-note">
+          {isTeacher
+            ? t("detail.teacherNote")
+            : cls.canEdit
+              ? t.rich("detail.editHint", {
+                  link: (chunks) => (
+                    <Link href="/staff/classes" className="text-primary underline underline-offset-4">
+                      {chunks}
+                    </Link>
+                  ),
+                })
+              : t("detail.readOnly")}
+        </p>
+      </div>
+
+      <Section title={t("detail.summary")} testId="class-summary">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm lg:grid-cols-4">
+          <Field label={t("detail.branch")} value={branchName ?? "—"} />
+          <Field label={t("detail.course")} value={cls.courseName} />
+          <Field label={t("detail.teacher")} value={cls.teacherName ?? "—"} />
+          <Field label={t("detail.room")} value={cls.roomName ?? "—"} />
+          <Field label={t("detail.pattern")} value={cls.slots.length ? formatPattern(cls.slots, weekdayShort) : "—"} />
+          <Field label={t("detail.startDate")} value={formatDate(cls.startDate)} />
+          <Field label={t("detail.plannedEnd")} value={cls.plannedEndDate ? formatDate(cls.plannedEndDate) : t("detail.plannedEndEmpty")} testId="class-planned-end" />
+          <Field label={t("detail.sessionCount")} value={t("detail.sessionCountValue", { count: sessions.length })} testId="class-session-count" />
+          <Field label={t("detail.size")} value={t("sizeValue", { count: cls.studentCount, max: limit })} />
+        </dl>
+      </Section>
+
+      {roster && <Tabs classId={cls.id} tab={tab} />}
+
+      {tab === "roster" && roster ? (
+        <RosterTab cls={cls} roster={roster} today={today} />
+      ) : sessions.length === 0 ? (
+        <EmptyState title={t("detail.sessions.empty")} description={isTeacher ? t("detail.sessions.emptyTeacher") : t("detail.sessions.emptyBody")} />
+      ) : (
+        <>
+          <WeekCalendar sessions={sessions} today={today} />
+          <SessionList
+            classId={cls.id}
+            sessions={sessions}
+            today={today}
+            classTeacherName={cls.teacherName}
+            canRelink={cls.canEdit && !isTeacher}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Sessions | roster, as links (`?tab=roster`), so each tab has its own URL. */
+function Tabs({ classId, tab }: { classId: string; tab: "sessions" | "roster" }) {
+  const t = useTranslations("classes");
+  const item = (key: "sessions" | "roster", href: string) => (
+    <Link
+      href={href}
+      scroll={false}
+      aria-current={tab === key ? "page" : undefined}
+      className={`inline-flex min-h-touch flex-1 items-center justify-center rounded-sm px-4 text-sm font-medium md:h-9 md:min-h-0 md:flex-none ${
+        tab === key ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
+      }`}
+    >
+      {t(`detail.tabs.${key}`)}
+    </Link>
+  );
+  return (
+    <nav aria-label={t("detail.tabs.label")} className="flex gap-1 self-stretch rounded-md bg-muted p-1 md:self-start" data-testid="class-tabs">
+      {item("sessions", `/staff/classes/${classId}`)}
+      {item("roster", `/staff/classes/${classId}?tab=roster`)}
+    </nav>
+  );
+}
+
+function Section({ title, testId, className, actions, children }: { title: string; testId: string; className?: string; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <Card className={className} data-testid={testId}>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle>
+          <h2 className="text-base font-semibold">{title}</h2>
+        </CardTitle>
+        {actions}
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+function Field({ label, value, testId }: { label: string; value: string; testId?: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="tabular-nums" data-testid={testId}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+/** The first session from today on that is still to be taught (not taught, not cancelled). */
+function nextSessionId(sessions: ClassSessionView[], today: string): string | null {
+  return sessions.find((s) => s.date >= today && (s.status === "scheduled" || s.status === "moved"))?.id ?? null;
+}
+
+/** Cancelled sessions: muted, date and time struck through (moved ones keep the normal style). */
+const cancelledText = (s: ClassSessionView) => (s.status === "cancelled" ? "line-through" : "");
+
+function useTeacherText() {
+  const t = useTranslations("classes");
+  return (s: ClassSessionView) =>
+    s.substituteName ? t("detail.sessions.substitute", { substitute: s.substituteName, teacher: s.teacherName ?? "—" }) : (s.teacherName ?? "—");
+}
+
+/** One week of the class, Monday to Sunday (desktop; hidden below md, where the list is enough). */
+function WeekCalendar({ sessions, today }: { sessions: ClassSessionView[]; today: string }) {
+  const t = useTranslations("classes");
+  const dates = sessions.map((s) => s.date);
+  const firstWeek = initialWeek(dates, dates[0])!;
+  const lastWeek = initialWeek(dates, dates[dates.length - 1])!;
+  const [monday, setMonday] = useState(() => initialWeek(dates, today)!);
+  const sunday = addDays(monday, 6);
+  const days = WEEKDAYS.map((d) => addDays(monday, d - 1));
+  const byDay = new Map<string, ClassSessionView[]>();
+  for (const s of sessions) if (s.date >= monday && s.date <= sunday) byDay.set(s.date, [...(byDay.get(s.date) ?? []), s]);
+  const range = formatDateRange(monday, sunday);
+
+  return (
+    <Section
+      title={t("detail.calendar.title")}
+      testId="class-calendar"
+      className="hidden md:block"
+      actions={
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" size="icon-touch" aria-label={t("detail.calendar.previous")} disabled={monday <= firstWeek} onClick={() => setMonday(addDays(monday, -7))}>
+            <ChevronLeftIcon aria-hidden />
+          </Button>
+          <span className="min-w-44 text-center text-sm tabular-nums" aria-live="polite" data-testid="class-calendar-week">
+            {t("detail.calendar.week", { range })}
+          </span>
+          <Button type="button" variant="outline" size="icon-touch" aria-label={t("detail.calendar.next")} disabled={monday >= lastWeek} onClick={() => setMonday(addDays(monday, 7))}>
+            <ChevronRightIcon aria-hidden />
+          </Button>
+        </div>
+      }
+    >
+      <ol className="grid grid-cols-7 gap-2" aria-label={t("detail.calendar.week", { range })}>
+        {days.map((day, i) => {
+          const items = byDay.get(day) ?? [];
+          return (
+            <li
+              key={day}
+              className={`flex min-h-32 flex-col gap-2 rounded-md border p-2 ${day === today ? "border-primary" : ""}`}
+              data-calendar-day={day}
+              aria-current={day === today ? "date" : undefined}
+            >
+              <span className={`text-xs font-medium tabular-nums ${day === today ? "text-primary" : "text-muted-foreground"}`}>
+                {t(`weekdayShort.${i + 1}` as never)} {formatDayMonth(day)}
+                {day === today && <span className="sr-only"> ({t("detail.calendar.today")})</span>}
+              </span>
+              {items.length === 0 ? (
+                <span className="sr-only">{t("detail.calendar.noSessions")}</span>
+              ) : (
+                items.map((s) => (
+                  <div
+                    key={s.id}
+                    className={`flex flex-col gap-1 rounded-sm p-2 text-xs ${s.status === "cancelled" ? "border border-dashed text-muted-foreground" : "bg-muted"}`}
+                    data-calendar-session={s.sequenceNo}
+                  >
+                    <span className="font-medium">{t("detail.calendar.session", { n: s.sequenceNo })}</span>
+                    <span className={`tabular-nums ${cancelledText(s)}`}>{formatTimeRange(s.startTime, s.endTime)}</span>
+                    {s.roomName && <span className="text-muted-foreground">{s.roomName}</span>}
+                    <Badge variant={SESSION_STATUS_VARIANT[s.status]} className="self-start">
+                      {t(`sessionStatus.${s.status}`)}
+                    </Badge>
+                  </div>
+                ))
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </Section>
+  );
+}
+
+/** All sessions in date order: a table from md up, cards on phones. */
+function SessionList({
+  classId,
+  sessions,
+  today,
+  classTeacherName,
+  canRelink,
+}: {
+  classId: string;
+  sessions: ClassSessionView[];
+  today: string;
+  classTeacherName: string | null;
+  /** Planners of the class's branch: the re-link action (#99 AC2). */
+  canRelink: boolean;
+}) {
+  const t = useTranslations("classes");
+  const teacherText = useTeacherText();
+  const nextId = nextSessionId(sessions, today);
+  const nextCard = useRef<HTMLLIElement>(null);
+  // Phones: bring the next session into view on load (the cards are a long list).
+  useEffect(() => {
+    if (nextCard.current && window.matchMedia("(max-width: 767px)").matches) nextCard.current.scrollIntoView({ block: "center" });
+  }, []);
+  // The teacher line on a card only when the session is not simply the class teacher's.
+  const otherTeacher = (s: ClassSessionView) => s.substituteName !== null || s.teacherName !== classTeacherName;
+  // #99: the syllabus lesson planned for the session; "—" when none (cancelled, past the last lesson, no syllabus).
+  const lessonText = (s: ClassSessionView) =>
+    s.lessonNumber !== null ? t("detail.sessions.lessonValue", { n: s.lessonNumber, title: s.lessonTitle ?? "" }) : "—";
+  const status = (s: ClassSessionView) => <Badge variant={SESSION_STATUS_VARIANT[s.status]}>{t(`sessionStatus.${s.status}`)}</Badge>;
+  // A session's attendance (issue #41): read-only or correctable there, depending on the role.
+  const attendanceLink = (s: ClassSessionView, card = false) =>
+    s.status === "cancelled" ? null : (
+      <Link
+        href={`/staff/classes/${classId}/sessions/${s.id}`}
+        aria-label={t("detail.sessions.attendanceLabel", { n: s.sequenceNo })}
+        className={`text-primary-text underline-offset-4 hover:underline ${card ? "inline-flex min-h-touch items-center self-start font-medium" : ""}`}
+        data-attendance-link={s.sequenceNo}
+      >
+        {t("detail.sessions.attendanceOpen")}
+      </Link>
+    );
+  return (
+    <Section title={t("detail.sessions.title")} testId="class-sessions" actions={canRelink ? <RelinkLessonsButton classId={classId} /> : undefined}>
+      <div className="hidden md:block">
+        <Table>
+          <TableCaption className="sr-only">{t("detail.sessions.caption")}</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="text-right">{t("detail.sessions.number")}</TableHead>
+              <TableHead>{t("detail.sessions.date")}</TableHead>
+              <TableHead>{t("detail.sessions.weekday")}</TableHead>
+              <TableHead>{t("detail.sessions.time")}</TableHead>
+              <TableHead>{t("detail.sessions.lesson")}</TableHead>
+              <TableHead>{t("detail.sessions.room")}</TableHead>
+              <TableHead>{t("detail.sessions.teacher")}</TableHead>
+              <TableHead>{t("detail.sessions.status")}</TableHead>
+              <TableHead>{t("detail.sessions.attendance")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sessions.map((s) => (
+              <TableRow key={s.id} data-session={s.sequenceNo} className={s.status === "cancelled" ? "text-muted-foreground" : undefined}>
+                <TableCell className="text-right tabular-nums">{s.sequenceNo}</TableCell>
+                <TableCell className={`tabular-nums ${cancelledText(s)}`}>{formatDate(s.date)}</TableCell>
+                <TableCell>{t(`weekday.${s.weekday}` as never)}</TableCell>
+                <TableCell className={`tabular-nums ${cancelledText(s)}`}>{formatTimeRange(s.startTime, s.endTime)}</TableCell>
+                <TableCell className="max-w-64 break-words" data-lesson>{lessonText(s)}</TableCell>
+                <TableCell>{s.roomName ?? "—"}</TableCell>
+                <TableCell>{teacherText(s)}</TableCell>
+                <TableCell>{status(s)}</TableCell>
+                <TableCell>{attendanceLink(s)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <ul className="flex flex-col gap-3 md:hidden" aria-label={t("detail.sessions.caption")}>
+        {sessions.map((s) => {
+          const isNext = s.id === nextId;
+          return (
+            <li
+              key={s.id}
+              ref={isNext ? nextCard : undefined}
+              className={`flex flex-col gap-1 rounded-md border p-3 text-sm ${isNext ? "border-2 border-primary" : ""} ${s.status === "cancelled" ? "text-muted-foreground" : ""}`}
+              data-session-card={s.sequenceNo}
+              data-next={isNext || undefined}
+            >
+              {isNext && <span className="text-xs font-medium text-primary">{t("detail.sessions.next")}</span>}
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-medium">{t("detail.sessions.cardTitle", { n: s.sequenceNo })}</span>
+                {status(s)}
+              </div>
+              <span className={`tabular-nums ${cancelledText(s)}`}>
+                {t("detail.sessions.cardDate", { weekday: t(`weekday.${s.weekday}` as never), date: formatDate(s.date) })}
+              </span>
+              <span className={`tabular-nums text-muted-foreground ${cancelledText(s)}`}>
+                {t("detail.sessions.cardTimeRoom", { time: formatTimeRange(s.startTime, s.endTime), room: s.roomName ?? "—" })}
+              </span>
+              <span className="break-words" data-lesson>{t("detail.sessions.cardLesson", { lesson: lessonText(s) })}</span>
+              {otherTeacher(s) && <span className="text-muted-foreground">{t("detail.sessions.cardTeacher", { teacher: teacherText(s) })}</span>}
+              {attendanceLink(s, true)}
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}

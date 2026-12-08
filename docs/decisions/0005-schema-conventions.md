@@ -2,6 +2,13 @@
 
 **Status:** Accepted by the architect on 2026-12-07, under the owner's delegation of technical decisions.
 
+**Amendments:** 2026-12-08, `drizzle/0032_payments.sql` (issue #72): `payment_schedule` statuses
+are `due`/`cancelled` (a new plan cancels the old rows); whether an instalment is paid is derived
+from `payment`, never stored, and waivers wait for the refunds/adjustments schema. `payment` and
+`receipt` are append-only for every role (restrictive `false` policies for the commands the
+permissive `FOR ALL` policy would otherwise allow the owner role); a payment's only change is
+its void, made by `app_void_payment()`.
+
 ## Context
 
 Schema v1 (issue #3, `drizzle/0000_schema_v1.sql`, `drizzle/0001_rls_and_grants.sql`,

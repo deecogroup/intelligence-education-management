@@ -1,4 +1,6 @@
 import { getTranslations } from "next-intl/server";
+import { z } from "zod";
+import { SYLLABUS_IMPORT_MODES } from "@/db/schema";
 import { withTenant } from "@/db";
 import { CommitConflict, commitImport, markImportFailed } from "@/features/import/commit";
 import { failure, importJobRoute } from "@/features/import/route-support";
@@ -17,15 +19,21 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
     const { jobId } = await params;
     const t = await getTranslations({ locale: "vi", namespace: "import" });
     const labels = { guardianFallbackName: (name: string) => t("commit.guardianFallbackName", { name }) };
+    // Read before the tenant transaction opens; the same-origin and role checks follow in importJobRoute.
+    const body = await readBody(request);
     try {
       return await importJobRoute(request, session, jobId, { mutating: true }, async (deps, ctx) => {
-        const result = await commitImport(deps, ctx, { jobId }, labels);
+        if (!body.success) return errorResponse("validation.invalid");
+        const result = await commitImport(deps, ctx, { jobId, syllabusMode: body.data.syllabusMode }, labels);
         return result.ok ? Response.json({ counts: result.counts }) : failure(result);
       });
     } catch (e) {
       if (isForbiddenError(e)) throw e;
       // A record changed under the commit (rolled back): check again, nothing to mark.
       if (e instanceof CommitConflict) return errorResponse("import.check_changed");
+      // Syllabus replace (#91): a replaced lesson was taught or reported after the check (the
+      // foreign key refused its delete; rolled back). Check again: only append is offered then.
+      if (sqlState(e) === "23503" && LESSON_IN_USE.has(constraintName(e) ?? "")) return errorResponse("import.lessons_taught");
       // Lost a race (a code or a parent phone saved by someone else meanwhile, a serialization
       // failure or deadlock): rolled back and safe to retry after checking again.
       if (RETRYABLE.has(sqlState(e) ?? "")) {
@@ -39,6 +47,25 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
     }
   });
 }
+
+/** Optional JSON body: `{ syllabusMode: "append" | "replace" }` for a syllabus import (#91). */
+const CommitBody = z.object({ syllabusMode: z.enum(SYLLABUS_IMPORT_MODES).optional() }).strict();
+
+async function readBody(request: Request) {
+  // A tiny body: refuse a large one before reading it.
+  if (Number(request.headers.get("content-length") ?? 0) > 1024) return CommitBody.safeParse(null);
+  const text = await request.text();
+  if (text.length > 1024) return CommitBody.safeParse(null);
+  if (text.trim() === "") return CommitBody.safeParse({});
+  try {
+    return CommitBody.safeParse(JSON.parse(text));
+  } catch {
+    return CommitBody.safeParse(null);
+  }
+}
+
+/** Foreign keys that keep a taught or reported lesson (0022). */
+const LESSON_IN_USE = new Set(["class_session_syllabus_lesson_fk", "lesson_report_syllabus_lesson_fk"]);
 
 /** unique_violation, serialization_failure, deadlock_detected. */
 const RETRYABLE = new Set(["23505", "40001", "40P01"]);

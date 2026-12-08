@@ -26,6 +26,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # pdftotext checks the receipt PDF text (Vietnamese letters); the test fails in CI if it is missing.
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Dependency audit (high and critical)
         run: pnpm audit --prod --audit-level high
       - run: pnpm lint
@@ -34,12 +37,15 @@ jobs:
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: 1
+      # Pack with tar: upload-artifact follows symlinks and would copy pnpm's symlinked packages
+      # (pdfkit) out of node_modules/.pnpm, so their dependencies (fontkit) no longer resolve.
+      - name: Pack build
+        run: tar -cf next-build.tar .next
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
           name: next-build
-          path: .next
-          include-hidden-files: true
+          path: next-build.tar
           retention-days: 1
 
   db:
@@ -128,7 +134,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: next-build
-          path: .next
+      - name: Unpack build
+        run: tar -xf next-build.tar && rm next-build.tar
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e --trace off
       - name: Upload Playwright report on failure
@@ -180,6 +187,14 @@ jobs:
           before=$(count)
           docker compose run --rm migrate
           test "$(count)" = "$before"
+      - name: Message queue worker is running (#80)
+        run: |
+          for i in $(seq 1 20); do
+            if docker compose logs worker | grep -q "message worker started"; then exit 0; fi
+            sleep 3
+          done
+          echo "The worker did not start" >&2
+          exit 1
       - name: App role sees no tenants without tenant context (RLS)
         run: |
           docker compose exec -T -e PGPASSWORD=dev_app_pw db \

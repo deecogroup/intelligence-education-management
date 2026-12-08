@@ -29,6 +29,19 @@ COPY drizzle ./drizzle
 USER node
 CMD ["sh", "-c", "tsx scripts/db/migrate.mts && tsx scripts/db/seed.mts"]
 
+# Message queue worker (issue #80): `docker build --target worker`. Runs the TypeScript entry
+# with tsx as the app role (DATABASE_URL); the migrate step must have installed the pg-boss
+# schema first. Delivers through the fake channel until the Zalo and SMS stories (MESSAGE_CHANNEL).
+FROM base AS worker
+ENV NODE_ENV=production \
+    PATH=/app/node_modules/.bin:$PATH
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json tsconfig.json ./
+COPY src ./src
+COPY scripts/worker.mts ./scripts/worker.mts
+USER node
+CMD ["tsx", "scripts/worker.mts"]
+
 # Default (last) stage: the small production image.
 FROM node:22-alpine AS runner
 WORKDIR /app

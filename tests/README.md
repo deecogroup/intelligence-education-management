@@ -8,6 +8,8 @@
 
 All data is generated and obviously fake (`scripts/db/seed-data.mts`): centers `mau-a` and `mau-b`, staff `<role>@mau-<x>.example`, password `MatKhauMau#2026`. In center A the branch manager works at branch 1 only and sales at branch 2 only.
 
+End-to-end fixtures clean up after themselves where foreign keys allow. The portal family fixture (`insertPortalFamilyFixture` in `tests/e2e/db.ts`) removes its classes, sessions, enrolments, parent-student links and unused portal accounts, but leaves its students (marked as left), its parents, and any portal account that recorded a consent or an absence report, because consent records are kept by design. Re-seed (`pnpm db:seed`) for a clean database.
+
 ## Tenant-isolation and permission suite (issue #7)
 
 Runs in CI on every pull request (`.github/workflows/ci.yml`, jobs "Migrations and tenant-isolation tests" and "Playwright end-to-end"). To block merging, mark both as required status checks on `main` (repository settings).

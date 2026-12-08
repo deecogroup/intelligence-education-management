@@ -1,9 +1,377 @@
 {
-  "id": "be9c64d5-38cb-46f0-8aca-68ee9d95dfc6",
-  "prevId": "0e780855-a670-4b5c-b38d-68e54c87f913",
+  "id": "689d3639-bfb7-498e-88a8-7be3e0090fc3",
+  "prevId": "ad2f6595-9bc4-4bba-b6ba-955700d8a129",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.absence_report": {
+      "name": "absence_report",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_date": {
+          "name": "from_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_date": {
+          "name": "to_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "class_session_id": {
+          "name": "class_session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'recorded'"
+        },
+        "original_message": {
+          "name": "original_message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recorded_by": {
+          "name": "recorded_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "portal_account_id": {
+          "name": "portal_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "absence_report_tenant_branch_status_idx": {
+          "name": "absence_report_tenant_branch_status_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "from_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "absence_report_tenant_student_dates_idx": {
+          "name": "absence_report_tenant_student_dates_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "from_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "to_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "absence_report_tenant_session_idx": {
+          "name": "absence_report_tenant_session_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "class_session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"absence_report\".\"class_session_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "absence_report_tenant_recorded_by_idx": {
+          "name": "absence_report_tenant_recorded_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "recorded_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"absence_report\".\"recorded_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "absence_report_tenant_portal_account_idx": {
+          "name": "absence_report_tenant_portal_account_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "portal_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"absence_report\".\"portal_account_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "absence_report_tenant_id_tenant_id_fk": {
+          "name": "absence_report_tenant_id_tenant_id_fk",
+          "tableFrom": "absence_report",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "absence_report_branch_fk": {
+          "name": "absence_report_branch_fk",
+          "tableFrom": "absence_report",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "absence_report_student_fk": {
+          "name": "absence_report_student_fk",
+          "tableFrom": "absence_report",
+          "tableTo": "student",
+          "columnsFrom": [
+            "tenant_id",
+            "student_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "absence_report_session_fk": {
+          "name": "absence_report_session_fk",
+          "tableFrom": "absence_report",
+          "tableTo": "class_session",
+          "columnsFrom": [
+            "tenant_id",
+            "class_session_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "absence_report_recorded_by_fk": {
+          "name": "absence_report_recorded_by_fk",
+          "tableFrom": "absence_report",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "recorded_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "absence_report_portal_account_fk": {
+          "name": "absence_report_portal_account_fk",
+          "tableFrom": "absence_report",
+          "tableTo": "portal_account",
+          "columnsFrom": [
+            "tenant_id",
+            "portal_account_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "absence_report_tenant_id_id_key": {
+          "name": "absence_report_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "absence_report_dates_check": {
+          "name": "absence_report_dates_check",
+          "value": "\"absence_report\".\"to_date\" >= \"absence_report\".\"from_date\""
+        },
+        "absence_report_source_check": {
+          "name": "absence_report_source_check",
+          "value": "\"absence_report\".\"source\" in ('staff', 'portal', 'zalo', 'email')"
+        },
+        "absence_report_status_check": {
+          "name": "absence_report_status_check",
+          "value": "\"absence_report\".\"status\" in ('recorded', 'needs_review')"
+        },
+        "absence_report_reason_check": {
+          "name": "absence_report_reason_check",
+          "value": "\"absence_report\".\"status\" <> 'recorded' or (\"absence_report\".\"reason\" is not null and btrim(\"absence_report\".\"reason\") <> '')"
+        },
+        "absence_report_portal_account_check": {
+          "name": "absence_report_portal_account_check",
+          "value": "\"absence_report\".\"portal_account_id\" is null or \"absence_report\".\"source\" = 'portal'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.app_user": {
       "name": "app_user",
       "schema": "",
@@ -706,7 +1074,7 @@
         },
         "audit_log_action_check": {
           "name": "audit_log_action_check",
-          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created')"
+          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed')"
         },
         "audit_log_user_agent_check": {
           "name": "audit_log_user_agent_check",
@@ -1695,6 +2063,28 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "class_session_tenant_syllabus_lesson_idx": {
+          "name": "class_session_tenant_syllabus_lesson_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "syllabus_lesson_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"class_session\".\"syllabus_lesson_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -1767,6 +2157,21 @@
           "columnsFrom": [
             "tenant_id",
             "substitute_teacher_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "class_session_syllabus_lesson_fk": {
+          "name": "class_session_syllabus_lesson_fk",
+          "tableFrom": "class_session",
+          "tableTo": "syllabus_lesson",
+          "columnsFrom": [
+            "tenant_id",
+            "syllabus_lesson_id"
           ],
           "columnsTo": [
             "tenant_id",
@@ -3252,6 +3657,233 @@
       },
       "isRLSEnabled": false
     },
+    "public.exercise": {
+      "name": "exercise",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lesson_report_id": {
+          "name": "lesson_report_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "class_session_id": {
+          "name": "class_session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "instructions": {
+          "name": "instructions",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "link": {
+          "name": "link",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "due_date": {
+          "name": "due_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "exercise_tenant_report_sort_idx": {
+          "name": "exercise_tenant_report_sort_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lesson_report_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sort_order",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "exercise_tenant_session_idx": {
+          "name": "exercise_tenant_session_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "class_session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "exercise_tenant_branch_due_idx": {
+          "name": "exercise_tenant_branch_due_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "due_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "exercise_tenant_id_tenant_id_fk": {
+          "name": "exercise_tenant_id_tenant_id_fk",
+          "tableFrom": "exercise",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "exercise_lesson_report_fk": {
+          "name": "exercise_lesson_report_fk",
+          "tableFrom": "exercise",
+          "tableTo": "lesson_report",
+          "columnsFrom": [
+            "tenant_id",
+            "lesson_report_id",
+            "class_session_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "class_session_id",
+            "branch_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "exercise_tenant_id_id_key": {
+          "name": "exercise_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "exercise_sort_order_check": {
+          "name": "exercise_sort_order_check",
+          "value": "\"exercise\".\"sort_order\" > 0"
+        },
+        "exercise_title_check": {
+          "name": "exercise_title_check",
+          "value": "btrim(\"exercise\".\"title\") <> '' and char_length(\"exercise\".\"title\") <= 200"
+        },
+        "exercise_link_check": {
+          "name": "exercise_link_check",
+          "value": "\"exercise\".\"link\" is null or \"exercise\".\"link\" ~ '^https?://[^[:space:]]+$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.guardian": {
       "name": "guardian",
       "schema": "",
@@ -4426,6 +5058,306 @@
       },
       "isRLSEnabled": false
     },
+    "public.lesson_report": {
+      "name": "lesson_report",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "class_session_id": {
+          "name": "class_session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "class_id": {
+          "name": "class_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "syllabus_lesson_id": {
+          "name": "syllabus_lesson_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "coverage": {
+          "name": "coverage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'full'"
+        },
+        "topic": {
+          "name": "topic",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "covered_content": {
+          "name": "covered_content",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "carry_over": {
+          "name": "carry_over",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "materials": {
+          "name": "materials",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "teacher_note": {
+          "name": "teacher_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "saved_by": {
+          "name": "saved_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "saved_at": {
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "lesson_report_tenant_branch_idx": {
+          "name": "lesson_report_tenant_branch_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "lesson_report_tenant_syllabus_lesson_idx": {
+          "name": "lesson_report_tenant_syllabus_lesson_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "syllabus_lesson_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"lesson_report\".\"syllabus_lesson_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "lesson_report_tenant_saved_by_idx": {
+          "name": "lesson_report_tenant_saved_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "saved_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"lesson_report\".\"saved_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "lesson_report_tenant_id_tenant_id_fk": {
+          "name": "lesson_report_tenant_id_tenant_id_fk",
+          "tableFrom": "lesson_report",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "lesson_report_session_fk": {
+          "name": "lesson_report_session_fk",
+          "tableFrom": "lesson_report",
+          "tableTo": "class_session",
+          "columnsFrom": [
+            "tenant_id",
+            "class_session_id",
+            "class_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "class_id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "lesson_report_syllabus_lesson_fk": {
+          "name": "lesson_report_syllabus_lesson_fk",
+          "tableFrom": "lesson_report",
+          "tableTo": "syllabus_lesson",
+          "columnsFrom": [
+            "tenant_id",
+            "syllabus_lesson_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "lesson_report_saved_by_fk": {
+          "name": "lesson_report_saved_by_fk",
+          "tableFrom": "lesson_report",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "saved_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "lesson_report_tenant_id_id_key": {
+          "name": "lesson_report_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "lesson_report_tenant_session_key": {
+          "name": "lesson_report_tenant_session_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "class_session_id"
+          ]
+        },
+        "lesson_report_tenant_id_id_session_branch_key": {
+          "name": "lesson_report_tenant_id_id_session_branch_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "class_session_id",
+            "branch_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "lesson_report_coverage_check": {
+          "name": "lesson_report_coverage_check",
+          "value": "\"lesson_report\".\"coverage\" in ('full', 'partial')"
+        },
+        "lesson_report_topic_check": {
+          "name": "lesson_report_topic_check",
+          "value": "btrim(\"lesson_report\".\"topic\") <> '' and char_length(\"lesson_report\".\"topic\") <= 200"
+        },
+        "lesson_report_covered_content_check": {
+          "name": "lesson_report_covered_content_check",
+          "value": "jsonb_typeof(\"lesson_report\".\"covered_content\") = 'object'"
+        },
+        "lesson_report_carry_over_check": {
+          "name": "lesson_report_carry_over_check",
+          "value": "\"lesson_report\".\"carry_over\" is null or (\"lesson_report\".\"coverage\" = 'partial' and jsonb_typeof(\"lesson_report\".\"carry_over\") = 'object')"
+        },
+        "lesson_report_materials_check": {
+          "name": "lesson_report_materials_check",
+          "value": "jsonb_typeof(\"lesson_report\".\"materials\") = 'array'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.login_attempt": {
       "name": "login_attempt",
       "schema": "",
@@ -4587,7 +5519,7 @@
         },
         "login_attempt_reason_check": {
           "name": "login_attempt_reason_check",
-          "value": "\"login_attempt\".\"reason\" in ('unknown_account', 'wrong_password', 'account_disabled', 'rate_limited', 'invalid_code', 'code_expired', 'account_not_active')"
+          "value": "\"login_attempt\".\"reason\" in ('unknown_account', 'wrong_password', 'account_disabled', 'rate_limited', 'invalid_code', 'code_expired')"
         },
         "login_attempt_success_reason_check": {
           "name": "login_attempt_success_reason_check",
@@ -6269,6 +7201,322 @@
         "student_guardian_relationship_check": {
           "name": "student_guardian_relationship_check",
           "value": "\"student_guardian\".\"relationship\" in ('mother', 'father', 'grandmother', 'grandfather', 'guardian', 'other')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.syllabus": {
+      "name": "syllabus",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "course_id": {
+          "name": "course_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "syllabus_tenant_id_tenant_id_fk": {
+          "name": "syllabus_tenant_id_tenant_id_fk",
+          "tableFrom": "syllabus",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "syllabus_course_fk": {
+          "name": "syllabus_course_fk",
+          "tableFrom": "syllabus",
+          "tableTo": "course",
+          "columnsFrom": [
+            "tenant_id",
+            "course_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "syllabus_tenant_id_id_key": {
+          "name": "syllabus_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "syllabus_tenant_id_id_course_id_key": {
+          "name": "syllabus_tenant_id_id_course_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "course_id"
+          ]
+        },
+        "syllabus_tenant_course_key": {
+          "name": "syllabus_tenant_course_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "course_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.syllabus_lesson": {
+      "name": "syllabus_lesson",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "syllabus_id": {
+          "name": "syllabus_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "course_id": {
+          "name": "course_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sequence_no": {
+          "name": "sequence_no",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vocabulary": {
+          "name": "vocabulary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "grammar": {
+          "name": "grammar",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "skills": {
+          "name": "skills",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "materials": {
+          "name": "materials",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "planned_exercises": {
+          "name": "planned_exercises",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "extra_content": {
+          "name": "extra_content",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "syllabus_lesson_tenant_course_sequence_idx": {
+          "name": "syllabus_lesson_tenant_course_sequence_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "course_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sequence_no",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "syllabus_lesson_tenant_id_tenant_id_fk": {
+          "name": "syllabus_lesson_tenant_id_tenant_id_fk",
+          "tableFrom": "syllabus_lesson",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "syllabus_lesson_syllabus_fk": {
+          "name": "syllabus_lesson_syllabus_fk",
+          "tableFrom": "syllabus_lesson",
+          "tableTo": "syllabus",
+          "columnsFrom": [
+            "tenant_id",
+            "syllabus_id",
+            "course_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "course_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "syllabus_lesson_tenant_id_id_key": {
+          "name": "syllabus_lesson_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "syllabus_lesson_tenant_syllabus_sequence_key": {
+          "name": "syllabus_lesson_tenant_syllabus_sequence_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "syllabus_id",
+            "sequence_no"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "syllabus_lesson_sequence_check": {
+          "name": "syllabus_lesson_sequence_check",
+          "value": "\"syllabus_lesson\".\"sequence_no\" > 0"
+        },
+        "syllabus_lesson_title_check": {
+          "name": "syllabus_lesson_title_check",
+          "value": "btrim(\"syllabus_lesson\".\"title\") <> '' and char_length(\"syllabus_lesson\".\"title\") <= 200"
+        },
+        "syllabus_lesson_materials_check": {
+          "name": "syllabus_lesson_materials_check",
+          "value": "jsonb_typeof(\"syllabus_lesson\".\"materials\") = 'array'"
+        },
+        "syllabus_lesson_planned_exercises_check": {
+          "name": "syllabus_lesson_planned_exercises_check",
+          "value": "jsonb_typeof(\"syllabus_lesson\".\"planned_exercises\") = 'array'"
+        },
+        "syllabus_lesson_extra_content_check": {
+          "name": "syllabus_lesson_extra_content_check",
+          "value": "jsonb_typeof(\"syllabus_lesson\".\"extra_content\") = 'object'"
         }
       },
       "isRLSEnabled": false

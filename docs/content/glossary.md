@@ -147,12 +147,19 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `weeklySlot` | Khung giờ học | Ca học, tiết | One weekday and time range of the weekly pattern ("Thêm khung giờ", "Khung giờ 1"). |
 | `schedule` | Lịch học | | |
 | `timetable` | Thời khóa biểu | TKB | Teacher's or student's own view. |
+| `teacherTimetable` | Lịch dạy | | Owner's or branch manager's view of one teacher's timetable. |
 | `today` | Hôm nay | | Teacher home tab. |
 | `roster` | Danh sách lớp | Sĩ số | Students in a class or session. |
 | `classSize` | Sĩ số | | A number. |
 | `capacity` | Sĩ số tối đa | | |
 | `minimumToOpen` | Sĩ số tối thiểu để mở lớp | | |
 | `roomCapacity` | Sức chứa phòng | | |
+| `joinedOn` | Ngày vào lớp | | First day on the roster (#39). |
+| `leftOn` | Ngày rời lớp | | Last day on the roster, inclusive (#39). |
+| `removeFromClass` | Cho rời lớp | Xóa khỏi lớp | Sets the left date; attendance is kept (#39). |
+| `capacityOverrideReason` | Lý do xếp vượt sĩ số | | Owner or branch manager going past the class maximum (#39). |
+| `attendanceCorrectionReason` | Lý do sửa điểm danh | | Owner or branch manager changing a saved mark after the teacher's window (#41). Reasons: Nhập nhầm, Báo muộn, Theo yêu cầu của gia đình, Quản lý quyết định, Lý do khác. |
+| `pastMembers` | Đã rời lớp | | Students whose left date has passed (#39). |
 | `waitingList` | Danh sách chờ | | |
 | `roomBooking` | Đặt phòng | | |
 | `holiday` | Ngày nghỉ | Ngày lễ | Covers public holidays and closures. |
@@ -223,12 +230,23 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `balance` | Còn phải đóng | Còn nợ, dư nợ | |
 | `payment` | Khoản thanh toán | Khoản thu | Verb: "Ghi nhận thanh toán". |
 | `paymentMethod` | Hình thức thanh toán | | |
+| `paymentDate` | Ngày thanh toán | Ngày thu | The day the money was received (issue #84). |
+| `paymentNote` | Ghi chú | | Optional note on a payment; required when the payment date is more than `payments.backdate_note_days` days back (issue #84 AC5). |
+| `amountPaid` | Số tiền đã đóng | Đã thu | Sum of an enrolment's payments that are not voided (issue #83/#84). |
+| `creditBalance` | Đóng dư | Tiền thừa, dư nợ, số dư | A negative balance: paid more than the agreed price (issue #84 AC2). Shown with the positive amount, e.g. "Đóng dư: 500.000 ₫". |
 | `cash` / `bankTransfer` / `card` | Tiền mặt / Chuyển khoản / Thẻ | | |
 | `receipt` | Phiếu thu | Biên lai, hóa đơn | "Hóa đơn" is the tax invoice. |
+| `receiptVoided` | Đã hủy | Đã huỷ, Vô hiệu, Xóa | The mark on the receipt of a voided payment (issue #85 AC4; the issue's "huỷ" follows the glossary spelling "hủy"). The receipt keeps its number. |
+| `receiptNumber` | Số phiếu thu | Mã phiếu | Heading "Phiếu thu số PT-2026-000123"; on the paper "Số phiếu thu: PT-2026-000123". |
+| `amountInWords` | Bằng chữ | | The amount in Vietnamese words on the receipt, first letter capitalised ("Một triệu năm trăm nghìn đồng"). Four is read "bốn" (21 "hai mươi mốt", 25 "hai mươi lăm"). |
+| `recordedBy` | Người ghi nhận | Người thu, Thu ngân | Who recorded the payment, shown on the receipt. |
+| `printReceipt` / `downloadPdf` | In phiếu thu / Tải PDF | Xuất PDF | Print opens the A5 print layout; download is the server-made PDF. |
 | `eInvoice` | Hóa đơn điện tử | | Later release. |
 | `paymentSchedule` | Lịch đóng học phí | | |
 | `instalment` | Đợt đóng | Kỳ, trả góp | "Đợt 1/3". |
 | `paymentDueDate` | Hạn đóng | | |
+| `scheduledTotal` | Tổng các đợt đóng | | Sum of an enrolment's instalments (issue #83). |
+| `scheduleMismatch` | Không khớp học phí áp dụng | Sai lệch | The instalments no longer add up to the agreed price (issue #83 AC4). |
 | `gracePeriod` | Thời gian ân hạn ⚠️ | Gia hạn | Q8. Never "gia hạn", which means renewal. |
 | `overdueList` | Danh sách quá hạn | | |
 | `followUpTask` | Việc cần làm | Task | |
@@ -238,7 +256,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `unearnedTuition` | Học phí thu trước ⚠️ | | Received but not yet earned. Q9. |
 | `teachingMargin` | Lãi gộp giảng dạy ⚠️ | Lợi nhuận | Must not read as profit. Q9. |
 
-**Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn. `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
+**Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn · `no_price` Chưa có học phí áp dụng (enrolment imported without a price; issue #84). An instalment shows the same words for what was paid against it (`unpaid`, `partly_paid`, `paid`; issue #83). `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
 
 ## 8. Promotions and discounts
 
@@ -277,7 +295,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `fullTime` / `partTime` | Toàn thời gian / Bán thời gian | | |
 | `employmentType` | Hình thức làm việc | Loại hợp đồng | Teacher profile: full time or part time. |
 | `branchesTaught` | Chi nhánh dạy | | Branches a teacher teaches at; always includes the home branch. |
-| `displayName` | Tên hiển thị với phụ huynh | Biệt danh | How parents and students see a teacher in the portal; empty = full name. |
+| `displayName` | Tên hiển thị với phụ huynh | Biệt danh | How parents and students see a teacher in the portal; empty = no teacher name in the portal (never the full name, #218). |
 | `linkedUser` | Người dùng liên kết | Tài khoản giáo viên | The staff login (role Giáo viên) linked to a teacher profile. |
 | `teacherActive` / `teacherInactive` | Đang dạy / Ngừng dạy | Đã xóa, nghỉ việc | Teacher profile status. Inactive teachers cannot be chosen for new classes. |
 

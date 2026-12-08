@@ -122,12 +122,28 @@ describe("proxy(): session cookie presence (0004 §6)", () => {
     expect(res.status).toBe(307);
   });
 
-  it.each(["/portal", "/portal/learning"])("redirects %s to the portal sign-in without a portal cookie", async (path) => {
-    for (const cookie of [undefined, `__Host-iem_session=${TOKEN}`]) {
-      const res = await proxy(request("mau-a.localhost:3000", path, cookie));
-      expect(res.status).toBe(307);
-      expect(new URL(res.headers.get("location")!).pathname).toBe("/portal/sign-in");
-    }
+  it.each(["/portal", "/portal/learning"])("redirects %s to the portal sign-in without any session cookie", async (path) => {
+    const res = await proxy(request("mau-a.localhost:3000", path));
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/portal/sign-in");
+  });
+
+  it.each(["/portal", "/portal/learning", "/portal/consent"])("answers 403 on %s for someone signed in as staff only (#44 AC8)", async (path) => {
+    const res = await proxy(request("mau-a.localhost:3000", path, `__Host-iem_session=${TOKEN}`));
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const html = await res.text();
+    expect(html).toContain(vi_messages.staffOnPortalForbidden.title);
+    expect(html).toContain('href="/portal/sign-in"');
+    expect(html).toContain('href="/staff"');
+    expect(html).not.toMatch(/<form|<script/i);
+  });
+
+  it("lets the portal sign-in page and a staff member who is also signed in to the portal through", async () => {
+    const signIn = await proxy(request("mau-a.localhost:3000", "/portal/sign-in", `__Host-iem_session=${TOKEN}`));
+    expect(signIn.headers.get("x-middleware-next")).toBe("1");
+    const both = await proxy(request("mau-a.localhost:3000", "/portal", `__Host-iem_session=${TOKEN}; __Host-iem_portal_session=${TOKEN}`));
+    expect(both.headers.get("x-middleware-next")).toBe("1");
   });
 
   it("lets the portal through with a portal cookie, and the sign-in page without one", async () => {

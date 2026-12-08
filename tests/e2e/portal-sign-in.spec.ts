@@ -98,7 +98,10 @@ test("a portal session is refused on another center and on staff pages", async (
 test("a staff session does not open the portal as a parent", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   expect((await page.context().cookies()).some((c) => c.name === SESSION_COOKIE)).toBe(true);
-  await page.goto(centerUrl(baseURL, CENTER_A.label, "/portal"));
+  // Portal pages answer 403 for staff (#44 AC8); the portal sign-in page stays open.
+  const res = await page.goto(centerUrl(baseURL, CENTER_A.label, "/portal"));
+  expect(res?.status()).toBe(403);
+  await page.getByRole("link", { name: "Đăng nhập cổng thông tin" }).click();
   await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/portal/sign-in"));
 });
 
