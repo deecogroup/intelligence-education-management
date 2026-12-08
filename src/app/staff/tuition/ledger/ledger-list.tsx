@@ -23,7 +23,16 @@ const enrolmentHref = (r: TuitionLedgerRow) => `/staff/students/${r.studentId}/e
 // enrolment (payments and schedule); the student's name is a real link, so keyboards and
 // screen readers reach it. Below lg: one card per enrolment, itself a link. No page overflow at
 // 375 px: cards wrap, and the table scrolls inside its own container if a narrow desktop needs it.
-export function LedgerList({ rows, showBranch }: { rows: TuitionLedgerRow[]; showBranch: boolean }) {
+export function LedgerList({
+  rows,
+  showBranch,
+  overdue,
+}: {
+  rows: TuitionLedgerRow[];
+  showBranch: boolean;
+  /** Enrolments with something overdue today (issue #118 AC1), by enrolment id. */
+  overdue: Record<string, { daysOverdue: number; overdueVnd: number }>;
+}) {
   const t = useTranslations("tuitionLedger");
   const router = useRouter();
   const studentName = (r: TuitionLedgerRow) => r.studentName ?? t("unknownStudent");
@@ -31,7 +40,18 @@ export function LedgerList({ rows, showBranch }: { rows: TuitionLedgerRow[]; sho
     r.balanceVnd === null ? "—" : r.balanceVnd < 0 ? t("balanceCredit", { amount: formatVnd(-r.balanceVnd) }) : formatVnd(r.balanceVnd);
   const nextDueAmount = (r: TuitionLedgerRow) => (r.nextDueDate && r.nextDueVnd !== null ? t("nextDueOpen", { amount: formatVnd(r.nextDueVnd) }) : null);
   const nextDue = (r: TuitionLedgerRow) => (r.nextDueDate ? formatDate(r.nextDueDate) : t("noNextDue"));
-  const status = (r: TuitionLedgerRow) => <Badge variant={STATUS_BADGE[r.status]}>{t(`tuitionStatus.${r.status}`)}</Badge>;
+  // Overdue replaces the money status while an instalment is past its due date plus the grace
+  // period; the days count from the oldest unpaid due date.
+  const status = (r: TuitionLedgerRow) => {
+    const o = overdue[r.enrolmentId];
+    return o ? (
+      <Badge variant="destructive" data-testid="ledger-overdue">
+        {t("tuitionStatus.overdue")} · {t("overdueDays", { count: o.daysOverdue })}
+      </Badge>
+    ) : (
+      <Badge variant={STATUS_BADGE[r.status]}>{t(`tuitionStatus.${r.status}`)}</Badge>
+    );
+  };
   return (
     <>
       <div className="hidden lg:block [&_td]:px-2 [&_th]:px-2" data-testid="ledger-table">

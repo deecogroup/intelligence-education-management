@@ -164,6 +164,13 @@ export const ERROR_CODES = [
   // Registration form (#88, migration 0049): the form cannot be printed as it stands
   "registration_form.no_price",
   "registration_form.schedule_mismatch",
+  // Overdue follow-up tasks (#118, migration 0050)
+  "follow_up.outcome_required",
+  "follow_up.nothing_to_change",
+  "follow_up.final",
+  "follow_up.not_yet_overdue",
+  "follow_up.assignee_invalid",
+  "follow_up.assign_not_allowed",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -315,6 +322,12 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "settings.escalate_before_grace": 422,
   "registration_form.no_price": 409,
   "registration_form.schedule_mismatch": 409,
+  "follow_up.outcome_required": 422,
+  "follow_up.nothing_to_change": 422,
+  "follow_up.final": 409,
+  "follow_up.not_yet_overdue": 409,
+  "follow_up.assignee_invalid": 422,
+  "follow_up.assign_not_allowed": 422,
 };
 
 export type AppError = {

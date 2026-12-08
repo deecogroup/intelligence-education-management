@@ -19,6 +19,7 @@ import {
 } from "@/features/students/service";
 import { createEnrolment } from "@/features/enrolments/service";
 import { savePaymentSchedule } from "@/features/payment-schedules/service";
+import { runThenSyncOverdue } from "@/features/follow-ups/after-payment";
 import { correctEnrolmentPayment, recordEnrolmentPayment, voidEnrolmentPayment } from "@/features/payments/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
@@ -34,6 +35,22 @@ async function run<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => command({ tx, request }, session, input));
+  });
+}
+
+/**
+ * Like run(), for the payment commands (issue #118 AC5): once the payment is saved, the manager's
+ * overdue sync runs in a savepoint of the same transaction, so a task closes at once when the
+ * payment clears the overdue amount. A failure there never undoes the payment: the daily job
+ * closes the task. Sales cannot run the sync; the daily job closes their tasks.
+ */
+async function runPayment<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    const request = auditRequestFromHeaders(await headers());
+    return withTenant(session.ctx, async (tx) => {
+      return runThenSyncOverdue({ tx, request }, session, () => command({ tx, request }, session, input));
+    });
   });
 }
 
@@ -95,15 +112,15 @@ export async function savePaymentScheduleAction(input: unknown) {
  * when it opened, so a double click or a resend replays the first payment (AC7).
  */
 export async function recordPaymentAction(input: unknown) {
-  return run(recordEnrolmentPayment, input);
+  return runPayment(recordEnrolmentPayment, input);
 }
 
 /** Issue #86: void a payment with a required reason (the payment stays, shown struck through). */
 export async function voidPaymentAction(input: unknown) {
-  return run(voidEnrolmentPayment, input);
+  return runPayment(voidEnrolmentPayment, input);
 }
 
 /** Issue #86: correct a payment (void plus a new linked payment); the dialog's idempotency key makes a resend a replay. */
 export async function correctPaymentAction(input: unknown) {
-  return run(correctEnrolmentPayment, input);
+  return runPayment(correctEnrolmentPayment, input);
 }
