@@ -99,7 +99,7 @@ test("staff shell: sidebar on desktop, menu on phone", async ({ page, baseURL },
 
 for (const shell of [
   { path: "/teacher", name: "teacher", links: ["Hôm nay", "Thời khóa biểu", "Báo cáo", "Cá nhân"] },
-  { path: "/portal", name: "portal", links: ["Trang chủ", "Lịch học", "Học tập", "Học phí"] },
+  { path: "/portal", name: "portal", links: ["Trang chủ", "Lịch học", "Học tập", "Báo vắng", "Học phí"] },
 ]) {
   test(`${shell.name} shell: bottom navigation with 44 px touch targets`, async ({ page, baseURL }, info) => {
     if (shell.name === "portal") {
@@ -116,7 +116,7 @@ for (const shell of [
     await expect(nav).toBeVisible();
     for (const name of shell.links) await expect(nav.getByRole("link", { name })).toBeVisible();
     await expect(nav.getByRole("link", { name: shell.links[0] })).toHaveAttribute("aria-current", "page");
-    await expectTouchTargets(page, `[data-shell="${shell.name}"] nav a`, 4);
+    await expectTouchTargets(page, `[data-shell="${shell.name}"] nav a`, shell.links.length);
     await expect(page.getByRole("button", { name: "Tài khoản" })).toBeVisible();
     await expectNoHorizontalScroll(page);
 
