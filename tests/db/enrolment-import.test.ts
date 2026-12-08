@@ -353,13 +353,15 @@ describe("commit of an enrolments job", () => {
     expect(viaUpdate.message).toMatch(/only the owner, a branch manager or sales may save an import/);
     const viaInsert = await failsIn(acc, newJob("accountant", B2, "committed"));
     expect(viaInsert.code).toBe("42501");
-    // Without a job it saved, an imported enrolment is refused (enrolment_import_job_guard).
+    // The accountant inserts no enrolment at all since 0021 (enrolment_records_insert), so an
+    // imported label is refused by row security before enrolment_import_job_guard runs.
     const label = await failsIn(
       acc,
       sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source, import_job_id)
           values (${A.id}, ${B2}, ${leadB2.id}, ${course.id}, '2025-01-06', 'import', ${undoJob.jobId})`,
     );
-    expect(label.code).toBe("23514");
+    expect(label.code).toBe("42501");
+    expect(label.message).toMatch(/enrolment_records_insert/);
   });
 
   it.each(["hr", "teacher"] as const)("refuses %s: no import job, no enrolment, no price", async (role) => {

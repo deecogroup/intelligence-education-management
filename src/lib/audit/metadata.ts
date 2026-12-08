@@ -19,6 +19,7 @@ import {
   IMPORT_FILLABLE_FIELDS,
   OVERRIDE_REASON_CODES,
   PORTAL_SIGN_IN_FAILURE_REASONS,
+  PRICE_OVERRIDE_REASON_CODES,
   SIGN_IN_FAILURE_REASONS,
   SIGN_IN_METHODS,
   type AuditAction,
@@ -334,6 +335,31 @@ export const AUDIT_METADATA_SCHEMAS = {
     decision: z.enum(CONSENT_DECISIONS),
     source: z.enum(CONSENT_SOURCES),
     guardianId: z.uuid().nullable(),
+  },
+  "enrolment.created": {
+    studentId: z.uuid(),
+    courseId: z.uuid(),
+    /** The credited salesperson (an app_user id); null when none. */
+    salespersonUserId: z.uuid().nullable(),
+    /**
+     * enrolment.sessions_purchased; null for courses sold by months (defaults row 29). Not
+     * `sessionsPurchased`: keys containing `session` are dropped by the sanitiser (secret words).
+     */
+    purchasedCount: COUNT.nullable(),
+    startDate: DATE,
+    /** Whether an agreed price (revision 1) was saved with the enrolment. */
+    priceSet: z.boolean(),
+    /** The course fee at the branch when enrolled; null when the course has none. */
+    listPriceVnd: VND.nullable(),
+    agreedPriceVnd: VND.nullable(),
+    /** The agreed price differs from the fee (owner only until discount approval, defaults row 21). */
+    priceOverridden: z.boolean(),
+    /** Present when priceOverridden. */
+    reasonCode: z.enum(PRICE_OVERRIDE_REASON_CODES),
+    /** The student's status before; a lead becomes enrolled. Not `previousStudentStatus`: person keys must be ids. */
+    previousStatus: z.enum(STUDENT_STATUSES),
+    /** Saved although the student already had an active enrolment in the course (AC5). */
+    duplicateOverridden: z.boolean(),
   },
   "student.viewed": {
     /** Whether agreed prices (restricted tuition figures) were in the response (ADR 0007 step 5). */

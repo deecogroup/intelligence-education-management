@@ -522,6 +522,17 @@
       "room_inactive": "Phòng học này đã ngừng sử dụng. Vui lòng chọn phòng khác.",
       "schedule_locked": "Lớp đã có buổi học đã dạy nên không đổi được ngày khai giảng và lịch học hằng tuần.",
       "status_locked": "Lớp đã có buổi học đã dạy nên không chuyển về “Chờ mở lớp” được."
+    },
+    "enrolments": {
+      "invalid_date": "Ngày bắt đầu không hợp lệ.",
+      "date_too_far": "Ngày bắt đầu phải trong vòng một năm trước hoặc sau hôm nay.",
+      "invalid_price": "Học phí áp dụng phải là số tiền hợp lệ (đồng).",
+      "course_not_offered": "Khóa học này không mở tại chi nhánh của học viên. Vui lòng chọn khóa học khác.",
+      "course_has_no_fee": "Khóa học này chưa có học phí niêm yết tại chi nhánh. Vui lòng nhờ chủ trung tâm đặt học phí trước khi ghi danh.",
+      "salesperson_invalid": "Tư vấn viên này không làm việc tại chi nhánh của học viên. Vui lòng chọn người khác.",
+      "reason_required": "Vui lòng chọn lý do đổi học phí.",
+      "price_required": "Khóa học chưa có học phí niêm yết: vui lòng nhập học phí áp dụng.",
+      "already_enrolled": "Học viên đang học khóa này. Kiểm tra lại, rồi bấm Lưu lần nữa nếu vẫn muốn ghi danh thêm."
     }
   },
   "messageTemplates": {
@@ -881,7 +892,8 @@
       "attendance": "Điểm danh",
       "messages": "Tin nhắn",
       "comingSoon": "Phần này sẽ có trong các bản cập nhật tới.",
-      "edit": "Sửa hồ sơ"
+      "edit": "Sửa hồ sơ",
+      "enrol": "Ghi danh"
     },
     "add": "Thêm học viên",
     "form": {
@@ -946,6 +958,38 @@
       },
       "recordedBy": "Ghi nhận bởi {name}",
       "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước."
+    },
+    "enrol": {
+      "title": "Ghi danh khóa học",
+      "for": "Học viên: {name} ({code})",
+      "course": "Khóa học",
+      "chooseCourse": "Chọn khóa học",
+      "length": "{unit, select, sessions {{count} buổi} other {{count} tháng}}",
+      "startDate": "Ngày bắt đầu",
+      "salesperson": "Tư vấn viên ghi nhận",
+      "noSalesperson": "Không có",
+      "sessionsPurchased": "Số buổi đã mua",
+      "billedMonthly": "Thời lượng",
+      "sessionsMonths": "{count} tháng (khóa học tính theo tháng)",
+      "listPrice": "Học phí niêm yết",
+      "agreedPrice": "Học phí áp dụng",
+      "agreedPriceHint": "Để trống để dùng học phí niêm yết.",
+      "agreedPriceReadOnly": "Bằng học phí niêm yết. Chỉ chủ trung tâm được đổi học phí áp dụng.",
+      "noFee": "Chưa có học phí",
+      "reason": "Lý do đổi học phí",
+      "chooseReason": "Chọn lý do",
+      "reasons": {
+        "agreed_discount": "Ưu đãi đã thỏa thuận",
+        "entry_error": "Sửa nhập sai",
+        "manager_decision": "Quyết định của quản lý",
+        "other": "Lý do khác"
+      },
+      "alreadyEnrolled": "Học viên đang học khóa này.",
+      "confirmDuplicate": "Vẫn ghi danh thêm",
+      "save": "Lưu ghi danh",
+      "cancel": "Hủy",
+      "saved": "Đã ghi danh học viên.",
+      "noCourses": "Chi nhánh của học viên chưa có khóa học nào đang mở."
     }
   },
   "teachers": {

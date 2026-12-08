@@ -61,10 +61,10 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     return { p, timeZone };
   });
   if (!profile) notFound();
-  return <Profile profile={profile.p} timeZone={profile.timeZone} canEdit={can(session, "write", "students", profile.p.branchId)} t={t} />;
+  return <Profile profile={profile.p} timeZone={profile.timeZone} canEdit={can(session, "write", "students", profile.p.branchId)} canEnrol={can(session, "write", "enrolments", profile.p.branchId)} t={t} />;
 }
 
-function Profile({ profile: p, timeZone, canEdit, t }: { profile: StudentProfile; timeZone: string; canEdit: boolean; t: T }) {
+function Profile({ profile: p, timeZone, canEdit, canEnrol, t }: { profile: StudentProfile; timeZone: string; canEdit: boolean; canEnrol: boolean; t: T }) {
   const showPrice = p.enrolments.some((e) => "agreedPriceVnd" in e);
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
@@ -76,11 +76,18 @@ function Profile({ profile: p, timeZone, canEdit, t }: { profile: StudentProfile
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-semibold lg:text-2xl">{p.fullName}</h1>
           <Badge variant={STATUS_BADGE[p.status]}>{t(`status.${p.status}`)}</Badge>
-          {canEdit ? (
-            <Button asChild variant="outline" className="ml-auto">
-              <Link href={`/staff/students/${p.id}/edit`}>{t("profile.edit")}</Link>
-            </Button>
-          ) : null}
+          <span className="ml-auto flex flex-wrap gap-2">
+            {canEnrol ? (
+              <Button asChild>
+                <Link href={`/staff/students/${p.id}/enrol`}>{t("profile.enrol")}</Link>
+              </Button>
+            ) : null}
+            {canEdit ? (
+              <Button asChild variant="outline">
+                <Link href={`/staff/students/${p.id}/edit`}>{t("profile.edit")}</Link>
+              </Button>
+            ) : null}
+          </span>
         </div>
         <p className="text-sm text-muted-foreground tabular-nums">
           {p.studentCode} · {p.branchName}
