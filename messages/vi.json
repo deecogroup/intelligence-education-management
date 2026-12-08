@@ -533,6 +533,11 @@
       "reason_required": "Vui lòng chọn lý do đổi học phí.",
       "price_required": "Khóa học chưa có học phí niêm yết: vui lòng nhập học phí áp dụng.",
       "already_enrolled": "Học viên đang học khóa này. Kiểm tra lại, rồi bấm Lưu lần nữa nếu vẫn muốn ghi danh thêm."
+    },
+    "absences": {
+      "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
+      "range_too_long": "Mỗi lần báo vắng tối đa 62 ngày. Vui lòng tách thành nhiều lần.",
+      "already_started": "Lần báo vắng này đã bắt đầu nên không xóa được."
     }
   },
   "messageTemplates": {
@@ -990,6 +995,37 @@
       "cancel": "Hủy",
       "saved": "Đã ghi danh học viên.",
       "noCourses": "Chi nhánh của học viên chưa có khóa học nào đang mở."
+    },
+    "absences": {
+      "title": "Vắng có báo trước",
+      "record": "Ghi nhận vắng",
+      "pageTitle": "Ghi nhận vắng có báo trước",
+      "intro": "Ghi nhận buổi vắng phụ huynh đã báo trước. Giáo viên sẽ thấy học viên được đánh dấu vắng có phép khi điểm danh.",
+      "fromDate": "Từ ngày",
+      "toDate": "Đến ngày (để trống nếu vắng 1 ngày)",
+      "reason": "Lý do",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "saved": "Đã ghi nhận. Có {count} buổi học trong thời gian này.",
+      "merged": "Đã gộp với lần báo vắng trùng ngày.",
+      "list": "Các lần báo vắng sắp tới",
+      "none": "Chưa có lần báo vắng nào sắp tới.",
+      "range": "{from} – {to}",
+      "oneDay": "{date}",
+      "sessions": "Buổi học bị ảnh hưởng",
+      "noSessions": "Không có buổi học nào trong thời gian này.",
+      "delete": "Xóa",
+      "deleteConfirm": "Xóa lần báo vắng này? Giáo viên sẽ không còn thấy đánh dấu vắng có phép.",
+      "status": {
+        "recorded": "Đã ghi nhận",
+        "needs_review": "Cần xem lại"
+      },
+      "source": {
+        "staff": "Nhân viên ghi nhận",
+        "portal": "Qua cổng thông tin",
+        "zalo": "Qua Zalo",
+        "email": "Qua email"
+      }
     }
   },
   "teachers": {

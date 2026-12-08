@@ -183,6 +183,14 @@ export const AUDIT_ACTIONS = [
    * lead becomes enrolled) and whether an active enrolment in the same course was overridden.
    */
   "enrolment.created",
+  /**
+   * Staff recorded an absence a parent announced (issue #96). Entity = the `absence_report`
+   * kept; metadata: its dates after any merge, how many existing reports were merged into it
+   * and how many sessions it covers. Never the reason (it may describe a minor's health).
+   */
+  "absence.recorded",
+  /** Staff deleted an announced absence before it started (issue #96 AC5). Entity = the `absence_report`. */
+  "absence.deleted",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -211,6 +219,7 @@ export const AUDIT_ENTITY_TYPES = [
   "attendance",
   "guardian",
   "enrolment",
+  "absence_report",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

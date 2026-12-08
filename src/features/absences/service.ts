@@ -1,0 +1,187 @@
+// Announced absences recorded by staff (issue #96). The front desk or a branch manager records
+// an absence a parent announced (one day or a range, with a reason); the teacher sees it as an
+// excused pre-mark through app_session_absences() (migration 0022), and nothing writes
+// attendance. 0007 order: authorize → zod → re-read under RLS → authorize on the row's branch →
+// write → audit, all in the caller's withTenant transaction.
+import { and, asc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { absenceReport, student, type Tx } from "@/db";
+import { tenantToday, type StudentDeps } from "@/features/students/service";
+import { fieldErrors } from "@/features/students/schemas";
+import { writeAudit } from "@/lib/audit";
+import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
+import { authorize, type PermissionContext } from "@/lib/permissions/map";
+import { cover, daysBetween, deleteAbsenceSchema, MAX_ABSENCE_DAYS, nextDay, recordAbsenceSchema } from "./schema";
+
+const invalid = (fields: Record<string, string>) => fail("validation.invalid", { fields: fields as Record<string, ErrorCode> });
+
+export type AbsenceSession = {
+  id: string;
+  startsAt: Date;
+  endsAt: Date;
+  status: string;
+  className: string;
+};
+
+export type StudentAbsence = {
+  id: string;
+  fromDate: string;
+  toDate: string;
+  reason: string | null;
+  source: string;
+  status: string;
+  /** Before its first day (tenant time zone): it can still be deleted (AC5). */
+  upcoming: boolean;
+  sessions: AbsenceSession[];
+};
+
+/** The student's scheduled sessions on days in [from, to] (tenant-local), while on the roster. */
+export async function sessionsInRange(tx: Tx, studentId: string, fromDate: string, toDate: string, timeZone: string): Promise<AbsenceSession[]> {
+  const rows = (await tx.execute(sql`
+    select cs.id, cs.starts_at, cs.ends_at, cs.status, c.name as class_name
+      from class_session cs
+      join class_enrolment ce on ce.tenant_id = cs.tenant_id and ce.class_id = cs.class_id and ce.student_id = ${studentId}
+      join class c on c.tenant_id = cs.tenant_id and c.id = cs.class_id
+     where cs.status <> 'cancelled'
+       and (cs.starts_at at time zone ${timeZone})::date between ${fromDate}::date and ${toDate}::date
+       and ce.joined_on <= (cs.starts_at at time zone ${timeZone})::date
+       and (ce.left_on is null or ce.left_on >= (cs.starts_at at time zone ${timeZone})::date)
+     order by cs.starts_at, cs.id`)) as unknown as {
+    id: string;
+    starts_at: string | Date;
+    ends_at: string | Date;
+    status: string;
+    class_name: string;
+  }[];
+  return rows.map((r) => ({ id: r.id, startsAt: new Date(r.starts_at), endsAt: new Date(r.ends_at), status: r.status, className: r.class_name }));
+}
+
+/** The student as stored and visible; checks the write right on the student's branch. */
+async function studentForAbsence(tx: Tx, ctx: PermissionContext, id: string) {
+  const [row] = await tx.select({ id: student.id, branchId: student.branchId }).from(student).where(eq(student.id, id));
+  if (!row) return null;
+  authorize(ctx, "write", "students", row.branchId, { entity: { type: "student", id: row.id } });
+  return row;
+}
+
+const joinReasons = (reasons: (string | null)[]) => {
+  const unique = [...new Set(reasons.filter((r): r is string => !!r))];
+  const joined = unique.join(" / ");
+  return joined.length <= 500 ? joined : `${joined.slice(0, 499)}…`;
+};
+
+/**
+ * AC1, AC4: records an announced absence (source staff, status recorded). Recorded reports of
+ * the student whose dates overlap or touch the new ones are merged into one report covering all
+ * of them (the earliest is kept; the others are deleted; reasons are kept side by side).
+ */
+export async function recordAbsence(deps: StudentDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ id: string; merged: boolean; sessions: AbsenceSession[] }>> {
+  authorize(ctx, "write", "students", null, { entity: { type: "student" } });
+  const parsed = recordAbsenceSchema.safeParse(raw);
+  if (!parsed.success) return invalid(fieldErrors(parsed.error));
+  const input = parsed.data;
+  if (input.toDate < input.fromDate) return invalid({ toDate: "absences.invalid_range" });
+  if (daysBetween(input.fromDate, input.toDate) + 1 > MAX_ABSENCE_DAYS) return invalid({ toDate: "absences.range_too_long" });
+
+  const { tx } = deps;
+  const s = await studentForAbsence(tx, ctx, input.studentId);
+  if (!s) return fail("not_found");
+  // One writer per student at a time, so two overlapping saves merge instead of duplicating.
+  await tx.execute(sql`select 1 from student where id = ${s.id} for no key update`);
+  const { timeZone } = await tenantToday(deps, ctx.tenantId);
+
+  const dayBefore = new Date(Date.parse(`${input.fromDate}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const touching = await tx
+    .select()
+    .from(absenceReport)
+    .where(
+      and(
+        eq(absenceReport.studentId, s.id),
+        eq(absenceReport.status, "recorded"),
+        isNull(absenceReport.classSessionId),
+        lte(absenceReport.fromDate, nextDay(input.toDate)),
+        gte(absenceReport.toDate, dayBefore),
+      ),
+    )
+    .orderBy(asc(absenceReport.fromDate), asc(absenceReport.createdAt), asc(absenceReport.id));
+
+  const range = cover([input, ...touching]);
+  let id: string;
+  if (touching.length === 0) {
+    const [row] = await tx
+      .insert(absenceReport)
+      .values({ tenantId: ctx.tenantId, branchId: s.branchId, studentId: s.id, ...range, reason: input.reason, source: "staff", status: "recorded" })
+      .returning({ id: absenceReport.id });
+    id = row.id;
+  } else {
+    const [keep, ...rest] = touching;
+    await tx
+      .update(absenceReport)
+      .set({ ...range, reason: joinReasons([...touching.map((t) => t.reason), input.reason]), updatedAt: sql`now()` })
+      .where(eq(absenceReport.id, keep.id));
+    for (const r of rest) await tx.delete(absenceReport).where(eq(absenceReport.id, r.id));
+    id = keep.id;
+  }
+
+  const sessions = await sessionsInRange(tx, s.id, range.fromDate, range.toDate, timeZone);
+  await writeAudit(tx, {
+    action: "absence.recorded",
+    entityType: "absence_report",
+    entityId: id,
+    branchId: s.branchId,
+    metadata: { studentId: s.id, ...range, mergedCount: touching.length, lessonCount: sessions.length },
+    request: deps.request,
+  });
+  return ok({ id, merged: touching.length > 0, sessions });
+}
+
+/** AC5: deletes an announced absence before its first day; later it is history. */
+export async function deleteAbsence(deps: StudentDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ id: string }>> {
+  authorize(ctx, "write", "students", null, { entity: { type: "student" } });
+  const parsed = deleteAbsenceSchema.safeParse(raw);
+  if (!parsed.success) return fail("validation.invalid");
+  const { tx } = deps;
+  const s = await studentForAbsence(tx, ctx, parsed.data.studentId);
+  if (!s) return fail("not_found");
+  const [row] = await tx
+    .select()
+    .from(absenceReport)
+    .where(and(eq(absenceReport.id, parsed.data.id), eq(absenceReport.studentId, s.id)));
+  if (!row) return fail("not_found");
+  const { today } = await tenantToday(deps, ctx.tenantId);
+  if (row.fromDate <= today) return fail("absences.already_started");
+  await tx.delete(absenceReport).where(eq(absenceReport.id, row.id));
+  await writeAudit(tx, {
+    action: "absence.deleted",
+    entityType: "absence_report",
+    entityId: row.id,
+    branchId: row.branchId,
+    metadata: { studentId: s.id, fromDate: row.fromDate, toDate: row.toDate },
+    request: deps.request,
+  });
+  return ok({ id: row.id });
+}
+
+/** The student's absence reports ending today or later, with their sessions (profile screen). */
+export async function listStudentAbsences(deps: StudentDeps, ctx: PermissionContext, studentId: string): Promise<StudentAbsence[]> {
+  const { tx } = deps;
+  const { today, timeZone } = await tenantToday(deps, ctx.tenantId);
+  const rows = await tx
+    .select()
+    .from(absenceReport)
+    .where(and(eq(absenceReport.studentId, studentId), gte(absenceReport.toDate, today)))
+    .orderBy(asc(absenceReport.fromDate), asc(absenceReport.id));
+  const out: StudentAbsence[] = [];
+  for (const r of rows) {
+    out.push({
+      id: r.id,
+      fromDate: r.fromDate,
+      toDate: r.toDate,
+      reason: r.reason,
+      source: r.source,
+      status: r.status,
+      upcoming: r.fromDate > today,
+      sessions: await sessionsInRange(tx, studentId, r.fromDate, r.toDate, timeZone),
+    });
+  }
+  return out;
+}
