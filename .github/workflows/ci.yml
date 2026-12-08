@@ -37,7 +37,7 @@ jobs:
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: 1
-      - name: Check the standalone output can load its external packages (pg-boss)
+      - name: Check the standalone output can load its external packages
         run: node scripts/check-standalone.mjs
       # Archive with tar: upload-artifact follows symlinks, and pnpm's node_modules layout (and the
       # standalone output's external-package aliases) depend on them. Without this, the e2e job's
