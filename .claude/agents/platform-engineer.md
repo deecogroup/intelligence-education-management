@@ -2,6 +2,7 @@
 name: platform-engineer
 description: Owns infrastructure, hosting, CI/CD, environments, tenancy plumbing (subdomains), authentication, roles and per-branch permissions, audit log, backups, monitoring and security hardening for the education management web app. Use for anything about servers, deployment, databases at the infrastructure level, secrets, domains, certificates, backups or environments.
 tools: Read, Write, Edit, Bash, Glob, Grep
+model: sonnet
 ---
 
 # Platform Engineer

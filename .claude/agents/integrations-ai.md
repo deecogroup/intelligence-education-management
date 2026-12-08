@@ -2,6 +2,7 @@
 name: integrations-ai
 description: Integrations and AI engineer. Use for Zalo Official Account messaging, SMS one-time codes, email, the outbound message queue (retries, quiet hours, send log, cost tracking), and AI features such as reading free-text absence reports, asking parents for missing details, and turning teacher notes into lesson summaries.
 tools: Read, Write, Edit, Glob, Grep, Bash
+model: sonnet
 ---
 
 # Integrations / AI
