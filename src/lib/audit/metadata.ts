@@ -8,6 +8,7 @@ import {
   CONSENT_SOURCES,
   GUARDIAN_RELATIONSHIPS,
   IMPORT_KINDS,
+  SYLLABUS_IMPORT_MODES,
   MESSAGE_RECIPIENTS,
   STAFF_ROLES,
   STUDENT_STATUSES,
@@ -105,6 +106,11 @@ export const AUDIT_METADATA_SCHEMAS = {
     enrolledCount: COUNT,
     /** Enrolment imports: enrolments saved without an agreed price (unknown, not 0). */
     pricesUnknown: COUNT,
+    /** Syllabus imports (#91): lessons created, and the course's lessons replaced (removed). */
+    lessonsCreated: COUNT,
+    lessonsRemoved: COUNT,
+    /** Syllabus imports: appended after the course's lessons, or replaced them. */
+    syllabusMode: z.enum(SYLLABUS_IMPORT_MODES),
   },
   "import.student_filled": {
     importJobId: z.uuid(),
@@ -135,6 +141,9 @@ export const AUDIT_METADATA_SCHEMAS = {
     statusesRestored: COUNT,
     /** Import rows marked undone. */
     rows: COUNT,
+    /** Syllabus imports (#91): lessons the job created that were deleted, and replaced lessons put back. */
+    lessonsRemoved: COUNT,
+    lessonsRestored: COUNT,
   },
   "course.created": { branchCount: COUNT },
   "course.updated": {

@@ -1,4 +1,4 @@
-import type { ImportKind } from "@/db/schema";
+import type { ImportKind, SyllabusImportMode } from "@/db/schema";
 import type { ImportFillableField } from "@/lib/audit/actions";
 import type { FileStorage } from "@/lib/storage";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
@@ -18,6 +18,7 @@ import { NOT_SAVED_FIELDS, type ImportFieldKey } from "./fields";
 import { checkMapping, headerSignature, suggestMapping, type ColumnMapping, type MappingProblem } from "./mapping";
 import { parseAllRows, parsePreview, ParseError, type ParseErrorCode, type Preview } from "./parse";
 import { runEnrolmentCheck } from "./enrolment-import";
+import { authorizeSyllabusCourse, runSyllabusCheck, syllabusSummary } from "./syllabus-import";
 import type { ImportJob, ImportRepository, StoredRow } from "./repository";
 
 /** An audit entry for the request's transaction (entry points pass writeAudit, tests a spy). */
@@ -53,6 +54,9 @@ export type ImportAuditEntry =
         enrolmentsCreated?: number;
         enrolledCount?: number;
         pricesUnknown?: number;
+        lessonsCreated?: number;
+        lessonsRemoved?: number;
+        syllabusMode?: SyllabusImportMode;
       };
     }
   | {
@@ -67,6 +71,8 @@ export type ImportAuditEntry =
         fieldsCleared: number;
         statusesRestored: number;
         rows: number;
+        lessonsRemoved?: number;
+        lessonsRestored?: number;
       };
     }
   | {
@@ -99,16 +105,22 @@ export type ImportDeps = {
 
 export type UploadResult =
   | { ok: true; jobId: string; kind: ImportKind; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" }
-  | { ok: false; status: 400; error: ParseErrorCode };
+  | { ok: false; status: 400; error: ParseErrorCode }
+  /** Syllabus imports (#91): the course is missing or not visible. */
+  | { ok: false; status: 404 };
 
 /** Step 1: store the file privately, read the preview, and suggest a mapping. */
 export async function uploadImportFile(
   deps: ImportDeps,
   ctx: PermissionContext,
-  input: { branchId: string; kind?: ImportKind; fileName: string; contentType: string; bytes: Uint8Array },
+  input: { branchId: string; kind?: ImportKind; courseId?: string; fileName: string; contentType: string; bytes: Uint8Array },
 ): Promise<UploadResult> {
   const kind = input.kind ?? "students";
   authorize(ctx, "write", "import", input.branchId, { entity: { type: "import_job" } });
+  // Syllabus imports (#91 AC5): only who may edit the course's syllabus (403), for a course that exists (404).
+  if (kind === "syllabus" && (!input.courseId || !(await authorizeSyllabusCourse(deps, ctx, input.courseId)))) {
+    return { ok: false, status: 404 };
+  }
 
   let preview: Preview;
   try {
@@ -127,6 +139,7 @@ export async function uploadImportFile(
     branchId: input.branchId,
     createdBy: ctx.userId,
     kind,
+    courseId: kind === "syllabus" ? input.courseId! : null,
     fileKey,
     fileName: input.fileName,
     headers: preview.headers,
@@ -220,6 +233,8 @@ export async function jobForCheck(
   if (opts.editable && job.status !== "mapping" && job.status !== "validated") {
     return { ok: false, status: 409, reason: "notEditable" };
   }
+  // Syllabus imports (#91 AC5): changing the job needs the right to edit the course's syllabus.
+  if (opts.editable && job.kind === "syllabus" && !(await authorizeSyllabusCourse(deps, ctx, job.courseId!))) return { ok: false, status: 404 };
   return { ok: true, job };
 }
 
@@ -264,6 +279,7 @@ export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, i
   const file = await readJobFile(deps, job);
   if (!file.ok) return { ok: false, status: 409, reason: file.reason };
   if (job.kind === "enrolments") return runEnrolmentCheck(deps, ctx, job, file.rows);
+  if (job.kind === "syllabus") return runSyllabusCheck(deps, ctx, job, file.rows);
 
   // Values first, to know which phones and codes to look up.
   const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
@@ -318,6 +334,9 @@ export type RowView = {
   /** Enrolment imports: the matched student's code and the course name as written. */
   studentCode?: string | null;
   courseName?: string | null;
+  /** Syllabus imports (#91): the lesson number (if the file has one) and title. */
+  lessonNumber?: string | null;
+  lessonTitle?: string | null;
   problems: Problem[];
   actions: RowAction[];
   action: RowAction | null;
@@ -326,6 +345,19 @@ export type RowView = {
 export function rowView(r: StoredRow, viewerBranchIds: readonly string[], kind: ImportKind = "students"): RowView {
   const result: RowResult =
     r.status === "error" ? "error" : r.problems.some((p) => p.level === "warning") ? "warning" : "ready";
+  if (kind === "syllabus") {
+    return {
+      rowNumber: r.rowNumber,
+      result,
+      studentFullName: null,
+      parentPhone: null,
+      lessonNumber: r.data.lessonNumber ?? null,
+      lessonTitle: r.data.lessonTitle ?? null,
+      problems: r.problems,
+      actions: result === "error" ? ["skip"] : ["create", "skip"],
+      action: r.action,
+    };
+  }
   if (kind === "enrolments") {
     // Never the agreed price: only the fields staff need to find the row in their file.
     const codes = new Set(r.problems.map((p) => p.code));
@@ -429,6 +461,15 @@ export async function allRows(deps: ImportDeps, ctx: PermissionContext, jobId: s
 /** Recounts after a choice and stores the summary; null when the job left the check step. */
 async function recomputeSummary(deps: ImportDeps, ctx: PermissionContext, job: ImportJob): Promise<CheckSummary | null> {
   const rows = await allRows(deps, ctx, job.id);
+  if (job.kind === "syllabus") {
+    const summary = await syllabusSummary(
+      deps,
+      ctx,
+      job,
+      rows.map((r) => ({ result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })),
+    );
+    return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
+  }
   if (job.kind === "enrolments") {
     const summary = summarizeEnrolments(
       rows.map((r) => ({ data: r.data, result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })),

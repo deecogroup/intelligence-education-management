@@ -11,10 +11,13 @@ import {
   importRow,
   student,
   studentGuardian,
+  syllabus,
+  syllabusLesson,
   tenant,
   type Tx,
 } from "@/db";
-import type { ImportKind, LeavingReason } from "@/db/schema";
+import { relinkSessions, taughtLessonIds } from "@/features/syllabus/service";
+import type { ImportKind, LeavingReason, SyllabusImportMode } from "@/db/schema";
 import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
 import type { CheckSummary, EnrolmentStatusValue, ExistingMatch, Problem, RowAction, RowData, StudentStatusValue } from "./check";
 import type { ActiveCourse, BranchStudent } from "./enrolment-check";
@@ -33,6 +36,10 @@ export type ImportJob = {
   createdBy: string;
   /** What the job imports (#30): students with their parents, or enrolments of existing students. */
   kind: ImportKind;
+  /** Syllabus imports (#91): the course whose syllabus the file holds (null for other kinds). */
+  courseId: string | null;
+  /** Syllabus imports: append to or replace the course's lessons; chosen before the commit. */
+  syllabusMode: SyllabusImportMode | null;
   /** "mapping" until the check (#27) runs; later statuses come with the check and commit stories. */
   status: "mapping" | "validated" | "committed" | "undone" | "failed" | "cancelled";
   fileKey: string;
@@ -59,6 +66,10 @@ export type CommitCounts = {
   enrolledCount?: number;
   /** Enrolment imports: enrolments saved without an agreed price. */
   pricesUnknown?: number;
+  /** Syllabus imports (#91): lessons created (also in `created`) and lessons replaced. */
+  lessonsCreated?: number;
+  lessonsRemoved?: number;
+  syllabusMode?: SyllabusImportMode;
 };
 
 /** An enrolment to create from an import row (#30). */
@@ -76,12 +87,13 @@ export type NewImportedEnrolment = {
 export type PreviousStudentStatus = { status: StudentStatusValue; leavingReason: LeavingReason | null; leavingNote: string | null };
 
 /** Why a record created or changed by a job blocks its undo (app_import_used_records, 0019). */
-export const UNDO_BLOCK_REASONS = ["class", "attendance", "consent", "portal_account", "enrolment", "price_changed", "edited"] as const;
+export const UNDO_BLOCK_REASONS = ["class", "attendance", "consent", "portal_account", "enrolment", "price_changed", "edited", "taught", "lesson_report"] as const;
 export type UndoBlockReason = (typeof UNDO_BLOCK_REASONS)[number];
 
 /** A used record that blocks an undo (#31), with the student it belongs to when there is one. */
 export type UsedRecord = {
-  recordKind: "student" | "guardian" | "enrolment";
+  /** Syllabus imports (#91, 0025): the syllabus, a lesson, or the course that lost its syllabus. */
+  recordKind: "student" | "guardian" | "enrolment" | "syllabus" | "syllabus_lesson" | "course";
   recordId: string;
   studentId: string | null;
   studentCode: string | null;
@@ -119,6 +131,9 @@ export type UndoCounts = {
   fieldsCleared: number;
   statusesRestored: number;
   rows: number;
+  /** Syllabus imports (#91). */
+  lessonsRemoved?: number;
+  lessonsRestored?: number;
 };
 
 export type JobSummary = CheckSummary & { committed?: CommitCounts; undone?: UndoCounts };
@@ -149,7 +164,29 @@ export type RowOutcome = {
   guardianId: string | null;
   /** Enrolment imports: the enrolment created. */
   enrolmentId?: string | null;
+  /** Syllabus imports (#91): the lesson created. */
+  syllabusLessonId?: string | null;
   undoData: Record<string, unknown> | null;
+};
+
+/** A course as a syllabus import needs it (#91). */
+export type SyllabusCourse = {
+  id: string;
+  name: string;
+  branchIds: string[];
+  /** A class at a branch outside the caller's list (0024); only asked for branch managers. */
+  classOutside: boolean;
+};
+
+/** A lesson to write from a syllabus import row, in lesson order. */
+export type NewImportedLesson = {
+  rowNumber: number;
+  title: string;
+  vocabulary: string | null;
+  grammar: string | null;
+  skills: string | null;
+  materials: unknown[];
+  plannedExercises: unknown[];
 };
 
 /** A committed row for the result screen. */
@@ -161,7 +198,7 @@ export type CommittedRow = {
   studentCode: string | null;
 };
 
-export type NewImportJob = Omit<ImportJob, "status" | "mapping" | "summary">;
+export type NewImportJob = Omit<ImportJob, "status" | "mapping" | "summary" | "syllabusMode" | "courseId"> & { courseId?: string | null };
 
 export type SavedMapping = {
   tenantId: string;
@@ -274,16 +311,51 @@ export interface ImportRepository {
   clearStudentFields(tenantId: string, studentId: string, fields: ImportFillableField[]): Promise<boolean>;
   markRowsUndone(tenantId: string, jobId: string): Promise<number>;
   setUndoSummary(tenantId: string, jobId: string, summary: JobSummary): Promise<void>;
+
+  // Syllabus imports (#91, migration 0025). The database implementation only: the demo wizard
+  // (memory repository) offers no syllabus kind.
+  syllabusCourse(tenantId: string, courseId: string, opts: { classOutside: boolean }): Promise<SyllabusCourse | null>;
+  /** The course's lessons now, and how many are linked to a taught session or a lesson report. */
+  syllabusLessonCounts(tenantId: string, courseId: string): Promise<{ existing: number; taught: number }>;
+  setSyllabusMode(tenantId: string, jobId: string, mode: SyllabusImportMode): Promise<boolean>;
+  /**
+   * Writes the lessons of a committed syllabus job (the job must be set committed first):
+   * append after the last lesson, or replace every lesson (the removed ones go to the job's
+   * undo data). Sessions not yet taught follow by number. Returns the created ids by row.
+   */
+  commitSyllabus(
+    job: Pick<ImportJob, "id" | "tenantId" | "courseId">,
+    mode: SyllabusImportMode,
+    lessons: NewImportedLesson[],
+  ): Promise<{ created: { rowNumber: number; id: string }[]; removed: number }>;
+  /** Removes an undone syllabus job's lessons and restores the ones it replaced. */
+  undoSyllabus(job: Pick<ImportJob, "id" | "tenantId" | "courseId">): Promise<{ removed: number; restored: number }>;
 }
 
 const EDITABLE: readonly ImportJob["status"][] = ["mapping", "validated"];
 
 export class MemoryImportRepository implements ImportRepository {
+  async syllabusCourse(): Promise<SyllabusCourse | null> {
+    return null;
+  }
+  async syllabusLessonCounts(): Promise<{ existing: number; taught: number }> {
+    throw new Error("syllabus imports need the database");
+  }
+  async setSyllabusMode(): Promise<boolean> {
+    throw new Error("syllabus imports need the database");
+  }
+  async commitSyllabus(): Promise<{ created: { rowNumber: number; id: string }[]; removed: number }> {
+    throw new Error("syllabus imports need the database");
+  }
+  async undoSyllabus(): Promise<{ removed: number; restored: number }> {
+    throw new Error("syllabus imports need the database");
+  }
+
   private jobs = new Map<string, ImportJob>();
   private mappings = new Map<string, SavedMapping>();
 
   async createJob(job: NewImportJob) {
-    this.jobs.set(job.id, { ...job, status: "mapping", mapping: null, summary: null });
+    this.jobs.set(job.id, { ...job, courseId: job.courseId ?? null, status: "mapping", mapping: null, summary: null, syllabusMode: null });
   }
 
   async getJob(tenantId: string, id: string) {
@@ -555,6 +627,7 @@ export class DbImportRepository implements ImportRepository {
       branchId: job.branchId,
       createdBy: job.createdBy,
       kind: job.kind,
+      courseId: job.courseId ?? null,
       status: "mapping",
       fileKey: job.fileKey,
       fileName: job.fileName,
@@ -576,6 +649,8 @@ export class DbImportRepository implements ImportRepository {
       branchId: row.branchId,
       createdBy: row.createdBy,
       kind: row.kind,
+      courseId: row.courseId,
+      syllabusMode: row.syllabusMode,
       status: row.status,
       fileKey: row.fileKey,
       fileName: row.fileName,
@@ -854,14 +929,15 @@ export class DbImportRepository implements ImportRepository {
         student_id: o.studentId,
         guardian_id: o.guardianId,
         enrolment_id: o.enrolmentId ?? null,
+        syllabus_lesson_id: o.syllabusLessonId ?? null,
         undo_data: o.undoData,
       }));
       await this.tx.execute(sql`
         update import_row r
            set status = x.status, student_id = x.student_id, guardian_id = x.guardian_id,
-               enrolment_id = x.enrolment_id, undo_data = x.undo_data
+               enrolment_id = x.enrolment_id, syllabus_lesson_id = x.syllabus_lesson_id, undo_data = x.undo_data
           from jsonb_to_recordset(${JSON.stringify(batch)}::jsonb)
-               as x(row_number int, status text, student_id uuid, guardian_id uuid, enrolment_id uuid, undo_data jsonb)
+               as x(row_number int, status text, student_id uuid, guardian_id uuid, enrolment_id uuid, syllabus_lesson_id uuid, undo_data jsonb)
          where r.tenant_id = ${tenantId} and r.import_job_id = ${jobId} and r.row_number = x.row_number`);
     }
   }
@@ -1168,6 +1244,153 @@ export class DbImportRepository implements ImportRepository {
       if (updated.length !== 1) return null;
     }
     return current;
+  }
+
+  // ----- Syllabus imports (#91, migration 0025) -----------------------------------------------
+
+  async syllabusCourse(tenantId: string, courseId: string, opts: { classOutside: boolean }): Promise<SyllabusCourse | null> {
+    const [c] = await this.tx
+      .select({ id: course.id, name: course.name })
+      .from(course)
+      .where(and(eq(course.tenantId, tenantId), eq(course.id, courseId)));
+    if (!c) return null;
+    const branchIds = (
+      await this.tx
+        .select({ branchId: courseBranch.branchId })
+        .from(courseBranch)
+        .where(and(eq(courseBranch.tenantId, tenantId), eq(courseBranch.courseId, c.id)))
+    ).map((r) => r.branchId);
+    let classOutside = false;
+    if (opts.classOutside) {
+      const [o] = (await this.tx.execute(sql`select app_course_has_class_outside(${c.id}::uuid) as outside`)) as unknown as { outside: boolean }[];
+      classOutside = o.outside;
+    }
+    return { ...c, branchIds, classOutside };
+  }
+
+  async syllabusLessonCounts(tenantId: string, courseId: string) {
+    const [n] = (await this.tx.execute(
+      sql`select count(*)::int as n from syllabus_lesson where tenant_id = ${tenantId} and course_id = ${courseId}`,
+    )) as unknown as { n: number }[];
+    return { existing: n.n, taught: (await taughtLessonIds(this.tx, courseId)).size };
+  }
+
+  async setSyllabusMode(tenantId: string, jobId: string, mode: SyllabusImportMode) {
+    const updated = await this.tx
+      .update(importJob)
+      .set({ syllabusMode: mode })
+      .where(and(eq(importJob.tenantId, tenantId), eq(importJob.id, jobId), eq(importJob.kind, "syllabus"), inArray(importJob.status, ["validated"])))
+      .returning({ id: importJob.id });
+    return updated.length === 1;
+  }
+
+  /** The course's syllabus row, locked; created when missing, else its version bumped (0025: always written). */
+  private async lockSyllabus(tenantId: string, courseId: string): Promise<string> {
+    const [s] = await this.tx
+      .select({ id: syllabus.id })
+      .from(syllabus)
+      .where(and(eq(syllabus.tenantId, tenantId), eq(syllabus.courseId, courseId)))
+      .for("update");
+    if (!s) {
+      const [created] = await this.tx.insert(syllabus).values({ tenantId, courseId }).returning({ id: syllabus.id });
+      return created.id;
+    }
+    await this.tx
+      .update(syllabus)
+      .set({ version: sql`${syllabus.version} + 1` })
+      .where(eq(syllabus.id, s.id));
+    return s.id;
+  }
+
+  async commitSyllabus(job: Pick<ImportJob, "id" | "tenantId" | "courseId">, mode: SyllabusImportMode, lessons: NewImportedLesson[]) {
+    const courseId = job.courseId!;
+    const syllabusId = await this.lockSyllabus(job.tenantId, courseId);
+    const existing = await this.tx
+      .select({ id: syllabusLesson.id, sequenceNo: syllabusLesson.sequenceNo })
+      .from(syllabusLesson)
+      .where(eq(syllabusLesson.syllabusId, syllabusId))
+      .orderBy(asc(syllabusLesson.sequenceNo));
+    let first = 1;
+    if (mode === "replace" && existing.length) {
+      // The replaced lessons, as stored, for the undo (0025: written while committed by this transaction).
+      await this.tx.execute(sql`
+        update import_job set undo_data = jsonb_build_object('removedLessons', (
+          select jsonb_agg(jsonb_build_object(
+                   'id', l.id, 'sequence_no', l.sequence_no, 'title', l.title, 'vocabulary', l.vocabulary,
+                   'grammar', l.grammar, 'skills', l.skills, 'materials', l.materials,
+                   'planned_exercises', l.planned_exercises, 'extra_content', l.extra_content,
+                   'version', l.version, 'created_at', l.created_at) order by l.sequence_no)
+            from syllabus_lesson l where l.syllabus_id = ${syllabusId}))
+         where tenant_id = ${job.tenantId} and id = ${job.id}`);
+      await this.tx.execute(sql`update syllabus_lesson set sequence_no = sequence_no + 10000 where syllabus_id = ${syllabusId}`);
+    } else if (existing.length) {
+      first = existing[existing.length - 1].sequenceNo + 1;
+    }
+    const created = lessons.length
+      ? await this.tx
+          .insert(syllabusLesson)
+          .values(
+            lessons.map((l, i) => ({
+              tenantId: job.tenantId,
+              syllabusId,
+              courseId,
+              sequenceNo: first + i,
+              title: l.title,
+              vocabulary: l.vocabulary,
+              grammar: l.grammar,
+              skills: l.skills,
+              materials: l.materials,
+              plannedExercises: l.plannedExercises,
+            })),
+          )
+          .returning({ id: syllabusLesson.id, sequenceNo: syllabusLesson.sequenceNo })
+      : [];
+    const bySequence = new Map(created.map((c) => [c.sequenceNo, c.id]));
+    await relinkSessions(this.tx, syllabusId, courseId);
+    let removed = 0;
+    if (mode === "replace" && existing.length) {
+      const gone = await this.tx
+        .delete(syllabusLesson)
+        .where(inArray(syllabusLesson.id, existing.map((l) => l.id)))
+        .returning({ id: syllabusLesson.id });
+      removed = gone.length;
+    }
+    return { created: lessons.map((l, i) => ({ rowNumber: l.rowNumber, id: bySequence.get(first + i)! })), removed };
+  }
+
+  async undoSyllabus(job: Pick<ImportJob, "id" | "tenantId" | "courseId">) {
+    const courseId = job.courseId!;
+    const syllabusId = await this.lockSyllabus(job.tenantId, courseId);
+    const createdIds = (
+      await this.tx
+        .select({ id: importRow.syllabusLessonId })
+        .from(importRow)
+        .where(and(eq(importRow.tenantId, job.tenantId), eq(importRow.importJobId, job.id)))
+    ).flatMap((r) => (r.id ? [r.id] : []));
+    if (createdIds.length) {
+      await this.tx.execute(sql`update syllabus_lesson set sequence_no = sequence_no + 10000
+                                 where syllabus_id = ${syllabusId} and id in (select jsonb_array_elements_text(${JSON.stringify(createdIds)}::jsonb)::uuid)`);
+    }
+    const [j] = await this.tx
+      .select({ undoData: importJob.undoData })
+      .from(importJob)
+      .where(and(eq(importJob.tenantId, job.tenantId), eq(importJob.id, job.id)));
+    const removed = ((j?.undoData as { removedLessons?: unknown[] } | null)?.removedLessons ?? []) as Record<string, unknown>[];
+    if (removed.length) {
+      await this.tx.execute(sql`
+        insert into syllabus_lesson (id, tenant_id, syllabus_id, course_id, sequence_no, title, vocabulary, grammar, skills,
+                                     materials, planned_exercises, extra_content, version, created_at)
+        select x.id, ${job.tenantId}, ${syllabusId}, ${courseId}, x.sequence_no, x.title, x.vocabulary, x.grammar, x.skills,
+               x.materials, x.planned_exercises, x.extra_content, x.version, x.created_at
+          from jsonb_to_recordset(${JSON.stringify(removed)}::jsonb)
+               as x(id uuid, sequence_no smallint, title text, vocabulary text, grammar text, skills text, materials jsonb,
+                    planned_exercises jsonb, extra_content jsonb, version int, created_at timestamptz)`);
+    }
+    await relinkSessions(this.tx, syllabusId, courseId);
+    const gone = createdIds.length
+      ? await this.tx.delete(syllabusLesson).where(inArray(syllabusLesson.id, createdIds)).returning({ id: syllabusLesson.id })
+      : [];
+    return { removed: gone.length, restored: removed.length };
   }
 }
 

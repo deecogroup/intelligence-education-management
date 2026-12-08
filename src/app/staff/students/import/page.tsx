@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { headers } from "next/headers";
-import { branchNames, importBranches, importHistoryRows, importWizardEnabled } from "@/features/import/runtime";
+import { branchNames, importBranches, importHistoryRows, importWizardEnabled, syllabusImportCourses } from "@/features/import/runtime";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess, getBranchScope } from "@/lib/permissions";
 import { ImportHistory } from "./import-history";
@@ -34,11 +34,13 @@ async function ImportPageContent() {
   }
   // Active branches where the role may import (permission map), for the picker.
   // Names of every branch, to name the branch of an existing student in the check step.
-  const [branches, scope, names, history] = await Promise.all([
+  // Courses whose syllabus the user may import (#91); the kind is offered only when there is one.
+  const [branches, scope, names, history, courses] = await Promise.all([
     importBranches(session),
     getBranchScope(),
     branchNames(session.ctx),
     importHistoryRows(session, await headers()),
+    syllabusImportCourses(session),
   ]);
   // Start on the branch chosen in the switcher, when one is chosen and offered here.
   const defaultBranchId =
@@ -46,7 +48,7 @@ async function ImportPageContent() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       {heading}
-      <ImportWizard branches={branches} defaultBranchId={defaultBranchId} branchNames={names} />
+      <ImportWizard branches={branches} defaultBranchId={defaultBranchId} branchNames={names} courses={courses} />
       <ImportHistory items={history} branchNames={names} />
     </div>
   );

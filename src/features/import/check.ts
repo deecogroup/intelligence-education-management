@@ -46,7 +46,13 @@ export type ProblemCode =
   | "priceMissing"
   | "invalidSessions"
   | "sessionsIgnored"
-  | "existingEnrolment";
+  | "existingEnrolment"
+  // Syllabus imports (#91, syllabus-check.ts)
+  | "invalidLessonNumber"
+  | "lessonNumberRepeated"
+  | "lessonNumberMissing"
+  | "tooLong"
+  | "linkIgnored";
 
 export type Problem = {
   code: ProblemCode;
@@ -444,6 +450,18 @@ export type CheckSummary = {
   crossBranchMatches: number;
   /** Enrolment imports only. */
   enrolments?: EnrolmentSummary;
+  /** Syllabus imports only (#91). */
+  syllabus?: SyllabusSummary;
+};
+
+/** What a syllabus import would do to the course (#91 AC3: the preview of the change). */
+export type SyllabusSummary = {
+  /** Lessons the file would create (rows not skipped and without errors). */
+  lessonsToCreate: number;
+  /** The course's lessons now. */
+  existingLessons: number;
+  /** Of those, lessons linked to a taught session or a lesson report: replace is refused then. */
+  taughtLessons: number;
 };
 
 const DUPLICATE_CODES: ReadonlySet<ProblemCode> = new Set([

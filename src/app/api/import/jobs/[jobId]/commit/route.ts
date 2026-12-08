@@ -1,4 +1,6 @@
 import { getTranslations } from "next-intl/server";
+import { z } from "zod";
+import { SYLLABUS_IMPORT_MODES } from "@/db/schema";
 import { withTenant } from "@/db";
 import { CommitConflict, commitImport, markImportFailed } from "@/features/import/commit";
 import { failure, importJobRoute } from "@/features/import/route-support";
@@ -19,7 +21,9 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
     const labels = { guardianFallbackName: (name: string) => t("commit.guardianFallbackName", { name }) };
     try {
       return await importJobRoute(request, session, jobId, { mutating: true }, async (deps, ctx) => {
-        const result = await commitImport(deps, ctx, { jobId }, labels);
+        const body = await readBody(request);
+        if (!body.success) return errorResponse("validation.invalid");
+        const result = await commitImport(deps, ctx, { jobId, syllabusMode: body.data.syllabusMode }, labels);
         return result.ok ? Response.json({ counts: result.counts }) : failure(result);
       });
     } catch (e) {
@@ -38,6 +42,19 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
       return errorResponse("import.commit_failed");
     }
   });
+}
+
+/** Optional JSON body: `{ syllabusMode: "append" | "replace" }` for a syllabus import (#91). */
+const CommitBody = z.object({ syllabusMode: z.enum(SYLLABUS_IMPORT_MODES).optional() }).strict();
+
+async function readBody(request: Request) {
+  const text = await request.text();
+  if (text.trim() === "") return CommitBody.safeParse({});
+  try {
+    return CommitBody.safeParse(JSON.parse(text));
+  } catch {
+    return CommitBody.safeParse(null);
+  }
 }
 
 /** unique_violation, serialization_failure, deadlock_detected. */
