@@ -2,7 +2,9 @@
 // lines, consecutive "- " lines as one list, other line breaks kept inside a paragraph. The page
 // renders every string as a text node, never as HTML. Pure: no server-only import.
 
-export type PolicyBlock = { type: "paragraph"; lines: string[] } | { type: "list"; items: string[] };
+export type PolicyBlock =
+  | { type: "paragraph"; lines: string[] }
+  | { type: "list"; items: string[] };
 
 export function policyBlocks(text: string): PolicyBlock[] {
   const blocks: PolicyBlock[] = [];

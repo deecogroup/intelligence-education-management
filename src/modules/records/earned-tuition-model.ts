@@ -1,7 +1,7 @@
 import type { BillingUnit, EnrolmentStatus } from "@/db";
 import { roundVnd, type VndRoundingRule } from "@/lib/money/round";
 
-// The earned-tuition rule, pure (issue #124; defaults rows 8, 29, 33, 117 and 124; architecture.md
+// The earned-tuition rule, pure (issue #124; defaults rows 8, 29, 33, 117 and 127; architecture.md
 // "Migrated: earned tuition"). The database returns the inputs as of two dates, this file decides.
 // Every amount is whole VND; the product price x used is bigint (see roundVnd).
 
@@ -82,11 +82,21 @@ export function dayNumber(date: string): number {
 }
 
 /** Days from startDate to `last` (both included) that fall in no pause. */
-function accruedDays(startDate: string, last: number, pauses: EarnedTuitionInput["pauses"]): number {
+function accruedDays(
+  startDate: string,
+  last: number,
+  pauses: EarnedTuitionInput["pauses"],
+): number {
   const start = dayNumber(startDate);
   if (last < start) return 0;
   const spans = pauses
-    .map((p) => [Math.max(dayNumber(p.startsOn), start), Math.min(dayNumber(p.endsOn), last)] as const)
+    .map(
+      (p) =>
+        [
+          Math.max(dayNumber(p.startsOn), start),
+          Math.min(dayNumber(p.endsOn), last),
+        ] as const,
+    )
     .filter(([a, b]) => a <= b)
     .sort((x, y) => x[0] - y[0]);
   let paused = 0;
@@ -106,7 +116,11 @@ function accruedDays(startDate: string, last: number, pauses: EarnedTuitionInput
  * exactly the price (no rounding); the result never exceeds what is still owed after releases.
  * A course without a known size (no sessions purchased / period) earns nothing.
  */
-export function earnedToDate(input: EarnedTuitionInput, at: EarnedTuitionAsOf, rule: VndRoundingRule): number | null {
+export function earnedToDate(
+  input: EarnedTuitionInput,
+  at: EarnedTuitionAsOf,
+  rule: VndRoundingRule,
+): number | null {
   const price = input.agreedPriceVnd;
   if (price === null) return null;
   if (dayNumber(at.asOf) < dayNumber(input.startDate)) return 0;
@@ -119,15 +133,27 @@ export function earnedToDate(input: EarnedTuitionInput, at: EarnedTuitionAsOf, r
     used = Math.min(at.attended + at.expiredCredits, total ?? 0);
   } else {
     total = input.periodDays;
-    const last = Math.min(dayNumber(at.asOf), input.endOn === null ? Infinity : dayNumber(input.endOn) - 1);
-    used = Math.min(accruedDays(input.startDate, last, input.pauses), total ?? 0);
+    const last = Math.min(
+      dayNumber(at.asOf),
+      input.endOn === null ? Infinity : dayNumber(input.endOn) - 1,
+    );
+    used = Math.min(
+      accruedDays(input.startDate, last, input.pauses),
+      total ?? 0,
+    );
   }
   if (total === null || total <= 0 || used <= 0) return 0;
-  const raw = used === total ? price : roundVnd(BigInt(price) * BigInt(used), BigInt(total), rule);
+  const raw =
+    used === total
+      ? price
+      : roundVnd(BigInt(price) * BigInt(used), BigInt(total), rule);
   return Math.min(raw, due);
 }
 
-export function computeEarnedTuitionLine(input: EarnedTuitionInput, rule: VndRoundingRule): EarnedTuitionLine {
+export function computeEarnedTuitionLine(
+  input: EarnedTuitionInput,
+  rule: VndRoundingRule,
+): EarnedTuitionLine {
   const noPrice = input.agreedPriceVnd === null;
   const toDate = earnedToDate(input, input.close, rule);
   const atOpen = earnedToDate(input, input.open, rule);
@@ -147,10 +173,14 @@ export function computeEarnedTuitionLine(input: EarnedTuitionInput, rule: VndRou
     sessionsPurchased: input.sessionsPurchased,
     sessionsUsed:
       input.billingUnit === "sessions" && input.sessionsPurchased !== null
-        ? Math.min(input.close.attended + input.close.expiredCredits, input.sessionsPurchased)
+        ? Math.min(
+            input.close.attended + input.close.expiredCredits,
+            input.sessionsPurchased,
+          )
         : null,
     earnedToDateVnd: toDate,
-    earnedInPeriodVnd: toDate === null || atOpen === null ? null : toDate - atOpen,
+    earnedInPeriodVnd:
+      toDate === null || atOpen === null ? null : toDate - atOpen,
     paidVnd: paid,
     receivedNotEarnedVnd: toDate === null ? null : Math.max(0, paid - toDate),
     earnedNotPaidVnd: toDate === null ? null : Math.max(0, toDate - paid),
@@ -158,7 +188,9 @@ export function computeEarnedTuitionLine(input: EarnedTuitionInput, rule: VndRou
 }
 
 /** Plain sums of the lines (no re-rounding); priced lines only for the amounts. */
-export function sumEarnedTuition(lines: readonly EarnedTuitionLine[]): EarnedTuitionTotals {
+export function sumEarnedTuition(
+  lines: readonly EarnedTuitionLine[],
+): EarnedTuitionTotals {
   const t: EarnedTuitionTotals = {
     lineCount: lines.length,
     noPriceCount: 0,
@@ -180,4 +212,27 @@ export function sumEarnedTuition(lines: readonly EarnedTuitionLine[]): EarnedTui
     t.earnedNotPaidVnd += l.earnedNotPaidVnd ?? 0;
   }
   return t;
+}
+
+/**
+ * Whether a line belongs in the report. The totals are sums of the kept lines, so every line with a
+ * non-zero figure in any total is kept (earned in the period, earned or paid to date, received-not-
+ * earned, earned-not-paid); otherwise a fully earned, unpaid enrolment would vanish from
+ * earned-not-paid in a quiet month. A no-price enrolment is kept while it is active in the month.
+ */
+export function keepEarnedTuitionLine(
+  line: EarnedTuitionLine,
+  monthStart: string,
+): boolean {
+  const activeInMonth =
+    line.enrolmentStatus === "active" &&
+    (line.endOn === null || dayNumber(line.endOn) > dayNumber(monthStart));
+  if (line.noPrice) return activeInMonth;
+  return (
+    (line.earnedInPeriodVnd ?? 0) !== 0 ||
+    (line.earnedToDateVnd ?? 0) !== 0 ||
+    line.paidVnd !== 0 ||
+    (line.receivedNotEarnedVnd ?? 0) > 0 ||
+    (line.earnedNotPaidVnd ?? 0) > 0
+  );
 }

@@ -9,7 +9,8 @@ import { writeAudit, type AuditRequest } from "@/lib/audit";
 // receipt's branch (owner, branch manager, accountant, sales): teacher and HR get null, as does
 // another branch or tenant. The caller tells 403 from 404 with can("tuition", "read") first.
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Everything a receipt shows (AC2) and its void (AC4). Dates are instants; show them in `timeZone`. */
 export type ReceiptView = {
@@ -17,7 +18,12 @@ export type ReceiptView = {
   receiptNumber: string;
   issuedAt: Date;
   /** The center (tenant branding): render the logo only through safeLogoUrl (src/lib/tenancy/brand). */
-  center: { name: string; logoUrl: string | null; primaryColor: string | null; timeZone: string };
+  center: {
+    name: string;
+    logoUrl: string | null;
+    primaryColor: string | null;
+    timeZone: string;
+  };
   branch: { id: string; code: string; name: string; address: string | null };
   paymentId: string;
   /** Whole VND. */
@@ -76,7 +82,8 @@ type ReceiptRow = {
   voided_by_name: string | null;
 };
 
-const num = (v: string | null): number | null => (v === null ? null : Number(v));
+const num = (v: string | null): number | null =>
+  v === null ? null : Number(v);
 
 /**
  * One receipt for the view, the A5 print page and the PDF, or null when the context may not
@@ -84,23 +91,42 @@ const num = (v: string | null): number | null => (v === null ? null : Number(v))
  * that is not a UUID: 404). Opening the receipt page writes student.viewed (the page
  * does it); a PDF download writes receipt.downloaded (recordReceiptDownload).
  */
-export async function getReceipt(tx: Tx, receiptId: string): Promise<ReceiptView | null> {
+export async function getReceipt(
+  tx: Tx,
+  receiptId: string,
+): Promise<ReceiptView | null> {
   if (!UUID_RE.test(receiptId)) return null;
-  const [r] = (await tx.execute(sql`select * from app_receipt_detail(${receiptId}::uuid)`)) as unknown as ReceiptRow[];
+  const [r] = (await tx.execute(
+    sql`select * from app_receipt_detail(${receiptId}::uuid)`,
+  )) as unknown as ReceiptRow[];
   if (!r) return null;
   return {
     receiptId: r.receipt_id,
     receiptNumber: r.receipt_number,
     issuedAt: new Date(r.issued_at),
-    center: { name: r.tenant_name, logoUrl: r.tenant_logo_url, primaryColor: r.tenant_primary_color, timeZone: r.time_zone },
-    branch: { id: r.branch_id, code: r.branch_code, name: r.branch_name, address: r.branch_address },
+    center: {
+      name: r.tenant_name,
+      logoUrl: r.tenant_logo_url,
+      primaryColor: r.tenant_primary_color,
+      timeZone: r.time_zone,
+    },
+    branch: {
+      id: r.branch_id,
+      code: r.branch_code,
+      name: r.branch_name,
+      address: r.branch_address,
+    },
     paymentId: r.payment_id,
     amountVnd: Number(r.amount_vnd),
     method: r.method,
     paidAt: new Date(r.paid_at),
     recordedBy: { id: r.recorded_by, fullName: r.recorded_by_name },
     enrolmentId: r.enrolment_id,
-    student: { id: r.student_id, code: r.student_code, fullName: r.student_name },
+    student: {
+      id: r.student_id,
+      code: r.student_code,
+      fullName: r.student_name,
+    },
     course: { id: r.course_id, name: r.course_name, level: r.course_level },
     agreedPriceVnd: num(r.agreed_price_vnd),
     paidTotalVnd: Number(r.paid_total_vnd),
@@ -108,7 +134,11 @@ export async function getReceipt(tx: Tx, receiptId: string): Promise<ReceiptView
     voided:
       r.voided_at === null
         ? null
-        : { at: new Date(r.voided_at), reason: r.void_reason ?? "", byName: r.voided_by_name },
+        : {
+            at: new Date(r.voided_at),
+            reason: r.void_reason ?? "",
+            byName: r.voided_by_name,
+          },
   };
 }
 
@@ -117,13 +147,21 @@ export async function getReceipt(tx: Tx, receiptId: string): Promise<ReceiptView
  * transaction, before the PDF bytes are returned. Ids and the voided flag only (restricted as
  * tuition anyway). Browser printing is not audited.
  */
-export async function recordReceiptDownload(tx: Tx, receipt: ReceiptView, request?: AuditRequest): Promise<void> {
+export async function recordReceiptDownload(
+  tx: Tx,
+  receipt: ReceiptView,
+  request?: AuditRequest,
+): Promise<void> {
   await writeAudit(tx, {
     action: "receipt.downloaded",
     entityType: "receipt",
     entityId: receipt.receiptId,
     branchId: receipt.branch.id,
-    metadata: { paymentId: receipt.paymentId, enrolmentId: receipt.enrolmentId, voided: receipt.voided !== null },
+    metadata: {
+      paymentId: receipt.paymentId,
+      enrolmentId: receipt.enrolmentId,
+      voided: receipt.voided !== null,
+    },
     request,
   });
 }

@@ -51,13 +51,19 @@ export type StudentListFilter = {
   cursor: StudentCursor | null;
 };
 
-export type StudentListPage = { items: StudentListItem[]; nextCursor: string | null };
+export type StudentListPage = {
+  items: StudentListItem[];
+  nextCursor: string | null;
+};
 
 // Sort key: lower(full_name), id (index student_tenant_name_idx; full_name is NOT NULL).
 const sortName = sql<string>`lower(${student.fullName})`;
 
 /** One page of students, sorted by name (keyset, ADR 0007). */
-export async function listStudents(tx: Tx, f: StudentListFilter): Promise<StudentListPage> {
+export async function listStudents(
+  tx: Tx,
+  f: StudentListFilter,
+): Promise<StudentListPage> {
   if (f.branchIds.length === 0) return { items: [], nextCursor: null };
   const where: SQL[] = [inArray(student.branchId, [...f.branchIds])];
   if (f.status) where.push(eq(student.status, f.status));
@@ -66,7 +72,10 @@ export async function listStudents(tx: Tx, f: StudentListFilter): Promise<Studen
       where e.tenant_id = ${student.tenantId} and e.student_id = ${student.id} and e.course_id = ${f.courseId})`);
   }
   if (f.q) where.push(searchCondition(f.q));
-  if (f.cursor) where.push(sql`(${sortName}, ${student.id}) > (${f.cursor.name}, ${f.cursor.id}::uuid)`);
+  if (f.cursor)
+    where.push(
+      sql`(${sortName}, ${student.id}) > (${f.cursor.name}, ${f.cursor.id}::uuid)`,
+    );
 
   const rows = await tx
     .select({
@@ -85,7 +94,13 @@ export async function listStudents(tx: Tx, f: StudentListFilter): Promise<Studen
          order by sg.is_primary desc, sg.created_at, g.id limit 1)`,
     })
     .from(student)
-    .innerJoin(branch, and(eq(branch.tenantId, student.tenantId), eq(branch.id, student.branchId)))
+    .innerJoin(
+      branch,
+      and(
+        eq(branch.tenantId, student.tenantId),
+        eq(branch.id, student.branchId),
+      ),
+    )
     .where(and(...where))
     .orderBy(asc(sortName), asc(student.id))
     .limit(STUDENT_PAGE_SIZE + 1);
@@ -104,7 +119,10 @@ export async function listStudents(tx: Tx, f: StudentListFilter): Promise<Studen
       branchId: r.branchId,
       branchName: r.branchName,
     })),
-    nextCursor: more && last ? encodeStudentCursor({ name: last.sortName, id: last.id }) : null,
+    nextCursor:
+      more && last
+        ? encodeStudentCursor({ name: last.sortName, id: last.id })
+        : null,
   };
 }
 
@@ -132,8 +150,13 @@ function searchCondition(q: string): SQL {
 }
 
 /** Courses for the list's course filter: every course of the tenant (course names are not restricted). */
-export async function listCourseOptions(tx: Tx): Promise<{ id: string; name: string }[]> {
-  return tx.select({ id: course.id, name: course.name }).from(course).orderBy(asc(course.name));
+export async function listCourseOptions(
+  tx: Tx,
+): Promise<{ id: string; name: string }[]> {
+  return tx
+    .select({ id: course.id, name: course.name })
+    .from(course)
+    .orderBy(asc(course.name));
 }
 
 export type ProfileGuardian = {
@@ -145,7 +168,12 @@ export type ProfileGuardian = {
   isPrimary: boolean;
 };
 
-export type ProfileSibling = { id: string; fullName: string; studentCode: string; branchName: string };
+export type ProfileSibling = {
+  id: string;
+  fullName: string;
+  studentCode: string;
+  branchName: string;
+};
 
 export type ProfileEnrolment = {
   id: string;
@@ -215,7 +243,13 @@ export async function getStudentProfile(
       branchName: branch.name,
     })
     .from(student)
-    .innerJoin(branch, and(eq(branch.tenantId, student.tenantId), eq(branch.id, student.branchId)))
+    .innerJoin(
+      branch,
+      and(
+        eq(branch.tenantId, student.tenantId),
+        eq(branch.id, student.branchId),
+      ),
+    )
     .where(eq(student.id, studentId));
   if (!s) return null;
 
@@ -229,9 +263,19 @@ export async function getStudentProfile(
       isPrimary: studentGuardian.isPrimary,
     })
     .from(studentGuardian)
-    .innerJoin(guardian, and(eq(guardian.tenantId, studentGuardian.tenantId), eq(guardian.id, studentGuardian.guardianId)))
+    .innerJoin(
+      guardian,
+      and(
+        eq(guardian.tenantId, studentGuardian.tenantId),
+        eq(guardian.id, studentGuardian.guardianId),
+      ),
+    )
     .where(eq(studentGuardian.studentId, studentId))
-    .orderBy(sql`${studentGuardian.isPrimary} desc`, asc(studentGuardian.createdAt), asc(guardian.id));
+    .orderBy(
+      sql`${studentGuardian.isPrimary} desc`,
+      asc(studentGuardian.createdAt),
+      asc(guardian.id),
+    );
 
   // Siblings: other students linked to any of these guardians, among the students the caller
   // can see (a sibling at a branch outside the caller's branches is not shown).
@@ -246,8 +290,20 @@ export async function getStudentProfile(
             branchName: branch.name,
           })
           .from(studentGuardian)
-          .innerJoin(student, and(eq(student.tenantId, studentGuardian.tenantId), eq(student.id, studentGuardian.studentId)))
-          .innerJoin(branch, and(eq(branch.tenantId, student.tenantId), eq(branch.id, student.branchId)))
+          .innerJoin(
+            student,
+            and(
+              eq(student.tenantId, studentGuardian.tenantId),
+              eq(student.id, studentGuardian.studentId),
+            ),
+          )
+          .innerJoin(
+            branch,
+            and(
+              eq(branch.tenantId, student.tenantId),
+              eq(branch.id, student.branchId),
+            ),
+          )
           .where(
             and(
               inArray(
@@ -266,8 +322,14 @@ export async function getStudentProfile(
     enrolmentRows.length === 0
       ? [[], []]
       : await Promise.all([
-          tx.select({ id: course.id, name: course.name }).from(course).where(inArray(course.id, courseIds)),
-          tx.select({ id: branch.id, name: branch.name }).from(branch).where(inArray(branch.id, branchIds)),
+          tx
+            .select({ id: course.id, name: course.name })
+            .from(course)
+            .where(inArray(course.id, courseIds)),
+          tx
+            .select({ id: branch.id, name: branch.name })
+            .from(branch)
+            .where(inArray(branch.id, branchIds)),
         ]);
   const courseName = new Map(courses.map((c) => [c.id, c.name]));
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
@@ -293,7 +355,11 @@ export async function getStudentProfile(
     })
     .from(consentRecord)
     .where(eq(consentRecord.studentId, studentId))
-    .orderBy(consentRecord.scope, sql`${consentRecord.occurredAt} desc`, sql`${consentRecord.id} desc`);
+    .orderBy(
+      consentRecord.scope,
+      sql`${consentRecord.occurredAt} desc`,
+      sql`${consentRecord.id} desc`,
+    );
   const byScope = new Map(latest.map((c) => [c.scope, c]));
   const consent = CONSENT_SCOPES.map((scope): ProfileConsent => {
     const c = byScope.get(scope);

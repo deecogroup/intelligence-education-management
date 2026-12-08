@@ -3580,12 +3580,14 @@ app_earned_tuition_inputs(p_branch_ids uuid[], p_from date, p_to date)   -- invo
    export const EARNED_TUITION_DB_ERRORS; // earned_tuition_role -> 403, earned_tuition_filter -> programming error
    ```
 
-   `authorize(ctx, "read", "finance_reports", branch)` for every named branch first (403 and
+   `authorize(ctx, "read", "finance_reports")` (no branch, so an empty list cannot hide a refusal), then
+   `authorize(..., branch)` for every named branch first (403 and
    `permission.denied` for sales, HR and teachers, AC6); an empty list returns an empty report
    without a query. `from`/`to` = first and last day of the month; one call of
    `app_earned_tuition_inputs`; bigint columns parsed with `Number` (all below 10^12).
-   Lines kept: `earnedInPeriodVnd !== 0`, or `receivedNotEarnedVnd > 0`, or a no-price
-   enrolment that is active in the month. Ordered by branch, then enrolment id (screens sort).
+   Lines kept (`keepEarnedTuitionLine`, so the totals are true sums over every enrolment with a
+   figure): any priced line with a non-zero earned-in-period, earned-to-date or paid, or
+   received-not-earned or earned-not-paid above zero; a no-price enrolment that is active in the month. Ordered by branch, then enrolment id (screens sort).
    No audit entry (a read without export; an export later follows the ledger's
    `ledger.exported` pattern).
 

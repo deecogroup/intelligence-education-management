@@ -8,6 +8,7 @@ import { authorize } from "@/lib/permissions/map";
 import {
   computeEarnedTuitionLine,
   dayNumber,
+  keepEarnedTuitionLine,
   sumEarnedTuition,
   type EarnedTuitionEndReason,
   type EarnedTuitionInput,
@@ -71,15 +72,30 @@ type InputRow = {
 const iso = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10);
 
 /** Earned and received-not-earned tuition per enrolment for one month of the given branches. */
-export async function getEarnedTuition(tx: Tx, ctx: StaffContext, q: EarnedTuitionQuery): Promise<EarnedTuitionReport> {
+export async function getEarnedTuition(
+  tx: Tx,
+  ctx: StaffContext,
+  q: EarnedTuitionQuery,
+): Promise<EarnedTuitionReport> {
   const query = earnedTuitionQuerySchema.parse(q);
-  for (const branchId of query.branchIds) authorize(ctx, "read", "finance_reports", branchId);
+  // Role check first, so an empty branch list does not turn a refusal into an empty report.
+  authorize(ctx, "read", "finance_reports");
+  for (const branchId of query.branchIds)
+    authorize(ctx, "read", "finance_reports", branchId);
 
   const [year, mon] = query.month.split("-").map(Number);
   const from = `${query.month}-01`;
   const to = iso(Date.UTC(year, mon, 1) / 86_400_000 - 1);
   const rounding = await getVndRoundingRule(tx);
-  const empty = { month: query.month, from, to, rounding, lines: [], totals: sumEarnedTuition([]), byBranch: {} };
+  const empty = {
+    month: query.month,
+    from,
+    to,
+    rounding,
+    lines: [],
+    totals: sumEarnedTuition([]),
+    byBranch: {},
+  };
   if (query.branchIds.length === 0) return empty;
 
   const list = sql.join(
@@ -106,7 +122,8 @@ export async function getEarnedTuition(tx: Tx, ctx: StaffContext, q: EarnedTuiti
         enrolmentStatus: r.enrolment_status,
         billingUnit: r.billing_unit,
         startDate: r.start_date,
-        agreedPriceVnd: r.agreed_price_vnd === null ? null : Number(r.agreed_price_vnd),
+        agreedPriceVnd:
+          r.agreed_price_vnd === null ? null : Number(r.agreed_price_vnd),
         sessionsPurchased: r.sessions_purchased,
         periodDays: r.period_days,
         pauses: r.pauses ?? [],
@@ -129,18 +146,19 @@ export async function getEarnedTuition(tx: Tx, ctx: StaffContext, q: EarnedTuiti
       },
       rounding,
     );
-    const activeInMonth =
-      line.enrolmentStatus === "active" && (line.endOn === null || dayNumber(line.endOn) > dayNumber(from));
-    if (
-      (line.earnedInPeriodVnd !== null && line.earnedInPeriodVnd !== 0) ||
-      (line.receivedNotEarnedVnd !== null && line.receivedNotEarnedVnd > 0) ||
-      (line.noPrice && activeInMonth)
-    )
-      lines.push(line);
+    if (keepEarnedTuitionLine(line, from)) lines.push(line);
   }
 
   const byBranch: Record<string, EarnedTuitionTotals> = {};
   for (const id of new Set(lines.map((l) => l.branchId)))
     byBranch[id] = sumEarnedTuition(lines.filter((l) => l.branchId === id));
-  return { month: query.month, from, to, rounding, lines, totals: sumEarnedTuition(lines), byBranch };
+  return {
+    month: query.month,
+    from,
+    to,
+    rounding,
+    lines,
+    totals: sumEarnedTuition(lines),
+    byBranch,
+  };
 }

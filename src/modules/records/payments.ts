@@ -81,7 +81,10 @@ export const PAYMENT_DB_ERRORS = {
  * Figures the database puts in the DETAIL of `overpayment` and `noteRequired` errors. Returns an
  * empty object for any other error. The balance may be zero or negative (already paid or in credit).
  */
-export function paymentErrorFigures(err: unknown): { balanceVnd?: number; backdateNoteDays?: number } {
+export function paymentErrorFigures(err: unknown): {
+  balanceVnd?: number;
+  backdateNoteDays?: number;
+} {
   const e = err as { detail?: unknown; cause?: { detail?: unknown } } | null;
   const detail = e?.cause?.detail ?? e?.detail;
   if (typeof detail !== "string") return {};
@@ -96,7 +99,8 @@ export function paymentErrorFigures(err: unknown): { balanceVnd?: number; backda
 /** Largest amount of one payment or instalment (CHECK amount_vnd < 10^12 in migration 0032). */
 export const MAX_PAYMENT_VND = 999_999_999_999;
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type RecordPaymentInput = {
   enrolmentId: string;
@@ -177,7 +181,13 @@ export async function recordPayment(
       request,
     });
   }
-  return { paymentId: r.payment_id, receiptId: r.receipt_id, receiptNumber: r.receipt_number, replayed: r.replayed, balanceVnd };
+  return {
+    paymentId: r.payment_id,
+    receiptId: r.receipt_id,
+    receiptNumber: r.receipt_number,
+    replayed: r.replayed,
+    balanceVnd,
+  };
 }
 
 export type VoidedPayment = {
@@ -223,7 +233,11 @@ export async function voidPayment(
     entityType: "payment",
     entityId: out.paymentId,
     branchId: out.branchId,
-    metadata: { enrolmentId: out.enrolmentId, amountVnd: out.amountVnd, ownSameDay: out.ownSameDay },
+    metadata: {
+      enrolmentId: out.enrolmentId,
+      amountVnd: out.amountVnd,
+      ownSameDay: out.ownSameDay,
+    },
     request,
   });
   return out;
@@ -400,7 +414,10 @@ export type ImportPaymentInput = {
  * commission accrual request. One call per file row inside the transaction that set the job
  * committed. Writes no audit entry (the job's import.committed entry is the trail).
  */
-export async function importPayment(tx: Tx, input: ImportPaymentInput): Promise<{ paymentId: string; branchId: string }> {
+export async function importPayment(
+  tx: Tx,
+  input: ImportPaymentInput,
+): Promise<{ paymentId: string; branchId: string }> {
   if (!Number.isSafeInteger(input.amountVnd)) {
     throw new RangeError("amountVnd must be a whole number of VND");
   }
@@ -417,8 +434,13 @@ export async function importPayment(tx: Tx, input: ImportPaymentInput): Promise<
  * many it removed. The job must be set `undone` by this transaction first; the caller compares the
  * count with the job's imported rows.
  */
-export async function undoImportedPayments(tx: Tx, jobId: string): Promise<number> {
-  const [r] = (await tx.execute(sql`select app_import_undo_payments(${jobId}::uuid) as n`)) as unknown as { n: number | string }[];
+export async function undoImportedPayments(
+  tx: Tx,
+  jobId: string,
+): Promise<number> {
+  const [r] = (await tx.execute(
+    sql`select app_import_undo_payments(${jobId}::uuid) as n`,
+  )) as unknown as { n: number | string }[];
   return Number(r.n);
 }
 
@@ -480,7 +502,10 @@ type PaymentLineRow = {
  * ordered by paid date. Enrolments the context may not read tuition for (teacher, HR, other
  * branches, non-staff actors), enrolments without payments and ids that are not UUIDs are absent.
  */
-export async function listEnrolmentPayments(tx: Tx, enrolmentIds: readonly string[]): Promise<Map<string, PaymentLine[]>> {
+export async function listEnrolmentPayments(
+  tx: Tx,
+  enrolmentIds: readonly string[],
+): Promise<Map<string, PaymentLine[]>> {
   const ids = enrolmentIds.filter((id) => UUID_RE.test(id));
   const out = new Map<string, PaymentLine[]>();
   if (ids.length === 0) return out;
@@ -488,7 +513,9 @@ export async function listEnrolmentPayments(tx: Tx, enrolmentIds: readonly strin
     ids.map((id) => sql`${id}`),
     sql`, `,
   );
-  const r = (await tx.execute(sql`select * from app_enrolment_payments(array[${list}]::uuid[])`)) as unknown as PaymentLineRow[];
+  const r = (await tx.execute(
+    sql`select * from app_enrolment_payments(array[${list}]::uuid[])`,
+  )) as unknown as PaymentLineRow[];
   const date = (v: string | null) => (v === null ? null : new Date(v));
   for (const x of r) {
     const lines = out.get(x.enrolment_id) ?? [];
@@ -536,7 +563,10 @@ export type EnrolmentTuitionStatus = {
  * for (teacher, HR, other branches, non-staff actors), and ids that are not UUIDs, are simply
  * absent from the result.
  */
-export async function getTuitionStatus(tx: Tx, enrolmentIds: readonly string[]): Promise<EnrolmentTuitionStatus[]> {
+export async function getTuitionStatus(
+  tx: Tx,
+  enrolmentIds: readonly string[],
+): Promise<EnrolmentTuitionStatus[]> {
   const ids = enrolmentIds.filter((id) => UUID_RE.test(id));
   if (ids.length === 0) return [];
   // One bound parameter per id: no array literal is built from strings.
@@ -544,7 +574,9 @@ export async function getTuitionStatus(tx: Tx, enrolmentIds: readonly string[]):
     ids.map((id) => sql`${id}`),
     sql`, `,
   );
-  const r = (await tx.execute(sql`select * from app_tuition_status(array[${list}]::uuid[])`)) as unknown as {
+  const r = (await tx.execute(
+    sql`select * from app_tuition_status(array[${list}]::uuid[])`,
+  )) as unknown as {
     enrolment_id: string;
     branch_id: string;
     agreed_price_vnd: string | null;
@@ -555,7 +587,8 @@ export async function getTuitionStatus(tx: Tx, enrolmentIds: readonly string[]):
   return r.map((x) => ({
     enrolmentId: x.enrolment_id,
     branchId: x.branch_id,
-    agreedPriceVnd: x.agreed_price_vnd === null ? null : Number(x.agreed_price_vnd),
+    agreedPriceVnd:
+      x.agreed_price_vnd === null ? null : Number(x.agreed_price_vnd),
     paidVnd: Number(x.paid_vnd),
     balanceVnd: x.balance_vnd === null ? null : Number(x.balance_vnd),
     status: x.status,
@@ -610,9 +643,16 @@ export function paymentScheduleErrorFigures(err: unknown): {
   const e = err as { detail?: unknown; cause?: { detail?: unknown } } | null;
   const detail = e?.cause?.detail ?? e?.detail;
   if (typeof detail !== "string") return {};
-  const out: { agreedPriceVnd?: number; totalVnd?: number; paidVnd?: number } = {};
-  const keys = { agreed_price_vnd: "agreedPriceVnd", total_vnd: "totalVnd", paid_vnd: "paidVnd" } as const;
-  for (const m of detail.matchAll(/\b(agreed_price_vnd|total_vnd|paid_vnd)=(\d{1,15})\b/g)) {
+  const out: { agreedPriceVnd?: number; totalVnd?: number; paidVnd?: number } =
+    {};
+  const keys = {
+    agreed_price_vnd: "agreedPriceVnd",
+    total_vnd: "totalVnd",
+    paid_vnd: "paidVnd",
+  } as const;
+  for (const m of detail.matchAll(
+    /\b(agreed_price_vnd|total_vnd|paid_vnd)=(\d{1,15})\b/g,
+  )) {
     out[keys[m[1] as keyof typeof keys]] = Number(m[2]);
   }
   return out;
@@ -624,7 +664,12 @@ export function paymentScheduleErrorFigures(err: unknown): {
  * taken meanwhile since #84), `none` (no instalments yet: propose one instalment of the full
  * price due on the start date, AC1) or `no_price` (no agreed price).
  */
-export const PAYMENT_SCHEDULE_MATCHES = ["matches", "mismatch", "none", "no_price"] as const;
+export const PAYMENT_SCHEDULE_MATCHES = [
+  "matches",
+  "mismatch",
+  "none",
+  "no_price",
+] as const;
 export type PaymentScheduleMatch = (typeof PAYMENT_SCHEDULE_MATCHES)[number];
 
 export type PaymentScheduleState = {
@@ -654,18 +699,24 @@ type StatusRow = {
  * Schedule status of enrolments (at most 1000 ids). Enrolments the context may not read tuition
  * for (teacher, HR, other branches, non-staff actors), and ids that are not UUIDs, are absent.
  */
-export async function getPaymentScheduleStatus(tx: Tx, enrolmentIds: readonly string[]): Promise<PaymentScheduleState[]> {
+export async function getPaymentScheduleStatus(
+  tx: Tx,
+  enrolmentIds: readonly string[],
+): Promise<PaymentScheduleState[]> {
   const ids = enrolmentIds.filter((id) => UUID_RE.test(id));
   if (ids.length === 0) return [];
   const list = sql.join(
     ids.map((id) => sql`${id}`),
     sql`, `,
   );
-  const r = (await tx.execute(sql`select * from app_payment_schedule_status(array[${list}]::uuid[])`)) as unknown as StatusRow[];
+  const r = (await tx.execute(
+    sql`select * from app_payment_schedule_status(array[${list}]::uuid[])`,
+  )) as unknown as StatusRow[];
   return r.map((x) => ({
     enrolmentId: x.enrolment_id,
     branchId: x.branch_id,
-    agreedPriceVnd: x.agreed_price_vnd === null ? null : Number(x.agreed_price_vnd),
+    agreedPriceVnd:
+      x.agreed_price_vnd === null ? null : Number(x.agreed_price_vnd),
     scheduledVnd: Number(x.scheduled_vnd),
     instalmentCount: x.instalment_count,
     match: x.status,
@@ -716,7 +767,10 @@ type AllocationRow = {
  * not read tuition for, enrolments without instalments, and ids that are not UUIDs are absent
  * from the map.
  */
-export async function getInstalmentAllocation(tx: Tx, enrolmentIds: readonly string[]): Promise<Map<string, ScheduledInstalment[]>> {
+export async function getInstalmentAllocation(
+  tx: Tx,
+  enrolmentIds: readonly string[],
+): Promise<Map<string, ScheduledInstalment[]>> {
   const ids = enrolmentIds.filter((id) => UUID_RE.test(id));
   const out = new Map<string, ScheduledInstalment[]>();
   if (ids.length === 0) return out;
@@ -749,15 +803,25 @@ export async function getInstalmentAllocation(tx: Tx, enrolmentIds: readonly str
  * enrolment's tuition (teacher, HR: 403; another branch or tenant: 404; the caller tells them
  * apart with can() first).
  */
-export async function getPaymentSchedule(tx: Tx, enrolmentId: string): Promise<PaymentSchedule | null> {
-  return (await getPaymentSchedules(tx, [enrolmentId])).get(enrolmentId.toLowerCase()) ?? null;
+export async function getPaymentSchedule(
+  tx: Tx,
+  enrolmentId: string,
+): Promise<PaymentSchedule | null> {
+  return (
+    (await getPaymentSchedules(tx, [enrolmentId])).get(
+      enrolmentId.toLowerCase(),
+    ) ?? null
+  );
 }
 
 /**
  * Schedules of several enrolments (at most 1000 ids) in three queries, by enrolment id. Enrolments
  * the context may not read tuition for are absent, as with getPaymentSchedule.
  */
-export async function getPaymentSchedules(tx: Tx, enrolmentIds: readonly string[]): Promise<Map<string, PaymentSchedule>> {
+export async function getPaymentSchedules(
+  tx: Tx,
+  enrolmentIds: readonly string[],
+): Promise<Map<string, PaymentSchedule>> {
   const out = new Map<string, PaymentSchedule>();
   const [statuses, tuitions, allocation] = [
     await getPaymentScheduleStatus(tx, enrolmentIds),
@@ -814,9 +878,14 @@ export async function replacePaymentSchedule(
   request?: AuditRequest,
 ): Promise<ReplacedPaymentSchedule> {
   for (const i of input.instalments) {
-    if (!Number.isSafeInteger(i.amountVnd)) throw new RangeError("amountVnd must be a whole number of VND");
+    if (!Number.isSafeInteger(i.amountVnd))
+      throw new RangeError("amountVnd must be a whole number of VND");
   }
-  const items = input.instalments.map((i) => ({ id: i.id ?? null, dueDate: i.dueDate, amountVnd: i.amountVnd }));
+  const items = input.instalments.map((i) => ({
+    id: i.id ?? null,
+    dueDate: i.dueDate,
+    amountVnd: i.amountVnd,
+  }));
   const [r] = (await tx.execute(
     sql`select * from app_replace_payment_schedule(${input.enrolmentId}::uuid, ${input.expectedStamp}, ${JSON.stringify(items)}::jsonb)`,
   )) as unknown as {

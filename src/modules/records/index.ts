@@ -43,7 +43,11 @@ export {
   type RecordPaymentInput,
   type VoidedPayment,
 } from "./payments";
-export { getReceipt, recordReceiptDownload, type ReceiptView } from "./receipts";
+export {
+  getReceipt,
+  recordReceiptDownload,
+  type ReceiptView,
+} from "./receipts";
 export {
   exportTuitionLedger,
   listTuitionLedger,
@@ -65,7 +69,11 @@ export {
   type TuitionLedgerCursor,
   type TuitionLedgerFilter,
 } from "./ledger-params";
-export { getRegistrationForm, recordRegistrationFormPrint, type RegistrationForm } from "./registration-form";
+export {
+  getRegistrationForm,
+  recordRegistrationFormPrint,
+  type RegistrationForm,
+} from "./registration-form";
 export { policyBlocks, type PolicyBlock } from "./registration-form-policy";
 export {
   EARNED_TUITION_DB_ERRORS,

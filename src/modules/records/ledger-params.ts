@@ -2,7 +2,12 @@
 // rules are unit tested and shared by the page, the export route and their tests.
 // architecture.md §4, "Migrated: tuition ledger".
 import { z } from "zod";
-import { ENROLMENT_STATUSES, TUITION_STATUSES, type EnrolmentStatus, type TuitionStatus } from "@/db/schema";
+import {
+  ENROLMENT_STATUSES,
+  TUITION_STATUSES,
+  type EnrolmentStatus,
+  type TuitionStatus,
+} from "@/db/schema";
 
 /** Rows per screen page. */
 export const TUITION_LEDGER_PAGE_SIZE = 50;
@@ -53,24 +58,44 @@ export const tuitionLedgerFilterSchema = z
     dueFrom: z.iso.date().nullish(),
     dueTo: z.iso.date().nullish(),
   })
-  .refine((f) => !f.dueFrom || !f.dueTo || f.dueFrom <= f.dueTo, { path: ["dueTo"], message: "range" });
+  .refine((f) => !f.dueFrom || !f.dueTo || f.dueFrom <= f.dueTo, {
+    path: ["dueTo"],
+    message: "range",
+  });
 
 /** Keyset position: the last row's sort name (folded student name), student id and enrolment id. */
-export type TuitionLedgerCursor = { sortName: string; studentId: string; enrolmentId: string };
+export type TuitionLedgerCursor = {
+  sortName: string;
+  studentId: string;
+  enrolmentId: string;
+};
 
 /** Opaque cursor: base64url of the last row's three sort keys. */
 export function encodeTuitionLedgerCursor(c: TuitionLedgerCursor): string {
-  return Buffer.from(JSON.stringify([c.sortName, c.studentId, c.enrolmentId]), "utf8").toString("base64url");
+  return Buffer.from(
+    JSON.stringify([c.sortName, c.studentId, c.enrolmentId]),
+    "utf8",
+  ).toString("base64url");
 }
 
 /** The cursor, or null when absent or malformed (the page then starts from the top). */
-export function decodeTuitionLedgerCursor(raw: string | null | undefined): TuitionLedgerCursor | null {
+export function decodeTuitionLedgerCursor(
+  raw: string | null | undefined,
+): TuitionLedgerCursor | null {
   if (!raw || raw.length > 1200) return null;
   try {
-    const v: unknown = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
-    const parsed = z.tuple([z.string().max(600), z.uuid(), z.uuid()]).safeParse(v);
+    const v: unknown = JSON.parse(
+      Buffer.from(raw, "base64url").toString("utf8"),
+    );
+    const parsed = z
+      .tuple([z.string().max(600), z.uuid(), z.uuid()])
+      .safeParse(v);
     return parsed.success
-      ? { sortName: parsed.data[0], studentId: parsed.data[1].toLowerCase(), enrolmentId: parsed.data[2].toLowerCase() }
+      ? {
+          sortName: parsed.data[0],
+          studentId: parsed.data[1].toLowerCase(),
+          enrolmentId: parsed.data[2].toLowerCase(),
+        }
       : null;
   } catch {
     return null;

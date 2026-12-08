@@ -18,14 +18,32 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
 const courses = A.records.courses;
-const STARTERS = courses.find((c) => c.billingUnit === "sessions" && c.branchIds.includes(B1) && c.branchIds.length === 2)!;
-const OTHER_B1 = courses.find((c) => c.billingUnit === "sessions" && c.id !== STARTERS.id && c.branchIds.includes(B1))!;
+const STARTERS = courses.find(
+  (c) =>
+    c.billingUnit === "sessions" &&
+    c.branchIds.includes(B1) &&
+    c.branchIds.length === 2,
+)!;
+const OTHER_B1 = courses.find(
+  (c) =>
+    c.billingUnit === "sessions" &&
+    c.id !== STARTERS.id &&
+    c.branchIds.includes(B1),
+)!;
 const MONTHS = courses.find((c) => c.billingUnit === "months")!;
-const TEACHER_B1 = A.records.schedule.teachers.find((t) => t.branchIds.includes(B1))!;
+const TEACHER_B1 = A.records.schedule.teachers.find((t) =>
+  t.branchIds.includes(B1),
+)!;
 
 const ctx = (role: StaffRole): StaffContext => {
   const u = A.users.find((x) => x.role === role)!;
-  return { actorType: "user", tenantId: A.id, userId: u.id, role, branchIds: role === "owner" ? A.branches.map((b) => b.id) : u.branchIds };
+  return {
+    actorType: "user",
+    tenantId: A.id,
+    userId: u.id,
+    role,
+    branchIds: role === "owner" ? A.branches.map((b) => b.id) : u.branchIds,
+  };
 };
 
 let app: { db: Db; close: () => Promise<void> };
@@ -37,7 +55,10 @@ afterAll(async () => {
 });
 
 class Rollback extends Error {}
-async function inRollback<T>(c: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
+async function inRollback<T>(
+  c: StaffContext,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
   let out: T | undefined;
   await withTenant(
     c,
@@ -51,14 +72,24 @@ async function inRollback<T>(c: StaffContext, fn: (tx: Tx) => Promise<T>): Promi
   });
   return out as T;
 }
-const rows = async <T,>(tx: Tx, q: ReturnType<typeof sql>) => (await tx.execute(q)) as unknown as T[];
+const rows = async <T>(tx: Tx, q: ReturnType<typeof sql>) =>
+  (await tx.execute(q)) as unknown as T[];
 let seq = 0;
 const tag = () => `ES-${++seq}-${Date.now().toString(36)}`;
 const pay = (enrolmentId: string, amount: number, day: string) =>
   sql`select * from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash', ${`${day}T00:00:00+07:00`}::timestamptz,
         'Nhập bù phiếu thu cũ (mẫu)', false, ${randomUUID()}::uuid)`;
 
-async function enrol(tx: Tx, o: { branchId: string; courseId: string; start: string; price: number | null; sessionsPurchased?: number }) {
+async function enrol(
+  tx: Tx,
+  o: {
+    branchId: string;
+    courseId: string;
+    start: string;
+    price: number | null;
+    sessionsPurchased?: number;
+  },
+) {
   const code = tag();
   const [s] = await rows<{ id: string }>(
     tx,
@@ -79,8 +110,18 @@ async function enrol(tx: Tx, o: { branchId: string; courseId: string; start: str
 }
 
 /** 10 sessions for 10 000 000 at branch 1: 3 used in January, 2 more in February; paid 4M (Jan 3) and 3M (Feb 10). */
-async function sessionScenario(tx: Tx, price: number | null = 10_000_000, sessionsPurchased = 10) {
-  const { enrolmentId, studentId } = await enrol(tx, { branchId: B1, courseId: STARTERS.id, start: "2026-01-05", price, sessionsPurchased });
+async function sessionScenario(
+  tx: Tx,
+  price: number | null = 10_000_000,
+  sessionsPurchased = 10,
+) {
+  const { enrolmentId, studentId } = await enrol(tx, {
+    branchId: B1,
+    courseId: STARTERS.id,
+    start: "2026-01-05",
+    price,
+    sessionsPurchased,
+  });
   const code = tag();
   const [c] = await rows<{ id: string }>(
     tx,
@@ -116,42 +157,94 @@ async function sessionScenario(tx: Tx, price: number | null = 10_000_000, sessio
 
 /** Three months from Jan 1 for 9 000 000 (90 days) at branch 2, paid in full Jan 1, paused Jan 11-20. */
 async function monthScenario(tx: Tx) {
-  const { enrolmentId } = await enrol(tx, { branchId: B2, courseId: MONTHS.id, start: "2026-01-01", price: 9_000_000 });
+  const { enrolmentId } = await enrol(tx, {
+    branchId: B2,
+    courseId: MONTHS.id,
+    start: "2026-01-01",
+    price: 9_000_000,
+  });
   await tx.execute(pay(enrolmentId, 9_000_000, "2026-01-01"));
   await tx.execute(sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason)
                        values (${A.id}, ${B2}, ${enrolmentId}, '2026-01-11', '2026-01-20', 'Gia đình đi xa (mẫu)')`);
   return { enrolmentId };
 }
 
-const line = (lines: EarnedTuitionLine[], id: string) => lines.find((l) => l.enrolmentId === id);
-const sum = (lines: EarnedTuitionLine[], k: "earnedInPeriodVnd" | "earnedToDateVnd" | "paidVnd" | "receivedNotEarnedVnd" | "earnedNotPaidVnd") =>
-  lines.filter((l) => !l.noPrice).reduce((s, l) => s + (l[k] ?? 0), 0);
+const line = (lines: EarnedTuitionLine[], id: string) =>
+  lines.find((l) => l.enrolmentId === id);
+const sum = (
+  lines: EarnedTuitionLine[],
+  k:
+    | "earnedInPeriodVnd"
+    | "earnedToDateVnd"
+    | "paidVnd"
+    | "receivedNotEarnedVnd"
+    | "earnedNotPaidVnd",
+) => lines.filter((l) => !l.noPrice).reduce((s, l) => s + (l[k] ?? 0), 0);
 
 describe("getEarnedTuition", () => {
   it("is refused for sales, HR and teachers (ForbiddenError, no query) and for a branch the manager does not hold", async () => {
     for (const role of ["sales", "hr", "teacher"] as const)
       await inRollback(ctx(role), async (tx) => {
-        await expect(getEarnedTuition(tx, ctx(role), { branchIds: ctx(role).branchIds.slice(0, 1), month: "2026-01" })).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(
+          getEarnedTuition(tx, ctx(role), {
+            branchIds: ctx(role).branchIds.slice(0, 1),
+            month: "2026-01",
+          }),
+        ).rejects.toBeInstanceOf(ForbiddenError);
       });
     await inRollback(ctx("branch_manager"), async (tx) => {
-      await expect(getEarnedTuition(tx, ctx("branch_manager"), { branchIds: [B2], month: "2026-01" })).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(
+        getEarnedTuition(tx, ctx("branch_manager"), {
+          branchIds: [B2],
+          month: "2026-01",
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenError);
     });
+  });
+
+  it("an empty branch list is still refused for HR and teachers (AC6)", async () => {
+    for (const role of ["hr", "teacher", "sales"] as const)
+      await inRollback(ctx(role), async (tx) => {
+        await expect(
+          getEarnedTuition(tx, ctx(role), { branchIds: [], month: "2026-01" }),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+      });
   });
 
   it("an empty branch list returns an empty report; a bad month is rejected", async () => {
     await inRollback(ctx("owner"), async (tx) => {
-      const r = await getEarnedTuition(tx, ctx("owner"), { branchIds: [], month: "2026-02" });
-      expect(r).toMatchObject({ month: "2026-02", from: "2026-02-01", to: "2026-02-28", lines: [], rounding: { unitVnd: 1, mode: "nearest" } });
+      const r = await getEarnedTuition(tx, ctx("owner"), {
+        branchIds: [],
+        month: "2026-02",
+      });
+      expect(r).toMatchObject({
+        month: "2026-02",
+        from: "2026-02-01",
+        to: "2026-02-28",
+        lines: [],
+        rounding: { unitVnd: 1, mode: "nearest" },
+      });
       expect(r.totals.lineCount).toBe(0);
-      await expect(getEarnedTuition(tx, ctx("owner"), { branchIds: [B1], month: "2026-13" })).rejects.toThrow();
+      await expect(
+        getEarnedTuition(tx, ctx("owner"), {
+          branchIds: [B1],
+          month: "2026-13",
+        }),
+      ).rejects.toThrow();
     });
   });
 
   it("sessions: earned per month, received-not-earned, and the months add up", async () => {
     await inRollback(ctx("owner"), async (tx) => {
       const s = await sessionScenario(tx);
-      const jan = await getEarnedTuition(tx, ctx("owner"), { branchIds: [B1], month: "2026-01" });
-      const feb = await getEarnedTuition(tx, ctx("owner"), { branchIds: [B1], month: "2026-02" });
+      const jan = await getEarnedTuition(tx, ctx("owner"), {
+        branchIds: [B1],
+        month: "2026-01",
+      });
+      const feb = await getEarnedTuition(tx, ctx("owner"), {
+        branchIds: [B1],
+        month: "2026-02",
+      });
       expect(jan.to).toBe("2026-01-31");
       expect(line(jan.lines, s.enrolmentId)).toMatchObject({
         sessionsUsed: 3,
@@ -169,10 +262,16 @@ describe("getEarnedTuition", () => {
         receivedNotEarnedVnd: 2_000_000,
       });
       for (const r of [jan, feb]) {
-        expect(r.totals.earnedInPeriodVnd).toBe(sum(r.lines, "earnedInPeriodVnd"));
-        expect(r.totals.receivedNotEarnedVnd).toBe(sum(r.lines, "receivedNotEarnedVnd"));
+        expect(r.totals.earnedInPeriodVnd).toBe(
+          sum(r.lines, "earnedInPeriodVnd"),
+        );
+        expect(r.totals.receivedNotEarnedVnd).toBe(
+          sum(r.lines, "receivedNotEarnedVnd"),
+        );
         expect(r.totals.lineCount).toBe(r.lines.length);
-        expect(r.byBranch[B1].earnedToDateVnd).toBe(sum(r.lines, "earnedToDateVnd"));
+        expect(r.byBranch[B1].earnedToDateVnd).toBe(
+          sum(r.lines, "earnedToDateVnd"),
+        );
       }
     });
   });
@@ -180,10 +279,23 @@ describe("getEarnedTuition", () => {
   it("months: a pause reduces the days; the accountant reads both branches", async () => {
     await inRollback(ctx("owner"), async (tx) => {
       const m = await monthScenario(tx);
-      const jan = await getEarnedTuition(tx, ctx("accountant"), { branchIds: [B1, B2], month: "2026-01" });
-      expect(line(jan.lines, m.enrolmentId)).toMatchObject({ earnedInPeriodVnd: 2_100_000, paidVnd: 9_000_000, receivedNotEarnedVnd: 6_900_000 });
-      const feb = await getEarnedTuition(tx, ctx("accountant"), { branchIds: [B2], month: "2026-02" });
-      expect(line(feb.lines, m.enrolmentId)).toMatchObject({ earnedInPeriodVnd: 2_800_000, earnedToDateVnd: 4_900_000 });
+      const jan = await getEarnedTuition(tx, ctx("accountant"), {
+        branchIds: [B1, B2],
+        month: "2026-01",
+      });
+      expect(line(jan.lines, m.enrolmentId)).toMatchObject({
+        earnedInPeriodVnd: 2_100_000,
+        paidVnd: 9_000_000,
+        receivedNotEarnedVnd: 6_900_000,
+      });
+      const feb = await getEarnedTuition(tx, ctx("accountant"), {
+        branchIds: [B2],
+        month: "2026-02",
+      });
+      expect(line(feb.lines, m.enrolmentId)).toMatchObject({
+        earnedInPeriodVnd: 2_800_000,
+        earnedToDateVnd: 4_900_000,
+      });
       expect(Object.keys(feb.byBranch)).toEqual([B2]);
     });
   });
@@ -197,12 +309,29 @@ describe("getEarnedTuition", () => {
         sql`select * from app_request_refund(${m.enrolmentId}::uuid, 3000000::bigint, 3000000::bigint, null::integer, true,
               '2026-02-15'::date, 'Gia đình chuyển nhà (mẫu)', 'cash', '2026-02-20T00:00:00+07:00'::timestamptz, ${randomUUID()}::uuid)`,
       );
-      const feb = await getEarnedTuition(tx, ctx("owner"), { branchIds: [B2], month: "2026-02" });
+      const feb = await getEarnedTuition(tx, ctx("owner"), {
+        branchIds: [B2],
+        month: "2026-02",
+      });
       const l = line(feb.lines, m.enrolmentId)!;
       // Jan 21 days + Feb 1-14 = 35 days = 3 500 000 (price 9M, released 3M: cap 6M not reached).
-      expect(l).toMatchObject({ endOn: "2026-02-15", endReason: "refund", earnedToDateVnd: 3_500_000, earnedInPeriodVnd: 1_400_000, paidVnd: 6_000_000, receivedNotEarnedVnd: 2_500_000 });
-      const mar = await getEarnedTuition(tx, ctx("owner"), { branchIds: [B2], month: "2026-03" });
-      expect(line(mar.lines, m.enrolmentId)).toMatchObject({ earnedInPeriodVnd: 0, earnedToDateVnd: 3_500_000, receivedNotEarnedVnd: 2_500_000 });
+      expect(l).toMatchObject({
+        endOn: "2026-02-15",
+        endReason: "refund",
+        earnedToDateVnd: 3_500_000,
+        earnedInPeriodVnd: 1_400_000,
+        paidVnd: 6_000_000,
+        receivedNotEarnedVnd: 2_500_000,
+      });
+      const mar = await getEarnedTuition(tx, ctx("owner"), {
+        branchIds: [B2],
+        month: "2026-03",
+      });
+      expect(line(mar.lines, m.enrolmentId)).toMatchObject({
+        earnedInPeriodVnd: 0,
+        earnedToDateVnd: 3_500_000,
+        receivedNotEarnedVnd: 2_500_000,
+      });
     });
   });
 
@@ -215,19 +344,45 @@ describe("getEarnedTuition", () => {
               '2026-02-05'::date, null::integer, null::bigint, null::uuid, 2000000::bigint, 4000000::bigint,
               null::integer, 'Chuyển theo nguyện vọng (mẫu)', ${randomUUID()}::uuid)`,
       );
-      const feb = await getEarnedTuition(tx, ctx("owner"), { branchIds: [B1], month: "2026-02" });
+      const feb = await getEarnedTuition(tx, ctx("owner"), {
+        branchIds: [B1],
+        month: "2026-02",
+      });
       // Attendance of Feb 2 counts, Feb 9 is after the transfer: 4 used; 4M of the price released.
-      expect(line(feb.lines, s.enrolmentId)).toMatchObject({ endReason: "transfer", sessionsUsed: 4, earnedToDateVnd: 4_000_000, paidVnd: 5_000_000 });
-      expect(line(feb.lines, t.to_enrolment_id)).toMatchObject({ earnedToDateVnd: 0, paidVnd: 2_000_000, receivedNotEarnedVnd: 2_000_000 });
+      expect(line(feb.lines, s.enrolmentId)).toMatchObject({
+        endReason: "transfer",
+        sessionsUsed: 4,
+        earnedToDateVnd: 4_000_000,
+        paidVnd: 5_000_000,
+      });
+      expect(line(feb.lines, t.to_enrolment_id)).toMatchObject({
+        earnedToDateVnd: 0,
+        paidVnd: 2_000_000,
+        receivedNotEarnedVnd: 2_000_000,
+      });
     });
   });
 
   it("no price: kept (active in the month), counted, left out of the amounts", async () => {
     await inRollback(ctx("owner"), async (tx) => {
-      const { enrolmentId } = await enrol(tx, { branchId: B1, courseId: STARTERS.id, start: "2026-01-05", price: null });
-      const r = await getEarnedTuition(tx, ctx("owner"), { branchIds: [B1], month: "2026-01" });
-      expect(line(r.lines, enrolmentId)).toMatchObject({ noPrice: true, earnedToDateVnd: null, receivedNotEarnedVnd: null });
-      expect(r.totals.noPriceCount).toBe(r.lines.filter((l) => l.noPrice).length);
+      const { enrolmentId } = await enrol(tx, {
+        branchId: B1,
+        courseId: STARTERS.id,
+        start: "2026-01-05",
+        price: null,
+      });
+      const r = await getEarnedTuition(tx, ctx("owner"), {
+        branchIds: [B1],
+        month: "2026-01",
+      });
+      expect(line(r.lines, enrolmentId)).toMatchObject({
+        noPrice: true,
+        earnedToDateVnd: null,
+        receivedNotEarnedVnd: null,
+      });
+      expect(r.totals.noPriceCount).toBe(
+        r.lines.filter((l) => l.noPrice).length,
+      );
       expect(r.totals.noPriceCount).toBeGreaterThan(0);
     });
   });
@@ -240,14 +395,27 @@ describe("getEarnedTuition", () => {
                        on conflict (tenant_id, key) do update set value = excluded.value`);
       await setting("money.rounding_unit_vnd", 1000);
       await setting("money.rounding_mode", "up");
-      const r = await getEarnedTuition(tx, ctx("owner"), { branchIds: [B1], month: "2026-01" });
+      const r = await getEarnedTuition(tx, ctx("owner"), {
+        branchIds: [B1],
+        month: "2026-01",
+      });
       expect(r.rounding).toEqual({ unitVnd: 1000, mode: "up" });
-      expect(line(r.lines, s.enrolmentId)).toMatchObject({ earnedToDateVnd: 4_286_000, sessionsUsed: 3 });
+      expect(line(r.lines, s.enrolmentId)).toMatchObject({
+        earnedToDateVnd: 4_286_000,
+        sessionsUsed: 3,
+      });
       await setting("money.rounding_mode", "down");
-      const down = await getEarnedTuition(tx, ctx("owner"), { branchIds: [B1], month: "2026-01" });
-      expect(line(down.lines, s.enrolmentId)).toMatchObject({ earnedToDateVnd: 4_285_000 });
+      const down = await getEarnedTuition(tx, ctx("owner"), {
+        branchIds: [B1],
+        month: "2026-01",
+      });
+      expect(line(down.lines, s.enrolmentId)).toMatchObject({
+        earnedToDateVnd: 4_285_000,
+      });
       // The last session earns exactly the price whatever the rule: 7 of 7.
-      expect(down.totals.earnedToDateVnd).toBe(sum(down.lines, "earnedToDateVnd"));
+      expect(down.totals.earnedToDateVnd).toBe(
+        sum(down.lines, "earnedToDateVnd"),
+      );
       expect(r.totals.earnedToDateVnd).toBe(sum(r.lines, "earnedToDateVnd"));
     });
   });
