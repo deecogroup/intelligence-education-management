@@ -6,7 +6,15 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
-import { MESSAGE_TYPES, type StaffRole } from "@/db/schema";
+import {
+  MESSAGE_RELATED_TYPE_OF,
+  MESSAGE_RELATED_TYPES,
+  MESSAGE_TYPES,
+  MESSAGE_TYPES_BY_ROLE,
+  STAFF_ROLES,
+  type MessageType,
+  type StaffRole,
+} from "@/db/schema";
 import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { anonymousContext, type RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
@@ -98,29 +106,82 @@ function recipientIn(branchId: string, t = A, enrolled?: boolean) {
   return { studentId: link.studentId, guardianId: link.guardianId };
 }
 
+const MADE_UP_ID = "00000000-0000-4000-8000-0000000f0009";
+/** The seed teacher's profile id (tenant A). */
+const myTeacherId = (t = A) => t.records.schedule.teachers.find((x) => x.appUserId === userOf("teacher", t).id)!.id;
+const isMine = (x: { teacherId: string; substituteTeacherId: string | null }, t = A) =>
+  [x.teacherId, x.substituteTeacherId].includes(myTeacherId(t));
+
+/** A message type of `role` about a record of `relatedType` (else any type about it, else absent_notice). */
+function typeFor(role: StaffRole, relatedType: string): MessageType {
+  const about = (list: readonly MessageType[]) => list.find((x) => MESSAGE_RELATED_TYPE_OF[x] === relatedType);
+  return about(MESSAGE_TYPES_BY_ROLE[role]) ?? about(MESSAGE_TYPES) ?? "absent_notice";
+}
+
+/**
+ * The seed record of the kind `type` is about, belonging to `studentId` in `branchId` (for a
+ * teacher: one of their own sessions); a made-up id when there is none.
+ */
+function relatedFor(t: typeof A, role: StaffRole, branchId: string, type: MessageType, studentId: string) {
+  const sc = t.records.schedule;
+  const rt = MESSAGE_RELATED_TYPE_OF[type];
+  const onRoster = (classId: string) => sc.classEnrolments.some((ce) => ce.classId === classId && ce.studentId === studentId);
+  const session = sc.sessions.find((x) => x.branchId === branchId && onRoster(x.classId) && (role !== "teacher" || isMine(x, t)));
+  const ids: Record<string, string | undefined> = {
+    student: studentId,
+    enrolment: t.records.enrolments.find((e) => e.studentId === studentId && e.branchId === branchId)?.id,
+    absence_report: sc.absenceReports.find((a) => a.studentId === studentId && a.branchId === branchId)?.id,
+    class_session: session?.id,
+    lesson_report: sc.lessonReports.find((l) => l.branchId === branchId && onRoster(l.classId))?.id,
+    exercise: sc.exercises.find((x) => x.branchId === branchId && onRoster(sc.lessonReports.find((l) => l.id === x.lessonReportId)!.classId))?.id,
+  };
+  return { type: rt, id: ids[rt] ?? MADE_UP_ID };
+}
+
+/**
+ * The default recipient of `role` in `branchId`, with a linked guardian: for a teacher a student
+ * on the roster of one of their own sessions there; for the others a student of the branch with
+ * an enrolment there (the default payment reminder names it).
+ */
+function defaultRecipient(t: typeof A, role: StaffRole, branchId: string) {
+  if (role !== "teacher") return recipientIn(branchId, t, true);
+  const sc = t.records.schedule;
+  const link = t.records.studentGuardians.find((l) =>
+    sc.sessions.some(
+      (x) =>
+        x.branchId === branchId &&
+        isMine(x, t) &&
+        sc.classEnrolments.some((ce) => ce.classId === x.classId && ce.studentId === l.studentId),
+    ),
+  )!;
+  return { studentId: link.studentId, guardianId: link.guardianId };
+}
+
 /**
  * The enqueue statement slice code runs on behalf of a staff member (#80), idempotent: a request
  * only, no params and no occasion. A teacher context enqueues student recipients only (it may
- * not see family links), so `kind` defaults to `student` for teachers. The related record
- * defaults to the student themselves (always theirs); `related` names another one.
+ * not see family links), so `kind` defaults to `student` for teachers. By default a type the
+ * role may trigger (teacher: absent notice about their own session; others: payment reminder
+ * about the student's enrolment), and the seed record that type is about (`relatedFor`);
+ * `related` names another record (the type then follows it, `typeFor`).
  */
 function enqueue(
   t: typeof A,
   role: StaffRole,
   branchId: string,
   {
-    type = "absent_notice",
+    related = undefined as { type: string; id: string } | undefined,
+    type = (related ? typeFor(role, related.type) : role === "teacher" ? "absent_notice" : "payment_reminder") as MessageType,
     kind = (role === "teacher" ? "student" : "guardian") as "guardian" | "student",
-    recipient = recipientIn(branchId, t),
+    recipient = defaultRecipient(t, role, branchId),
     extra = sql``,
     extraValues = sql``,
     requestedBy = userOf(role, t).id,
     onConflict = true,
-    related = undefined as { type: string; id: string } | undefined,
   } = {},
 ) {
   const { studentId, guardianId } = recipient;
-  const rel = related ?? { type: "student", id: studentId };
+  const rel = related ?? relatedFor(t, role, branchId, type, studentId);
   return sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id,
                                   related_type, related_id, requested_by ${extra})
              values (${t.id}, ${branchId}, ${type}, ${kind}, ${studentId}, ${kind === "guardian" ? guardianId : null},
@@ -321,7 +382,13 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
 
   it("after a transfer, the old branch may still message the student about its enrolment there", async () => {
     // A student of branch 1 with an enrolment there moves to branch 2 (enrolments keep their branch).
-    const moved = recipientIn(B1, A, true);
+    // Not the student the seed already sent a consent request (seedMessages: the first link).
+    const moved = A.records.studentGuardians.find(
+      (l) =>
+        l.studentId !== recipientIn(B1).studentId &&
+        A.records.students.find((s) => s.id === l.studentId)?.branchId === B1 &&
+        A.records.enrolments.some((e) => e.studentId === l.studentId && e.branchId === B1),
+    )!;
     const enrolmentThere = A.records.enrolments.find((e) => e.studentId === moved.studentId && e.branchId === B1)!;
     const r = await inRolledBack(staff("owner"), async (tx) => {
       await tx.execute(sql`update student set branch_id = ${B2} where id = ${moved.studentId}`);
@@ -335,7 +402,7 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
         }),
       );
       await setRequestContext(tx, staff("sales")); // branch 2 only: the new home branch
-      const newBranch = await affected(tx, enqueue(A, "sales", B2, { type: "payment_reminder", recipient: moved }));
+      const newBranch = await affected(tx, enqueue(A, "sales", B2, { type: "consent_request", recipient: moved }));
       return { oldBranch, newBranch };
     });
     expect(r).toEqual({ oldBranch: 1, newBranch: 1 });
@@ -376,10 +443,20 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
     // Y: another branch-1 student, not on that class's roster, with an absence report of their own.
     const absence = sc.absenceReports.find((a) => a.branchId === B1 && a.studentId !== X && homeB1(a.studentId) && !onRoster(report.classId, a.studentId))!;
     const Y = absence.studentId;
+    // A message about the student themselves is a consent request, to a guardian (CHECKs): a
+    // guardian other than the one the seed already asked (seedMessages), else any.
+    const seeded = recipientIn(B1);
+    const links = (id: string) => A.records.studentGuardians.filter((l) => l.studentId === id);
+    const guardianOf = (id: string) =>
+      (links(id).find((l) => !(l.studentId === seeded.studentId && l.guardianId === seeded.guardianId)) ?? links(id)[0])
+        .guardianId;
+    const Z = A.records.studentGuardians.find((l) => homeB1(l.studentId) && l.studentId !== seeded.studentId)!.studentId;
     const as = (studentId: string, related: { type: string; id: string }, role: StaffRole = "owner") =>
-      enqueue(A, role, B1, { kind: "student", recipient: { studentId, guardianId: "" }, related });
+      related.type === "student"
+        ? enqueue(A, role, B1, { kind: "guardian", recipient: { studentId, guardianId: guardianOf(studentId) }, related })
+        : enqueue(A, role, B1, { kind: "student", recipient: { studentId, guardianId: "" }, related });
     const own: [string, string, { type: string; id: string }][] = [
-      ["X", X, { type: "student", id: X }],
+      ["Z", Z, { type: "student", id: Z }],
       ["X", X, { type: "enrolment", id: xEnrolment.id }],
       ["X", X, { type: "class_session", id: session.id }],
       ["X", X, { type: "lesson_report", id: report.id }],
@@ -388,7 +465,7 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
     ];
 
     it("the seed fixture has what the cases need", () => {
-      expect([X, Y, xEnrolment, absence].every(Boolean)).toBe(true);
+      expect([X, Y, Z, xEnrolment, absence].every(Boolean)).toBe(true);
       expect(X).not.toBe(Y);
     });
 
@@ -408,7 +485,7 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
       for (const [, owner, related] of own) {
         const other = owner === X ? Y : X;
         for (const role of ["owner", "branch_manager", "accountant"] as const) {
-          const q = enqueue(A, role, B1, { kind: "student", recipient: { studentId: other, guardianId: "" }, related });
+          const q = as(other, related, role);
           const r = await failsIn(staff(role), q);
           expect(r.message, `${role} ${JSON.stringify(related)}`).toMatch(/row-level security/);
         }
@@ -442,10 +519,125 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
       expect(await inRolledBack(staff("owner"), (tx) => affected(tx, byOwner))).toBe(1);
     });
 
+    it("a teacher cannot name an absence report or an enrolment, not even through the definer directly (S1, review of #74)", async () => {
+      // The definer bypasses the iem_app-only absence_report_select; it repeats its condition.
+      const belongs = (c: RequestContext, type: string, id: string, studentId: string) =>
+        withTenant(
+          c,
+          async (tx) =>
+            (await rows<{ ok: boolean }>(tx, sql`select app_message_related_belongs(${type}, ${id}, ${studentId}, ${B1}) as ok`))[0].ok,
+          app.db,
+        );
+      expect(await belongs(staff("owner"), "absence_report", absence.id, Y)).toBe(true);
+      expect(await belongs(staff("branch_manager"), "absence_report", absence.id, Y)).toBe(true);
+      expect(await belongs(staff("teacher"), "absence_report", absence.id, Y)).toBe(false);
+      expect(await belongs(staff("owner"), "enrolment", xEnrolment.id, X)).toBe(true);
+      expect(await belongs(staff("teacher"), "enrolment", xEnrolment.id, X)).toBe(false);
+      // The teacher's own app role does not read absence reports either.
+      expect(await count(staff("teacher"), sql`select count(*)::int as n from absence_report`)).toBe(0);
+      // And the insert is refused (the type is not a teacher's, and the record check fails).
+      const q = enqueue(A, "teacher", B1, {
+        type: "absence_confirmation",
+        recipient: { studentId: Y, guardianId: "" },
+        related: { type: "absence_report", id: absence.id },
+      });
+      expect((await failsIn(staff("teacher"), q)).message).toMatch(/row-level security/);
+    });
+
     it("the system actor is not checked at insert (the worker re-checks before rendering, ADR 0011 §3)", async () => {
       const q = sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id)
                     values (${A.id}, ${B1}, 'lesson_report_ready', 'student', ${Y}, 'lesson_report', ${report.id})`;
       expect(await inRolledBack(system(), (tx) => affected(tx, q))).toBe(1);
+    });
+  });
+
+  describe("who may trigger which type (review of #74: no tuition messages from teachers)", () => {
+    it("app_message_type_allowed is MESSAGE_TYPES_BY_ROLE, for every role and type; no other actor", async () => {
+      const allowed = async (c: RequestContext) =>
+        (
+          await withTenant(
+            c,
+            (tx) =>
+              rows<{ t: string }>(
+                tx,
+                sql`select t from unnest(${sql.raw(`array[${MESSAGE_TYPES.map((x) => `'${x}'`).join(", ")}]`)}::text[]) as t
+                    where app_message_type_allowed(t) order by t`,
+              ),
+            app.db,
+          )
+        ).map((x) => x.t);
+      for (const role of STAFF_ROLES) {
+        expect(await allowed(staff(role)), role).toEqual([...MESSAGE_TYPES_BY_ROLE[role]].sort());
+      }
+      for (const c of [system(), anonymousContext(A.id)]) expect(await allowed(c), c.actorType).toEqual([]);
+      // Tuition messages only for roles that read tuition (roles.md).
+      for (const type of ["payment_reminder", "overdue_reminder", "renewal_reminder"] as const) {
+        for (const role of ["teacher", "hr"] as const) {
+          expect((MESSAGE_TYPES_BY_ROLE[role] as readonly string[]).includes(type), `${role} ${type}`).toBe(false);
+        }
+      }
+    });
+
+    it("a teacher cannot enqueue a payment, overdue or renewal reminder about a student of their own session", async () => {
+      const { studentId } = defaultRecipient(A, "teacher", B1);
+      const enrolment = A.records.enrolments.find((e) => e.studentId === studentId && e.branchId === B1)!;
+      expect(enrolment).toBeDefined();
+      for (const type of ["payment_reminder", "overdue_reminder", "renewal_reminder"] as const) {
+        const q = enqueue(A, "teacher", B1, { type, related: { type: "enrolment", id: enrolment.id } });
+        expect((await failsIn(staff("teacher"), q)).message, type).toMatch(/row-level security/);
+      }
+      // Nor by pairing a type of theirs with the enrolment (CHECK, every actor).
+      // (RLS is checked before CHECKs, so the teacher sees the policy refusal; the system actor the CHECK.)
+      const paired = enqueue(A, "teacher", B1, { type: "absent_notice", related: { type: "enrolment", id: enrolment.id } });
+      expect((await failsIn(staff("teacher"), paired)).message).toMatch(/row-level security/);
+      const bySystem = sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id)
+                           values (${A.id}, ${B1}, 'absent_notice', 'student', ${studentId}, 'enrolment', ${enrolment.id})`;
+      expect((await failsIn(system(), bySystem)).message).toMatch(/message_type_related_check/);
+      // The same student, about their own session: accepted.
+      expect(await inRolledBack(staff("teacher"), (tx) => affected(tx, enqueue(A, "teacher", B1)))).toBe(1);
+      // The branch manager may send the reminder about that enrolment.
+      const bm = enqueue(A, "branch_manager", B1, {
+        type: "overdue_reminder",
+        recipient: recipientIn(B1, A, true),
+      });
+      expect(await inRolledBack(staff("branch_manager"), (tx) => affected(tx, bm))).toBe(1);
+    });
+
+    it("each role enqueues its own types and is refused the others", async () => {
+      const cases: [StaffRole, string, MessageType, boolean][] = [
+        ["accountant", B1, "payment_reminder", true],
+        ["accountant", B1, "overdue_reminder", true],
+        ["accountant", B1, "renewal_reminder", false],
+        ["accountant", B1, "consent_request", false],
+        ["sales", B2, "renewal_reminder", true],
+        ["sales", B2, "consent_request", true],
+        ["sales", B2, "schedule_change", false],
+        ["sales", B2, "absent_notice", false],
+        ["teacher", B1, "schedule_change", true],
+        ["teacher", B1, "makeup_reminder", true],
+        ["teacher", B1, "consent_request", false],
+      ];
+      // A consent request to a guardian the seed has not asked yet (seedMessages: the first link).
+      const unasked = (branchId: string) =>
+        A.records.studentGuardians.find(
+          (l) => l.studentId !== recipientIn(branchId).studentId && A.records.students.find((s) => s.id === l.studentId)?.branchId === branchId,
+        )!;
+      for (const [role, branchId, type, ok] of cases) {
+        const q = enqueue(A, role, branchId, type === "consent_request" ? { type, recipient: unasked(branchId) } : { type });
+        if (ok) expect(await inRolledBack(staff(role), (tx) => affected(tx, q)), `${role} ${type}`).toBe(1);
+        else expect((await failsIn(staff(role), q)).message, `${role} ${type}`).toMatch(/row-level security/);
+      }
+    });
+
+    it("every type names its own kind of related record, for every actor", async () => {
+      const { studentId } = recipientIn(B1);
+      for (const type of MESSAGE_TYPES) {
+        for (const relatedType of MESSAGE_RELATED_TYPES.filter((r) => r !== MESSAGE_RELATED_TYPE_OF[type])) {
+          const q = sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id)
+                        values (${A.id}, ${B1}, ${type}, 'guardian', ${studentId}, ${recipientIn(B1).guardianId}, ${relatedType}, ${MADE_UP_ID})`;
+          expect((await failsIn(system(), q)).message, `${type} ${relatedType}`).toMatch(/message_type_related_check/);
+        }
+      }
     });
   });
 
@@ -613,13 +805,14 @@ describe("app_message_recipient (system actor only)", () => {
   ) {
     const { studentId, guardianId } = who;
     const ids = ["00000000-0000-4000-800c-000000000001", "00000000-0000-4000-800c-000000000002"];
-    return inRolledBack(staff("owner"), async (tx) => {
-      const ownerId = userOf("owner").id;
+    return inRolledBack(system(), async (tx) => {
+      // A system job's reminders (not checked at insert), then the change as the owner.
       await tx.execute(
-        sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id, requested_by)
-            values (${ids[0]}, ${A.id}, ${B1}, 'schedule_change', 'guardian', ${studentId}, ${guardianId}, 'student', ${studentId}, ${ownerId}),
-                   (${ids[1]}, ${A.id}, ${B1}, 'schedule_change', 'student', ${studentId}, null, 'student', ${studentId}, ${ownerId})`,
+        sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id)
+            values (${ids[0]}, ${A.id}, ${B1}, 'renewal_reminder', 'guardian', ${studentId}, ${guardianId}, 'enrolment', ${MADE_UP_ID}),
+                   (${ids[1]}, ${A.id}, ${B1}, 'renewal_reminder', 'student', ${studentId}, null, 'enrolment', ${MADE_UP_ID})`,
       );
+      await setRequestContext(tx, staff("owner"));
       await change(tx, studentId, guardianId);
       const [phones] = await rows<{ guardian: string | null; student: string | null }>(
         tx,

@@ -2393,6 +2393,54 @@ export const MESSAGE_RELATED_TYPES = [
   "absence_report",
 ] as const;
 export type MessageRelatedType = (typeof MESSAGE_RELATED_TYPES)[number];
+/**
+ * The related record each message type is about (message_type_related_check, 0027, review of
+ * #74): a tuition reminder names an enrolment, never a session or the student, so the worker
+ * renders amounts only from an enrolment, and a care message never names an enrolment.
+ */
+export const MESSAGE_RELATED_TYPE_OF = {
+  absent_notice: "class_session",
+  absence_confirmation: "absence_report",
+  lesson_report_ready: "lesson_report",
+  homework_reminder: "exercise",
+  payment_reminder: "enrolment",
+  overdue_reminder: "enrolment",
+  renewal_reminder: "enrolment",
+  makeup_confirmation: "class_session",
+  makeup_reminder: "class_session",
+  schedule_change: "class_session",
+  consent_request: "student",
+} as const satisfies Record<MessageType, MessageRelatedType>;
+/**
+ * Which message types a signed-in staff role may enqueue (message_insert through
+ * app_message_type_allowed, 0027, ADR 0011 §3; roles.md). Tuition messages (payment, overdue,
+ * renewal) only for roles that see tuition; a teacher only the care messages of their own
+ * sessions; HR none. The system actor (jobs) is not limited by role. Change together with
+ * app_message_type_allowed (tests/db/message-queue.test.ts compares them).
+ */
+export const MESSAGE_TYPES_BY_ROLE = {
+  owner: MESSAGE_TYPES,
+  branch_manager: MESSAGE_TYPES,
+  accountant: ["payment_reminder", "overdue_reminder"],
+  sales: [
+    "absence_confirmation",
+    "makeup_confirmation",
+    "makeup_reminder",
+    "payment_reminder",
+    "overdue_reminder",
+    "renewal_reminder",
+    "consent_request",
+  ],
+  hr: [],
+  teacher: [
+    "absent_notice",
+    "lesson_report_ready",
+    "homework_reminder",
+    "makeup_confirmation",
+    "makeup_reminder",
+    "schedule_change",
+  ],
+} as const satisfies Record<StaffRole, readonly MessageType[]>;
 /** Channels a template is written for; the fake channel renders the `sms` template. */
 export const MESSAGE_TEMPLATE_CHANNELS = ["zalo", "sms"] as const;
 export type MessageTemplateChannel = (typeof MESSAGE_TEMPLATE_CHANNELS)[number];
@@ -2723,6 +2771,14 @@ export const message = pgTable(
       sql`${t.messageType} <> 'consent_request' or ${t.recipientKind} = 'guardian'`,
     ),
     check("message_related_type_check", sql`${t.relatedType} in (${inList(MESSAGE_RELATED_TYPES)})`),
+    // Each type names its own kind of record (MESSAGE_RELATED_TYPE_OF): a payment or overdue
+    // reminder an enrolment, a lesson-report message a lesson report, and so on.
+    check(
+      "message_type_related_check",
+      sql`(${t.messageType} || ':' || ${t.relatedType}) in (${inList(
+        Object.entries(MESSAGE_RELATED_TYPE_OF).map(([type, related]) => `${type}:${related}`),
+      )})`,
+    ),
     check("message_occasion_check", sql`${t.occasion} ~ '^[a-z0-9_]{0,32}$'`),
     check(
       "message_params_check",

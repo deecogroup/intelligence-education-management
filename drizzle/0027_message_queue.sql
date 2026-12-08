@@ -17,15 +17,16 @@
 --   occasion; only the system actor updates (the worker). Final statuses are frozen by
 --   message_guard. Every insert names a recipient of the message's branch
 --   (app_message_recipient_in_branch); a staff insert names a related record of a known type
---   (CHECK) that belongs to that student and branch (app_message_related_belongs). A consent
---   request goes to a guardian only (CHECK).
+--   (CHECK) that belongs to that student and branch (app_message_related_belongs), of a type
+--   their role may trigger (app_message_type_allowed: no tuition messages from teachers). Each
+--   type names its own kind of record (CHECK). A consent request goes to a guardian only (CHECK).
 -- * portal_link_token: sign-in table, token hash only: the system actor creates links, the
 --   anonymous actor reads and uses them and deletes used or expired ones; at most 30 days.
 -- * app_message_recipient(): SECURITY DEFINER, system actor only: phone, link, branch,
 --   recipient choice and consent of a message's recipient for the worker, which reads no
 --   student records itself.
 -- * app_message_recipient_in_branch(), app_message_related_belongs(): SECURITY DEFINER, boolean
---   only, for message_insert. For the first the owner-role read policies on guardian,
+--   only, for message_insert; app_message_type_allowed(): invoker, the role x type table. For the first the owner-role read policies on guardian,
 --   student_guardian and consent_record (0009) also admit the system actor.
 -- No audit actions. Rollback: drizzle/down/0027_message_queue.sql (reversible; the five tables
 -- and their rows are dropped).
@@ -64,6 +65,7 @@ CREATE TABLE "message" (
 	CONSTRAINT "message_recipient_check" CHECK (("message"."recipient_kind" = 'guardian') = ("message"."guardian_id" is not null)),
 	CONSTRAINT "message_consent_request_check" CHECK ("message"."message_type" <> 'consent_request' or "message"."recipient_kind" = 'guardian'),
 	CONSTRAINT "message_related_type_check" CHECK ("message"."related_type" in ('student', 'enrolment', 'class_session', 'lesson_report', 'exercise', 'absence_report')),
+	CONSTRAINT "message_type_related_check" CHECK (("message"."message_type" || ':' || "message"."related_type") in ('absent_notice:class_session', 'absence_confirmation:absence_report', 'lesson_report_ready:lesson_report', 'homework_reminder:exercise', 'payment_reminder:enrolment', 'overdue_reminder:enrolment', 'renewal_reminder:enrolment', 'makeup_confirmation:class_session', 'makeup_reminder:class_session', 'schedule_change:class_session', 'consent_request:student')),
 	CONSTRAINT "message_occasion_check" CHECK ("message"."occasion" ~ '^[a-z0-9_]{0,32}$'),
 	CONSTRAINT "message_params_check" CHECK (jsonb_typeof("message"."params") = 'object' and octet_length("message"."params"::text) <= 4000),
 	CONSTRAINT "message_status_check" CHECK ("message"."status" in ('queued', 'waiting_approval', 'held_quiet_hours', 'sending', 'sent', 'failed', 'skipped_no_consent', 'skipped_disabled')),
@@ -324,7 +326,12 @@ GRANT UPDATE (sending_mode, enabled, version, updated_by, updated_at) ON message
 -- sales) or the system actor: a teacher context enqueues student recipients only.
 -- The related record of a staff request must exist and belong to the student and branch
 -- (app_message_related_belongs, a boolean definer, below), so staff cannot multiply a message
--- under made-up related ids nor name another student's record.
+-- under made-up related ids nor name another student's record. Its type must be one the
+-- staff member's role may trigger (app_message_type_allowed, below; roles.md, ADR 0006): a
+-- teacher, who sees no tuition, cannot enqueue a payment, overdue or renewal reminder, whose
+-- rendered text carries amounts and dates of the family's enrolment. And every message names
+-- the kind of record its type is about (message_type_related_check): a tuition reminder an
+-- enrolment, a lesson-report message a lesson report, etc.
 -- The system actor inserts (reminder jobs) and is the only one who updates (the worker); the
 -- column grant keeps the recipient, type, related record, params and requester fixed for every
 -- caller of the app role, and message_guard does so for every role.
@@ -369,18 +376,28 @@ GRANT EXECUTE ON FUNCTION app_message_recipient_in_branch(uuid, uuid, uuid) TO i
 -- must not file 50 reminders under made-up ids, nor name another student's record, which the
 -- worker would render to this family). Per type (MESSAGE_RELATED_TYPES):
 --   student         the student themselves;
---   enrolment       the enrolment is the student's, in the branch;
---   absence_report  the report is the student's, in the branch;
+--   enrolment       the enrolment is the student's, in the branch, and the caller may read
+--                   tuition there (app_can_read_tuition);
+--   absence_report  the report is the student's, in the branch, and the caller may see
+--                   student records (app_can_see_student_records: the absence_report_select
+--                   policy, which applies to iem_app only, so not to this definer);
 --   class_session   the session is in the branch and the student is on its class roster
 --                   (a class_enrolment of that class, any dates);
 --   lesson_report   likewise, through the report's class;
 --   exercise        likewise, through the exercise's session's class.
--- Any other type: false. Boolean only, like app_message_recipient_in_branch, and read under the
--- caller's context (the definer runs as iem_owner, whose policies on these tables follow the
--- caller): a teacher sees only their own sessions, lesson reports and exercises, so a teacher
--- enqueues only about those. Applied to staff requests only: system jobs derive the record from
--- their own query, and the system actor cannot see lesson reports, so the worker re-checks every
--- message before rendering (ADR 0011 §3) and records `related_mismatch`. EXECUTE to iem_app only.
+-- Any other type: false. Boolean only, like app_message_recipient_in_branch. The definer runs as
+-- iem_owner with the caller's request context: the policies that apply to every role still
+-- hold (tenant and branch isolation, class_session_teacher_select, lesson_report_select,
+-- exercise_select), so a teacher names only their own sessions, lesson reports and exercises.
+-- It bypasses the policies written TO iem_app only, deliberately one: class_enrolment_not_teacher,
+-- so that the roster check works for a teacher's own session (the teacher sees that roster
+-- through attendance anyway, defaults row 23). absence_report_select (also iem_app only) is
+-- not bypassed: the absence_report branch repeats its condition. Applied to staff requests
+-- only: system jobs derive the record from their own query, and the system actor cannot see
+-- lesson reports, so the worker re-checks every message before rendering (ADR 0011 §3) and
+-- records `related_mismatch`. EXECUTE to iem_app only. iem_app may also call it directly
+-- (outside a policy): that reveals only whether an id is a record of that student in that
+-- branch, under the same conditions, which an INSERT attempt reveals as well.
 CREATE FUNCTION app_message_related_belongs(p_related_type text, p_related_id uuid, p_student_id uuid,
                                             p_branch_id uuid)
   RETURNS boolean
@@ -391,11 +408,11 @@ CREATE FUNCTION app_message_related_belongs(p_related_type text, p_related_id uu
          AND coalesce(public.app_branch_allowed(p_branch_id), false)
          AND CASE p_related_type
            WHEN 'student' THEN p_related_id = p_student_id
-           WHEN 'enrolment' THEN EXISTS (
+           WHEN 'enrolment' THEN coalesce(public.app_can_read_tuition(p_branch_id), false) AND EXISTS (
              SELECT 1 FROM public.enrolment e
               WHERE e.tenant_id = public.app_current_tenant_id() AND e.id = p_related_id
                 AND e.student_id = p_student_id AND e.branch_id = p_branch_id)
-           WHEN 'absence_report' THEN EXISTS (
+           WHEN 'absence_report' THEN coalesce(public.app_can_see_student_records(), false) AND EXISTS (
              SELECT 1 FROM public.absence_report a
               WHERE a.tenant_id = public.app_current_tenant_id() AND a.id = p_related_id
                 AND a.student_id = p_student_id AND a.branch_id = p_branch_id)
@@ -425,6 +442,40 @@ REVOKE ALL ON FUNCTION app_message_related_belongs(text, uuid, uuid, uuid) FROM 
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app_message_related_belongs(text, uuid, uuid, uuid) TO iem_app;
 --> statement-breakpoint
+-- app_message_type_allowed: may the signed-in staff role of the current context enqueue this
+-- message type (review of #74; roles.md, ADR 0006 restricted data). The table, kept equal to
+-- MESSAGE_TYPES_BY_ROLE in src/db/schema.ts (the db tests compare every role and type):
+--   owner, branch_manager  every type;
+--   accountant             payment_reminder, overdue_reminder;
+--   sales                  absence_confirmation, makeup_confirmation, makeup_reminder,
+--                          payment_reminder, overdue_reminder, renewal_reminder, consent_request;
+--   teacher                absent_notice, lesson_report_ready, homework_reminder,
+--                          makeup_confirmation, makeup_reminder, schedule_change;
+--   hr, anyone else        none.
+-- Tuition messages (payment, overdue, renewal: the worker renders amounts and due dates of an
+-- enrolment) only for roles that read tuition; consent requests only for roles that write
+-- consent (app_can_write_student_records); absence confirmations only for roles that read
+-- absence reports. Not about the system actor, which message_insert admits separately.
+-- SECURITY INVOKER: it reads only the request context.
+CREATE FUNCTION app_message_type_allowed(p_message_type text) RETURNS boolean
+  LANGUAGE sql STABLE PARALLEL SAFE
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$ SELECT coalesce(public.app_current_actor_type() = 'user' AND CASE public.app_current_role()
+           WHEN 'owner' THEN true
+           WHEN 'branch_manager' THEN true
+           WHEN 'accountant' THEN p_message_type IN ('payment_reminder', 'overdue_reminder')
+           WHEN 'sales' THEN p_message_type IN ('absence_confirmation', 'makeup_confirmation', 'makeup_reminder',
+                                                'payment_reminder', 'overdue_reminder', 'renewal_reminder',
+                                                'consent_request')
+           WHEN 'teacher' THEN p_message_type IN ('absent_notice', 'lesson_report_ready', 'homework_reminder',
+                                                  'makeup_confirmation', 'makeup_reminder', 'schedule_change')
+           ELSE false
+         END, false) $$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_message_type_allowed(text) FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_message_type_allowed(text) TO iem_app;
+--> statement-breakpoint
 CREATE POLICY tenant_branch_isolation ON message
   USING (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id))
   WITH CHECK (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id));
@@ -437,7 +488,7 @@ CREATE POLICY message_insert ON message AS RESTRICTIVE FOR INSERT
   WITH CHECK (coalesce(
     app_current_actor_type() = 'system'
     OR (app_current_actor_type() = 'user'
-        AND app_current_role() IN ('owner', 'branch_manager', 'accountant', 'sales', 'teacher')
+        AND app_message_type_allowed(message_type)
         AND requested_by = app_current_user_id()
         AND params = '{}'::jsonb AND occasion = ''
         AND status = 'queued' AND attempts = 0

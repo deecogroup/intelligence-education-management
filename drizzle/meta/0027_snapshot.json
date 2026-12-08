@@ -6133,6 +6133,10 @@
           "name": "message_related_type_check",
           "value": "\"message\".\"related_type\" in ('student', 'enrolment', 'class_session', 'lesson_report', 'exercise', 'absence_report')"
         },
+        "message_type_related_check": {
+          "name": "message_type_related_check",
+          "value": "(\"message\".\"message_type\" || ':' || \"message\".\"related_type\") in ('absent_notice:class_session', 'absence_confirmation:absence_report', 'lesson_report_ready:lesson_report', 'homework_reminder:exercise', 'payment_reminder:enrolment', 'overdue_reminder:enrolment', 'renewal_reminder:enrolment', 'makeup_confirmation:class_session', 'makeup_reminder:class_session', 'schedule_change:class_session', 'consent_request:student')"
+        },
         "message_occasion_check": {
           "name": "message_occasion_check",
           "value": "\"message\".\"occasion\" ~ '^[a-z0-9_]{0,32}$'"

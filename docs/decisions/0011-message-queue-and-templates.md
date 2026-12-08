@@ -137,6 +137,33 @@ teacher contexts see no family links, so a teacher enqueues student recipients o
 cannot read the row back (no `RETURNING`; `ON CONFLICT DO NOTHING` needs no read) nor update or
 delete it.
 
+**Who may trigger which type (review of #74).** A message renders data of its related record,
+so a staff member may enqueue only the types whose content their role may see (`roles.md`,
+ADR `0006` restricted data). `message_insert` calls `app_message_type_allowed(message_type)`
+(invoker, reads the request context only), kept equal to `MESSAGE_TYPES_BY_ROLE` in
+`schema.ts` (the db tests compare every role and type):
+
+| Role | Types it may enqueue |
+|---|---|
+| owner, branch manager | every type |
+| accountant | `payment_reminder`, `overdue_reminder` |
+| sales | `absence_confirmation`, `makeup_confirmation`, `makeup_reminder`, `payment_reminder`, `overdue_reminder`, `renewal_reminder`, `consent_request` |
+| teacher | `absent_notice`, `lesson_report_ready`, `homework_reminder`, `makeup_confirmation`, `makeup_reminder`, `schedule_change` |
+| HR | none |
+
+Tuition messages (payment, overdue, renewal: amounts and due dates of an enrolment) only for
+roles that read tuition; consent requests only for roles that write consent
+(`app_can_write_student_records`); absence confirmations only for roles that read absence
+reports. The accountant's list is the narrowest reading of "payments, receipts" in `roles.md`;
+renewal reminders stay with sales and managers. Widening a role is a migration. The `system`
+actor (jobs) is not limited by this table. And each type names one kind of related record
+(`message_type_related_check`, `MESSAGE_RELATED_TYPE_OF`): `payment_reminder`,
+`overdue_reminder`, `renewal_reminder` an `enrolment`; `absence_confirmation` an
+`absence_report`; `lesson_report_ready` a `lesson_report`; `homework_reminder` an `exercise`;
+`absent_notice`, `makeup_confirmation`, `makeup_reminder`, `schedule_change` a
+`class_session`; `consent_request` the `student`. So a teacher cannot reach tuition data by
+pairing an allowed type with an enrolment either.
+
 **The related record is checked (review of #74).** Without a check, a teacher could insert 50
 payment reminders for one student under random `related_id`s, and, worse, a message for
 student Y naming student X's enrolment would make the worker render X's data (names, amounts,
@@ -148,8 +175,18 @@ dates) to Y's family. So:
   the record exists in the current tenant, is in the message's branch and belongs to the
   student: `student` is the student themselves; `enrolment` and `absence_report` carry the
   student; for `class_session`, `lesson_report` and `exercise` the student is on the class
-  roster (a `class_enrolment` of the class, any dates). It reads under the caller's context, so
-  a teacher names only their own sessions, lesson reports and exercises.
+  roster (a `class_enrolment` of the class, any dates). The definer runs as `iem_owner` with
+  the caller's request context. Policies that apply to every role still hold (tenant and
+  branch isolation, `class_session_teacher_select`, `lesson_report_select`,
+  `exercise_select`), so a teacher names only their own sessions, lesson reports and
+  exercises. Policies written `TO iem_app` do not apply to it; it relies on bypassing exactly
+  one, `class_enrolment_not_teacher`, so that the roster check works for a teacher's own
+  session (a roster the teacher sees through attendance anyway, defaults row 23). The other
+  `iem_app`-only read restriction it touches, `absence_report_select`
+  (`app_can_see_student_records()`), is repeated inside the function, so a teacher cannot name
+  an absence report; an `enrolment` further requires `app_can_read_tuition(branch)`. `iem_app`
+  can also call the function directly: that reveals only whether an id is a record of that
+  student in that branch, under the same conditions, which an INSERT attempt reveals too.
 - System jobs are not checked at insert: they take the record from their own query, and the
   `system` actor cannot see lesson reports or exercises (their read policies need a staff role),
   so the check would wrongly refuse them.
@@ -182,8 +219,8 @@ from a definer that returns a boolean only. What it guarantees: staff never stor
 gets sent, never fake a delivery or a cost, act only in their branches under their own name,
 and address only families of the message's branch. What it does not: links and branches can
 change between enqueue and delivery, so the worker re-checks them through
-`app_message_recipient` (§4); and a per-type rule on who may trigger which type is application
-code in #80.
+`app_message_recipient` (§4). Who may trigger which type is the role table above, in the
+database; #80's enqueue helper checks the same table to answer with a clear error first.
 
 ### 4. Reads the worker needs
 
