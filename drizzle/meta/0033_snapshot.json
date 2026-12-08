@@ -1,6 +1,6 @@
 {
-  "id": "d40bc7ea-a415-4b02-bfa0-22a65283702b",
-  "prevId": "1b5cc88c-89aa-4e30-a2f2-908d283f03bc",
+  "id": "87a83c38-cdbb-4508-ac22-6f503bcb571e",
+  "prevId": "9f2362a6-d175-438c-9278-7f19f410d37e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1074,7 +1074,7 @@
         },
         "audit_log_action_check": {
           "name": "audit_log_action_check",
-          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected')"
+          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided')"
         },
         "audit_log_user_agent_check": {
           "name": "audit_log_user_agent_check",
@@ -2362,6 +2362,154 @@
         "code_check_failure_ip_bucket_check": {
           "name": "code_check_failure_ip_bucket_check",
           "value": "case family(\"code_check_failure\".\"ip\") when 4 then masklen(\"code_check_failure\".\"ip\") = 32 else (masklen(\"code_check_failure\".\"ip\") = 64 and \"code_check_failure\".\"ip\" = network(\"code_check_failure\".\"ip\")) or (masklen(\"code_check_failure\".\"ip\") = 128 and \"code_check_failure\".\"ip\" <<= '::ffff:0:0/96'::inet) end"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.commission_accrual_job": {
+      "name": "commission_accrual_job",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event": {
+          "name": "event",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "processed_at": {
+          "name": "processed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "commission_accrual_job_tenant_pending_idx": {
+          "name": "commission_accrual_job_tenant_pending_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"commission_accrual_job\".\"status\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "commission_accrual_job_tenant_id_tenant_id_fk": {
+          "name": "commission_accrual_job_tenant_id_tenant_id_fk",
+          "tableFrom": "commission_accrual_job",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "commission_accrual_job_payment_fk": {
+          "name": "commission_accrual_job_payment_fk",
+          "tableFrom": "commission_accrual_job",
+          "tableTo": "payment",
+          "columnsFrom": [
+            "tenant_id",
+            "payment_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "commission_accrual_job_tenant_payment_event_key": {
+          "name": "commission_accrual_job_tenant_payment_event_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "payment_id",
+            "event"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "commission_accrual_job_event_check": {
+          "name": "commission_accrual_job_event_check",
+          "value": "\"commission_accrual_job\".\"event\" in ('payment_recorded', 'payment_voided')"
+        },
+        "commission_accrual_job_status_check": {
+          "name": "commission_accrual_job_status_check",
+          "value": "\"commission_accrual_job\".\"status\" in ('pending', 'done')"
+        },
+        "commission_accrual_job_processed_check": {
+          "name": "commission_accrual_job_processed_check",
+          "value": "(\"commission_accrual_job\".\"status\" = 'done') = (\"commission_accrual_job\".\"processed_at\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -7006,6 +7154,617 @@
       },
       "isRLSEnabled": false
     },
+    "public.payment": {
+      "name": "payment",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_id": {
+          "name": "enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_schedule_id": {
+          "name": "payment_schedule_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount_vnd": {
+          "name": "amount_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "paid_at": {
+          "name": "paid_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_by": {
+          "name": "recorded_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_by": {
+          "name": "voided_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_write_xact": {
+          "name": "last_write_xact",
+          "type": "xid8",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "payment_tenant_enrolment_idx": {
+          "name": "payment_tenant_enrolment_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_tenant_branch_paid_at_idx": {
+          "name": "payment_tenant_branch_paid_at_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "paid_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_tenant_schedule_idx": {
+          "name": "payment_tenant_schedule_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "payment_schedule_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"payment\".\"payment_schedule_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_tenant_recorded_by_idx": {
+          "name": "payment_tenant_recorded_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "recorded_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_tenant_voided_by_idx": {
+          "name": "payment_tenant_voided_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "voided_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"payment\".\"voided_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "payment_tenant_id_tenant_id_fk": {
+          "name": "payment_tenant_id_tenant_id_fk",
+          "tableFrom": "payment",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "payment_enrolment_fk": {
+          "name": "payment_enrolment_fk",
+          "tableFrom": "payment",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "enrolment_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "payment_schedule_fk": {
+          "name": "payment_schedule_fk",
+          "tableFrom": "payment",
+          "tableTo": "payment_schedule",
+          "columnsFrom": [
+            "tenant_id",
+            "payment_schedule_id",
+            "enrolment_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "enrolment_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "payment_recorded_by_fk": {
+          "name": "payment_recorded_by_fk",
+          "tableFrom": "payment",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "recorded_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "payment_voided_by_fk": {
+          "name": "payment_voided_by_fk",
+          "tableFrom": "payment",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "voided_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "payment_tenant_id_id_key": {
+          "name": "payment_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "payment_tenant_id_id_branch_id_key": {
+          "name": "payment_tenant_id_id_branch_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ]
+        },
+        "payment_tenant_idempotency_key_key": {
+          "name": "payment_tenant_idempotency_key_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "payment_amount_vnd_check": {
+          "name": "payment_amount_vnd_check",
+          "value": "\"payment\".\"amount_vnd\" > 0 and \"payment\".\"amount_vnd\" < 1000000000000"
+        },
+        "payment_method_check": {
+          "name": "payment_method_check",
+          "value": "\"payment\".\"method\" in ('cash', 'bank_transfer', 'card')"
+        },
+        "payment_paid_at_check": {
+          "name": "payment_paid_at_check",
+          "value": "\"payment\".\"paid_at\" >= '2000-01-01 00:00:00+00'::timestamptz and \"payment\".\"paid_at\" <= \"payment\".\"created_at\" + interval '5 minutes'"
+        },
+        "payment_void_check": {
+          "name": "payment_void_check",
+          "value": "(\"payment\".\"voided_at\" is null and \"payment\".\"voided_by\" is null and \"payment\".\"void_reason\" is null)\n          or (\"payment\".\"voided_at\" is not null and \"payment\".\"voided_by\" is not null and \"payment\".\"void_reason\" is not null)"
+        },
+        "payment_void_reason_check": {
+          "name": "payment_void_reason_check",
+          "value": "\"payment\".\"void_reason\" is null or (char_length(btrim(\"payment\".\"void_reason\")) between 1 and 500)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.payment_schedule": {
+      "name": "payment_schedule",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_id": {
+          "name": "enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sequence": {
+          "name": "sequence",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "due_date": {
+          "name": "due_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_vnd": {
+          "name": "amount_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'due'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "payment_schedule_tenant_enrolment_idx": {
+          "name": "payment_schedule_tenant_enrolment_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_schedule_tenant_enrolment_sequence_key": {
+          "name": "payment_schedule_tenant_enrolment_sequence_key",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sequence",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"payment_schedule\".\"status\" = 'due'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_schedule_tenant_branch_due_date_idx": {
+          "name": "payment_schedule_tenant_branch_due_date_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "due_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"payment_schedule\".\"status\" = 'due'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_schedule_tenant_created_by_idx": {
+          "name": "payment_schedule_tenant_created_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"payment_schedule\".\"created_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "payment_schedule_tenant_id_tenant_id_fk": {
+          "name": "payment_schedule_tenant_id_tenant_id_fk",
+          "tableFrom": "payment_schedule",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "payment_schedule_enrolment_fk": {
+          "name": "payment_schedule_enrolment_fk",
+          "tableFrom": "payment_schedule",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "enrolment_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "payment_schedule_created_by_fk": {
+          "name": "payment_schedule_created_by_fk",
+          "tableFrom": "payment_schedule",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "payment_schedule_tenant_id_id_key": {
+          "name": "payment_schedule_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "payment_schedule_tenant_id_id_enrolment_id_key": {
+          "name": "payment_schedule_tenant_id_id_enrolment_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "enrolment_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "payment_schedule_sequence_check": {
+          "name": "payment_schedule_sequence_check",
+          "value": "\"payment_schedule\".\"sequence\" > 0"
+        },
+        "payment_schedule_amount_vnd_check": {
+          "name": "payment_schedule_amount_vnd_check",
+          "value": "\"payment_schedule\".\"amount_vnd\" > 0 and \"payment_schedule\".\"amount_vnd\" < 1000000000000"
+        },
+        "payment_schedule_status_check": {
+          "name": "payment_schedule_status_check",
+          "value": "\"payment_schedule\".\"status\" in ('due', 'cancelled')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.portal_account": {
       "name": "portal_account",
       "schema": "",
@@ -7522,6 +8281,231 @@
         "portal_link_token_expires_check": {
           "name": "portal_link_token_expires_check",
           "value": "\"portal_link_token\".\"expires_at\" > \"portal_link_token\".\"created_at\" and \"portal_link_token\".\"expires_at\" <= \"portal_link_token\".\"created_at\" + interval '30 days'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.receipt": {
+      "name": "receipt",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "receipt_number": {
+          "name": "receipt_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "receipt_tenant_branch_issued_at_idx": {
+          "name": "receipt_tenant_branch_issued_at_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "issued_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "receipt_tenant_id_tenant_id_fk": {
+          "name": "receipt_tenant_id_tenant_id_fk",
+          "tableFrom": "receipt",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "receipt_payment_fk": {
+          "name": "receipt_payment_fk",
+          "tableFrom": "receipt",
+          "tableTo": "payment",
+          "columnsFrom": [
+            "tenant_id",
+            "payment_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "receipt_tenant_id_id_key": {
+          "name": "receipt_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "receipt_tenant_receipt_number_key": {
+          "name": "receipt_tenant_receipt_number_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "receipt_number"
+          ]
+        },
+        "receipt_tenant_payment_key": {
+          "name": "receipt_tenant_payment_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "payment_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "receipt_receipt_number_check": {
+          "name": "receipt_receipt_number_check",
+          "value": "char_length(\"receipt\".\"receipt_number\") between 1 and 64"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.receipt_counter": {
+      "name": "receipt_counter",
+      "schema": "",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "year": {
+          "name": "year",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "next_number": {
+          "name": "next_number",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "receipt_counter_tenant_id_tenant_id_fk": {
+          "name": "receipt_counter_tenant_id_tenant_id_fk",
+          "tableFrom": "receipt_counter",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "receipt_counter_branch_fk": {
+          "name": "receipt_counter_branch_fk",
+          "tableFrom": "receipt_counter",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "receipt_counter_pkey": {
+          "name": "receipt_counter_pkey",
+          "columns": [
+            "tenant_id",
+            "branch_id",
+            "year"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "receipt_counter_year_check": {
+          "name": "receipt_counter_year_check",
+          "value": "\"receipt_counter\".\"year\" = 0 or \"receipt_counter\".\"year\" between 2000 and 9999"
+        },
+        "receipt_counter_next_number_check": {
+          "name": "receipt_counter_next_number_check",
+          "value": "\"receipt_counter\".\"next_number\" >= 1"
         }
       },
       "isRLSEnabled": false

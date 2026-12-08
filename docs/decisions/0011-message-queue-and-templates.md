@@ -301,8 +301,10 @@ none of the app role's restrictions). **Decision: the worker fans out.**
   moves**), `due_date` (homework), `absence_from`/`absence_to`, `course_name` and
   `sessions_left` (renewal; purchased minus sessions with attendance present, late or absent,
   defaults row 29; NULL for courses sold by months), `amount_due_vnd`/`payment_due_date`
-  (payment and overdue reminders: **NULL, with every other value of those two types, until a
-  payment schedule exists**; that migration fills them with the same signature), and
+  (payment and overdue reminders: **NULL, with every other value of those two types**, even
+  though `0032` added `payment_schedule`: the message does not name the instalment, payments
+  without an instalment have no allocation rule, and the `system` actor reads no tuition row;
+  the migration that settles these fills them with the same signature), and
   `portal_account_id` for `{lien_ket}`. Everything else is NULL: no other student field, no
   guardian data, no notes, no money yet. The worker records `failed` / `value_missing` when a
   value its template uses is NULL. Times are UTC and local dates as stored; the worker formats
@@ -447,8 +449,8 @@ Revisit if the worker ever needs a privilege the web app must not have.
   check its actor (inventory in `tests/db/portal-sign-in.test.ts`).
 - Teacher-triggered messages to parents (the absent notice) are enqueued as student requests
   and fanned out by the worker (§3a, `0033`).
-- Until a payment schedule exists, payment and overdue reminders cannot be rendered (the worker
-  records `value_missing`); likewise renewal reminders of courses sold by months, and schedule
+- Until a reminder names its instalment (architecture.md §5, "Values the worker cannot render
+  yet"), payment and overdue reminders cannot be rendered (the worker records `value_missing`); likewise renewal reminders of courses sold by months, and schedule
   changes until session moves are recorded (`previous_starts_at`).
 - Staff cannot resend a message about the same record (`occasion = ''`); a resend from the log
   screen (week 4) comes with its own path.

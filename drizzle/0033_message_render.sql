@@ -230,9 +230,11 @@ REVOKE ALL ON FUNCTION app_message_related_holds(text, text, uuid, uuid, uuid) F
 --                       absence is not used), never below 0. NULL for a course sold by months
 --                       (catalog note: the text must not go out for those; `value_missing`);
 --   amount_due_vnd, payment_due_date ({so_tien}, {han_dong}): payment and overdue reminders.
---                       NULL for now, and so are every other value of these two types: there is
---                       no payment schedule yet (amount and due date of an instalment). The
---                       migration that adds it fills these columns (same signature) and
+--                       NULL for now, and so are every other value of these two types. 0032
+--                       added payment_schedule, but the message names the enrolment, not the
+--                       instalment (occasion is the timing), the allocation of payments without
+--                       payment_schedule_id is undecided and the system actor reads no tuition
+--                       row (0032). A later migration fills these columns (same signature) and
 --                       course_name/student_name for them; until then the worker records
 --                       `value_missing`;
 --   portal_account_id   the recipient's own portal account, for {lien_ket} (a guardian

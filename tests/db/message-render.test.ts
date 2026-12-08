@@ -174,7 +174,8 @@ const NEEDED: Record<MessageType, string[]> = {
   absence_confirmation: ["absence_from", "absence_to", "center_name", "student_name"],
   lesson_report_ready: ["center_name", "class_name", "portal_account_id", "session_starts_at", "student_name"],
   homework_reminder: ["center_name", "class_name", "due_date", "portal_account_id", "student_name"],
-  // No payment schedule yet: nothing but the center (value_missing).
+  // Not filled even though 0032 added payment_schedule (the seed has one): the message does
+  // not name its instalment. Nothing but the center (value_missing).
   payment_reminder: ["center_name"],
   overdue_reminder: ["center_name"],
   // sessions_left only for a course sold by sessions (the pick prefers one, checked below).
