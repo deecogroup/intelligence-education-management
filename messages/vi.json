@@ -561,6 +561,11 @@
       "roster_changed": "Danh sách học viên của buổi học vừa thay đổi. Vui lòng tải lại trang rồi điểm danh lại.",
       "reason_required": "Vui lòng chọn lý do sửa điểm danh rồi lưu lại.",
       "session_cancelled": "Buổi học này đã hủy nên không điểm danh được."
+    },
+    "syllabus": {
+      "lesson_taught": "Có bài học đã được dạy nên không xóa được. Hãy giữ lại bài học đó.",
+      "invalid_link": "Đường dẫn phải bắt đầu bằng http:// hoặc https://.",
+      "too_many_lessons": "Chương trình học có tối đa 300 bài học."
     }
   },
   "messageTemplates": {
@@ -679,6 +684,41 @@
       "saving": "Đang lưu…",
       "cancel": "Hủy",
       "saved": "Đã lưu khóa học."
+    },
+    "syllabus": {
+      "link": "Chương trình học",
+      "linkLabel": "Chương trình học của khóa {name}",
+      "title": "Chương trình học: {name}",
+      "intro": "Danh sách bài học theo thứ tự. Buổi học thứ n dạy bài học thứ n; các buổi chưa dạy sẽ theo chương trình mới khi lưu.",
+      "readOnly": "Bạn chỉ có quyền xem chương trình học này.",
+      "back": "Về danh sách khóa học",
+      "empty": "Chưa có bài học nào.",
+      "count": "{count, plural, other {# bài học}}",
+      "mismatch": "Khóa học có {sessions} buổi nhưng chương trình có {lessons} bài học. Bạn vẫn có thể lưu.",
+      "lesson": "Bài học {number}",
+      "lessonTitle": "Tên bài học",
+      "vocabulary": "Từ vựng",
+      "grammar": "Ngữ pháp",
+      "skills": "Kỹ năng",
+      "materials": "Tài liệu",
+      "materialLabel": "Tên tài liệu",
+      "materialUrl": "Đường dẫn",
+      "addMaterial": "Thêm tài liệu",
+      "homework": "Bài tập về nhà",
+      "homeworkTitle": "Tên bài tập",
+      "homeworkInstructions": "Hướng dẫn",
+      "addHomework": "Thêm bài tập",
+      "remove": "Xóa",
+      "removeLesson": "Xóa bài học",
+      "moveUp": "Chuyển bài học lên",
+      "moveDown": "Chuyển bài học xuống",
+      "addLesson": "Thêm bài học",
+      "taught": "Đã dạy",
+      "taughtHint": "Bài học này đã được dạy nên không xóa được, chỉ sửa được.",
+      "save": "Lưu chương trình học",
+      "saving": "Đang lưu…",
+      "saved": "Đã lưu chương trình học.",
+      "lineHint": "Mỗi ý một dòng."
     }
   },
   "rooms": {
