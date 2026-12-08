@@ -1,6 +1,6 @@
 {
   "id": "f4e93b90-2139-4f8b-959f-ed7db2b994bf",
-  "prevId": "9f2362a6-d175-438c-9278-7f19f410d37e",
+  "prevId": "87a83c38-cdbb-4508-ac22-6f503bcb571e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6295,7 +6295,7 @@
         },
         "message_status_check": {
           "name": "message_status_check",
-          "value": "\"message\".\"status\" in ('queued', 'waiting_approval', 'held_quiet_hours', 'sending', 'sent', 'failed', 'skipped_no_consent', 'skipped_disabled')"
+          "value": "\"message\".\"status\" in ('queued', 'waiting_approval', 'held_quiet_hours', 'sending', 'sent', 'failed', 'skipped_no_consent', 'skipped_disabled', 'forwarded')"
         },
         "message_channel_check": {
           "name": "message_channel_check",
@@ -6315,7 +6315,7 @@
         },
         "message_last_error_code_check": {
           "name": "message_last_error_code_check",
-          "value": "\"message\".\"last_error_code\" is null or \"message\".\"last_error_code\" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'recipient_not_allowed', 'template_missing', 'related_mismatch')"
+          "value": "\"message\".\"last_error_code\" is null or \"message\".\"last_error_code\" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'recipient_not_allowed', 'template_missing', 'related_mismatch', 'value_missing')"
         },
         "message_provider_message_id_check": {
           "name": "message_provider_message_id_check",
@@ -6332,6 +6332,10 @@
         "message_failed_check": {
           "name": "message_failed_check",
           "value": "\"message\".\"status\" <> 'failed' or \"message\".\"last_error_code\" is not null"
+        },
+        "message_forwarded_check": {
+          "name": "message_forwarded_check",
+          "value": "\"message\".\"status\" <> 'forwarded' or (\"message\".\"recipient_kind\" = 'student' and \"message\".\"channel\" is null and \"message\".\"template_id\" is null and \"message\".\"default_template_id\" is null and \"message\".\"rendered_text\" is null and \"message\".\"provider_message_id\" is null and \"message\".\"cost_vnd\" is null and \"message\".\"last_error_code\" is null and \"message\".\"attempts\" = 0)"
         }
       },
       "isRLSEnabled": false

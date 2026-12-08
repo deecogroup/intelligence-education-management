@@ -2,6 +2,9 @@
 
 **Status:** Accepted by the architect on 2026-12-08, under the owner's delegation of technical
 decisions (issue #74). Business questions it touches stay in `defaults.md` rows 2, 27 and 53.
+Amended for #80 (migration `0033_message_render`): the worker's render read path (§3, §4),
+fan-out of student requests to guardians (§3a, status `forwarded`) and the worker's database
+role (§7). The amendment follows the same delegation; its business defaults are rows 29 and 51.
 
 ## Context
 
@@ -98,11 +101,14 @@ only** / have the queue write one log row per attempt there as well (the plan in
 - **Statuses:** `queued`, `waiting_approval`, `held_quiet_hours`, `sending` (set just before
   the channel call, so a crash shows an unknown outcome instead of a silent resend),
   `sent`, `failed`, `skipped_no_consent`, `skipped_disabled` (the type is switched off; kept so
-  the owner sees why nothing went out). The last four are final: trigger `message_guard`
+  the owner sees why nothing went out), and since `0033` `forwarded` (a student request handed
+  on to the guardians, §3a). The last five are final: trigger `message_guard`
   refuses any change to a final row, any change outside the delivery columns, `attempts`
   going down, and replacing a stored provider id or cost (for every role, so also for
   definer functions). `sent` requires `sent_at`, `channel`, `rendered_text` and `cost_vnd`;
-  `failed` requires `last_error_code` (CHECKs).
+  `failed` requires `last_error_code`; `forwarded` requires a student recipient and nothing
+  rendered, sent, charged, attempted or failed (CHECKs). Error code `value_missing` (`0033`): a
+  value the template needs is not available from §4's render read; nothing is sent.
 - **Idempotency (#80 AC6):** `UNIQUE NULLS NOT DISTINCT (tenant_id, related_type, related_id,
   message_type, occasion, recipient_kind, student_id, guardian_id)`. Enqueue uses
   `INSERT ... ON CONFLICT DO NOTHING`: attendance saved twice yields one message; a reminder
@@ -195,8 +201,10 @@ dates) to Y's family. So:
   (the same rules as above), for every message, staff or system.** Records can change after
   enqueue (a student leaves a class, an absence report is deleted) and system rows were not
   checked. If the check fails it records `failed` with `related_mismatch`, renders and sends
-  nothing. The worker reads the record it renders through a narrow read path designed with #80
-  (as `app_message_recipient`), not through wider `system` policies.
+  nothing. The worker reads the record it renders through a narrow read path,
+  `app_message_render_values` (§4, `0033`), not through wider `system` policies of the app
+  role: one definer returns `related_ok` (this check) and only the values the message's type
+  needs.
 
 **No free values from staff (#80 "no staff role can send arbitrary text to families").** A
 staff request carries no `params`: the worker, as `system`, derives every template value
@@ -222,6 +230,37 @@ change between enqueue and delivery, so the worker re-checks them through
 `app_message_recipient` (§4). Who may trigger which type is the role table above, in the
 database; #80's enqueue helper checks the same table to answer with a clear error first.
 
+### 3a. Student requests fan out to guardians (amendment for #80)
+
+A teacher context sees no family links, so a teacher enqueues student recipients only (§3), yet
+the absent notice is for the parent (defaults row 51). Options were an enqueue definer that
+inserts one guardian row per linked guardian, or the worker fanning out a student request. The
+first was rejected for the reasons above (a definer writing `message` as `iem_owner`, bound by
+none of the app role's restrictions). **Decision: the worker fans out.**
+
+- A **student-kind message is a request to the student's family, as the student chose**
+  (`student.message_recipient`), whoever enqueued it. The worker, as `system`, in one
+  transaction: checks `related_ok` (§4; on false: `failed` / `related_mismatch`, no fan-out);
+  calls `app_message_family_guardians(message_id)` (§4) and inserts one guardian row per id
+  with `INSERT ... ON CONFLICT DO NOTHING`, copying branch, type, related record, occasion,
+  params, `send_after` and `requested_by` (the staff member whose request it was); then, when
+  ids were returned and the student is not a recipient themselves (`message_recipient =
+  'parent'`), sets the request to `forwarded`. With `both` the request goes on to the student
+  as well; with `student` no guardian is returned. With no guardian returned and the student
+  not a recipient, the request fails as before (`recipient_not_allowed` or `not_linked`, from
+  `app_message_recipient`). Jobs for the new rows are sent after commit; the sweeper repairs a
+  lost one.
+- Fan-out comes **before** the rules (enabled, approval, consent, quiet hours): each guardian
+  row then gets its own outcome. The idempotency key keeps one row per guardian, so a retried
+  job, a second fan-out or a guardian row a staff member enqueued directly adds nothing.
+- These system inserts pass `message_insert` (system branch: the recipient check requires the
+  guardian to be linked and the student in the branch) and `message_type_related_check` (same
+  type and related record as the request). No new column: the request and its guardian rows
+  share every idempotency column except the recipient, which is how the log screen (week 4)
+  shows "forwarded to".
+- `forwarded` is final (`message_guard`) and honest: nothing was rendered, sent or charged for
+  the request itself (`message_forwarded_check`).
+
 ### 4. Reads the worker needs
 
 - `app_message_rules(p_message_type, p_at DEFAULT now())` (`SECURITY INVOKER`, `STABLE`,
@@ -245,6 +284,55 @@ database; #80's enqueue helper checks the same table to answer with a clear erro
   `messages_consent` (latest `messages` consent decision of the student, NULL if none; consent
   request is exempt, row 27, `CONSENT_EXEMPT_MESSAGE_TYPES`). The worker records `not_linked`
   (link gone or student no longer in the branch) or `recipient_not_allowed` and sends nothing.
+- `app_message_render_values(p_message_id)` (`0033`; `SECURITY DEFINER`, `STABLE`, pinned
+  `search_path`, `system` actor of the current tenant only, else 42501; EXECUTE to `iem_app`
+  only; no row for an unknown id, another tenant's or a final message): `related_ok` (the §3
+  worker check: the
+  record exists, is of the type's kind, is in the message's branch and is the student's, by the
+  rules of `app_message_related_belongs` minus its caller conditions, shared through the
+  invoker helper `app_message_related_holds`, which the app role cannot call; unlike the enqueue
+  check, the class roster must cover the session's local day, `joined_on` to `left_on`), and, only when
+  `related_ok` and only for the types whose templates use them (`catalog.ts`): `center_name`,
+  `student_name` (full name), `class_name`, `branch_name` (make-up types),
+  `session_starts_at` (the session, or the report's session; for a schedule change the current,
+  i.e. new, start), `previous_starts_at` (schedule change; **NULL until slice C records session
+  moves**), `due_date` (homework), `absence_from`/`absence_to`, `course_name` and
+  `sessions_left` (renewal; purchased minus sessions with attendance present, late or absent,
+  defaults row 29; NULL for courses sold by months), `amount_due_vnd`/`payment_due_date`
+  (payment and overdue reminders: **NULL, with every other value of those two types**, even
+  though `0032` added `payment_schedule`: the message does not name the instalment, payments
+  without an instalment have no allocation rule, and the `system` actor reads no tuition row;
+  the migration that settles these fills them with the same signature), and
+  `portal_account_id` for `{lien_ket}`. Everything else is NULL: no other student field, no
+  guardian data, no notes, no money yet. The worker records `failed` / `value_missing` when a
+  value its template uses is NULL. Times are UTC and local dates as stored; the worker formats
+  them in the tenant's time zone.
+- **Which portal account a link opens:** the recipient's own account (a guardian recipient:
+  the guardian's; a student recipient: the student's), and only when it is active, still holds
+  its holder's current phone and the message's student is one of its eligible students
+  (`app_portal_eligible_students`, as `app_portal_account_student_ids` checks on every portal
+  request); only for the types whose Zalo text carries a link (lesson report ready, homework
+  reminder, make-up confirmation, schedule change, consent request). A parent who never signed
+  in has no account (accounts are created at the first sign-in, `0010`): the worker then puts
+  the plain portal address in `{lien_ket}` (sign-in with a code), never a link for another
+  holder. The portal-link sign-in must refresh the account's `portal_account_student` rows as
+  code sign-in does, since a child linked after the last sign-in is not in them yet.
+- `app_message_family_guardians(p_message_id)` (`0033`; same definer rules as above): the
+  guardian ids a student request fans out to (§3a), primary contact first: only for a
+  student-kind, non-final message whose related record holds, when the student's
+  `message_recipient` is `parent` or `both`, the student still belongs to the message's branch
+  (home branch or an enrolment there) and the guardian is linked. Ids only; phone, consent and
+  quiet hours are checked per guardian row afterwards.
+- For these definers (which run as `iem_owner` under the `system` context, bound by FORCE
+  RLS), `0033` lets the owner-role SELECT policies `lesson_report_owner_select`,
+  `exercise_owner_select` and `attendance_owner_select` admit `system`, and splits
+  `restricted_portal_identity` on `portal_account` (until then for every role) into the
+  unchanged policy `TO iem_app` and per-command owner-role policies with the same rule, SELECT
+  also admitting `system`. The app role's own policies are unchanged: a system context still
+  reads no student, guardian, link, consent, lesson report, exercise, attendance, absence report
+  or portal account row directly (tested). Every other definer that reads these tables checks
+  for a staff role or the anonymous actor itself; `app_message_related_belongs` called directly
+  by a system context now answers true for a valid lesson report or exercise instead of false.
 - `app_message_recipient_in_branch(p_student_id, p_guardian_id, p_branch_id)` (`SECURITY
   DEFINER`, boolean only, pinned `search_path`): the enqueue check of §3. For it, the owner-role read
   policies `guardian_owner_select`, `student_guardian_owner_select` and
@@ -281,6 +369,35 @@ So `0009` §5's plan that "the queue writes each delivery attempt here" is withd
 messages is needed (e.g. a Zalo failure followed by an SMS success, both charged), it becomes
 a `message_attempt` child table of `message`, not rows in the send log.
 
+### 7. The worker's database role and pg-boss grants (amendment for #80)
+
+**Options:** the worker shares the app role `iem_app` / a dedicated role (e.g. `iem_worker`).
+
+**Decision: the worker shares `iem_app`.** Isolation comes from the request context, not the
+role: the worker opens `withSystemActor(tenantId)` for every job, and every restriction on the
+`system` actor (no student records, `message` updates only, the definers above) is written
+against `iem_app` or against the context. A dedicated role would not be narrower: the restrictive
+policies written `TO iem_app` (`restricted_student_records`, `class_enrolment_not_teacher`,
+`absence_report_select`, ...) would not apply to it, so every one of them would have to be
+repeated for the new role, and any one missed would widen what the worker reads. One role also
+means one connection setting for the web app (which sends jobs after enqueue) and the worker.
+Revisit if the worker ever needs a privilege the web app must not have.
+
+**pg-boss grants plan** (implemented by #80 in the migrate step, not in a migration):
+
+- The pg-boss schema `pgboss` is created and upgraded only by the migrate step with the owner
+  connection (`iem_owner`): pg-boss started with its migration on, then stopped; the worker and
+  the web app start pg-boss with migration off (`0006` §4). Queues (e.g. `message.deliver`,
+  `message.sweep`) are created in the same step: on pg-boss versions that create a partition
+  per queue, that DDL needs the owner, so the app never creates queues at run time.
+- After it, the migrate step grants `iem_app`: `USAGE` on schema `pgboss`; `SELECT, INSERT,
+  UPDATE, DELETE` on all its tables; `USAGE, SELECT` on its sequences; `EXECUTE` on its
+  functions; and `ALTER DEFAULT PRIVILEGES FOR ROLE iem_owner IN SCHEMA pgboss` for the same, so
+  tables added by a pg-boss upgrade are covered. No `CREATE` on the schema, no ownership.
+- `pgboss` has no RLS and is not tenant data: a job carries `{ tenantId, messageId }` only (no
+  names, phones or text, §1), so `iem_app` reading every tenant's jobs reveals ids only. The
+  tenancy suite covers schema `public`; #80 adds a check that job payloads hold no other keys.
+
 ## Consequences
 
 - #80 can build the worker against fixed tables and two functions; #82 generates the built-in
@@ -292,9 +409,11 @@ a `message_attempt` child table of `message`, not rows in the send log.
   idempotency columns.
 - The owner role sees guardians, links and consent in `system` contexts; any new definer must
   check its actor (inventory in `tests/db/portal-sign-in.test.ts`).
-- Teacher-triggered messages to parents (the absent notice) cannot be enqueued from a teacher
-  context with a guardian recipient. #80 asks the architect for either a definer that enqueues
-  one request per linked guardian of a student, or a student-level request the worker fans out.
+- Teacher-triggered messages to parents (the absent notice) are enqueued as student requests
+  and fanned out by the worker (§3a, `0033`).
+- Until a reminder names its instalment (architecture.md §5, "Values the worker cannot render
+  yet"), payment and overdue reminders cannot be rendered (the worker records `value_missing`); likewise renewal reminders of courses sold by months, and schedule
+  changes until session moves are recorded (`previous_starts_at`).
 - Staff cannot resend a message about the same record (`occasion = ''`); a resend from the log
   screen (week 4) comes with its own path.
 - Message types, statuses and error codes are `CHECK` lists: adding one is a migration.

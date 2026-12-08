@@ -2736,7 +2736,11 @@ export type MessageTemplateChannel = (typeof MESSAGE_TEMPLATE_CHANNELS)[number];
 /**
  * message.status. `queued` waits for the worker (also after quiet hours end); `sending` is set
  * just before the channel call, so a crash leaves a visible unknown outcome instead of a resend.
- * `sent`, `failed`, `skipped_no_consent` and `skipped_disabled` are final (trigger message_guard).
+ * `forwarded` (0033, ADR 0011 §3a): a student-kind request the worker handed on to the
+ * student's guardians (one guardian row each) instead of sending it to the student; nothing was
+ * rendered or sent for the row itself (CHECK message_forwarded_check).
+ * `sent`, `failed`, `skipped_no_consent`, `skipped_disabled` and `forwarded` are final (trigger
+ * message_guard).
  */
 export const MESSAGE_STATUSES = [
   "queued",
@@ -2747,6 +2751,7 @@ export const MESSAGE_STATUSES = [
   "failed",
   "skipped_no_consent",
   "skipped_disabled",
+  "forwarded",
 ] as const;
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 export const MESSAGE_FINAL_STATUSES = [
@@ -2754,6 +2759,7 @@ export const MESSAGE_FINAL_STATUSES = [
   "failed",
   "skipped_no_consent",
   "skipped_disabled",
+  "forwarded",
 ] as const satisfies readonly MessageStatus[];
 /**
  * Error codes stored on a message (never provider text). The send-log codes plus: `rejected`
@@ -2761,7 +2767,10 @@ export const MESSAGE_FINAL_STATUSES = [
  * `not_linked` (the guardian is no longer linked to the student, or the student no longer
  * belongs to the message's branch), `recipient_not_allowed` (the student's `message_recipient`
  * excludes this recipient kind), `template_missing`, `related_mismatch` (the related record is
- * gone or no longer belongs to the message's student and branch; nothing is rendered).
+ * gone or no longer belongs to the message's student and branch; nothing is rendered),
+ * `value_missing` (0033: a value the template needs is not available from
+ * app_message_render_values, e.g. a tuition amount before payment schedules exist, or the
+ * previous time of a moved session; nothing is rendered).
  */
 export const MESSAGE_ERRORS = [
   ...MESSAGE_SEND_ERRORS,
@@ -2772,6 +2781,7 @@ export const MESSAGE_ERRORS = [
   "recipient_not_allowed",
   "template_missing",
   "related_mismatch",
+  "value_missing",
 ] as const;
 export type MessageError = (typeof MESSAGE_ERRORS)[number];
 /** Named template parameters: `{ten_hoc_vien}` is stored as `ten_hoc_vien`. */
@@ -3099,6 +3109,12 @@ export const message = pgTable(
       sql`(${t.status} = 'sent') = (${t.sentAt} is not null) and (${t.status} <> 'sent' or (${t.channel} is not null and ${t.renderedText} is not null and ${t.costVnd} is not null))`,
     ),
     check("message_failed_check", sql`${t.status} <> 'failed' or ${t.lastErrorCode} is not null`),
+    // A forwarded request (0033) was a student-kind row handed on to guardians before any
+    // delivery: nothing rendered, sent, charged or failed for it.
+    check(
+      "message_forwarded_check",
+      sql`${t.status} <> 'forwarded' or (${t.recipientKind} = 'student' and ${t.channel} is null and ${t.templateId} is null and ${t.defaultTemplateId} is null and ${t.renderedText} is null and ${t.providerMessageId} is null and ${t.costVnd} is null and ${t.lastErrorCode} is null and ${t.attempts} = 0)`,
+    ),
   ],
 );
 
