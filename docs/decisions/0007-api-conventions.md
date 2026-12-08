@@ -164,6 +164,12 @@ type Result<T> =
   wizard step opens). The server stores it unique per tenant with the operation name and a hash
   of the input; a repeat returns the first result, a repeat with different input returns
   `idempotency.mismatch`. The architect adds the storage with the first payment story.
+  *Amended 2026-12-08 (issue #72, migration `0032`):* for payments the key is stored on the
+  payment row itself (`payment.idempotency_key`, unique per tenant), and the input check
+  compares the stored row (enrolment, amount, method, paid-at time, instalment, recording
+  user) with the repeat instead of keeping an operation name and an input hash. A general
+  idempotency store for the other commands (refunds, transfers, imports, messages) comes later,
+  with the first of them that needs it; it may then take over payments too.
 - Edits to existing records send the integer `version` they loaded; the update matches on
   `version` and increments it, and zero updated rows returns `conflict.stale` (optimistic
   locking, `0005`). `updatedAt` is never used for this: PostgreSQL keeps microseconds,

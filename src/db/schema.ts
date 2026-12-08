@@ -382,7 +382,11 @@ export type TuitionStatus = (typeof TUITION_STATUSES)[number];
  * Values are validated by the database; a malformed value raises 22023.
  */
 export const PAYMENT_SETTINGS = {
-  /** JSON string; tokens {branch}, {yyyy}, {yy}, {seq} or {seq:N}. Default '{branch}-{yyyy}-{seq:5}'. */
+  /**
+   * JSON string; tokens {branch}, {yyyy}, {yy}, {seq} or {seq:N}. Default '{branch}-{yyyy}-{seq:5}'.
+   * {branch} is set off by a non-alphanumeric character (or starts/ends the format); a year
+   * token is required when the reset is "yearly" and refused when it is "never".
+   */
   receiptNumberFormat: "payments.receipt_number_format",
   /** "yearly" (default, AC3) or "never": when the per-branch receipt counter restarts at 1. */
   receiptNumberReset: "payments.receipt_number_reset",
@@ -1239,7 +1243,8 @@ export const paymentSchedule = pgTable(
       .on(t.tenantId, t.createdBy)
       .where(sql`${t.createdBy} is not null`),
     check("payment_schedule_sequence_check", sql`${t.sequence} > 0`),
-    check("payment_schedule_amount_vnd_check", sql`${t.amountVnd} > 0`),
+    // Whole VND, 1 to 999 999 999 999 (below 10^12, far inside Number.MAX_SAFE_INTEGER).
+    check("payment_schedule_amount_vnd_check", sql`${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000`),
     check("payment_schedule_status_check", sql`${t.status} in (${inList(PAYMENT_SCHEDULE_STATUSES)})`),
   ],
 );
@@ -1311,10 +1316,15 @@ export const payment = pgTable(
     index("payment_tenant_voided_by_idx")
       .on(t.tenantId, t.voidedBy)
       .where(sql`${t.voidedBy} is not null`),
-    check("payment_amount_vnd_check", sql`${t.amountVnd} > 0`),
+    // Whole VND, 1 to 999 999 999 999 (below 10^12, far inside Number.MAX_SAFE_INTEGER).
+    check("payment_amount_vnd_check", sql`${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000`),
     check("payment_method_check", sql`${t.method} in (${inList(PAYMENT_METHODS)})`),
-    // Five minutes of clock skew between the device and the server.
-    check("payment_paid_at_check", sql`${t.paidAt} <= ${t.createdAt} + interval '5 minutes'`),
+    // Not before 2000 (a typo guard), and five minutes of clock skew between the device and
+    // the server at most.
+    check(
+      "payment_paid_at_check",
+      sql`${t.paidAt} >= '2000-01-01 00:00:00+00'::timestamptz and ${t.paidAt} <= ${t.createdAt} + interval '5 minutes'`,
+    ),
     check(
       "payment_void_check",
       sql`(${t.voidedAt} is null and ${t.voidedBy} is null and ${t.voidReason} is null)

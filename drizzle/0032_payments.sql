@@ -40,9 +40,9 @@ CREATE TABLE "payment" (
 	CONSTRAINT "payment_tenant_id_id_key" UNIQUE("tenant_id","id"),
 	CONSTRAINT "payment_tenant_id_id_branch_id_key" UNIQUE("tenant_id","id","branch_id"),
 	CONSTRAINT "payment_tenant_idempotency_key_key" UNIQUE("tenant_id","idempotency_key"),
-	CONSTRAINT "payment_amount_vnd_check" CHECK ("payment"."amount_vnd" > 0),
+	CONSTRAINT "payment_amount_vnd_check" CHECK ("payment"."amount_vnd" > 0 and "payment"."amount_vnd" < 1000000000000),
 	CONSTRAINT "payment_method_check" CHECK ("payment"."method" in ('cash', 'bank_transfer', 'card')),
-	CONSTRAINT "payment_paid_at_check" CHECK ("payment"."paid_at" <= "payment"."created_at" + interval '5 minutes'),
+	CONSTRAINT "payment_paid_at_check" CHECK ("payment"."paid_at" >= '2000-01-01 00:00:00+00'::timestamptz and "payment"."paid_at" <= "payment"."created_at" + interval '5 minutes'),
 	CONSTRAINT "payment_void_check" CHECK (("payment"."voided_at" is null and "payment"."voided_by" is null and "payment"."void_reason" is null)
           or ("payment"."voided_at" is not null and "payment"."voided_by" is not null and "payment"."void_reason" is not null)),
 	CONSTRAINT "payment_void_reason_check" CHECK ("payment"."void_reason" is null or (char_length(btrim("payment"."void_reason")) between 1 and 500))
@@ -64,7 +64,7 @@ CREATE TABLE "payment_schedule" (
 	CONSTRAINT "payment_schedule_tenant_id_id_key" UNIQUE("tenant_id","id"),
 	CONSTRAINT "payment_schedule_tenant_id_id_enrolment_id_key" UNIQUE("tenant_id","id","enrolment_id"),
 	CONSTRAINT "payment_schedule_sequence_check" CHECK ("payment_schedule"."sequence" > 0),
-	CONSTRAINT "payment_schedule_amount_vnd_check" CHECK ("payment_schedule"."amount_vnd" > 0),
+	CONSTRAINT "payment_schedule_amount_vnd_check" CHECK ("payment_schedule"."amount_vnd" > 0 and "payment_schedule"."amount_vnd" < 1000000000000),
 	CONSTRAINT "payment_schedule_status_check" CHECK ("payment_schedule"."status" in ('due', 'cancelled'))
 );
 --> statement-breakpoint
@@ -417,15 +417,22 @@ REVOKE ALL ON FUNCTION app_payment_roles_setting(text, text[]) FROM PUBLIC;
 -- (the counter, zero-padded to N digits, 1-9, never truncated). Default '{branch}-{yyyy}-{seq:5}',
 -- e.g. 'CN1-2026-00042'. payments.receipt_number_reset: "yearly" (default: the counter restarts
 -- at 1 each year, and the format must then contain {yyyy} or {yy}) or "never" (one counter per
--- branch, stored as year 0). The format must contain {seq} and {branch} exactly once, at most
--- 40 characters, no control characters and no other braces; a malformed setting raises 22023.
+-- branch, stored as year 0; the format must then contain no year token, because a counter that
+-- never restarts would render the year of issue next to numbers already used in that year: so
+-- "never" needs its own format, the default one is refused). The format must contain {seq} and
+-- {branch} exactly once, at most 40 characters, no control characters and no other braces, and
+-- {branch} must start the format or follow a literal character that is not a letter or digit,
+-- and end the format or be followed by one ('{branch}-{yyyy}-{seq:5}', 'PT/{branch}/{seq}'; not
+-- '{branch}{yy}{seq}', where CS1 + 26 + 4 and CS12 + 6 + 4 would both read CS1264). A malformed
+-- setting raises 22023.
 --
 -- Concurrency: the counter row is taken with INSERT ... ON CONFLICT DO UPDATE, which locks it
 -- until the caller's transaction ends, so concurrent payments in one branch and year get
 -- consecutive, distinct numbers and wait for each other; a rolled-back payment returns its
 -- number (no gaps from failures). receipt_tenant_receipt_number_key backs uniqueness per
--- tenant in any case (e.g. a format change that renders an old number again fails with 23505
--- and the payment rolls back; the owner then picks another format).
+-- tenant. A number that is already taken (a format or reset change rendering an old number
+-- again, or a branch code containing the separator) is skipped by app_record_payment(), which
+-- draws the next one, so a settings change never blocks payments (section 8).
 -- Internal: called by app_record_payment() only (no EXECUTE for the app).
 CREATE FUNCTION app_receipt_number(p_branch_id uuid, p_issued_at timestamptz) RETURNS text
   LANGUAGE plpgsql VOLATILE
@@ -475,7 +482,10 @@ BEGIN
      OR pg_catalog.regexp_replace(v_format, '\{(branch|yyyy|yy|seq(:[1-9])?)\}', '', 'g') ~ '[{}]'
      OR (SELECT pg_catalog.count(*) FROM pg_catalog.regexp_matches(v_format, '\{seq(:[1-9])?\}', 'g')) <> 1
      OR (SELECT pg_catalog.count(*) FROM pg_catalog.regexp_matches(v_format, '\{branch\}', 'g')) <> 1
-     OR (v_reset = 'yearly' AND v_format !~ '\{(yyyy|yy)\}') THEN
+     OR (v_reset = 'yearly' AND v_format !~ '\{(yyyy|yy)\}')
+     OR (v_reset = 'never' AND v_format ~ '\{(yyyy|yy)\}')
+     OR v_format ~ '([[:alnum:]]|\})\{branch\}'
+     OR v_format ~ '\{branch\}([[:alnum:]]|\{)' THEN
     RAISE EXCEPTION 'tenant setting payments.receipt_number_format is not a valid receipt number format'
       USING ERRCODE = 'invalid_parameter_value';
   END IF;
@@ -520,14 +530,22 @@ REVOKE ALL ON FUNCTION app_receipt_number(uuid, timestamptz) FROM PUBLIC;
 -- 45). Otherwise 42501 with constraint payment_record_role.
 -- Checks: the enrolment exists and is visible (else 23503 payment_enrolment_fk); an instalment,
 -- when given, belongs to the enrolment (23503 payment_schedule_fk) and is still due (23514
--- payment_schedule_cancelled); amount > 0, method and paid_at not in the future are table
--- CHECKs (23514). Overpayment and payments on finished or cancelled enrolments are not refused
--- (no rule yet; slice A may warn).
+-- payment_schedule_cancelled); the amount is 1 to 999 999 999 999 (checked first, and a table
+-- CHECK: 23514 payment_amount_vnd_check); method, and paid_at from 2000 and not in the future,
+-- are table CHECKs (23514). Overpayment and payments on finished or cancelled enrolments are not
+-- refused (no rule yet; slice A may warn).
+-- Receipt number: drawn from app_receipt_number(); a number already taken in the tenant is
+-- skipped and the next one drawn (the skipped counter values stay used), at most 1000 times,
+-- then 23505 receipt_tenant_receipt_number_key. Numbers in the caller's branches are checked
+-- with a lookup; numbers it cannot see (another branch) are caught on the unique key inside a
+-- subtransaction, so nothing about the other branch's receipt is disclosed beyond "taken".
 -- Idempotency (ADR 0007): p_idempotency_key is unique per tenant. A repeat with the same input
 -- by the same user returns the first payment and receipt with replayed = true and writes
 -- nothing; a repeat with different input raises 23505 payment_idempotency_mismatch. Two
 -- concurrent calls with one key: the second waits and fails on
--- payment_tenant_idempotency_key_key (23505); retrying it returns the first payment.
+-- payment_tenant_idempotency_key_key (23505); retrying it returns the first payment (if the
+-- first payment is at a branch the caller cannot see, the retry fails the same way: retry at
+-- most once, then report a mismatch; architecture.md).
 CREATE FUNCTION app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text,
                                    p_paid_at timestamptz, p_payment_schedule_id uuid,
                                    p_idempotency_key uuid)
@@ -547,6 +565,8 @@ DECLARE
   v_payment uuid;
   v_receipt uuid;
   v_number text;
+  v_attempt integer;
+  v_constraint text;
 BEGIN
   IF v_tenant IS NULL OR v_user IS NULL OR public.app_current_actor_type() IS DISTINCT FROM 'user' THEN
     RAISE EXCEPTION 'payments are recorded by signed-in staff only'
@@ -556,6 +576,10 @@ BEGIN
      OR p_idempotency_key IS NULL THEN
     RAISE EXCEPTION 'enrolment, amount, method, paid at and idempotency key are required'
       USING ERRCODE = 'null_value_not_allowed';
+  END IF;
+  IF p_amount_vnd NOT BETWEEN 1 AND 999999999999 THEN
+    RAISE EXCEPTION 'the amount must be 1 to 999 999 999 999 VND'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'payment_amount_vnd_check';
   END IF;
 
   SELECT * INTO v_existing FROM public.payment p
@@ -603,10 +627,26 @@ BEGIN
     VALUES (v_tenant, v_branch, p_enrolment_id, p_payment_schedule_id, p_amount_vnd,
             p_method, p_paid_at, v_user, p_idempotency_key)
     RETURNING id INTO v_payment;
-  v_number := public.app_receipt_number(v_branch, v_now);
-  INSERT INTO public.receipt (tenant_id, branch_id, payment_id, receipt_number, issued_at)
-    VALUES (v_tenant, v_branch, v_payment, v_number, v_now)
-    RETURNING id INTO v_receipt;
+  FOR v_attempt IN 1..1000 LOOP
+    v_number := public.app_receipt_number(v_branch, v_now);
+    CONTINUE WHEN EXISTS (SELECT 1 FROM public.receipt r
+                           WHERE r.tenant_id = v_tenant AND r.receipt_number = v_number);
+    BEGIN
+      INSERT INTO public.receipt (tenant_id, branch_id, payment_id, receipt_number, issued_at)
+        VALUES (v_tenant, v_branch, v_payment, v_number, v_now)
+        RETURNING id INTO v_receipt;
+      EXIT;
+    EXCEPTION WHEN unique_violation THEN
+      GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME;
+      IF v_constraint IS DISTINCT FROM 'receipt_tenant_receipt_number_key' THEN
+        RAISE;
+      END IF;
+    END;
+  END LOOP;
+  IF v_receipt IS NULL THEN
+    RAISE EXCEPTION 'no free receipt number after 1000 attempts; change the receipt number format'
+      USING ERRCODE = 'unique_violation', CONSTRAINT = 'receipt_tenant_receipt_number_key';
+  END IF;
   INSERT INTO public.commission_accrual_job (tenant_id, branch_id, payment_id, event)
     VALUES (v_tenant, v_branch, v_payment, 'payment_recorded');
   RETURN QUERY SELECT v_payment, v_receipt, v_number, v_branch, false;

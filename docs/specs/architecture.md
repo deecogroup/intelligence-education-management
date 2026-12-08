@@ -1674,10 +1674,15 @@ app_tuition_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at mos
   Errors carry the SQLSTATE and a constraint name (`PAYMENT_DB_ERRORS` in
   `src/modules/records/payments.ts`): `42501` `payment_record_role` / `payment_void_role`,
   `23503` `payment_enrolment_fk` / `payment_schedule_fk`, `23514` `payment_schedule_cancelled`,
-  `payment_amount_vnd_check`, `payment_method_check`, `payment_paid_at_check` (more than five
-  minutes in the future), `payment_already_voided`, `payment_void_reason_check`, `23505`
-  `payment_idempotency_mismatch`, `P0002` `payment_not_found`, `22023` for a malformed
-  setting. Overpayment and payments on finished or cancelled enrolments are not refused (no
+  `payment_amount_vnd_check` (amount not 1 to 999 999 999 999; also on
+  `payment_schedule`), `payment_method_check`, `payment_paid_at_check` (before 2000 or more
+  than five minutes in the future), `payment_already_voided`, `payment_void_reason_check`,
+  `23505` `payment_idempotency_mismatch`, `payment_tenant_idempotency_key_key` (race, below),
+  `receipt_tenant_receipt_number_key` (no free receipt number after 1000 attempts), `P0002`
+  `payment_not_found`, `22023` for a malformed setting. `recordPayment` throws a `RangeError`
+  before calling the database when `amountVnd` is not a safe integer; `getTuitionStatus`
+  drops ids that are not UUIDs (they are absent from the result, like invisible ones) and
+  binds one parameter per id. Overpayment and payments on finished or cancelled enrolments are not refused (no
   rule yet; slice A may warn).
 - **TypeScript contract** (`@/modules/records`): `recordPayment(tx, input, request?)`,
   `voidPayment(tx, { paymentId, reason }, request?)` (both write their audit entry in the same
@@ -1686,19 +1691,36 @@ app_tuition_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at mos
 - **Idempotency** (ADR `0007`): stored on the row, `payment.idempotency_key` unique per tenant.
   A repeat with the same input by the same user returns the first payment (`replayed = true`);
   different input raises `payment_idempotency_mismatch`; two concurrent calls with one key:
-  the second fails on `payment_tenant_idempotency_key_key` and a retry returns the first. A
-  generic idempotency table for other commands is still to come.
+  the second fails on `payment_tenant_idempotency_key_key` and a retry returns the first. If
+  the first payment is not visible to the caller (another branch, or no longer readable), the
+  retry raises the same race error again, because the lookup runs under row security: the
+  client retries at most once and then reports `idempotency.mismatch` (a fresh key starts a
+  new payment). A generic idempotency table for other commands is still to come (ADR `0007`,
+  amended).
+- **Stamps**: `payment.last_write_xact` is set on INSERT only. A void does not stamp it
+  (`payment_guard` keeps it unchanged), so `app_xact_wrote(last_write_xact)` means "recorded
+  in this transaction", never "voided in this transaction"; read `voided_at`/`voided_by` for
+  voids.
 - **Receipt numbers** (AC3, defaults row 47). `app_receipt_number(branch, issued_at)` (internal,
   no app EXECUTE) renders the tenant setting `payments.receipt_number_format` (JSON string;
   tokens `{branch}` = branch code, `{yyyy}`/`{yy}` = year of issue in the tenant's time zone,
   `{seq}`/`{seq:N}` = counter zero-padded to N digits and never truncated; default
   `{branch}-{yyyy}-{seq:5}`; literal text is the prefix) with the per-branch counter for that
   year (`payments.receipt_number_reset` `"yearly"`, default) or a single per-branch counter
-  (`"never"`, stored as year 0). The format must contain `{seq}` and `{branch}` once and, when
-  yearly, a year token. The counter row is taken with `INSERT ... ON CONFLICT DO UPDATE`, so
+  (`"never"`, stored as year 0). The format must contain `{seq}` and `{branch}` once; a year
+  token when yearly and none when `"never"` (a counter that never restarts next to the year of
+  issue would render this year's numbers again, so the default format is refused with
+  `"never"`); and `{branch}` must start or end the format or be set off by a literal character
+  that is not a letter or digit on each side (`{branch}{yy}{seq}` is refused: `CS1`+`26`+`4`
+  and `CS12`+`6`+`4` both read `CS1264`). The counter row is taken with `INSERT ... ON CONFLICT DO UPDATE`, so
   concurrent payments of a branch serialise on it until commit: distinct consecutive numbers,
   and a rolled-back payment gives its number back (tested with two connections).
-  `receipt_tenant_receipt_number_key` backs uniqueness per tenant whatever the format.
+  `receipt_tenant_receipt_number_key` backs uniqueness per tenant whatever the format, and
+  `app_record_payment()` skips a number that is already taken (a format or reset change, or a
+  branch code containing the separator) and draws the next one, up to 1000 times: numbers in
+  the caller's branches by a lookup, others by catching the unique key in a subtransaction
+  (nothing else about the other receipt is disclosed). Skipped counter values stay used. So a
+  settings change never locks a branch out of recording payments (tested).
 - **Commission accrual** (AC6, `0006` §2). The payment's transaction only inserts a
   `commission_accrual_job` row (`payment_recorded` or `payment_voided`, unique per payment and
   event, ids only). Smallest reversible option until #117: a plain outbox table, no pg-boss

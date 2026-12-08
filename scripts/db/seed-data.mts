@@ -101,7 +101,11 @@ export type SeedEnrolment = {
 export type SeedPayment = {
   enrolmentId: string;
   branchId: string;
-  /** ADR 0007 idempotency key: re-running the seed's call returns the same payment. */
+  /**
+   * ADR 0007 idempotency key, fixed so seeded data is predictable. The seed records each payment
+   * once; it is not a replay guard: paid_at is relative to the time of seeding, so the same call
+   * made later would differ in input and raise payment_idempotency_mismatch.
+   */
   idempotencyKey: string;
   method: "cash" | "bank_transfer";
   instalments: { sequence: number; dueDate: string; amountVnd: number }[];

@@ -32,11 +32,11 @@ export const PAYMENT_DB_ERRORS = {
   idempotencyMismatch: "payment_idempotency_mismatch",
   /** 23505: a concurrent request with the same key won; retry to get its result. */
   idempotencyRace: "payment_tenant_idempotency_key_key",
-  /** 23514 */
+  /** 23514: amount not 1 to 999 999 999 999 VND. */
   amount: "payment_amount_vnd_check",
   /** 23514 */
   method: "payment_method_check",
-  /** 23514: paid_at more than five minutes in the future. */
+  /** 23514: paid_at before 2000 or more than five minutes in the future. */
   paidAtFuture: "payment_paid_at_check",
   /** P0002: payment not visible to the caller (other branch, or no tuition rights). */
   paymentNotFound: "payment_not_found",
@@ -44,11 +44,21 @@ export const PAYMENT_DB_ERRORS = {
   alreadyVoided: "payment_already_voided",
   /** 23514: reason empty or longer than 500 characters after trimming. */
   voidReason: "payment_void_reason_check",
+  /**
+   * 23505: no free receipt number after 1000 attempts (taken numbers are skipped, so this needs
+   * a format that keeps rendering existing numbers); the owner changes the receipt number format.
+   */
+  receiptNumberTaken: "receipt_tenant_receipt_number_key",
 } as const;
+
+/** Largest amount of one payment or instalment (CHECK amount_vnd < 10^12 in migration 0032). */
+export const MAX_PAYMENT_VND = 999_999_999_999;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type RecordPaymentInput = {
   enrolmentId: string;
-  /** Whole VND, > 0. */
+  /** Whole VND, 1 to MAX_PAYMENT_VND. */
   amountVnd: number;
   method: PaymentMethod;
   /** When the money was received (not in the future). */
@@ -77,6 +87,11 @@ export async function recordPayment(
   input: RecordPaymentInput,
   request?: AuditRequest,
 ): Promise<RecordedPayment> {
+  // A float or an unsafe integer would be rounded or mangled on its way to bigint; refuse it
+  // here (the range itself is the database's check, so the error mapping stays in one place).
+  if (!Number.isSafeInteger(input.amountVnd)) {
+    throw new RangeError("amountVnd must be a whole number of VND");
+  }
   const [r] = (await tx.execute(
     sql`select * from app_record_payment(${input.enrolmentId}::uuid, ${input.amountVnd}::bigint, ${input.method},
                                          ${input.paidAt.toISOString()}::timestamptz, ${input.paymentScheduleId ?? null}::uuid,
@@ -168,12 +183,18 @@ export type EnrolmentTuitionStatus = {
 
 /**
  * Tuition status of enrolments (at most 1000 ids). Enrolments the context may not read tuition
- * for (teacher, HR, other branches, non-staff actors) are simply absent from the result.
+ * for (teacher, HR, other branches, non-staff actors), and ids that are not UUIDs, are simply
+ * absent from the result.
  */
 export async function getTuitionStatus(tx: Tx, enrolmentIds: readonly string[]): Promise<EnrolmentTuitionStatus[]> {
-  if (enrolmentIds.length === 0) return [];
-  const list = `{${enrolmentIds.join(",")}}`;
-  const r = (await tx.execute(sql`select * from app_tuition_status(${list}::uuid[])`)) as unknown as {
+  const ids = enrolmentIds.filter((id) => UUID_RE.test(id));
+  if (ids.length === 0) return [];
+  // One bound parameter per id: no array literal is built from strings.
+  const list = sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  const r = (await tx.execute(sql`select * from app_tuition_status(array[${list}]::uuid[])`)) as unknown as {
     enrolment_id: string;
     branch_id: string;
     agreed_price_vnd: string | null;

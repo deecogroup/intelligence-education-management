@@ -7473,7 +7473,7 @@
       "checkConstraints": {
         "payment_amount_vnd_check": {
           "name": "payment_amount_vnd_check",
-          "value": "\"payment\".\"amount_vnd\" > 0"
+          "value": "\"payment\".\"amount_vnd\" > 0 and \"payment\".\"amount_vnd\" < 1000000000000"
         },
         "payment_method_check": {
           "name": "payment_method_check",
@@ -7481,7 +7481,7 @@
         },
         "payment_paid_at_check": {
           "name": "payment_paid_at_check",
-          "value": "\"payment\".\"paid_at\" <= \"payment\".\"created_at\" + interval '5 minutes'"
+          "value": "\"payment\".\"paid_at\" >= '2000-01-01 00:00:00+00'::timestamptz and \"payment\".\"paid_at\" <= \"payment\".\"created_at\" + interval '5 minutes'"
         },
         "payment_void_check": {
           "name": "payment_void_check",
@@ -7752,7 +7752,7 @@
         },
         "payment_schedule_amount_vnd_check": {
           "name": "payment_schedule_amount_vnd_check",
-          "value": "\"payment_schedule\".\"amount_vnd\" > 0"
+          "value": "\"payment_schedule\".\"amount_vnd\" > 0 and \"payment_schedule\".\"amount_vnd\" < 1000000000000"
         },
         "payment_schedule_status_check": {
           "name": "payment_schedule_status_check",

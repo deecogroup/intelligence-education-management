@@ -275,6 +275,17 @@ describe("payment_schedule (instalments)", () => {
     expect(f.message).toMatch(/row-level security/);
   });
 
+  it("an instalment amount is 1 to 999 999 999 999 VND", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => ({
+      tooLarge: await fails(tx, insertPlan(PAY1.enrolmentId, B1, 3, 1_000_000_000_000)),
+      zero: await fails(tx, insertPlan(PAY1.enrolmentId, B1, 3, 0)),
+      largest: (await rows(tx, insertPlan(PAY1.enrolmentId, B1, 3, 999_999_999_999))).length,
+    }));
+    expect(r.tooLarge).toMatchObject({ code: "23514", constraint: "payment_schedule_amount_vnd_check" });
+    expect(r.zero).toMatchObject({ code: "23514", constraint: "payment_schedule_amount_vnd_check" });
+    expect(r.largest).toBe(1);
+  });
+
   it("an instalment cannot point at another tenant's enrolment", async () => {
     const other = B.records.payments[0];
     const f = await inRollback(ctx("owner"), (tx) => fails(tx, insertPlan(other.enrolmentId, B1, 3)));
@@ -367,6 +378,9 @@ describe("app_record_payment (AC3, AC5, AC6)", () => {
         cancelled: await fails(tx, record(PAY1.enrolmentId, 100_000, { scheduleId: mine.id })),
         zero: await fails(tx, record(PAY1.enrolmentId, 0)),
         negative: await fails(tx, record(PAY1.enrolmentId, -5)),
+        tooLarge: await fails(tx, record(PAY1.enrolmentId, 1_000_000_000_000)),
+        largest: (await rows<Recorded>(tx, record(PAY1.enrolmentId, 999_999_999_999))).length,
+        before2000: await fails(tx, record(PAY1.enrolmentId, 100_000, { paidAt: "1999-12-31T23:59:59Z" })),
         method: await fails(tx, record(PAY1.enrolmentId, 100_000, { method: "cheque" })),
         future: await fails(tx, record(PAY1.enrolmentId, 100_000, { paidAt: new Date(Date.now() + 3600_000).toISOString() })),
       };
@@ -375,6 +389,9 @@ describe("app_record_payment (AC3, AC5, AC6)", () => {
     expect(r.cancelled).toMatchObject({ code: "23514", constraint: "payment_schedule_cancelled" });
     expect(r.zero).toMatchObject({ code: "23514", constraint: "payment_amount_vnd_check" });
     expect(r.negative).toMatchObject({ code: "23514", constraint: "payment_amount_vnd_check" });
+    expect(r.tooLarge).toMatchObject({ code: "23514", constraint: "payment_amount_vnd_check" });
+    expect(r.largest).toBe(1);
+    expect(r.before2000).toMatchObject({ code: "23514", constraint: "payment_paid_at_check" });
     expect(r.method).toMatchObject({ code: "23514", constraint: "payment_method_check" });
     expect(r.future).toMatchObject({ code: "23514", constraint: "payment_paid_at_check" });
   });
@@ -457,6 +474,9 @@ describe("receipt numbers (AC3, defaults row 47)", () => {
     ["no {seq}", "{branch}-{yyyy}"],
     ["no {branch}", "{yyyy}-{seq}"],
     ["no year with a yearly restart", "{branch}-{seq}"],
+    ["{branch} run into the year", "{branch}{yy}{seq}"],
+    ["{branch} run into a literal", "PT{branch}-{yyyy}-{seq}"],
+    ["{branch} right after {seq}", "{yyyy}-{seq}{branch}"],
     ["two {seq}", "{branch}{yyyy}{seq}{seq}"],
     ["an unknown token", "{branch}-{yyyy}-{seq}-{month}"],
     ["a stray brace", "{branch}-{yyyy}-{seq}}"],
@@ -469,6 +489,59 @@ describe("receipt numbers (AC3, defaults row 47)", () => {
       return fails(tx, record(PAY1.enrolmentId, 100_000));
     });
     expect(r.code).toBe("22023");
+  });
+
+  it("switching an existing tenant to \"never\": a year token is refused (22023), and a format that renders this year's numbers skips the taken ones", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const first = (await rows<Recorded>(tx, record(PAY1.enrolmentId, 100_000)))[0].receipt_number; // -00002
+      await setSetting(tx, "payments.receipt_number_reset", "never");
+      const defaultFormat = await fails(tx, record(PAY1.enrolmentId, 100_000));
+      await setSetting(tx, "payments.receipt_number_format", "{branch}-{yyyy}/{seq}");
+      const yearToken = await fails(tx, record(PAY1.enrolmentId, 100_000));
+      // The year written literally: the new year-0 counter starts at 1, and 00001 (seed) and
+      // 00002 (above) are taken.
+      await setSetting(tx, "payments.receipt_number_format", `{branch}-${YEAR}-{seq:5}`);
+      const next = (await rows<Recorded>(tx, record(PAY1.enrolmentId, 100_000)))[0].receipt_number;
+      const after = (await rows<Recorded>(tx, record(PAY1.enrolmentId, 100_000)))[0].receipt_number;
+      const [counter] = await rows<{ next_number: string }>(tx, sql`select next_number from receipt_counter where branch_id = ${B1} and year = 0`);
+      return { first, defaultFormat, yearToken, next, after, counter };
+    });
+    expect(r.first).toBe(`${CODE[B1]}-${YEAR}-00002`);
+    expect(r.defaultFormat.code).toBe("22023");
+    expect(r.yearToken.code).toBe("22023");
+    expect(r.next).toBe(`${CODE[B1]}-${YEAR}-00003`);
+    expect(r.after).toBe(`${CODE[B1]}-${YEAR}-00004`);
+    expect(r.counter).toEqual({ next_number: "5" });
+  });
+
+  it("a format change that renders an old number again skips it instead of blocking payments", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      await setSetting(tx, "payments.receipt_number_reset", "never");
+      await setSetting(tx, "payments.receipt_number_format", "{branch}-N{seq:1}0");
+      const old = (await rows<Recorded>(tx, record(PAY1.enrolmentId, 100_000)))[0].receipt_number; // seq 1
+      await setSetting(tx, "payments.receipt_number_format", "{branch}-N{seq:1}");
+      const out: string[] = [];
+      for (let i = 0; i < 9; i++) out.push((await rows<Recorded>(tx, record(PAY1.enrolmentId, 100_000)))[0].receipt_number);
+      return { old, out };
+    });
+    expect(r.old).toBe(`${CODE[B1]}-N10`);
+    // seq 2-9, then 10 renders the old number and is skipped: 11.
+    expect(r.out).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 11].map((n) => `${CODE[B1]}-N${n}`));
+  });
+
+  it("a number taken at a branch the caller cannot see is skipped too (unique key, no disclosure)", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      // A branch code containing the separator, so branch 2 renders branch 1's seed receipt.
+      await tx.execute(sql`update branch set code = ${`${CODE[B1]}-${YEAR}`} where id = ${B2}`);
+      await setSetting(tx, "payments.receipt_number_reset", "never");
+      await setSetting(tx, "payments.receipt_number_format", "{branch}-{seq:5}");
+      await setRequestContext(tx, ctx("sales", [B2]));
+      const visible = await rows(tx, sql`select 1 from receipt where receipt_number = ${`${CODE[B1]}-${YEAR}-00001`}`);
+      const [p] = await rows<Recorded>(tx, record(PAY2.enrolmentId, 100_000));
+      return { visible: visible.length, number: p.receipt_number, branch: p.branch_id };
+    });
+    expect(r.visible).toBe(0);
+    expect(r).toMatchObject({ number: `${CODE[B1]}-${YEAR}-00002`, branch: B2 });
   });
 
   it("two concurrent payments in one branch never share a number (committed, then removed)", async () => {
@@ -748,6 +821,34 @@ describe("slice A service wrappers (src/modules/records/payments.ts)", () => {
         data: { enrolmentId: PAY1.enrolmentId, amountVnd: 150_000, ownSameDay: false },
       },
     ]);
+  });
+
+  it("recordPayment refuses an amount that is not a safe integer before calling the database", async () => {
+    const base = { enrolmentId: PAY1.enrolmentId, method: "cash" as const, paidAt: new Date(Date.now() - 60_000) };
+    const r = await inRollback(ctx("accountant"), async (tx) => {
+      const out: string[] = [];
+      for (const amountVnd of [150_000.5, Number.NaN, 2 ** 53]) {
+        out.push(
+          await recordPayment(tx, { ...base, amountVnd, idempotencyKey: crypto.randomUUID() }).then(
+            () => "recorded",
+            (e: Error) => e.name,
+          ),
+        );
+      }
+      const [n] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from payment where enrolment_id = ${PAY1.enrolmentId}`);
+      return { out, n: n.n };
+    });
+    expect(r.out).toEqual(["RangeError", "RangeError", "RangeError"]);
+    expect(r.n).toBe(1); // the seed's payment only
+  });
+
+  it("getTuitionStatus ignores ids that are not UUIDs (no array literal injection, no 500)", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => ({
+      bad: await getTuitionStatus(tx, ["not-a-uuid", `${PAY2.enrolmentId},${PAY2.enrolmentId}`, "}"]),
+      mixed: await getTuitionStatus(tx, ["x", PAY1.enrolmentId]),
+    }));
+    expect(r.bad).toEqual([]);
+    expect(r.mixed.map((x) => x.enrolmentId)).toEqual([PAY1.enrolmentId]);
   });
 
   it("getTuitionStatus returns nothing for a teacher", async () => {

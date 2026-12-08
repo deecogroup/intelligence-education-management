@@ -9,6 +9,7 @@ export {
 } from "./read";
 export {
   getTuitionStatus,
+  MAX_PAYMENT_VND,
   PAYMENT_DB_ERRORS,
   recordPayment,
   voidPayment,
