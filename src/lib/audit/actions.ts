@@ -191,6 +191,13 @@ export const AUDIT_ACTIONS = [
   "absence.recorded",
   /** Staff deleted an announced absence before it started (issue #96 AC5). Entity = the `absence_report`. */
   "absence.deleted",
+  /**
+   * The owner or a branch manager saved a course syllabus (issue #90 AC4). Entity = the
+   * `syllabus`; metadata: the course, how many lessons it now has, how many were added, changed
+   * and removed, and how many not-yet-taught sessions were linked again by number. Never the
+   * lesson texts.
+   */
+  "syllabus.changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -220,6 +227,7 @@ export const AUDIT_ENTITY_TYPES = [
   "guardian",
   "enrolment",
   "absence_report",
+  "syllabus",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
