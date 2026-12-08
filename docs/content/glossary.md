@@ -91,6 +91,9 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `courseRetired` | Ngừng mở | Đã xóa, ngưng | Course status: kept for history, hidden from new enrolments and classes. |
 | `renewal` | Gia hạn ⚠️ | Tái tục, tái đăng ký | Q6. |
 | `pause` | Bảo lưu | Tạm dừng, tạm nghỉ | |
+| `pausePeriod` | Đợt bảo lưu | Kỳ bảo lưu, lần bảo lưu | One date range of a pause on an enrolment (issue #123). Phases: Sắp bắt đầu, Đang bảo lưu, Đã kết thúc, Đã hủy. |
+| `plannedEnd` | Ngày kết thúc dự kiến | | End date of a course sold by months after pauses move it (issue #123). |
+| `pauseReturn` | Quay lại lớp | Học lại | Student goes back to the class when the pause ends; the staff list is "Sắp hết bảo lưu" (issue #123). |
 | `courseTransfer` | Chuyển khóa học | | |
 | `classTransfer` | Chuyển lớp | | |
 | `branchTransfer` | Chuyển chi nhánh | | |

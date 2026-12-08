@@ -766,8 +766,8 @@
       "invalid_date": "Ngày không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
       "end_before_start": "Ngày kết thúc bảo lưu không được trước ngày bắt đầu.",
       "reason_required": "Vui lòng nhập lý do bảo lưu.",
-      "nothing_to_change": "Ngày kết thúc này không thay đổi so với hiện tại, hoặc đợt bảo lưu đã kết thúc.",
-      "past_end": "Ngày kết thúc không hợp lệ."
+      "nothing_to_change": "Không có gì để thay đổi: ngày kết thúc bảo lưu vẫn như cũ hoặc đợt bảo lưu đã kết thúc.",
+      "past_end": "Ngày kết thúc bảo lưu không được trước hôm nay. Vui lòng chọn ngày từ hôm nay trở đi."
     }
   },
   "messageTemplates": {
@@ -2995,7 +2995,7 @@
   "pauses": {
     "title": "Bảo lưu",
     "intro": "Học viên bảo lưu không bị tính vắng, không có thông báo vắng mặt và không mất buổi học đã đóng tiền. Chỗ trong lớp được giữ lại, học viên tự quay lại lớp khi hết bảo lưu.",
-    "introReadOnly": "Các đợt bảo lưu của ghi danh này. Bạn chỉ xem được, không thay đổi được.",
+    "introReadOnly": "Các đợt bảo lưu của ghi danh này. Chỉ xem, không thay đổi được.",
     "introInactive": "Ghi danh này không còn đang học nên không bảo lưu thêm được. Các đợt bảo lưu cũ vẫn được giữ để xem lại.",
     "none": "Ghi danh này chưa có đợt bảo lưu nào.",
     "pauseButton": "Bảo lưu",
@@ -3027,8 +3027,8 @@
       "newEnd": "Ngày kết thúc mới",
       "newEndHint": "Rút ngắn thì không giới hạn. Kéo dài đến tối đa {maxDays} ngày bảo lưu; dài hơn cần chủ trung tâm.",
       "datePlaceholder": "dd/mm/yyyy",
-      "endTodayConfirm": "Học viên sẽ được tính trở lại lớp từ hôm nay. Ngày kết thúc bảo lưu đổi thành hôm qua, hoặc đợt bảo lưu bị hủy nếu chưa bắt đầu.",
-      "cancelConfirm": "Hủy đợt bảo lưu này? Học viên sẽ được tính trở lại lớp ngay. Đợt bảo lưu vẫn hiển thị trong danh sách với trạng thái đã hủy.",
+      "endTodayConfirm": "Kết thúc bảo lưu hôm nay? Học viên được tính trở lại lớp từ hôm nay. Ngày kết thúc bảo lưu sẽ đổi thành hôm qua.",
+      "cancelConfirm": "Hủy đợt bảo lưu này? Học viên được tính trở lại lớp ngay. Đợt bảo lưu vẫn hiện trong danh sách với trạng thái Đã hủy.",
       "back": "Quay lại",
       "save": "Lưu ngày kết thúc",
       "saving": "Đang lưu…"
@@ -3050,8 +3050,8 @@
       "effectFixed": "Khóa học tính theo tháng: ngày kết thúc giữ nguyên là {end}; những ngày bảo lưu vẫn được tính vào thời gian học.",
       "effectUnknown": "Khóa học tính theo tháng nhưng ghi danh này chưa có ngày kết thúc nên không có gì để dời.",
       "effectRoster": "Học viên vẫn giữ chỗ trong lớp, không bị tính vắng và không có thông báo vắng mặt trong thời gian bảo lưu. Học phí đến hạn đóng không đổi.",
-      "ownerNeeded": "Bảo lưu dài hơn {maxDays} ngày cần chủ trung tâm thực hiện. Bạn chưa lưu được, vui lòng rút ngắn hoặc nhờ chủ trung tâm.",
-      "ownerNeededYou": "Bảo lưu dài hơn {maxDays} ngày cần chủ trung tâm. Bạn là chủ trung tâm nên có thể lưu.",
+      "ownerNeeded": "Bảo lưu dài hơn {maxDays} ngày cần chủ trung tâm thực hiện. Chưa lưu được, vui lòng rút ngắn thời gian hoặc nhờ chủ trung tâm.",
+      "ownerNeededYou": "Bảo lưu dài hơn {maxDays} ngày cần chủ trung tâm. Tài khoản chủ trung tâm có thể lưu.",
       "submit": "Xác nhận bảo lưu",
       "saving": "Đang lưu…",
       "cancel": "Hủy",
@@ -3062,7 +3062,7 @@
   },
   "pauseReturns": {
     "title": "Học viên sắp hết bảo lưu",
-    "intro": "Các đợt bảo lưu kết thúc trong khoảng từ {back} ngày trước đến {ahead} ngày tới. Học viên tự quay lại lớp sau khi hết bảo lưu; những học viên mà lớp không còn buổi học hoặc chưa có lớp được đánh dấu để bạn xếp lớp. Hệ thống không gửi tin nhắn và không tạo việc cần làm.",
+    "intro": "Các đợt bảo lưu kết thúc trong khoảng từ {back} ngày trước đến {ahead} ngày tới. Học viên tự quay lại lớp sau khi hết bảo lưu; học viên mà lớp không còn buổi học hoặc chưa có lớp được đánh dấu để xếp lớp. Hệ thống không gửi tin nhắn và không tạo việc cần làm.",
     "filters": {
       "label": "Bộ lọc danh sách bảo lưu",
       "branch": "Chi nhánh",
