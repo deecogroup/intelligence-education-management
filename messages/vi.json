@@ -724,7 +724,7 @@
       "note_required": "Vui lòng nhập lý do từ chối.",
       "no_effect": "Cần có số tiền hoàn, học phí không còn phải đóng hoặc kết thúc ghi danh.",
       "amount_exceeds_paid": "Số tiền hoàn lớn hơn số đã đóng ({paid}). Vui lòng kiểm tra lại số tiền.",
-      "release_exceeds_due": "Học phí không còn phải đóng lớn hơn số còn lại của học phí áp dụng ({due}). Vui lòng kiểm tra lại.",
+      "release_exceeds_due": "Phần học phí giảm đi lớn hơn số còn phải đóng ({due}). Vui lòng kiểm tra lại.",
       "release_exceeds_due_plain": "Ghi danh này chưa có học phí áp dụng nên không thể giảm học phí phải đóng.",
       "not_active": "Ghi danh này không còn đang học nên không thể kết thúc. Vui lòng tải lại trang.",
       "already_decided": "Yêu cầu hoàn học phí này đã được duyệt hoặc từ chối trước đó. Vui lòng tải lại trang.",
@@ -2197,7 +2197,7 @@
       "done": "Khoản thanh toán đã được hủy. Số đã đóng của ghi danh đã được tính lại.",
       "forbidden": "Bạn không thể hủy khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được hủy khoản do mình ghi nhận trong ngày hôm nay; hãy nhờ người có quyền hủy khoản thanh toán.",
       "close": "Đóng",
-      "negativeWarning": "Ghi danh này đã có hoàn học phí được duyệt. Nếu hủy khoản thanh toán này, số đã đóng sẽ là {paid}, nhỏ hơn 0, và số liệu học phí sẽ không còn đúng. Chỉ hủy khi chắc chắn."
+      "negativeWarning": "Ghi danh này đã có hoàn học phí được duyệt. Nếu hủy khoản thanh toán này, số đã đóng sẽ là {paid} (số âm), và số liệu học phí sẽ không còn đúng. Chỉ hủy khi chắc chắn."
     },
     "correctDialog": {
       "title": "Sửa thanh toán",
@@ -2846,7 +2846,7 @@
       "confirmApprove": "Duyệt hoàn học phí",
       "confirmReject": "Từ chối yêu cầu",
       "submitting": "Đang lưu…",
-      "dismiss": "Không",
+      "dismiss": "Quay lại",
       "doneApproved": "Đã duyệt và ghi nhận hoàn học phí.",
       "doneRejected": "Đã từ chối yêu cầu hoàn học phí.",
       "close": "Đóng",
