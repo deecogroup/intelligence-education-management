@@ -257,6 +257,15 @@ Constraints (migration `0003_audit_log_actor_action_user_agent`):
 - `user_agent text` (nullable, at most 256 characters; 0004-auth §5) holds the request's user
   agent as a column, not in `data`.
 
+Restricted entries (migration `0034_audit_restricted_read`, issue #227): entries whose metadata
+carries a tuition, pay or commission figure are read only by that family's readers (`0006` §2).
+`app_audit_action_category(action)` is the one SQL list (today: `course.fee_changed`,
+`enrolment.created`, `payment.recorded`, `payment.voided`, all `tuition`), mirrored by
+`AUDIT_RESTRICTED_ACTIONS` in `src/lib/audit/actions.ts`; the RESTRICTIVE policy
+`audit_log_restricted_read` hides them from teacher, HR, portal, anonymous and system contexts.
+A new action whose metadata has a money key (`...Vnd`) or a figure-like key must be classified
+(unit test `src/lib/audit/actions.test.ts`) and needs a migration. Details in §4.
+
 Data migrations on `audit_log` must lift `FORCE ROW LEVEL SECURITY` for their UPDATEs inside
 the migration transaction (`NO FORCE` ... `FORCE`): the owner role is subject to RLS too, and
 without a tenant context its UPDATEs silently match no rows.
@@ -1744,6 +1753,36 @@ app_tuition_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at mos
 - **Seed**: each seed tenant has a two-instalment plan and one paid instalment per branch,
   recorded through `app_record_payment()` (receipt `<branch code>-<year>-00001`).
 
+### Migrated: restricted audit entries (issue #227, `drizzle/0034_audit_restricted_read.sql`)
+
+No table change: two functions and one policy on `audit_log`. Journal idx 31, tag
+`0034_audit_restricted_read` (`when` 1796712000000, snapshot `0034_snapshot.json` = 0032's with
+a new id, chained after `0032_payments`). `0033` is reserved for the message queue thread; if
+it lands later its journal entry goes after this one (or is rechained before it) with its own
+`when`, since drizzle applies by journal order. Rollback `drizzle/down/0034_audit_restricted_read.sql`
+drops the policy and both functions (no data; tested). Tested as `iem_app` in
+`tests/db/audit-restricted.test.ts`.
+
+| Object | What it does |
+|---|---|
+| `app_audit_action_category(p_action text) RETURNS text` | `IMMUTABLE`. The single SQL list of restricted audit actions: `'tuition'`, `'pay'`, `'commission'` or NULL. Must equal `AUDIT_RESTRICTED_ACTIONS` (`src/lib/audit/actions.ts`); the DB test compares them for every action in `AUDIT_ACTIONS`. |
+| `app_can_read_audit_category(p_category text, p_branch_id uuid) RETURNS boolean` | `STABLE`. NULL category: true (unchanged access). `tuition` with a branch: `app_can_read_tuition(branch)`. Otherwise the branch must be allowed (when set) and the actor a signed-in `user` whose role reads the family: tuition owner, branch manager, accountant, sales; pay owner, branch manager, accountant, HR; commission owner, branch manager, accountant. Unknown category: false. |
+| policy `audit_log_restricted_read` | `AS RESTRICTIVE FOR SELECT USING (app_can_read_audit_category(app_audit_action_category(action), branch_id))`, AND-ed with the tenant policy `audit_log_select` (0001). INSERT is unchanged: a teacher's request may write an entry it cannot read back (the writer uses no `RETURNING`). |
+
+- **Who reads tuition entries**: owner, branch manager, accountant and sales of the entry's
+  branch (`payment.*`, `enrolment.created` carry the branch). Entries without a branch
+  (`course.fee_changed`, which spans the course's branches) are read by those roles in any of
+  their branches. Teacher, HR, anonymous (pre-sign-in, portal) and `system` contexts read none.
+  Other entries are read exactly as before.
+- **Pay and commission**: no audit action carries pay or commission figures yet. When one is
+  added, list it in both places with its family; its rule here is the family's role list
+  without the "own only" clause of `app_can_read_pay` / `app_can_read_commission` (an entry
+  has no subject column), so a teacher or salesperson reads none of them, even their own. If
+  "own" entries are wanted, the migration that adds the first such action extends
+  `app_can_read_audit_category` (e.g. a subject id in a column).
+- **Owner audit log screen (#180)** needs nothing else: it reads `audit_log` as the owner and
+  sees everything of the tenant; branch-limited viewers get restricted entries of their branches only.
+
 ## 5. Open items
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
@@ -1754,6 +1793,10 @@ app_tuition_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at mos
   is audited is for slice B (#96).
 - **v1 schema gaps** (`0005`, issue #49): closed in `0004_schema_v2_records` (updated_at
   trigger, `version`, `tenant_setting.created_at` and its `updated_by` index).
+- **`course.fee_changed` has no branch** (`0034`, #227): a branch manager or salesperson of one
+  branch reads list-price changes of courses offered only at other branches through the audit
+  log (list prices are not personal data, but `course_fee` is branch-scoped). To close it, slice A
+  writes one entry per branch whose fee changed (then the branch rule applies unchanged).
 - **Commission helpers must accept `system`** (slice D, when the first commission table is
   migrated; `0006` §2): `app_can_write_commission(p_branch_id)` and
   `app_can_read_commission(p_branch_id, p_sales_user_id)` include
