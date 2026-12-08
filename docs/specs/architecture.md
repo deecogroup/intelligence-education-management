@@ -1658,6 +1658,8 @@ the action list (tested). Tested as `iem_app` in `tests/db/payments.test.ts`.
   which enforces the plan rules (see "Migrated: payment schedule editing").
 
 ```sql
+-- Replaced by 0038 (#84): no instalment argument, p_note and p_allow_overpayment added, balance
+-- returned; see "Migrated: recording payments".
 app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamptz,
                    p_payment_schedule_id uuid, p_idempotency_key uuid)
   RETURNS TABLE (payment_id uuid, receipt_id uuid, receipt_number text, branch_id uuid, replayed boolean)
@@ -1681,9 +1683,9 @@ app_tuition_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at mos
 
   Errors carry the SQLSTATE and a constraint name (`PAYMENT_DB_ERRORS` in
   `src/modules/records/payments.ts`): `42501` `payment_record_role` / `payment_void_role`,
-  `23503` `payment_enrolment_fk` / `payment_schedule_fk`, `23514` `payment_schedule_cancelled`,
-  `payment_schedule_mismatch` (since `0036`: the instalment's schedule no longer adds up to the
-  current agreed price), `payment_amount_vnd_check` (amount not 1 to 999 999 999 999; also on
+  `23503` `payment_enrolment_fk`; until `0038` also `payment_schedule_fk`, `23514`
+  `payment_schedule_cancelled` and `payment_schedule_mismatch` (`0036`), gone with the instalment
+  argument (#84; new codes in "Migrated: recording payments"); `23514` `payment_amount_vnd_check` (amount not 1 to 999 999 999 999; also on
   `payment_schedule`), `payment_method_check`, `payment_paid_at_check` (before 2000 or more
   than five minutes in the future), `payment_already_voided`, `payment_void_reason_check`,
   `23505` `payment_idempotency_mismatch`, `payment_tenant_idempotency_key_key` (race, below),
@@ -1691,8 +1693,8 @@ app_tuition_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at mos
   `payment_not_found`, `22023` for a malformed setting. `recordPayment` throws a `RangeError`
   before calling the database when `amountVnd` is not a safe integer; `getTuitionStatus`
   drops ids that are not UUIDs (they are absent from the result, like invisible ones) and
-  binds one parameter per id. Overpayment and payments on finished or cancelled enrolments are not refused (no
-  rule yet; slice A may warn).
+  binds one parameter per id. Payments on finished or cancelled enrolments are not refused (no
+  rule yet; slice A may warn); overpayment needs a confirmation since `0038` (#84).
 - **TypeScript contract** (`@/modules/records`): `recordPayment(tx, input, request?)`,
   `voidPayment(tx, { paymentId, reason }, request?)` (both write their audit entry in the same
   transaction; a replay writes none) and `getTuitionStatus(tx, enrolmentIds)`. Slice A builds
@@ -1892,14 +1894,19 @@ connections, rollback).
 - **AC3 in the guard** (binds every writer): a row with payments that are not voided is never
   cancelled (`payment_schedule_paid_removed`); its amount never drops below the paid sum
   (`payment_schedule_below_paid`). The rule is "not lowered below paid", so an overpaid
-  instalment keeps its amount and may move. Voided payments do not count.
+  instalment keeps its amount and may move. Voided payments do not count. **Since `0038`
+  (#84)** "paid" is the allocation rule (oldest instalment first), the check moved from the guard
+  into `app_replace_payment_schedule()` (before writing, under the enrolment lock), and it applies
+  only while the payments do not cover the whole new schedule; see "Migrated: recording payments".
 - **AC2**: sum of the saved instalments = current agreed price (highest `enrolment_price`
   revision), exactly; no price row = refused (`payment_schedule_no_price`). An empty array is a
   valid input and only matches a price of 0.
 - **AC4**: no stored flag. `app_payment_schedule_status()` compares the `due` sum with the current
   price on every read (`mismatch`), and `app_record_payment()` refuses a payment that names an
   instalment while the enrolment's schedule does not match (`payment_schedule_mismatch`). A
-  payment naming no instalment is still accepted.
+  payment naming no instalment is still accepted. **Since `0038` (#84)** no payment names an
+  instalment, so a mismatch no longer blocks taking money; the screen shows it and the allocation
+  follows the schedule once it is adjusted.
 - **Settings** (defaults row 46, owner question): `payments.max_instalments` (JSON integer
   1-99, default 6; counts all instalments of the saved schedule) and `payments.schedule_roles`
   (JSON array of tuition roles, default owner, branch_manager, accountant, sales; read with
@@ -1943,7 +1950,8 @@ not a `due` instalment of the enrolment); `23514` `payment_schedule_no_price`,
 
 - **TypeScript contract** (`@/modules/records`): `getPaymentScheduleStatus(tx, enrolmentIds)`,
   `getPaymentSchedule(tx, enrolmentId)` (status plus `due` instalments with `paidVnd` and
-  `paid` = `paid` | `partly_paid` | `unpaid`; null when not readable) and
+  `paid` = `paid` | `partly_paid` | `unpaid`; null when not readable; since `0038` the figures come
+  from the allocation rule and the result also carries `paidVnd`, `balanceVnd`, `tuitionStatus`) and
   `replacePaymentSchedule(tx, { enrolmentId, expectedStamp, instalments }, request?)` (writes
   `payment_schedule.changed` in the same transaction unless nothing changed; `RangeError` for an
   amount that is not a safe integer). AC1's proposal (one instalment of the full price due on the
@@ -1952,6 +1960,96 @@ not a `due` instalment of the enrolment); `23514` `payment_schedule_no_price`,
   `instalmentCount`, `added`, `changed`, `removed`, `totalVnd` (never dates or per-instalment
   amounts). Restricted as `tuition` (`app_audit_action_category` and `AUDIT_RESTRICTED_ACTIONS`).
 - **Seed**: the sample plans are written through `app_replace_payment_schedule()`.
+
+### Migrated: recording payments (issue #84, `drizzle/0038_payment_record.sql`)
+
+Journal idx 34, tag `0038_payment_record` (`when` 1796720000000, snapshot `0038_snapshot.json`
+chained after `0036_payment_schedule_edit`; numbers 0035 and 0037 are claimed by another thread).
+Drizzle-visible change: `payment.note` and its CHECK `payment_note_check`. Rollback
+`drizzle/down/0038_payment_record.sql` restores 0036's six-argument `app_record_payment`,
+`payment_schedule_guard` and `app_replace_payment_schedule`, 0032's `payment_guard` and
+`app_void_payment`, drops the two new functions and the column; it refuses while any payment has a
+note (a money record is never cut down by a rollback). Payments recorded under 0038 are valid
+0036 rows (no instalment named). Tested as `iem_app` in `tests/db/payment-record.test.ts`, with
+the concurrency cases in `tests/db/payment-schedule.test.ts`.
+
+**Design decisions.**
+
+- **AC1, allocation at read time, not stored.** A payment belongs to the enrolment.
+  `app_payment_allocation(enrolment_ids)` is the one definition of "paid per instalment": total =
+  payments not voided; the `due` instalments in sequence (= due date) order take it oldest first,
+  `paid = least(amount, greatest(0, total - earlier amounts))`. The order of payments does not
+  matter, a void takes money back from the latest instalments, no instalment shows more than its
+  amount, and money beyond the schedule is the enrolment's credit (`app_tuition_status`, negative
+  balance). Rejected: allocation rows per payment (a second ledger to keep in step with voids,
+  schedule saves and price changes; no story needs "which payment paid which instalment").
+  `payment.payment_schedule_id` stays as legacy history; legacy payments count in the total like
+  any other (the pilot has none yet).
+- **AC3 of #83 under the allocation.** `app_replace_payment_schedule()` computes the current
+  allocation under the enrolment lock, before writing: while paid total < new schedule total, a
+  removed instalment must show 0 paid (`payment_schedule_paid_removed`) and a kept one may not go
+  below what it shows paid (`payment_schedule_below_paid`, DETAIL `paid_vnd=<n>`). When the
+  payments cover the whole new schedule (overpaid, then a discount lowered the price) any shape
+  that adds up to the price is accepted, because every instalment shows paid anyway; otherwise
+  such a schedule could never be matched to the price again. The guard keeps the writer marker and
+  the structural rules only. **Screen follow-up for slice A:** `form.ts` still refuses an amount
+  below `paidVnd` in that fully paid case, where the database accepts it.
+- **AC4 of #83.** A mismatching schedule no longer blocks a payment (money received is recorded;
+  the reviewer's "allow unattached" option, which every payment now is).
+  `app_payment_schedule_status()` still reports `mismatch` for the screen.
+- **AC2, overpayment.** Refused unless `p_allow_overpayment` is true (`payment_overpayment`,
+  DETAIL `balance_vnd=<n>`, the balance before the payment, may be 0 or negative). The check runs
+  under the enrolment lock, so two payments that each fit but together overpay cannot both pass
+  without confirmation (tested with two connections). No agreed price (`no_price`): not checked.
+  The flag is not stored, so a replay does not need it again.
+- **AC5, dates and note.** `paid_at` later than now + 5 minutes or before 2000:
+  `payment_paid_at_check` (checked in the function first; the table CHECK stays). The calendar
+  date of `paid_at` in the tenant's time zone more than `payments.backdate_note_days` (JSON
+  integer 0-3650, default 30; 22023 when malformed) days before today: a note is required
+  (`payment_note_required`, DETAIL `backdate_note_days=<n>`). The note is trimmed, blank = none,
+  at most 500 characters (`payment_note_check`), part of the idempotent input, set only by
+  `app_record_payment()` (the app has no INSERT/UPDATE on `payment`) and never changed
+  (`payment_guard` lists it as immutable).
+- **One lock per enrolment.** `app_record_payment()`, `app_void_payment()` and
+  `app_replace_payment_schedule()` take the same transaction advisory lock
+  (`hashtextextended('payment_schedule:<tenant>:<enrolment>', 0)`), so payments, voids and
+  schedule saves of one enrolment run one after the other and every balance or allocation they
+  read is current. The FOR SHARE on a named instalment (0036) is gone with the argument.
+- **Audit** `payment.recorded`: metadata `enrolmentId`, `amountVnd`, `method`, `annotated`
+  (a note was entered; the sanitiser drops keys containing "note") and `overpaid` (the payment
+  left a credit). Never the note's text, never an instalment.
+
+```sql
+app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamptz,
+                   p_note text, p_allow_overpayment boolean, p_idempotency_key uuid)
+  RETURNS TABLE (payment_id uuid, receipt_id uuid, receipt_number text, branch_id uuid,
+                 replayed boolean, balance_vnd bigint)
+  -- SECURITY DEFINER, VOLATILE. balance_vnd = price - paid after this payment (for a replay: now);
+  -- NULL without a price. Receipt and commission accrual request as in 0032.
+app_payment_allocation(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at most 1000 ids
+  RETURNS TABLE (enrolment_id uuid, payment_schedule_id uuid, sequence smallint, due_date date,
+                 amount_vnd bigint, paid_vnd bigint, status text)
+  -- status 'paid' | 'partly_paid' | 'unpaid'; rows only where app_can_read_tuition(branch_id)
+app_payment_backdate_note_days() RETURNS integer   -- internal, no app EXECUTE
+```
+
+Errors of `app_record_payment()` in check order (`PAYMENT_DB_ERRORS`): `42501`
+`payment_record_role` (not a staff user); `22004` null argument; `23514`
+`payment_amount_vnd_check`, `payment_note_check`, `payment_paid_at_check`; replay, or `23505`
+`payment_idempotency_mismatch`; `23503` `payment_enrolment_fk` (404); `42501`
+`payment_record_role` (role or branch rights: 403); then under the lock `23514`
+`payment_note_required`, `payment_overpayment`; on insert `payment_method_check`; `23505`
+`payment_tenant_idempotency_key_key` (race), `receipt_tenant_receipt_number_key`; `22023` for a
+malformed setting. `paymentErrorFigures(err)` parses `balanceVnd` and `backdateNoteDays` from the
+DETAIL. To tell HR or a teacher (403) from another branch (404), the service calls `can()` first,
+because the database looks the enrolment up before the role check.
+
+- **TypeScript contract** (`@/modules/records`): `recordPayment(tx, { enrolmentId, amountVnd,
+  method, paidAt, note?, allowOverpayment?, idempotencyKey }, request?)` returns `{ paymentId,
+  receiptId, receiptNumber, replayed, balanceVnd }`; `getInstalmentAllocation(tx, enrolmentIds)`
+  (map of enrolment id to instalments with `paidVnd`/`paid`); `getPaymentSchedule(tx,
+  enrolmentId)` adds `paidVnd`, `balanceVnd`, `tuitionStatus`; `getTuitionStatus` unchanged.
+- **Setting** `payments.backdate_note_days` (`PAYMENT_SETTINGS.backdateNoteDays`), defaults row 97.
 
 ## 5. Open items
 

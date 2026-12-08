@@ -8,6 +8,7 @@ export {
   type StudentEnrolment,
 } from "./read";
 export {
+  getInstalmentAllocation,
   getPaymentSchedule,
   getPaymentScheduleStatus,
   getTuitionStatus,
@@ -15,11 +16,13 @@ export {
   PAYMENT_DB_ERRORS,
   PAYMENT_SCHEDULE_DB_ERRORS,
   PAYMENT_SCHEDULE_MATCHES,
+  paymentErrorFigures,
   paymentScheduleErrorFigures,
   recordPayment,
   replacePaymentSchedule,
   voidPayment,
   type EnrolmentTuitionStatus,
+  type InstalmentPaid,
   type PaymentSchedule,
   type PaymentScheduleMatch,
   type PaymentScheduleState,

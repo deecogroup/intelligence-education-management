@@ -4,10 +4,11 @@
 // again as the owner role.
 // * app_replace_payment_schedule() is the only writer of payment_schedule: the whole schedule
 //   at once, adding up to the current agreed price (AC2), at most payments.max_instalments rows,
-//   kept rows updated in place so payments stay attached; an instalment with payments is never
-//   removed nor lowered below what was paid (AC3); optimistic concurrency on a stamp.
-// * app_payment_schedule_status() flags a schedule that no longer matches the price, and
-//   app_record_payment() refuses a payment against an instalment of such a schedule (AC4).
+//   kept rows updated in place; an instalment with payments (by the allocation rule of 0038,
+//   oldest first) is never removed nor lowered below what was paid, while the payments do not
+//   cover the whole new schedule (AC3); optimistic concurrency on a stamp.
+// * app_payment_schedule_status() flags a schedule that no longer matches the price (AC4); since
+//   0038 (#84) payments name no instalment, so a mismatch does not block taking money.
 // * Roles: owner, branch manager, accountant and sales of the branch (setting
 //   payments.schedule_roles); teacher and HR 42501; another branch 23503 (AC6).
 import { readFileSync } from "node:fs";
@@ -105,9 +106,10 @@ const plan = (tx: Tx, enrolmentId: string, all = false) =>
     sql`select id, sequence, due_date::text, amount_vnd, status, version, created_by from payment_schedule
          where enrolment_id = ${enrolmentId} ${all ? sql`` : sql`and status = 'due'`} order by status desc, sequence`,
   );
-const record = (enrolmentId: string, amount: number, scheduleId: string | null = null, key: string = crypto.randomUUID()) =>
+const record = (enrolmentId: string, amount: number, opts: { allow?: boolean; key?: string } = {}) =>
   sql`select * from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash',
-        ${new Date(Date.now() - 3600_000).toISOString()}::timestamptz, ${scheduleId}::uuid, ${key}::uuid)`;
+        ${new Date(Date.now() - 3600_000).toISOString()}::timestamptz, null::text, ${opts.allow ?? true}::boolean,
+        ${opts.key ?? crypto.randomUUID()}::uuid)`;
 async function setSetting(tx: Tx, key: string, value: unknown): Promise<void> {
   await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, ${key}, ${JSON.stringify(value)}::jsonb)
                        on conflict (tenant_id, key) do update set value = excluded.value`);
@@ -298,9 +300,9 @@ describe("instalments with payments (AC3)", () => {
         tx,
         replace(PAY1.enrolmentId, s.stamp, [{ ...s.items[0], amountVnd: FIRST1 + 1000 }, { ...s.items[1], amountVnd: SECOND1 - 1000 }]),
       );
-      // Pay 500 more on instalment 1 (now FIRST1 + 1000): paid = FIRST1 + 500. It may drop to
-      // exactly what was paid, not below.
-      await rows(tx, record(PAY1.enrolmentId, 500, s.rows[0].id));
+      // Pay 500 more; oldest first it goes to instalment 1 (now FIRST1 + 1000): paid = FIRST1 + 500.
+      // It may drop to exactly what was paid, not below.
+      await rows(tx, record(PAY1.enrolmentId, 500));
       const below = await fails(
         tx,
         replace(PAY1.enrolmentId, raised.schedule_stamp, [{ ...s.items[0], amountVnd: FIRST1 + 499 }, { ...s.items[1], amountVnd: SECOND1 - 499 }]),
@@ -309,8 +311,8 @@ describe("instalments with payments (AC3)", () => {
         tx,
         replace(PAY1.enrolmentId, raised.schedule_stamp, [{ ...s.items[0], amountVnd: FIRST1 + 500 }, { ...s.items[1], amountVnd: SECOND1 - 500 }]),
       );
-      // Void every payment of instalment 1: it may now be removed.
-      for (const p of await rows<{ id: string }>(tx, sql`select id from payment where payment_schedule_id = ${s.rows[0].id}`)) {
+      // Void every payment of the enrolment: instalment 1 may now be removed.
+      for (const p of await rows<{ id: string }>(tx, sql`select id from payment where enrolment_id = ${PAY1.enrolmentId} and voided_at is null`)) {
         await rows(tx, sql`select * from app_void_payment(${p.id}::uuid, 'Nhập sai')`);
       }
       const [gone] = await rows<Replaced>(tx, replace(PAY1.enrolmentId, exact.schedule_stamp, [{ ...s.items[1], id: s.rows[1].id, amountVnd: PRICE1 }]));
@@ -324,10 +326,10 @@ describe("instalments with payments (AC3)", () => {
     expect(r.gone).toMatchObject({ removed: 1, changed: 1, instalment_count: 1 });
   });
 
-  it("an overpaid instalment keeps its amount (only lowering is refused)", async () => {
+  it("payments go to the oldest instalment first, never above its amount (allocation, 0038)", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const s = await seeded(tx);
-      await rows(tx, record(PAY1.enrolmentId, 1000, s.rows[0].id));
+      await rows(tx, record(PAY1.enrolmentId, 1000));
       const earlier = new Date(`${s.items[0].dueDate}T00:00:00Z`);
       earlier.setUTCDate(earlier.getUTCDate() - 1);
       const [moved] = await rows<Replaced>(
@@ -339,9 +341,29 @@ describe("instalments with payments (AC3)", () => {
     });
     expect(r.moved).toMatchObject({ changed: 1 });
     expect(r.sched?.instalments.map((i) => [i.amountVnd, i.paidVnd, i.paid])).toEqual([
-      [FIRST1, FIRST1 + 1000, "paid"],
-      [SECOND1, 0, "unpaid"],
+      [FIRST1, FIRST1, "paid"],
+      [SECOND1, 1000, "partly_paid"],
     ]);
+    expect(r.sched).toMatchObject({ paidVnd: FIRST1 + 1000, balanceVnd: PRICE1 - FIRST1 - 1000, tuitionStatus: "partly_paid" });
+  });
+
+  it("a later instalment with payments cannot be removed either; a void gives the latest money back first", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const s = await seeded(tx);
+      const [p] = await rows<{ payment_id: string }>(tx, record(PAY1.enrolmentId, 1000));
+      // Instalment 2 now shows 1000 paid: it may not be removed nor set below 1000.
+      const removed2 = await fails(tx, replace(PAY1.enrolmentId, s.stamp, [{ ...s.items[0], amountVnd: FIRST1 }, { dueDate: s.items[1].dueDate, amountVnd: SECOND1 }]));
+      const below2 = await fails(
+        tx,
+        replace(PAY1.enrolmentId, s.stamp, [s.items[0], { ...s.items[1], amountVnd: 999 }, { dueDate: s.items[1].dueDate, amountVnd: SECOND1 - 999 }]),
+      );
+      await rows(tx, sql`select * from app_void_payment(${p.payment_id}::uuid, 'Nhập sai')`);
+      const after = (await getPaymentSchedule(tx, PAY1.enrolmentId))!.instalments.map((i) => i.paidVnd);
+      return { removed2, below2, after };
+    });
+    expect(r.removed2).toMatchObject({ code: "23514", constraint: "payment_schedule_paid_removed" });
+    expect(r.below2).toMatchObject({ code: "23514", constraint: "payment_schedule_below_paid", detail: "paid_vnd=1000" });
+    expect(r.after).toEqual([FIRST1, 0]);
   });
 });
 
@@ -350,27 +372,42 @@ describe("a changed agreed price (AC4)", () => {
     tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
                    values (${A.id}, ${B1}, ${PAY1.enrolmentId}, 2, null, ${price})`);
 
-  it("flags the schedule and refuses payments against it until it is adjusted", async () => {
+  it("flags the schedule until it is adjusted; payments are still taken meanwhile (0038)", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const s = await seeded(tx);
       const before = await getPaymentScheduleStatus(tx, [PAY1.enrolmentId]);
       await newPrice(tx, PRICE1 - 10_000);
       const flagged = await getPaymentScheduleStatus(tx, [PAY1.enrolmentId]);
-      const against = await fails(tx, record(PAY1.enrolmentId, 1000, s.rows[1].id));
-      const withoutInstalment = (await rows(tx, record(PAY1.enrolmentId, 1000))).length;
+      const whileMismatch = (await rows(tx, record(PAY1.enrolmentId, 1000, { allow: false }))).length;
       const oldSum = await fails(tx, replace(PAY1.enrolmentId, s.stamp, s.items));
       await rows(tx, replace(PAY1.enrolmentId, s.stamp, [s.items[0], { ...s.items[1], amountVnd: SECOND1 - 10_000 }]));
       const adjusted = await getPaymentScheduleStatus(tx, [PAY1.enrolmentId]);
-      const after = (await rows(tx, record(PAY1.enrolmentId, 1000, s.rows[1].id))).length;
-      return { before, flagged, against, withoutInstalment, oldSum, adjusted, after };
+      return { before, flagged, whileMismatch, oldSum, adjusted };
     });
     expect(r.before[0]).toMatchObject({ match: "matches", agreedPriceVnd: PRICE1, scheduledVnd: PRICE1, instalmentCount: 2 });
     expect(r.flagged[0]).toMatchObject({ match: "mismatch", agreedPriceVnd: PRICE1 - 10_000, scheduledVnd: PRICE1 });
-    expect(r.against).toMatchObject({ code: "23514", constraint: "payment_schedule_mismatch" });
-    expect(r.withoutInstalment).toBe(1);
+    expect(r.whileMismatch).toBe(1);
     expect(r.oldSum).toMatchObject({ code: "23514", constraint: "payment_schedule_sum_mismatch" });
     expect(r.adjusted[0]).toMatchObject({ match: "matches", scheduledVnd: PRICE1 - 10_000 });
-    expect(r.after).toBe(1);
+  });
+
+  it("a fully paid enrolment whose price went down can be re-planned in any shape (payments cover it all)", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const s = await seeded(tx);
+      await rows(tx, record(PAY1.enrolmentId, SECOND1, { allow: false })); // now paid = PRICE1
+      await newPrice(tx, PRICE1 - 10_000);
+      const [lowerSecond] = await rows<Replaced>(tx, replace(PAY1.enrolmentId, s.stamp, [s.items[0], { ...s.items[1], amountVnd: SECOND1 - 10_000 }]));
+      const [single] = await rows<Replaced>(
+        tx,
+        replace(PAY1.enrolmentId, lowerSecond.schedule_stamp, [{ dueDate: s.items[0].dueDate, amountVnd: PRICE1 - 10_000 }]),
+      );
+      const sched = (await getPaymentSchedule(tx, PAY1.enrolmentId))!;
+      return { lowerSecond, single, sched };
+    });
+    expect(r.lowerSecond).toMatchObject({ changed: 1 });
+    expect(r.single).toMatchObject({ added: 1, removed: 2 });
+    expect(r.sched.instalments.map((i) => [i.amountVnd, i.paidVnd, i.paid])).toEqual([[PRICE1 - 10_000, PRICE1 - 10_000, "paid"]]);
+    expect(r.sched).toMatchObject({ paidVnd: PRICE1, balanceVnd: -10_000, tuitionStatus: "paid" });
   });
 
   it("an enrolment without instalments is 'none'", async () => {
@@ -599,33 +636,44 @@ describe("concurrency (committed on an enrolment without a schedule, then remove
     }
   });
 
-  it("a payment against an instalment waits for a save removing it, then is refused (cancelled)", async () => {
+  it("a payment waits for a schedule save of the same enrolment, then is recorded (enrolment lock, 0038)", async () => {
     try {
       const st = await withTenant(ctx("owner"), (tx) =>
         rows<Replaced>(tx, replace(FREE.id, EMPTY_STAMP, [{ dueDate: FREE.startDate, amountVnd: FREE.agreedPriceVnd }])), app.db);
-      const [x] = await withTenant(ctx("owner"), (tx) => plan(tx, FREE.id), app.db);
       const r = await race(
         (tx) => rows<Replaced>(tx, replace(FREE.id, st[0].schedule_stamp, [{ dueDate: FREE.startDate, amountVnd: FREE.agreedPriceVnd }])),
-        (tx) => rows(tx, record(FREE.id, 1000, x.id)),
+        (tx) => rows<{ replayed: boolean }>(tx, record(FREE.id, 1000)),
       );
       expect(r.waited).toBe(true);
-      expect(r.r2).toEqual({ failed: { code: "23514", constraint: "payment_schedule_cancelled" } });
+      expect(r.r2).toMatchObject({ ok: [{ replayed: false }] });
     } finally {
       await cleanup();
     }
   });
 
-  it("a save removing an instalment waits for a payment against it, then is refused (paid_removed)", async () => {
+  it("a save removing an instalment waits for a payment, then is refused (paid_removed: the payment went to it)", async () => {
     try {
       const st = await withTenant(ctx("owner"), (tx) =>
         rows<Replaced>(tx, replace(FREE.id, EMPTY_STAMP, [{ dueDate: FREE.startDate, amountVnd: FREE.agreedPriceVnd }])), app.db);
-      const [x] = await withTenant(ctx("owner"), (tx) => plan(tx, FREE.id), app.db);
       const r = await race(
-        (tx) => rows(tx, record(FREE.id, 1000, x.id)),
+        (tx) => rows(tx, record(FREE.id, 1000)),
         (tx) => rows<Replaced>(tx, replace(FREE.id, st[0].schedule_stamp, [{ dueDate: FREE.startDate, amountVnd: FREE.agreedPriceVnd }])),
       );
       expect(r.waited).toBe(true);
       expect(r.r2).toEqual({ failed: { code: "23514", constraint: "payment_schedule_paid_removed" } });
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("two payments that together overpay: the second waits, then needs the confirmation (AC2 of #84)", async () => {
+    try {
+      const r = await race(
+        (tx) => rows(tx, record(FREE.id, FREE.agreedPriceVnd, { allow: false })),
+        (tx) => rows(tx, record(FREE.id, 1000, { allow: false })),
+      );
+      expect(r.waited).toBe(true);
+      expect(r.r2).toEqual({ failed: { code: "23514", constraint: "payment_overpayment" } });
     } finally {
       await cleanup();
     }
@@ -636,6 +684,9 @@ describe("rollback of 0036 (drizzle/down/0036_payment_schedule_edit.sql)", () =>
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
   const upSql = readFileSync(path.join(DIR, "0036_payment_schedule_edit.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
   const downSql = readFileSync(path.join(DIR, "down", "0036_payment_schedule_edit.sql"), "utf8");
+  // 0038 sits on top: rolled back first and re-applied last.
+  const up38 = readFileSync(path.join(DIR, "0038_payment_record.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
+  const down38 = readFileSync(path.join(DIR, "down", "0038_payment_record.sql"), "utf8");
 
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
@@ -666,19 +717,23 @@ describe("rollback of 0036 (drizzle/down/0036_payment_schedule_edit.sql)", () =>
     ),
     category: (await tx`select app_audit_action_category('payment_schedule.changed') as c`)[0].c as string | null,
     mismatchCheck: ((await tx`select prosrc from pg_proc where proname = 'app_record_payment'`)[0].prosrc as string).includes("payment_schedule_mismatch"),
+    recordFns: (await tx`select count(*)::int as n from pg_proc where proname = 'app_record_payment'`)[0].n as number,
   });
 
   it("runs down (0032 behaviour back) and up again", async () => {
     const r = await ownerRolledBack(async (tx) => {
+      await tx.unsafe(down38);
       const before = await state(tx);
       await tx.unsafe(downSql);
       const down = await state(tx);
       await tx.unsafe(upSql);
-      return { before, down, up: await state(tx) };
+      const up = await state(tx);
+      await tx.unsafe(up38);
+      return { before, down, up };
     });
     if (r instanceof Error) throw r;
-    const on = { fns: 3, appInsert: false, action: true, category: "tuition", mismatchCheck: true };
-    expect(r).toEqual({ before: on, down: { fns: 0, appInsert: true, action: false, category: null, mismatchCheck: false }, up: on });
+    const on = { fns: 3, appInsert: false, action: true, category: "tuition", mismatchCheck: true, recordFns: 1 };
+    expect(r).toEqual({ before: on, down: { fns: 0, appInsert: true, action: false, category: null, mismatchCheck: false, recordFns: 1 }, up: on });
   });
 
   it("refuses while payment_schedule.changed audit entries exist", async () => {

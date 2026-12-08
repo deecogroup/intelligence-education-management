@@ -95,15 +95,24 @@ async function fails(tx: Tx, q: ReturnType<typeof sql>): Promise<PgFailure> {
   throw new Error("expected the statement to fail");
 }
 
-type Recorded = { payment_id: string; receipt_id: string; receipt_number: string; branch_id: string; replayed: boolean };
+type Recorded = {
+  payment_id: string;
+  receipt_id: string;
+  receipt_number: string;
+  branch_id: string;
+  replayed: boolean;
+  balance_vnd: string | null;
+};
+// Overpayment is confirmed by default here (amounts in these tests ignore the balance); the
+// overpayment rule itself is tested in tests/db/payment-record.test.ts (#84).
 const record = (
   enrolmentId: string,
   amount: number,
-  opts: { key?: string; scheduleId?: string | null; method?: string; paidAt?: string } = {},
+  opts: { key?: string; method?: string; paidAt?: string; note?: string | null; allow?: boolean } = {},
 ) =>
   sql`select * from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, ${opts.method ?? "cash"},
-        ${opts.paidAt ?? new Date(Date.now() - 3600_000).toISOString()}::timestamptz, ${opts.scheduleId ?? null}::uuid,
-        ${opts.key ?? crypto.randomUUID()}::uuid)`;
+        ${opts.paidAt ?? new Date(Date.now() - 3600_000).toISOString()}::timestamptz, ${opts.note ?? null}::text,
+        ${opts.allow ?? true}::boolean, ${opts.key ?? crypto.randomUUID()}::uuid)`;
 const voidPayment = (paymentId: string, reason = "Nhập sai số tiền") =>
   sql`select * from app_void_payment(${paymentId}::uuid, ${reason})`;
 
@@ -347,25 +356,9 @@ describe("app_record_payment (AC3, AC5, AC6)", () => {
     expect(r.otherTenant).toMatchObject({ code: "23503", constraint: "payment_enrolment_fk" });
   });
 
-  it("checks the instalment, the amount, the method and the paid-at time", async () => {
+  it("checks the amount, the method and the paid-at time", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
-      const [other] = await rows<{ id: string }>(tx, sql`select id from payment_schedule where enrolment_id = ${PAY2.enrolmentId} limit 1`);
-      // Replace instalment 2 by a new one of the same amount and date: the old row is cancelled.
-      const plan = await rows<{ id: string; sequence: number; due_date: string; amount_vnd: string }>(
-        tx,
-        sql`select id, sequence, due_date::text, amount_vnd from payment_schedule
-             where enrolment_id = ${PAY1.enrolmentId} and status = 'due' order by sequence`,
-      );
-      const [st] = await rows<{ s: string }>(tx, sql`select app_payment_schedule_stamp(${PAY1.enrolmentId}::uuid) as s`);
-      const items = [
-        { id: plan[0].id, dueDate: plan[0].due_date, amountVnd: Number(plan[0].amount_vnd) },
-        { dueDate: plan[1].due_date, amountVnd: Number(plan[1].amount_vnd) },
-      ];
-      await tx.execute(sql`select * from app_replace_payment_schedule(${PAY1.enrolmentId}::uuid, ${st.s}, ${JSON.stringify(items)}::jsonb)`);
-      const mine = plan[1];
       return {
-        otherEnrolment: await fails(tx, record(PAY1.enrolmentId, 100_000, { scheduleId: other.id })),
-        cancelled: await fails(tx, record(PAY1.enrolmentId, 100_000, { scheduleId: mine.id })),
         zero: await fails(tx, record(PAY1.enrolmentId, 0)),
         negative: await fails(tx, record(PAY1.enrolmentId, -5)),
         tooLarge: await fails(tx, record(PAY1.enrolmentId, 1_000_000_000_000)),
@@ -375,8 +368,6 @@ describe("app_record_payment (AC3, AC5, AC6)", () => {
         future: await fails(tx, record(PAY1.enrolmentId, 100_000, { paidAt: new Date(Date.now() + 3600_000).toISOString() })),
       };
     });
-    expect(r.otherEnrolment).toMatchObject({ code: "23503", constraint: "payment_schedule_fk" });
-    expect(r.cancelled).toMatchObject({ code: "23514", constraint: "payment_schedule_cancelled" });
     expect(r.zero).toMatchObject({ code: "23514", constraint: "payment_amount_vnd_check" });
     expect(r.negative).toMatchObject({ code: "23514", constraint: "payment_amount_vnd_check" });
     expect(r.tooLarge).toMatchObject({ code: "23514", constraint: "payment_amount_vnd_check" });
@@ -802,7 +793,7 @@ describe("slice A service wrappers (src/modules/records/payments.ts)", () => {
         action: "payment.recorded",
         entity_id: r.first.paymentId,
         branch_id: B1,
-        data: { enrolmentId: PAY1.enrolmentId, paymentScheduleId: null, amountVnd: 150_000, method: "bank_transfer" },
+        data: { enrolmentId: PAY1.enrolmentId, amountVnd: 150_000, method: "bank_transfer", annotated: false, overpaid: false },
       },
       {
         action: "payment.voided",

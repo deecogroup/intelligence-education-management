@@ -11,7 +11,8 @@
 //   sum equal to the agreed price, at most payments.max_instalments (default 6), an instalment
 //   with payments kept and not below what was paid. The sum error shows the difference.
 // - AC4: app_payment_schedule_status() says `mismatch` when the agreed price changed since; the
-//   screen warns, and the database refuses payments against the schedule until it is saved again.
+//   screen warns. Since #84 (migration 0038) payments name no instalment and are still taken
+//   while the schedule does not match; they are applied oldest instalment first once it does.
 // - AC5: the save writes `payment_schedule.changed` (replacePaymentSchedule, same transaction).
 // - Concurrency: the stamp the screen loaded; a stale save is `conflict.stale` (reload).
 import { and, eq, inArray } from "drizzle-orm";

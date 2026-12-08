@@ -1284,7 +1284,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid)",
       // 0032_payments: the only writers of payment, receipt, receipt_counter and payment accrual
       // requests (the app has SELECT only on them); bound by the tables' policies in the caller's context.
-      "app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_payment_schedule_id uuid, p_idempotency_key uuid)",
+      // 0038_payment_record (#84): no instalment argument; note and overpayment confirmation.
+      "app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_allow_overpayment boolean, p_idempotency_key uuid)",
       // 0036_payment_schedule_edit: the only writer of payment_schedule (the app has SELECT only);
       // bound by the table's policies in the caller's context.
       "app_replace_payment_schedule(p_enrolment_id uuid, p_expected_stamp text, p_instalments jsonb)",
