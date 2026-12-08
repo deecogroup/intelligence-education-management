@@ -47,7 +47,10 @@ export const QUEUES = {
   },
   [OVERDUE_SYNC_QUEUE]: {
     policy: "singleton",
-    retryLimit: 0,
+    // One retry after 5 minutes: a short database outage at 00:30 must not skip the day. The sync
+    // is idempotent (a second run changes nothing), so a retry is safe.
+    retryLimit: 1,
+    retryDelay: 300,
     expireInSeconds: 1800,
     deleteAfterSeconds: 7 * 24 * 3600,
   },

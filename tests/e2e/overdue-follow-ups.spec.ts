@@ -168,8 +168,28 @@ test("a manager sees every task of the branch and reassigns within it", async ({
   await page.goto(tasksUrl(baseURL, "?scope=branch"));
   const c = card(page, f.name);
   await expect(c).toHaveCount(1);
-  await expect(c.getByLabel("Giao cho")).toBeVisible();
+  const select = c.getByLabel("Giao cho");
+  await expect(select).toBeVisible();
   await noOverflow(page);
+
+  // An assignee the database refuses (an HR user has no tuition role): the i18n message, no change.
+  const hr = seedUser(A, "hr");
+  await select.evaluate((el, id) => {
+    const o = document.createElement("option");
+    o.value = id;
+    o.textContent = "hr";
+    el.appendChild(o);
+  }, hr.id);
+  await select.selectOption(hr.id);
+  await c.getByRole("button", { name: "Giao việc" }).click();
+  await expect(c.getByRole("alert")).toContainText("Chỉ giao việc được cho nhân viên của chi nhánh này có quyền xem học phí.");
+  expect((await followUpTasksOf(A, f.enrolmentId))[0].assigned_user_id).toBe(seedUser(A, "branch_manager").id);
+
+  // A valid assignee (the accountant works at the branch): the task is reassigned.
+  const accountant = seedUser(A, "accountant");
+  await select.selectOption(accountant.id);
+  await c.getByRole("button", { name: "Giao việc" }).click();
+  await expect.poll(async () => (await followUpTasksOf(A, f.enrolmentId))[0].assigned_user_id).toBe(accountant.id);
 });
 
 for (const role of ["hr", "teacher"] as const) {

@@ -6,7 +6,8 @@ describe("daily overdue job (#118)", () => {
   it("is a queue of its own, scheduled once a day, with no payload", () => {
     expect(OVERDUE_SYNC_QUEUE).toBe("tuition.overdue_sync");
     expect(QUEUES[OVERDUE_SYNC_QUEUE].policy).toBe("singleton");
-    expect(QUEUES[OVERDUE_SYNC_QUEUE].retryLimit).toBe(0);
+    expect(QUEUES[OVERDUE_SYNC_QUEUE].retryLimit).toBe(1);
+    expect(QUEUES[OVERDUE_SYNC_QUEUE].retryDelay).toBe(300);
     // minute hour day month weekday: once a day, in the center's time zone.
     expect(OVERDUE_SYNC_CRON.split(" ")).toHaveLength(5);
     expect(OVERDUE_SYNC_CRON).toMatch(/^\d+ \d+ \* \* \*$/);

@@ -19,7 +19,7 @@ import {
 } from "@/features/students/service";
 import { createEnrolment } from "@/features/enrolments/service";
 import { savePaymentSchedule } from "@/features/payment-schedules/service";
-import { syncOverdueAfterPayment } from "@/features/follow-ups/service";
+import { runThenSyncOverdue } from "@/features/follow-ups/after-payment";
 import { correctEnrolmentPayment, recordEnrolmentPayment, voidEnrolmentPayment } from "@/features/payments/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
@@ -49,15 +49,7 @@ async function runPayment<T>(command: Command<T>, input: unknown): Promise<Resul
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, async (tx) => {
-      const result = await command({ tx, request }, session, input);
-      if (result.ok) {
-        try {
-          await tx.transaction((sp) => syncOverdueAfterPayment({ tx: sp, request }, session));
-        } catch {
-          // The savepoint is rolled back; the daily job does the same work.
-        }
-      }
-      return result;
+      return runThenSyncOverdue({ tx, request }, session, () => command({ tx, request }, session, input));
     });
   });
 }
