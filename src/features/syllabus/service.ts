@@ -1,4 +1,4 @@
-// Course syllabus editor (issue #90; defaults rows 30, 49 and 89). The owner, or a branch
+// Course syllabus editor (issue #90; defaults rows 30, 49 and 90). The owner, or a branch
 // manager for a course offered only at their branches (app_can_manage_course(), the RLS of
 // 0022), saves the whole syllabus at once; every staff role that reads courses sees it.
 // 0007 order: authorize → zod → re-read under RLS → authorize on the course's branches →
@@ -125,7 +125,7 @@ const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringif
  * order. A lesson left out is removed, unless it is linked to a taught session or a lesson
  * report (AC3: `syllabus.lesson_taught`). Then every session of the course's classes that is
  * not taught is linked again by number (lesson n = session n, none past the last lesson), so
- * those sessions show the updated syllabus (AC4, defaults row 89). One `syllabus.changed` entry.
+ * those sessions show the updated syllabus (AC4, defaults row 90). One `syllabus.changed` entry.
  */
 export async function saveSyllabus(deps: SyllabusDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ version: number }>> {
   authorize(ctx, "write", "courses", null, { entity: { type: "course" } });

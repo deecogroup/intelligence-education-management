@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { z } from "zod";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { branch, withTenant } from "@/db";
+import { getClassRoster } from "@/features/classes/roster";
 import { getClassDetail } from "@/features/classes/service";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess } from "@/lib/permissions";
@@ -16,15 +17,18 @@ import { ClassDetailView } from "./class-detail-view";
 // of another branch or center, is a 404 with no hint it exists. Read-only: classes are edited
 // from the class list. No tuition figures here. Office screen, desktop-first; at 375 px the
 // list is shown and the calendar is hidden.
-export default function ClassDetailPage({ params }: PageProps<"/staff/classes/[classId]">) {
+// Roster tab (`?tab=roster`, issue #39): names, codes and dates of the students in the class;
+// planners add and remove students there. A teacher of the class sees names and codes only;
+// HR has no roster tab (no student names, roles.md).
+export default function ClassDetailPage({ params, searchParams }: PageProps<"/staff/classes/[classId]">) {
   return (
     <Suspense>
-      <ClassDetailContent params={params} />
+      <ClassDetailContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function ClassDetailContent({ params }: Pick<PageProps<"/staff/classes/[classId]">, "params">) {
+async function ClassDetailContent({ params, searchParams }: Pick<PageProps<"/staff/classes/[classId]">, "params" | "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("classes");
   if (!(await checkPageAccess(session, "read", "classes"))) {
@@ -44,8 +48,18 @@ async function ClassDetailContent({ params }: Pick<PageProps<"/staff/classes/[cl
       .select({ name: branch.name })
       .from(branch)
       .where(and(eq(branch.tenantId, session.ctx.tenantId), eq(branch.id, detail.cls.branchId)));
-    return { detail, branchName: b?.name ?? null };
+    const roster = await getClassRoster(tx, session, detail.cls);
+    return { detail, branchName: b?.name ?? null, roster };
   });
   if (!found) notFound();
-  return <ClassDetailView detail={found.detail} branchName={found.branchName} isTeacher={session.role === "teacher"} />;
+  const tab = (await searchParams).tab === "roster" && found.roster ? "roster" : "sessions";
+  return (
+    <ClassDetailView
+      detail={found.detail}
+      branchName={found.branchName}
+      isTeacher={session.role === "teacher"}
+      roster={found.roster}
+      tab={tab}
+    />
+  );
 }

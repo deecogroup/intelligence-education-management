@@ -11,9 +11,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatPattern } from "@/features/classes/pattern";
 import { addDays, initialWeek } from "@/features/classes/plan";
+import type { ClassRoster } from "@/features/classes/roster";
 import type { ClassDetail, ClassSessionView } from "@/features/classes/service";
 import type { ClassSessionStatus, ClassStatus } from "@/db/schema";
 import { formatDate, formatDateRange, formatDayMonth, formatTimeRange } from "@/lib/format/date";
+import { RosterTab } from "./roster-tab";
 
 const CLASS_STATUS_VARIANT: Record<ClassStatus, "secondary" | "success" | "outline"> = {
   planned: "secondary",
@@ -29,9 +31,22 @@ const SESSION_STATUS_VARIANT: Record<ClassSessionStatus, "secondary" | "success"
 };
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
-// Class detail (issue #38 AC6): summary, a weekly calendar (md and up) and the session list
-// (a table on desktop, cards on phones). Read-only for everyone.
-export function ClassDetailView({ detail, branchName, isTeacher }: { detail: ClassDetail; branchName: string | null; isTeacher: boolean }) {
+// Class detail (issue #38 AC6): summary, then two tabs: the sessions (a weekly calendar from md
+// up and the session list, a table on desktop, cards on phones; read-only for everyone) and the
+// roster (issue #39, ./roster-tab.tsx; not shown to HR, `roster` null).
+export function ClassDetailView({
+  detail,
+  branchName,
+  isTeacher,
+  roster,
+  tab,
+}: {
+  detail: ClassDetail;
+  branchName: string | null;
+  isTeacher: boolean;
+  roster: ClassRoster | null;
+  tab: "sessions" | "roster";
+}) {
   const t = useTranslations("classes");
   const { cls, sessions, today } = detail;
   const weekdayShort = (d: number) => t(`weekdayShort.${d}` as never);
@@ -81,7 +96,11 @@ export function ClassDetailView({ detail, branchName, isTeacher }: { detail: Cla
         </dl>
       </Section>
 
-      {sessions.length === 0 ? (
+      {roster && <Tabs classId={cls.id} tab={tab} />}
+
+      {tab === "roster" && roster ? (
+        <RosterTab cls={cls} roster={roster} today={today} />
+      ) : sessions.length === 0 ? (
         <EmptyState title={t("detail.sessions.empty")} description={isTeacher ? t("detail.sessions.emptyTeacher") : t("detail.sessions.emptyBody")} />
       ) : (
         <>
@@ -90,6 +109,29 @@ export function ClassDetailView({ detail, branchName, isTeacher }: { detail: Cla
         </>
       )}
     </div>
+  );
+}
+
+/** Sessions | roster, as links (`?tab=roster`), so each tab has its own URL. */
+function Tabs({ classId, tab }: { classId: string; tab: "sessions" | "roster" }) {
+  const t = useTranslations("classes");
+  const item = (key: "sessions" | "roster", href: string) => (
+    <Link
+      href={href}
+      scroll={false}
+      aria-current={tab === key ? "page" : undefined}
+      className={`inline-flex min-h-touch flex-1 items-center justify-center rounded-sm px-4 text-sm font-medium md:h-9 md:min-h-0 md:flex-none ${
+        tab === key ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
+      }`}
+    >
+      {t(`detail.tabs.${key}`)}
+    </Link>
+  );
+  return (
+    <nav aria-label={t("detail.tabs.label")} className="flex gap-1 self-stretch rounded-md bg-muted p-1 md:self-start" data-testid="class-tabs">
+      {item("sessions", `/staff/classes/${classId}`)}
+      {item("roster", `/staff/classes/${classId}?tab=roster`)}
+    </nav>
   );
 }
 
