@@ -11,6 +11,12 @@ import { PORTAL_CODE_TTL_MINUTES, PORTAL_SIGN_IN_PATH } from "@/lib/auth/config"
 import { PortalSignInForm } from "@/app/portal/sign-in/portal-sign-in-form";
 import { portalLinkStep, type PortalLinkState } from "./actions";
 
+const REFUSED_TITLE_KEY = {
+  not_found: "notFound",
+  unavailable: "unavailable",
+  rate_limited: "rateLimited",
+} as const;
+
 /**
  * The page a message link opens (issue #79). Opening it changes nothing: a chat app's preview
  * fetches this page too, so the link is only used up by the button (a POST). The token is in the
@@ -28,9 +34,7 @@ export function PortalLinkLanding({ token }: { token: string }) {
         <CardHeader>
           <CardTitle>
             <h1 className="text-xl">
-              {t(
-                `${state.error === "not_found" ? "notFound" : state.error === "unavailable" ? "unavailable" : "rateLimited"}.title`,
-              )}
+              {t(`${REFUSED_TITLE_KEY[state.error]}.title`)}
             </h1>
           </CardTitle>
           <CardDescription data-testid="portal-link-refused" data-reason={state.error}>
@@ -91,7 +95,7 @@ export function PortalLinkLanding({ token }: { token: string }) {
                   <input type="hidden" name="token" value={token} />
                   <input type="hidden" name="intent" value="request" />
                   <p className="text-sm text-muted-foreground" data-testid="portal-link-phone">
-                    {t("send.description", { masked })}
+                    {t("send.description")}
                   </p>
                   <Button
                     type="submit"

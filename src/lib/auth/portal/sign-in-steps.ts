@@ -16,7 +16,7 @@ import { deletePortalSession, requestPortalCode, verifyPortalCode } from "./serv
 /** What the sign-in page shows. Codes only; the form maps them to messages/vi.json. */
 export type PortalSignInState =
   | { step: "phone"; error?: "invalid_phone" | "rate_limited" | "unavailable"; phone?: string }
-  | { step: "code"; phone: string; error?: "invalid_code" | "code_expired" | "rate_limited" | "not_allowed"; resent?: boolean }
+  | { step: "code"; phone: string; error?: "invalid_code" | "code_expired" | "rate_limited" | "not_allowed" | "unavailable"; resent?: boolean }
   | undefined;
 
 /** Step 1: ask for a code. The same answer whether or not the number may sign in. */
@@ -28,7 +28,14 @@ export async function requestCodeStep(input: {
   request: AuditRequest;
 }): Promise<PortalSignInState> {
   const { tenantId, centerName, phone, resend, request } = input;
-  const result = await requestPortalCode({ tenantId, phone, request });
+  let result: Awaited<ReturnType<typeof requestPortalCode>>;
+  try {
+    result = await requestPortalCode({ tenantId, phone, request });
+  } catch {
+    // A failed query's error carries its parameters (the full phone): never log or rethrow it (ADR 0010 section 4).
+    console.error("portal sign-in: requesting a one-time code failed");
+    return { step: "phone", error: "unavailable", phone };
+  }
   if (!result.ok) {
     if (resend && result.error === "rate_limited") return { step: "code", phone, error: "rate_limited" };
     return { step: "phone", error: result.error, phone };
@@ -48,20 +55,29 @@ export async function requestCodeStep(input: {
   return { step: "code", phone, resent: resend || undefined };
 }
 
-/** A new token at every sign-in: ends this browser's previous portal session, if any. */
-export async function endPreviousPortalSession(tenantId: string, request: AuditRequest): Promise<void> {
+/**
+ * A new token at every sign-in: ends this browser's previous portal session, if any. Returns
+ * false when the query failed (logged without the cause: its params hold the token hash).
+ */
+export async function endPreviousPortalSession(tenantId: string, request: AuditRequest): Promise<boolean> {
   const previous = await readPortalCookie();
-  if (!isWellFormedToken(previous)) return;
-  await withTenant(anonymousContext(tenantId), async (tx) => {
-    const accountId = await deletePortalSession(tx, previous);
-    if (accountId) {
-      await audit(anonymousContext(tenantId), "portal.sign_out", "portal_account", accountId, undefined, {
-        tx,
-        request,
-        actor: { type: "anonymous" },
-      });
-    }
-  });
+  if (!isWellFormedToken(previous)) return true;
+  try {
+    await withTenant(anonymousContext(tenantId), async (tx) => {
+      const accountId = await deletePortalSession(tx, previous);
+      if (accountId) {
+        await audit(anonymousContext(tenantId), "portal.sign_out", "portal_account", accountId, undefined, {
+          tx,
+          request,
+          actor: { type: "anonymous" },
+        });
+      }
+    });
+    return true;
+  } catch {
+    console.error("portal sign-in: ending the previous session failed");
+    return false;
+  }
 }
 
 /** Step 2: check the code; on success set the portal cookie and go to `redirectTo`. */
@@ -73,12 +89,18 @@ export async function verifyCodeStep(input: {
   redirectTo?: string;
 }): Promise<PortalSignInState> {
   const { tenantId, phone, code, request } = input;
-  const result = await verifyPortalCode({ tenantId, phone, code, request });
+  let result: Awaited<ReturnType<typeof verifyPortalCode>>;
+  try {
+    result = await verifyPortalCode({ tenantId, phone, code, request });
+  } catch {
+    console.error("portal sign-in: verifying a one-time code failed");
+    return { step: "code", phone, error: "unavailable" };
+  }
   if (!result.ok) {
     if (result.error === "invalid_phone") return { step: "phone", error: "invalid_phone" };
     return { step: "code", phone, error: result.error };
   }
-  await endPreviousPortalSession(tenantId, request);
+  if (!(await endPreviousPortalSession(tenantId, request))) return { step: "code", phone, error: "unavailable" };
   await setPortalCookie(result.token, result.expiresAt);
   redirect(input.redirectTo ?? PORTAL_HOME);
 }

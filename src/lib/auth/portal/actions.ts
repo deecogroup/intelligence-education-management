@@ -61,16 +61,22 @@ export async function portalSignOut(): Promise<void> {
     if (isWellFormedToken(token)) {
       const tenantId = site.tenant.tenantId;
       const request = auditRequestFromHeaders(await headers());
-      await withTenant(anonymousContext(tenantId), async (tx) => {
-        const accountId = await deletePortalSession(tx, token);
-        if (accountId) {
-          await audit(anonymousContext(tenantId), "portal.sign_out", "portal_account", accountId, undefined, {
-            tx,
-            request,
-            actor: { type: "anonymous" },
-          });
-        }
-      });
+      try {
+        await withTenant(anonymousContext(tenantId), async (tx) => {
+          const accountId = await deletePortalSession(tx, token);
+          if (accountId) {
+            await audit(anonymousContext(tenantId), "portal.sign_out", "portal_account", accountId, undefined, {
+              tx,
+              request,
+              actor: { type: "anonymous" },
+            });
+          }
+        });
+      } catch {
+        // The error's params hold the session-token hash: log a fixed line only (ADR 0010 section 4).
+        // The cookie is still cleared below; the row expires on its own.
+        console.error("portal sign-out: deleting the session failed");
+      }
     }
   }
   await clearPortalCookie();
