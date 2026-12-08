@@ -227,15 +227,18 @@ export async function signInWithPassword(
   const { user, provisionalId } = first;
   options.onPasswordCheck?.();
   const check = await verifyPassword(tooLong ? null : (user?.passwordHash ?? null), tooLong ? "" : input.password);
-  // `invited` and `disabled` both end up as `account_disabled`: login_attempt's reason check
-  // has no value for "not active yet" (a new reason needs a migration).
+  // Recorded reasons only (login_attempt, audit log): `disabled` is `account_disabled`,
+  // `invited` (not activated yet) is `account_not_active` (issue #54). Any other non-active
+  // status fails closed as `account_disabled`. The caller always gets the generic "invalid".
   const reason: SignInFailureReason | null = !user
     ? "unknown_account"
     : !check.ok
       ? "wrong_password"
-      : user.status !== "active"
-        ? "account_disabled"
-        : null;
+      : user.status === "active"
+        ? null
+        : user.status === "invited"
+          ? "account_not_active"
+          : "account_disabled";
 
   if (reason !== null) {
     await withTenant(

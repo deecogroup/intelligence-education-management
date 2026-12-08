@@ -3,6 +3,7 @@ import {
   BookOpenIcon,
   CalendarDaysIcon,
   CalendarOffIcon,
+  UserRoundXIcon,
   ChartColumnIcon,
   ClipboardListIcon,
   DoorOpenIcon,
@@ -53,7 +54,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
     { segment: "settings", labelKey: "settings", icon: SettingsIcon },
   ],
-  // Bottom navigation: keep to four items.
+  // Bottom navigation: four items for teachers; the portal has a fifth, the absence form (#97),
+  // the one thing a family does rather than reads (BOTTOM_NAV_MAX).
   teacher: [
     { segment: "", labelKey: "today", icon: SunIcon },
     { segment: "timetable", labelKey: "timetable", icon: CalendarDaysIcon },
@@ -64,9 +66,13 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "", labelKey: "home", icon: HouseIcon },
     { segment: "schedule", labelKey: "schedule", icon: CalendarDaysIcon },
     { segment: "learning", labelKey: "learning", icon: BookOpenIcon },
+    { segment: "absence", labelKey: "absence", icon: UserRoundXIcon },
     { segment: "tuition", labelKey: "tuition", icon: WalletIcon },
   ],
 };
+
+/** Most items a bottom navigation holds: five still leave each about 75 px at 375 px. */
+export const BOTTOM_NAV_MAX = 5;
 
 export function navHref(shell: ShellKind, segment: string): string {
   return segment ? `${SHELL_BASE[shell]}/${segment}` : SHELL_BASE[shell];

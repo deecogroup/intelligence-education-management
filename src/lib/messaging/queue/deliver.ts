@@ -55,7 +55,7 @@ export type DeliverOutcome =
   | "held_quiet_hours"
   | "waiting_approval"
   | "retry_scheduled"
-  | Extract<MessageStatus, "sent" | "failed" | "skipped_no_consent" | "skipped_disabled" | "forwarded">;
+  | Extract<MessageStatus, "sent" | "failed" | "skipped_no_consent" | "skipped_disabled" | "forwarded" | "cancelled">;
 
 type Row = {
   id: string;
@@ -100,6 +100,7 @@ async function lockRow(tx: Tx, id: string): Promise<Row | undefined> {
 async function renderValues(tx: Tx, id: string): Promise<RenderValues | undefined> {
   const [r] = await rows<{
     related_ok: boolean;
+    cancelled: boolean | null;
     center_name: string | null;
     student_name: string | null;
     class_name: string | null;
@@ -116,7 +117,7 @@ async function renderValues(tx: Tx, id: string): Promise<RenderValues | undefine
     portal_account_id: string | null;
   }>(
     tx,
-    sql`select related_ok, center_name, student_name, class_name, branch_name,
+    sql`select related_ok, cancelled, center_name, student_name, class_name, branch_name,
                to_char(session_starts_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as session_starts_at,
                to_char(previous_starts_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as previous_starts_at,
                due_date::text as due_date, absence_from::text as absence_from, absence_to::text as absence_to,
@@ -127,6 +128,7 @@ async function renderValues(tx: Tx, id: string): Promise<RenderValues | undefine
   if (!r) return undefined;
   return {
     relatedOk: r.related_ok,
+    cancelled: r.cancelled === true,
     centerName: r.center_name,
     studentName: r.student_name,
     className: r.class_name,
@@ -210,7 +212,7 @@ async function previousRoute(tx: Tx, row: Row): Promise<MessageTemplateChannel |
   return r?.channel ?? null;
 }
 
-async function setStatus(tx: Tx, id: string, status: "skipped_disabled" | "skipped_no_consent" | "forwarded" | "waiting_approval") {
+async function setStatus(tx: Tx, id: string, status: "skipped_disabled" | "skipped_no_consent" | "forwarded" | "waiting_approval" | "cancelled") {
   await tx.execute(sql`update message set status = ${status} where id = ${id}`);
 }
 
@@ -295,6 +297,12 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
         if (!values.relatedOk) {
           await setFailed(tx, messageId, "related_mismatch");
           return "failed";
+        }
+        if (values.cancelled) {
+          // Not due any more (0037, defaults row 97): nothing is sent, and a later change of the
+          // mark does not revive it (one notice per session and student).
+          await setStatus(tx, messageId, "cancelled");
+          return "cancelled";
         }
         const recipient = await recipientFacts(tx, messageId);
         if (!recipient) return "not_found";

@@ -179,3 +179,52 @@ export function balanceState(balanceVnd: number | null): "credit" | "settled" | 
   if (balanceVnd === null) return "no_price";
   return balanceVnd < 0 ? "credit" : balanceVnd === 0 ? "settled" : "due";
 }
+
+// Void or correct a payment (issue #86). The reason is required and at most VOID_REASON_MAX
+// characters (code points) after trimming; the database checks it again (payment_void_reason_check).
+
+/** Longest void or correction reason after trimming (payment_void_reason_check). */
+export const VOID_REASON_MAX = 500;
+
+export const voidPaymentSchema = z.strictObject({
+  paymentId: z.uuid(),
+  reason: z.string().max(VOID_REASON_MAX * 4, "validation.too_long"),
+});
+
+export const correctPaymentSchema = z.strictObject({
+  paymentId: z.uuid(),
+  reason: z.string().max(VOID_REASON_MAX * 4, "validation.too_long"),
+  amountVnd: recordPaymentSchema.shape.amountVnd,
+  method: recordPaymentSchema.shape.method,
+  paidOn: recordPaymentSchema.shape.paidOn,
+  note: recordPaymentSchema.shape.note,
+  allowOverpayment: z.boolean().optional(),
+  /** ADR 0007: created when the dialog opens; a repeat returns the first correction. */
+  idempotencyKey: z.uuid(),
+});
+export type CorrectPaymentRequest = z.input<typeof correctPaymentSchema>;
+
+/** The reason as stored (trimmed), or the field error code: empty is required, over the limit is too long. */
+export function parseVoidReason(raw: string): { ok: true; reason: string } | { ok: false; code: "validation.required" | "validation.too_long" } {
+  const reason = cleanNote(raw);
+  if (reason === null) return { ok: false, code: "validation.required" };
+  if (noteLength(reason) > VOID_REASON_MAX) return { ok: false, code: "validation.too_long" };
+  return { ok: true, reason };
+}
+
+/** Whether the corrected values differ from the original's (the database refuses a correction that changes nothing). */
+export function correctionChanged(
+  original: { amountVnd: number; method: string; paidOn: string; note: string | null },
+  next: { amountVnd: number; method: string; paidOn: string; note: string | null },
+): boolean {
+  return original.amountVnd !== next.amountVnd || original.method !== next.method || original.paidOn !== next.paidOn || (original.note ?? null) !== (next.note ?? null);
+}
+
+/** Payment settings the void rules read (payments.void_roles and payments.void_own_same_day_roles). */
+export const DEFAULT_VOID_ROLES = ["owner", "branch_manager", "accountant"] as const;
+export const DEFAULT_VOID_OWN_SAME_DAY_ROLES = ["sales"] as const;
+
+/** The value of payments.void_roles / payments.void_own_same_day_roles: a JSON array of role names, else `fallback`. */
+export function readRoleList(value: unknown, fallback: readonly string[]): readonly string[] {
+  return Array.isArray(value) && value.every((r) => typeof r === "string") ? value : fallback;
+}

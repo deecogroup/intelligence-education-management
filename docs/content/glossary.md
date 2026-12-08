@@ -186,6 +186,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 |---|---|---|---|
 | `attendance` | Điểm danh | | Noun and verb. |
 | `absenceReport` | Báo vắng | Xin phép, đơn nghỉ | A parent reporting an absence in advance. |
+| `absentNotice` | Thông báo vắng mặt | | Automatic message when a student is marked absent without a report; "vắng mặt" is allowed in message text. |
 | `reviewQueue` | Cần xử lý | Hàng đợi | Fallback queue for unclear reports. |
 | `makeUpCredit` | Lượt học bù | Credit, buổi bù | |
 | `makeUpSession` | Buổi học bù | | |
@@ -240,6 +241,11 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `receiptNumber` | Số phiếu thu | Mã phiếu | Heading "Phiếu thu số PT-2026-000123"; on the paper "Số phiếu thu: PT-2026-000123". |
 | `amountInWords` | Bằng chữ | | The amount in Vietnamese words on the receipt, first letter capitalised ("Một triệu năm trăm nghìn đồng"). Four is read "bốn" (21 "hai mươi mốt", 25 "hai mươi lăm"). |
 | `recordedBy` | Người ghi nhận | Người thu, Thu ngân | Who recorded the payment, shown on the receipt. |
+| `voidPayment` | Hủy thanh toán | Xóa thanh toán, Huỷ | Issue #86. The payment stays, shown struck through; never "xóa". Spelling "hủy". |
+| `voidReason` | Lý do hủy | Nguyên nhân | Required, at most 500 characters; shown on hover and tap next to a voided payment. |
+| `correctPayment` | Sửa thanh toán | Chỉnh sửa, Điều chỉnh | Issue #86. Voids the payment and records a replacement with a new receipt. |
+| `replacementPayment` | Thanh toán thay thế | | The payment recorded by a correction; the voided one links to it ("Được thay thế bởi phiếu thu …"). |
+| `paymentList` | Các khoản thanh toán | Các lần thanh toán, Lịch sử thu | The list of an enrolment's payments, voided ones included (issue #86). |
 | `printReceipt` / `downloadPdf` | In phiếu thu / Tải PDF | Xuất PDF | Print opens the A5 print layout; download is the server-made PDF. |
 | `eInvoice` | Hóa đơn điện tử | | Later release. |
 | `paymentSchedule` | Lịch đóng học phí | | |

@@ -13,12 +13,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { withTenant } from "@/db";
 import { initialDrafts } from "@/features/payment-schedules/form";
 import { getEnrolmentSchedule } from "@/features/payment-schedules/service";
+import { toPaymentItems } from "@/features/payments/list";
 import { canRecordPayment, readPaymentSettings } from "@/features/payments/service";
+import { listEnrolmentPayments } from "@/modules/records";
 import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
+import { PaymentList } from "../../../payment-list";
 import { RecordPaymentDialog } from "../../../record-payment-dialog";
 import { ScheduleEditor } from "./schedule-editor";
 
@@ -67,7 +70,8 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
       metadata: { tuitionShown: true },
       request,
     });
-    return { ...v, payments, canRecord: canRecordPayment(session, v.enrolment.branchId, payments) };
+    const lines = (await listEnrolmentPayments(tx, [v.enrolment.id])).get(v.enrolment.id) ?? [];
+    return { ...v, payments, paymentItems: toPaymentItems(lines, session, payments), canRecord: canRecordPayment(session, v.enrolment.branchId, payments) };
   });
   if (!view) notFound();
   const { enrolment: e, schedule: s } = view;
@@ -146,6 +150,17 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
               />
             </div>
           ) : null}
+        </CardContent>
+      </Card>
+
+      <Card data-testid="enrolment-payments">
+        <CardHeader>
+          <CardTitle>
+            <h2 className="text-base font-semibold">{tp("list.title")}</h2>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PaymentList items={view.paymentItems} today={view.payments.today} backdateNoteDays={view.payments.backdateNoteDays} />
         </CardContent>
       </Card>
 

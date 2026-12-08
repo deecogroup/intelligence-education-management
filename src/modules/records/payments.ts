@@ -4,11 +4,14 @@ import type { PaymentMethod, TuitionStatus, Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 
 // Slice A payment contract (issue #72, migration 0032; issue #83, migration 0036; issue #84,
-// migration 0038; architecture.md §4 "Migrated: payments", "Migrated: payment schedule editing"
-// and "Migrated: recording payments").
+// migration 0038; issue #86, migration 0041; architecture.md §4 "Migrated: payments", "Migrated:
+// payment schedule editing", "Migrated: recording payments" and "Migrated: voiding and correcting
+// payments").
 // Thin wrappers over the database functions, which are the real control:
-// - app_record_payment() and app_void_payment() are the only writers of payment, receipt,
-//   receipt_counter and the commission accrual requests (the app role has SELECT only);
+// - app_record_payment(), app_void_payment() and app_correct_payment() are the only writers of
+//   payment, receipt, receipt_counter and the commission accrual requests (the app role has
+//   SELECT only);
+// - app_enrolment_payments() lists an enrolment's payment lines, voided ones included (#86);
 // - app_replace_payment_schedule() is the only writer of payment_schedule (#83);
 // - app_tuition_status(), app_payment_schedule_status() and app_payment_allocation() return rows
 //   only where app_can_read_tuition(branch_id) is true;
@@ -26,7 +29,11 @@ import { writeAudit, type AuditRequest } from "@/lib/audit";
 export const PAYMENT_DB_ERRORS = {
   /** 42501: role not in payments.record_roles, no tuition write right at the branch, or not a staff user. */
   recordRole: "payment_record_role",
-  /** 42501: role not in payments.void_roles, nor "own payment, same day" (payments.void_own_same_day_roles). */
+  /**
+   * 42501: role not in payments.void_roles, nor "own payment, same day" (payments.void_own_same_day_roles).
+   * Since 0041 also for HR and teachers before the payment is looked up (403, #86 AC5); a tuition
+   * role of another branch gets paymentNotFound (404). Voids and corrections.
+   */
   voidRole: "payment_void_role",
   /** 23503: enrolment not found in the caller's branches. */
   enrolmentNotFound: "payment_enrolment_fk",
@@ -55,8 +62,12 @@ export const PAYMENT_DB_ERRORS = {
   paidAtFuture: "payment_paid_at_check",
   /** P0002: payment not visible to the caller (other branch, or no tuition rights). */
   paymentNotFound: "payment_not_found",
-  /** 23514 */
+  /** 23514: already voided (also: already corrected; a payment is corrected at most once). */
   alreadyVoided: "payment_already_voided",
+  /** 23514 (#86 AC2): a correction with the same amount, method, paid date and note as the original. */
+  correctionUnchanged: "payment_correction_unchanged",
+  /** 23505 (#86): a concurrent correction of the same payment won (backstop; normally alreadyVoided). */
+  correctionTaken: "payment_tenant_corrects_payment_key",
   /** 23514: reason empty or longer than 500 characters after trimming. */
   voidReason: "payment_void_reason_check",
   /**
@@ -181,7 +192,8 @@ export type VoidedPayment = {
 
 /**
  * Voids a payment (the only change a payment ever gets; a correction is a void plus a new
- * payment) and writes `payment.voided`. The reason stays on the payment row, not in the log.
+ * payment: correctPayment) and writes `payment.voided`. The reason stays on the payment row
+ * (write-once), which the entry names as its entity; not in the log (free text, #86 AC1).
  */
 export async function voidPayment(
   tx: Tx,
@@ -214,6 +226,214 @@ export async function voidPayment(
     metadata: { enrolmentId: out.enrolmentId, amountVnd: out.amountVnd, ownSameDay: out.ownSameDay },
     request,
   });
+  return out;
+}
+
+export type CorrectPaymentInput = {
+  /** The payment to replace; it is voided with `reason`. */
+  paymentId: string;
+  /** Why (required, trimmed, 1-500 characters); stored as the original's void reason. */
+  reason: string;
+  /** The corrected values (all of them: the form pre-fills the original's). Whole VND. */
+  amountVnd: number;
+  method: PaymentMethod;
+  /**
+   * Not in the future. A date different from the original's and more than
+   * payments.backdate_note_days days ago needs a note (an unchanged date does not).
+   */
+  paidAt: Date;
+  /** The new payment's note (not carried over from the original). Blank = none. Never audited. */
+  note?: string | null;
+  /** Confirms an amount above the balance (the balance without the original); not stored. */
+  allowOverpayment?: boolean;
+  /** ADR 0007: created when the form opens; a repeat returns the first correction. */
+  idempotencyKey: string;
+};
+
+export type CorrectedPayment = {
+  /** The original, now voided. */
+  voidedPaymentId: string;
+  voidedAmountVnd: number;
+  voidedAt: Date;
+  /** The payment recorded in its place (payment.corrects_payment_id = voidedPaymentId). */
+  paymentId: string;
+  receiptId: string;
+  /** A new receipt number; the original keeps its receipt, shown voided. */
+  receiptNumber: string;
+  enrolmentId: string;
+  branchId: string;
+  replayed: boolean;
+  /** Balance after the correction (negative = credit); for a replay, now; null without a price. */
+  balanceVnd: number | null;
+  /** The void used the "own payment, same day" rule (false for a replay). */
+  ownSameDay: boolean;
+};
+
+/**
+ * Corrects a payment (#86 AC2): voids it and records the corrected one on the same enrolment, in
+ * one database call, linked to the original, with a new receipt and both commission accrual
+ * requests. Writes `payment.voided` (with replacementPaymentId) and `payment.recorded` (with
+ * correctsPaymentId) in the same transaction; a replay writes none. Needs both void rights (sales:
+ * own payment, same day) and record rights. Errors: PAYMENT_DB_ERRORS (void, record and
+ * correction codes; overpayment DETAIL via paymentErrorFigures).
+ */
+export async function correctPayment(
+  tx: Tx,
+  input: CorrectPaymentInput,
+  request?: AuditRequest,
+): Promise<CorrectedPayment> {
+  if (!Number.isSafeInteger(input.amountVnd)) {
+    throw new RangeError("amountVnd must be a whole number of VND");
+  }
+  const [r] = (await tx.execute(
+    sql`select * from app_correct_payment(${input.paymentId}::uuid, ${input.reason}::text, ${input.amountVnd}::bigint,
+                                          ${input.method}, ${input.paidAt.toISOString()}::timestamptz,
+                                          ${input.note ?? null}::text, ${input.allowOverpayment === true}::boolean,
+                                          ${input.idempotencyKey}::uuid)`,
+  )) as unknown as {
+    voided_payment_id: string;
+    voided_amount_vnd: string;
+    voided_at: string;
+    payment_id: string;
+    receipt_id: string;
+    receipt_number: string;
+    enrolment_id: string;
+    branch_id: string;
+    replayed: boolean;
+    balance_vnd: string | null;
+    own_same_day: boolean;
+  }[];
+  const out: CorrectedPayment = {
+    voidedPaymentId: r.voided_payment_id,
+    voidedAmountVnd: Number(r.voided_amount_vnd),
+    voidedAt: new Date(r.voided_at),
+    paymentId: r.payment_id,
+    receiptId: r.receipt_id,
+    receiptNumber: r.receipt_number,
+    enrolmentId: r.enrolment_id,
+    branchId: r.branch_id,
+    replayed: r.replayed,
+    balanceVnd: r.balance_vnd === null ? null : Number(r.balance_vnd),
+    ownSameDay: r.own_same_day,
+  };
+  if (!out.replayed) {
+    await writeAudit(tx, {
+      action: "payment.voided",
+      entityType: "payment",
+      entityId: out.voidedPaymentId,
+      branchId: out.branchId,
+      metadata: {
+        enrolmentId: out.enrolmentId,
+        amountVnd: out.voidedAmountVnd,
+        ownSameDay: out.ownSameDay,
+        replacementPaymentId: out.paymentId,
+      },
+      request,
+    });
+    await writeAudit(tx, {
+      action: "payment.recorded",
+      entityType: "payment",
+      entityId: out.paymentId,
+      branchId: out.branchId,
+      metadata: {
+        enrolmentId: out.enrolmentId,
+        amountVnd: input.amountVnd,
+        method: input.method,
+        annotated: (input.note ?? "").trim() !== "",
+        overpaid: out.balanceVnd !== null && out.balanceVnd < 0,
+        correctsPaymentId: out.voidedPaymentId,
+      },
+      request,
+    });
+  }
+  return out;
+}
+
+export type PaymentLine = {
+  paymentId: string;
+  enrolmentId: string;
+  branchId: string;
+  amountVnd: number;
+  method: PaymentMethod;
+  paidAt: Date;
+  /** Internal note (staff only; never on the receipt). */
+  note: string | null;
+  createdAt: Date;
+  recordedBy: string;
+  recordedByName: string | null;
+  receiptId: string | null;
+  receiptNumber: string | null;
+  /** Set when voided: the line is shown struck through, with voidReason on hover or tap (AC6). */
+  voidedAt: Date | null;
+  voidedBy: string | null;
+  voidedByName: string | null;
+  voidReason: string | null;
+  /** This payment is a correction of that one. */
+  correctsPaymentId: string | null;
+  /** This payment was corrected by that one (it is then voided). */
+  correctedByPaymentId: string | null;
+};
+
+type PaymentLineRow = {
+  payment_id: string;
+  enrolment_id: string;
+  branch_id: string;
+  amount_vnd: string;
+  method: PaymentMethod;
+  paid_at: string;
+  note: string | null;
+  created_at: string;
+  recorded_by: string;
+  recorded_by_name: string | null;
+  receipt_id: string | null;
+  receipt_number: string | null;
+  voided_at: string | null;
+  voided_by: string | null;
+  voided_by_name: string | null;
+  void_reason: string | null;
+  corrects_payment_id: string | null;
+  corrected_by_payment_id: string | null;
+};
+
+/**
+ * The payments of enrolments (at most 1000 ids), voided ones included, by enrolment id, each list
+ * ordered by paid date. Enrolments the context may not read tuition for (teacher, HR, other
+ * branches, non-staff actors), enrolments without payments and ids that are not UUIDs are absent.
+ */
+export async function listEnrolmentPayments(tx: Tx, enrolmentIds: readonly string[]): Promise<Map<string, PaymentLine[]>> {
+  const ids = enrolmentIds.filter((id) => UUID_RE.test(id));
+  const out = new Map<string, PaymentLine[]>();
+  if (ids.length === 0) return out;
+  const list = sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  const r = (await tx.execute(sql`select * from app_enrolment_payments(array[${list}]::uuid[])`)) as unknown as PaymentLineRow[];
+  const date = (v: string | null) => (v === null ? null : new Date(v));
+  for (const x of r) {
+    const lines = out.get(x.enrolment_id) ?? [];
+    lines.push({
+      paymentId: x.payment_id,
+      enrolmentId: x.enrolment_id,
+      branchId: x.branch_id,
+      amountVnd: Number(x.amount_vnd),
+      method: x.method,
+      paidAt: new Date(x.paid_at),
+      note: x.note,
+      createdAt: new Date(x.created_at),
+      recordedBy: x.recorded_by,
+      recordedByName: x.recorded_by_name,
+      receiptId: x.receipt_id,
+      receiptNumber: x.receipt_number,
+      voidedAt: date(x.voided_at),
+      voidedBy: x.voided_by,
+      voidedByName: x.voided_by_name,
+      voidReason: x.void_reason,
+      correctsPaymentId: x.corrects_payment_id,
+      correctedByPaymentId: x.corrected_by_payment_id,
+    });
+    out.set(x.enrolment_id, lines);
+  }
   return out;
 }
 

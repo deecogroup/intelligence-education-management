@@ -178,6 +178,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     recipientMasked: z.string().regex(MASKED_PHONE),
   },
   "portal.account_detached": { previousMasked: z.string().regex(MASKED_PHONE) },
+  "portal.link_sign_in": { method: z.literal("portal_link"), recipientMasked: z.string().regex(MASKED_PHONE) },
   // Schedule chain (0015_schedule_chain). Keys avoid the sanitiser's person words unless they
   // are ids (`maxSize`, not `maxStudents`), and nothing carries a name, note or free text.
   "room.created": { capacity: COUNT, isActive: z.boolean() },
@@ -443,12 +444,20 @@ export const AUDIT_METADATA_SCHEMAS = {
     annotated: z.boolean(),
     /** The payment left the enrolment in credit (balance below zero, confirmed overpayment, #84 AC2). */
     overpaid: z.boolean(),
+    /** Recorded by a correction (#86 AC2, app_correct_payment): the payment it replaces (voided in the same transaction). */
+    correctsPaymentId: z.uuid(),
   },
   "payment.voided": {
     enrolmentId: z.uuid(),
     amountVnd: VND,
     /** Allowed only by the "own payment, same day" rule (setting payments.void_own_same_day_roles). */
     ownSameDay: z.boolean(),
+    /**
+     * Voided by a correction (#86 AC2): the payment recorded in its place. The reason itself is
+     * free text and stays on the payment row (payment.void_reason, write-once), which this entry
+     * names as its entity; never in the log.
+     */
+    replacementPaymentId: z.uuid(),
   },
   "payment_schedule.changed": {
     /** Instalments of the saved schedule (1 to payments.max_instalments). */
