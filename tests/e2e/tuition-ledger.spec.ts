@@ -231,6 +231,7 @@ test("AC5: all branches means only the user's: sales of branch 2 see branch 2 on
 
 for (const role of ["hr", "teacher"] as const) {
   test(`AC6: ${role} has no ledger in the menu; the page shows a refusal and the export answers 403`, async ({ page, baseURL }, info) => {
+    const since = new Date(Date.now() - 1000);
     await signIn(page, baseURL, CENTER_A.label, role);
     // The teacher lands on the staff home too; open the menu on phones.
     if (!isDesktop(info)) await page.getByRole("button", { name: "Mở menu" }).click();
@@ -242,8 +243,45 @@ for (const role of ["hr", "teacher"] as const) {
     const res = await apiGet(page, baseURL, "/api/tuition/ledger/export");
     expect(res.status()).toBe(403);
     expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
+    // Both refusals (page and API) are audited as permission.denied for this user.
+    expect((await auditEntriesOf(A, seedUser(A, role).id, "permission.denied", since)).length).toBeGreaterThanOrEqual(2);
   });
 }
+
+test("keyset paging: 51 enrolments give 50 and then 1 on Xem thêm; totals cover the whole filtered set on both pages", async ({ page, baseURL }, info) => {
+  test.setTimeout(180_000);
+  const course = courseAt(B2.id);
+  const tag = `${isDesktop(info) ? "D" : "P"}${Date.now().toString(36)}`;
+  // Due in 2032 (the other tests use 2031), so only these rows match the range.
+  const due = `2032-${month(info)}-12`;
+  const range = `from=01%2F${month(info)}%2F2032&to=28%2F${month(info)}%2F2032&branch=${B2.id}`;
+  for (let i = 0; i < 51; i++) {
+    const name = `Học Viên Phân Trang ${tag} ${String(i).padStart(2, "0")} (mẫu)`;
+    const f = await retried(() =>
+      insertScheduleFixture(A, { code: `E2E-SP-${tag}-${i}`.slice(0, 40), fullName: name, branchId: B2.id, courseId: course.id, startDate: "2032-01-06", priceVnd: 1_000_000, instalments: [{ dueDate: due, amountVnd: 1_000_000 }] }),
+    );
+    fixtures.push(f);
+  }
+  await signIn(page, baseURL, CENTER_A.label, "accountant");
+  await page.goto(ledgerUrl(baseURL, `?${range}`));
+  await expect(rows(page)).toHaveCount(50);
+  await expect(total(page, "rows")).toHaveText("51");
+  await expect(total(page, "agreed")).toHaveText(vnd(51_000_000));
+  await expect(page.getByRole("link", { name: "Về đầu danh sách" })).toHaveCount(0);
+  const first = await rows(page).allTextContents();
+  await page.getByTestId("ledger-next").click();
+  await expect(page).toHaveURL(/after=/);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText(`${tag} 50`);
+  expect(first.join()).not.toContain(`${tag} 50`);
+  await expect(total(page, "rows")).toHaveText("51");
+  await expect(total(page, "agreed")).toHaveText(vnd(51_000_000));
+  await expect(page.getByTestId("ledger-next")).toHaveCount(0);
+  await noOverflow(page);
+  await page.getByRole("link", { name: "Về đầu danh sách" }).click();
+  await expect(page).not.toHaveURL(/after=/);
+  await expect(rows(page)).toHaveCount(50);
+});
 
 test("the ledger is in the menu under Tuition for tuition roles and opens from it", async ({ page, baseURL }, info) => {
   await signIn(page, baseURL, CENTER_A.label, "accountant");
