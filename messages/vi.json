@@ -77,7 +77,8 @@
         "tuitionLedger": "Sổ học phí",
         "centerRules": "Quy định của trung tâm",
         "tuitionOverdue": "Danh sách quá hạn",
-        "tuitionTasks": "Việc cần làm"
+        "tuitionTasks": "Việc cần làm",
+        "tuitionPauseReturns": "Sắp hết bảo lưu"
       }
     },
     "teacher": {
@@ -754,6 +755,19 @@
       "attendance_conflict": "Không thể chuyển vì học viên đã có điểm danh từ ngày chuyển này trở đi. Vui lòng chọn ngày chuyển muộn hơn.",
       "confirm_balance": "Ghi danh cũ sẽ còn số dư sau khi chuyển. Vui lòng xác nhận để tiếp tục.",
       "sessions_not_allowed": "Khóa học tính theo tháng không có số buổi."
+    },
+    "pause": {
+      "not_active": "Ghi danh này không còn đang học nên không bảo lưu được. Vui lòng tải lại trang.",
+      "outside_enrolment": "Thời gian bảo lưu phải nằm trong thời gian của ghi danh, từ ngày bắt đầu đến ngày kết thúc ghi danh.",
+      "owner_required": "Bảo lưu dài hơn {maxDays} ngày cần chủ trung tâm thực hiện. Vui lòng rút ngắn thời gian hoặc nhờ chủ trung tâm.",
+      "overlap": "Đã có đợt bảo lưu khác của ghi danh này trùng với những ngày đã chọn.",
+      "attendance_taken": "Học viên đã được điểm danh từ ngày {firstDay} nên không bảo lưu được những ngày này. Vui lòng chọn ngày bắt đầu sau ngày đã điểm danh.",
+      "cancelled": "Đợt bảo lưu này đã bị hủy trước đó nên không thay đổi được. Vui lòng tải lại trang.",
+      "invalid_date": "Ngày không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
+      "end_before_start": "Ngày kết thúc bảo lưu không được trước ngày bắt đầu.",
+      "reason_required": "Vui lòng nhập lý do bảo lưu.",
+      "nothing_to_change": "Không có gì để thay đổi: ngày kết thúc bảo lưu vẫn như cũ hoặc đợt bảo lưu đã kết thúc.",
+      "past_end": "Ngày kết thúc bảo lưu không được trước ngày hôm qua. Vui lòng chọn ngày từ hôm qua trở đi."
     }
   },
   "messageTemplates": {
@@ -1216,7 +1230,8 @@
       "messages": "Tin nhắn",
       "comingSoon": "Phần này sẽ có trong các bản cập nhật tới.",
       "edit": "Sửa hồ sơ",
-      "enrol": "Ghi danh"
+      "enrol": "Ghi danh",
+      "paused": "Bảo lưu {range}"
     },
     "add": "Thêm học viên",
     "form": {
@@ -2086,7 +2101,8 @@
       "status": "Trạng thái",
       "sessions": "Số buổi",
       "agreedPrice": "Học phí áp dụng",
-      "scheduled": "Tổng các đợt đóng"
+      "scheduled": "Tổng các đợt đóng",
+      "plannedEnd": "Ngày kết thúc dự kiến"
     },
     "sessionsCount": "{count} buổi",
     "enrolmentStatus": {
@@ -2140,7 +2156,8 @@
       "reload": "Tải lại trang",
       "paidNoteUnlocked": "Đã đóng {amount}. Học phí áp dụng đã được đóng đủ nên có thể chia lại các đợt."
     },
-    "registrationForm": "In phiếu ghi danh"
+    "registrationForm": "In phiếu ghi danh",
+    "plannedEndPaused": "(đã dời {count} ngày do bảo lưu)"
   },
   "payments": {
     "title": "Học phí",
@@ -2665,6 +2682,10 @@
       "max_days": {
         "label": "Số ngày bảo lưu tối đa",
         "help": "Quản lý chi nhánh được duyệt bảo lưu đến số ngày này. Bảo lưu dài hơn cần chủ trung tâm duyệt."
+      },
+      "extend_month_courses": {
+        "label": "Bảo lưu khóa học theo tháng được dời ngày kết thúc",
+        "help": "Khi bật, khóa học tính theo tháng được cộng thêm số ngày bảo lưu vào ngày kết thúc. Khi tắt, ngày kết thúc giữ nguyên và những ngày bảo lưu vẫn được tính. Khóa học tính theo buổi không bị ảnh hưởng: số buổi còn lại được giữ nguyên trong thời gian bảo lưu."
       }
     }
   },
@@ -2969,6 +2990,110 @@
       "none": "Chưa có lớp nào của khóa học mới tại chi nhánh này. Bạn có thể xếp lớp sau ở trang Lớp học.",
       "placed": "Đã xếp học viên vào lớp {name}.",
       "later": "Xếp lớp sau"
+    }
+  },
+  "pauses": {
+    "title": "Bảo lưu",
+    "intro": "Học viên bảo lưu không bị tính vắng, không có thông báo vắng mặt và không mất buổi học đã đóng tiền. Chỗ trong lớp được giữ lại, học viên tự quay lại lớp khi hết bảo lưu.",
+    "introReadOnly": "Các đợt bảo lưu của ghi danh này. Chỉ xem, không thay đổi được.",
+    "introInactive": "Ghi danh này không còn đang học nên không bảo lưu thêm được. Các đợt bảo lưu cũ vẫn được giữ để xem lại.",
+    "none": "Ghi danh này chưa có đợt bảo lưu nào.",
+    "pauseButton": "Bảo lưu",
+    "limitNote": "Quản lý chi nhánh bảo lưu được tối đa {maxDays} ngày. Bảo lưu dài hơn cần chủ trung tâm.",
+    "plannedEnd": "Ngày kết thúc dự kiến: {end}",
+    "plannedEndMoved": "Ngày kết thúc dự kiến: {end} (đã dời {days} ngày do bảo lưu)",
+    "phase": {
+      "upcoming": "Sắp bắt đầu",
+      "current": "Đang bảo lưu",
+      "ended": "Đã kết thúc",
+      "cancelled": "Đã hủy"
+    },
+    "days": "{count} ngày",
+    "reason": "Lý do: {reason}",
+    "frozen": "Giữ nguyên {count} buổi còn lại (số ghi nhận khi lưu bảo lưu)",
+    "createdBy": "Ghi nhận bởi {name}",
+    "cancelledBy": "Hủy bởi {name}",
+    "unknownUser": "người dùng đã xóa",
+    "return": {
+      "returns": "Từ {date} học viên quay lại lớp {className}, buổi gần nhất: {session}.",
+      "class_ended": "Từ {date}, lớp của học viên không còn buổi học nào. Cần xếp học viên vào lớp khác.",
+      "no_class": "Học viên chưa có lớp để quay lại từ {date}. Cần xếp học viên vào lớp."
+    },
+    "actions": {
+      "changeEnd": "Đổi ngày kết thúc",
+      "endToday": "Kết thúc hôm nay",
+      "cancel": "Hủy bảo lưu",
+      "current": "Đợt bảo lưu hiện tại: {from} – {to}",
+      "newEnd": "Ngày kết thúc mới",
+      "newEndHint": "Rút ngắn thì không giới hạn. Kéo dài đến tối đa {maxDays} ngày bảo lưu; dài hơn cần chủ trung tâm. Ngày kết thúc không được trước hôm qua.",
+      "datePlaceholder": "dd/mm/yyyy",
+      "endTodayConfirm": "Kết thúc bảo lưu hôm nay? Học viên được tính trở lại lớp từ hôm nay. Ngày kết thúc bảo lưu sẽ đổi thành hôm qua.",
+      "cancelConfirm": "Hủy đợt bảo lưu này? Học viên được tính trở lại lớp ngay. Đợt bảo lưu vẫn hiện trong danh sách với trạng thái Đã hủy.",
+      "back": "Quay lại",
+      "save": "Lưu ngày kết thúc",
+      "saving": "Đang lưu…"
+    },
+    "form": {
+      "title": "Bảo lưu ghi danh",
+      "intro": "Chọn khoảng ngày bảo lưu. Quản lý chi nhánh bảo lưu được tối đa {maxDays} ngày.",
+      "startsOn": "Từ ngày",
+      "endsOn": "Đến ngày",
+      "datePlaceholder": "dd/mm/yyyy",
+      "reason": "Lý do bảo lưu",
+      "reasonHint": "Bắt buộc, tối đa 500 ký tự.",
+      "effectTitle": "Tác động của bảo lưu",
+      "effectPending": "Nhập khoảng ngày để xem tác động.",
+      "length": "Bảo lưu {count} ngày.",
+      "effectSessions": "Khóa học tính theo buổi: số buổi còn lại tính đến ngày trước khi bảo lưu được giữ nguyên (hiện còn {left} buổi tính đến hôm nay).",
+      "effectSessionsPlain": "Khóa học tính theo buổi: số buổi còn lại tính đến ngày trước khi bảo lưu được giữ nguyên.",
+      "effectMoved": "Khóa học tính theo tháng: ngày kết thúc dự kiến dời từ {from} sang {to} (thêm {count} ngày).",
+      "effectFixed": "Khóa học tính theo tháng: ngày kết thúc giữ nguyên là {end}; những ngày bảo lưu vẫn được tính vào thời gian học.",
+      "effectUnknown": "Khóa học tính theo tháng nhưng ghi danh này chưa có ngày kết thúc nên không có gì để dời.",
+      "effectRoster": "Học viên vẫn giữ chỗ trong lớp, không bị tính vắng và không có thông báo vắng mặt trong thời gian bảo lưu. Học phí đến hạn đóng không đổi.",
+      "ownerNeeded": "Bảo lưu dài hơn {maxDays} ngày cần chủ trung tâm thực hiện. Chưa lưu được, vui lòng rút ngắn thời gian hoặc nhờ chủ trung tâm.",
+      "ownerNeededYou": "Bảo lưu dài hơn {maxDays} ngày cần chủ trung tâm. Tài khoản chủ trung tâm có thể lưu.",
+      "submit": "Xác nhận bảo lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "close": "Đóng",
+      "done": "Đã bảo lưu {count} ngày.",
+      "doneFrozen": "Giữ nguyên {count} buổi còn lại."
+    }
+  },
+  "pauseReturns": {
+    "title": "Học viên sắp hết bảo lưu",
+    "intro": "Các đợt bảo lưu kết thúc trong khoảng từ {back} ngày trước đến {ahead} ngày tới. Học viên tự quay lại lớp sau khi hết bảo lưu; học viên mà lớp không còn buổi học hoặc chưa có lớp được đánh dấu để xếp lớp. Hệ thống không gửi tin nhắn và không tạo việc cần làm.",
+    "filters": {
+      "label": "Bộ lọc danh sách bảo lưu",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "apply": "Lọc",
+      "clear": "Xóa bộ lọc",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+    },
+    "alerts": "Có {count} học viên cần xếp lớp khi hết bảo lưu.",
+    "columns": {
+      "student": "Học viên",
+      "course": "Khóa học",
+      "pause": "Thời gian bảo lưu",
+      "returnOn": "Quay lại từ ngày",
+      "state": "Lớp quay lại"
+    },
+    "rowLink": "Mở ghi danh của {name}",
+    "cardRange": "Bảo lưu {from} – {to}, quay lại từ {returnOn}",
+    "state": {
+      "returns": "Quay lại lớp",
+      "class_ended": "Lớp đã hết buổi học",
+      "no_class": "Chưa có lớp"
+    },
+    "stateDetail": {
+      "returns": "Lớp {className}, buổi gần nhất {session}",
+      "class_ended": "Lớp của học viên không còn buổi học nào. Cần xếp lớp khác.",
+      "no_class": "Học viên chưa có lớp. Cần xếp lớp."
+    },
+    "empty": {
+      "title": "Không có đợt bảo lưu nào sắp hết",
+      "description": "Không có đợt bảo lưu nào kết thúc trong khoảng thời gian này."
     }
   }
 }

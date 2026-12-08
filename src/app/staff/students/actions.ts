@@ -22,6 +22,7 @@ import { savePaymentSchedule } from "@/features/payment-schedules/service";
 import { runThenSyncOverdue } from "@/features/follow-ups/after-payment";
 import { correctEnrolmentPayment, recordEnrolmentPayment, voidEnrolmentPayment } from "@/features/payments/service";
 import { decideEnrolmentRefund, markStudentLeft, proposeEnrolmentRefund, requestEnrolmentRefund } from "@/features/refunds/service";
+import { cancelPause, changePauseEnd, endPauseToday, pauseEnrolment } from "@/features/pauses/service";
 import { listPlacementClasses, proposeEnrolmentTransfer, transferEnrolmentCommand } from "@/features/transfers/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
@@ -164,4 +165,24 @@ export async function transferProposalAction(input: unknown) {
 /** Issue #122 AC4: the classes of the new course at the new branch, to place the student in one. */
 export async function placementClassesAction(input: unknown) {
   return run(listPlacementClasses, input);
+}
+
+/** Issue #123: pause an enrolment from and to a date, with a reason (owner and branch managers; longer than the limit is the owner's). */
+export async function pauseEnrolmentAction(input: unknown) {
+  return run(pauseEnrolment, input);
+}
+
+/** Issue #123: a new end date for a pause, longer or shorter. */
+export async function changePauseEndAction(input: unknown) {
+  return run(changePauseEnd, input);
+}
+
+/** Issue #123: cancel a pause (it stays in the list as cancelled). */
+export async function cancelPauseAction(input: unknown) {
+  return run(cancelPause, input);
+}
+
+/** Issue #123: end a pause today (the student is expected again from today). */
+export async function endPauseTodayAction(input: unknown) {
+  return run(endPauseToday, input);
 }

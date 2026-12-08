@@ -18,6 +18,8 @@ import {
   type StudentStatus,
   type Tx,
 } from "@/db";
+import type { PausePeriod } from "./pause-model";
+import { readPausePeriods } from "./pauses";
 import { listStudentEnrolments } from "./read";
 import {
   encodeStudentCursor,
@@ -186,6 +188,8 @@ export type ProfileEnrolment = {
   sessionsPurchased: number | null;
   /** How a finished enrolment ended, from the transfer or approved refund record (shown as "Đã chuyển" / "Đã hoàn học phí"); null otherwise. Follows the caller's row-level security. */
   endedBy: "transfer" | "refund" | null;
+  /** The dates of the active pauses (#123, defaults row 138): every staff role sees that an enrolment is paused, never the reason. */
+  pauses: PausePeriod[];
   /** Present only when the caller may see tuition at the enrolment's branch (AC5). */
   agreedPriceVnd?: number | null;
 };
@@ -350,6 +354,10 @@ export async function getStudentProfile(
         ]);
   const transferredIds = new Set(transferred.map((r) => r.id));
   const refundedIds = new Set(refunded.map((r) => r.id));
+  const pausePeriods = await readPausePeriods(
+    tx,
+    enrolmentRows.filter((e) => e.status === "active").map((e) => e.id),
+  );
   const enrolments: ProfileEnrolment[] = enrolmentRows.map((e) => {
     const item: ProfileEnrolment = {
       id: e.id,
@@ -359,6 +367,7 @@ export async function getStudentProfile(
       status: e.status,
       sessionsPurchased: e.sessionsPurchased,
       endedBy: transferredIds.has(e.id) ? "transfer" : refundedIds.has(e.id) ? "refund" : null,
+      pauses: pausePeriods.get(e.id) ?? [],
     };
     if (canSeeTuition(e.branchId)) item.agreedPriceVnd = e.agreedPriceVnd;
     return item;

@@ -5,16 +5,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PAYMENT_METHOD_OPTIONS, PAYMENT_NOTE_MAX, type PaymentDraft, type PaymentField, type PaymentFieldErrors, type PaymentMethodOption } from "@/features/payments/form";
+import { formatDate } from "@/lib/format/date";
 import { formatVnd, parseVnd } from "@/lib/format/money";
 
 // The four fields of a payment (amount, method, paid date, note) shared by the record dialog
 // (issue #84) and the correct dialog (issue #86): same formats, same errors, same backdate note rule.
 
-/** Meta figures ending in `Vnd` are formatted as money for the message (`balanceVnd` → `{balance}`). */
+/** Meta figures ending in `Vnd` are formatted as money for the message (`balanceVnd` → `{balance}`); ISO dates in keys ending in `Day` as dd/mm/yyyy (`firstDay`). */
 export function messageValues(meta: Record<string, string | number> | undefined): Record<string, string | number> {
   const out: Record<string, string | number> = {};
   for (const [k, v] of Object.entries(meta ?? {})) {
     if (k.endsWith("Vnd") && typeof v === "number") out[k.slice(0, -3)] = formatVnd(k === "balanceVnd" ? Math.max(0, v) : v);
+    else if (/Day$/.test(k) && typeof v === "string") out[k] = formatDate(v);
     else out[k] = v;
   }
   return out;

@@ -1886,6 +1886,10 @@ export const pause = pgTable(
     index("pause_tenant_branch_starts_on_idx")
       .on(t.tenantId, t.branchId, t.startsOn)
       .where(sql`${t.status} = 'active'`),
+    // Pauses ending in a window, per branch (app_pause_returns, 0054, #123 AC3).
+    index("pause_tenant_branch_ends_on_idx")
+      .on(t.tenantId, t.branchId, t.endsOn)
+      .where(sql`${t.status} = 'active'`),
     index("pause_tenant_created_by_idx")
       .on(t.tenantId, t.createdBy)
       .where(sql`${t.createdBy} is not null`),

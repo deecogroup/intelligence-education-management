@@ -2,6 +2,8 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "@/db";
+import { getTenantSetting } from "@/lib/settings/read";
+import { pausesForMoneyRules } from "./pause-model";
 import { getVndRoundingRule, type VndRoundingRule } from "@/lib/money/round";
 import type { StaffContext } from "@/lib/auth/session";
 import { authorize } from "@/lib/permissions/map";
@@ -110,6 +112,8 @@ export async function getEarnedTuition(
           from app_earned_tuition_inputs(array[${list}]::uuid[], ${from}::date, ${to}::date)`,
   )) as unknown as InputRow[];
 
+  // Defaults row 137: with `pauses.extend_month_courses` off, paused days of a month course count as used.
+  const extendMonthCourses = await getTenantSetting(tx, "pauses.extend_month_courses");
   const openDay = iso(dayNumber(from) - 1);
   const lines: EarnedTuitionLine[] = [];
   for (const r of rows) {
@@ -126,7 +130,7 @@ export async function getEarnedTuition(
           r.agreed_price_vnd === null ? null : Number(r.agreed_price_vnd),
         sessionsPurchased: r.sessions_purchased,
         periodDays: r.period_days,
-        pauses: r.pauses ?? [],
+        pauses: pausesForMoneyRules(r.billing_unit, r.pauses ?? [], extendMonthCourses),
         endOn: r.end_on,
         endReason: r.end_reason,
         open: {

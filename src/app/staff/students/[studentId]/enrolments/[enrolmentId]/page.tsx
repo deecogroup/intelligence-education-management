@@ -16,6 +16,7 @@ import { initialDrafts } from "@/features/payment-schedules/form";
 import { getEnrolmentSchedule } from "@/features/payment-schedules/service";
 import { toPaymentItems } from "@/features/payments/list";
 import { canRecordPayment, readPaymentSettings } from "@/features/payments/service";
+import { getPauseScreen, getPlannedEnd } from "@/features/pauses/service";
 import { getRefundScreen } from "@/features/refunds/service";
 import { getTransferScreen } from "@/features/transfers/service";
 import { listEnrolmentPayments } from "@/modules/records";
@@ -26,6 +27,7 @@ import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
 import { PaymentList } from "../../../payment-list";
 import { RecordPaymentDialog } from "../../../record-payment-dialog";
+import { PauseCard } from "./pause-card";
 import { RefundCard } from "./refund-card";
 import { TransferCard } from "./transfer-card";
 import { ScheduleEditor } from "./schedule-editor";
@@ -78,8 +80,13 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
     const lines = (await listEnrolmentPayments(tx, [v.enrolment.id])).get(v.enrolment.id) ?? [];
     const refund = await getRefundScreen(tx, session, v.enrolment);
     const transfer = await getTransferScreen({ tx, request }, session, v.enrolment);
+    // Issue #123: the planned end of a month course (every role: dates only), and the pause card for the roles that read pauses.
+    const end = await getPlannedEnd(tx, v.enrolment.id);
+    const pause = end ? await getPauseScreen({ tx, request }, session, v.enrolment, end) : null;
     return {
       ...v,
+      end,
+      pause,
       payments,
       refund,
       transfer,
@@ -135,6 +142,15 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
             <dd className="tabular-nums">{formatDate(e.startDate)}</dd>
             <dt className="text-muted-foreground">{t("fields.status")}</dt>
             <dd data-testid="enrolment-status">{t(`enrolmentStatus.${view.transfer?.endedByTransfer ? "transferred" : view.refund?.endedByRefund ? "refunded" : e.status}`)}</dd>
+            {view.end?.billingUnit === "months" && view.end.plannedEnd ? (
+              <>
+                <dt className="text-muted-foreground">{t("fields.plannedEnd")}</dt>
+                <dd className="tabular-nums" data-testid="planned-end">
+                  {formatDate(view.end.plannedEnd)}
+                  {view.end.pausedDays > 0 ? <span className="text-muted-foreground"> {t("plannedEndPaused", { count: view.end.pausedDays })}</span> : null}
+                </dd>
+              </>
+            ) : null}
             {e.sessionsPurchased !== null ? (
               <>
                 <dt className="text-muted-foreground">{t("fields.sessions")}</dt>
@@ -189,6 +205,8 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
       </Card>
 
       {view.refund ? <RefundCard screen={view.refund} courseName={e.courseName} enrolmentId={e.id} enrolmentActive={e.status === "active"} /> : null}
+
+      {view.pause ? <PauseCard screen={view.pause} courseName={e.courseName} enrolmentId={e.id} /> : null}
 
       {view.transfer ? <TransferCard screen={view.transfer} studentId={e.studentId} courseName={e.courseName} enrolmentId={e.id} /> : null}
 

@@ -208,6 +208,18 @@ export const ERROR_CODES = [
   "refunds.self_approval",
   "refunds.attendance_conflict",
   "refunds.student_still_enrolled",
+  // Pause flow (#123)
+  "pause.not_active",
+  "pause.outside_enrolment",
+  "pause.owner_required",
+  "pause.overlap",
+  "pause.attendance_taken",
+  "pause.cancelled",
+  "pause.invalid_date",
+  "pause.end_before_start",
+  "pause.reason_required",
+  "pause.nothing_to_change",
+  "pause.past_end",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -400,6 +412,17 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "refunds.self_approval": 409,
   "refunds.attendance_conflict": 409,
   "refunds.student_still_enrolled": 409,
+  "pause.not_active": 409,
+  "pause.outside_enrolment": 422,
+  "pause.owner_required": 422,
+  "pause.overlap": 409,
+  "pause.attendance_taken": 409,
+  "pause.cancelled": 409,
+  "pause.invalid_date": 422,
+  "pause.end_before_start": 422,
+  "pause.reason_required": 422,
+  "pause.nothing_to_change": 422,
+  "pause.past_end": 422,
 };
 
 export type AppError = {

@@ -42,6 +42,14 @@ export const PERMISSION_RESOURCES = [
    * (transfer_role, migration 0050); tests/db/transfer-service.test.ts keeps them in agreement.
    */
   "transfers",
+  /**
+   * Pauses of an enrolment (issue #123, defaults rows 116, 138): pause, change and cancel for the
+   * owner and branch managers of the branch (a pause longer than `pauses.max_days` is the owner's:
+   * pause_guard); the accountant views (with the reason). Sales, HR and teachers: none (AC5); sales
+   * see the dates only, through app_enrolment_pause_periods. Same as pause_select / pause_insert /
+   * pause_update (migrations 0050, 0054).
+   */
+  "pauses",
   /** Sales leaderboard: ranks without amounts (roles.md "plus leaderboard rank"). */
   "sales_leaderboard",
   /** Classes, rooms, sessions and schedules. */
@@ -161,6 +169,12 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // Issue #122 "roles allowed" / "roles denied": the owner and branch managers transfer (a branch
   // manager only between branches they hold); the accountant views; sales, HR, teachers: 403.
   transfers: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch" },
+    write: { owner: "all", branch_manager: "branch" },
+  },
+  // Issue #123 "roles allowed" / "roles denied": the owner and branch managers pause; the accountant
+  // views; sales, HR, teachers: 403.
+  pauses: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch" },
     write: { owner: "all", branch_manager: "branch" },
   },

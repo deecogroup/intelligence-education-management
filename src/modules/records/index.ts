@@ -164,3 +164,32 @@ export {
   type TransferSuggestion,
   type TransferredEnrolment,
 } from "./transfers";
+export {
+  activePausesOf,
+  getPause,
+  insertPause,
+  listEnrolmentPauses,
+  listPauseReturns,
+  PAUSE_DB_ERRORS,
+  PAUSE_RETURNS_DB_ERRORS,
+  pauseFirstDayOf,
+  pauseMaxDaysOf,
+  readPausePeriods,
+  updatePause,
+  type NewPause,
+  type PauseLine,
+  type PauseReturnRow,
+  type PauseReturnState,
+} from "./pauses";
+export {
+  addDays,
+  addMonths,
+  monthCourseLastDay,
+  pauseLengthDays,
+  pausedDays,
+  pausesForMoneyRules,
+  plannedEndDate,
+  sessionsLeftOf,
+  type PausePeriod,
+  type PlannedEndInput,
+} from "./pause-model";

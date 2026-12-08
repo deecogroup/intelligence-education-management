@@ -173,7 +173,9 @@ describe("row security of the new tables (as iem_app)", () => {
   });
 
   it("sales see the tuition rows of their branch, and only the tasks assigned to them", async () => {
-    expect(await counts(seeded("sales"))).toEqual({ refund: 1, transfer: 1, transfer_amount: 2, pause: 1, follow_up_task: 1 });
+    // Pauses: none since 0054 (#123: owner, branch managers and accountants; sales get the dates
+    // through app_enrolment_pause_periods, tests/db/pause-effects.test.ts).
+    expect(await counts(seeded("sales"))).toEqual({ refund: 1, transfer: 1, transfer_amount: 2, pause: 0, follow_up_task: 1 });
     const r = await inRollback(seeded("owner"), async (tx) => {
       // Another task at branch 2, assigned to the accountant.
       await tx.execute(sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id, due_on)
