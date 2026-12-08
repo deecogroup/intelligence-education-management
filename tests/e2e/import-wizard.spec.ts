@@ -143,8 +143,13 @@ for (const role of ["teacher", "hr", "accountant"]) {
     expect(entries.length).toBeGreaterThanOrEqual(1);
     expect(entries[0]).toMatchObject({ entity_type: "import_job", data: { permission: "import.write", role } });
 
-    // The page itself shows the refusal instead of the wizard.
+    // The page itself shows the refusal instead of the wizard, except for the accountant, who
+    // opens it for payment history only (#87; see payment-import.spec.ts).
     await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
+    if (role === "accountant") {
+      await expect(page.getByLabel("File Excel hoặc CSV")).toBeVisible();
+      return;
+    }
     await expect(page.getByText("Bạn không có quyền xem trang này")).toBeVisible();
     await expect(page.getByLabel("File Excel hoặc CSV")).toHaveCount(0);
   });
