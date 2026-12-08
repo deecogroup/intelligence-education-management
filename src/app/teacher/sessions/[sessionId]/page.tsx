@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { withTenant } from "@/db";
+import { getAttendanceWindow, type LocalMoment, type WindowState } from "@/features/attendance/service";
 import { getOwnTeacher, getSessionPage, tenantTimeZone } from "@/features/teachers/timetable";
 import { mondayOf } from "@/features/classes/plan";
 import { requireStaff } from "@/lib/auth";
@@ -18,9 +19,9 @@ import { checkPageAccess } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 
 // Session page (issue #40 AC3, AC7): one of the teacher's sessions with its roster, names only
-// (defaults row 23), and the attendance action, which comes with issue #41 (shown disabled until
-// then). Another teacher's session, or a session of another center or branch, is a 404 with no
-// hint it exists. Phone-first.
+// (defaults row 23), and the attendance action (issue #41): open inside the attendance window,
+// disabled before it with the time it opens (AC6), "view" after it. Another teacher's session,
+// or a session of another center or branch, is a 404 with no hint it exists. Phone-first.
 export default function TeacherSessionPage({ params }: PageProps<"/teacher/sessions/[sessionId]">) {
   return (
     <Suspense>
@@ -44,9 +45,10 @@ async function TeacherSession({ params }: Pick<PageProps<"/teacher/sessions/[ses
   if (!id.success) notFound();
   const data = await withTenant(session.ctx, async (tx) => {
     const own = await getOwnTeacher(tx, session);
-    if (own.status !== "ok") return { own, view: null };
+    if (own.status !== "ok") return { own, view: null, attendance: null };
     const timeZone = await tenantTimeZone(tx, session.tenantId);
-    return { own, view: await getSessionPage(tx, session, id.data.toLowerCase(), timeZone) };
+    const view = await getSessionPage(tx, session, id.data.toLowerCase(), timeZone);
+    return { own, view, attendance: view ? await getAttendanceWindow(tx, session, view.id) : null };
   });
   if (data.own.status !== "ok") {
     return (
@@ -109,17 +111,7 @@ async function TeacherSession({ params }: Pick<PageProps<"/teacher/sessions/[ses
         </CardContent>
       </Card>
 
-      {canTakeAttendance && (
-        <div className="flex flex-col gap-1">
-          <Button type="button" size="lg" disabled aria-describedby="attendance-soon" data-testid="attendance-action">
-            <ClipboardCheckIcon aria-hidden />
-            {t("session.attendance")}
-          </Button>
-          <p id="attendance-soon" className="text-sm text-muted-foreground">
-            {t("session.attendanceSoon")}
-          </p>
-        </div>
-      )}
+      {canTakeAttendance && data.attendance && <AttendanceAction sessionId={s.id} window={data.attendance} />}
 
       <Card data-testid="session-roster">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
@@ -152,6 +144,37 @@ function Field({ label, value }: { label: string; value: string }) {
     <div className="flex flex-col gap-0.5">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="break-words">{value}</dd>
+    </div>
+  );
+}
+
+/** Attendance entry point (issue #41 AC6): open, not yet open (when it opens) or closed (view only). */
+async function AttendanceAction({ sessionId, window }: { sessionId: string; window: { state: WindowState; opensAt: LocalMoment | null; recorded: boolean } }) {
+  const t = await getTranslations("timetable.session");
+  const href = `/teacher/sessions/${sessionId}/attendance`;
+  if (window.state === "before") {
+    return (
+      <div className="flex flex-col gap-1">
+        <Button type="button" size="lg" disabled aria-describedby="attendance-opens" data-testid="attendance-action">
+          <ClipboardCheckIcon aria-hidden />
+          {t("attendance")}
+        </Button>
+        <p id="attendance-opens" className="text-sm text-muted-foreground">
+          {t("attendanceOpensAt", { time: window.opensAt?.time ?? "", date: window.opensAt?.date ?? "" })}
+        </p>
+      </div>
+    );
+  }
+  const closed = window.state === "closed";
+  return (
+    <div className="flex flex-col gap-1">
+      <Button asChild size="lg" variant={closed ? "outline" : "default"} data-testid="attendance-action">
+        <Link href={href}>
+          <ClipboardCheckIcon aria-hidden />
+          {closed ? t("attendanceView") : window.recorded ? t("attendanceEdit") : t("attendance")}
+        </Link>
+      </Button>
+      {closed && <p className="text-sm text-muted-foreground">{t("attendanceClosed")}</p>}
     </div>
   );
 }
