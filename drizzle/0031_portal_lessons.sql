@@ -1,6 +1,6 @@
 -- Portal lessons (issue #95): parents and students see the lesson reports, exercises and
 -- syllabus progress of the student's classes in the portal. Hand-written; no table, column,
--- index or audit action changes (the snapshot is a copy chained to 0029's).
+-- index or audit action changes (the snapshot is a copy chained after 0030's).
 -- architecture.md §4, "Migrated: portal lessons".
 -- Rollback: drizzle/down/0031_portal_lessons.sql (reversible; drops the three functions and the
 -- owner-role policies and restores the 0022/0015 select policies exactly).

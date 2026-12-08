@@ -3,6 +3,10 @@ import { linkUrl } from "@/features/syllabus/schema";
 
 export type PortalLessonsCursor = { startsAt: string; sessionId: string };
 
+// A plain ISO instant (what cursorParam writes) in a sane year range; anything else, such as
+// "+275760-09-13", would make Postgres fail instead of starting at the newest lesson.
+const ISO_INSTANT =
+  /^(\d{4})-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** `?before=<iso>_<session id>` from the "older lessons" link; anything else starts at the newest. */
@@ -14,9 +18,12 @@ export function parseCursor(
   if (
     !startsAt ||
     !sessionId ||
-    !UUID.test(sessionId) ||
-    Number.isNaN(Date.parse(startsAt))
+    !UUID.test(sessionId)
   )
+    return null;
+  const iso = ISO_INSTANT.exec(startsAt);
+  const year = iso ? Number(iso[1]) : 0;
+  if (year < 2000 || year > 2100 || Number.isNaN(Date.parse(startsAt)))
     return null;
   return {
     startsAt: new Date(startsAt).toISOString(),

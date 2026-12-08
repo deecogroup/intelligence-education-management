@@ -2,8 +2,7 @@
 // class is through the syllabus. Runs as the anonymous actor of the center with the signed-in
 // portal account id (ADR 0010), only through the definers of migration 0031
 // (architecture.md "Migrated: portal lessons"): app_portal_student_lessons,
-// app_portal_student_lesson, app_portal_student_syllabus_progress (with
-// app_portal_student_syllabus for lesson titles). They answer for the account's eligible students
+// app_portal_student_lesson, app_portal_student_syllabus_progress. They answer for the account's eligible students
 // only and refuse any staff context (42501), so another family's child or lesson is not_found
 // (AC5: 404, no hint it exists).
 //

@@ -1555,9 +1555,9 @@ app_next_session_day(p_class_session_id uuid) RETURNS date  -- SECURITY DEFINER;
 ### Migrated: portal lessons (issue #95, `drizzle/0031_portal_lessons.sql`)
 
 Parents and students read lesson reports, exercises and syllabus progress in the portal. No
-table, column, index or audit action changes. Journal idx 28, tag `0031_portal_lessons`
-(`when` 1796706000000; snapshot a copy chained to 0029's; 0028 and 0030 are claimed by the
-message-queue PR and chain after whichever merges first). Rollback
+table, column, index or audit action changes. Journal idx 29, tag `0031_portal_lessons`
+(`when` 1796706000000; snapshot a copy of 0030's, chained after `0030_message_queue`; number
+0028 is unused). Rollback
 `drizzle/down/0031_portal_lessons.sql` drops the functions and owner policies and restores the
 three select policies exactly (tested). Tested as `iem_app` in the anonymous portal context in
 `tests/db/portal-lessons.test.ts`.
