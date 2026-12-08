@@ -68,10 +68,11 @@ test("a parent with two children passes consent, sees the timetable and switches
   await grantPortalConsentIfAsked(page);
   await page.goto(home(baseURL));
 
-  // AC1, AC7: the switcher with both names; the center's colours in the header.
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Lịch học của ${first.fullName}`);
+  // AC1, AC7: the switcher with both names, under a visible label; the center's colours in the header.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lịch học");
+  await expect(page.getByText("Đang xem lịch học của")).toBeVisible();
   await expect(page.locator("header.bg-primary")).toHaveCSS("background-color", CENTER_A.primaryRgb);
-  const switcher = page.getByRole("combobox", { name: "Chọn học viên" });
+  const switcher = page.getByRole("combobox", { name: "Đang xem lịch học của" });
   await expect(switcher).toHaveText(first.fullName);
   const box = (await switcher.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(info.project.name === "phone" ? 44 : 40);
@@ -112,15 +113,16 @@ test("a parent with two children passes consent, sees the timetable and switches
   await switcher.click();
   await page.getByRole("option", { name: second.fullName }).click();
   await expect(page).toHaveURL(home(baseURL, `?child=${second.id}`));
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Lịch học của ${second.fullName}`);
-  await expect(page.getByRole("combobox", { name: "Chọn học viên" })).toHaveText(second.fullName);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lịch học");
+  await expect(page.getByRole("combobox", { name: "Đang xem lịch học của" })).toHaveText(second.fullName);
+  await expect(page.getByRole("combobox", { name: "Đang xem lịch học của" })).toBeEnabled();
   await expect(page.getByTestId("portal-session")).toHaveCount(10);
 
   // AC4: a student not linked to this parent, in this center or another, or a malformed id: 404.
   for (const id of [f.classmate.id, f.adult.id, SEED.A.records.students[0].id, SEED.B.records.students[0].id, "khong-phai-ma"]) {
     await page.goto(home(baseURL, `?child=${id}`));
     await expect(page.getByRole("heading", { level: 1, name: NOT_FOUND })).toBeVisible();
-    await expect(page.locator("main")).not.toContainText("Lịch học của");
+    await expect(page.getByTestId("portal-home-title")).toHaveCount(0);
   }
 });
 
@@ -130,7 +132,7 @@ test("a student account sees only itself, without a switcher", async ({ page, ba
   await page.goto(home(baseURL));
   // AC3: the student's own timetable, addressed as "bạn", no switcher.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lịch học của bạn");
-  await expect(page.getByRole("combobox", { name: "Chọn học viên" })).toHaveCount(0);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
   await expect(page.getByTestId("portal-class")).toHaveCount(1);
   await expect(page.getByTestId("portal-session")).toHaveCount(10);
   await expect(page.locator("main")).not.toContainText(f.children[0].fullName);
@@ -148,9 +150,10 @@ test("a parent of one child in no class sees no switcher and the empty states", 
   await grantPortalConsentIfAsked(page);
   await page.goto(home(baseURL));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Lịch học của ${f.emptyChild.fullName}`);
-  await expect(page.getByRole("combobox", { name: "Chọn học viên" })).toHaveCount(0);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
   await expect(page.getByText("Chưa có lớp đang học")).toBeVisible();
-  await expect(page.getByText("Chưa có buổi học sắp tới")).toBeVisible();
+  // One empty state only: no empty sessions section under a child in no class.
+  await expect(page.getByRole("heading", { name: "Buổi học sắp tới" })).toHaveCount(0);
   await expect(page.getByText("Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.")).toBeVisible();
   await expectNoHorizontalScroll(page);
   await shot(page, info, "parent-home-empty");

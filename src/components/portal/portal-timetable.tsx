@@ -4,7 +4,6 @@ import { ChildSwitcher } from "@/components/shells/child-switcher";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { PortalSessionView } from "@/features/portal-timetable/format";
-import { CHILD_PARAM } from "@/features/portal-timetable/selection";
 import type { PortalClassView, PortalTimetable } from "@/features/portal-timetable/service";
 import { formatTimeRange } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
@@ -12,7 +11,9 @@ import { cn } from "@/lib/utils";
 // Portal home timetable (issue #44): phone-first, one column. A parent with several children
 // chooses one with the switcher (AC1); the child's current classes and next sessions (AC2),
 // cancelled ones struck through with a badge. Parents are addressed as "Phụ huynh", a student
-// as "bạn" (copy-guidelines "Forms of address", glossary Q10). Read-only (AC5).
+// as "bạn" (copy-guidelines "Forms of address", glossary Q10). Read-only (AC5). With the
+// switcher shown the heading is plain "Lịch học" (the switcher's label names the child); a child
+// in no class gets one empty state, without an empty sessions section under it.
 
 type Ready = Extract<PortalTimetable, { status: "ok" }>;
 
@@ -31,13 +32,12 @@ export function PortalTimetableView({ data, upcoming }: { data: Ready; upcoming:
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
         <h1 className="text-xl font-semibold break-words" data-testid="portal-home-title">
-          {self ? t("titleSelf") : t("titleChild", { name: data.child.fullName })}
+          {self ? t("titleSelf") : data.showSwitcher ? t("titleMany") : t("titleChild", { name: data.child.fullName })}
         </h1>
         {data.showSwitcher && (
           <ChildSwitcher
             items={data.children.map((c) => ({ id: c.studentId, name: c.fullName }))}
             value={data.child.studentId}
-            param={CHILD_PARAM}
           />
         )}
       </div>
@@ -61,27 +61,29 @@ export function PortalTimetableView({ data, upcoming }: { data: Ready; upcoming:
         )}
       </section>
 
-      <section aria-labelledby="portal-sessions" className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 id="portal-sessions" className="text-lg font-semibold">
-            {t("sessions.title")}
-          </h2>
-          <p className="text-sm text-muted-foreground">{t("sessions.note", { count: upcoming })}</p>
-        </div>
-        {data.sessions.length === 0 ? (
-          <EmptyState
-            icon={<CalendarClockIcon aria-hidden />}
-            title={t("sessions.emptyTitle")}
-            description={self ? t("sessions.emptySelf") : t("sessions.emptyChild")}
-          />
-        ) : (
-          <ol className="flex flex-col gap-2">
-            {data.sessions.map((s) => (
-              <SessionItem key={s.id} item={s} />
-            ))}
-          </ol>
-        )}
-      </section>
+      {data.classes.length > 0 && (
+        <section aria-labelledby="portal-sessions" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 id="portal-sessions" className="text-lg font-semibold">
+              {t("sessions.title")}
+            </h2>
+            <p className="text-sm text-muted-foreground">{t("sessions.note", { count: upcoming })}</p>
+          </div>
+          {data.sessions.length === 0 ? (
+            <EmptyState
+              icon={<CalendarClockIcon aria-hidden />}
+              title={t("sessions.emptyTitle")}
+              description={self ? t("sessions.emptySelf") : t("sessions.emptyChild")}
+            />
+          ) : (
+            <ol className="flex flex-col gap-2">
+              {data.sessions.map((s) => (
+                <SessionItem key={s.id} item={s} />
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
     </div>
   );
 }

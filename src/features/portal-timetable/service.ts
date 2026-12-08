@@ -136,9 +136,7 @@ export async function loadPortalTimetable(
   if (selection.status === "none") return { ...base, child: null, classes: [], sessions: [] };
   const { child } = selection;
   const timeZone = await portalTimeZone(tx);
-  const [classes, sessions] = [
-    await portalStudentClasses(tx, account.portalAccountId, child.studentId),
-    await portalStudentSessions(tx, account.portalAccountId, child.studentId, timeZone),
-  ];
+  const classes = await portalStudentClasses(tx, account.portalAccountId, child.studentId);
+  const sessions = await portalStudentSessions(tx, account.portalAccountId, child.studentId, timeZone);
   return { ...base, child, classes, sessions };
 }

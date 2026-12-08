@@ -492,10 +492,12 @@ export async function insertPortalFamilyFixture(
 }
 
 /**
- * Removes the schedule part of a portal family fixture (sessions, roster, class, room, teacher)
- * and the enrolments, and marks its students as left so they leave the portal and every list of
- * active students. The students and parents themselves stay: consent records written through the
- * portal are kept by design (as in portal-consent.spec.ts).
+ * Removes the schedule part of a portal family fixture (sessions, roster, class, room, teacher),
+ * the enrolments, the parent-student links and the portal accounts that recorded nothing, and
+ * marks its students as left so they leave the portal and every list of active students. The
+ * students and parents themselves stay, and so does a portal account that recorded a consent or
+ * an absence report: consent records written through the portal are kept by design (as in
+ * portal-consent.spec.ts) and reference them.
  */
 export async function deletePortalFamilyFixture(t: SeedCenter, f: PortalFamilyFixture | undefined): Promise<void> {
   if (!f) return;
@@ -507,6 +509,13 @@ export async function deletePortalFamilyFixture(t: SeedCenter, f: PortalFamilyFi
     await tx.execute(sql`delete from teacher_branch where teacher_id = ${f.teacherId}`);
     await tx.execute(sql`delete from teacher where id = ${f.teacherId}`);
     for (const id of f.enrolmentIds) await tx.execute(sql`delete from enrolment where id = ${id}`);
+    const students = sql.join(f.studentIds.map((id) => sql`${id}::uuid`), sql`, `);
+    await tx.execute(sql`delete from portal_account pa
+                         where (pa.student_id in (${students})
+                                or pa.guardian_id in (select guardian_id from student_guardian where student_id in (${students})))
+                           and not exists (select 1 from consent_record c where c.recorded_by_portal_account_id = pa.id)
+                           and not exists (select 1 from absence_report r where r.portal_account_id = pa.id)`);
+    await tx.execute(sql`delete from student_guardian where student_id in (${students})`);
     for (const id of f.studentIds) {
       await tx.execute(sql`update student set status = 'left', leaving_reason = 'other' where id = ${id}`);
     }
