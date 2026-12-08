@@ -1326,6 +1326,62 @@ refuses while an import job or saved mapping of kind `syllabus` exists. Tested a
 - **Audit:** no new actions; `import.uploaded/checked/committed/undone` with `kind: 'syllabus'`
   (counts-only metadata keys are the service's to add in `src/lib/audit/metadata.ts`).
 
+### Migrated: lesson links follow the syllabus (issue #99, `drizzle/0026_lessons_relinked.sql`)
+
+One SQL rule sets `class_session.syllabus_lesson_id` for every session not yet taught; every
+path calls it instead of writing links itself: session generation (#38), the planners'
+"re-link lessons" action (#99 AC2), the syllabus editor (#90) and the syllabus import and its
+undo (#91), later the lesson report (#92) and session cancel/move. It replaces the
+"lesson n = session n" `relinkSessions` of `src/features/syllabus/service.ts` (defaults rows 90
+and 93). Journal idx 25, tag `0026_lessons_relinked` (snapshot chained to 0025's). Rollback
+`drizzle/down/0026_lessons_relinked.sql` drops the functions, the trigger and the audit action; it refuses
+while `audit_log` holds `class.lessons_relinked`; links already written stay. Tested as
+`iem_app` in `tests/db/lesson-relink.test.ts`.
+
+- **Rule, per class:** sessions in order of `starts_at`, then `sequence_no`, then `id`, with a
+  pointer `next = 1`. Taught: link unchanged (AC5); with lesson L, `next = L.sequence_no + 1`, or
+  `L.sequence_no` when its lesson report has `coverage = 'partial'` (AC3); without a lesson,
+  `next + 1`, or unchanged when its report is partial (AC2, defaults row 94, a guess).
+  Cancelled: no lesson (AC4). Scheduled or moved: the lesson numbered `next` of the course's
+  syllabus, none past the last lesson or without a syllabus (AC1); `next + 1`. Moves and
+  holiday pushes are handled by the date order. Parked lessons (`sequence_no + 10000`, import
+  replace and undo) are never reached.
+- **Who:** SECURITY INVOKER; the caller must pass `app_can_plan_schedule()` (owner, branch
+  manager, sales; defaults row 41) and `app_can_see_student_records()` (it reads lesson report
+  coverage): `42501` otherwise (teachers, HR, accountants), before anything is read. The class
+  must be one the caller may update (`SELECT ... FOR UPDATE` under RLS): `P0002` for another
+  branch's or tenant's class. `class_session_guard` and `class_session_syllabus_guard` still
+  apply to each write.
+- **Lock order (every path):** (syllabus row →) course row → the course's classes (id order) →
+  their sessions (class id, then walk order) → lessons. The relink takes the class row
+  `FOR UPDATE` (session generation already holds it), then its sessions `FOR NO KEY UPDATE`;
+  its updates key-share the linked lessons. A syllabus writer (editor, import and undo) writes
+  the syllabus row first (lock + version bump, before any lesson: keep it so), and the trigger
+  `syllabus_lock_course_plan` (BEFORE INSERT OR UPDATE ON syllabus) then locks the course row
+  `FOR UPDATE` (class and enrolment inserts key-share it, so a class created meanwhile is
+  generated before or after the save, never against half-renumbered lessons) and every class
+  and session of the course, before it renumbers or deletes a lesson. So no writer holds a
+  lesson while waiting for a class (deadlock with a relink or regeneration, #99 review). The
+  relink does not lock the syllabus row: a row lock needs the syllabus UPDATE policy
+  (`app_can_manage_course`), which sales and some branch managers fail (they would read "no
+  syllabus"), and generation would take it after the class. Non-editors lock nothing in the
+  trigger; the syllabus policies refuse their write as before.
+- **Writes:** only sessions whose link changes are updated (no `version` bump); returns the
+  number changed.
+- **Audit:** the functions write none. The manual action logs `class.lessons_relinked`
+  (entity = the class; metadata `upcomingUpdatedCount`, the function's result). Generation,
+  the editor and the import keep their own actions (`class.sessions_generated`,
+  `syllabus.changed` and `import.*` with `upcomingUpdatedCount`).
+- **Course variant:** every class of the course the caller may update, in id order (all
+  statuses, so an untaught session of a finished class also lets go of a removed lesson); call
+  it after the lessons are final and before deleting parked lessons. The syllabus editors
+  (owner; branch manager with no class of the course elsewhere, 0024) reach every class.
+
+```sql
+app_relink_class_lessons(p_class_id uuid) RETURNS integer    -- invoker; 42501, P0002
+app_relink_course_lessons(p_course_id uuid) RETURNS integer  -- invoker; 42501; sum over classes
+```
+
 ## 5. Open items
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
@@ -1383,6 +1439,14 @@ refuses while an import job or saved mapping of kind `syllabus` exists. Tested a
 - **HR and attendance** (defaults row 42 vs `0015`): row 42 says HR sees no attendance, but
   `0015` (#41 AC7) lets HR read attendance and session rosters. `0022` keeps HR out of lesson
   and absence reports as row 42 says; whether HR keeps attendance reads is for the owner.
+- **Lesson links after a teacher's report** (#92, `0026`): a partly covered lesson shifts the
+  next sessions, but a teacher may not run `app_relink_class_lessons` (`42501`) nor write
+  `class_session` links (`class_session_guard`). #92 asks for a narrow definer (for example
+  `app_relink_after_report(p_class_session_id)`: the caller must pass
+  `app_can_write_lesson_report` for that session; it then re-links that class only) in its own
+  schema PR. Note that a definer owned by `iem_owner` is still bound by FORCE RLS and the guards
+  read the caller's role, so it needs the context switch pattern of `0024` or a dedicated
+  policy clause; until then a planner's next relink (or generation) catches up.
 - **Make-up and trial roster tags**: `class_enrolment.tag` allows `regular` only; make-up and
   trial stories add values (and a one-day roster row per make-up).
 - **Own statements from former branches** (`0006` §2): teachers and sales see their own pay or

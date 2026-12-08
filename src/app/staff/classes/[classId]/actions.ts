@@ -12,6 +12,7 @@ import {
   type RosterCandidate,
   type StudentsAdded,
 } from "@/features/classes/roster";
+import { relinkLessonsOfClass } from "@/features/classes/lessons";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import type { Result } from "@/lib/errors";
@@ -37,5 +38,14 @@ export async function removeStudentFromClassAction(input: unknown): Promise<Resu
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => removeStudentFromClass({ tx, request }, session, input));
+  });
+}
+
+/** Issue #99 AC2: link the class's untaught sessions to the syllabus lessons again. */
+export async function relinkClassLessonsAction(input: unknown): Promise<Result<{ updated: number }>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    const request = auditRequestFromHeaders(await headers());
+    return withTenant(session.ctx, (tx) => relinkLessonsOfClass({ tx, request }, session, input));
   });
 }

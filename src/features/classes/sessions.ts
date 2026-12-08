@@ -29,6 +29,7 @@ import { and, asc, eq, inArray, isNull, ne, or, gte, sql } from "drizzle-orm";
 import { attendance, classPattern, classSession, course, holiday, schoolClass, type Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
+import { relinkClassLessons } from "./lessons";
 import { planSessions, toLocal, type CourseLength } from "./plan";
 
 export type RegenerateReason = "created" | "schedule_changed";
@@ -200,6 +201,8 @@ export const classSessionHooks: ClassSessionHooks = {
         })),
       );
     }
+    // #99 AC1: the new sessions take the course's syllabus lessons in date order.
+    await relinkClassLessons(tx, c.id);
     const lastPlanned = plan.sessions.at(-1)?.date ?? null;
     const plannedEndDate = lastPlanned ?? (lastKept ? toLocal(lastKept.startsAt, timeZone).date : null);
     // A derived date, not an edit: the class version stays, so an open form is not made stale.

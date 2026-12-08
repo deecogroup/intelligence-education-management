@@ -15,6 +15,7 @@ import type { ClassRoster } from "@/features/classes/roster";
 import type { ClassDetail, ClassSessionView } from "@/features/classes/service";
 import type { ClassSessionStatus, ClassStatus } from "@/db/schema";
 import { formatDate, formatDateRange, formatDayMonth, formatTimeRange } from "@/lib/format/date";
+import { RelinkLessonsButton } from "./relink-lessons-button";
 import { RosterTab } from "./roster-tab";
 
 const CLASS_STATUS_VARIANT: Record<ClassStatus, "secondary" | "success" | "outline"> = {
@@ -105,7 +106,13 @@ export function ClassDetailView({
       ) : (
         <>
           <WeekCalendar sessions={sessions} today={today} />
-          <SessionList classId={cls.id} sessions={sessions} today={today} classTeacherName={cls.teacherName} />
+          <SessionList
+            classId={cls.id}
+            sessions={sessions}
+            today={today}
+            classTeacherName={cls.teacherName}
+            canRelink={cls.canEdit && !isTeacher}
+          />
         </>
       )}
     </div>
@@ -252,11 +259,14 @@ function SessionList({
   sessions,
   today,
   classTeacherName,
+  canRelink,
 }: {
   classId: string;
   sessions: ClassSessionView[];
   today: string;
   classTeacherName: string | null;
+  /** Planners of the class's branch: the re-link action (#99 AC2). */
+  canRelink: boolean;
 }) {
   const t = useTranslations("classes");
   const teacherText = useTeacherText();
@@ -268,6 +278,9 @@ function SessionList({
   }, []);
   // The teacher line on a card only when the session is not simply the class teacher's.
   const otherTeacher = (s: ClassSessionView) => s.substituteName !== null || s.teacherName !== classTeacherName;
+  // #99: the syllabus lesson planned for the session; "—" when none (cancelled, past the last lesson, no syllabus).
+  const lessonText = (s: ClassSessionView) =>
+    s.lessonNumber !== null ? t("detail.sessions.lessonValue", { n: s.lessonNumber, title: s.lessonTitle ?? "" }) : "—";
   const status = (s: ClassSessionView) => <Badge variant={SESSION_STATUS_VARIANT[s.status]}>{t(`sessionStatus.${s.status}`)}</Badge>;
   // A session's attendance (issue #41): read-only or correctable there, depending on the role.
   const attendanceLink = (s: ClassSessionView, card = false) =>
@@ -282,7 +295,7 @@ function SessionList({
       </Link>
     );
   return (
-    <Section title={t("detail.sessions.title")} testId="class-sessions">
+    <Section title={t("detail.sessions.title")} testId="class-sessions" actions={canRelink ? <RelinkLessonsButton classId={classId} /> : undefined}>
       <div className="hidden md:block">
         <Table>
           <TableCaption className="sr-only">{t("detail.sessions.caption")}</TableCaption>
@@ -292,6 +305,7 @@ function SessionList({
               <TableHead>{t("detail.sessions.date")}</TableHead>
               <TableHead>{t("detail.sessions.weekday")}</TableHead>
               <TableHead>{t("detail.sessions.time")}</TableHead>
+              <TableHead>{t("detail.sessions.lesson")}</TableHead>
               <TableHead>{t("detail.sessions.room")}</TableHead>
               <TableHead>{t("detail.sessions.teacher")}</TableHead>
               <TableHead>{t("detail.sessions.status")}</TableHead>
@@ -305,6 +319,7 @@ function SessionList({
                 <TableCell className={`tabular-nums ${cancelledText(s)}`}>{formatDate(s.date)}</TableCell>
                 <TableCell>{t(`weekday.${s.weekday}` as never)}</TableCell>
                 <TableCell className={`tabular-nums ${cancelledText(s)}`}>{formatTimeRange(s.startTime, s.endTime)}</TableCell>
+                <TableCell className="max-w-64 break-words" data-lesson>{lessonText(s)}</TableCell>
                 <TableCell>{s.roomName ?? "—"}</TableCell>
                 <TableCell>{teacherText(s)}</TableCell>
                 <TableCell>{status(s)}</TableCell>
@@ -336,6 +351,7 @@ function SessionList({
               <span className={`tabular-nums text-muted-foreground ${cancelledText(s)}`}>
                 {t("detail.sessions.cardTimeRoom", { time: formatTimeRange(s.startTime, s.endTime), room: s.roomName ?? "—" })}
               </span>
+              <span className="break-words" data-lesson>{t("detail.sessions.cardLesson", { lesson: lessonText(s) })}</span>
               {otherTeacher(s) && <span className="text-muted-foreground">{t("detail.sessions.cardTeacher", { teacher: teacherText(s) })}</span>}
               {attendanceLink(s, true)}
             </li>
