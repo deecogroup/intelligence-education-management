@@ -9,7 +9,7 @@ Decision records:
 - `docs/decisions/0007-api-conventions.md` – Server Actions vs Route Handlers, errors, pagination, wire formats, idempotency
 - `docs/decisions/0009-message-channels-and-deploy-env.md` – `DEPLOY_ENV`, `OTP_CHANNEL`, one-time code channel adapter, fake outbox, message send log
 - `docs/decisions/0010-portal-sign-in.md` – portal sign-in: eligibility, accounts created at sign-in, one-time code rules, portal sessions
-- `docs/decisions/0011-message-queue-and-templates.md` – pg-boss queue, message, templates and settings, enqueue by staff, signed portal links, `message_send_log` for one-time codes only
+- `docs/decisions/0011-message-queue-and-templates.md` – pg-boss queue, message, templates and settings, enqueue by staff, signed portal links, `message_send_log` for one-time codes only; amended for #80: the worker's render read path, fan-out of student requests to guardians (`forwarded`), the worker shares `iem_app` and the pg-boss grants plan
 
 ## 1. Tenancy model
 
@@ -91,7 +91,7 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 |---|---|---|---|---|
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
 | `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, `portal_link_token`, §4) and tenant-level rows; no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
-| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (except creating `portal_link_token` rows), no student records, tuition or schedule writes (no role); reads and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`); creates `portal_link_token` rows but reads, updates or deletes none; commission and other helpers that name `system` (§5) |
+| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (except creating `portal_link_token` rows), no student records, tuition or schedule writes (no role); reads, inserts (fan-out to guardians, ADR `0011` §3a) and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`), `app_message_render_values` and `app_message_family_guardians` (`0032`); creates `portal_link_token` rows but reads, updates or deletes none; commission and other helpers that name `system` (§5) |
 | `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
 
 - A context with `userId: null` **must** say `anonymous` or `system`; there is no implicit
@@ -1617,6 +1617,74 @@ app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid
   http(s) links only, in a new tab (AC2); 404 for an empty result; the Vietnamese labels of
   attendance statuses and marks.
 
+### Migrated: message rendering and fan-out (issue #80, `drizzle/0032_message_render.sql`, ADR `0011` §3a, §4, §7)
+
+What the queue worker renders and to whom a student request goes. Journal idx 30, tag
+`0032_message_render` (`when` 1796708000000; snapshot chained after `0031_portal_lessons`).
+Generated part: `message_status_check` adds `forwarded`, `message_last_error_code_check` adds
+`value_missing`, new `message_forwarded_check`. No tables, columns, indexes or audit actions.
+Rollback `drizzle/down/0032_message_render.sql` is exact, and refuses while a message is
+`forwarded` or carries `value_missing` (it never rewrites message history). Tested as `iem_app`
+in `tests/db/message-render.test.ts`.
+
+- **Status `forwarded`** (`MESSAGE_STATUSES`, `MESSAGE_FINAL_STATUSES`): final in
+  `message_guard`; only a student-kind row with nothing rendered, sent, charged, attempted or
+  failed (`message_forwarded_check`). **Error `value_missing`** (`MESSAGE_ERRORS`): a value the
+  template uses is NULL in the render read.
+- **Fan-out** (ADR `0011` §3a): a student-kind message is a request to the family as the
+  student chose. The worker, as `system`, in one transaction: `related_ok` false → `failed` /
+  `related_mismatch`; else one guardian row per `app_message_family_guardians` id
+  (`ON CONFLICT DO NOTHING`; copies branch, type, related record, occasion, params,
+  `send_after`, `requested_by`), then `forwarded` when ids came back and
+  `message_recipient = 'parent'` (with `both` the request also goes to the student). Fan-out
+  precedes the rules (enabled, approval, consent, quiet hours).
+- **Policies** (owner role only; the definers run as `iem_owner` under the `system` context):
+  `lesson_report_owner_select`, `exercise_owner_select`, `attendance_owner_select` admit
+  `system`; `restricted_portal_identity` on `portal_account` is now `TO iem_app` (unchanged
+  expression) and the owner role has `portal_account_owner_select` (same rule OR `system`),
+  `_insert`, `_update`, `_delete` (same rule). The app role reads nothing more as `system`
+  (tested).
+- **Worker role** (ADR `0011` §7): the worker shares `iem_app`; pg-boss's schema is created and
+  its queues declared by the migrate step as `iem_owner`, which then grants `iem_app` usage and
+  DML on it (no `CREATE`, plus default privileges for upgrades). Implemented by #80.
+- **Functions** (SECURITY DEFINER, STABLE, pinned `search_path`, `system` actor of the tenant
+  only, else 42501; EXECUTE for `iem_app` only; no row for an unknown id or another tenant's):
+
+```sql
+app_message_render_values(p_message_id uuid)
+  RETURNS TABLE (related_ok boolean, center_name text, student_name text, class_name text,
+                 branch_name text, session_starts_at timestamptz, previous_starts_at timestamptz,
+                 due_date date, absence_from date, absence_to date, course_name text,
+                 amount_due_vnd bigint, payment_due_date date, sessions_left integer,
+                 portal_account_id uuid)
+  -- related_ok false: every value NULL. Else only what the type's templates use (catalog.ts):
+  -- absent_notice        student, class, session start
+  -- absence_confirmation student, absence_from/_to
+  -- lesson_report_ready  student, class, session start (the report's session), portal account
+  -- homework_reminder    student, class, due_date, portal account
+  -- makeup_confirmation  student, class, branch, session start, portal account
+  -- makeup_reminder      student, class, branch, session start
+  -- schedule_change      student, class, session start (new), previous_starts_at (NULL until
+  --                      session moves are recorded), portal account
+  -- renewal_reminder     student, course, sessions_left (purchased - attendance present, late
+  --                      or absent, floor 0; NULL for courses sold by months; defaults row 29)
+  -- payment_reminder, overdue_reminder: nothing but center_name until a payment schedule exists
+  -- consent_request      student, portal account
+  -- center_name for every type. portal_account_id: the recipient's own account, active, holding
+  -- its holder's current phone, the student among its eligible students; else NULL.
+app_message_family_guardians(p_message_id uuid) RETURNS TABLE (guardian_id uuid)
+  -- student-kind, non-final, related record holds, message_recipient parent|both, student in
+  -- the message's branch, guardian linked; primary contact first
+```
+
+  Both use the invoker helper `app_message_related_holds(p_message_type, p_related_type,
+  p_related_id, p_student_id, p_branch_id) RETURNS boolean` (no grant to `iem_app`): the rules
+  of `app_message_related_belongs` without its caller conditions, plus the type↔related pair.
+- **Left to #80:** formatting (dates and times in the tenant's time zone, `formatVnd`), the
+  plain portal address when `portal_account_id` is NULL, `value_missing` when a used value is
+  NULL, pg-boss setup and grants, and refreshing `portal_account_student` at portal-link
+  sign-in.
+
 ## 5. Open items
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
@@ -1687,9 +1755,14 @@ app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid
   retry of a `failed` message needs `message_guard` relaxed for that transition. The log screen
   also decides whether other roles read messages (#74 denies them in week 3). The weekly owner
   summary (week 5) needs a staff recipient kind. A staff "resend" needs its own path (staff rows
-  have `occasion = ''`); teacher-triggered guardian messages (absent notice) need either a
-  definer that enqueues for a student's linked guardians or the worker fanning out a student
-  request (#80 asks the architect).
+  have `occasion = ''`). Teacher-triggered guardian messages are settled: the worker fans out
+  student requests (`0032`, ADR `0011` §3a).
+- **Values the worker cannot render yet** (`0032`): payment and overdue reminders need a
+  payment schedule (amount and due date per instalment, slice A), and that migration fills
+  `amount_due_vnd`, `payment_due_date`, `course_name` and `student_name` for them in
+  `app_message_render_values`; a schedule change needs the session's previous start (slice C
+  records moves); renewal reminders of courses sold by months need their own wording (defaults
+  row 96). Until then the worker records `value_missing`.
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.
