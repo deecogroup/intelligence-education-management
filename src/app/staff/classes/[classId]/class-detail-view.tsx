@@ -105,7 +105,7 @@ export function ClassDetailView({
       ) : (
         <>
           <WeekCalendar sessions={sessions} today={today} />
-          <SessionList sessions={sessions} today={today} classTeacherName={cls.teacherName} />
+          <SessionList classId={cls.id} sessions={sessions} today={today} classTeacherName={cls.teacherName} />
         </>
       )}
     </div>
@@ -247,7 +247,17 @@ function WeekCalendar({ sessions, today }: { sessions: ClassSessionView[]; today
 }
 
 /** All sessions in date order: a table from md up, cards on phones. */
-function SessionList({ sessions, today, classTeacherName }: { sessions: ClassSessionView[]; today: string; classTeacherName: string | null }) {
+function SessionList({
+  classId,
+  sessions,
+  today,
+  classTeacherName,
+}: {
+  classId: string;
+  sessions: ClassSessionView[];
+  today: string;
+  classTeacherName: string | null;
+}) {
   const t = useTranslations("classes");
   const teacherText = useTeacherText();
   const nextId = nextSessionId(sessions, today);
@@ -259,6 +269,18 @@ function SessionList({ sessions, today, classTeacherName }: { sessions: ClassSes
   // The teacher line on a card only when the session is not simply the class teacher's.
   const otherTeacher = (s: ClassSessionView) => s.substituteName !== null || s.teacherName !== classTeacherName;
   const status = (s: ClassSessionView) => <Badge variant={SESSION_STATUS_VARIANT[s.status]}>{t(`sessionStatus.${s.status}`)}</Badge>;
+  // A session's attendance (issue #41): read-only or correctable there, depending on the role.
+  const attendanceLink = (s: ClassSessionView, card = false) =>
+    s.status === "cancelled" ? null : (
+      <Link
+        href={`/staff/classes/${classId}/sessions/${s.id}`}
+        aria-label={t("detail.sessions.attendanceLabel", { n: s.sequenceNo })}
+        className={`text-primary-text underline-offset-4 hover:underline ${card ? "inline-flex min-h-touch items-center self-start font-medium" : ""}`}
+        data-attendance-link={s.sequenceNo}
+      >
+        {t("detail.sessions.attendanceOpen")}
+      </Link>
+    );
   return (
     <Section title={t("detail.sessions.title")} testId="class-sessions">
       <div className="hidden md:block">
@@ -273,6 +295,7 @@ function SessionList({ sessions, today, classTeacherName }: { sessions: ClassSes
               <TableHead>{t("detail.sessions.room")}</TableHead>
               <TableHead>{t("detail.sessions.teacher")}</TableHead>
               <TableHead>{t("detail.sessions.status")}</TableHead>
+              <TableHead>{t("detail.sessions.attendance")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -285,6 +308,7 @@ function SessionList({ sessions, today, classTeacherName }: { sessions: ClassSes
                 <TableCell>{s.roomName ?? "—"}</TableCell>
                 <TableCell>{teacherText(s)}</TableCell>
                 <TableCell>{status(s)}</TableCell>
+                <TableCell>{attendanceLink(s)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -313,6 +337,7 @@ function SessionList({ sessions, today, classTeacherName }: { sessions: ClassSes
                 {t("detail.sessions.cardTimeRoom", { time: formatTimeRange(s.startTime, s.endTime), room: s.roomName ?? "—" })}
               </span>
               {otherTeacher(s) && <span className="text-muted-foreground">{t("detail.sessions.cardTeacher", { teacher: teacherText(s) })}</span>}
+              {attendanceLink(s, true)}
             </li>
           );
         })}

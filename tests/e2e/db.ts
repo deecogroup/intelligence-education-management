@@ -222,6 +222,8 @@ export async function insertRosterFixture(
 export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | undefined): Promise<void> {
   if (!f) return;
   await asOwner(t, async (tx) => {
+    // Attendance taken in the tests (#41) blocks deleting the roster rows and sessions.
+    await tx.execute(sql`delete from attendance where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class where id = ${f.classId}`);
     await tx.execute(sql`delete from room where id = ${f.roomId}`);
@@ -238,6 +240,8 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
       await q`alter table audit_log no force row level security`;
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('class.student_added', 'class.student_updated', 'class.student_removed')
         and entity_type = 'class_enrolment' and data->>'classId' = ${f.classId}`;
+      await q`delete from audit_log where tenant_id = ${t.id} and action in ('attendance.recorded', 'attendance.corrected')
+        and data->>'classId' = ${f.classId}`;
       await q`alter table audit_log force row level security`;
     });
   } finally {
@@ -268,6 +272,38 @@ export async function insertTimetableFixture(
     return ids;
   });
   return { ...f, sessionIds };
+}
+
+/** Attendance saved for a fixture session, as the owner (who may write at any time). */
+export async function insertAttendance(t: SeedCenter, sessionId: string, marks: { studentId: string; status: string; note?: string | null }[]): Promise<void> {
+  await asOwner(t, async (tx) => {
+    for (const m of marks) {
+      await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status, note)
+        select s.tenant_id, s.branch_id, s.id, s.class_id, ce.id, ce.student_id, ${m.status}, ${m.note ?? null}
+          from class_session s join class_enrolment ce on ce.tenant_id = s.tenant_id and ce.class_id = s.class_id
+         where s.id = ${sessionId} and ce.student_id = ${m.studentId}`);
+    }
+  });
+}
+
+/** Stored marks of a session (student id → status and note). */
+export async function attendanceOf(t: SeedCenter, sessionId: string): Promise<Map<string, { status: string; note: string | null }>> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(sql`select student_id, status, note from attendance where class_session_id = ${sessionId}`)) as unknown as {
+      student_id: string;
+      status: string;
+      note: string | null;
+    }[];
+    return new Map(rows.map((r) => [r.student_id, { status: r.status, note: r.note }]));
+  });
+}
+
+/** A session's status. */
+export async function sessionStatusOf(t: SeedCenter, sessionId: string): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(sql`select status from class_session where id = ${sessionId}`)) as unknown as { status: string }[];
+    return row.status;
+  });
 }
 
 export type TeacherLoginFixture = { userId: string; teacherId: string; email: string };

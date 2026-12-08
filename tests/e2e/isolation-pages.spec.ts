@@ -43,22 +43,29 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/teacher": { action: "read", resource: "teacher_timetable" },
   "/teacher/timetable": { action: "read", resource: "teacher_timetable" },
   "/teacher/sessions/[sessionId]": { action: "read", resource: "teacher_timetable" },
+  // Attendance (issue #41): the teacher's sheet sits with the session page; a session's
+  // attendance from the class detail is read by every role with attendance (writes by role).
+  "/teacher/sessions/[sessionId]/attendance": { action: "read", resource: "teacher_timetable" },
+  "/staff/classes/[classId]/sessions/[sessionId]": { action: "read", resource: "attendance" },
 };
 
+const TN1A = SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!;
+const TN1A_SESSION = SEED.A.records.schedule.sessions.find((s) => s.classId === TN1A.id)!;
+
 /**
- * Values for dynamic segments other than `/<shell>/[section]`. A branch-1 seed student: roles
+ * Values for dynamic segments other than `/<shell>/[section]`, one per segment in order. A branch-1 seed student: roles
  * without branch 1 get the 404 page (no hint it exists), which is not a refusal. A branch-1
  * seed class of the teacher login (TN1-A): sales (branch 2) get the 404 page. The teacher
  * login's own profile and one of its sessions for the timetable pages (issue #40).
  */
-const DYNAMIC_FILLS: Record<string, string> = {
+const DYNAMIC_FILLS: Record<string, string | string[]> = {
   // Teacher 1 (the teacher login, branches 1 and 2): the teacher's own; a branch-1 manager's.
   "/staff/teachers/[teacherId]/timetable": SEED.A.records.schedule.teachers[0].id,
   // A session of TN1-A (teacher 1, branch 1).
-  "/teacher/sessions/[sessionId]": SEED.A.records.schedule.sessions.find(
-    (s) => s.classId === SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!.id,
-  )!.id,
-  "/staff/classes/[classId]": SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!.id,
+  "/teacher/sessions/[sessionId]": TN1A_SESSION.id,
+  "/teacher/sessions/[sessionId]/attendance": TN1A_SESSION.id,
+  "/staff/classes/[classId]": TN1A.id,
+  "/staff/classes/[classId]/sessions/[sessionId]": [TN1A.id, TN1A_SESSION.id],
   "/staff/students/[studentId]": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/edit": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/enrol": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
@@ -100,7 +107,9 @@ function discoverPages(shell: "staff" | "teacher"): Discovery {
         pages.push({ path: p, permission: shell === "staff" ? staffSectionPermission(section) : null, shell });
       }
     } else if (pattern.includes("[") && Object.hasOwn(DYNAMIC_FILLS, pattern)) {
-      const p = pattern.replace(/\[[^\]]+\]/, DYNAMIC_FILLS[pattern]);
+      const fills = [DYNAMIC_FILLS[pattern]].flat();
+      let i = 0;
+      const p = pattern.replace(/\[[^\]]+\]/g, () => fills[i++]);
       pages.push({ path: p, permission: declared === "per-section" || declared === undefined ? null : declared, shell });
     } else if (pattern.includes("[")) {
       unhandled.push(pattern);

@@ -16,7 +16,7 @@ import { fillSignIn, SEED_PASSWORD, signIn } from "./sign-in";
 
 // Teacher timetable (issue #40) on the seeded fake center A. Phone (375 px): the teacher's
 // "Hôm nay" with today's sessions in time order and a cancelled one marked (AC1, AC5), the
-// session page with names and the attendance action still to come (AC3), the week view with
+// session page with names and the attendance action (AC3; issue #41), the week view with
 // both branches labelled, previous / next weeks and a closure by name (AC2, AC4, AC5), no
 // horizontal scroll and 44 px tap targets (AC6), another teacher's session as a 404 (AC7).
 // Desktop (1280 px): a branch-1 manager opens teacher 1's timetable from the teacher list, with
@@ -133,9 +133,14 @@ test("phone: today's sessions, the session page with names, the week view (teach
   const roster = page.getByTestId("session-roster");
   for (const n of names) await expect(roster.getByText(n)).toBeVisible();
   await expect(roster.getByText(`${code}-1`)).toHaveCount(0); // no student codes
-  await expect(page.getByTestId("attendance-action")).toBeDisabled();
+  // The attendance action (issue #41): open from 30 minutes before the start (06:20 local).
   await expect(page.getByTestId("attendance-action")).toHaveText("Điểm danh");
-  await expect(page.getByText("Chức năng điểm danh sắp có.")).toBeVisible();
+  if (toLocal(new Date(), VN).time >= "06:20") {
+    await expect(page.getByTestId("attendance-action")).toHaveAttribute("href", `/teacher/sessions/${sessionId}/attendance`);
+  } else {
+    await expect(page.getByTestId("attendance-action")).toBeDisabled();
+    await expect(page.getByText(`Điểm danh mở lúc ${formatDate(today)} 06:20.`)).toBeVisible();
+  }
   await expect(page.getByTestId("session-time")).toHaveText(`${weekdayName(today)}, ${formatDate(today)} · 06:50–07:40`);
   await expectNoHorizontalScroll(page);
   await expectTouchTargets(page);
