@@ -5,7 +5,7 @@
 // at most the next 10 sessions; no staff name other than the teacher's display name, and none
 // at all for a teacher without one (#218: never the full name). Fixtures
 // are written as the seed owner (a `user` context) inside rolled-back transactions.
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
@@ -90,7 +90,8 @@ type Family = {
  * of another family in it too, and an adult student with their own portal account.
  */
 async function family(tx: Tx, displayName: string | null = "Cô Lan"): Promise<Family> {
-  const id = randomUUID().slice(0, 8);
+  // Digits only: a random hex tag can spell "fee", which the money check below looks for.
+  const id = String(randomInt(10_000_000, 100_000_000));
   const teacher = await one<{ id: string }>(
     tx,
     sql`insert into teacher (tenant_id, full_name, display_name, home_branch_id, employment_type)
@@ -111,7 +112,7 @@ async function family(tx: Tx, displayName: string | null = "Cô Lan"): Promise<F
     const s = await one<{ id: string }>(
       tx,
       sql`insert into student (tenant_id, branch_id, student_code, status, full_name, date_of_birth, phone, portal_access)
-          values (${A.id}, ${B1}, ${`PT-${randomUUID().slice(0, 8)}`}, 'enrolled', ${name},
+          values (${A.id}, ${B1}, ${`PT-${randomInt(10_000_000, 100_000_000)}`}, 'enrolled', ${name},
                   ${extra.adult ? sql`'2000-01-01'::date` : sql`(current_date - interval '10 years')::date`},
                   ${extra.phone ?? null}, ${extra.phone ? true : false}) returning id`,
     );
