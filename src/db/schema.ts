@@ -1714,7 +1714,10 @@ export const classPattern = pgTable(
  * clash with the auth `session` table. Teachers see only sessions they teach or substitute;
  * everyone sees other teachers' time only as busy (`teacher_busy_slot`, kept by trigger).
  * `syllabus_lesson_id` links the session to a lesson of its class's course syllabus (issue #73,
- * migration 0022; the course match is checked by trigger `class_session_syllabus_guard`).
+ * migration 0022; the course match is checked by trigger `class_session_syllabus_guard`). The
+ * links of sessions not yet taught are set only by `app_relink_class_lessons(class_id)` /
+ * `app_relink_course_lessons(course_id)` (issue #99, migration 0026: the next lesson in date
+ * order; taught links never change).
  */
 export const classSession = pgTable(
   "class_session",

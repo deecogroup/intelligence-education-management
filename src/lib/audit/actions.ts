@@ -198,6 +198,14 @@ export const AUDIT_ACTIONS = [
    * lesson texts.
    */
   "syllabus.changed",
+  /**
+   * A planner (owner, branch manager or sales of the class's branch) ran "re-link lessons" on a
+   * class (issue #99 AC2): every session not yet taught was linked again to the next syllabus
+   * lesson in date order (app_relink_class_lessons, migration 0026). Entity = the `class`;
+   * metadata: how many sessions changed lesson. Generation, syllabus saves and imports re-link
+   * too but log under their own actions.
+   */
+  "class.lessons_relinked",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
