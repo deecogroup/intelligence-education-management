@@ -634,6 +634,15 @@
       "below_paid_amount": "Số tiền của một đợt đóng không được thấp hơn số đã đóng ({paid}).",
       "paid_removed": "Không thể xóa đợt đóng đã có thanh toán. Vui lòng tải lại trang.",
       "no_price": "Ghi danh này chưa có học phí áp dụng nên chưa thể lập lịch đóng học phí."
+    },
+    "payments": {
+      "invalid_amount": "Số tiền phải là số đồng lớn hơn 0, ví dụ 1.500.000.",
+      "invalid_date": "Ngày thanh toán không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
+      "date_in_future": "Ngày thanh toán không được ở tương lai.",
+      "note_required": "Ngày thanh toán cách hôm nay hơn {days} ngày. Vui lòng nhập ghi chú giải thích.",
+      "overpayment": "Số tiền lớn hơn số còn phải đóng ({balance}). Nếu ghi nhận, học viên sẽ đóng dư {credit}.",
+      "overpayment_plain": "Số tiền lớn hơn số còn phải đóng. Vui lòng kiểm tra lại số tiền.",
+      "receipt_number_taken": "Không tạo được số phiếu thu mới. Vui lòng báo chủ trung tâm kiểm tra cách đánh số phiếu thu."
     }
   },
   "messageTemplates": {
@@ -1037,7 +1046,7 @@
         "startDate": "Ngày bắt đầu",
         "sessions": "Số buổi",
         "status": "Trạng thái",
-        "agreedPrice": "Học phí thỏa thuận"
+        "agreedPrice": "Học phí áp dụng"
       },
       "enrolmentStatus": {
         "active": "Đang học",
@@ -1955,7 +1964,7 @@
     "proposal": "Chưa có lịch đóng học phí. Đề xuất: một đợt đóng toàn bộ học phí áp dụng, hạn đóng là ngày bắt đầu. Bấm Lưu để áp dụng, hoặc chia thành nhiều đợt.",
     "noPrice": "Ghi danh này chưa có học phí áp dụng nên chưa thể lập lịch đóng học phí.",
     "mismatchTitle": "Lịch đóng học phí không khớp học phí áp dụng",
-    "mismatchBody": "Học phí áp dụng hiện là {agreed}, nhưng tổng các đợt đóng là {scheduled}. Vui lòng điều chỉnh lịch đóng học phí trước khi ghi nhận thanh toán mới.",
+    "mismatchBody": "Học phí áp dụng hiện là {agreed}, nhưng tổng các đợt đóng là {scheduled}. Vẫn ghi nhận được thanh toán; vui lòng điều chỉnh lịch đóng học phí để số tiền đã đóng được tính đúng cho từng đợt.",
     "mismatchBadge": "Không khớp học phí áp dụng",
     "readOnly": "Bạn chỉ được xem lịch đóng học phí, không được sửa.",
     "open": "Lịch đóng học phí",
@@ -1979,7 +1988,55 @@
       "saved": "Đã lưu lịch đóng học phí.",
       "unchanged": "Lịch đóng học phí không có thay đổi.",
       "reset": "Hoàn tác thay đổi",
-      "reload": "Tải lại trang"
+      "reload": "Tải lại trang",
+      "paidNoteUnlocked": "Đã đóng {amount}. Học phí áp dụng đã được đóng đủ nên có thể chia lại các đợt."
     }
+  },
+  "payments": {
+    "title": "Học phí",
+    "record": "Ghi nhận thanh toán",
+    "recordFor": "Khóa học: {course}",
+    "intro": "Khoản thanh toán được trừ vào đợt đóng cũ nhất chưa đóng đủ. Phiếu thu được tạo tự động.",
+    "summary": {
+      "agreedPrice": "Học phí áp dụng",
+      "paid": "Số tiền đã đóng",
+      "balance": "Còn phải đóng",
+      "credit": "Đóng dư",
+      "status": "Trạng thái học phí"
+    },
+    "tuitionStatus": {
+      "unpaid": "Chưa đóng",
+      "partly_paid": "Đóng một phần",
+      "paid": "Đã đóng đủ",
+      "no_price": "Chưa có học phí áp dụng"
+    },
+    "fields": {
+      "amount": "Số tiền (đồng)",
+      "amountHint": "Ví dụ: 1.500.000",
+      "method": "Hình thức thanh toán",
+      "methodPlaceholder": "Chọn hình thức thanh toán",
+      "paidOn": "Ngày thanh toán",
+      "datePlaceholder": "dd/mm/yyyy",
+      "note": "Ghi chú",
+      "noteOptional": "Ghi chú (không bắt buộc)",
+      "noteRequiredHint": "Bắt buộc khi ngày thanh toán cách hôm nay hơn {days} ngày."
+    },
+    "methods": {
+      "cash": "Tiền mặt",
+      "bank_transfer": "Chuyển khoản",
+      "card": "Thẻ"
+    },
+    "notActive": "Ghi danh này {status, select, finished {đã hoàn thành} cancelled {đã hủy} other {không còn hiệu lực}}. Vui lòng kiểm tra trước khi ghi nhận thanh toán.",
+    "save": "Ghi nhận",
+    "saving": "Đang ghi nhận…",
+    "cancel": "Hủy",
+    "confirmTitle": "Xác nhận đóng dư",
+    "confirm": "Vẫn ghi nhận",
+    "back": "Sửa số tiền",
+    "doneTitle": "Đã ghi nhận thanh toán",
+    "receipt": "Phiếu thu số {number}",
+    "balanceAfter": "{state, select, credit {Đóng dư: {amount}} settled {Đã đóng đủ học phí áp dụng.} due {Còn phải đóng: {amount}} other {Chưa có học phí áp dụng.}}",
+    "replayed": "Khoản thanh toán này đã được ghi nhận trước đó, không ghi nhận thêm lần nữa.",
+    "close": "Đóng"
   }
 }

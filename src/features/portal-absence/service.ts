@@ -132,7 +132,7 @@ export async function loadPortalAbsenceForm(tx: Tx, account: Account, requested:
   };
 }
 
-/** absence.portal_max_days_ahead of the request's center (defaults row 98). */
+/** absence.portal_max_days_ahead of the request's center (defaults row 99). */
 async function maxDaysAhead(tx: Tx, tenantId: string): Promise<number> {
   const [row] = await tx
     .select({ value: tenantSetting.value })

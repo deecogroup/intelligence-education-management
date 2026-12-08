@@ -18,7 +18,7 @@ export const REASON_NOTE_MAX = 400;
 /** The database's limit of absence_report.reason. */
 export const REASON_MAX = 500;
 
-/** Tenant setting: how many days ahead a portal report may start (defaults row 98). */
+/** Tenant setting: how many days ahead a portal report may start (defaults row 99). */
 export const PORTAL_MAX_DAYS_AHEAD_SETTING = "absence.portal_max_days_ahead";
 export const DEFAULT_PORTAL_MAX_DAYS_AHEAD = 365;
 const MAX_DAYS_AHEAD_LIMIT = 3650;

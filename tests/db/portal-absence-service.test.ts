@@ -463,7 +463,7 @@ describe("submitPortalAbsence (#97 AC3, AC4, AC5)", () => {
   });
 });
 
-describe("start-date horizon (#97, defaults row 98)", () => {
+describe("start-date horizon (#97, defaults row 99)", () => {
   const setHorizon = async (tx: Tx, days: unknown) => {
     await setRequestContext(tx, ownerCtx());
     await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'absence.portal_max_days_ahead', ${JSON.stringify(days)}::jsonb)`);

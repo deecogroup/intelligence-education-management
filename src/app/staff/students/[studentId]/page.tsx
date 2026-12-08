@@ -20,9 +20,12 @@ import { can, checkPageAccess } from "@/lib/permissions";
 import { formatVnPhone } from "@/lib/phone";
 import { InstalmentTable, ScheduleMismatchWarning } from "@/components/payment-schedules/instalment-table";
 import { listEnrolmentSchedules } from "@/features/payment-schedules/service";
+import { canRecordPayment, readPaymentSettings, type PaymentSettings } from "@/features/payments/service";
+import { TuitionSummary } from "@/components/payments/tuition-summary";
 import type { PaymentSchedule } from "@/modules/records";
 import { getStudentProfile, type StudentProfile } from "@/modules/records/students";
 import { STATUS_BADGE } from "../status-badge";
+import { RecordPaymentDialog } from "../record-payment-dialog";
 
 // Student profile (issue #32). Office roles in their branches; HR and teachers see a refusal
 // (403, audited). A student outside the user's branches or tenant is a 404 with no hint that
@@ -67,7 +70,9 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       session,
       p.enrolments.filter((e) => "agreedPriceVnd" in e),
     );
-    return { p, timeZone, schedules };
+    // Recording payments (issue #84): the settings only matter when a section is shown.
+    const payments = schedules.size > 0 ? await readPaymentSettings(tx, session.ctx.tenantId) : null;
+    return { p, timeZone, schedules, payments };
   });
   if (!profile) notFound();
   return (
@@ -75,6 +80,8 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       profile={profile.p}
       timeZone={profile.timeZone}
       schedules={profile.schedules}
+      payments={profile.payments}
+      canRecord={(branchId) => profile.payments !== null && canRecordPayment(session, branchId, profile.payments)}
       showSchedules={can(session, "read", "tuition", profile.p.branchId)}
       canEdit={can(session, "write", "students", profile.p.branchId)}
       canEnrol={can(session, "write", "enrolments", profile.p.branchId)}
@@ -90,6 +97,8 @@ function Profile({
   profile: p,
   timeZone,
   schedules,
+  payments,
+  canRecord,
   showSchedules,
   canEdit,
   canEnrol,
@@ -99,6 +108,10 @@ function Profile({
   profile: StudentProfile;
   timeZone: string;
   schedules: Map<string, PaymentSchedule>;
+  /** Payment recording settings (issue #84); null when no schedule section is shown. */
+  payments: PaymentSettings | null;
+  /** Whether the user may record payments at an enrolment's branch (issue #84). */
+  canRecord: (branchId: string) => boolean;
   /** Tuition readers only (issue #83 AC6): HR and teachers get no schedule section at all. */
   showSchedules: boolean;
   canEdit: boolean;
@@ -283,12 +296,25 @@ function Profile({
                       <h3 className="text-sm font-semibold">
                         {e.courseName} <span className="font-normal text-muted-foreground tabular-nums">· {formatDate(e.startDate)} · {formatVnd(s.agreedPriceVnd)}</span>
                       </h3>
-                      <Button asChild variant="outline" size="sm">
-                        <Link href={`/staff/students/${p.id}/enrolments/${e.id}`} data-testid="profile-schedule-link">
-                          {ts("open")}
-                        </Link>
-                      </Button>
+                      <span className="flex flex-wrap gap-2">
+                        {payments && canRecord(s.branchId) ? (
+                          <RecordPaymentDialog
+                            enrolmentId={e.id}
+                            courseName={e.courseName}
+                            enrolmentStatus={e.status}
+                            today={payments.today}
+                            backdateNoteDays={payments.backdateNoteDays}
+                            size="sm"
+                          />
+                        ) : null}
+                        <Button asChild variant="outline" size="sm" className="h-touch md:h-9">
+                          <Link href={`/staff/students/${p.id}/enrolments/${e.id}`} data-testid="profile-schedule-link">
+                            {ts("open")}
+                          </Link>
+                        </Button>
+                      </span>
                     </div>
+                    <TuitionSummary agreedPriceVnd={s.agreedPriceVnd} paidVnd={s.paidVnd} balanceVnd={s.balanceVnd} status={s.tuitionStatus} showAgreed={false} />
                     {s.match === "mismatch" ? <ScheduleMismatchWarning agreedPriceVnd={s.agreedPriceVnd} scheduledVnd={s.scheduledVnd} /> : null}
                     {s.match === "no_price" ? (
                       <p className="text-sm text-muted-foreground">{ts("noPrice")}</p>

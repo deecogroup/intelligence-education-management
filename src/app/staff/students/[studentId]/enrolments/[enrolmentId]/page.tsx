@@ -6,17 +6,20 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { z } from "zod";
 import { InstalmentTable, ScheduleMismatchWarning } from "@/components/payment-schedules/instalment-table";
+import { TuitionSummary } from "@/components/payments/tuition-summary";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { withTenant } from "@/db";
 import { initialDrafts } from "@/features/payment-schedules/form";
 import { getEnrolmentSchedule } from "@/features/payment-schedules/service";
+import { canRecordPayment, readPaymentSettings } from "@/features/payments/service";
 import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
+import { RecordPaymentDialog } from "../../../record-payment-dialog";
 import { ScheduleEditor } from "./schedule-editor";
 
 // An enrolment with its payment schedule (issue #83), desktop-first, one column on phones.
@@ -24,6 +27,9 @@ import { ScheduleEditor } from "./schedule-editor";
 // teachers see a refusal (403, audited) before anything is looked up (AC6). An enrolment of
 // another branch or center, or of another student, is a 404. Opening it is a read of tuition
 // figures of a student: `student.viewed` with tuitionShown (ADR 0007 step 5).
+// Issue #84: the tuition card shows paid, balance (a credit when negative) and the tuition
+// status, and opens the record payment dialog for users who may record payments here
+// (payments.record_roles); the instalments show what the payments cover, oldest first.
 export default function EnrolmentSchedulePage({ params }: PageProps<"/staff/students/[studentId]/enrolments/[enrolmentId]">) {
   return (
     <Suspense>
@@ -35,6 +41,7 @@ export default function EnrolmentSchedulePage({ params }: PageProps<"/staff/stud
 async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[studentId]/enrolments/[enrolmentId]">, "params">) {
   const session = await requireStaff();
   const t = await getTranslations("paymentSchedule");
+  const tp = await getTranslations("payments");
   if (!(await checkPageAccess(session, "read", "tuition"))) {
     return (
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
@@ -51,6 +58,7 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
   const view = await withTenant(session.ctx, async (tx) => {
     const v = await getEnrolmentSchedule(tx, session, studentId.data.toLowerCase(), enrolmentId.data.toLowerCase());
     if (!v) return null;
+    const payments = await readPaymentSettings(tx, session.ctx.tenantId);
     await writeAudit(tx, {
       action: "student.viewed",
       entityType: "student",
@@ -59,7 +67,7 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
       metadata: { tuitionShown: true },
       request,
     });
-    return v;
+    return { ...v, payments, canRecord: canRecordPayment(session, v.enrolment.branchId, payments) };
   });
   if (!view) notFound();
   const { enrolment: e, schedule: s } = view;
@@ -119,6 +127,28 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
         </CardContent>
       </Card>
 
+      <Card data-testid="enrolment-tuition">
+        <CardHeader>
+          <CardTitle>
+            <h2 className="text-base font-semibold">{tp("title")}</h2>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <TuitionSummary agreedPriceVnd={agreed} paidVnd={s.paidVnd} balanceVnd={s.balanceVnd} status={s.tuitionStatus} showAgreed={false} />
+          {view.canRecord ? (
+            <div>
+              <RecordPaymentDialog
+                enrolmentId={e.id}
+                courseName={e.courseName}
+                enrolmentStatus={e.status}
+                today={view.payments.today}
+                backdateNoteDays={view.payments.backdateNoteDays}
+              />
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
       <Card data-testid="payment-schedule">
         <CardHeader>
           <CardTitle>
@@ -142,6 +172,7 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
               enrolmentId={e.id}
               stamp={s.stamp}
               agreedPriceVnd={agreed}
+              paidVnd={s.paidVnd}
               maxInstalments={view.maxInstalments}
               initial={initialDrafts(s.instalments, { startDate: e.startDate, agreedPriceVnd: agreed })}
             />

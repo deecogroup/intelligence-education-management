@@ -406,6 +406,11 @@ export const PAYMENT_SETTINGS = {
    * branch_manager, accountant, sales.
    */
   scheduleRoles: "payments.schedule_roles",
+  /**
+   * JSON integer 0 to 3650: a payment dated more than this many days before today (tenant time
+   * zone) needs a note; enforced by app_record_payment() (migration 0038, issue #84). Default 30.
+   */
+  backdateNoteDays: "payments.backdate_note_days",
 } as const;
 export const IMPORT_JOB_STATUSES = [
   "mapping",
@@ -1275,7 +1280,11 @@ export const payment = pgTable(
       .references(() => tenant.id, { onDelete: "cascade" }),
     branchId: uuid("branch_id").notNull(),
     enrolmentId: uuid("enrolment_id").notNull(),
-    /** The instalment paid, when the payment is for one (optional). */
+    /**
+     * Legacy (0032-0036): the instalment a payment named. Since migration 0038 (issue #84) payments
+     * are applied to instalments at read time, oldest first (app_payment_allocation), and new
+     * payments leave this null; the column only keeps history.
+     */
     paymentScheduleId: uuid("payment_schedule_id"),
     amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
     method: text("method").$type<PaymentMethod>().notNull(),
@@ -1287,6 +1296,12 @@ export const payment = pgTable(
     voidedAt: timestamp("voided_at", { withTimezone: true }),
     voidedBy: uuid("voided_by"),
     voidReason: text("void_reason"),
+    /**
+     * Optional note entered with the payment (issue #84, migration 0038), trimmed, 1-500
+     * characters; required for a payment dated more than payments.backdate_note_days ago. Set only
+     * by app_record_payment(), never changed (payment_guard). Never copied into the audit log.
+     */
+    note: text("note"),
     /** Set to now() on INSERT by payment_guard; a value from the caller is ignored. */
     createdAt: createdAt(),
     /** The inserting transaction, stamped by payment_guard; never set by the app. */
@@ -1343,6 +1358,10 @@ export const payment = pgTable(
     check(
       "payment_void_reason_check",
       sql`${t.voidReason} is null or (char_length(btrim(${t.voidReason})) between 1 and 500)`,
+    ),
+    check(
+      "payment_note_check",
+      sql`${t.note} is null or (${t.note} = btrim(${t.note}) and char_length(${t.note}) between 1 and 500)`,
     ),
   ],
 );

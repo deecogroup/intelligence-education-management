@@ -19,6 +19,7 @@ import {
 } from "@/features/students/service";
 import { createEnrolment } from "@/features/enrolments/service";
 import { savePaymentSchedule } from "@/features/payment-schedules/service";
+import { recordEnrolmentPayment } from "@/features/payments/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { ok, type Result } from "@/lib/errors";
@@ -87,4 +88,12 @@ export async function deleteAbsenceAction(input: unknown) {
 /** Issue #83: save an enrolment's payment schedule (the whole schedule, with the loaded stamp). */
 export async function savePaymentScheduleAction(input: unknown) {
   return run(savePaymentSchedule, input);
+}
+
+/**
+ * Issue #84: record a payment against an enrolment. The dialog sends the idempotency key it made
+ * when it opened, so a double click or a resend replays the first payment (AC7).
+ */
+export async function recordPaymentAction(input: unknown) {
+  return run(recordEnrolmentPayment, input);
 }
