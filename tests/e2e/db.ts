@@ -557,6 +557,54 @@ export async function insertPortalFamilyFixture(
   });
 }
 
+export type PortalLessonFixture = { sessionId: string; startsAt: Date; topic: string; note: string; exercise: string; dueDate: string };
+
+/**
+ * A taught lesson for a portal family fixture (#95): the roster joined a week ago, one session
+ * yesterday (taught, linked to lesson `lessonNo` of the course), a fully covered report with a
+ * teacher's note, one exercise due in three days, attendance for every student on the roster
+ * (`absentId` absent, with a staff note families never see), all as the owner.
+ */
+export async function insertPortalLessonFixture(
+  t: SeedCenter,
+  f: PortalFamilyFixture,
+  input: { courseId: string; lessonNo: number; absentId: string; tag: string },
+): Promise<PortalLessonFixture> {
+  const lesson = t.records.schedule.syllabusLessons.find((l) => l.courseId === input.courseId && l.sequenceNo === input.lessonNo)!;
+  const startsAt = new Date(Date.now() - 24 * 60 * 60_000);
+  const topic = `Chủ đề ${input.tag} (mẫu)`;
+  const note = `Nhận xét ${input.tag} (mẫu)`;
+  const exercise = `Bài tập ${input.tag} (mẫu)`;
+  return asOwner(t, async (tx) => {
+    await tx.execute(sql`update class_enrolment set joined_on = current_date - 7 where class_id = ${f.classId}`);
+    const [s] = (await tx.execute(
+      sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id,
+                                     syllabus_lesson_id, status, taught_at)
+          select c.tenant_id, c.branch_id, c.id, 100, ${startsAt.toISOString()}::timestamptz, ${startsAt.toISOString()}::timestamptz + interval '90 minutes',
+                 ${f.roomId}, ${f.teacherId}, ${lesson.id}, 'taught', ${startsAt.toISOString()}::timestamptz
+            from class c where c.id = ${f.classId}
+          returning id, (starts_at at time zone 'Asia/Ho_Chi_Minh')::date::text as day`,
+    )) as unknown as { id: string; day: string }[];
+    await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status, note)
+      select ce.tenant_id, ce.branch_id, ${s.id}, ce.class_id, ce.id, ce.student_id,
+             case when ce.student_id = ${input.absentId}::uuid then 'absent' else 'present' end,
+             case when ce.student_id = ${input.absentId}::uuid then 'Ghi chú nội bộ (mẫu)' else null end
+        from class_enrolment ce where ce.class_id = ${f.classId}`);
+    const [r] = (await tx.execute(
+      sql`insert into lesson_report (tenant_id, branch_id, class_session_id, class_id, syllabus_lesson_id, coverage, topic, covered_content, materials, teacher_note)
+          select c.tenant_id, c.branch_id, ${s.id}, c.id, ${lesson.id}, 'full', ${topic},
+                 ${JSON.stringify({ vocabulary: lesson.vocabulary, grammar: lesson.grammar })}::jsonb,
+                 ${JSON.stringify(lesson.materials)}::jsonb, ${note}
+            from class c where c.id = ${f.classId} returning id`,
+    )) as unknown as { id: string }[];
+    const dueDate = (await tx.execute(sql`select (${s.day}::date + 3)::text as d`)) as unknown as { d: string }[];
+    await tx.execute(sql`insert into exercise (tenant_id, branch_id, lesson_report_id, class_session_id, title, instructions, link, due_date)
+      select c.tenant_id, c.branch_id, ${r.id}, ${s.id}, ${exercise}, 'Làm trong vở (mẫu)', 'https://example.com/bai-tap', ${dueDate[0].d}::date
+        from class c where c.id = ${f.classId}`);
+    return { sessionId: s.id, startsAt, topic, note, exercise, dueDate: dueDate[0].d };
+  });
+}
+
 /**
  * Removes the schedule part of a portal family fixture (sessions, roster, class, room, teacher),
  * the enrolments, the parent-student links and the portal accounts that recorded nothing, and
@@ -568,6 +616,10 @@ export async function insertPortalFamilyFixture(
 export async function deletePortalFamilyFixture(t: SeedCenter, f: PortalFamilyFixture | undefined): Promise<void> {
   if (!f) return;
   await asOwner(t, async (tx) => {
+    // Lessons written for the portal lessons test (#95) block deleting the sessions.
+    await tx.execute(sql`delete from exercise where class_session_id in (select id from class_session where class_id = ${f.classId})`);
+    await tx.execute(sql`delete from lesson_report where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from attendance where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class_session where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class where id = ${f.classId}`);
