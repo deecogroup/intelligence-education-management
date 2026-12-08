@@ -230,6 +230,10 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `balance` | Còn phải đóng | Còn nợ, dư nợ | |
 | `payment` | Khoản thanh toán | Khoản thu | Verb: "Ghi nhận thanh toán". |
 | `paymentMethod` | Hình thức thanh toán | | |
+| `paymentDate` | Ngày thanh toán | Ngày thu | The day the money was received (issue #84). |
+| `paymentNote` | Ghi chú | | Optional note on a payment; required when the payment date is more than `payments.backdate_note_days` days back (issue #84 AC5). |
+| `amountPaid` | Số tiền đã đóng | Đã thu | Sum of an enrolment's payments that are not voided (issue #83/#84). |
+| `creditBalance` | Đóng dư | Tiền thừa, dư nợ, số dư | A negative balance: paid more than the agreed price (issue #84 AC2). Shown with the positive amount, e.g. "Đóng dư: 500.000 ₫". |
 | `cash` / `bankTransfer` / `card` | Tiền mặt / Chuyển khoản / Thẻ | | |
 | `receipt` | Phiếu thu | Biên lai, hóa đơn | "Hóa đơn" is the tax invoice. |
 | `eInvoice` | Hóa đơn điện tử | | Later release. |
@@ -247,7 +251,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `unearnedTuition` | Học phí thu trước ⚠️ | | Received but not yet earned. Q9. |
 | `teachingMargin` | Lãi gộp giảng dạy ⚠️ | Lợi nhuận | Must not read as profit. Q9. |
 
-**Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn. An instalment shows the same words for what was paid against it (`unpaid`, `partly_paid`, `paid`; issue #83). `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
+**Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn · `no_price` Chưa có học phí áp dụng (enrolment imported without a price; issue #84). An instalment shows the same words for what was paid against it (`unpaid`, `partly_paid`, `paid`; issue #83). `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
 
 ## 8. Promotions and discounts
 

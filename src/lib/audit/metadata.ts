@@ -437,10 +437,12 @@ export const AUDIT_METADATA_SCHEMAS = {
   },
   "payment.recorded": {
     enrolmentId: z.uuid(),
-    /** The instalment paid (payment_schedule id); null when the payment names none. */
-    paymentScheduleId: z.uuid().nullable(),
     amountVnd: VND,
     method: z.enum(PAYMENT_METHODS),
+    /** Whether a note was entered (#84; named so the sanitiser, which drops keys containing "note", keeps it). The text stays on the payment row, never in the log. */
+    annotated: z.boolean(),
+    /** The payment left the enrolment in credit (balance below zero, confirmed overpayment, #84 AC2). */
+    overpaid: z.boolean(),
   },
   "payment.voided": {
     enrolmentId: z.uuid(),

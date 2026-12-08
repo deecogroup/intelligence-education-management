@@ -752,3 +752,63 @@ export async function deleteMessagesOf(t: SeedCenter, studentIds: string[]): Pro
     await q.end();
   }
 }
+
+/** Payments of an enrolment as stored (issue #84), oldest first. */
+export async function paymentsOf(
+  t: SeedCenter,
+  enrolmentId: string,
+): Promise<{ id: string; amount_vnd: string; method: string; note: string | null; paid_on: string; voided: boolean }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select p.id, p.amount_vnd::text, p.method, p.note,
+                                 to_char(p.paid_at at time zone tn.time_zone, 'YYYY-MM-DD') as paid_on, p.voided_at is not null as voided
+                            from payment p join tenant tn on tn.id = p.tenant_id
+                           where p.enrolment_id = ${enrolmentId} order by p.created_at, p.id`)) as unknown as {
+      id: string;
+      amount_vnd: string;
+      method: string;
+      note: string | null;
+      paid_on: string;
+      voided: boolean;
+    }[],
+  );
+}
+
+/**
+ * Removes a schedule fixture that has payments (issue #84): its payments with their receipts,
+ * commission accrual requests and audit entries, as the database owner with FORCE RLS lifted
+ * inside one transaction (the app role may not delete money rows), then the fixture itself. The
+ * receipt counters of the fixture's branch go back to the highest number still issued, so the
+ * database tests that expect the seed's next receipt number keep passing.
+ */
+export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | undefined): Promise<void> {
+  if (!f) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the payment fixture (see .env.example)");
+  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  const tables = ["commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log"];
+  try {
+    await s.begin(async (q) => {
+      for (const table of tables) await q.unsafe(`alter table ${table} no force row level security`);
+      const ids = (await q`select id, branch_id from payment where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`) as unknown as { id: string; branch_id: string }[];
+      const paymentIds = ids.map((r) => r.id);
+      if (paymentIds.length > 0) {
+        await q`delete from commission_accrual_job where tenant_id = ${t.id} and payment_id in ${q(paymentIds)}`;
+        await q`delete from receipt where tenant_id = ${t.id} and payment_id in ${q(paymentIds)}`;
+        await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(paymentIds)}`;
+        await q`delete from payment where tenant_id = ${t.id} and id in ${q(paymentIds)}`;
+        for (const branchId of new Set(ids.map((r) => r.branch_id))) {
+          await q`update receipt_counter c
+                     set next_number = 1 + coalesce((
+                       select max(substring(r.receipt_number from '(\\d+)$')::bigint) from receipt r join tenant tn on tn.id = r.tenant_id
+                        where r.tenant_id = c.tenant_id and r.branch_id = c.branch_id
+                          and (c.year = 0 or extract(year from r.issued_at at time zone tn.time_zone) = c.year)), 0)
+                   where c.tenant_id = ${t.id} and c.branch_id = ${branchId}`;
+        }
+      }
+      for (const table of tables) await q.unsafe(`alter table ${table} force row level security`);
+    });
+  } finally {
+    await s.end();
+  }
+  await deleteScheduleFixture(t, f);
+}

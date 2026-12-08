@@ -8,7 +8,10 @@
 //   real control: sum, maximum, paid instalments, concurrency.
 // - AC1: without a schedule, one instalment of the whole agreed price due on the start date.
 // - AC2: the amounts must add up exactly to the agreed price; the message shows the difference.
-// - AC3: an instalment with payments cannot be removed nor lowered below what was paid.
+// - AC3: an instalment with payments cannot be removed nor lowered below what was paid, while the
+//   enrolment's payments do not cover the agreed price (#84, migration 0038: the database checks
+//   it only while total paid < new schedule total; when everything is paid, any split that adds
+//   up to the price is accepted, since every instalment shows paid anyway).
 import { z } from "zod";
 import type { ErrorCode } from "@/lib/errors";
 import { parseVnd } from "@/lib/format/money";
@@ -135,13 +138,23 @@ export type ParsedDraft =
   | { ok: false; rows: Record<number, DraftFieldErrors>; form: FormError | null };
 
 /**
+ * Whether AC3's paid-instalment rules apply: while the enrolment's payments (`paidVnd`, not
+ * voided) are less than the schedule's total. A save must add up to the agreed price (AC2), so the
+ * editor compares with the agreed price, as the database does with the new total.
+ */
+export function paidInstalmentsLocked(paidVnd: number, agreedPriceVnd: number): boolean {
+  return paidVnd < agreedPriceVnd;
+}
+
+/**
  * The editor's rows as the save sends them (in due date order), or what is wrong: per row (date,
  * amount, AC3 below paid) and for the whole form (none, more than the maximum, AC2 sum). Row
- * errors come first: the sum is only checked when every amount parses.
+ * errors come first: the sum is only checked when every amount parses. `paidVnd` is what the
+ * enrolment's payments add up to; without it the AC3 checks always apply.
  */
 export function parseScheduleDraft(
   drafts: readonly InstalmentDraft[],
-  rules: { agreedPriceVnd: number; maxInstalments: number },
+  rules: { agreedPriceVnd: number; maxInstalments: number; paidVnd?: number; stored?: readonly { id: string; paidVnd: number }[] },
 ): ParsedDraft {
   if (drafts.length === 0) return { ok: false, rows: {}, form: { code: "payment_schedule.empty" } };
   const rows: Record<number, DraftFieldErrors> = {};
@@ -154,7 +167,6 @@ export function parseScheduleDraft(
     const amount = d.amount.trim() === "" ? null : parseVnd(d.amount);
     if (d.amount.trim() === "") e.amount = "validation.required";
     else if (amount === null || amount < 1) e.amount = "payment_schedule.invalid_amount";
-    else if (amount < d.paidVnd) e.amount = "payment_schedule.below_paid";
     if (e.dueDate || e.amount) rows[i] = e;
     else out.push({ id: d.id, dueDate: due!, amountVnd: amount! });
   });
@@ -166,7 +178,33 @@ export function parseScheduleDraft(
   if (total !== rules.agreedPriceVnd) {
     return { ok: false, rows, form: { code: "payment_schedule.sum_mismatch", meta: sumMismatchMeta(rules.agreedPriceVnd, total) } };
   }
+  // AC3, as the database checks it after the save (#84): the enrolment's total payments are spread
+  // oldest first (new order) over the new amounts; while they do not cover the new total, no kept
+  // instalment may end up with less paid than it shows now and none with payments may be removed.
+  const totalPaid = rules.paidVnd ?? drafts.reduce((s, d) => s + (d.id ? d.paidVnd : 0), 0);
+  if (paidInstalmentsLocked(totalPaid, total)) {
+    const ordered = out.map((o, idx) => ({ ...o, idx })).sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : a.idx - b.idx));
+    const newPaid = spreadPaid(totalPaid, ordered.map((o) => o.amountVnd));
+    const below: Record<number, DraftFieldErrors> = {};
+    ordered.forEach((o, k) => {
+      if (o.id !== null && newPaid[k] < drafts[o.idx].paidVnd) below[o.idx] = { amount: "payment_schedule.below_paid" };
+    });
+    if (Object.keys(below).length > 0) return { ok: false, rows: below, form: null };
+    const kept = new Set(out.map((o) => o.id));
+    const removed = (rules.stored ?? []).some((s) => s.paidVnd > 0 && !kept.has(s.id));
+    if (removed) return { ok: false, rows: {}, form: { code: "payment_schedule.paid_removed" } };
+  }
   return { ok: true, instalments: byDueDate(out) };
+}
+
+/** Payments applied oldest instalment first: each takes min(amount, what is left). */
+export function spreadPaid(totalPaidVnd: number, amounts: readonly number[]): number[] {
+  let left = totalPaidVnd;
+  return amounts.map((a) => {
+    const take = Math.min(a, Math.max(left, 0));
+    left -= take;
+    return take;
+  });
 }
 
 /**
