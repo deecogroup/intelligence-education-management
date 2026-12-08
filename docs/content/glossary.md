@@ -236,6 +236,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `paymentSchedule` | Lịch đóng học phí | | |
 | `instalment` | Đợt đóng | Kỳ, trả góp | "Đợt 1/3". |
 | `paymentDueDate` | Hạn đóng | | |
+| `scheduledTotal` | Tổng các đợt đóng | | Sum of an enrolment's instalments (issue #83). |
+| `scheduleMismatch` | Không khớp học phí áp dụng | Sai lệch | The instalments no longer add up to the agreed price (issue #83 AC4). |
 | `gracePeriod` | Thời gian ân hạn ⚠️ | Gia hạn | Q8. Never "gia hạn", which means renewal. |
 | `overdueList` | Danh sách quá hạn | | |
 | `followUpTask` | Việc cần làm | Task | |
@@ -245,7 +247,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `unearnedTuition` | Học phí thu trước ⚠️ | | Received but not yet earned. Q9. |
 | `teachingMargin` | Lãi gộp giảng dạy ⚠️ | Lợi nhuận | Must not read as profit. Q9. |
 
-**Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn. `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
+**Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn. An instalment shows the same words for what was paid against it (`unpaid`, `partly_paid`, `paid`; issue #83). `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
 
 ## 8. Promotions and discounts
 

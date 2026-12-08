@@ -1,0 +1,155 @@
+import { ArrowLeftIcon } from "lucide-react";
+import { headers } from "next/headers";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { Suspense } from "react";
+import { z } from "zod";
+import { InstalmentTable, ScheduleMismatchWarning } from "@/components/payment-schedules/instalment-table";
+import { ForbiddenState } from "@/components/shells/forbidden-state";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { withTenant } from "@/db";
+import { initialDrafts } from "@/features/payment-schedules/form";
+import { getEnrolmentSchedule } from "@/features/payment-schedules/service";
+import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
+import { requireStaff } from "@/lib/auth";
+import { formatDate } from "@/lib/format/date";
+import { formatVnd } from "@/lib/format/money";
+import { checkPageAccess } from "@/lib/permissions";
+import { ScheduleEditor } from "./schedule-editor";
+
+// An enrolment with its payment schedule (issue #83), desktop-first, one column on phones.
+// Owner, branch managers, accountants and sales of the enrolment's branch (tuition); HR and
+// teachers see a refusal (403, audited) before anything is looked up (AC6). An enrolment of
+// another branch or center, or of another student, is a 404. Opening it is a read of tuition
+// figures of a student: `student.viewed` with tuitionShown (ADR 0007 step 5).
+export default function EnrolmentSchedulePage({ params }: PageProps<"/staff/students/[studentId]/enrolments/[enrolmentId]">) {
+  return (
+    <Suspense>
+      <EnrolmentSchedule params={params} />
+    </Suspense>
+  );
+}
+
+async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[studentId]/enrolments/[enrolmentId]">, "params">) {
+  const session = await requireStaff();
+  const t = await getTranslations("paymentSchedule");
+  if (!(await checkPageAccess(session, "read", "tuition"))) {
+    return (
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+        <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>
+        <ForbiddenState />
+      </div>
+    );
+  }
+  const p = await params;
+  const studentId = z.uuid().safeParse(p.studentId);
+  const enrolmentId = z.uuid().safeParse(p.enrolmentId);
+  if (!studentId.success || !enrolmentId.success) notFound();
+  const request = auditRequestFromHeaders(await headers());
+  const view = await withTenant(session.ctx, async (tx) => {
+    const v = await getEnrolmentSchedule(tx, session, studentId.data.toLowerCase(), enrolmentId.data.toLowerCase());
+    if (!v) return null;
+    await writeAudit(tx, {
+      action: "student.viewed",
+      entityType: "student",
+      entityId: v.enrolment.studentId,
+      branchId: v.enrolment.branchId,
+      metadata: { tuitionShown: true },
+      request,
+    });
+    return v;
+  });
+  if (!view) notFound();
+  const { enrolment: e, schedule: s } = view;
+  const agreed = s.agreedPriceVnd;
+  const editable = view.canEdit && agreed !== null && agreed > 0;
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <Link
+          href={`/staff/students/${e.studentId}`}
+          className="inline-flex min-h-touch items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground md:min-h-0"
+        >
+          <ArrowLeftIcon aria-hidden className="size-4" />
+          {e.studentName}
+        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>
+          {s.match === "mismatch" ? <Badge variant="warning">{t("mismatchBadge")}</Badge> : null}
+        </div>
+        <p className="text-sm break-words text-muted-foreground tabular-nums">{t("subtitle", { name: e.studentName, code: e.studentCode, branch: e.branchName })}</p>
+      </div>
+
+      <Card data-testid="enrolment-details">
+        <CardHeader>
+          <CardTitle>
+            <h2 className="text-base font-semibold">{t("enrolment")}</h2>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+            <dt className="text-muted-foreground">{t("fields.course")}</dt>
+            <dd className="font-medium">{e.courseName}</dd>
+            <dt className="text-muted-foreground">{t("fields.branch")}</dt>
+            <dd>{e.branchName}</dd>
+            <dt className="text-muted-foreground">{t("fields.startDate")}</dt>
+            <dd className="tabular-nums">{formatDate(e.startDate)}</dd>
+            <dt className="text-muted-foreground">{t("fields.status")}</dt>
+            <dd>{t(`enrolmentStatus.${e.status}`)}</dd>
+            {e.sessionsPurchased !== null ? (
+              <>
+                <dt className="text-muted-foreground">{t("fields.sessions")}</dt>
+                <dd className="tabular-nums">{t("sessionsCount", { count: e.sessionsPurchased })}</dd>
+              </>
+            ) : null}
+            <dt className="text-muted-foreground">{t("fields.agreedPrice")}</dt>
+            <dd className="font-medium tabular-nums" data-testid="agreed-price">
+              {formatVnd(agreed)}
+            </dd>
+            {s.instalmentCount > 0 ? (
+              <>
+                <dt className="text-muted-foreground">{t("fields.scheduled")}</dt>
+                <dd className="tabular-nums">{formatVnd(s.scheduledVnd)}</dd>
+              </>
+            ) : null}
+          </dl>
+        </CardContent>
+      </Card>
+
+      <Card data-testid="payment-schedule">
+        <CardHeader>
+          <CardTitle>
+            <h2 className="text-base font-semibold">{t("title")}</h2>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {s.match === "mismatch" ? <ScheduleMismatchWarning agreedPriceVnd={agreed} scheduledVnd={s.scheduledVnd} /> : null}
+          {s.match === "no_price" ? (
+            <p className="text-sm text-muted-foreground">{t("noPrice")}</p>
+          ) : s.instalments.length > 0 ? (
+            <InstalmentTable instalments={s.instalments} testId="schedule-instalments" />
+          ) : (
+            <p className="text-sm text-muted-foreground" data-testid="schedule-none">
+              {editable ? t("proposal") : t("none")}
+            </p>
+          )}
+          {editable ? (
+            <ScheduleEditor
+              key={s.stamp}
+              enrolmentId={e.id}
+              stamp={s.stamp}
+              agreedPriceVnd={agreed}
+              maxInstalments={view.maxInstalments}
+              initial={initialDrafts(s.instalments, { startDate: e.startDate, agreedPriceVnd: agreed })}
+            />
+          ) : s.match !== "no_price" ? (
+            <p className="text-xs text-muted-foreground">{t("readOnly")}</p>
+          ) : null}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

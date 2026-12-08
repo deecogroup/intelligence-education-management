@@ -18,6 +18,9 @@ import { formatDate, formatDateTime } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { can, checkPageAccess } from "@/lib/permissions";
 import { formatVnPhone } from "@/lib/phone";
+import { InstalmentTable, ScheduleMismatchWarning } from "@/components/payment-schedules/instalment-table";
+import { listEnrolmentSchedules } from "@/features/payment-schedules/service";
+import type { PaymentSchedule } from "@/modules/records";
 import { getStudentProfile, type StudentProfile } from "@/modules/records/students";
 import { STATUS_BADGE } from "../status-badge";
 
@@ -58,14 +61,49 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       .select({ timeZone: tenant.timeZone })
       .from(tenant)
       .where(eq(tenant.id, session.ctx.tenantId));
-    return { p, timeZone };
+    // Payment schedules (issue #83 AC5): only enrolments whose tuition the user may see.
+    const schedules = await listEnrolmentSchedules(
+      tx,
+      session,
+      p.enrolments.filter((e) => "agreedPriceVnd" in e),
+    );
+    return { p, timeZone, schedules };
   });
   if (!profile) notFound();
-  return <Profile profile={profile.p} timeZone={profile.timeZone} canEdit={can(session, "write", "students", profile.p.branchId)} canEnrol={can(session, "write", "enrolments", profile.p.branchId)} t={t} />;
+  return (
+    <Profile
+      profile={profile.p}
+      timeZone={profile.timeZone}
+      schedules={profile.schedules}
+      canEdit={can(session, "write", "students", profile.p.branchId)}
+      canEnrol={can(session, "write", "enrolments", profile.p.branchId)}
+      t={t}
+      ts={await getTranslations("paymentSchedule")}
+    />
+  );
 }
 
-function Profile({ profile: p, timeZone, canEdit, canEnrol, t }: { profile: StudentProfile; timeZone: string; canEdit: boolean; canEnrol: boolean; t: T }) {
+type TS = Awaited<ReturnType<typeof getTranslations<"paymentSchedule">>>;
+
+function Profile({
+  profile: p,
+  timeZone,
+  schedules,
+  canEdit,
+  canEnrol,
+  t,
+  ts,
+}: {
+  profile: StudentProfile;
+  timeZone: string;
+  schedules: Map<string, PaymentSchedule>;
+  canEdit: boolean;
+  canEnrol: boolean;
+  t: T;
+  ts: TS;
+}) {
   const showPrice = p.enrolments.some((e) => "agreedPriceVnd" in e);
+  const scheduled = p.enrolments.filter((e) => schedules.has(e.id));
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -186,7 +224,9 @@ function Profile({ profile: p, timeZone, canEdit, canEnrol, t }: { profile: Stud
                   <TableBody>
                     {p.enrolments.map((e) => (
                       <TableRow key={e.id}>
-                        <TableCell className="font-medium">{e.courseName}</TableCell>
+                        <TableCell className="font-medium">
+                          <CourseName studentId={p.id} enrolmentId={e.id} name={e.courseName} linked={schedules.has(e.id)} />
+                        </TableCell>
                         <TableCell>{e.branchName}</TableCell>
                         <TableCell className="tabular-nums">{formatDate(e.startDate)}</TableCell>
                         <TableCell className="tabular-nums">
@@ -206,7 +246,9 @@ function Profile({ profile: p, timeZone, canEdit, canEnrol, t }: { profile: Stud
               <ul className="flex flex-col gap-3 lg:hidden">
                 {p.enrolments.map((e) => (
                   <li key={e.id} className="flex flex-col gap-0.5 rounded-md border p-3">
-                    <span className="font-medium">{e.courseName}</span>
+                    <span className="font-medium">
+                      <CourseName studentId={p.id} enrolmentId={e.id} name={e.courseName} linked={schedules.has(e.id)} />
+                    </span>
                     <span className="text-sm text-muted-foreground tabular-nums">
                       {formatDate(e.startDate)} · {e.branchName}
                     </span>
@@ -222,9 +264,39 @@ function Profile({ profile: p, timeZone, canEdit, canEnrol, t }: { profile: Stud
           )}
         </Section>
 
-        {/* Filled by later stories (AC4): payments (slice A), attendance (slice B), messages. */}
-        <Section title={t("profile.payments")} testId="profile-payments">
-          <p className="text-sm text-muted-foreground">{t("profile.comingSoon")}</p>
+        {/* Payment schedules (issue #83 AC5); attendance (slice B) and messages come later. */}
+        <Section title={ts("title")} testId="profile-payments" className="lg:col-span-2">
+          {scheduled.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{ts("profileEmpty")}</p>
+          ) : (
+            <ul className="flex flex-col gap-6">
+              {scheduled.map((e) => {
+                const s = schedules.get(e.id)!;
+                return (
+                  <li key={e.id} className="flex flex-col gap-3" data-testid="profile-schedule">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold">
+                        {e.courseName} <span className="font-normal text-muted-foreground tabular-nums">· {formatDate(e.startDate)} · {formatVnd(s.agreedPriceVnd)}</span>
+                      </h3>
+                      <Button asChild variant="outline" size="sm">
+                        <Link href={`/staff/students/${p.id}/enrolments/${e.id}`} data-testid="profile-schedule-link">
+                          {ts("open")}
+                        </Link>
+                      </Button>
+                    </div>
+                    {s.match === "mismatch" ? <ScheduleMismatchWarning agreedPriceVnd={s.agreedPriceVnd} scheduledVnd={s.scheduledVnd} /> : null}
+                    {s.match === "no_price" ? (
+                      <p className="text-sm text-muted-foreground">{ts("noPrice")}</p>
+                    ) : s.instalments.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">{ts("none")}</p>
+                    ) : (
+                      <InstalmentTable instalments={s.instalments} />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Section>
         <Section title={t("profile.attendance")} testId="profile-attendance">
           {canEdit ? (
@@ -242,6 +314,16 @@ function Profile({ profile: p, timeZone, canEdit, canEnrol, t }: { profile: Stud
         </Section>
       </div>
     </div>
+  );
+}
+
+/** An enrolment's course; a link to its payment schedule for users who may see tuition (issue #83). */
+function CourseName({ studentId, enrolmentId, name, linked }: { studentId: string; enrolmentId: string; name: string; linked: boolean }) {
+  if (!linked) return <>{name}</>;
+  return (
+    <Link href={`/staff/students/${studentId}/enrolments/${enrolmentId}`} className="text-primary-text underline-offset-4 hover:underline">
+      {name}
+    </Link>
   );
 }
 

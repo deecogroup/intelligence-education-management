@@ -639,3 +639,77 @@ export async function deletePortalFamilyFixture(t: SeedCenter, f: PortalFamilyFi
     }
   });
 }
+
+export type ScheduleFixture = { studentId: string; enrolmentId: string; priceVnd: number; startDate: string };
+
+/**
+ * Payment schedule fixture (issue #83): a fake student of `branchId` with a manual enrolment in
+ * `courseId` (offered there, with a fee) priced at `priceVnd` (revision 1, set by the owner), no
+ * schedule and no payments. With `instalments`, the schedule is saved through
+ * app_replace_payment_schedule() as the owner. Remove with deleteScheduleFixture.
+ */
+export async function insertScheduleFixture(
+  t: SeedCenter,
+  input: { code: string; fullName: string; branchId: string; courseId: string; startDate: string; priceVnd: number; instalments?: { dueDate: string; amountVnd: number }[] },
+): Promise<ScheduleFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const s = await one<{ id: string }>(
+      sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${input.code}, ${input.fullName}) returning id`,
+    );
+    const e = await one<{ id: string }>(
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source)
+          values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, ${input.startDate}, 'manual') returning id`,
+    );
+    await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+      values (${t.id}, ${input.branchId}, ${e.id}, 1,
+              (select fee_vnd from course_fee where course_id = ${input.courseId} and branch_id = ${input.branchId}), ${input.priceVnd})`);
+    if (input.instalments) {
+      const { stamp } = await one<{ stamp: string }>(sql`select schedule_stamp as stamp from app_payment_schedule_status(array[${e.id}]::uuid[])`);
+      await tx.execute(sql`select * from app_replace_payment_schedule(${e.id}::uuid, ${stamp}, ${JSON.stringify(input.instalments)}::jsonb)`);
+    }
+    return { studentId: s.id, enrolmentId: e.id, priceVnd: input.priceVnd, startDate: input.startDate };
+  });
+}
+
+/** A new agreed price for an enrolment (the next revision, as the owner): an approved discount (#83 AC4). */
+export async function changeAgreedPrice(t: SeedCenter, enrolmentId: string, priceVnd: number): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+      select tenant_id, branch_id, enrolment_id, max(revision) + 1, null, ${priceVnd}
+        from enrolment_price where enrolment_id = ${enrolmentId} group by tenant_id, branch_id, enrolment_id`);
+  });
+}
+
+/** Instalments of an enrolment as stored (`due` ones, in order). */
+export async function instalmentsOf(t: SeedCenter, enrolmentId: string): Promise<{ due_date: string; amount_vnd: string }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select due_date::text, amount_vnd::text from payment_schedule
+      where enrolment_id = ${enrolmentId} and status = 'due' order by sequence`)) as unknown as { due_date: string; amount_vnd: string }[],
+  );
+}
+
+/**
+ * Removes a schedule fixture: its enrolment (prices and instalments cascade) and student, and the
+ * audit entries written about them (payment_schedule.changed would block rolling back 0035),
+ * removed as the database owner with FORCE RLS lifted inside one transaction.
+ */
+export async function deleteScheduleFixture(t: SeedCenter, f: ScheduleFixture | undefined): Promise<void> {
+  if (!f) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from enrolment where id = ${f.enrolmentId}`);
+    await tx.execute(sql`delete from student where id = ${f.studentId}`);
+  });
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the schedule fixture's audit entries (see .env.example)");
+  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    await s.begin(async (q) => {
+      await q`alter table audit_log no force row level security`;
+      await q`delete from audit_log where tenant_id = ${t.id} and entity_id in (${f.enrolmentId}, ${f.studentId})`;
+      await q`alter table audit_log force row level security`;
+    });
+  } finally {
+    await s.end();
+  }
+}
