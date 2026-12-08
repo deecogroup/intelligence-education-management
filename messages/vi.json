@@ -1757,5 +1757,62 @@
       "remove": "Xóa bài tập {title}",
       "due": "Hạn nộp: {date}"
     }
+  },
+  "portalLessons": {
+    "metaTitle": "Học tập",
+    "tabs": {
+      "label": "Học tập",
+      "lessons": "Bài học",
+      "syllabus": "Chương trình học"
+    },
+    "titleChild": "Bài học của {name}",
+    "titleSelf": "Bài học của bạn",
+    "titleMany": "Bài học",
+    "item": {
+      "exercises": "{count, plural, =0 {Không có bài tập} other {# bài tập}}",
+      "partial": "Học chưa hết bài",
+      "open": "Xem bài học"
+    },
+    "older": "Xem bài học cũ hơn",
+    "newest": "Về bài học mới nhất",
+    "empty": {
+      "title": "Chưa có bài học nào",
+      "child": "Sau mỗi buổi học, giáo viên sẽ gửi báo cáo buổi học và bài tập về nhà ở đây.",
+      "self": "Sau mỗi buổi học, giáo viên sẽ gửi báo cáo buổi học và bài tập về nhà cho bạn ở đây."
+    },
+    "detail": {
+      "back": "Bài học",
+      "lesson": "Bài học {number}: {title}",
+      "attendance": "Điểm danh",
+      "notRecorded": "Chưa điểm danh",
+      "missed": "Học viên vắng buổi này. Phụ huynh xem nội dung và bài tập bên dưới để cùng ôn lại.",
+      "missedSelf": "Bạn vắng buổi này. Hãy xem nội dung và bài tập bên dưới để ôn lại.",
+      "covered": "Nội dung đã học",
+      "left": "Phần học tiếp ở buổi sau",
+      "leftNote": "Ghi chú: {note}",
+      "materials": "Tài liệu",
+      "teacherNote": "Nhận xét của giáo viên",
+      "exercises": "Bài tập về nhà",
+      "noExercises": "Buổi này không có bài tập về nhà.",
+      "due": "Hạn nộp: {date}",
+      "openLink": "Mở đường dẫn"
+    },
+    "progress": {
+      "titleChild": "Chương trình học của {name}",
+      "titleSelf": "Chương trình học của bạn",
+      "titleMany": "Chương trình học",
+      "summary": "Đã học xong {done}/{total} bài học",
+      "mark": {
+        "done": "Đã học",
+        "next": "Bài tiếp theo",
+        "upcoming": "Sắp học"
+      },
+      "doneOn": "Học xong ngày {date}",
+      "empty": {
+        "title": "Chưa có chương trình học",
+        "child": "Chương trình học sẽ hiện ở đây khi lớp của học viên có chương trình học.",
+        "self": "Chương trình học sẽ hiện ở đây khi lớp của bạn có chương trình học."
+      }
+    }
   }
 }
