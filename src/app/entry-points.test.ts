@@ -9,6 +9,10 @@ import { describe, expect, it } from "vitest";
 // - Every page.tsx and Server Action file ("use server") under src/app/staff and
 //   src/app/teacher calls requireStaff(); under src/app/portal it calls requirePortal(), except
 //   the public sign-in pages in src/app/portal/sign-in (ADR 0010).
+// - Signed portal links (src/app/l, issue #79, ADR 0010 §4) are public by design: the token is
+//   the credential. Their page makes no database call (a chat-app preview must not use the link
+//   up), and the only code that redeems a link is the Server Action file, through
+//   redeemPortalLink() (anonymous context, per-IP throttle, audit).
 // - Every route.ts under src/app/api calls requireStaffRoute() (401 instead of a redirect),
 //   except the public endpoints listed below.
 // Comments are stripped first, so mentioning the function in a comment does not count.
@@ -40,6 +44,33 @@ const isEntry = (f: string) =>
 const pages = STAFF_AREAS.flatMap((area) => walk(path.join(APP, area))).filter(isEntry);
 const portalPages = walk(path.join(APP, "portal")).filter((f) => isEntry(f) && !PORTAL_PUBLIC.test(rel(f)));
 const routes = walk(path.join(APP, "api")).filter((f) => /(^|\/)route\.tsx?$/.test(rel(f)));
+
+const linkFiles = walk(path.join(APP, "l"));
+
+describe("signed portal link route (issue #79)", () => {
+  it("finds the route", () => {
+    expect(linkFiles.map(rel)).toEqual(expect.arrayContaining(["l/[token]/page.tsx", "l/[token]/actions.ts"]));
+  });
+
+  it("is public: it never asks for a staff or portal session", () => {
+    for (const f of linkFiles) expect(code(f), rel(f)).not.toMatch(/\b(requireStaff|requirePortal|requireStaffRoute)\(\)/);
+  });
+
+  it("makes no database call on GET: the page never reaches the redeem or the database", () => {
+    const page = code(path.join(APP, "l", "[token]", "page.tsx"));
+    expect(page).not.toMatch(/redeemPortalLink|app_portal_link_redeem|from "@\/db"|withTenant|anonymousContext/);
+  });
+
+  it("redeems only in the Server Action file, through redeemPortalLink()", () => {
+    const withRedeem = linkFiles.filter((f) => /redeemPortalLink\(|app_portal_link_redeem/.test(code(f))).map(rel);
+    expect(withRedeem).toEqual(["l/[token]/actions.ts"]);
+    expect(isServerActionFile(path.join(APP, "l", "[token]", "actions.ts"))).toBe(true);
+  });
+
+  it("never logs the token", () => {
+    for (const f of linkFiles) expect(code(f), rel(f)).not.toMatch(/console\.|logger\./);
+  });
+});
 
 describe("entry points check the session themselves", () => {
   it("finds the entry points", () => {

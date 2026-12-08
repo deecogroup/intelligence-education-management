@@ -47,8 +47,16 @@ export function ipRateLimitBucket(ip: string | null): string | null {
   if (family !== 6) return null;
   const groups = expandIpv6(ip);
   if (groups === null) return null;
-  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) return `${ip}/128`;
-  return `${groups.slice(0, 4).map((g) => g.toString(16)).join(":")}::/64`;
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+    // One canonical spelling whatever the input ("::FFFF:A00:1", "0:0:0:0:0:ffff:10.0.0.1"), so
+    // the bucket is always a valid CIDR for Postgres and one client has one bucket.
+    const v4 = [groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff].join(".");
+    return `::ffff:${v4}/128`;
+  }
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.toString(16))
+    .join(":")}::/64`;
 }
 
 /** The eight 16-bit groups of a valid IPv6 address (with "::" and an IPv4 tail expanded). */
@@ -57,7 +65,10 @@ function expandIpv6(ip: string): number[] | null {
   const tail: number[] = [];
   const lastColon = v.lastIndexOf(":");
   if (v.slice(lastColon + 1).includes(".")) {
-    const octets = v.slice(lastColon + 1).split(".").map(Number);
+    const octets = v
+      .slice(lastColon + 1)
+      .split(".")
+      .map(Number);
     if (octets.length !== 4) return null;
     tail.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
     v = v.slice(0, lastColon + 1) + "0:0";
