@@ -24,7 +24,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `branchManager` | Quản lý chi nhánh | Trưởng cơ sở | |
 | `accountant` | Kế toán | | |
 | `hr` | Nhân sự | HR | |
-| `sales` (role) / `salesperson` | Tư vấn viên ⚠️ | Sale, nhân viên kinh doanh | Includes front desk. Q3. |
+| `sales` (role) / `salesperson` | Tư vấn viên ⚠️ | Sale, nhân viên kinh doanh | Includes front desk. Q3 open: used everywhere in the UI (ledger, overdue list, exports) until the pilot center answers. |
 | `teacher` | Giáo viên | GV, thầy/cô | Never abbreviate to "GV" in the UI. |
 | `substituteTeacher` | Giáo viên dạy thay | GV thay | |
 | `student` | Học viên | Học sinh, HS, bé | "Học sinh" means a school pupil; many students are adults. |

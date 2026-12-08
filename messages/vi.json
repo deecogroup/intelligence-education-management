@@ -712,8 +712,8 @@
       "outcome_required": "Vui lòng nhập kết quả liên hệ.",
       "nothing_to_change": "Chưa có thay đổi nào để lưu.",
       "final": "Việc này đã hoàn thành hoặc đã đóng nên không sửa được nữa.",
-      "not_yet_overdue": "Khoản học phí này chưa đến hạn quá hạn nên chưa đánh dấu hoàn thành được.",
-      "assignee_invalid": "Chỉ giao việc cho nhân viên đang làm việc tại chi nhánh này và được xem học phí.",
+      "not_yet_overdue": "Khoản học phí này chưa quá hạn nên chưa đánh dấu hoàn thành được.",
+      "assignee_invalid": "Chỉ giao việc được cho nhân viên của chi nhánh này có quyền xem học phí.",
       "assign_not_allowed": "Bạn không có quyền giao việc cho người khác."
     }
   },
@@ -2294,7 +2294,7 @@
       "enrolmentStatus": "Trạng thái ghi danh",
       "enrolmentAll": "Tất cả trạng thái",
       "course": "Khóa học",
-      "salesperson": "Nhân viên kinh doanh",
+      "salesperson": "Tư vấn viên",
       "any": "Tất cả",
       "dueFrom": "Hạn đóng từ ngày",
       "dueTo": "Hạn đóng đến ngày",
@@ -2321,7 +2321,7 @@
       "code": "Mã học viên",
       "course": "Khóa học",
       "branch": "Chi nhánh",
-      "salesperson": "Nhân viên kinh doanh",
+      "salesperson": "Tư vấn viên",
       "enrolmentStatus": "Trạng thái ghi danh",
       "agreedPrice": "Học phí áp dụng",
       "paid": "Đã đóng",
@@ -2626,7 +2626,7 @@
   },
   "overdueList": {
     "title": "Danh sách quá hạn",
-    "intro": "Học viên có khoản học phí quá hạn đóng, xếp theo hạn đóng cũ nhất. Một khoản quá hạn sau thời gian ân hạn của trung tâm và chỉ hết quá hạn khi gia đình đóng đủ.",
+    "intro": "Học viên có khoản học phí quá hạn đóng, xếp theo hạn đóng cũ nhất. Khoản học phí được tính là quá hạn sau thời gian ân hạn của trung tâm và chỉ hết quá hạn khi gia đình đóng đủ.",
     "introSales": "Các học viên quá hạn học phí mà bạn được giao theo dõi. Một khoản chỉ hết quá hạn khi gia đình đóng đủ.",
     "filters": {
       "label": "Bộ lọc danh sách quá hạn",
@@ -2670,7 +2670,7 @@
   },
   "followUpTasks": {
     "title": "Việc cần làm",
-    "intro": "Các học viên cần liên hệ về học phí quá hạn. Ghi lại kết quả mỗi lần liên hệ. Đánh dấu hoàn thành không làm hết quá hạn: khoản quá hạn chỉ hết khi gia đình đóng đủ.",
+    "intro": "Các học viên cần liên hệ về học phí quá hạn. Ghi lại kết quả mỗi lần liên hệ. Đánh dấu hoàn thành không xóa tình trạng quá hạn: khoản này chỉ hết quá hạn khi gia đình đóng đủ.",
     "filters": {
       "label": "Bộ lọc việc cần làm",
       "scope": "Hiển thị",
@@ -2707,7 +2707,7 @@
       "outcomePlaceholder": "Ví dụ: phụ huynh hẹn đóng vào cuối tuần",
       "saveOutcome": "Lưu kết quả",
       "markDone": "Đánh dấu hoàn thành",
-      "doneHint": "Hoàn thành là xong việc theo dõi này, không thể mở lại và không làm hết quá hạn.",
+      "doneHint": "Sau khi hoàn thành, bạn không mở lại được việc này, và khoản học phí vẫn quá hạn cho đến khi gia đình đóng đủ.",
       "assignee": "Giao cho",
       "assign": "Giao việc"
     },

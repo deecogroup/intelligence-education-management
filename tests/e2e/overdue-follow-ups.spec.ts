@@ -130,7 +130,7 @@ test("AC1-AC5: job task, overdue list, outcome with date, done keeps overdue, pa
 
   // The ledger shows status Quá hạn with the days.
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/tuition/ledger?from=01%2F10%2F2026&to=31%2F10%2F2026"));
-  await expect(page.getByTestId("ledger-overdue").first()).toContainText("Quá hạn");
+  await expect(page.getByTestId("ledger-overdue").filter({ visible: true }).first()).toContainText("Quá hạn");
   await shot(page, info, "ledger-overdue");
 
   // AC5: the full balance is paid; overdue clears at once and the daily job closes the task.

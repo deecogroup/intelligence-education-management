@@ -7,7 +7,7 @@ import { ledgerFileName, ledgerSheet, type LedgerExportLabels } from "./export";
 const labels: LedgerExportLabels = {
   sheet: "Sổ học phí",
   columns: {
-    student: "Học viên", code: "Mã học viên", course: "Khóa học", branch: "Chi nhánh", salesperson: "Nhân viên kinh doanh",
+    student: "Học viên", code: "Mã học viên", course: "Khóa học", branch: "Chi nhánh", salesperson: "Tư vấn viên",
     enrolmentStatus: "Trạng thái ghi danh", agreedPrice: "Học phí áp dụng", paid: "Đã đóng", balance: "Còn phải đóng", credit: "Đóng dư",
     status: "Trạng thái học phí", nextDue: "Hạn đóng tiếp theo", nextDueAmount: "Số tiền đợt tiếp theo",
   },

@@ -186,7 +186,7 @@ function TaskCard({
           {canReassign ? (
             <div className="flex flex-col gap-1.5 border-t pt-3">
               <Label htmlFor={assigneeId}>{t("form.assignee")}</Label>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <select id={assigneeId} value={assignee} onChange={(e) => setAssignee(e.target.value)} className={`${nativeSelect} min-w-0 flex-1`} disabled={pending}>
                   <option value={NONE}>{t("unassigned")}</option>
                   {task.assignedUserId && !assignees.some((a) => a.userId === task.assignedUserId) ? (
@@ -198,7 +198,7 @@ function TaskCard({
                     </option>
                   ))}
                 </select>
-                <Button type="button" variant="outline" disabled={pending || !reassigned} className="min-h-touch md:min-h-0" onClick={() => submit({ assignedUserId: assignee === NONE ? null : assignee }, t("savedAssignee"))}>
+                <Button type="button" variant="outline" disabled={pending || !reassigned} className="min-h-touch w-full sm:w-auto md:min-h-0" onClick={() => submit({ assignedUserId: assignee === NONE ? null : assignee }, t("savedAssignee"))}>
                   {t("form.assign")}
                 </Button>
               </div>
