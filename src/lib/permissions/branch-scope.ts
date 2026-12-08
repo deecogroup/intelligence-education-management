@@ -7,9 +7,9 @@
 // a route parameter, a form field), is refused with 403 and audited: requireBranchAccess().
 import { z } from "zod";
 import { allowedBranchIdsFor, authorize, type PermissionAction, type PermissionContext, type PermissionResource, type PermissionTarget } from "./map";
+import { ALL_BRANCHES } from "./branch-constants";
 
-/** The switcher's "Tất cả chi nhánh" value. */
-export const ALL_BRANCHES = "all";
+export { ALL_BRANCHES };
 
 /** `"all"` or one branch id. */
 export type BranchSelection = typeof ALL_BRANCHES | string;

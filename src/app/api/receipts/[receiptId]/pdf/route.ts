@@ -14,10 +14,12 @@ import { getReceipt, recordReceiptDownload } from "@/modules/records";
 // receipt of another branch or center, a missing one or an id that is not a UUID is 404. Each
 // download writes `receipt.downloaded` in the same transaction that reads the receipt, before the
 // bytes are returned; a failed render rolls the entry back. The PDF is a money record: private, no cache.
-export function GET(request: Request, { params }: RouteContext<"/api/receipts/[receiptId]/pdf">) {
-  return noStore(handleStaffRoute(request, async () => {
+export async function GET(request: Request, { params }: RouteContext<"/api/receipts/[receiptId]/pdf">) {
+  const answer = await handleStaffRoute(request, async () => {
     const session = await requireStaffRoute();
-    authorize(session, "read", "tuition", null, { entity: { type: "receipt" } });
+    authorize(session, "read", "tuition", null, {
+      entity: { type: "receipt" },
+    });
     const { receiptId } = await params;
     if (!z.uuid().safeParse(receiptId).success) return errorResponse("not_found");
     const t = await getTranslations({ locale: "vi", namespace: "receipt" });
@@ -41,12 +43,12 @@ export function GET(request: Request, { params }: RouteContext<"/api/receipts/[r
         },
       });
     });
-  }));
+  });
+  return noStore(answer);
 }
 
 /** Every answer of this route, refusals included, is private and uncached. */
-async function noStore(answer: Promise<Response>): Promise<Response> {
-  const res = await answer;
+function noStore(res: Response): Response {
   if (!res.headers.has("cache-control")) res.headers.set("cache-control", "private, no-store");
   return res;
 }

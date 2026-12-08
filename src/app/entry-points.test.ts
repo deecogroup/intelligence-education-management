@@ -19,8 +19,9 @@ import { callsAny, exportedValues, fileCallsCheck, hasUseServerDirective, inline
 //   with its reason (sign-in, sign-out, a dev-only tool, the signed portal link).
 // - Every exported handler of every route.ts anywhere under src/app calls requireStaffRoute() (401
 //   instead of a redirect), except the public endpoints listed in PUBLIC_ROUTES.
-// - Every page.tsx under src/app/staff and src/app/teacher calls requireStaff(); under
-//   src/app/portal it calls requirePortal(), except the public sign-in pages (ADR 0010).
+// - Every page.tsx anywhere under src/app is either listed in PUBLIC_PAGES with a reason, or calls
+//   requireStaff() (under staff/ and teacher/) or requirePortal() (under portal/, except the public
+//   sign-in pages, ADR 0010). A page in any other place and not listed fails the test.
 // - Signed portal links (src/app/l, issue #79, ADR 0010 §4) are public by design: the token is
 //   the credential. Their page makes no database call (a chat-app preview must not use the link
 //   up), and the only code that redeems a link is the Server Action file, through
@@ -77,9 +78,23 @@ const publicActionIds = Object.keys(PUBLIC_ACTIONS);
 const routeFiles = walk(APP).filter((f) => /(^|\/)route\.tsx?$/.test(relApp(f)));
 const routes = routeFiles.filter((f) => !PUBLIC_ROUTES.has(relApp(f)));
 
-const pageFiles = (dir: string) => walk(path.join(APP, dir)).filter((f) => /(^|\/)page\.tsx?$/.test(relApp(f)));
-const staffPages = STAFF_AREAS.flatMap(pageFiles);
-const portalPages = pageFiles("portal").filter((f) => !PORTAL_PUBLIC.test(relApp(f)));
+/** Pages that are public on purpose, as `<path under src/app>`, with the reason. Adding one needs a reviewer's agreement. */
+const PUBLIC_PAGES: Record<string, string> = {
+  "page.tsx": "home: the center's branded landing page or the neutral product page, no tenant data",
+  "login/page.tsx": "staff sign-in page",
+  "portal/sign-in/page.tsx": "portal sign-in page (ADR 0010)",
+  "design-system/page.tsx": "static component gallery, no data",
+  "dev/outbox/page.tsx": "development and test only: notFound() unless isDevLike()",
+  "l/[token]/page.tsx": "signed portal link landing: the token is the credential, no database call (ADR 0010 §4)",
+};
+
+const allPages = walk(APP)
+  .filter((f) => /(^|\/)page\.tsx?$/.test(relApp(f)))
+  .map(relApp);
+const area = (p: string) => p.split("/")[0];
+const staffPages = allPages.filter((p) => !(p in PUBLIC_PAGES) && STAFF_AREAS.includes(area(p)));
+const portalPages = allPages.filter((p) => !(p in PUBLIC_PAGES) && area(p) === "portal" && !PORTAL_PUBLIC.test(p));
+const unclassifiedPages = allPages.filter((p) => !(p in PUBLIC_PAGES) && !STAFF_AREAS.includes(area(p)) && area(p) !== "portal");
 
 const linkFiles = walk(path.join(APP, "l"));
 
@@ -107,7 +122,7 @@ describe("the entry-point scanner (issue #62)", () => {
     expect(calls(`export async function act() { "use server"; await requireStaff(); }`)).toBe(true);
     expect(calls(`export function act(r: Request) { return handleStaffRoute(r, async () => { await requireStaff(); }); }`)).toBe(true);
     expect(calls(`export async function act() { return handleStaffAction(async () => { const s = await requireStaff(); return s; }); }`)).toBe(true);
-    expect(calls(`export function act(r: Request) { return noStore(handleStaffRoute(r, async () => { await requireStaff(); })); }`)).toBe(true);
+    expect(calls(`export async function act(r: Request) { const a = await handleStaffRoute(r, async () => { await requireStaff(); }); return noStore(a); }`)).toBe(true);
     expect(calls(`async function guard() { await requireStaff(); }\nexport async function act() { await guard(); }`)).toBe(true);
     expect(calls(`const guard = async () => requireStaff();\nexport async function act() { await guard(); }`)).toBe(true);
     expect(calls(`export async function act() { const id = parse(1); if (!id) throw new Error("x"); await requireStaff(); }`)).toBe(true);
@@ -158,6 +173,62 @@ describe("the entry-point scanner (issue #62)", () => {
     expect(calls(`export function act(r: Request) { return handleStaffRoute(r, async () => { if (r) return 1; await requireStaff(); }); }`), "wrapper early return").toBe(false);
     expect(calls(`export function act(r: Request) { return handleStaffRoute(r, async () => { try { await requireStaff(); } catch {} }); }`), "wrapper try/catch").toBe(false);
     expect(calls(`async function guard(x: boolean) { if (x) await requireStaff(); }\nexport async function act() { await guard(false); }`), "conditional helper").toBe(false);
+  });
+
+  // Review round 2: an async check that is not awaited, and effects before the check.
+  it("refuses a check that is not awaited or returned", () => {
+    expect(calls(`export async function act() { requireStaff(); await db.delete(); }`), "not awaited").toBe(false);
+    expect(calls(`export async function act() { const p = requireStaff(); await db.delete(); await p; }`), "stored promise").toBe(false);
+    expect(calls(`export async function act(r: Request) { handleStaffRoute(r, async () => { await requireStaff(); }); }`), "wrapper not awaited").toBe(false);
+    expect(calls(`export function act(r: Request) { return handleStaffRoute(r, async () => { requireStaff(); await db.delete(); }); }`), "not awaited in wrapper callback").toBe(false);
+    expect(calls(`async function guard() { requireStaff(); }\nexport async function act() { await guard(); }`), "not awaited in helper").toBe(false);
+    expect(calls(`async function guard() { await requireStaff(); }\nexport async function act() { guard(); await db.delete(); }`), "helper not awaited").toBe(false);
+    expect(calls(`export const act = () => { requireStaff(); };`), "arrow block").toBe(false);
+    expect(calls(`export async function act() { await ignore(requireStaff()); }`), "swallowing helper").toBe(false);
+    expect(calls(`export async function act() { await requireStaff().catch(() => null); }`), "swallowed").toBe(false);
+  });
+
+  it("refuses any effect before the check, wherever it sits", () => {
+    const refused: Record<string, string> = {
+      "call statement": `db.delete(x); await requireStaff();`,
+      "writeFileSync": `writeFileSync("f", "x"); await requireStaff();`,
+      "variable initializer": `const x = db.delete(); await requireStaff();`,
+      "loop": `for (const r of rows) db.delete(r); await requireStaff();`,
+      "new": `new Deleter(); await requireStaff();`,
+      "tagged template": "sql`delete from t`; await requireStaff();",
+      "setTimeout": `setTimeout(() => db.delete(), 0); await requireStaff();`,
+      "earlier argument": `f(db.delete(), await requireStaff());`,
+      "callee": `db.delete().run(await requireStaff());`,
+      "argument of the check": `await requireStaff(db.delete());`,
+      "inside a condition": `if (db.delete()) { } await requireStaff();`,
+      "in a ternary": `const x = y ? db.delete() : 1; await requireStaff();`,
+      "member call chain": `a.b.c(); await requireStaff();`,
+      "iife": `(() => db.delete())(); await requireStaff();`,
+    };
+    for (const [why, body] of Object.entries(refused)) {
+      expect(calls(`export async function act() { ${body} }`), why).toBe(false);
+      expect(calls(`export function act(r: Request) { return handleStaffRoute(r, async () => { ${body} }); }`), `wrapper callback: ${why}`).toBe(false);
+      expect(calls(`async function guard() { ${body} }\nexport async function act() { await guard(); }`), `helper: ${why}`).toBe(false);
+    }
+    expect(calls(`export function act(r: Request) { db.delete(); return handleStaffRoute(r, async () => { await requireStaff(); }); }`), "before return of wrapper").toBe(false);
+    expect(calls(`export function act(r: Request) { return handleStaffRoute(db.delete(), async () => { await requireStaff(); }); }`), "wrapper argument").toBe(false);
+  });
+
+  it("allows pure input parsing and a thrown error before the check", () => {
+    expect(calls(`export async function act(id: string) { const n = Number(id); if (!n) throw new Error("bad"); await requireStaff(); }`)).toBe(true);
+  });
+
+  it("refuses an await in the check's own arguments (the check would not run first)", () => {
+    expect(calls(`export async function act() { await requireStaff(await Promise.resolve(1)); }`), "await in argument runs the check last").toBe(false);
+  });
+
+  it("sees destructuring and loop reassignment of a function", () => {
+    const unreadable = (src: string) => exportedValues(parse(IMPORT + src)).find((e) => e.name === "act")?.fn;
+    expect(unreadable(`async function act() { await requireStaff(); }\n[act] = [async () => 1];\nexport { act };`), "array").toBeNull();
+    expect(unreadable(`async function act() { await requireStaff(); }\n({ act } = { act: async () => 1 });\nexport { act };`), "object").toBeNull();
+    expect(unreadable(`async function act() { await requireStaff(); }\n({ x: act } = { x: async () => 1 });\nexport { act };`), "object renamed").toBeNull();
+    expect(unreadable(`async function act() { await requireStaff(); }\nfor (act of []) {}\nexport { act };`), "for-of").toBeNull();
+    expect(calls(`let guard = async () => { await requireStaff(); };\n[guard] = [async () => {}];\nexport async function act() { await guard(); }`), "helper").toBe(false);
   });
 
   it("refuses a check name that is declared or imported from somewhere else", () => {
@@ -316,11 +387,22 @@ describe("pages check the session themselves", () => {
     expect(portalPages.length).toBeGreaterThanOrEqual(2);
   });
 
-  it.each(staffPages.map(relApp))("%s calls requireStaff()", (file) => {
+  it("every page outside staff/, teacher/ and portal/ is listed as public with a reason", () => {
+    expect(unclassifiedPages, "a new page in a new area needs a session check or a PUBLIC_PAGES entry").toEqual([]);
+  });
+
+  it("the public page list has no stale entries", () => {
+    for (const [p, why] of Object.entries(PUBLIC_PAGES)) {
+      expect(allPages, p).toContain(p);
+      expect(why.length, p).toBeGreaterThan(10);
+    }
+  });
+
+  it.each(staffPages)("%s calls requireStaff()", (file) => {
     expect(fileCallsCheck(read(path.join(APP, file)), STAFF_CHECKS)).toBe(true);
   });
 
-  it.each(portalPages.map(relApp))("%s calls requirePortal()", (file) => {
+  it.each(portalPages)("%s calls requirePortal()", (file) => {
     expect(fileCallsCheck(read(path.join(APP, file)), PORTAL_CHECKS)).toBe(true);
   });
 });

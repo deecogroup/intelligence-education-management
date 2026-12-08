@@ -14,37 +14,38 @@ import { readBranchCookie } from "@/lib/permissions/branch-cookie";
 // get 403 (audited) before anything is read, and a branch that is not the user's is 403 too.
 // "All branches" means only the user's. Each download writes `ledger.exported` in the same
 // transaction that reads the rows. Tuition figures: private, never cached.
-export function GET(request: Request) {
-  return noStore(
-    handleStaffRoute(request, async () => {
-      const session = await requireStaffRoute();
-      const params = parseLedgerParams(Object.fromEntries(new URL(request.url).searchParams));
-      // A malformed branch is never read as "all my branches" (the file would hold more than asked).
-      if (params.branchProblem) return errorResponse("validation.invalid");
-      authorize(session, "read", "tuition", params.branchId);
-      if (params.dateProblem) return errorResponse("validation.invalid");
-      const scope = branchScopeFromSelection(session, await readBranchCookie());
-      const filter = ledgerFilter(params, ledgerBranchIds(session, params.branchId, scope.branchIds));
-      const t = await getTranslations({ locale: "vi", namespace: "tuitionLedger" });
-      const labels = makeLedgerExportLabels((k, v) => t(k as never, v as never));
-      const audit = auditRequestFromHeaders(request.headers);
-      return withTenant(session.ctx, async (tx) => {
-        const file = await buildLedgerExportFile(tx, session.ctx.tenantId, filter, labels, audit);
-        return new Response(Buffer.from(file.bytes), {
-          headers: {
-            "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "content-disposition": `attachment; filename="${file.fileName}"`,
-            "cache-control": "private, no-store",
-          },
-        });
+export async function GET(request: Request) {
+  const answer = await handleStaffRoute(request, async () => {
+    const session = await requireStaffRoute();
+    const params = parseLedgerParams(Object.fromEntries(new URL(request.url).searchParams));
+    // A malformed branch is never read as "all my branches" (the file would hold more than asked).
+    if (params.branchProblem) return errorResponse("validation.invalid");
+    authorize(session, "read", "tuition", params.branchId);
+    if (params.dateProblem) return errorResponse("validation.invalid");
+    const scope = branchScopeFromSelection(session, await readBranchCookie());
+    const filter = ledgerFilter(params, ledgerBranchIds(session, params.branchId, scope.branchIds));
+    const t = await getTranslations({
+      locale: "vi",
+      namespace: "tuitionLedger",
+    });
+    const labels = makeLedgerExportLabels((k, v) => t(k as never, v as never));
+    const audit = auditRequestFromHeaders(request.headers);
+    return withTenant(session.ctx, async (tx) => {
+      const file = await buildLedgerExportFile(tx, session.ctx.tenantId, filter, labels, audit);
+      return new Response(Buffer.from(file.bytes), {
+        headers: {
+          "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "content-disposition": `attachment; filename="${file.fileName}"`,
+          "cache-control": "private, no-store",
+        },
       });
-    }),
-  );
+    });
+  });
+  return noStore(answer);
 }
 
 /** Every answer of this route, refusals included, is private and uncached. */
-async function noStore(answer: Promise<Response>): Promise<Response> {
-  const res = await answer;
+function noStore(res: Response): Response {
   if (!res.headers.has("cache-control")) res.headers.set("cache-control", "private, no-store");
   return res;
 }

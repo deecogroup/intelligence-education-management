@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
 import { selectBranch } from "@/lib/permissions/actions";
-import { ALL_BRANCHES } from "@/lib/permissions/branch-scope";
+import { ALL_BRANCHES } from "@/lib/permissions/branch-constants";
 
 export type BranchOption = { id: string; name: string };
 

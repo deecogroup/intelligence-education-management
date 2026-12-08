@@ -9,8 +9,13 @@ import ts from "typescript";
 // - it runs unconditionally and first: a top-level statement of the handler body (expression,
 //   variable initializer or return), or of the callback body passed to a known wrapper
 //   (handleStaffRoute / handleStaffAction), or of a top-level helper function that the handler
-//   calls that way; never inside if/try/&&/?:/catch, with no other await or return before it, and
-//   not followed by .catch()/.then();
+//   calls that way; never inside if/try/&&/?:/catch;
+// - it is awaited (or returned, or the expression body of an arrow): an async check that is not
+//   awaited gates nothing;
+// - it is first: nothing before it calls a function, constructs an object, uses a tagged template,
+//   awaits or returns (also inside expressions, loops, initializers and earlier arguments). Only
+//   the pure calls in PURE_CALLS / PURE_NEW may come before. It is not followed by .catch()/.then()
+//   and not wrapped in a helper that may swallow it;
 // - the function that holds it is not reassigned.
 // A string literal, a comment, an import, or a helper nothing calls does not count.
 export type EntryPoint = { name: string; node: ts.Node };
@@ -47,17 +52,8 @@ function unwrap(e: ts.Expression): ts.Expression {
   return cur;
 }
 
-/** Also strips `await` (the awaited call is the one that runs). */
-function unwrapAwait(e: ts.Expression): ts.Expression {
-  let cur = unwrap(e);
-  while (ts.isAwaitExpression(cur)) cur = unwrap(cur.expression);
-  return cur;
-}
-
-const hasExportModifier = (n: ts.Node) =>
-  ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
-const hasDefaultModifier = (n: ts.Node) =>
-  ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+const hasExportModifier = (n: ts.Node) => ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+const hasDefaultModifier = (n: ts.Node) => ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
 
 function bindingNames(name: ts.BindingName, out: string[] = []): string[] {
   if (ts.isIdentifier(name)) out.push(name.text);
@@ -65,17 +61,34 @@ function bindingNames(name: ts.BindingName, out: string[] = []): string[] {
   return out;
 }
 
-/** Names assigned after their declaration (`x = ...`, `x++`), anywhere in the file. */
+/** Identifiers written by an assignment target: `x`, `[a, b]`, `{ a, b: c, ...d }`, with defaults. */
+function targetNames(t: ts.Expression, out: Set<string>): void {
+  const e = unwrap(t);
+  if (ts.isIdentifier(e)) out.add(e.text);
+  else if (ts.isArrayLiteralExpression(e)) {
+    for (const el of e.elements) targetNames(ts.isSpreadElement(el) ? el.expression : el, out);
+  } else if (ts.isObjectLiteralExpression(e)) {
+    for (const p of e.properties) {
+      if (ts.isShorthandPropertyAssignment(p)) out.add(p.name.text);
+      else if (ts.isPropertyAssignment(p)) targetNames(p.initializer, out);
+      else if (ts.isSpreadAssignment(p)) targetNames(p.expression, out);
+    }
+  } else if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken) targetNames(e.left, out);
+}
+
+/** Names assigned after their declaration (`x = ...`, `[x] = ...`, `x++`, `for (x of ...)`), anywhere in the file. */
 function reassignedNames(sf: ts.SourceFile): Set<string> {
   const out = new Set<string>();
   const visit = (n: ts.Node) => {
     if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
-      const l = unwrap(n.left);
-      if (ts.isIdentifier(l)) out.add(l.text);
+      targetNames(n.left, out);
     }
-    if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)) {
-      const o = unwrap(n.operand);
-      if (ts.isIdentifier(o)) out.add(o.text);
+    if ((ts.isForOfStatement(n) || ts.isForInStatement(n)) && !ts.isVariableDeclarationList(n.initializer)) targetNames(n.initializer, out);
+    if (
+      (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
+      (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)
+    ) {
+      targetNames(n.operand, out);
     }
     ts.forEachChild(n, visit);
   };
@@ -150,18 +163,31 @@ export function exportedValues(sf: ts.SourceFile): { name: string; fn: ts.Node |
       for (const d of st.declarationList.declarations) {
         const init = d.initializer ? unwrap(d.initializer) : null;
         const name = ts.isIdentifier(d.name) ? d.name.text : "<pattern>";
-        const fn = !isConst || reassigned.has(name) ? null : init && isFunctionLike(init) ? init : init && ts.isIdentifier(init) ? (byName.get(init.text) ?? null) : null;
+        const fn =
+          !isConst || reassigned.has(name)
+            ? null
+            : init && isFunctionLike(init)
+              ? init
+              : init && ts.isIdentifier(init)
+                ? (byName.get(init.text) ?? null)
+                : null;
         out.push({ name, fn });
       }
     } else if (ts.isExportAssignment(st)) {
       const e = unwrap(st.expression);
-      out.push({ name: "default", fn: isFunctionLike(e) ? e : ts.isIdentifier(e) ? (byName.get(e.text) ?? null) : null });
+      out.push({
+        name: "default",
+        fn: isFunctionLike(e) ? e : ts.isIdentifier(e) ? (byName.get(e.text) ?? null) : null,
+      });
     } else if (ts.isExportDeclaration(st) && !st.isTypeOnly) {
       if (st.exportClause && ts.isNamedExports(st.exportClause)) {
         for (const spec of st.exportClause.elements) {
           if (spec.isTypeOnly) continue;
           const local = (spec.propertyName ?? spec.name).text;
-          out.push({ name: spec.name.text, fn: st.moduleSpecifier ? null : (byName.get(local) ?? null) });
+          out.push({
+            name: spec.name.text,
+            fn: st.moduleSpecifier ? null : (byName.get(local) ?? null),
+          });
         }
       } else {
         out.push({ name: "*", fn: null });
@@ -205,7 +231,12 @@ class Resolver {
         const nb = st.importClause.namedBindings;
         if (nb && ts.isNamespaceImport(nb)) this.imports.set(nb.name.text, { module: mod, imported: "*" });
         else if (nb && ts.isNamedImports(nb)) {
-          for (const el of nb.elements) if (!el.isTypeOnly) this.imports.set(el.name.text, { module: mod, imported: (el.propertyName ?? el.name).text });
+          for (const el of nb.elements)
+            if (!el.isTypeOnly)
+              this.imports.set(el.name.text, {
+                module: mod,
+                imported: (el.propertyName ?? el.name).text,
+              });
         }
       } else if (ts.isFunctionDeclaration(st) && st.name) this.top.add(st.name.text);
       else if (ts.isClassDeclaration(st) && st.name) this.top.add(st.name.text);
@@ -275,7 +306,7 @@ class Resolver {
     if (!isFunctionLike(fn) || !fn.body || this.seen.has(fn)) return false;
     this.seen.add(fn);
     try {
-      return ts.isBlock(fn.body) ? this.blockChecksFirst(fn.body) : this.evalsCheck(fn.body);
+      return ts.isBlock(fn.body) ? this.blockChecksFirst(fn.body) : this.evalsCheck(fn.body, true);
     } finally {
       this.seen.delete(fn);
     }
@@ -285,39 +316,44 @@ class Resolver {
     for (const st of block.statements) {
       if (ts.isExpressionStatement(st)) {
         if (ts.isStringLiteral(st.expression)) continue; // directive
-        if (this.evalsCheck(st.expression)) return true;
+        if (this.evalsCheck(st.expression, false)) return true;
+        if (hasEffect(st.expression)) return false;
       } else if (ts.isReturnStatement(st)) {
-        return !!st.expression && this.evalsCheck(st.expression);
+        return !!st.expression && this.evalsCheck(st.expression, true);
       } else if (ts.isVariableStatement(st)) {
         for (const d of st.declarationList.declarations) {
           if (!d.initializer) continue;
-          if (this.evalsCheck(d.initializer)) return true;
-          if (hasAwaitOrReturn(d.initializer)) return false;
+          if (this.evalsCheck(d.initializer, false)) return true;
+          if (hasEffect(d.initializer)) return false;
         }
-        continue;
-      }
-      if (hasAwaitOrReturn(st)) return false;
+      } else if (hasEffect(st)) return false;
     }
     return false;
   }
 
-  /** The expression always runs a check first: the call itself, a wrapper's callback, a helper, or an argument. */
-  evalsCheck(expr: ts.Expression): boolean {
-    const e = unwrapAwait(expr);
-    if (!ts.isCallExpression(e)) return false;
-    if (this.isCheck(e.expression)) return true;
-    const helper = this.helperOf(e.expression);
-    if (helper && this.fnChecksFirst(helper)) return true;
+  /**
+   * The expression runs a check first and the check counts: `counts` is true when the value is
+   * awaited or returned (set by `await`, a `return`, or an arrow expression body). A check, helper
+   * or wrapper that is not awaited gates nothing, because they are async. Everything evaluated
+   * before it (callee, earlier arguments) must be free of effects.
+   */
+  evalsCheck(expr: ts.Expression, counts: boolean): boolean {
+    const e = unwrap(expr);
+    if (ts.isAwaitExpression(e)) return this.evalsCheck(e.expression, true);
+    if (!ts.isCallExpression(e) || hasEffect(e.expression)) return false;
     for (const arg of e.arguments) {
       const a = unwrap(arg);
       if (isFunctionLike(a)) {
-        if (this.isWrapper(e.expression) && this.fnChecksFirst(a)) return true;
+        if (counts && this.isWrapper(e.expression) && this.fnChecksFirst(a)) return true;
         continue; // any other callback may never run
       }
-      if (this.evalsCheck(a)) return true;
-      if (hasAwaitOrReturn(a)) return false;
+      if (this.evalsCheck(a, false)) return true;
+      if (hasEffect(a)) return false;
     }
-    return false;
+    if (!counts) return false;
+    if (this.isCheck(e.expression)) return true;
+    const helper = this.helperOf(e.expression);
+    return !!helper && this.fnChecksFirst(helper);
   }
 
   /** Any real check call anywhere in the file (for pages, where Server Components below do the loading). */
@@ -333,14 +369,29 @@ class Resolver {
   }
 }
 
-/** An await or a return before the check can stop or delay it (nested functions do not run here). */
-function hasAwaitOrReturn(n: ts.Node): boolean {
-  if (isFunctionLike(n)) return false;
-  if (ts.isAwaitExpression(n) || ts.isReturnStatement(n) || ts.isYieldExpression(n)) return true;
+/** Calls that have no effect, so they may come before the check (a pure parse of an input). */
+const PURE_CALLS = new Set(["parse", "Number", "String", "Boolean", "parseInt", "parseFloat"]);
+const PURE_NEW = new Set(["Error", "TypeError", "RangeError"]);
+
+/**
+ * Whether evaluating the node may do something before a check: any call (except PURE_CALLS), `new`
+ * (except PURE_NEW), tagged template, await, yield or return. Nested functions do not run here.
+ */
+function hasEffect(n: ts.Node): boolean {
+  if (isFunctionLike(n) || ts.isClassDeclaration(n) || ts.isClassExpression(n)) return false;
+  if (ts.isAwaitExpression(n) || ts.isReturnStatement(n) || ts.isYieldExpression(n) || ts.isTaggedTemplateExpression(n)) return true;
   if (ts.isForOfStatement(n) && n.awaitModifier) return true;
+  if (ts.isCallExpression(n)) {
+    const c = unwrap(n.expression);
+    if (!(ts.isIdentifier(c) && PURE_CALLS.has(c.text))) return true;
+  }
+  if (ts.isNewExpression(n)) {
+    const c = unwrap(n.expression);
+    if (!(ts.isIdentifier(c) && PURE_NEW.has(c.text))) return true;
+  }
   let found = false;
   ts.forEachChild(n, (c) => {
-    if (!found && hasAwaitOrReturn(c)) found = true;
+    if (!found && hasEffect(c)) found = true;
   });
   return found;
 }
