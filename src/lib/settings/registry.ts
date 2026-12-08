@@ -612,6 +612,51 @@ export const TENANT_SETTINGS = {
     default: 60,
   },
 
+  // ----- Sales ----------------------------------------------------------------------------------
+  /**
+   * Defaults row 6: the pipeline includes the placement-test stage. The stage keys are fixed
+   * (LEAD_STAGES, lead_stage_check, 0051); a center that does not test leads hides the stage.
+   * Read by the lead pipeline (#108).
+   */
+  "leads.placement_test_stage": {
+    kind: "boolean",
+    group: "sales",
+    defaultsRow: 6,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: null,
+    default: true,
+  },
+  /** Defaults row 6: the pipeline includes the trial and trial-done stages (#108, #154). */
+  "leads.trial_stages": {
+    kind: "boolean",
+    group: "sales",
+    defaultsRow: 6,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: null,
+    default: true,
+  },
+  /**
+   * Defaults row 7: a new lead without a chosen salesperson is assigned round-robin among the
+   * branch's active sales users (app_lead_assign_round_robin, 0051), or left unassigned when
+   * `manual` (#109 AC5). The database function does not read it: the lead service decides
+   * whether to call it.
+   */
+  "leads.assignment_mode": {
+    kind: "enum",
+    group: "sales",
+    defaultsRow: 7,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: null,
+    options: ["round_robin", "manual"],
+    default: "round_robin",
+  },
+
   // ----- Portal ---------------------------------------------------------------------------------
   /** Defaults row 31: student accounts see tuition and payments in the portal. */
   "portal.students_see_payments": {

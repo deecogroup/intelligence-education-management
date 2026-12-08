@@ -530,9 +530,10 @@ export async function insertPortalFamilyFixture(
     // 12 daily sessions from tomorrow at 11:00 UTC (18:00 in Ho Chi Minh City), 90 minutes.
     const cancelledIndex = 1;
     const sessions: PortalFamilyFixture["sessions"] = [];
-    const tomorrow = new Date();
-    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-    tomorrow.setUTCHours(11, 0, 0, 0);
+    // "Tomorrow" is the center's local day (Asia/Ho_Chi_Minh, UTC+7, no DST), not the UTC day: between
+    // 17:00 and 24:00 UTC the two differ, and the portal absence form uses the local day.
+    const localToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const tomorrow = new Date(Date.parse(`${localToday}T11:00:00Z`) + 86_400_000);
     for (let i = 0; i < 12; i++) {
       const startsAt = new Date(tomorrow.getTime() + i * 86_400_000);
       const endsAt = new Date(startsAt.getTime() + 90 * 60_000);

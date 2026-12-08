@@ -837,7 +837,7 @@ describe("teacher busy slots (ADR 0006 §3)", () => {
 });
 
 describe("#51 review follow-up: 64-bit 'written by this transaction' stamp", () => {
-  it("guardian, course, import_job, enrolment_price (and since 0019 enrolment, student, student_guardian; since 0025 syllabus, syllabus_lesson; since 0032 payment) carry last_write_xact xid8; the xmin variant is gone", async () => {
+  it("guardian, course, import_job, enrolment_price (and since 0019 enrolment, student, student_guardian; since 0025 syllabus, syllabus_lesson; since 0032 payment; since 0051 promotion) carry last_write_xact xid8; the xmin variant is gone", async () => {
     const r = await read<{ table_name: string; udt_name: string }>(
       ctx("owner"),
       sql`select table_name, udt_name from information_schema.columns
@@ -853,6 +853,8 @@ describe("#51 review follow-up: 64-bit 'written by this transaction' stamp", () 
       { table_name: "import_job", udt_name: "xid8" },
       // payment: insert-only (app_record_payment), stamped by payment_guard (0032).
       { table_name: "payment", udt_name: "xid8" },
+      // promotion: a branch manager's new draft before its branches (0051, #75).
+      { table_name: "promotion", udt_name: "xid8" },
       { table_name: "student", udt_name: "xid8" },
       { table_name: "student_guardian", udt_name: "xid8" },
       // syllabus, syllabus_lesson: syllabus import undo (0025) reads them as "edited since".

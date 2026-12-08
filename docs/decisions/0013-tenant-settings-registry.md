@@ -188,7 +188,7 @@ resolves branch value, then center value, then default. Center-scoped keys keep 
 | `absence.portal_max_days_ahead` | days 0–3650 | 365 | portal | 99 | portal absence service |
 | `portal.link_valid_days` | days 1–30 | 7 | portal | 100 | `app_portal_link_create` |
 
-The `sales` group is empty until slice D registers a setting.
+The `sales` group holds slice D's lead settings since issue #75: `leads.placement_test_stage` and `leads.trial_stages` (booleans, default true, defaults row 6) and `leads.assignment_mode` (`round_robin` or `manual`, default `round_robin`, defaults row 7), all read by TypeScript only (`db: null`). Lead sources (defaults row 58) are rows in `lead_source`, not a setting (`architecture.md` §4).
 
 ## Consequences
 

@@ -160,6 +160,27 @@ describe("import undo in the database", () => {
     expect(seen.job).toEqual([{ status: "committed" }]);
   });
 
+  it("is blocked by a lead made from an imported student (0051, reason 'lead'), not a foreign-key error", async () => {
+    const sales = ctx("sales");
+    const seen = await rolledBack(sales, async (d, q) => {
+      const jobId = await commitFile(d, sales, "students", ["Họ và tên,SĐT phụ huynh", `Con Đang Tư Vấn,${PHONE_A}`], ["studentFullName", "parentPhone"]);
+      const [st] = await q<{ id: string }>(sql`select id from student where import_job_id = ${jobId}`);
+      await q(sql`insert into lead (tenant_id, student_id, branch_id) values (${A.id}, ${st.id}, ${B2})`);
+      const result = await undoImport(d, sales, { jobId });
+      return {
+        result,
+        still: await q<{ n: number }>(sql`select count(*)::int as n from student where import_job_id = ${jobId}`),
+        lead: await q<{ n: number }>(sql`select count(*)::int as n from lead where student_id = ${st.id}`),
+      };
+    });
+    expect(seen.result).toMatchObject({ ok: false, status: 409, reason: "undoBlocked" });
+    expect((seen.result as { used: unknown[] }).used).toEqual([
+      expect.objectContaining({ recordKind: "student", reason: "lead", studentFullName: "Con Đang Tư Vấn" }),
+    ]);
+    expect(seen.still).toEqual([{ n: 1 }]);
+    expect(seen.lead).toEqual([{ n: 1 }]);
+  });
+
   it("undoing job A keeps job B's student and the parent B's student now shares (AC5)", async () => {
     const sales = ctx("sales");
     const seen = await rolledBack(sales, async (d, q) => {
