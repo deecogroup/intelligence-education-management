@@ -18,6 +18,7 @@ import {
   STUDENT_STATUSES,
   TUITION_STATUSES,
 } from "@/db/schema";
+import { SETTING_KEYS } from "@/lib/settings/registry";
 import {
   COURSE_AUDIT_FIELDS,
   GUARDIAN_AUDIT_FIELDS,
@@ -54,6 +55,20 @@ const VND = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const MASKED_PHONE = /^[*]{7}[0-9]{3}$/;
 
 type MetadataShape = Record<string, z.ZodType>;
+
+/**
+ * A tenant setting value in an audit entry (issue #78): a whole number, a boolean, null ("no
+ * limit"), a short code-like string (formats, enum values) or a short list of those. Strings
+ * that the sanitiser would drop (spaces, non-ASCII) are not stored; saveCenterRules() then
+ * writes `valuesOmitted` instead.
+ */
+const SETTING_VALUE = z.union([
+  z.number().int(),
+  z.boolean(),
+  z.null(),
+  z.string().max(40),
+  z.array(z.union([z.number().int(), z.string().max(40)])).max(20),
+]);
 
 /** A calendar date `YYYY-MM-DD` (tenant time zone, ADR 0007). */
 const DATE = z.iso.date();
@@ -494,6 +509,17 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Next instalment due date range, inclusive (tenant calendar dates). */
     dueFrom: DATE,
     dueTo: DATE,
+  },
+  "setting.changed": {
+    setting: z.enum(SETTING_KEYS),
+    oldValue: SETTING_VALUE,
+    newValue: SETTING_VALUE,
+    /** The old value was the default (no stored row, or a stored value equal to it). */
+    wasDefault: z.boolean(),
+    /** The new value is the default (the row is removed; ADR 0013). */
+    isDefault: z.boolean(),
+    /** A text value could not be stored safely in the log (spaces, non-ASCII letters); values left out. */
+    valuesOmitted: z.literal(true),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

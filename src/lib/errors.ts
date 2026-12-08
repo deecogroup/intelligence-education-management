@@ -149,6 +149,16 @@ export const ERROR_CODES = [
   "import.lessons_taught",
   "import.mode_required",
   "import.too_many_lessons",
+  // Center rules (#78, ADR 0013): field errors of a setting value
+  "settings.unknown_setting",
+  "settings.invalid_value",
+  "settings.out_of_range",
+  "settings.list_invalid",
+  "settings.code_prefix_invalid",
+  "settings.receipt_format_invalid",
+  "settings.receipt_format_year",
+  "settings.quiet_hours_equal",
+  "settings.escalate_before_grace",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -287,6 +297,15 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "import.lessons_taught": 409,
   "import.mode_required": 422,
   "import.too_many_lessons": 422,
+  "settings.unknown_setting": 422,
+  "settings.invalid_value": 422,
+  "settings.out_of_range": 422,
+  "settings.list_invalid": 422,
+  "settings.code_prefix_invalid": 422,
+  "settings.receipt_format_invalid": 422,
+  "settings.receipt_format_year": 422,
+  "settings.quiet_hours_equal": 422,
+  "settings.escalate_before_grace": 422,
 };
 
 export type AppError = {

@@ -370,7 +370,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
@@ -2575,6 +2575,34 @@ programming errors once input went through `tuitionLedgerFilterSchema`.
 - **Open for the owner / slice A**: whether the ledger shows cancelled (and finished) enrolments
   by default. Most reversible: the database lists all; the screen's default filter decides (the
   totals follow the filter).
+
+### Migrated: center rules (issue #78, `drizzle/0047_tenant_settings.sql`, ADR `0013`)
+
+Journal idx 43, tag `0047_tenant_settings` (`when` 1796740000000, runs after
+`0044_tuition_ledger`; snapshot `0047_snapshot.json` chained after `0044_snapshot.json`). Numbers
+0045 and 0046 are claimed by other open PRs: if one lands first, this entry moves after it
+(`when` above its, snapshot re-chained, action list = its list plus `setting.changed`, down =
+its list). Drizzle-visible change: `setting.changed` in `audit_log_action_check`. No table,
+column, index, policy, grant or function change. Rollback `drizzle/down/0047_tenant_settings.sql`
+restores the 0044 action list and refuses while `setting.changed` entries exist. Tested in
+`tests/db/tenant-settings.test.ts` (service as `iem_app`, SQL readers probed as the owner role).
+
+- **Registry and read path** (ADR `0013`): `src/lib/settings/registry.ts` declares every setting
+  (kind, default, range, group, defaults row, `managerVisible`, `usedBy`, `db`);
+  `getTenantSettings(tx, keys)` (`src/lib/settings/read.ts`) is the only reader of
+  `tenant_setting` outside `src/db` (unit-tested), reading the transaction's own center.
+  Migrated readers: `readPaymentSettings`, `readScheduleSettings` (now `(tx)`), portal absence
+  `maxDaysAhead`.
+- **Writes**: `saveCenterRules` (owner only, `center_rules.write`), advisory lock per center,
+  per-key `version` check (`conflict.stale`), a value equal to the default deletes the row, one
+  `setting.changed` audit entry per changed key (metadata `setting`, `oldValue`, `newValue`,
+  `wasDefault`, `isDefault`, or `valuesOmitted`); not a restricted action. RLS unchanged
+  (`0015`: owner user, `system` or `platform` writes; every actor reads).
+- **Agreement**: the DB test compares the registry with the live function sources
+  (`app_setting_int` calls, keys read by SQL, range messages, role defaults) and probes each SQL
+  reader with valid and invalid values.
+- **Never in `tenant_setting`**: restricted figures (pay rates, commission rules, targets, prices),
+  because every actor reads the table.
 
 ## 5. Open items
 

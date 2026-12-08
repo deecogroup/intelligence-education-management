@@ -210,6 +210,7 @@ export function spreadPaid(totalPaidVnd: number, amounts: readonly number[]): nu
 /**
  * The value of the tenant setting payments.max_instalments as the database reads it: a JSON
  * whole number 1 to 99, else the default (the database refuses a save with a malformed value).
+ * @deprecated Read settings with getTenantSettings() from "@/lib/settings" (ADR 0013); kept for its tests.
  */
 export function readMaxInstalments(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_INSTALMENTS_LIMIT ? value : DEFAULT_MAX_INSTALMENTS;
@@ -218,7 +219,9 @@ export function readMaxInstalments(value: unknown): number {
 /** Default of payments.schedule_roles (defaults row 46): the tuition roles. */
 export const DEFAULT_SCHEDULE_ROLES = ["owner", "branch_manager", "accountant", "sales"] as const;
 
-/** The value of payments.schedule_roles: a JSON array of role names, else the default. */
+/** The value of payments.schedule_roles: a JSON array of role names, else the default.
+ * @deprecated Read settings with getTenantSettings() from "@/lib/settings" (ADR 0013); kept for its tests.
+ */
 export function readScheduleRoles(value: unknown): readonly string[] {
   return Array.isArray(value) && value.every((r) => typeof r === "string") ? value : DEFAULT_SCHEDULE_ROLES;
 }

@@ -248,7 +248,8 @@ export const userCredential = pgTable(
 
 /**
  * Per-tenant configuration ("everything that varies between centers is a tenant setting").
- * Keys are namespaced by slice, e.g. `care.quiet_hours`, `money.overdue_rules`.
+ * Keys are namespaced by slice, e.g. `messaging.quiet_hours_start_minute`;
+ * every key is declared in src/lib/settings/registry.ts and read with getTenantSettings (ADR 0013).
  */
 export const tenantSetting = pgTable(
   "tenant_setting",

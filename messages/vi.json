@@ -646,6 +646,17 @@
       "receipt_number_taken": "Không tạo được số phiếu thu mới. Vui lòng báo chủ trung tâm kiểm tra cách đánh số phiếu thu.",
       "already_voided": "Khoản thanh toán này đã được hủy hoặc đã được sửa trước đó. Vui lòng tải lại trang.",
       "correction_unchanged": "Chưa có thay đổi nào so với khoản thanh toán cũ. Vui lòng sửa số tiền, hình thức, ngày thanh toán hoặc ghi chú."
+    },
+    "settings": {
+      "unknown_setting": "Quy định này không tồn tại.",
+      "invalid_value": "Giá trị không hợp lệ.",
+      "out_of_range": "Giá trị nằm ngoài khoảng cho phép.",
+      "list_invalid": "Danh sách không hợp lệ: mỗi giá trị chỉ chọn một lần.",
+      "code_prefix_invalid": "Tiền tố chỉ gồm 1 đến 10 chữ cái không dấu, chữ số, dấu chấm, gạch dưới hoặc gạch ngang.",
+      "receipt_format_invalid": "Mẫu số phiếu thu phải có đúng một '{branch}' và một '{seq}', tối đa 40 ký tự.",
+      "receipt_format_year": "Đánh số lại hằng năm cần '{yyyy}' hoặc '{yy}' trong mẫu; không đánh số lại thì mẫu không được có năm.",
+      "quiet_hours_equal": "Giờ bắt đầu và giờ kết thúc không được trùng nhau.",
+      "escalate_before_grace": "Số ngày báo quản lý chi nhánh không được nhỏ hơn số ngày ân hạn."
     }
   },
   "messageTemplates": {

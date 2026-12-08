@@ -15,11 +15,12 @@
 //   while the schedule does not match; they are applied oldest instalment first once it does.
 // - AC5: the save writes `payment_schedule.changed` (replacePaymentSchedule, same transaction).
 // - Concurrency: the stamp the screen loaded; a stale save is `conflict.stale` (reload).
-import { and, eq, inArray } from "drizzle-orm";
-import { branch, course, enrolment, PAYMENT_SETTINGS, student, tenantSetting, type Tx } from "@/db";
+import { and, eq } from "drizzle-orm";
+import { branch, course, enrolment, student, type Tx } from "@/db";
 import type { EnrolmentStatus } from "@/db/schema";
 import type { AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
+import { getTenantSettings } from "@/lib/settings";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import {
   getPaymentSchedule,
@@ -29,23 +30,16 @@ import {
   replacePaymentSchedule,
   type PaymentSchedule,
 } from "@/modules/records";
-import { byDueDate, readMaxInstalments, readScheduleRoles, savePaymentScheduleSchema, sumMismatchMeta } from "./form";
+import { byDueDate, savePaymentScheduleSchema, sumMismatchMeta } from "./form";
 
 export type PaymentScheduleDeps = { tx: Tx; request?: AuditRequest };
 
 export type ScheduleSettings = { maxInstalments: number; scheduleRoles: readonly string[] };
 
 /** The tenant's schedule settings (defaults row 46), as the database reads them. */
-export async function readScheduleSettings(tx: Tx, tenantId: string): Promise<ScheduleSettings> {
-  const rows = await tx
-    .select({ key: tenantSetting.key, value: tenantSetting.value })
-    .from(tenantSetting)
-    .where(and(eq(tenantSetting.tenantId, tenantId), inArray(tenantSetting.key, [PAYMENT_SETTINGS.maxInstalments, PAYMENT_SETTINGS.scheduleRoles])));
-  const value = (key: string) => rows.find((r) => r.key === key)?.value;
-  return {
-    maxInstalments: readMaxInstalments(value(PAYMENT_SETTINGS.maxInstalments)),
-    scheduleRoles: readScheduleRoles(value(PAYMENT_SETTINGS.scheduleRoles)),
-  };
+export async function readScheduleSettings(tx: Tx): Promise<ScheduleSettings> {
+  const settings = await getTenantSettings(tx, ["payments.max_instalments", "payments.schedule_roles"]);
+  return { maxInstalments: settings["payments.max_instalments"], scheduleRoles: settings["payments.schedule_roles"] };
 }
 
 /** Whether the user may save schedules at a branch: tuition write there and a schedule role. */
@@ -107,7 +101,7 @@ export async function getEnrolmentSchedule(
   if (!e || !can(ctx, "read", "tuition", e.branchId)) return null;
   const schedule = await getPaymentSchedule(tx, e.id);
   if (!schedule) return null;
-  const settings = await readScheduleSettings(tx, ctx.tenantId);
+  const settings = await readScheduleSettings(tx);
   return { enrolment: e, schedule, maxInstalments: settings.maxInstalments, canEdit: canEditSchedule(ctx, e.branchId, settings) };
 }
 
@@ -144,7 +138,7 @@ export async function savePaymentSchedule(
   const parsed = savePaymentScheduleSchema.safeParse(raw);
   if (!parsed.success) {
     const code = fieldErrors(parsed.error);
-    return fail(code, code === "payment_schedule.too_many" ? { meta: { max: (await readScheduleSettings(deps.tx, ctx.tenantId)).maxInstalments } } : {});
+    return fail(code, code === "payment_schedule.too_many" ? { meta: { max: (await readScheduleSettings(deps.tx)).maxInstalments } } : {});
   }
   const input = parsed.data;
   const enrolmentId = input.enrolmentId.toLowerCase();
@@ -154,7 +148,7 @@ export async function savePaymentSchedule(
   const [e] = await tx.select({ id: enrolment.id, branchId: enrolment.branchId }).from(enrolment).where(eq(enrolment.id, enrolmentId));
   if (!e) return fail("not_found");
   authorize(ctx, "write", "tuition", e.branchId, entity(e.id));
-  const settings = await readScheduleSettings(tx, ctx.tenantId);
+  const settings = await readScheduleSettings(tx);
   const refuse = () => new ForbiddenError({ ctx, action: "write", resource: "tuition", branchId: e.branchId, reason: "role", entity: { type: "enrolment", id: e.id } });
   if (!settings.scheduleRoles.includes(ctx.role)) throw refuse();
   if (input.instalments.length > settings.maxInstalments) {

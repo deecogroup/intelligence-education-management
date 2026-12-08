@@ -190,6 +190,12 @@ describe("other resources", () => {
     }
   });
 
+  it("center rules (#78 AC6): the owner edits, branch managers read, nobody else", () => {
+    expect(allowed("center_rules", "read")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("center_rules", "write")).toEqual(["owner"]);
+    expect(can(ctx("branch_manager"), "read", "center_rules", Y)).toBe(false);
+  });
+
   it("sales leaderboard: ranks for sales and those who see commission, never HR or teachers", () => {
     expect(allowed("sales_leaderboard", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
     expect(allowed("sales_leaderboard", "write")).toEqual([]);
