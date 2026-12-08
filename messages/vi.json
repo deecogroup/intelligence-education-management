@@ -1365,7 +1365,14 @@
         "emptyTeacher": "Bạn chưa có buổi học nào ở lớp này.",
         "attendance": "Điểm danh",
         "attendanceOpen": "Điểm danh",
-        "attendanceLabel": "Điểm danh buổi {n}"
+        "attendanceLabel": "Điểm danh buổi {n}",
+        "lesson": "Bài học",
+        "lessonValue": "Bài {n}: {title}",
+        "cardLesson": "Bài học: {lesson}",
+        "relink": "Gắn lại bài học theo giáo trình",
+        "relinking": "Đang gắn lại…",
+        "relinkDone": "Đã gắn lại bài học cho {count, plural, other {# buổi học}} chưa dạy.",
+        "relinkNone": "Các buổi học chưa dạy đã theo đúng giáo trình, không có gì thay đổi."
       },
       "tabs": {
         "label": "Nội dung lớp học",

@@ -108,6 +108,13 @@ test("a branch manager creates a class and sees its sessions, the closed day ski
   await expect(page.getByTestId("class-sessions").getByText(`03/01/${y}`)).toHaveCount(0);
   await expect(sessionRow(page, info, 24)).toContainText(`26/03/${y}`);
   await expect(page.getByText("₫")).toHaveCount(0);
+  // #99 AC1: sessions take the course's syllabus lessons in order; past the last lesson, none.
+  await expect(sessionRow(page, info, 1).locator("[data-lesson]")).toContainText("Bài 1:");
+  await expect(sessionRow(page, info, 2).locator("[data-lesson]")).toContainText("Bài 2:");
+  await expect(sessionRow(page, info, 24).locator("[data-lesson]")).toContainText("—");
+  // AC2: planners can link again; nothing changes for a freshly generated class.
+  await page.getByTestId("relink-lessons").click();
+  await expect(page.getByText("Các buổi học chưa dạy đã theo đúng giáo trình, không có gì thay đổi.")).toBeVisible();
 
   const calendar = page.getByTestId("class-calendar");
   if (isDesktop(info)) {
@@ -145,6 +152,7 @@ test("a teacher opens their own class's sessions read-only, and another teacher'
   await expect(sessionRow(page, info, 1)).toContainText("Đã dạy");
   // No way to edit: no link to the class list's edit form in the note.
   await expect(page.getByTestId("class-detail-note").getByRole("link")).toHaveCount(0);
+  await expect(page.getByTestId("relink-lessons")).toHaveCount(0);
   await shot(page, info, "detail-teacher");
 
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/classes/${gtb1.id}`));
@@ -160,6 +168,7 @@ test("the accountant reads a class's sessions; a branch-1 manager cannot open a 
   );
   await expect(sessionRow(page, info, 1)).toBeVisible();
   await expect(page.getByText("₫")).toHaveCount(0);
+  await expect(page.getByTestId("relink-lessons")).toHaveCount(0);
 
   await page.context().clearCookies();
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");

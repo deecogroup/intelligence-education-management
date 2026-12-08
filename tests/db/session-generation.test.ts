@@ -398,7 +398,7 @@ describe("class detail (AC6, AC8)", () => {
       expect(d!.timeZone).toBe("Asia/Ho_Chi_Minh");
       expect(d!.sessions.length, role).toBe(24);
       expect(d!.sessions[0]).toMatchObject({ sequenceNo: 1, date: "2026-11-02", weekday: 1, startTime: "18:00", endTime: "19:30", teacherName: T1.fullName, status: "taught" });
-      expect(Object.keys(d!.sessions[0]).sort()).toEqual(["date", "endTime", "id", "roomName", "sequenceNo", "startTime", "status", "substituteName", "teacherName", "weekday"]);
+      expect(Object.keys(d!.sessions[0]).sort()).toEqual(["date", "endTime", "id", "lessonNumber", "lessonTitle", "roomName", "sequenceNo", "startTime", "status", "substituteName", "teacherName", "weekday"]);
     }
   });
 

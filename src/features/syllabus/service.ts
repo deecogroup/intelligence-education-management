@@ -3,6 +3,7 @@
 // 0022), saves the whole syllabus at once; every staff role that reads courses sees it.
 // 0007 order: authorize → zod → re-read under RLS → authorize on the course's branches →
 // version check → write → audit, all in the caller's withTenant transaction.
+import { relinkCourseLessons } from "@/features/classes/lessons";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { course, courseBranch, syllabus, syllabusLesson, type Tx } from "@/db";
@@ -216,7 +217,7 @@ export async function saveSyllabus(deps: SyllabusDeps, ctx: PermissionContext, r
       .where(eq(syllabusLesson.id, l.id));
   }
 
-  // AC4: sessions not yet taught follow the syllabus by number. Taught sessions keep their link.
+  // AC4: sessions not yet taught follow the syllabus in date order (#99). Taught sessions keep their link.
   const upcomingUpdatedCount = await relinkSessions(tx, s.id, c.id);
 
   if (removed.length) {
@@ -245,20 +246,11 @@ export async function saveSyllabus(deps: SyllabusDeps, ctx: PermissionContext, r
 const MAX_PARK_BASE = 10_000;
 
 /**
- * Links every session of the course's classes that is not taught to the lesson with its
- * number, or to none past the last lesson. Returns how many sessions changed.
+ * Links the untaught sessions of the course's classes to its lessons (#99, migration 0026:
+ * date order, cancelled sessions skipped, a partly covered lesson repeats). Returns how many
+ * sessions changed. Call it once the lessons are final, before parked lessons are deleted.
  */
-export async function relinkSessions(tx: Tx, syllabusId: string, courseId: string): Promise<number> {
-  const rows = (await tx.execute(sql`
-    with target as (
-      select cs.id, l.id as lesson_id
-        from class_session cs
-        join class k on k.tenant_id = cs.tenant_id and k.id = cs.class_id and k.course_id = ${courseId}
-        left join syllabus_lesson l on l.tenant_id = cs.tenant_id and l.syllabus_id = ${syllabusId} and l.sequence_no = cs.sequence_no
-       where cs.status <> 'taught'
-         and cs.syllabus_lesson_id is distinct from l.id)
-    update class_session cs set syllabus_lesson_id = target.lesson_id
-      from target where cs.id = target.id and cs.status <> 'taught'
-    returning cs.id`)) as unknown as { id: string }[];
-  return rows.length;
+export async function relinkSessions(tx: Tx, _syllabusId: string, courseId: string): Promise<number> {
+  return relinkCourseLessons(tx, courseId);
 }
+

@@ -35,6 +35,7 @@ import {
   courseBranch,
   room,
   schoolClass,
+  syllabusLesson,
   teacher,
   teacherBranch,
   tenant,
@@ -613,6 +614,9 @@ export type ClassSessionView = {
   teacherName: string | null;
   substituteName: string | null;
   status: ClassSessionStatus;
+  /** The syllabus lesson planned for the session (#99), when there is one the user may read. */
+  lessonNumber: number | null;
+  lessonTitle: string | null;
 };
 
 export type ClassDetail = { cls: ClassView; timeZone: string; today: string; sessions: ClassSessionView[] };
@@ -646,8 +650,11 @@ export async function getClassDetail(tx: Tx, ctx: PermissionContext, classId: st
       roomName: room.name,
       teacherName: teacher.fullName,
       substituteName: substitute.fullName,
+      lessonNumber: syllabusLesson.sequenceNo,
+      lessonTitle: syllabusLesson.title,
     })
     .from(classSession)
+    .leftJoin(syllabusLesson, and(eq(syllabusLesson.tenantId, classSession.tenantId), eq(syllabusLesson.id, classSession.syllabusLessonId)))
     .leftJoin(room, and(eq(room.tenantId, classSession.tenantId), eq(room.id, classSession.roomId)))
     .leftJoin(teacher, and(eq(teacher.tenantId, classSession.tenantId), eq(teacher.id, classSession.teacherId)))
     .leftJoin(substitute, and(eq(substitute.tenantId, classSession.tenantId), eq(substitute.id, classSession.substituteTeacherId)))
@@ -666,6 +673,8 @@ export async function getClassDetail(tx: Tx, ctx: PermissionContext, classId: st
       teacherName: r.teacherName,
       substituteName: r.substituteName,
       status: r.status,
+      lessonNumber: r.lessonNumber,
+      lessonTitle: r.lessonTitle,
     };
   });
   return { cls, timeZone, today: todayIn(timeZone, now), sessions };
