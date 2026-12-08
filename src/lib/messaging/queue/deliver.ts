@@ -20,7 +20,11 @@ import { PERMANENT_CHANNEL_ERRORS, type QueueChannel, type QueueChannelResult } 
 import type { JobSender } from "./jobs";
 import { deliverPayload, type DeliverPayload } from "./queues";
 import { decideRules, type MessageRecipientFacts, type MessageRules } from "./rules";
+import { mintPortalLink, readPortalOrigin } from "./portal-link";
 import { renderMessage, templateValues, type RenderValues } from "./values";
+import { PORTAL_HOME_PATH, redactPortalLinkTokens } from "@/lib/auth/portal/link-contract";
+import { env } from "@/lib/env";
+import { placeholders } from "@/lib/messaging/templates/render";
 
 type Db = NonNullable<Parameters<typeof withSystemActor>[2]>;
 
@@ -30,13 +34,12 @@ export type DeliverDeps = {
   jobs: JobSender;
   now?: () => Date;
   /**
-   * The plain portal address of the tenant (`https://<center>.<root>/portal`) for `{lien_ket}`.
-   * Returns null today: the app role cannot read a tenant's subdomain (tenant_domain is
-   * unreachable since 0002), so the worker has no address to put in a link until a system-only
-   * read of it exists. Without it the Zalo texts that carry a link cannot be rendered and those
-   * messages go by their SMS text, which has no link (see the PR / open points).
+   * The root domain of the portal addresses (`APP_ROOT_DOMAIN`); the origin is
+   * `https://<subdomain>.<root>` with the subdomain from app_tenant_subdomain(). Tests only.
    */
-  portalAddress?: (tenantId: string) => string | null;
+  rootDomain?: () => string;
+  /** The link token generator (tests only: the real one is random and never stored). */
+  generateToken?: () => string;
   /**
    * Told the class name of an unexpected error in the checks or rendering (never its message,
    * which may carry SQL values or text), after the error was recorded as an attempt.
@@ -78,8 +81,11 @@ type Template = {
   zalo_template_id: string | null;
 };
 
-/** A rendered text ready for one channel. */
-type Attempt = { channel: QueueChannel; template: Template; text: string };
+/**
+ * A rendered text ready for one channel. `text` is what the channel gets (it may carry a link
+ * token); `storedText` is what the message row keeps (tokens redacted, message_no_link_token_check).
+ */
+type Attempt = { channel: QueueChannel; template: Template; text: string; storedText: string };
 
 async function rows<T>(tx: Tx, q: ReturnType<typeof sql>): Promise<T[]> {
   return (await tx.execute(q)) as unknown as T[];
@@ -224,7 +230,7 @@ async function setSending(tx: Tx, id: string, a: Attempt, attempts: number, now:
            set status = 'sending', channel = ${a.channel.name},
                template_id = ${a.template.source === "tenant" ? a.template.id : null},
                default_template_id = ${a.template.source === "default" ? a.template.id : null},
-               template_revision = ${a.template.revision}, rendered_text = ${a.text},
+               template_revision = ${a.template.revision}, rendered_text = ${a.storedText},
                attempts = ${attempts}, last_attempt_at = ${ts(now)}
          where id = ${id}`,
   );
@@ -257,7 +263,7 @@ async function prepareAttempts(
       error = "value_missing";
       continue;
     }
-    attempts.push({ channel, template, text: r.text });
+    attempts.push({ channel, template, text: r.text, storedText: redactPortalLinkTokens(r.text) });
   }
   return { attempts, error: attempts.length ? null : (error ?? "template_missing") };
 }
@@ -344,13 +350,12 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           await setFailed(tx, messageId, "channel_not_configured");
           return "failed";
         }
-        const link = deps.portalAddress?.(tenantId) ?? null;
-        const vals = templateValues(values, {
-          recipientKind: row.recipient_kind,
-          timeZone: rules.timeZone,
-          params: row.params,
-          link,
-        });
+        // The address for `{lien_ket}`: the plain portal page for the render check (and the quiet
+        // hours hold), which stores nothing; the signed link is minted below, right before sending.
+        const origin = await readPortalOrigin(tx, (deps.rootDomain ?? (() => env().APP_ROOT_DOMAIN))());
+        const valuesWith = (link: string | null) =>
+          templateValues(values, { recipientKind: row.recipient_kind, timeZone: rules.timeZone, params: row.params, link });
+        const vals = valuesWith(origin ? `${origin}${PORTAL_HOME_PATH}` : null);
         // A retry after a fallback goes on with SMS: the fallback happens once per message.
         const prev = row.last_error_code ? await previousRoute(tx, row) : null;
         const { attempts, error } = await prepareAttempts(tx, row.message_type, deps.channels, prev, vals);
@@ -372,6 +377,21 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
         if (!phone) {
           await setFailed(tx, messageId, "no_address");
           return "failed";
+        }
+        // One link for this attempt, shared by the texts that carry `{lien_ket}` (a retry runs this
+        // again and the new link ends the earlier one). Only the channel gets the token.
+        if (origin && attempts.some((a) => placeholders(a.template.body).includes("lien_ket"))) {
+          const signed = valuesWith(await mintPortalLink(tx, messageId, row.message_type, origin, deps.generateToken));
+          for (const a of attempts) {
+            if (!placeholders(a.template.body).includes("lien_ket")) continue;
+            const r = renderMessage(a.template.body, signed);
+            if (!r.ok) {
+              await setFailed(tx, messageId, "value_missing");
+              return "failed";
+            }
+            a.text = r.text;
+            a.storedText = redactPortalLinkTokens(r.text);
+          }
         }
         const attemptNo = row.attempts + 1;
         await setSending(tx, messageId, attempts[0], attemptNo, at);
