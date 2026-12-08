@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { parseDisplayDate, toDisplayDate } from "@/features/payment-schedules/form";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
-import { pauseLengthDays } from "@/modules/records/pause-model";
+import { addDays, pauseLengthDays } from "@/modules/records/pause-model";
 import { cancelPauseAction, changePauseEndAction, endPauseTodayAction } from "../../../actions";
 import { messageValues } from "../../../payment-fields";
 
@@ -29,6 +29,7 @@ export function PauseActions({
   phase,
   isOwner,
   maxDays,
+  today,
 }: {
   pauseId: string;
   version: number;
@@ -37,13 +38,15 @@ export function PauseActions({
   phase: "upcoming" | "current";
   isOwner: boolean;
   maxDays: number;
+  /** The center local date: the new end may not be before yesterday. */
+  today: string;
 }) {
   const t = useTranslations("pauses.actions");
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap" data-testid="pause-actions">
-      <PauseAction kind="changeEnd" label={t("changeEnd")} {...{ pauseId, version, startsOn, endsOn, isOwner, maxDays }} />
-      {phase === "current" ? <PauseAction kind="endToday" label={t("endToday")} {...{ pauseId, version, startsOn, endsOn, isOwner, maxDays }} /> : null}
-      <PauseAction kind="cancel" label={t("cancel")} {...{ pauseId, version, startsOn, endsOn, isOwner, maxDays }} />
+      <PauseAction kind="changeEnd" label={t("changeEnd")} {...{ pauseId, version, startsOn, endsOn, isOwner, maxDays, today }} />
+      {phase === "current" ? <PauseAction kind="endToday" label={t("endToday")} {...{ pauseId, version, startsOn, endsOn, isOwner, maxDays, today }} /> : null}
+      <PauseAction kind="cancel" label={t("cancel")} {...{ pauseId, version, startsOn, endsOn, isOwner, maxDays, today }} />
     </div>
   );
 }
@@ -57,6 +60,7 @@ function PauseAction({
   endsOn,
   isOwner,
   maxDays,
+  today,
 }: {
   kind: Kind;
   label: string;
@@ -66,6 +70,8 @@ function PauseAction({
   endsOn: string;
   isOwner: boolean;
   maxDays: number;
+  /** The center local date: the new end may not be before yesterday. */
+  today: string;
 }) {
   const t = useTranslations("pauses.actions");
   const te = useTranslations("errors");
@@ -96,6 +102,7 @@ function PauseAction({
       if (d === null) return setEndError("pause.invalid_date");
       if (d < startsOn) return setEndError("pause.end_before_start");
       if (d === endsOn) return setEndError("pause.nothing_to_change");
+      if (d < addDays(today, -1)) return setEndError("pause.past_end");
       if (!isOwner && d > endsOn && pauseLengthDays(startsOn, d) > maxDays) return setEndError("pause.owner_required");
       call = () => changePauseEndAction({ pauseId, endsOn: d, version });
     } else if (kind === "endToday") {

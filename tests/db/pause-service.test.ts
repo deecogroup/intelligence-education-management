@@ -313,6 +313,21 @@ describe("changing, ending and cancelling a pause", () => {
     });
   });
 
+  it("changePauseEnd: a new end before yesterday is refused (past days stay paused), yesterday is allowed", async () => {
+    const c = ctx("owner");
+    const at = (day: string) => ({ tx: undefined as unknown as Tx, now: () => new Date(`${day}T05:00:00Z`) });
+    const r = await inRollback(c, async (tx) => {
+      const done = await made(tx, c, { startsOn: "2027-01-04", endsOn: "2027-01-10" });
+      const tooEarly = await changePauseEnd({ ...at("2027-01-08"), tx }, c, { pauseId: done.pauseId, endsOn: "2027-01-06", version: done.version });
+      const yesterday = await changePauseEnd({ ...at("2027-01-08"), tx }, c, { pauseId: done.pauseId, endsOn: "2027-01-07", version: done.version });
+      const [row] = await rows<{ ends_on: string }>(tx, sql`select ends_on::text from pause where id = ${done.pauseId}`);
+      return { tooEarly, yesterday, row };
+    });
+    expect(r.tooEarly).toMatchObject({ ok: false, error: { code: "pause.past_end", fields: { endsOn: "pause.past_end" } } });
+    expect(r.yesterday).toMatchObject({ ok: true });
+    expect(r.row.ends_on).toBe("2027-01-07");
+  });
+
   it("endPauseToday: ends a running pause yesterday, cancels one that has not started, refuses one that is over", async () => {
     const c = ctx("owner");
     const at = (day: string) => ({ tx: undefined as unknown as Tx, now: () => new Date(`${day}T05:00:00Z`) });

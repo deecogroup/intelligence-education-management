@@ -94,7 +94,7 @@ function PauseRow({ item: p, screen }: { item: PauseItem; screen: PauseScreen })
         </p>
       ) : null}
       {p.canChange && (p.phase === "upcoming" || p.phase === "current") ? (
-        <PauseActions pauseId={p.id} version={p.version} startsOn={p.startsOn} endsOn={p.endsOn} phase={p.phase} isOwner={screen.isOwner} maxDays={screen.maxDays} />
+        <PauseActions pauseId={p.id} version={p.version} startsOn={p.startsOn} endsOn={p.endsOn} phase={p.phase} isOwner={screen.isOwner} maxDays={screen.maxDays} today={screen.today} />
       ) : null}
     </li>
   );

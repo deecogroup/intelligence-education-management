@@ -3797,9 +3797,9 @@ Permission resource `pauses` (to add to `src/lib/permissions/map.ts` and `roles.
 
 | Function | Input | Writes | Result errors |
 |---|---|---|---|
-| `pauseEnrolment` | `enrolmentId, startsOn, endsOn, reason` | `pause` insert (`sessions_frozen` = sessions purchased - used as of `startsOn - 1` for courses sold by sessions, from the refund basis; NULL for months), audit `enrolment.paused` | `pause.not_active`, `pause.outside_enrolment`, `pause.owner_required` (`maxDays`), `pause.overlap`, `pause.attendance_taken` (`firstDay`), `validation.invalid`, 403/404 |
-| `changePauseEnd` | `pauseId, endsOn, version` | `ends_on`, audit `enrolment.pause_changed` (`cancelled: false`) | as above, plus `pause.cancelled`, `conflict.version` |
-| `cancelPause` | `pauseId, version` | `status = 'cancelled'`, audit `enrolment.pause_changed` (`cancelled: true`) | `pause.cancelled`, `conflict.version` |
+| `pauseEnrolment` | `enrolmentId, startsOn, endsOn, reason` | `pause` insert (`sessions_frozen` = sessions purchased - used as of `startsOn - 1` for courses sold by sessions, from the refund basis; NULL for months; a snapshot taken when the pause is saved, so for a pause that starts later it still counts sessions to be taught before the start, and it is not recomputed), audit `enrolment.paused` | `pause.not_active`, `pause.outside_enrolment`, `pause.owner_required` (`maxDays`), `pause.overlap`, `pause.attendance_taken` (`firstDay`), `validation.invalid`, 403/404 |
+| `changePauseEnd` | `pauseId, endsOn, version` | `ends_on`, audit `enrolment.pause_changed` (`cancelled: false`) | as above, plus `pause.cancelled`, `pause.past_end` (new end before yesterday), `conflict.stale` |
+| `cancelPause` | `pauseId, version` | `status = 'cancelled'`, audit `enrolment.pause_changed` (`cancelled: true`) | `pause.cancelled`, `conflict.stale` |
 | `listEnrolmentPauses` | `enrolmentId` | none | 403/404 |
 | `listPauseReturns` | `branchId?`, window | none | 403 |
 

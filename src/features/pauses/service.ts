@@ -211,6 +211,9 @@ export async function changePauseEnd(deps: PauseDeps, ctx: PermissionContext, ra
   if (row.status === "cancelled") return fail("pause.cancelled");
   if (parsed.data.endsOn < row.startsOn) return fail("validation.invalid", { fields: { endsOn: "pause.end_before_start" } });
   if (parsed.data.endsOn === row.endsOn) return fail("pause.nothing_to_change");
+  // Not before yesterday (the latest end endPauseToday sets): earlier would make days already paused expected again on past rosters.
+  const { today } = await tenantToday(deps, ctx.tenantId);
+  if (parsed.data.endsOn < addDays(today, -1)) return fail("pause.past_end", { fields: { endsOn: "pause.past_end" } });
   return applyChange(deps, row, parsed.data.version, { endsOn: parsed.data.endsOn }, refuse);
 }
 
@@ -360,7 +363,7 @@ export async function getPlannedEnd(tx: Tx, enrolmentId: string): Promise<Planne
   return { billingUnit: e.billingUnit, extendMonthCourses: extend, plannedEnd, baseEnd, pausedDays: e.billingUnit === "months" && e.status === "active" && extend ? paused : 0 };
 }
 
-/** The pause card looks this far ahead for where a student goes back to (the database allows windows of 367 days). */
+/** The pause card's window over an enrolment's own pause end dates stays within this many days (the database allows 367). */
 const RETURNS_SCREEN_AHEAD = 350;
 
 export type PausePhase = "upcoming" | "current" | "ended" | "cancelled";
@@ -419,8 +422,10 @@ export async function getPauseScreen(
   const lines = await readEnrolmentPauses(tx, e.id);
   const canWrite = can(ctx, "write", "pauses", e.branchId);
   const canPause = canWrite && e.status === "active";
-  const returns = lines.some((l) => l.status === "active")
-    ? await readPauseReturns(tx, { branchIds: [e.branchId], from: addDays(today, -RETURNS_DAYS_BACK), to: addDays(today, RETURNS_SCREEN_AHEAD) })
+  // Only this enrolment's active pauses that ended at most RETURNS_DAYS_BACK days ago or end later; the window is their own end dates.
+  const ends = lines.filter((l) => l.status === "active" && l.endsOn >= addDays(today, -RETURNS_DAYS_BACK)).map((l) => l.endsOn).sort();
+  const returns = ends.length
+    ? await readPauseReturns(tx, { branchIds: [e.branchId], from: ends[0]!, to: ends[ends.length - 1]! <= addDays(ends[0]!, RETURNS_SCREEN_AHEAD) ? ends[ends.length - 1]! : addDays(ends[0]!, RETURNS_SCREEN_AHEAD) })
     : [];
   const mine = new Map(returns.filter((r) => r.enrolmentId === e.id).map((r) => [r.pauseId, r]));
   const classIds = [...new Set([...mine.values()].map((r) => r.classId).filter((x): x is string => x !== null))];

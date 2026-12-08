@@ -37,7 +37,11 @@ export type StudentAbsence = {
 
 /** The student's scheduled sessions on days in [from, to] (tenant-local), while on the roster and not paused. */
 export async function sessionsInRange(tx: Tx, studentId: string, fromDate: string, toDate: string, timeZone: string): Promise<AbsenceSession[]> {
+  // One call for all of the student's class enrolments (the function takes up to 1000 ids).
   const rows = (await tx.execute(sql`
+    with pp as materialized (
+      select * from app_enrolment_pause_periods(array(select e.enrolment_id from class_enrolment e where e.student_id = ${studentId}))
+    )
     select cs.id, cs.starts_at, cs.ends_at, cs.status, c.name as class_name
       from class_session cs
       join class_enrolment ce on ce.tenant_id = cs.tenant_id and ce.class_id = cs.class_id and ce.student_id = ${studentId}
@@ -49,8 +53,9 @@ export async function sessionsInRange(tx: Tx, studentId: string, fromDate: strin
        -- A paused student is not expected on those days (#123, defaults row 136). The definer function shows the dates to every
        -- staff role (the pause rows themselves are the manager's and accountant's, so a direct read would miss them for sales).
        and not exists (
-         select 1 from app_enrolment_pause_periods(array[ce.enrolment_id]) pp
-          where (cs.starts_at at time zone ${timeZone})::date between pp.starts_on and pp.ends_on)
+         select 1 from pp
+          where pp.enrolment_id = ce.enrolment_id
+            and (cs.starts_at at time zone ${timeZone})::date between pp.starts_on and pp.ends_on)
      order by cs.starts_at, cs.id`)) as unknown as {
     id: string;
     starts_at: string | Date;

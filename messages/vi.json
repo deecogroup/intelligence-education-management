@@ -767,7 +767,7 @@
       "end_before_start": "Ngày kết thúc bảo lưu không được trước ngày bắt đầu.",
       "reason_required": "Vui lòng nhập lý do bảo lưu.",
       "nothing_to_change": "Không có gì để thay đổi: ngày kết thúc bảo lưu vẫn như cũ hoặc đợt bảo lưu đã kết thúc.",
-      "past_end": "Ngày kết thúc bảo lưu không được trước hôm nay. Vui lòng chọn ngày từ hôm nay trở đi."
+      "past_end": "Ngày kết thúc bảo lưu không được trước ngày hôm qua. Vui lòng chọn ngày từ hôm qua trở đi."
     }
   },
   "messageTemplates": {
@@ -3010,7 +3010,7 @@
     },
     "days": "{count} ngày",
     "reason": "Lý do: {reason}",
-    "frozen": "Giữ nguyên {count} buổi còn lại",
+    "frozen": "Giữ nguyên {count} buổi còn lại (số ghi nhận khi lưu bảo lưu)",
     "createdBy": "Ghi nhận bởi {name}",
     "cancelledBy": "Hủy bởi {name}",
     "unknownUser": "người dùng đã xóa",
@@ -3025,7 +3025,7 @@
       "cancel": "Hủy bảo lưu",
       "current": "Đợt bảo lưu hiện tại: {from} – {to}",
       "newEnd": "Ngày kết thúc mới",
-      "newEndHint": "Rút ngắn thì không giới hạn. Kéo dài đến tối đa {maxDays} ngày bảo lưu; dài hơn cần chủ trung tâm.",
+      "newEndHint": "Rút ngắn thì không giới hạn. Kéo dài đến tối đa {maxDays} ngày bảo lưu; dài hơn cần chủ trung tâm. Ngày kết thúc không được trước hôm qua.",
       "datePlaceholder": "dd/mm/yyyy",
       "endTodayConfirm": "Kết thúc bảo lưu hôm nay? Học viên được tính trở lại lớp từ hôm nay. Ngày kết thúc bảo lưu sẽ đổi thành hôm qua.",
       "cancelConfirm": "Hủy đợt bảo lưu này? Học viên được tính trở lại lớp ngay. Đợt bảo lưu vẫn hiện trong danh sách với trạng thái Đã hủy.",
