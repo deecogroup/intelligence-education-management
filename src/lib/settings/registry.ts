@@ -65,7 +65,7 @@ type Common = {
 
 export type IntegerSetting = Common & {
   kind: "integer";
-  unit: "minutes" | "days" | "count" | "day_of_month";
+  unit: "minutes" | "hours" | "days" | "count" | "day_of_month";
   min: number;
   max: number;
   /** null allowed: "no limit" (shown as a checkbox next to the field). */
@@ -169,6 +169,55 @@ export const TENANT_SETTINGS = {
     minItems: 0,
     maxItems: 5,
     default: [14, 7, 3],
+  },
+  /**
+   * Defaults row 106: a message left `sending` this long (the worker stopped during the channel
+   * call) is marked failed / send_unknown and never re-sent (#230, 0045). Read by the sweeper's
+   * app_setting_int call in src/lib/messaging/queue/sweep.ts (MESSAGE_SEND_UNKNOWN_DEFAULTS).
+   */
+  "messaging.send_unknown_after_minutes": {
+    kind: "integer",
+    unit: "minutes",
+    group: "messages",
+    defaultsRow: 106,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [230],
+    db: "app_setting_int",
+    min: 5,
+    max: 1440,
+    nullable: false,
+    default: 10,
+  },
+  /** Defaults row 107: at most 20 messages to one phone number per window (app_message_recipient_rate, 0045). */
+  "messaging.max_per_recipient": {
+    kind: "integer",
+    unit: "count",
+    group: "messages",
+    defaultsRow: 107,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [230],
+    db: "app_setting_int",
+    min: 1,
+    max: 1000,
+    nullable: false,
+    default: 20,
+  },
+  /** Defaults row 107: ... within a rolling 24 hours. */
+  "messaging.recipient_window_hours": {
+    kind: "integer",
+    unit: "hours",
+    group: "messages",
+    defaultsRow: 107,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [230],
+    db: "app_setting_int",
+    min: 1,
+    max: 168,
+    nullable: false,
+    default: 24,
   },
 
   // ----- Tuition --------------------------------------------------------------------------------

@@ -11,6 +11,7 @@ import {
   GUARDIAN_RELATIONSHIPS,
   IMPORT_KINDS,
   LESSON_COVERAGES,
+  MESSAGE_CHANNELS,
   SYLLABUS_IMPORT_MODES,
   MESSAGE_RECIPIENTS,
   PAYMENT_METHODS,
@@ -25,6 +26,7 @@ import {
   STUDENT_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
   LESSON_REPORT_AUDIT_FIELDS,
+  MESSAGE_SEND_RESOLVED_OUTCOMES,
   OVERRIDE_REASON_CODES,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   PRICE_OVERRIDE_REASON_CODES,
@@ -509,6 +511,28 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Next instalment due date range, inclusive (tenant calendar dates). */
     dueFrom: DATE,
     dueTo: DATE,
+  },
+  // Message queue (0045): codes and counts only, no recipient, phone, text or message type.
+  "message.send_unknown": {
+    /** The channel whose call was under way (message.channel). */
+    channel: z.enum(MESSAGE_CHANNELS),
+    /** The delivery attempt that was under way (message.attempts, 1 to 20). */
+    attempt: z.number().int().min(1).max(20),
+  },
+  "message.send_resolved": {
+    /** The channel whose call answered late (the attempt's channel). */
+    channel: z.enum(MESSAGE_CHANNELS),
+    /** The delivery attempt the answer belongs to (1 to 20). */
+    attempt: z.number().int().min(1).max(20),
+    /** What the channel reported: `sent`, or its error code (the row's new last_error_code). */
+    outcome: z.enum(MESSAGE_SEND_RESOLVED_OUTCOMES),
+  },
+  "message.rate_limited": {
+    /** Messages to the same phone found within the window (sent, or in flight). */
+    recentCount: COUNT,
+    /** The cap (messaging.max_per_recipient) and the window (messaging.recipient_window_hours). */
+    maxCount: COUNT,
+    windowHours: z.number().int().min(1).max(168),
   },
   "setting.changed": {
     setting: z.enum(SETTING_KEYS),

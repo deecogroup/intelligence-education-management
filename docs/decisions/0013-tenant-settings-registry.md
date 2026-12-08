@@ -169,6 +169,8 @@ resolves branch value, then center value, then default. Center-scoped keys keep 
 |---|---|---|---|---|---|
 | `messaging.quiet_hours_start_minute` / `_end_minute` | minute of day | 1260 (21:00) / 420 (07:00) | messages | 2 | `app_message_rules` (0030) |
 | `messaging.payment_reminder_days_before` | day list (1–60, ≤ 5) | [14, 7, 3] | messages | 3 | – |
+| `messaging.send_unknown_after_minutes` | minutes (5–1440) | 10 | messages | 106 | message sweeper's `app_setting_int` call (#230, `sweep.ts`) |
+| `messaging.max_per_recipient` / `recipient_window_hours` | count (1–1000) / hours (1–168) | 20 / 24 | messages | 107 | `app_message_recipient_rate` (0045) |
 | `payments.overdue_grace_days` / `payments.overdue_escalate_days` | days (0–60 / 0–90) | 3 / 7 | tuition | 4 | – |
 | `money.rounding_unit_vnd` / `money.rounding_mode` | VND option (1, 100, 500, 1000) / nearest, up, down | 1 / nearest | tuition | 33 | – |
 | `payments.record_roles`, `void_roles`, `void_own_same_day_roles`, `schedule_roles` | tuition role lists | as `0032`/`0036` | tuition | 45, 46 | payment definers |

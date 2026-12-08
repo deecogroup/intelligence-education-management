@@ -2273,6 +2273,7 @@
     "units": {
       "days": "ngày",
       "minutes": "phút",
+      "hours": "giờ",
       "day_of_month": "ngày"
     },
     "days": {
@@ -2299,6 +2300,18 @@
       "payment_reminder_days_before": {
         "label": "Nhắc đóng học phí trước hạn",
         "help": "Trung tâm nhắc phụ huynh đóng học phí khi còn từng số ngày này đến hạn. Ví dụ: 14, 7 và 3 ngày trước hạn."
+      },
+      "send_unknown_after_minutes": {
+        "label": "Coi tin nhắn là không rõ đã gửi sau",
+        "help": "Nếu hệ thống dừng giữa lúc đang gửi, sau số phút này tin nhắn được ghi là thất bại với lý do không rõ đã gửi hay chưa, và không tự gửi lại để phụ huynh không nhận hai lần."
+      },
+      "max_per_recipient": {
+        "label": "Số tin nhắn tối đa cho một số điện thoại",
+        "help": "Tính chung cho mọi học viên và chi nhánh. Tin nhắn vượt quá số này không được gửi và được ghi là thất bại."
+      },
+      "recipient_window_hours": {
+        "label": "Trong khoảng thời gian",
+        "help": "Số giờ gần nhất dùng để đếm số tin nhắn đã gửi cho một số điện thoại. Ví dụ: 24 giờ."
       }
     },
     "payments": {

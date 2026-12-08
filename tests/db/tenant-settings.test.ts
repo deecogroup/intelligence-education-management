@@ -7,7 +7,11 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
-import type { StaffRole } from "@/db/schema";
+import {
+  MESSAGE_SEND_UNKNOWN_DEFAULTS,
+  MESSAGE_SEND_UNKNOWN_SETTING,
+  type StaffRole,
+} from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import type { RequestContext } from "@/db/context";
 import type { StaffContext } from "@/lib/auth/session";
@@ -135,12 +139,16 @@ describe("registry and SQL readers agree (AC1)", () => {
   });
 
   it("every app_setting_int call names a registered setting with the same default and range", () => {
-    const calls = [
+    const calls: string[][] = [
       ...sources.matchAll(
         /app_setting_int\('([a-z0-9_.]+)',\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)\)/g,
       ),
     ];
     expect(calls.length).toBeGreaterThan(0);
+    // Readers outside SQL functions: the message sweeper calls app_setting_int from TypeScript
+    // with these constants (src/lib/messaging/queue/sweep.ts, 0045).
+    const { minutes, min: sweepMin, max: sweepMax } = MESSAGE_SEND_UNKNOWN_DEFAULTS;
+    calls.push(["", MESSAGE_SEND_UNKNOWN_SETTING, String(minutes), String(sweepMin), String(sweepMax)]);
     const seen = new Set<string>();
     for (const [, key, dflt, min, max] of calls) {
       seen.add(key);

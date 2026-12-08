@@ -58,3 +58,23 @@ export function decideRules(type: MessageType, rules: MessageRules, recipient: M
   if (rules.quietUntil) return { kind: "hold", until: rules.quietUntil };
   return { kind: "deliver" };
 }
+
+/** What app_message_recipient_rate(id, now) returned (0045, ADR 0011 §3). */
+export type RecipientRate = {
+  /** Other messages to the same phone within the window: sent, or a call in flight or unknown. */
+  recentCount: number;
+  /** Tenant setting `messaging.max_per_recipient` (defaults row 107: 20). */
+  maxPerRecipient: number;
+  /** Tenant setting `messaging.recipient_window_hours` (defaults row 107: 24, rolling). */
+  windowHours: number;
+};
+
+/**
+ * The per-recipient rate check (ADR 0011 §3), a second guard against enqueue loops across
+ * different related records: true when the phone already had the cap within the window, so this
+ * message would exceed it. The worker then records `failed` / `rate_limited` and sends nothing
+ * (final: a held message would trickle out of a loop for days; defaults row 107).
+ */
+export function rateLimited(rate: RecipientRate): boolean {
+  return rate.recentCount >= rate.maxPerRecipient;
+}
