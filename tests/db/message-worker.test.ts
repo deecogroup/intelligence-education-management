@@ -125,6 +125,14 @@ async function pick(tx: Tx, relatedType: string, skip = 0): Promise<Pick> {
   };
   const [r] = await rows<Pick>(tx, sql`${q[relatedType]} order by 2, 1, 4 limit 1 offset ${skip}`);
   if (!r) throw new Error(`seed: no ${relatedType} with a linked student`);
+  if (relatedType === "class_session") {
+    // An absent notice is only due while the student is marked absent (0037, #98): mark them.
+    await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status)
+        select s.tenant_id, s.branch_id, s.id, s.class_id, ce.id, ce.student_id, 'absent'
+          from class_session s join class_enrolment ce on ce.tenant_id = s.tenant_id and ce.class_id = s.class_id
+         where s.id = ${r.related_id} and ce.student_id = ${r.student_id}
+        on conflict (tenant_id, class_session_id, student_id) do update set status = 'absent', version = attendance.version + 1`);
+  }
   return r;
 }
 
