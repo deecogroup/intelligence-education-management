@@ -1285,6 +1285,9 @@ describe("SECURITY DEFINER inventory", () => {
       // 0032_payments: the only writers of payment, receipt, receipt_counter and payment accrual
       // requests (the app has SELECT only on them); bound by the tables' policies in the caller's context.
       "app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_payment_schedule_id uuid, p_idempotency_key uuid)",
+      // 0036_payment_schedule_edit: the only writer of payment_schedule (the app has SELECT only);
+      // bound by the table's policies in the caller's context.
+      "app_replace_payment_schedule(p_enrolment_id uuid, p_expected_stamp text, p_instalments jsonb)",
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
       "app_student_codes_taken(p_codes text[])",
@@ -1340,6 +1343,10 @@ describe("SECURITY DEFINER inventory", () => {
     expect(r.filter((x) => /^app_(record|void)_payment\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
       ["app_record_payment", pinned, true, "v"],
       ["app_void_payment", pinned, true, "v"],
+    ]);
+    // Added by 0036_payment_schedule_edit: pinned, callable by the app, writing (volatile).
+    expect(r.filter((x) => x.name.startsWith("app_replace_payment_schedule(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
+      [pinned, true, "v"],
     ]);
     // Trigger functions are not callable by the app.
     for (const f of r.filter((x) => x.name.endsWith("_guard()") || x.name.endsWith("_sync()"))) {

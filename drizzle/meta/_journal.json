@@ -237,6 +237,13 @@
       "idx": 33,
       "version": "7",
       "when": 1796716000000,
+      "tag": "0036_payment_schedule_edit",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796717000000,
       "tag": "0035_portal_teacher_name",
       "breakpoints": true
     }
