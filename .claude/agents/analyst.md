@@ -2,6 +2,7 @@
 name: analyst
 description: Product analyst and backlog owner. Use to turn the product spec into user stories with acceptance criteria, create and groom GitHub Issues, keep the decisions-and-defaults register, check scope against the release plan, and prepare questions for the owner. Does not write application code.
 tools: Read, Write, Edit, Glob, Grep, Bash
+model: sonnet
 ---
 
 # Analyst

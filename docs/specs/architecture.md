@@ -711,8 +711,9 @@ Rollback refuses while `audit_log` holds any of its actions; teacher display nam
   (entity `attendance`, previous and new status, `afterWindow`, `reasonCode`). Reasons for
   overrides (defaults rows 22 and 24) are `OVERRIDE_REASON_CODES`, never free text. Metadata
   keys avoid the sanitiser's person words (`maxSize`, not `maxStudents`) and `session`.
-- **Schema:** `teacher.display_name` (optional, shown in the portal as
-  `coalesce(display_name, full_name)`); `class_session_tenant_class_starts_key` (one session
+- **Schema:** `teacher.display_name` (optional, the only teacher name the portal shows; since
+  `0035` NULL when unset, never `full_name`: see "Migrated: portal teacher names");
+  `class_session_tenant_class_starts_key` (one session
   per class and start: a repeated or concurrent generation fails with `23505`);
   `class_enrolment_tenant_enrolment_open_key` (an enrolment has at most one roster row without
   `left_on`).
@@ -1865,10 +1866,30 @@ app_message_family_guardians(p_message_id uuid) RETURNS TABLE (guardian_id uuid)
   NULL, pg-boss setup and grants, and refreshing `portal_account_student` at portal-link
   sign-in.
 
+### Migrated: portal teacher names (issue #218, `drizzle/0035_portal_teacher_name.sql`)
+
+No table change. Journal idx 34, tag `0035_portal_teacher_name` (`when` 1796717000000, runs after 0036_payment_schedule_edit),
+snapshot `0035_snapshot.json` = `0034`'s with its own id
+(`prevId` = `0034`'s), so `pnpm db:generate` reports no changes.
+
+- `app_portal_student_classes` and `app_portal_student_sessions` (0015) are replaced with
+  identical signatures, owner, grants and pinned `search_path`; `teacher_display_name` is now
+  `teacher.display_name` (class teacher, or the session's substitute if set) instead of
+  `coalesce(display_name, full_name)`. NULL means "no name to show": no teacher assigned, or a
+  teacher without a display name. Families never see a teacher's legal name (minimum data).
+- **Portal UI:** a NULL name is left out (no teacher row on the class card, no teacher line on
+  the session), because NULL can also mean no teacher is assigned and any placeholder text
+  would claim one or the other. The staff teacher form says an empty display name shows no
+  name in the portal (glossary `displayName`). Requiring a display name for assigned teachers
+  was rejected: it would block class and substitute assignment on a portal-only field and
+  needs a backfill for existing teachers.
+- **Rollback** `drizzle/down/0035_portal_teacher_name.sql` restores the 0015 bodies exactly (no
+  data). Tested in `tests/db/portal-timetable.test.ts` (nameless class teacher and substitute).
+
 ### Migrated: payment schedule editing (issue #83, `drizzle/0036_payment_schedule_edit.sql`)
 
 Journal idx 33, tag `0036_payment_schedule_edit` (`when` 1796716000000, snapshot
-`0036_snapshot.json` chained after `0033_message_render`; number 0036 is claimed by #218; the only Drizzle-visible change
+`0036_snapshot.json`, chained in file order after `0035_portal_teacher_name`; the only Drizzle-visible change
 is `audit_log_action_check` plus `payment_schedule.changed`). Rollback
 `drizzle/down/0036_payment_schedule_edit.sql` restores 0032's `app_record_payment` and
 `payment_schedule_guard`, the app's INSERT and status UPDATE grants, 0034's
@@ -1963,8 +1984,10 @@ not a `due` instalment of the enrolment); `23514` `payment_schedule_no_price`,
 
 ### Migrated: recording payments (issue #84, `drizzle/0038_payment_record.sql`)
 
-Journal idx 34, tag `0038_payment_record` (`when` 1796720000000, snapshot `0038_snapshot.json`
-chained after `0036_payment_schedule_edit`; numbers 0035 and 0037 are claimed by another thread).
+Journal idx 35, tag `0038_payment_record` (`when` 1796720000000, runs after
+`0035_portal_teacher_name`; snapshot `0038_snapshot.json` chained after `0036_snapshot.json`, the
+snapshot chain tip since 0035's snapshot was placed before it; number 0037 is claimed by another
+thread). No object overlap with 0035 (that one only replaces two portal readers).
 Drizzle-visible change: `payment.note` and its CHECK `payment_note_check`. Rollback
 `drizzle/down/0038_payment_record.sql` restores 0036's six-argument `app_record_payment`,
 `payment_schedule_guard` and `app_replace_payment_schedule`, 0032's `payment_guard` and

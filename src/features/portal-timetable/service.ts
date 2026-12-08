@@ -8,7 +8,8 @@
 // account's eligible students only, and refuse any staff context (42501).
 //
 // What a family sees (AC5): class, course, branch and room names, the teacher's display name
-// (glossary `displayName`), dates and times. No other staff, no other students, no money.
+// (glossary `displayName`; null when not set, never the full name: #218, migration 0035), dates
+// and times. No other staff, no other students, no money.
 import "server-only";
 import { sql } from "drizzle-orm";
 import type { Tx } from "@/db";
