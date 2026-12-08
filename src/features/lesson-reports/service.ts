@@ -29,6 +29,8 @@ import type { LessonCoverage } from "@/db/schema";
 import { toLocal } from "@/features/classes/plan";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
+import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
+import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { formatDate as formatDay, formatDateTime } from "@/lib/format/date";
 import {
@@ -418,7 +420,12 @@ export type LessonReportSaved = {
   changed: boolean;
 };
 
-export type LessonReportDeps = { tx: Tx; request?: AuditRequest };
+export type LessonReportDeps = {
+  tx: Tx;
+  request?: AuditRequest;
+  /** Tests only: where delivery jobs of the report messages go (defaults to pg-boss). */
+  jobs?: JobSender;
+};
 
 type PgError = { code?: string; message?: string };
 const pgError = (e: unknown): PgError => {
@@ -642,9 +649,37 @@ export async function saveLessonReport(
         branchId: s.branch_id,
         request: deps.request,
       });
+      // Lesson report message (#94, ADR 0011 §3d): one request per student of the session's
+      // roster (absent students included), on every save. The unique key (report, student, type,
+      // recipient) makes a repeat or a correction a no-op; a message already cancelled or sent
+      // stays as it is. The worker re-checks the roster, consent and quiet hours.
+      const roster = (await sp.execute(
+        sql`select student_id from app_session_roster(${s.id}::uuid)`,
+      )) as unknown as { student_id: string }[];
+      for (const { student_id: studentId } of roster) {
+        try {
+          await enqueueMessage(
+            sp,
+            { ...ctx, branchIds: [...ctx.branchIds] },
+            {
+              type: "lesson_report_ready",
+              branchId: s.branch_id,
+              studentId,
+              recipient: { kind: "student" },
+              relatedId: reportId,
+            },
+            deps.jobs,
+          );
+        } catch (err) {
+          // Not a lesson report refusal: keep the queue's own error out of the mapping below
+          // (42501 there would read "window closed").
+          throw new EnqueueFailure(err);
+        }
+      }
       return row!;
     });
   } catch (e) {
+    if (e instanceof EnqueueFailure) throw e.cause;
     if (e instanceof StaleWrite) {
       // Row security hides the row from a teacher whose window closed meanwhile.
       const [w] = (await tx.execute(
@@ -676,5 +711,13 @@ class StaleWrite extends Error {
   constructor() {
     super("lesson report: the stored report changed during the save");
     this.name = "StaleWrite";
+  }
+}
+
+/** An error of the message enqueue, carried past the refusal mapping so it is rethrown unmapped. */
+class EnqueueFailure extends Error {
+  constructor(readonly cause: unknown) {
+    super("lesson report: the report message could not be filed");
+    this.name = "EnqueueFailure";
   }
 }

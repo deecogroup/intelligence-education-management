@@ -16,8 +16,8 @@ import {
 
 /**
  * The portal page a link of each type opens (a path the database accepts: `/portal` or below).
- * Types without an entry open the portal home. The lesson report link opens the lessons list
- * (the lesson page needs the session id, which the message row does not carry).
+ * Types without an entry open the portal home. The lesson report and homework links open the
+ * lessons list here; with the lesson's session id they open that lesson (portalLinkTarget).
  */
 export const PORTAL_LINK_TARGET_PATHS: Partial<Record<MessageType, string>> = {
   lesson_report_ready: "/portal/learning",
@@ -28,8 +28,15 @@ export const PORTAL_LINK_TARGET_PATHS: Partial<Record<MessageType, string>> = {
 };
 
 /** Where a message's link opens. */
-export function portalLinkTarget(type: MessageType): string {
-  const path = PORTAL_LINK_TARGET_PATHS[type] ?? PORTAL_HOME_PATH;
+export function portalLinkTarget(
+  type: MessageType,
+  classSessionId?: string | null,
+  studentId?: string | null,
+): string {
+  const lesson = (type === "lesson_report_ready" || type === "homework_reminder") && classSessionId;
+  const path = lesson
+    ? `/portal/learning/${classSessionId}${studentId ? `?child=${studentId}` : ""}`
+    : (PORTAL_LINK_TARGET_PATHS[type] ?? PORTAL_HOME_PATH);
   if (!isPortalLinkTargetPath(path)) throw new Error(`not a portal path: ${path}`);
   return path;
 }
@@ -49,14 +56,14 @@ export async function readPortalOrigin(tx: Tx, rootDomain: string): Promise<stri
 export async function mintPortalLink(
   tx: Tx,
   messageId: string,
-  type: MessageType,
+  target: string,
   origin: string,
   generateToken: () => string = generatePortalLinkToken,
 ): Promise<string> {
   const token = generateToken();
   const [row] = (await tx.execute(
     sql`select portal_account_id, expires_at
-          from app_portal_link_create(${messageId}, ${hashPortalLinkToken(token)}, ${portalLinkTarget(type)})`,
+          from app_portal_link_create(${messageId}, ${hashPortalLinkToken(token)}, ${target})`,
   )) as unknown as PortalLinkCreateRow[];
   return row ? portalLinkUrl(origin, token) : `${origin}${PORTAL_HOME_PATH}`;
 }

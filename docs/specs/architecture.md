@@ -1832,7 +1832,9 @@ app_message_render_values(p_message_id uuid)
                  branch_name text, session_starts_at timestamptz, previous_starts_at timestamptz,
                  due_date date, absence_from date, absence_to date, course_name text,
                  amount_due_vnd bigint, payment_due_date date, sessions_left integer,
-                 portal_account_id uuid)
+                 portal_account_id uuid, cancelled boolean, class_session_id uuid)
+  -- cancelled: 0037 (app_message_obsolete); class_session_id: 0043 (lesson_report_ready,
+  -- homework_reminder only; the portal lesson page's id)
   -- related_ok false: every value NULL. Else only what the type's templates use (catalog.ts):
   -- absent_notice        student, class, session start
   -- absence_confirmation student, absence_from/_to
@@ -2411,6 +2413,31 @@ Errors of `app_correct_payment()`, in check order (`PAYMENT_DB_ERRORS`):
   `audit_log` entries keep `account_not_active`: audit history is never rewritten.
 - Tested in `tests/db/auth.test.ts` (invited user) and `tests/db/auth-tables.test.ts`
   (constraint equals the constant, rollback).
+
+### Migrated: lesson report messages (issue #94, `drizzle/0043_lesson_report_message.sql`, ADR `0011` §3d)
+
+- Journal order: idx 41 after 0042_sign_in_not_active_reason (`when` 1796734000000; snapshot
+  `0043_snapshot.json`, a copy of 0042's chained after it: no schema change). No audit action,
+  table, column, index, CHECK or policy change; no new definer (the inventories are unchanged).
+- **Enqueue contract (slice B, lesson report save):** in the transaction that saves the report
+  (teacher save and owner / branch manager correction alike), for each `student_id` of
+  `app_session_roster(class_session_id)`:
+  `enqueueMessage(tx, ctx, { type: "lesson_report_ready", branchId: report.branch_id, studentId,
+  recipient: { kind: "student" }, relatedId: report.id }, jobs)`. Every save calls it; the
+  idempotency key makes repeats no-ops (one message per report = session and student). Absent
+  students are on the roster; students off the roster that day are not. Consent, quiet hours,
+  the type's switch, the recipient choice and the fan-out to guardians are the worker's.
+- `app_message_render_values` gains `class_session_id` (last column; see the 0033 section).
+  Worker contract: for `lesson_report_ready` and `homework_reminder` with a non-NULL
+  `class_session_id`, the link target is `/portal/learning/<class_session_id>?child=<student_id>`
+  (`message.student_id`), else `PORTAL_LINK_TARGET_PATHS`.
+- `app_message_obsolete`: `lesson_report_ready` is cancelled once the student's status is `left`.
+  A roster entry ended before the session, or a missing report, fails `related_ok`.
+- Rollback `drizzle/down/0043_lesson_report_message.sql`: exact (the 0037 functions). Tested in
+  `tests/db/lesson-report-message.test.ts` as `iem_app` (teacher, owner and branch manager
+  enqueue, repeats, attacks: guardian recipient, student off the class, another teacher's
+  report, the wrong related kind, reading rows back, the worker's read from staff and anonymous
+  contexts; render values, fan-out, cancel, mismatch, link path; rollback).
 
 ## 5. Open items
 

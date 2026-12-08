@@ -198,10 +198,12 @@ describe("absent notice on attendance save (AC1)", () => {
       const v = versionsOf(f, stored);
       const again = await save(tx, f, marks(f, "absent", "present", v), jobs);
       await save(tx, f, marks(f, "absent", "present", versionsOf(f, again)), jobs);
-      return { none, after: await messagesOf(tx, f) };
+      return { none, after: await messagesOf(tx, f), jobs: jobs.sent.length };
     });
     expect(r.none).toHaveLength(0);
     expect(r.after).toHaveLength(1);
+    // The second absent save is a duplicate request: no row, so no job.
+    expect(r.jobs).toBe(1);
   });
 
   it("a branch manager saving the sheet files the same request", async () => {

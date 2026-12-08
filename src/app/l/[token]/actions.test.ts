@@ -107,6 +107,14 @@ describe("portalLinkStep state mapping", () => {
     expect(m.setPortalCookie).toHaveBeenCalled();
   });
 
+  it("keeps the target's query string through the redirect", async () => {
+    const target = "/portal/learning/3f2a-1c4e?child=9b1d-77aa";
+    m.redeem.mockResolvedValue({ outcome: "signed_in", token: "s", expiresAt: new Date(), targetPath: target });
+    await expect(portalLinkStep(undefined, form({ intent: "continue", token: "x" }))).rejects.toThrow(
+      `REDIRECT ${target}`,
+    );
+  });
+
   describe("request intent on a used link", () => {
     const post = () => portalLinkStep(undefined, form({ intent: "request", token: "x", resend: "1" }));
     beforeEach(() => m.redeem.mockResolvedValue(used));

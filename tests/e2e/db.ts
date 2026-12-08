@@ -791,6 +791,29 @@ export async function absentNoticesOf(t: SeedCenter, sessionId: string): Promise
   }
 }
 
+export type LessonReportMessageRow = { student_id: string; status: string; recipient_kind: string; requested_by: string | null };
+
+/** The lesson_report_ready messages filed for a session's report (#94), read as the database owner. */
+export async function lessonReportMessagesOf(t: SeedCenter, sessionId: string): Promise<LessonReportMessageRow[]> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to read messages (see .env.example)");
+  // The report's id first (lesson_report is read under the tenant context), then its messages.
+  const [report] = await asOwner(t, async (tx) => (await tx.execute(sql`select id from lesson_report where class_session_id = ${sessionId}`)) as unknown as { id: string }[]);
+  if (!report) return [];
+  const q = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    return await q.begin(async (tx) => {
+      await tx`alter table message no force row level security`;
+      const found = await tx<LessonReportMessageRow[]>`select student_id, status, recipient_kind, requested_by from message
+        where tenant_id = ${t.id} and related_id = ${report.id} and message_type = 'lesson_report_ready' order by created_at`;
+      await tx`alter table message force row level security`;
+      return found;
+    });
+  } finally {
+    await q.end();
+  }
+}
+
 /** Removes the messages of fake students (a message references its student), as the database owner. */
 export async function deleteMessagesOf(t: SeedCenter, studentIds: string[]): Promise<void> {
   if (studentIds.length === 0) return;

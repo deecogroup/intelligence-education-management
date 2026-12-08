@@ -13,7 +13,7 @@ import type { RequestContext } from "@/db/context";
 import { createFakeQueueChannel, type QueueChannel, type QueueChannelResult } from "@/lib/messaging/queue/channels";
 import { hashPortalLinkToken, redactPortalLinkTokens } from "@/lib/auth/portal/link-contract";
 import { deliverMessage, type DeliverDeps } from "@/lib/messaging/queue/deliver";
-import { mintPortalLink } from "@/lib/messaging/queue/portal-link";
+import { mintPortalLink, portalLinkTarget } from "@/lib/messaging/queue/portal-link";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
 import { appBossOptions, bossJobSender, type JobSender } from "@/lib/messaging/queue/jobs";
 import { DELIVER_PAYLOAD_KEYS, DELIVER_QUEUE, PGBOSS_SCHEMA, type DeliverPayload } from "@/lib/messaging/queue/queues";
@@ -255,7 +255,7 @@ describe("enqueue (#80 AC1, AC6)", () => {
         sql`select id from message where related_id = ${p.related_id} and message_type = 'absent_notice'
               and guardian_id = ${p.guardian_id} and occasion = ''`,
       );
-      // The second job names an id that was never inserted: the worker finds nothing to do.
+      // A job for an id that was never inserted (if any) finds nothing to do.
       const outcomes = [];
       for (const j of jobs.sent) {
         if (j.payload.messageId !== id) outcomes.push(await deliverMessage(j.payload, deps(tx)));
@@ -264,7 +264,8 @@ describe("enqueue (#80 AC1, AC6)", () => {
     });
     // The seed already holds a sent absent notice for one such record; either way exactly one row.
     expect(r.n).toBe(1);
-    expect(r.jobs).toBe(2);
+    // Only an insert that made a row sends a job, so the repeat sends none (at most one job in all).
+    expect(r.jobs).toBeLessThanOrEqual(1);
     expect(r.outcomes.every((o) => o === "not_found")).toBe(true);
   });
 
@@ -755,19 +756,19 @@ describe("signed portal links (#79 worker side, #230 item 3)", () => {
     return { studentId, session: cs };
   }
 
-  it("a lesson_report_ready link opens the lessons page (/portal/learning)", async () => {
+  it("a lesson_report_ready link opens that lesson (/portal/learning/<session>?child=<student>)", async () => {
     const r = await scenario(async (tx) => {
       const { studentId, session: cs } = await placedSession(tx, true);
       await consent(tx, studentId, "granted");
       const id = await insertMessage(tx, "lesson_report_ready", { related_id: cs.report_id!, student_id: studentId, branch_id: cs.branch_id, guardian_id: portal.guardianId });
       const zalo = scripted("zalo", []);
       const outcome = await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx, { channels: [zalo], generateToken: () => TOKEN }));
-      return { outcome, row: await readMessage(tx, id), texts: zalo.texts, opened: await open(tx, TOKEN) };
+      return { outcome, row: await readMessage(tx, id), texts: zalo.texts, opened: await open(tx, TOKEN), sessionId: cs.id, studentId };
     });
     expect(r.row.last_error_code).toBeNull();
     expect(r.outcome).toBe("sent");
     expect(r.texts[0]).toContain(`/l/${TOKEN}`);
-    expect(r.opened).toEqual({ outcome: "signed_in", target_path: "/portal/learning" });
+    expect(r.opened).toEqual({ outcome: "signed_in", target_path: `/portal/learning/${r.sessionId}?child=${r.studentId}` });
   });
 
   it("a schedule_change link opens the timetable (/portal/schedule)", async () => {
@@ -778,7 +779,7 @@ describe("signed portal links (#79 worker side, #230 item 3)", () => {
       const { studentId, session: cs } = await placedSession(tx, false);
       const id = await insertMessage(tx, "schedule_change", { related_id: cs.id, student_id: studentId, branch_id: cs.branch_id, guardian_id: portal.guardianId });
       await setRequestContext(tx, system());
-      const url = await mintPortalLink(tx, id, "schedule_change", ORIGIN, () => TOKEN);
+      const url = await mintPortalLink(tx, id, portalLinkTarget("schedule_change"), ORIGIN, () => TOKEN);
       return { url, opened: await open(tx, TOKEN) };
     });
     expect(r.url).toBe(`${ORIGIN}/l/${TOKEN}`);

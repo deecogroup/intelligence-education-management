@@ -992,6 +992,10 @@ describe("rollback of 0037", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
   const upSql = readFileSync(path.join(DIR, "0037_absence_portal_notice_cancel.sql"), "utf8");
   const downSql = readFileSync(path.join(DIR, "down", "0037_absence_portal_notice_cancel.sql"), "utf8");
+  // 0043 (#94) redefines app_message_obsolete and app_message_render_values: rolled back first
+  // and re-applied last, as `pnpm db:rollback` would.
+  const up43 = readFileSync(path.join(DIR, "0043_lesson_report_message.sql"), "utf8");
+  const down43 = readFileSync(path.join(DIR, "down", "0043_lesson_report_message.sql"), "utf8");
   const state = async (tx: postgres.TransactionSql) =>
     (
       await tx`select (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace
@@ -1014,9 +1018,11 @@ describe("rollback of 0037", () => {
     try {
       await owner.begin(async (tx) => {
         seen.push(await state(tx));
+        await tx.unsafe(down43);
         await tx.unsafe(downSql);
         seen.push(await state(tx));
         await tx.unsafe(upSql);
+        await tx.unsafe(up43);
         seen.push(await state(tx));
         throw new Rollback();
       });
