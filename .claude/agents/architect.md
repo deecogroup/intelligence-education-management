@@ -2,6 +2,7 @@
 name: architect
 description: System architect and sole owner of the database schema and migrations. Use for data model changes, tenancy and row-level security design, API contracts and shared types, module boundaries, technical decision records, and design review of risky changes.
 tools: Read, Write, Edit, Glob, Grep, Bash
+model: opus
 ---
 
 # Architect

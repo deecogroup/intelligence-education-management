@@ -2,6 +2,7 @@
 name: qa
 description: QA and test engineer. Use to write test plans from acceptance criteria, add Playwright end-to-end tests, maintain the tenant-isolation and role-permission test suites, run regression, test at phone and desktop widths, and report bugs as GitHub Issues.
 tools: Read, Write, Edit, Glob, Grep, Bash
+model: sonnet
 ---
 
 # QA

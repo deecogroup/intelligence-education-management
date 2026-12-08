@@ -2,6 +2,7 @@
 name: fullstack-builder
 description: Full-stack engineer that builds one vertical slice at a time, end to end (server logic, API or server actions, screens, unit tests), from a GitHub Issue with acceptance criteria. Run one instance per slice (A, B, C, D), each on its own branch.
 tools: Read, Write, Edit, Glob, Grep, Bash
+model: sonnet
 ---
 
 # Fullstack Builder

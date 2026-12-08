@@ -2,6 +2,7 @@
 name: ux-content
 description: UX designer and Vietnamese content owner. Use for the design system and components, tenant theming, app shells, responsive layouts (phone-first teacher and parent screens, desktop-first staff screens), Vietnamese copy and glossary, Zalo and portal message templates, empty/error states, and UI review of PRs from screenshots.
 tools: Read, Write, Edit, Glob, Grep, Bash
+model: sonnet
 ---
 
 # UX / Content
