@@ -2,6 +2,8 @@
 
 **Status:** Accepted by the architect on 2026-12-07, under the owner's delegation of technical
 decisions (issue #43). Business questions it raises go to `defaults.md` rows 25, 26, 27 and 43.
+Amended for #79 (signed portal links, §4, migration `0039_portal_links`) under the same
+delegation; business default in row 99.
 
 ## Context
 
@@ -304,6 +306,103 @@ eligible for (`app_portal_eligible_students`, the holder still having the accoun
 its confirmations (to the reporter, and for a minor's own report to the linked guardians, ADR
 `0011` §3b). The anonymous context of the app role still reads and writes neither table.
 
+### 4. Signed portal links (amendment for #79, migration `0039_portal_links`)
+
+A message to a family can carry a link that opens the portal without a code (`{lien_ket}`,
+ADR `0011` §5). Requirements (#79): random single-use token stored as a hash, tied to the
+recipient's account and a target page, valid 7 days (tenant setting); used or expired links show
+the sign-in page with the phone filled in and the target kept; no session for an account that
+lost access; another center's link is "not found"; every use audited, tokens never logged;
+20 invalid tokens per IP in 15 minutes throttled like code checks; staff can never use a link to
+open someone else's portal.
+
+**Options.** (a) Keep 0030's direct table access (the worker inserts, the portal reads and
+updates rows) and put the rules in app code; (b) **two definers, one per side, and no direct
+access**; (c) signed stateless tokens (HMAC over account, path, expiry): no table, but no single
+use and no revocation without a table anyway. Chosen: (b). The rules that make a link safe (which
+account, how long, single use, access still valid, the per-IP count) then live in one place that
+neither the worker nor a portal page can skip, and `iem_owner` gains no new policy: the 0030
+policies (INSERT by `system`, SELECT/UPDATE by `anonymous`) already bind the definers.
+
+**Database.**
+
+- `portal_link_token` grants for `iem_app`: DELETE and SELECT of `tenant_id` and `expires_at` only, for
+  the anonymous cleanup and the isolation suites. SELECT of hashes, accounts and paths, INSERT and UPDATE are revoked.
+- `app_tenant_subdomain()` (system only): the tenant's subdomain for the portal address
+  (#230 item 3; `tenant_domain` stays unreachable for the app, `0002`).
+- `app_portal_link_create(message, hash, path)` (system only) chooses the account itself: the
+  message recipient's own account, active, holding its holder's current phone, with the
+  message's student eligible (the rule of `app_message_render_values.portal_account_id`, tested
+  to agree), only for the link types (`PORTAL_LINK_MESSAGE_TYPES`) and a `queued` /
+  `held_quiet_hours` message whose related record holds. Lifetime: tenant setting
+  `portal.link_valid_days` (whole days, default 7, 1..30; the 30-day CHECK of 0030 stays).
+- `app_portal_link_redeem(hash, ip_bucket, max_failures, window_minutes)` (anonymous only), in
+  this order: per-IP throttle (the code checks' advisory lock key and `code_check_failure` rows:
+  one budget for wrong codes and unknown links), lookup in the current tenant `FOR UPDATE`
+  (unknown or other center's: one failure row, `not_found`), access check, used/expired, use.
+- **Target paths** are portal pages only: `/portal` or below, segments that never start with a
+  dot, no `//`, safe characters, optional query, at most 500 characters
+  (`PORTAL_LINK_TARGET_PATH_PATTERN`, the table CHECK and the create definer). The path comes
+  from the row the worker wrote, never from the link URL, so the link route cannot be made to
+  redirect anywhere else.
+- **No working link in staff hands.** Tokens exist only in the text handed to the channel. The
+  worker stores the text with the token replaced (`redactPortalLinkTokens`, `/l/***`); CHECK
+  `message_rendered_text_no_link_token_check` refuses a stored text containing `/l/` and 16+
+  token characters, so the message log (owner, branch managers) and `/dev/outbox` never show one.
+  No staff, job or platform context can redeem (42501) or read link rows. Staff who receive a
+  link on their own phone as a parent are that parent.
+- Audit action `portal.link_sign_in` (`method` = `portal_link`, `recipientMasked`).
+
+**Refusals and the pre-filled phone.** Access is checked before used/expired: an account that is
+disabled, detached, moved to another phone or without any eligible student (left, consent
+withdrawn, unlinked: row 43) gets **no** phone back. On a live link that refusal consumes the
+link (answered once as `not_eligible` / `account_disabled`, then `used`), so a link cannot grow
+the audit log. For a used or expired link of an account that still has access, the definer
+returns the account's phone and the target: the link was sent to that phone, so whoever holds it
+learns at most the number it was sent to (the risk accepted for AC3: a forwarded old link shows
+the parent's number on the sign-in form). Rows are kept 30 days after expiry for this
+(`PORTAL_LINK_RETENTION_DAYS`), then the cleanup deletes them. Used/expired answers are not
+counted as guesses and not audited (like a check with no usable code, §2).
+
+**Link previews.** Chat apps (Zalo, SMS clients) fetch links to show previews; a single-use link
+redeemed on GET would be spent by the preview. So the link route never redeems on GET: it shows a
+page with one button (POST) that redeems. Default taken, row 99.
+
+**Contract for the builder** (`src/lib/auth/portal/link-contract.ts` has the constants, helpers
+and row types; the route and service are the builder's):
+
+```ts
+// Worker (as system, withSystemActor), when a Zalo text with {lien_ket} is about to be sent
+// (after the rules and the quiet-hours decision, just before `sending`; one link per attempt):
+const sub = await tx.execute(sql`select app_tenant_subdomain() as s`);        // text | null
+const token = generatePortalLinkToken();                                       // never stored, never logged
+const [row] = await tx.execute(sql`select portal_account_id, expires_at
+  from app_portal_link_create(${messageId}, ${hashPortalLinkToken(token)}, ${targetPath})`);
+const link = row && sub ? portalLinkUrl(portalOrigin(sub, env.APP_ROOT_DOMAIN), token)
+                        : sub ? `${portalOrigin(sub, env.APP_ROOT_DOMAIN)}${PORTAL_HOME_PATH}` : null;
+// channel.send({ text })              -> the real text
+// message.rendered_text               -> redactPortalLinkTokens(text)   (CHECK refuses otherwise)
+
+// Portal route GET /l/[token]: no database call; a page with one button that POSTs the token.
+// POST (server action), one withTenant(anonymousContext(tenantId)) transaction:
+//   malformed token (isWellFormedPortalLinkToken false) -> treat as not_found without a query
+const [r] = await tx.execute(sql`select * from app_portal_link_redeem(
+  ${hashPortalLinkToken(token)}, ${ipRateLimitBucket(ip)},            // exact bucket string or null
+  ${env.OTP_MAX_CHECK_FAILURES_PER_IP}, ${env.OTP_WINDOW_MINUTES})`);   // PortalLinkRedeemRow
+```
+
+| `outcome` | App does | Audit |
+|---|---|---|
+| `signed_in` | insert `session` (`portal_account_id`, `auth_method = 'portal_link'`, portal cookie, lifetimes as code sign-in), redirect to `target_path` (re-check `isPortalLinkTargetPath`, else `/portal`) | `portal.link_sign_in` (`method`, `recipientMasked` = `phone_masked`), entity the account |
+| `used`, `expired` | sign-in page, phone pre-filled from `phone` when not NULL, `target_path` kept for after sign-in (validated again there) | none |
+| `not_eligible`, `account_disabled` | "this number cannot sign in, please contact the center" | `portal.sign_in_failed`, `reason` = outcome, `method = 'portal_link'`, `recipientMasked` = `phone_masked`, entity the account |
+| `not_found` | the "link not valid" page with a link to sign-in | none (counted per IP) |
+| `rate_limited` | "try again later" | none (as the code check's per-IP refusal) |
+
+Errors: 42501 outside the anonymous actor of a tenant; 22023 for a malformed bucket or limits.
+The phone is never written to logs or audit metadata unmasked; the token and its hash are never
+logged anywhere (audit metadata drops unknown keys).
+
 ## Consequences
 
 - The anonymous context stays narrow; the only new reach is three functions with fixed
@@ -338,3 +437,7 @@ its confirmations (to the reporter, and for a minor's own report to the linked g
 - 2026-12-08: Issue #97, migration `0037_absence_portal_notice_cancel`: the portal absence form
   (§3); a portal report and its confirmation are written by one definer in the anonymous
   context.
+- 2026-12-08: Issues #79 and #230 (item 3), migration `0039_portal_links`: signed portal links
+  (§4): mint and redeem definers, no direct link access for the app role, portal-only target
+  paths, no tokens in stored message texts, audit action `portal.link_sign_in`, the tenant's
+  subdomain for the worker.

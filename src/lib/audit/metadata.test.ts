@@ -110,6 +110,27 @@ describe("portal phone move and detach metadata (issue #64)", () => {
   });
 });
 
+describe("portal link sign-in metadata (issue #79)", () => {
+  it("keeps the method portal_link and the masked phone only; no token, hash or path", () => {
+    expect(
+      validateAuditMetadata("portal.link_sign_in", {
+        method: "portal_link",
+        recipientMasked: "*******123",
+        token: "Xy7mauXy7mauXy7mauXy7mauXy7mauXy7mauXy7mauX",
+        tokenHash: "ab".repeat(32),
+        targetPath: "/portal/learning",
+      }),
+    ).toEqual({
+      data: { method: "portal_link", recipientMasked: "*******123" },
+      dropped: ["token", "tokenHash", "targetPath"],
+    });
+    expect(validateAuditMetadata("portal.link_sign_in", { method: "otp_sms", recipientMasked: "0100456123" })).toEqual({
+      data: {},
+      dropped: ["method", "recipientMasked"],
+    });
+  });
+});
+
 describe("import commit metadata (issue #28)", () => {
   const jobId = "3f2a1c4e-0000-4000-8000-000000000001";
 

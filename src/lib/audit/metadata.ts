@@ -178,6 +178,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     recipientMasked: z.string().regex(MASKED_PHONE),
   },
   "portal.account_detached": { previousMasked: z.string().regex(MASKED_PHONE) },
+  "portal.link_sign_in": { method: z.literal("portal_link"), recipientMasked: z.string().regex(MASKED_PHONE) },
   // Schedule chain (0015_schedule_chain). Keys avoid the sanitiser's person words unless they
   // are ids (`maxSize`, not `maxStudents`), and nothing carries a name, note or free text.
   "room.created": { capacity: COUNT, isActive: z.boolean() },
