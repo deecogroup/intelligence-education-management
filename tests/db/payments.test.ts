@@ -651,13 +651,13 @@ describe("app_void_payment (AC4, defaults row 45)", () => {
     expect(r).toMatchObject({ code: "42501", constraint: "payment_void_role" });
   });
 
-  it.each(["teacher", "hr"] as const)("%s cannot void (the payment is invisible: P0002)", async (role) => {
+  it.each(["teacher", "hr"] as const)("%s cannot void (42501 before the lookup since 0041, #86 AC5)", async (role) => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const [p] = await rows<{ id: string }>(tx, sql`select id from payment where enrolment_id = ${PAY1.enrolmentId}`);
       await setRequestContext(tx, ctx(role));
       return fails(tx, voidPayment(p.id));
     });
-    expect(r).toMatchObject({ code: "P0002", constraint: "payment_not_found" });
+    expect(r).toMatchObject({ code: "42501", constraint: "payment_void_role" });
   });
 
   it("a branch manager of branch 1 cannot void a branch-2 payment", async () => {

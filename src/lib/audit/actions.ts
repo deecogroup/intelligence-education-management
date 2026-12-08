@@ -236,13 +236,17 @@ export const AUDIT_ACTIONS = [
    * and a commission accrual request in one transaction. Entity = the `payment`; metadata: the
    * enrolment, amount in VND (a restricted tuition figure, like `enrolment.created`), method,
    * whether a note was entered and whether the payment left a credit (#84; never the note's
-   * text). Not written for an idempotent repeat.
+   * text); for a correction (#86, app_correct_payment) also the payment it replaces. Not written
+   * for an idempotent repeat.
    */
   "payment.recorded",
   /**
    * A payment was voided (issue #72, app_void_payment; defaults row 45). Entity = the
    * `payment`; metadata: the enrolment, amount in VND and whether the void used the "own
-   * payment, same day" rule. The free-text reason stays on the payment row, never in the log.
+   * payment, same day" rule; for a correction (#86) also the payment recorded in its place (a
+   * correction is audited as this entry plus `payment.recorded`, no action of its own). The
+   * free-text reason stays on the payment row (void_reason, write-once: payment_guard), which
+   * the entry names as its entity; never in the log (#86 AC1, architecture.md §4).
    */
   "payment.voided",
   /**

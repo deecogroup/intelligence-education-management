@@ -3,6 +3,12 @@ import { PAYMENT_METHODS } from "@/db/schema";
 import {
   balanceState,
   cleanNote,
+  correctionChanged,
+  correctPaymentSchema,
+  parseVoidReason,
+  readRoleList,
+  VOID_REASON_MAX,
+  voidPaymentSchema,
   daysBetween,
   DEFAULT_BACKDATE_NOTE_DAYS,
   DEFAULT_RECORD_ROLES,
@@ -150,5 +156,51 @@ describe("recordPaymentSchema", () => {
 
   it("refuses unknown fields", () => {
     expect(recordPaymentSchema.safeParse(input({ paymentScheduleId: KEY })).success).toBe(false);
+  });
+});
+
+describe("void and correct (issue #86)", () => {
+  it("parseVoidReason trims, requires text and counts code points (500)", () => {
+    expect(parseVoidReason("  Nhập nhầm  ")).toEqual({ ok: true, reason: "Nhập nhầm" });
+    expect(parseVoidReason("   ")).toEqual({ ok: false, code: "validation.required" });
+    expect(parseVoidReason("")).toEqual({ ok: false, code: "validation.required" });
+    expect(parseVoidReason("x".repeat(VOID_REASON_MAX)).ok).toBe(true);
+    expect(parseVoidReason("x".repeat(VOID_REASON_MAX + 1))).toEqual({ ok: false, code: "validation.too_long" });
+    // 500 emoji are 1000 UTF-16 units but 500 characters.
+    expect(parseVoidReason("😀".repeat(500)).ok).toBe(true);
+    expect(parseVoidReason("😀".repeat(501)).ok).toBe(false);
+  });
+
+  it("voidPaymentSchema and correctPaymentSchema validate ids, amounts and keys", () => {
+    const id = crypto.randomUUID();
+    expect(voidPaymentSchema.safeParse({ paymentId: id, reason: "x" }).success).toBe(true);
+    expect(voidPaymentSchema.safeParse({ paymentId: "nope", reason: "x" }).success).toBe(false);
+    expect(voidPaymentSchema.safeParse({ paymentId: id, reason: "x", extra: 1 }).success).toBe(false);
+    const ok = { paymentId: id, reason: "x", amountVnd: 1000, method: "cash", paidOn: "2026-12-01", idempotencyKey: crypto.randomUUID() };
+    expect(correctPaymentSchema.safeParse(ok).success).toBe(true);
+    expect(correctPaymentSchema.safeParse({ ...ok, amountVnd: 1.5 }).success).toBe(false);
+    expect(correctPaymentSchema.safeParse({ ...ok, method: "cheque" }).success).toBe(false);
+    expect(correctPaymentSchema.safeParse({ ...ok, idempotencyKey: "x" }).success).toBe(false);
+  });
+
+  it("correctionChanged compares amount, method, date and note", () => {
+    const o = { amountVnd: 1000, method: "cash", paidOn: "2026-12-01", note: null };
+    expect(correctionChanged(o, { ...o })).toBe(false);
+    expect(correctionChanged(o, { ...o, amountVnd: 2000 })).toBe(true);
+    expect(correctionChanged(o, { ...o, method: "card" })).toBe(true);
+    expect(correctionChanged(o, { ...o, paidOn: "2026-12-02" })).toBe(true);
+    expect(correctionChanged(o, { ...o, note: "x" })).toBe(true);
+  });
+
+  it("readRoleList reads a JSON array of strings, else the fallback", () => {
+    expect(readRoleList(["owner"], ["a"])).toEqual(["owner"]);
+    expect(readRoleList("owner", ["a"])).toEqual(["a"]);
+    expect(readRoleList([1], ["a"])).toEqual(["a"]);
+  });
+
+  it("the backdate note rule is skipped for an unchanged date by passing no limit", () => {
+    const draft: PaymentDraft = { amount: "100000", method: "cash", paidOn: "01/09/2026", note: "" };
+    expect(parsePaymentDraft(draft, { today: "2026-12-08", backdateNoteDays: 30 }).ok).toBe(false);
+    expect(parsePaymentDraft(draft, { today: "2026-12-08", backdateNoteDays: Number.MAX_SAFE_INTEGER }).ok).toBe(true);
   });
 });

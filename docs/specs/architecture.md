@@ -371,7 +371,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()`), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
@@ -2251,7 +2251,7 @@ app_receipt_detail(p_receipt_id uuid)   -- SECURITY INVOKER, STABLE; EXECUTE for
 ### Migrated: signed portal links and the portal address (issues #79, #230 item 3, `drizzle/0040_portal_links.sql`, ADR `0010` §4, ADR `0011` §5, §8)
 
 Journal idx 38, tag `0040_portal_links` (`when` 1796730000000, runs after `0039_receipt_view`;
-snapshot `0040_snapshot.json` chained after `0039_snapshot.json`, the snapshot chain tip). Drizzle-visible changes: the action
+snapshot `0040_snapshot.json` chained after `0039_snapshot.json`). Drizzle-visible changes: the action
 `portal.link_sign_in` in `audit_log_action_check`, `portal_link_token.sent_to_phone` (NOT NULL,
 phone form: the phone the link was sent to), `portal_link_token_target_path_check` narrowed to
 portal pages without `%` (`PORTAL_LINK_TARGET_PATH_PATTERN`), and `message_no_link_token_check`
@@ -2273,6 +2273,126 @@ CHECK back, column and functions dropped; the deleted links are not restored); i
 The worker must store `redactPortalLinkTokens(text)` in `message.rendered_text` (the CHECK refuses
 a token), so the owner and branch managers, who read message rows, never see a working link.
 TypeScript contract: `src/lib/auth/portal/link-contract.ts`.
+
+### Migrated: voiding and correcting payments (issue #86, `drizzle/0041_payment_correct.sql`)
+
+Journal idx 39, tag `0041_payment_correct` (`when` 1796732000000, runs after `0040_portal_links`;
+snapshot `0041_snapshot.json` chained after `0040_snapshot.json`, the snapshot chain tip).
+Drizzle-visible change: `payment.corrects_payment_id uuid` with `payment_corrects_payment_fk`
+(`(tenant_id, corrects_payment_id)` -> `payment (tenant_id, id)`, same tenant) and the partial
+unique index `payment_tenant_corrects_payment_key` (one correction per payment; also the FK's
+index). No audit action is added. Rollback `drizzle/down/0041_payment_correct.sql` drops the two
+new functions, restores `0038`'s `payment_guard` and `app_void_payment`, drops the column; it
+refuses while any payment corrects another (the link is part of the money record). Tested as
+`iem_app` in `tests/db/payment-correct.test.ts` (ACs, receipts, replay, rollback of a failed
+correction, two-connection concurrency, down and up).
+
+**Design decisions.**
+
+- **AC1, the void** was `0032`'s and stays: a void sets `voided_at`, `voided_by`, `void_reason`
+  once (`payment_guard`: never changed afterwards, not even by the owner role; no DELETE for
+  anyone), the amount leaves every balance (`voided_at IS NULL` in `app_tuition_status`,
+  `app_payment_allocation` and the overpayment checks), the receipt stays (shown voided).
+- **AC1, "the audit entry keeps the reason": by reference, not by copy.** `payment.voided` has
+  entity `payment` = the voided payment, whose `void_reason` is write-once; the reader joins the
+  entry to the row (tested). The text is not put in `audit_log.data` because audit metadata never
+  holds free text (#12: allowlist per action, then a sanitiser that drops any string with a space
+  or a non-ASCII letter): a reason typed by staff routinely names a family member or a phone
+  number ("Mẹ bé ... chuyển nhầm"), i.e. personal data of minors that would then live in a
+  second, longer-retained place. Both places are tuition-restricted, so nothing is lost for the
+  people allowed to read it. Rejected: a reason code enum in the entry (a new required field on
+  the form for no AC; can be added later as `reasonCode` without a migration of `payment`).
+- **AC2, correction = void + new payment in one call.** `app_correct_payment()` (SECURITY
+  DEFINER) calls `app_void_payment()` itself, so the void rules cannot drift, then records the
+  corrected payment on the **same enrolment** (a correction never moves money to another
+  enrolment: that is a void plus a payment there, or the week-4 transfer flow), with
+  `corrects_payment_id` = the original, a **new receipt number** (the original keeps its receipt,
+  shown voided) and both accrual requests (`payment_voided` for the original, from the void;
+  `payment_recorded` for the new one). Rights: a void's **and** a record's
+  (`payments.record_roles`); sales may correct only their own payment of today (AC4, through the
+  void rule). Any failure rolls back the void too (tested).
+- **Link integrity.** Only the definers write `payment` (the app has SELECT). In addition
+  `payment_guard` refuses an INSERT whose `corrects_payment_id` is not a payment of the same
+  tenant and enrolment voided in this same transaction (`23514 payment_correction_link`), and
+  the column is immutable (`payment_immutable`). A payment is corrected at most once (unique
+  index; a second correction or void gets `payment_already_voided` first); a correction can be
+  corrected again (a chain).
+- **Overpayment counts the void**: the balance for the check is price minus payments not voided
+  after the void, so correcting a payment up to the whole price passes without confirmation;
+  more needs `p_allow_overpayment` (DETAIL `balance_vnd=<balance without the original>`).
+- **Backdated date**: the note rule of #84 AC5 applies only when the correction changes
+  `paid_at` (an unchanged date was checked when the payment was recorded, and the void reason
+  explains the correction). The original's note is not carried over (the form pre-fills it).
+- **Nothing changed** (same amount, method, `paid_at` and note) is refused
+  (`payment_correction_unchanged`): a correction that changes nothing would only churn receipts.
+- **AC5, 403 vs 404 in the database too.** `app_void_payment()` (replaced; same signature,
+  effects and grants) and `app_correct_payment()` first check that the caller's role is in
+  `payments.void_roles` or `payments.void_own_same_day_roles` at all; those settings hold
+  tuition roles only, so HR and teachers get `42501 payment_void_role` (403) without the payment
+  being looked up, and a tuition role of another branch gets `P0002 payment_not_found` (404).
+  Before `0041` HR and teachers got `P0002` (they cannot see payments).
+- **Concurrency**: the per-enrolment advisory lock of `0038`, taken before the idempotency
+  lookup, so a double submit replays, a payment recorded meanwhile is counted by the
+  overpayment check, and of two corrections of one payment the second gets
+  `payment_already_voided` (tested with two connections, both orders).
+- **Idempotency** (ADR `0007`): the new payment's `idempotency_key`; a repeat by the same user
+  with the same original, amount, method, `paid_at`, note and (trimmed) reason returns the first
+  result with `replayed = true` (no second void, no audit); different input:
+  `payment_idempotency_mismatch`.
+- **Audit**: a correction writes the two entries it consists of, no `payment.corrected` action
+  (so the action list, the restricted categories and every reader of `payment.recorded` /
+  `payment.voided` stay as they are): `payment.voided` with `replacementPaymentId`, and
+  `payment.recorded` with `correctsPaymentId` (ids only, metadata allowlist in
+  `src/lib/audit/metadata.ts`). Both are tuition-restricted already.
+- **AC6, the payment lines**: `app_enrolment_payments(enrolment_ids)` (SECURITY INVOKER, STABLE,
+  at most 1000 ids) lists every payment of the enrolments, voided ones included, with recorder
+  and voider names (`app_user`, tenant-level read), receipt id and number, void time and reason,
+  and the correction link both ways (`corrects_payment_id`, `corrected_by_payment_id`). Rows only
+  where `app_can_read_tuition(branch)`: HR, teacher, portal, anonymous, `system` and other
+  branches get zero rows. For the student profile, the enrolment page and the ledger (a
+  branch/date ledger read for #88 can reuse `payment_tenant_branch_paid_at_idx`).
+
+```sql
+app_correct_payment(p_payment_id uuid, p_reason text, p_amount_vnd bigint, p_method text,
+                    p_paid_at timestamptz, p_note text, p_allow_overpayment boolean,
+                    p_idempotency_key uuid)   -- SECURITY DEFINER; EXECUTE for iem_app
+  RETURNS TABLE (voided_payment_id uuid, voided_amount_vnd bigint, voided_at timestamptz,
+                 payment_id uuid, receipt_id uuid, receipt_number text, enrolment_id uuid,
+                 branch_id uuid, replayed boolean, balance_vnd bigint, own_same_day boolean)
+app_enrolment_payments(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; EXECUTE for iem_app
+  RETURNS TABLE (payment_id uuid, enrolment_id uuid, branch_id uuid, amount_vnd bigint, method text,
+                 paid_at timestamptz, note text, created_at timestamptz,
+                 recorded_by uuid, recorded_by_name text, receipt_id uuid, receipt_number text,
+                 voided_at timestamptz, voided_by uuid, voided_by_name text, void_reason text,
+                 corrects_payment_id uuid, corrected_by_payment_id uuid)
+```
+
+Errors of `app_correct_payment()`, in check order (`PAYMENT_DB_ERRORS`):
+
+| SQLSTATE | Constraint | When | HTTP (ADR `0007`) |
+|---|---|---|---|
+| 42501 | `payment_void_role` | not signed-in staff; role in neither void setting (HR, teacher); later: not allowed to void this payment (sales: not own or not today) | 403 |
+| 22004 | none | payment, amount, method, paid_at or key null | 400 |
+| 23514 | `payment_amount_vnd_check`, `payment_note_check`, `payment_paid_at_check` | input ranges (as recording) | 422 |
+| P0002 | `payment_not_found` | not visible (another branch or tenant) | 404 |
+| 23505 | `payment_idempotency_mismatch` | key used for different input | 409 |
+| 23514 | `payment_already_voided` | already voided or corrected | 409 |
+| 23514 | `payment_void_reason_check` | reason empty or over 500 after trim | 422 |
+| 42501 | `payment_record_role` | role not in `payments.record_roles` | 403 |
+| 23514 | `payment_correction_unchanged` | same amount, method, date and note | 422 |
+| 23514 | `payment_note_required` | changed date beyond `payments.backdate_note_days`, no note (DETAIL) | 422 |
+| 23514 | `payment_overpayment` | above the balance without the original, not confirmed (DETAIL `balance_vnd`) | 422 (confirm) |
+| 23514 | `payment_method_check` | unknown method (table CHECK) | 422 |
+| 23505 | `payment_tenant_idempotency_key_key`, `payment_tenant_corrects_payment_key` | concurrent race (retry once) | 409 |
+
+- **TypeScript contract** (`@/modules/records`, `src/modules/records/payments.ts`):
+  `correctPayment(tx, CorrectPaymentInput, request?): Promise<CorrectedPayment>` (writes both
+  audit entries, none on replay; `RangeError` for a non-safe-integer amount),
+  `voidPayment(tx, { paymentId, reason }, request?): Promise<VoidedPayment>` (unchanged), and
+  `listEnrolmentPayments(tx, enrolmentIds): Promise<Map<string, PaymentLine[]>>` (non-UUIDs and
+  unreadable enrolments absent). The service calls `can("tuition", "write")` first for a clean
+  403, then maps the codes above; the screen strikes voided lines through with `voidReason` on
+  hover or tap and links a correction to its original.
 
 ## 5. Open items
 

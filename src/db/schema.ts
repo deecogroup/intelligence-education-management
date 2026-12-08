@@ -1302,6 +1302,13 @@ export const payment = pgTable(
      * by app_record_payment(), never changed (payment_guard). Never copied into the audit log.
      */
     note: text("note"),
+    /**
+     * The payment this one corrects (issue #86, migration 0041): set only by app_correct_payment(),
+     * which voids that payment and records this one in the same transaction, on the same
+     * enrolment. At most one correction per payment (payment_tenant_corrects_payment_key); never
+     * changed (payment_guard).
+     */
+    correctsPaymentId: uuid("corrects_payment_id"),
     /** Set to now() on INSERT by payment_guard; a value from the caller is ignored. */
     createdAt: createdAt(),
     /** The inserting transaction, stamped by payment_guard; never set by the app. */
@@ -1332,6 +1339,11 @@ export const payment = pgTable(
       columns: [t.tenantId, t.voidedBy],
       foreignColumns: [appUser.tenantId, appUser.id],
     }),
+    foreignKey({
+      name: "payment_corrects_payment_fk",
+      columns: [t.tenantId, t.correctsPaymentId],
+      foreignColumns: [t.tenantId, t.id],
+    }),
     index("payment_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
     index("payment_tenant_branch_paid_at_idx").on(t.tenantId, t.branchId, t.paidAt),
     index("payment_tenant_schedule_idx")
@@ -1341,6 +1353,10 @@ export const payment = pgTable(
     index("payment_tenant_voided_by_idx")
       .on(t.tenantId, t.voidedBy)
       .where(sql`${t.voidedBy} is not null`),
+    // One correction per payment (#86); also the index behind payment_corrects_payment_fk.
+    uniqueIndex("payment_tenant_corrects_payment_key")
+      .on(t.tenantId, t.correctsPaymentId)
+      .where(sql`${t.correctsPaymentId} is not null`),
     // Whole VND, 1 to 999 999 999 999 (below 10^12, far inside Number.MAX_SAFE_INTEGER).
     check("payment_amount_vnd_check", sql`${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000`),
     check("payment_method_check", sql`${t.method} in (${inList(PAYMENT_METHODS)})`),
