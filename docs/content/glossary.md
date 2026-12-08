@@ -94,6 +94,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `courseTransfer` | Chuyển khóa học | | |
 | `classTransfer` | Chuyển lớp | | |
 | `branchTransfer` | Chuyển chi nhánh | | |
+| `carriedAmount` | Số tiền mang sang | Tiền chuyển, tiền kết chuyển | Money already paid on the old enrolment that moves to the new one in a course or branch transfer (issue #122). Never "hoàn" (that is a refund). |
+| `releasedFee` | Học phí không còn phải đóng | | Part of the old enrolment's price for sessions not yet attended, no longer due after a transfer or refund (issues #121, #122). Same label in both dialogs. |
 | `refund` | Hoàn học phí | Hoàn tiền, trả lại tiền | |
 | `refundAmount` | Số tiền hoàn | Số tiền trả lại | Money paid back in a refund. |
 | `refundMethod` | Hình thức hoàn học phí | Hình thức hoàn tiền | |

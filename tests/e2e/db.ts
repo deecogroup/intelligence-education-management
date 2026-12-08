@@ -924,7 +924,9 @@ export async function recordPaymentFixture(
   await asRole(t, input.role ?? "owner", async (tx) => {
     await tx.execute(
       sql`select * from app_record_payment(${enrolmentId}::uuid, ${input.amountVnd}::bigint, ${input.method ?? "cash"},
-                                           now() - interval '1 hour', null::text, false, gen_random_uuid())`,
+                                           (select greatest(((now() at time zone tn.time_zone)::date + time '00:00') at time zone tn.time_zone, now() - interval '1 hour')
+                                              from tenant tn where tn.id = ${t.id}),
+                                           null::text, false, gen_random_uuid())`,
     );
   });
   // The receipt of the payment just recorded (the newest of the enrolment).
@@ -1345,4 +1347,100 @@ export async function recordRefundFixture(t: SeedCenter, enrolmentId: string, in
     await tx.execute(sql`select * from app_decide_refund(${refundId}::uuid, true, 'cash', now() - interval '1 minute', null::text)`);
   });
   return refundId;
+}
+
+/** The transfer of an enrolment (issue #122) and the new enrolment, as stored; null when it was not transferred. */
+export async function transferOf(
+  t: SeedCenter,
+  fromEnrolmentId: string,
+): Promise<{ id: string; kind: string; to_enrolment_id: string; to_branch_id: string; transfer_on: string; carried_vnd: string; released_vnd: string; new_status: string; student_branch_id: string; old_status: string } | null> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select tr.id, tr.kind, tr.to_enrolment_id, tr.to_branch_id, tr.transfer_on::text as transfer_on,
+        (select amount_vnd::text from transfer_amount a where a.transfer_id = tr.id and a.direction = 'out') as carried_vnd,
+        (select price_released_vnd::text from transfer_amount a where a.transfer_id = tr.id and a.direction = 'out') as released_vnd,
+        ne.status as new_status, s.branch_id as student_branch_id, oe.status as old_status
+      from transfer tr join enrolment ne on ne.id = tr.to_enrolment_id join enrolment oe on oe.id = tr.from_enrolment_id join student s on s.id = oe.student_id
+     where tr.from_enrolment_id = ${fromEnrolmentId}`)) as unknown as {
+      id: string; kind: string; to_enrolment_id: string; to_branch_id: string; transfer_on: string; carried_vnd: string; released_vnd: string; new_status: string; student_branch_id: string; old_status: string;
+    }[];
+    return r ?? null;
+  });
+}
+
+/**
+ * Removes the transfers made from an enrolment (issue #122), the enrolments they created, their
+ * amounts and audit entries, so deleteScheduleFixture can delete the fixture. Run before it. The
+ * student may have moved to another branch: the student row is only removed by the caller's
+ * clean-up (deleteScheduleFixture deletes it by id).
+ */
+export async function deleteTransfersFrom(t: SeedCenter, f: ScheduleFixture | undefined): Promise<void> {
+  if (!f) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove transfer fixtures (see .env.example)");
+  await withRlsLifted(ownerUrl, ["transfer", "transfer_amount", "audit_log", "enrolment", "enrolment_price", "class_enrolment", "commission_accrual_job"], async (q) => {
+    const made = (await q`select id, to_enrolment_id from transfer where tenant_id = ${t.id} and from_enrolment_id = ${f.enrolmentId}`) as unknown as { id: string; to_enrolment_id: string }[];
+    for (const m of made) {
+      await q`delete from audit_log where tenant_id = ${t.id} and entity_id in (${m.to_enrolment_id}, ${f.enrolmentId}) and action = 'enrolment.transferred'`;
+      await q`delete from audit_log where tenant_id = ${t.id} and action = 'class.student_added' and data->>'enrolmentId' = ${m.to_enrolment_id}`;
+      await q`delete from transfer_amount where tenant_id = ${t.id} and transfer_id = ${m.id}`;
+      await q`delete from transfer where tenant_id = ${t.id} and id = ${m.id}`;
+      await q`delete from class_enrolment where tenant_id = ${t.id} and enrolment_id = ${m.to_enrolment_id}`;
+      await q`delete from enrolment_price where tenant_id = ${t.id} and enrolment_id = ${m.to_enrolment_id}`;
+      await q`delete from enrolment where tenant_id = ${t.id} and id = ${m.to_enrolment_id}`;
+    }
+  });
+}
+
+/** An enrolment as stored (issue #122 QA): where it is, what it costs, since when, and its price revisions. */
+export async function enrolmentRowOf(
+  t: SeedCenter,
+  enrolmentId: string,
+): Promise<{ branch_id: string; course_id: string; start_date: string; status: string; agreed_price_vnd: string | null; list_price_vnd: string | null; fee_vnd: string | null }> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select e.branch_id, e.course_id, e.start_date::text as start_date, e.status,
+        (select agreed_price_vnd::text from enrolment_price p where p.enrolment_id = e.id order by revision desc limit 1) as agreed_price_vnd,
+        (select list_price_vnd::text from enrolment_price p where p.enrolment_id = e.id order by revision desc limit 1) as list_price_vnd,
+        (select fee_vnd::text from course_fee f where f.course_id = e.course_id and f.branch_id = e.branch_id) as fee_vnd
+      from enrolment e where e.id = ${enrolmentId}`)) as unknown as {
+      branch_id: string; course_id: string; start_date: string; status: string; agreed_price_vnd: string | null; list_price_vnd: string | null; fee_vnd: string | null;
+    }[];
+    return r;
+  });
+}
+
+const openClasses: { classId: string; roomId: string }[] = [];
+
+/** An open class of `courseId` at `branchId` with no sessions and no students (placement target, issue #122). Remove with deleteOpenClasses(). */
+export async function insertOpenClass(t: SeedCenter, input: { code: string; branchId: string; courseId: string; teacherId: string }): Promise<{ classId: string; name: string }> {
+  const r = await asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const room = await one<{ id: string }>(sql`insert into room (tenant_id, branch_id, name, capacity) values (${t.id}, ${input.branchId}, ${`Phòng ${input.code}`}, 12) returning id`);
+    const name = `Lớp ${input.code} (Mẫu)`;
+    const cls = await one<{ id: string }>(
+      sql`insert into class (tenant_id, branch_id, course_id, code, name, teacher_id, room_id, start_date, max_students, status)
+          values (${t.id}, ${input.branchId}, ${input.courseId}, ${input.code}, ${name}, ${input.teacherId}, ${room.id},
+                  (now() at time zone (select time_zone from tenant where id = ${t.id}))::date - 1, 12, 'open') returning id`,
+    );
+    return { classId: cls.id, roomId: room.id, name };
+  });
+  openClasses.push({ classId: r.classId, roomId: r.roomId });
+  return { classId: r.classId, name: r.name };
+}
+
+/** Removes the classes made by insertOpenClass (run after deleteTransfersFrom, which removes the roster places). */
+export async function deleteOpenClasses(t: SeedCenter): Promise<void> {
+  const mine = openClasses.splice(0);
+  if (mine.length === 0) return;
+  await asOwner(t, async (tx) => {
+    for (const c of mine) {
+      await tx.execute(sql`delete from class_enrolment where class_id = ${c.classId}`);
+      await tx.execute(sql`delete from class where id = ${c.classId}`);
+      await tx.execute(sql`delete from room where id = ${c.roomId}`);
+    }
+  });
+}
+
+/** Number of active class places of an enrolment (left_on null), issue #122. */
+export async function activePlacesOf(t: SeedCenter, enrolmentId: string): Promise<number> {
+  return asOwner(t, async (tx) => ((await tx.execute(sql`select count(*)::int as n from class_enrolment where enrolment_id = ${enrolmentId} and left_on is null`)) as unknown as { n: number }[])[0].n);
 }

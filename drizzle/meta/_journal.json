@@ -351,6 +351,13 @@
       "when": 1796745000000,
       "tag": "0052_earned_tuition",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796746000000,
+      "tag": "0053_transfer_as_of",
+      "breakpoints": true
     }
   ]
 }

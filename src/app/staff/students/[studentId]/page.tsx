@@ -262,7 +262,7 @@ function Profile({
                         <TableCell className="tabular-nums">
                           {e.sessionsPurchased !== null ? t("profile.sessionsCount", { count: e.sessionsPurchased }) : ""}
                         </TableCell>
-                        <TableCell>{t(`profile.enrolmentStatus.${e.status}`)}</TableCell>
+                        <TableCell>{t(`profile.enrolmentStatus.${e.endedBy === "transfer" ? "transferred" : e.endedBy === "refund" ? "refunded" : e.status}`)}</TableCell>
                         {showPrice ? (
                           <TableCell className="text-right tabular-nums">
                             {e.agreedPriceVnd != null ? formatVnd(e.agreedPriceVnd) : ""}
@@ -283,7 +283,7 @@ function Profile({
                       {formatDate(e.startDate)} · {e.branchName}
                     </span>
                     <span className="text-sm">
-                      {t(`profile.enrolmentStatus.${e.status}`)}
+                      {t(`profile.enrolmentStatus.${e.endedBy === "transfer" ? "transferred" : e.endedBy === "refund" ? "refunded" : e.status}`)}
                       {e.sessionsPurchased !== null ? ` · ${t("profile.sessionsCount", { count: e.sessionsPurchased })}` : ""}
                     </span>
                     {e.agreedPriceVnd != null ? <span className="text-sm tabular-nums">{formatVnd(e.agreedPriceVnd)}</span> : null}

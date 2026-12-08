@@ -225,21 +225,30 @@ type InputsRow = {
   expired_credits_close: number;
 };
 
-export type RefundSuggestion = RefundProposal & {
-  effectiveOn: string;
+/** What the earned-tuition reader says about an enrolment as of the day before `effectiveOn`. */
+export type RefundBasis = {
+  billingUnit: "sessions" | "months";
+  startDate: string;
+  sessionsPurchased: number | null;
+  periodDays: number | null;
+  pauses: { startsOn: string; endsOn: string }[];
+  attended: number;
+  expiredCredits: number;
 };
 
 /**
- * The proposed refund as of `effectiveOn` (defaults rows 11, 33 and 130), or null when the caller
- * may not see finance figures (sales: app_earned_tuition_inputs refuses them; they type the
- * amounts themselves) or the enrolment is not found. `sessionsReturnedBefore` = sessions given
- * back by earlier approved refunds.
+ * The basis of a proposal for an effective date (a refund's or a transfer's): sessions attended
+ * and make-up credits expired before the date, the period of a course sold by months and its
+ * pauses, from app_earned_tuition_inputs() as of `effectiveOn - 1` (defaults rows 11, 130, 134),
+ * with the not-started fallback. Null when the caller may not see finance figures (sales:
+ * app_earned_tuition_inputs refuses them) or the enrolment is not found. Shared by
+ * getRefundProposal and the transfer proposal (issue #122): one rule, not two.
  */
-export async function getRefundProposal(
+export async function readProposalBasis(
   tx: Tx,
   ctx: PermissionContext,
-  input: { enrolmentId: string; branchId: string; effectiveOn: string; breakdown: TuitionBreakdown; sessionsReturnedBefore: number },
-): Promise<RefundSuggestion | null> {
+  input: { enrolmentId: string; branchId: string; effectiveOn: string },
+): Promise<RefundBasis | null> {
   if (!can(ctx, "read", "finance_reports", input.branchId)) return null;
   const asOf = new Date((dayNumber(input.effectiveOn) - 1) * 86_400_000).toISOString().slice(0, 10);
   const read = async (to: string) =>
@@ -259,17 +268,45 @@ export async function getRefundProposal(
     if (later && later.start_date > asOf) r = { ...later, attended_close: 0, expired_credits_close: 0 };
   }
   if (!r) return null;
+  return {
+    billingUnit: r.billing_unit,
+    startDate: r.start_date,
+    sessionsPurchased: r.sessions_purchased,
+    periodDays: r.period_days,
+    pauses: r.pauses ?? [],
+    attended: r.attended_close,
+    expiredCredits: r.expired_credits_close,
+  };
+}
+
+export type RefundSuggestion = RefundProposal & {
+  effectiveOn: string;
+};
+
+/**
+ * The proposed refund as of `effectiveOn` (defaults rows 11, 33 and 130), or null when the caller
+ * may not see finance figures (sales: app_earned_tuition_inputs refuses them; they type the
+ * amounts themselves) or the enrolment is not found. `sessionsReturnedBefore` = sessions given
+ * back by earlier approved refunds.
+ */
+export async function getRefundProposal(
+  tx: Tx,
+  ctx: PermissionContext,
+  input: { enrolmentId: string; branchId: string; effectiveOn: string; breakdown: TuitionBreakdown; sessionsReturnedBefore: number },
+): Promise<RefundSuggestion | null> {
+  const basis = await readProposalBasis(tx, ctx, input);
+  if (!basis) return null;
   const rule = await getVndRoundingRule(tx);
   const proposal = proposeRefund(
     {
-      billingUnit: r.billing_unit,
-      startDate: r.start_date,
+      billingUnit: basis.billingUnit,
+      startDate: basis.startDate,
       agreedPriceVnd: input.breakdown.agreedPriceVnd,
-      sessionsPurchased: r.sessions_purchased,
-      periodDays: r.period_days,
-      pauses: r.pauses ?? [],
-      attended: r.attended_close,
-      expiredCredits: r.expired_credits_close,
+      sessionsPurchased: basis.sessionsPurchased,
+      periodDays: basis.periodDays,
+      pauses: basis.pauses,
+      attended: basis.attended,
+      expiredCredits: basis.expiredCredits,
       paidVnd: input.breakdown.paidVnd,
       releasedVnd: input.breakdown.releasedVnd,
       sessionsReturnedBefore: input.sessionsReturnedBefore,

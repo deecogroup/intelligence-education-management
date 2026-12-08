@@ -201,6 +201,14 @@ describe("other resources", () => {
     expect(allowed("sales_leaderboard", "write")).toEqual([]);
   });
 
+  it("transfers (issue #122): owner and branch managers write, the accountant views, sales, HR and teachers nothing", () => {
+    expect(allowed("transfers", "write")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("transfers", "read")).toEqual(["owner", "branch_manager", "accountant"]);
+    // Each branch named is checked separately: a branch manager of X only has no right at Y.
+    expect(can(ctx("branch_manager", [X]), "write", "transfers", X)).toBe(true);
+    expect(can(ctx("branch_manager", [X]), "write", "transfers", Y)).toBe(false);
+  });
+
   it("branches: every role in its own branches only", () => {
     expect(allowed("branches", "read")).toEqual([...STAFF_ROLES]);
     for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {

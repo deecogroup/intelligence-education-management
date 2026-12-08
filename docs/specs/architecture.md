@@ -3182,7 +3182,8 @@ Errors:
 - `transfer_enrolment_not_active`
 - `transfer_unchanged`
 - `transfer_course_not_offered`
-- `transfer_carried_exceeds_paid`
+- `transfer_carried_exceeds_paid` (since 0053: paid as of the transfer date, `app_transfer_carry_limit`)
+- `transfer_on_check` (since 0053: no date later than today)
 - `transfer_release_exceeds_due`
 - `transfer_student_branch`
 - `transfer_other_active_enrolments`
@@ -3616,6 +3617,118 @@ app_earned_tuition_inputs(p_branch_ids uuid[], p_from date, p_to date)   -- invo
 **Open (defaults rows 127–129):** unused sessions of a finished enrolment without refund stay
 "received, not earned" (no expiry breakage yet); a cancelled month enrolment without refund keeps
 accruing; past months are recomputed, not locked; sales see no earned figures.
+
+### Migrated: transfers as of their date (issue #122, `drizzle/0053_transfer_as_of.sql`)
+
+Journal idx 50, tag `0053_transfer_as_of` (`when` 1796746000000, runs after
+`0052_earned_tuition`; snapshot `0053_snapshot.json` chained after `0052_snapshot.json`, no
+Drizzle-visible change). Rollback `drizzle/down/0053_transfer_as_of.sql` puts back 0052's
+`app_transfer_enrolment` verbatim and drops the reader (nothing stored). Tested as `iem_app` in
+`tests/db/refunds-transfers.test.ts` ("transfers as of their date", "rollback of 0053").
+
+**What changed** (review of PR #253, comment on #122: a back-dated transfer could carry out
+payments dated after it):
+
+- New invoker reader `app_transfer_carry_limit(p_enrolment_id uuid, p_transfer_on date) -> bigint`
+  (STABLE, EXECUTE for `iem_app`). The most money a transfer dated `p_transfer_on` may carry:
+  - the money held as of that date, by the as-of rule of `app_earned_tuition_inputs`:
+    - payments not voided, by the payment date;
+    - approved refunds, by the date the money was paid back (`refund.paid_at`);
+    - money carried in and out, by `transfer_amount.transfer_on`;
+    - all dates in the tenant's time zone;
+  - and never more than the money held on any **later** date (a refund paid back after the
+    transfer date counts against it), so paid never goes below 0 from the transfer date on;
+  - never below 0.
+
+  It returns NULL when the caller cannot read the enrolment's tuition (another branch, another
+  tenant, HR, teachers, the system actor) or the date is NULL.
+- `app_transfer_enrolment` (same signature and privileges):
+  - checks `carried ≤ app_transfer_carry_limit(from, transfer_on)` instead of paid now. Same error
+    `transfer_carried_exceeds_paid`; DETAIL `paid_vnd=<the limit>`;
+  - refuses a transfer date later than today in the tenant's time zone, or before 2000-01-01:
+    23514 `transfer_on_check`, DETAIL `today=YYYY-MM-DD` (defaults row 134). Back-dating is
+    allowed;
+  - keeps the release check against what is owed **now**. Released price only accumulates, so
+    what is owed now is the least owed on any date from the transfer date on; that is already the
+    as-of check.
+
+**Builder contract for #122** (slice A; enrolment detail → transfer flow). The database pieces
+are all in place (0050, 0052, 0053); the builder adds no SQL.
+
+1. **Rights.** Owner, or a branch manager holding the old branch (and the new one for a branch
+   transfer). The database refuses everyone else with `transfer_role` 42501. Check the same in
+   TypeScript first (AC5: 403 and `permission.denied` for sales, HR, teachers and the accountant).
+   There is no `transfers` resource in `src/lib/permissions/map.ts`. Add one (write: owner,
+   branch manager) next to `tuition`, or check the role with `requireBranchAccess` on both
+   branches.
+2. **Proposal** (AC1; defaults rows 11, 130, 134). Reuse the refund model. Do not write a second
+   rule:
+   - Factor the body of `getRefundProposal` (`src/modules/records/refunds.ts`) into a shared
+     reader of the basis as of a date. The basis is `app_earned_tuition_inputs`, as of
+     `transfer_on − 1`, with the not-started fallback.
+   - Call `proposeRefund(input, rule)` with `effectiveOn = transferOn` and
+     `paidVnd = app_transfer_carry_limit(from, transferOn)`, not the breakdown's paid.
+   - Its `releasedVnd` is the **price released**.
+   - Its `amountVnd` is the **money carried**: what was paid beyond the part still owed, capped
+     at the limit.
+   - Its `sessionsLeft` is `p_sessions_carried` (NULL for courses sold by months).
+   - Staff may edit both amounts. The form caps the carried amount at the limit and the release
+     at `due_vnd` (`app_tuition_breakdown`).
+3. **Price of the new enrolment.** List price = `course_fee` of the target course at the target
+   branch. `p_agreed_price_vnd` NULL = that fee. A different price is owner only
+   (`enrolment_price_fee_guard`). No fee at the target branch → `transfer_price_required`
+   (the owner types a price).
+   - The function writes price revision 1 with no discount lines. Promotions on a transfer are
+     out of scope (#111). An owner who needs one can insert `enrolment_discount` lines for
+     revision 1 in the same transaction (0051 rules apply).
+4. **Price difference shown** (AC1). Both figures come back from the call:
+   - new agreed price − carried = what the student pays (> 0) or a credit on the new enrolment
+     (< 0; refund it through #121 on the new enrolment). This is `to_balance_vnd`;
+   - the old enrolment's balance after the transfer = due − released − (paid now − carried). This
+     is `from_balance_vnd`.
+
+   Show the old balance and ask for confirmation when it is not 0 (defaults row 123). A payment
+   dated after a back-dated transfer stays on the old enrolment as a credit.
+5. **Confirm** (AC2, AC3). One call per confirmation:
+   - `app_transfer_enrolment(...)`, with the idempotency key created when the form opens
+     (ADR 0007);
+   - `p_transfer_on`: today by default; the form refuses later dates (row 134);
+   - `p_start_date`: default = the transfer date.
+
+   The function itself:
+   - ends the old enrolment as `finished` the day before the date. Its roster places are left
+     that day; places starting later are removed (`app_enrolment_end`). A removal fails with
+     23503 when attendance was taken on a place that starts on or after a back-dated transfer
+     date: show "attendance was taken after this date" and ask for a later date;
+   - moves `student.branch_id` on a branch transfer. Old-branch staff lose the student; past
+     enrolments, payments and receipts stay at the old branch;
+   - writes `transfer` and both `transfer_amount` rows.
+6. **Audit**, in the same transaction, unless `replayed`. Action `enrolment.transferred`
+   (tuition; metadata schema in `src/lib/audit/metadata.ts`):
+   - one entry with entity = the old enrolment at the old branch;
+   - for a branch transfer, a second entry with entity = the new enrolment at the new branch.
+
+   The actions.ts doc mentions sessions carried, but the metadata schema has no field for it.
+   Add `sessionsCarried` (nullable count) to the schema, or drop it from the doc. This is
+   TypeScript only.
+7. **Placement prompt** (AC4). When the old enrolment had a roster place open on the transfer
+   date, offer the classes of the new course at the new branch. Add the student with
+   `addStudentsToClass` (`src/features/classes/roster.ts`, #39), which has its own rights and
+   audit. Pass the new `to_enrolment_id`, and set the join date on or after `p_start_date`.
+8. **"Transferred from / to" lines.**
+   - At the old branch: read `transfer` (every staff role there).
+   - At the new branch: `transfer` is not readable there. Tuition roles read the `in` row of
+     `transfer_amount` (`transfer_id`, `transfer_on`, `amount_vnd`). Other roles see no origin.
+   - Do not widen the `transfer` policy.
+9. **Errors to map** in `src/lib/errors.ts` / `messages/vi.json`: the 0050 list (§ "refunds,
+   transfers, pauses"), plus `transfer_on_check`.
+
+**Not enforced (open, defaults row 134 and the PR notes):**
+- a new start date earlier than the transfer date;
+- refunds are still checked against what is paid now (a back-dated refund could make a past
+  day's paid figure negative);
+- a future-dated transfer would need the roster and status changes deferred, so it is refused
+  rather than half-supported.
 
 ## 5. Open items
 

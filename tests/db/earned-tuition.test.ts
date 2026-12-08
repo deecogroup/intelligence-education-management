@@ -453,7 +453,8 @@ describe("inputs of the earned-tuition rule", () => {
         tx,
         sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'transfer_amount_transfer_fk'`,
       );
-      expect(fk.def).toBe("FOREIGN KEY (tenant_id, transfer_id, transfer_on) REFERENCES transfer(tenant_id, id, transfer_on)");
+      // 0053 widened it to the kind as well.
+      expect(fk.def).toBe("FOREIGN KEY (tenant_id, transfer_id, transfer_on, kind) REFERENCES transfer(tenant_id, id, transfer_on, kind)");
     });
   });
 

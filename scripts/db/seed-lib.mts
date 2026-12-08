@@ -401,8 +401,8 @@ async function seedWeek4(tx: Tx, t: SeedTenant): Promise<void> {
       })
       .returning({ id: transfer.id });
     await tx.insert(transferAmount).values([
-      { tenantId, branchId: x.branchId, transferId: tr.id, transferOn: x.transferOn, enrolmentId: x.fromEnrolmentId, direction: "out", amountVnd: 0 },
-      { tenantId, branchId: x.branchId, transferId: tr.id, transferOn: x.transferOn, enrolmentId: x.toEnrolmentId, direction: "in", amountVnd: 0 },
+      { tenantId, branchId: x.branchId, transferId: tr.id, transferOn: x.transferOn, kind: "course", enrolmentId: x.fromEnrolmentId, direction: "out", amountVnd: 0 },
+      { tenantId, branchId: x.branchId, transferId: tr.id, transferOn: x.transferOn, kind: "course", enrolmentId: x.toEnrolmentId, direction: "in", amountVnd: 0 },
     ]);
     await tx.execute(sql`select app_enrolment_end(${x.fromEnrolmentId}::uuid, ${x.transferOn}::date)`);
     await tx.insert(pause).values({

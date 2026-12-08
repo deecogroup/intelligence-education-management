@@ -7,6 +7,8 @@ import {
   course,
   enrolment,
   guardian,
+  refund,
+  transfer,
   student,
   studentGuardian,
   type ConsentScope,
@@ -182,6 +184,8 @@ export type ProfileEnrolment = {
   startDate: string;
   status: EnrolmentStatus;
   sessionsPurchased: number | null;
+  /** How a finished enrolment ended, from the transfer or approved refund record (shown as "Đã chuyển" / "Đã hoàn học phí"); null otherwise. Follows the caller's row-level security. */
+  endedBy: "transfer" | "refund" | null;
   /** Present only when the caller may see tuition at the enrolment's branch (AC5). */
   agreedPriceVnd?: number | null;
 };
@@ -333,6 +337,19 @@ export async function getStudentProfile(
         ]);
   const courseName = new Map(courses.map((c) => [c.id, c.name]));
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
+  const endedIds = enrolmentRows.filter((e) => e.status !== "active").map((e) => e.id);
+  const [transferred, refunded] =
+    endedIds.length === 0
+      ? [[], []]
+      : await Promise.all([
+          tx.select({ id: transfer.fromEnrolmentId }).from(transfer).where(inArray(transfer.fromEnrolmentId, endedIds)),
+          tx
+            .select({ id: refund.enrolmentId })
+            .from(refund)
+            .where(and(inArray(refund.enrolmentId, endedIds), eq(refund.status, "approved"), eq(refund.endsEnrolment, true))),
+        ]);
+  const transferredIds = new Set(transferred.map((r) => r.id));
+  const refundedIds = new Set(refunded.map((r) => r.id));
   const enrolments: ProfileEnrolment[] = enrolmentRows.map((e) => {
     const item: ProfileEnrolment = {
       id: e.id,
@@ -341,6 +358,7 @@ export async function getStudentProfile(
       startDate: e.startDate,
       status: e.status,
       sessionsPurchased: e.sessionsPurchased,
+      endedBy: transferredIds.has(e.id) ? "transfer" : refundedIds.has(e.id) ? "refund" : null,
     };
     if (canSeeTuition(e.branchId)) item.agreedPriceVnd = e.agreedPriceVnd;
     return item;

@@ -22,6 +22,7 @@ import { savePaymentSchedule } from "@/features/payment-schedules/service";
 import { runThenSyncOverdue } from "@/features/follow-ups/after-payment";
 import { correctEnrolmentPayment, recordEnrolmentPayment, voidEnrolmentPayment } from "@/features/payments/service";
 import { decideEnrolmentRefund, markStudentLeft, proposeEnrolmentRefund, requestEnrolmentRefund } from "@/features/refunds/service";
+import { listPlacementClasses, proposeEnrolmentTransfer, transferEnrolmentCommand } from "@/features/transfers/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { ok, type Result } from "@/lib/errors";
@@ -144,4 +145,23 @@ export async function refundProposalAction(input: unknown) {
 /** Issue #121 AC4: the refund ended the student's last enrolment; mark the student as left with a reason. */
 export async function markStudentLeftAction(input: unknown) {
   return run(markStudentLeft, input);
+}
+
+/**
+ * Issue #122: transfer an enrolment to another course or branch. One call per confirmation (the
+ * dialog's idempotency key). Like the payment commands, the overdue sync runs afterwards: the old
+ * enrolment ended (and may owe), the new one has a schedule to follow.
+ */
+export async function transferEnrolmentAction(input: unknown) {
+  return runPayment(transferEnrolmentCommand, input);
+}
+
+/** Issue #122 AC1: the proposed transfer for another transfer date. */
+export async function transferProposalAction(input: unknown) {
+  return run(proposeEnrolmentTransfer, input);
+}
+
+/** Issue #122 AC4: the classes of the new course at the new branch, to place the student in one. */
+export async function placementClassesAction(input: unknown) {
+  return run(listPlacementClasses, input);
 }
