@@ -237,7 +237,7 @@ export const AUDIT_ACTIONS = [
   "payment.voided",
   /**
    * Sales, a branch manager, an accountant or the owner saved an enrolment's payment schedule
-   * (issue #83, app_replace_payment_schedule, migration 0035): the instalments now add up to the
+   * (issue #83, app_replace_payment_schedule, migration 0036): the instalments now add up to the
    * agreed price. Entity = the `enrolment`; metadata: how many instalments the schedule has and
    * how many were added, changed and removed, and their total in VND (= the agreed price at the
    * time: a restricted tuition figure). Never dates or per-instalment amounts.

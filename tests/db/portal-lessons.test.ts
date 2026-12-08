@@ -459,7 +459,8 @@ describe("rollback of 0031", () => {
     (
       await tx`select (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace
                          and (proname like 'app_portal_student_lesson%' or proname = 'app_portal_student_syllabus_progress')) as fns,
-                      (select string_agg(tablename || '.' || policyname || ':' || array_to_string(roles, ','), ' ' order by 1)
+                      (select string_agg(tablename || '.' || policyname || ':' || array_to_string(roles, ','), ' '
+                                         order by tablename, policyname)
                          from pg_policies where schemaname = 'public' and tablename in ('lesson_report', 'exercise', 'attendance')
                           and cmd = 'SELECT') as pols`
     )[0] as { fns: number; pols: string };

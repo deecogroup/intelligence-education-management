@@ -17,6 +17,13 @@ export const OTP_CHANNELS = ["fake", "sms", "zalo"] as const;
 const IMPLEMENTED_OTP_CHANNELS: ReadonlySet<string> = new Set(["fake"]);
 
 /**
+ * Values of MESSAGE_CHANNEL: how the queue worker delivers family messages (#80). Only `fake`
+ * exists until the Zalo and SMS stories: it delivers nothing and keeps the rendered text on the
+ * message row for /dev/outbox.
+ */
+export const MESSAGE_CHANNEL_VALUES = ["fake"] as const;
+
+/**
  * Public development key for the email HMAC. Never used in production (parseEnv requires
  * AUTH_EMAIL_HMAC_KEY there). Rate-limit rows made with it reveal nothing a guess could not.
  */
@@ -98,6 +105,11 @@ const schema = z
     // in development and test, and codes disabled on staging and production. fake is refused
     // in production; sms and zalo are not implemented yet.
     OTP_CHANNEL: z.enum(OTP_CHANNELS).optional(),
+    // How the message queue worker delivers family messages (#80, ADR 0011): fake only until
+    // the Zalo and SMS stories. Unset means fake in development, test and staging (nothing ever
+    // reaches a real person from staging) and no channel in production, where the worker then
+    // records `channel_not_configured`. fake is refused in production.
+    MESSAGE_CHANNEL: z.enum(MESSAGE_CHANNEL_VALUES).optional(),
     // Sign-in (#5, 0004-auth §4). Key for HMAC-SHA256 of the normalised email in login_attempt
     // (rate limiting without storing emails). At least 32 characters, random, from the secret
     // store. Required when NODE_ENV=production; elsewhere a fixed, public development key is used.
@@ -166,6 +178,8 @@ const schema = z
       TRUSTED_PROXY_HOPS: value.TRUSTED_PROXY_HOPS ?? 0,
       AUTH_EMAIL_HMAC_KEY: value.AUTH_EMAIL_HMAC_KEY ?? DEV_EMAIL_HMAC_KEY,
       AUTH_INSECURE_DEV_COOKIE: value.AUTH_INSECURE_DEV_COOKIE === "1",
+      /** null = no delivery channel (production until Zalo/SMS exist): messages fail `channel_not_configured`. */
+      MESSAGE_CHANNEL: value.MESSAGE_CHANNEL ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
       /** null only where codes are disabled (staging/production without OTP_CHANNEL). */
       OTP_HMAC_KEY: value.OTP_HMAC_KEY ?? (devLike ? DEV_OTP_HMAC_KEY : null),
     };
@@ -193,6 +207,12 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     throw new Error(
       "OTP_CHANNEL=fake is not allowed when DEPLOY_ENV=production: one-time codes would never reach anyone. " +
         "Set OTP_CHANNEL to a real channel, or leave it unset to disable one-time codes.",
+    );
+  }
+  if (parsed.MESSAGE_CHANNEL === "fake" && parsed.DEPLOY_ENV === "production") {
+    throw new Error(
+      "MESSAGE_CHANNEL=fake is not allowed when DEPLOY_ENV=production: family messages would never reach anyone. " +
+        "Leave it unset until a real channel exists.",
     );
   }
   if (parsed.OTP_CHANNEL !== null && !IMPLEMENTED_OTP_CHANNELS.has(parsed.OTP_CHANNEL)) {

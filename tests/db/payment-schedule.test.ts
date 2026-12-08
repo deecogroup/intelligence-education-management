@@ -1,4 +1,4 @@
-// Payment schedule editing (issue #83, migration 0035), against the seeded database as the APP
+// Payment schedule editing (issue #83, migration 0036), against the seeded database as the APP
 // role (iem_app) unless stated otherwise. Tests run in rolled-back transactions, except the
 // concurrency tests, which commit on an enrolment without a schedule and remove what they wrote
 // again as the owner role.
@@ -632,10 +632,10 @@ describe("concurrency (committed on an enrolment without a schedule, then remove
   });
 });
 
-describe("rollback of 0035 (drizzle/down/0035_payment_schedule_edit.sql)", () => {
+describe("rollback of 0036 (drizzle/down/0036_payment_schedule_edit.sql)", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
-  const upSql = readFileSync(path.join(DIR, "0035_payment_schedule_edit.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-  const downSql = readFileSync(path.join(DIR, "down", "0035_payment_schedule_edit.sql"), "utf8");
+  const upSql = readFileSync(path.join(DIR, "0036_payment_schedule_edit.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
+  const downSql = readFileSync(path.join(DIR, "down", "0036_payment_schedule_edit.sql"), "utf8");
 
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });

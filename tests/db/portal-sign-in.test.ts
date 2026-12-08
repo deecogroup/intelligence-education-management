@@ -1181,7 +1181,13 @@ describe("staff policies unchanged", () => {
       "guardian.tenant_isolation": "PERMISSIVE ALL public",
       "portal_account.portal_account_staff_delete": "RESTRICTIVE DELETE public",
       "portal_account.portal_account_staff_insert": "RESTRICTIVE INSERT iem_app",
-      "portal_account.restricted_portal_identity": "RESTRICTIVE ALL public",
+      // 0033_message_render: the app keeps the rule; the owner role (definers) gets it per
+      // command, its SELECT also admitting the system actor (the message worker's link lookup).
+      "portal_account.portal_account_owner_delete": "RESTRICTIVE DELETE iem_owner",
+      "portal_account.portal_account_owner_insert": "RESTRICTIVE INSERT iem_owner",
+      "portal_account.portal_account_owner_select": "RESTRICTIVE SELECT iem_owner",
+      "portal_account.portal_account_owner_update": "RESTRICTIVE UPDATE iem_owner",
+      "portal_account.restricted_portal_identity": "RESTRICTIVE ALL iem_app",
       "portal_account.tenant_isolation": "PERMISSIVE ALL public",
       "portal_account_student.portal_account_student_owner": "RESTRICTIVE ALL iem_owner",
       "portal_account_student.portal_account_student_staff_delete": "RESTRICTIVE DELETE iem_app",
@@ -1253,10 +1259,13 @@ describe("SECURITY DEFINER inventory", () => {
       "app_import_used_records(p_job_id uuid)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
+      // 0033_message_render: the worker's fan-out targets and render values (system actor only).
+      "app_message_family_guardians(p_message_id uuid)",
       // 0030_message_queue: recipient resolution and the enqueue checks (architecture.md §4).
       "app_message_recipient(p_message_id uuid)",
       "app_message_recipient_in_branch(p_student_id uuid, p_guardian_id uuid, p_branch_id uuid)",
       "app_message_related_belongs(p_related_type text, p_related_id uuid, p_student_id uuid, p_branch_id uuid)",
+      "app_message_render_values(p_message_id uuid)",
       // 0029_next_session_day: the exercise due date default (same gate and switch as the pre-fill).
       "app_next_session_day(p_class_session_id uuid)",
       "app_next_student_codes(p_count integer)",
@@ -1276,7 +1285,7 @@ describe("SECURITY DEFINER inventory", () => {
       // 0032_payments: the only writers of payment, receipt, receipt_counter and payment accrual
       // requests (the app has SELECT only on them); bound by the tables' policies in the caller's context.
       "app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_payment_schedule_id uuid, p_idempotency_key uuid)",
-      // 0035_payment_schedule_edit: the only writer of payment_schedule (the app has SELECT only);
+      // 0036_payment_schedule_edit: the only writer of payment_schedule (the app has SELECT only);
       // bound by the table's policies in the caller's context.
       "app_replace_payment_schedule(p_enrolment_id uuid, p_expected_stamp text, p_instalments jsonb)",
       "app_session_absences(p_class_session_id uuid)",
@@ -1323,13 +1332,19 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_message_recipient", pinned, true, "s"],
       ["app_message_recipient_in_branch", pinned, true, "s"],
       ["app_message_related_belongs", pinned, true, "s"],
+      // 0033_message_render: the worker's render values (system actor only, read-only).
+      ["app_message_render_values", pinned, true, "s"],
+    ]);
+    // 0033_message_render: the worker's fan-out targets (system actor only, read-only).
+    expect(r.filter((x) => x.name.startsWith("app_message_family")).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      ["app_message_family_guardians", pinned, true, "s"],
     ]);
     // Added by 0032_payments: pinned, callable by the app, writing (volatile).
     expect(r.filter((x) => /^app_(record|void)_payment\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
       ["app_record_payment", pinned, true, "v"],
       ["app_void_payment", pinned, true, "v"],
     ]);
-    // Added by 0035_payment_schedule_edit: pinned, callable by the app, writing (volatile).
+    // Added by 0036_payment_schedule_edit: pinned, callable by the app, writing (volatile).
     expect(r.filter((x) => x.name.startsWith("app_replace_payment_schedule(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
       [pinned, true, "v"],
     ]);

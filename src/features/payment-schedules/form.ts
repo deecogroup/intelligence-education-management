@@ -4,7 +4,7 @@
 // - The editor keeps each instalment as typed text (due date `dd/MM/yyyy`, amount with or without
 //   thousand separators) and parses it with parseScheduleDraft() before saving; the server
 //   receives ISO dates and whole VND (ADR 0007) and validates them again with
-//   savePaymentScheduleSchema. The database (app_replace_payment_schedule, migration 0035) is the
+//   savePaymentScheduleSchema. The database (app_replace_payment_schedule, migration 0036) is the
 //   real control: sum, maximum, paid instalments, concurrency.
 // - AC1: without a schedule, one instalment of the whole agreed price due on the start date.
 // - AC2: the amounts must add up exactly to the agreed price; the message shows the difference.

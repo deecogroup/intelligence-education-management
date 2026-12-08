@@ -1,5 +1,6 @@
 # Local development only. Generated sample data only; never real customer data.
-# `docker compose up --build`: db -> migrate (one-shot: migrations + seed) -> app.
+# `docker compose up --build`: db -> migrate (one-shot: migrations, pg-boss schema + seed) -> app
+# and worker (message queue, fake channel).
 # The passwords below are local-only and match .env.example.
 services:
   db:
@@ -63,6 +64,26 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  worker:
+    # Message queue worker (#80): delivers queued family messages through the fake channel
+    # (nothing leaves the stack; delivered texts show on /dev/outbox).
+    build:
+      context: .
+      target: worker
+    environment:
+      # App role, like the web app (ADR 0011 §7): row-level security always applies.
+      DATABASE_URL: postgres://iem_app:dev_app_pw@db:5432/iem
+      # The image runs with NODE_ENV=production, so the same required variables as the app.
+      APP_ROOT_DOMAIN: localhost:3000
+      TRUSTED_PROXY_HOPS: "0"
+      AUTH_EMAIL_HMAC_KEY: local-compose-only-email-hmac-key-not-secret
+      # A local stack: the fake channel (MESSAGE_CHANNEL defaults to fake outside production).
+      DEPLOY_ENV: development
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
 volumes:
   db-data:

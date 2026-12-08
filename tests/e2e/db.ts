@@ -691,7 +691,7 @@ export async function instalmentsOf(t: SeedCenter, enrolmentId: string): Promise
 
 /**
  * Removes a schedule fixture: its enrolment (prices and instalments cascade) and student, and the
- * audit entries written about them (payment_schedule.changed would block rolling back 0035),
+ * audit entries written about them (payment_schedule.changed would block rolling back 0036),
  * removed as the database owner with FORCE RLS lifted inside one transaction.
  */
 export async function deleteScheduleFixture(t: SeedCenter, f: ScheduleFixture | undefined): Promise<void> {

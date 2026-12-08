@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import type { PaymentMethod, TuitionStatus, Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 
-// Slice A payment contract (issue #72, migration 0032; issue #83, migration 0035; architecture.md
+// Slice A payment contract (issue #72, migration 0032; issue #83, migration 0036; architecture.md
 // §4 "Migrated: payments" and "Migrated: payment schedule editing").
 // Thin wrappers over the database functions, which are the real control:
 // - app_record_payment() and app_void_payment() are the only writers of payment, receipt,
@@ -220,7 +220,7 @@ export async function getTuitionStatus(tx: Tx, enrolmentIds: readonly string[]):
   }));
 }
 
-// ===== Payment schedule (issue #83, migration 0035) ===========================================
+// ===== Payment schedule (issue #83, migration 0036) ===========================================
 
 /**
  * Constraint names app_replace_payment_schedule() and payment_schedule_guard put on their errors

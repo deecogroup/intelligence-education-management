@@ -1,4 +1,4 @@
--- Rollback of 0035_payment_schedule_edit. Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0036_payment_schedule_edit. Applied by `pnpm db:rollback` as the owner role.
 -- Restores 0032's app_record_payment and payment_schedule_guard, the app's INSERT and status
 -- UPDATE on payment_schedule, 0034's app_audit_action_category and the 0034 list of audit
 -- actions (= 0032's), and drops the three schedule functions. Instalment rows edited in place
@@ -9,7 +9,7 @@ ALTER TABLE "audit_log" NO FORCE ROW LEVEL SECURITY;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "audit_log" WHERE "action" = 'payment_schedule.changed') THEN
-    RAISE EXCEPTION 'audit_log has payment_schedule.changed entries; remove them by hand before rolling back 0035';
+    RAISE EXCEPTION 'audit_log has payment_schedule.changed entries; remove them by hand before rolling back 0036';
   END IF;
 END $$;
 ALTER TABLE "audit_log" FORCE ROW LEVEL SECURITY;

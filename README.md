@@ -22,7 +22,8 @@ as `iem_owner`. Create both roles and the `iem` database once, as a Postgres sup
 ```bash
 sudo -u postgres psql -v owner_password=dev_owner_pw -v app_password=dev_app_pw \
   -v db_name=iem -f scripts/db/bootstrap.sql
-pnpm db:migrate         # apply migrations (DATABASE_OWNER_URL)
+pnpm db:migrate         # apply migrations, sync message templates, install pg-boss (DATABASE_OWNER_URL)
+pnpm worker             # message queue worker (DATABASE_URL); fake channel, texts on /dev/outbox
 pnpm seed               # two fake centers (mau-a, mau-b), 2 branches each, one user per role
                         # (same as db:seed; --seed=<value> or IEM_SEED=<value> picks other fake names)
 pnpm db:rollback        # undo the last migration (--all to undo everything)
@@ -81,7 +82,7 @@ The standalone server
 ### With Docker only (no Node or pnpm needed)
 
 ```bash
-docker compose up --build      # db -> migrate (migrations + seed) -> app on http://localhost:3000
+docker compose up --build      # db -> migrate (migrations + seed) -> app on http://localhost:3000 + worker
 docker compose down            # stop; keeps the database volume
 docker compose down -v         # reset: deletes the database volume (roles, data, seed)
 docker compose run --rm migrate   # re-apply pending migrations and re-seed without restarting
@@ -99,6 +100,9 @@ What happens on `up`:
    Create your own test center if you want data to survive restarts.
 3. `app` starts only after `migrate` exits successfully, and connects as `iem_app`, so row-level
    security always applies.
+4. `worker` (Dockerfile stage `worker`, issue #80) starts after `migrate` too, as `iem_app`: it
+   delivers queued family messages through the fake channel (nothing leaves the stack); the
+   delivered texts show on `/dev/outbox` of each center.
 
 The passwords in `docker-compose.yml` are local-only and match `.env.example`, so host commands
 such as `pnpm test:db` work against the compose database too. If you have a volume from before
