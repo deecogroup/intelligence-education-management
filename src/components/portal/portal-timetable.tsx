@@ -90,11 +90,13 @@ export function PortalTimetableView({ data, upcoming }: { data: Ready; upcoming:
 
 function ClassCard({ item }: { item: PortalClassView }) {
   const t = useTranslations("portalHome");
+  // No teacher row when the name is null: the class has no teacher yet or the teacher has no
+  // display name, and families never see a teacher's legal name (#218, migration 0035).
   const rows: [string, string][] = [
     [t("classes.course"), item.courseName],
     [t("classes.branch"), item.branchName],
     [t("classes.room"), item.roomName ?? t("noRoom")],
-    [t("classes.teacher"), item.teacherName ?? t("noTeacher")],
+    ...(item.teacherName ? [[t("classes.teacher"), item.teacherName] as [string, string]] : []),
   ];
   return (
     <li className="flex flex-col gap-2 rounded-lg border bg-card p-4 text-card-foreground" data-testid="portal-class">

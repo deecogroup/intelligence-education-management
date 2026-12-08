@@ -286,7 +286,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `fullTime` / `partTime` | Toàn thời gian / Bán thời gian | | |
 | `employmentType` | Hình thức làm việc | Loại hợp đồng | Teacher profile: full time or part time. |
 | `branchesTaught` | Chi nhánh dạy | | Branches a teacher teaches at; always includes the home branch. |
-| `displayName` | Tên hiển thị với phụ huynh | Biệt danh | How parents and students see a teacher in the portal; empty = full name. |
+| `displayName` | Tên hiển thị với phụ huynh | Biệt danh | How parents and students see a teacher in the portal; empty = no teacher name in the portal (never the full name, #218). |
 | `linkedUser` | Người dùng liên kết | Tài khoản giáo viên | The staff login (role Giáo viên) linked to a teacher profile. |
 | `teacherActive` / `teacherInactive` | Đang dạy / Ngừng dạy | Đã xóa, nghỉ việc | Teacher profile status. Inactive teachers cannot be chosen for new classes. |
 
