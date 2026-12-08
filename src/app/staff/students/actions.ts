@@ -5,6 +5,7 @@
 // is `auth.forbidden` with a permission.denied audit entry (handleStaffAction).
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
+import { deleteAbsence, recordAbsence } from "@/features/absences/service";
 import {
   addGuardian,
   createStudent,
@@ -71,4 +72,13 @@ export async function lookupParentPhoneAction(phone: unknown) {
     if (!normalized) return ok({ guardian: null, children: [] });
     return ok(await lookupParentPhone(deps, ctx, normalized));
   }, phone);
+}
+
+/** Issue #96: record an announced absence (merged with overlapping ones). */
+export async function recordAbsenceAction(input: unknown) {
+  return run(recordAbsence, input);
+}
+/** Issue #96 AC5: delete an announced absence before it starts. */
+export async function deleteAbsenceAction(input: unknown) {
+  return run(deleteAbsence, input);
 }

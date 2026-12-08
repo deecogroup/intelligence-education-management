@@ -155,6 +155,13 @@
       "when": 1796690204664,
       "tag": "0022_student_care",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796690742064,
+      "tag": "0023_absence_audit",
+      "breakpoints": true
     }
   ]
 }

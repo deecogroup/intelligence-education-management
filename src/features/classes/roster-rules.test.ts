@@ -97,7 +97,7 @@ describe("leftDateProblem (issue #39 AC4)", () => {
   });
 });
 
-describe("joinedDateBounds and joinedDateProblem (defaults row 88)", () => {
+describe("joinedDateBounds and joinedDateProblem (defaults row 89)", () => {
   const today = "2026-12-08";
   it("owners and branch managers may back-date down to the class start; sales not before today", () => {
     expect(canBackDateJoin("owner")).toBe(true);

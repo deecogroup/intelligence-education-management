@@ -36,6 +36,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/students/new": { action: "write", resource: "students" },
   "/staff/students/[studentId]/edit": { action: "write", resource: "students" },
   "/staff/students/[studentId]/enrol": { action: "write", resource: "enrolments" },
+  "/staff/students/[studentId]/absences": { action: "write", resource: "students" },
   // Teacher shell (issue #40): the timetable screens are for teachers, the owner and branch
   // managers (who get a pointer to the teacher list); sales, accountant and HR are refused.
   // Teacher pages not listed here (the placeholder sections) are open to all staff.
@@ -61,6 +62,7 @@ const DYNAMIC_FILLS: Record<string, string> = {
   "/staff/students/[studentId]": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/edit": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/enrol": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
+  "/staff/students/[studentId]/absences": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
 };
 
 type StaffPage = { path: string; permission: SectionPermission; shell: ShellKind };

@@ -227,7 +227,15 @@ function Profile({ profile: p, timeZone, canEdit, canEnrol, t }: { profile: Stud
           <p className="text-sm text-muted-foreground">{t("profile.comingSoon")}</p>
         </Section>
         <Section title={t("profile.attendance")} testId="profile-attendance">
-          <p className="text-sm text-muted-foreground">{t("profile.comingSoon")}</p>
+          {canEdit ? (
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/staff/students/${p.id}/absences`} data-testid="profile-absences-link">
+                {t("absences.record")}
+              </Link>
+            </Button>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("profile.comingSoon")}</p>
+          )}
         </Section>
         <Section title={t("profile.messages")} testId="profile-messages">
           <p className="text-sm text-muted-foreground">{t("profile.comingSoon")}</p>

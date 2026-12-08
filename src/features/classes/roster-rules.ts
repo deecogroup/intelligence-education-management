@@ -1,5 +1,5 @@
 // Class roster rules (issue #39) that need no database: the default joined date and its bounds
-// (defaults row 88), the capacity decision (defaults row 24) and the left-date check. Shared by
+// (defaults row 89), the capacity decision (defaults row 24) and the left-date check. Shared by
 // the server (./roster.ts) and the roster tab, so the dialog warns with the rule the server enforces.
 import type { StaffRole } from "@/db/schema";
 import type { ErrorCode } from "@/lib/errors";
@@ -12,10 +12,10 @@ export function defaultJoinDate(today: string, classStartDate: string): string {
   return classStartDate > today ? classStartDate : today;
 }
 
-/** How far ahead a joined date may be when the class has no planned end date (defaults row 88). */
+/** How far ahead a joined date may be when the class has no planned end date (defaults row 89). */
 export const MAX_JOIN_AHEAD_DAYS = 365;
 
-/** Defaults row 88: owners and branch managers may back-date a joined date down to the class start. */
+/** Defaults row 89: owners and branch managers may back-date a joined date down to the class start. */
 export function canBackDateJoin(role: StaffRole): boolean {
   return role === "owner" || role === "branch_manager";
 }
@@ -33,7 +33,7 @@ export type JoinedDateBounds = {
   max: string;
 };
 
-/** Defaults row 88: the joined dates this role may choose for a class. */
+/** Defaults row 89: the joined dates this role may choose for a class. */
 export function joinedDateBounds(input: { today: string; startDate: string; plannedEndDate: string | null; role: StaffRole }): JoinedDateBounds {
   const firstDay = defaultJoinDate(input.today, input.startDate);
   const min = canBackDateJoin(input.role) ? input.startDate : firstDay;
