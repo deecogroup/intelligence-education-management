@@ -9,6 +9,7 @@ Decision records:
 - `docs/decisions/0007-api-conventions.md` – Server Actions vs Route Handlers, errors, pagination, wire formats, idempotency
 - `docs/decisions/0009-message-channels-and-deploy-env.md` – `DEPLOY_ENV`, `OTP_CHANNEL`, one-time code channel adapter, fake outbox, message send log
 - `docs/decisions/0010-portal-sign-in.md` – portal sign-in: eligibility, accounts created at sign-in, one-time code rules, portal sessions
+- `docs/decisions/0011-message-queue-and-templates.md` – pg-boss queue, message, templates and settings, enqueue by staff, signed portal links, `message_send_log` for one-time codes only
 
 ## 1. Tenancy model
 
@@ -89,8 +90,8 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 | `actorType` | `userId` / `role` | `branchIds` | Built by | Reaches |
 |---|---|---|---|---|
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
-| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, §4) and tenant-level rows; no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
-| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables, no student records, tuition or schedule writes (no role); commission and other helpers that name `system` (§5) |
+| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, `portal_link_token`, §4) and tenant-level rows; no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
+| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (except creating `portal_link_token` rows), no student records, tuition or schedule writes (no role); reads and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`); creates `portal_link_token` rows but reads, updates or deletes none; commission and other helpers that name `system` (§5) |
 | `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
 
 - A context with `userId: null` **must** say `anonymous` or `system`; there is no implicit
@@ -360,7 +361,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`), message queue (integrations) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit` |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
@@ -1062,6 +1063,56 @@ by the owner, a branch manager or sales at the job's branch. Tested as `iem_app`
   and later the message queue (under `withSystemActor`); no `INSERT ... RETURNING` (the
   owner-only SELECT policy would refuse it).
 
+### Migrated: message queue, templates and portal links (issue #74, `drizzle/0030_message_queue.sql`, ADR `0011`)
+
+Journal idx 28, tag `0030_message_queue` (snapshot chained to 0029's; number 0028 is unused). Rollback
+`drizzle/down/0030_message_queue.sql` is exact (drops the five tables with their rows and
+restores the three `0009` owner-role policies, then drops the functions those tables' policies
+and triggers use). No audit actions. Tested as `iem_app` in
+`tests/db/message-queue.test.ts`.
+
+| Table | Owner | Scope (RLS) | Extra restriction | App grants |
+|---|---|---|---|---|
+| `message_template_default` | Platform (integrations, content from ux-content #82) | none: platform data, no `tenant_id`, RLS forced | read by any app context with a tenant; written only by the owner role with no tenant context (`message_template_default_sync`, the template sync); trigger `message_template_default_guard`: a stored revision only switches `active` | S |
+| `message_template` | Platform | tenant | INSERT, UPDATE by the owner (`user` actor), INSERT stamped `created_by` = self; no DELETE (restrictive `USING (false)`); trigger `message_template_guard` (every role, incl. `iem_owner`): a stored revision only switches `active` | S I, U on `active`, `updated_at` |
+| `message_setting` | Platform | tenant | INSERT, UPDATE, DELETE by the owner only, stamped `updated_by` = self | S I D, U on `sending_mode`, `enabled`, `version`, `updated_by`, `updated_at` |
+| `message` | Platform | branch | SELECT: `system`, or owner and branch managers; INSERT: `system`, or owner, branch manager, accountant, sales, teacher, each only for the types of its role (`app_message_type_allowed`, `MESSAGE_TYPES_BY_ROLE`, ADR `0011` §3: no tuition messages from teachers), with `requested_by` = self and only a queued request (`params = '{}'`, `occasion = ''`; no text, status, channel, template, cost, provider id, error, attempt); for every actor the recipient belongs to the branch (`app_message_recipient_in_branch`: student's home branch or an enrolment there; a guardian linked to the student, and only for owner, branch manager, accountant, sales or `system`, so a teacher enqueues student recipients only); for staff the related record exists, is in the branch and belongs to the student (`app_message_related_belongs`); `related_type` in `MESSAGE_RELATED_TYPES`, the related type the message type's own (`message_type_related_check`, `MESSAGE_RELATED_TYPE_OF`) and a consent request only to a guardian (CHECKs, every actor); UPDATE: `system` only; DELETE: nobody (restrictive `USING (false)`); trigger `message_guard` (final statuses frozen, only delivery columns change, attempts never down, provider id and cost never replaced) | S I, U on the delivery columns |
+| `portal_link_token` | Platform (sign-in table) | tenant | SELECT, UPDATE: `anonymous` only; DELETE: `anonymous`, used or expired links only (cleanup); INSERT: `system` only (plain INSERT, no `RETURNING`); `expires_at` at most 30 days after `created_at` (CHECK); trigger `portal_link_token_guard` (new link unused, created now; then only `used_at` NULL to now() once and `expires_at` earlier) | S I D, U on `used_at`, `expires_at` |
+
+- **Idempotency** (#80 AC6): `message_idempotency_key`, `UNIQUE NULLS NOT DISTINCT (tenant_id,
+  related_type, related_id, message_type, occasion, recipient_kind, student_id, guardian_id)`.
+  Staff enqueue with `INSERT ... ON CONFLICT DO NOTHING` and without `RETURNING` (they cannot
+  read messages). Staff rows have `occasion = ''`, so one message per related record, type and
+  recipient; occasions (`d14`, `d7`) are for system reminder jobs.
+- **Params:** staff rows carry no `params`; the worker derives every template value from the
+  related record as `system` (ADR `0011` §3), so no staff context puts text in front of a family.
+- **Functions:** `app_message_rules(p_message_type text, p_at timestamptz DEFAULT now())
+  RETURNS TABLE (message_type, sending_mode, enabled, quiet_hours_start time, quiet_hours_end
+  time, time_zone, quiet_until timestamptz)` (invoker, pinned `search_path`; tenant settings
+  `messaging.quiet_hours_start_minute` / `_end_minute`, defaults 1260 / 420);
+  `app_message_recipient(p_message_id uuid) RETURNS TABLE (recipient_kind, phone, linked,
+  in_branch, message_recipient, recipient_allowed, student_status, messages_consent)` (definer,
+  `system` actor only; `phone` is NULL unless linked, in the branch and allowed by the student's
+  `message_recipient`; the consent request always goes to a guardian);
+  `app_message_recipient_in_branch(p_student_id, p_guardian_id, p_branch_id) RETURNS boolean`
+  (definer, boolean only, used by `message_insert`);
+  `app_message_related_belongs(p_related_type, p_related_id, p_student_id, p_branch_id) RETURNS
+  boolean` (definer, boolean only, under the caller's request context; bypasses only the
+  `iem_app`-only `class_enrolment_not_teacher` for the roster check, repeats
+  `absence_report_select`, and needs the tuition read right for an enrolment; used by
+  `message_insert` for staff; the worker re-checks every message before rendering and records
+  `related_mismatch`, ADR `0011` §3); `app_message_type_allowed(p_message_type) RETURNS
+  boolean` (invoker, the role × type table). For the definers the
+  owner-role policies `guardian_owner_select`, `student_guardian_owner_select`,
+  `consent_record_owner_select` admit `system` as well as `anonymous`; `iem_app` policies are
+  unchanged.
+- **Cascades:** `message` goes with its student or guardian (import undo deletes rows created by
+  mistake) and its tenant; `portal_link_token` with its portal account or message.
+- **TypeScript lists** (`schema.ts`): `MESSAGE_TYPES`, `CONSENT_EXEMPT_MESSAGE_TYPES`,
+  `MESSAGE_SENDING_MODES`, `MESSAGE_RECIPIENT_KINDS`, `MESSAGE_TEMPLATE_CHANNELS`,
+  `MESSAGE_RELATED_TYPES`, `MESSAGE_RELATED_TYPE_OF`, `MESSAGE_TYPES_BY_ROLE`, `MESSAGE_STATUSES`, `MESSAGE_FINAL_STATUSES`, `MESSAGE_ERRORS`,
+  `MESSAGE_QUIET_HOURS_*_SETTING`, `MESSAGE_QUIET_HOURS_DEFAULTS`.
+
 ### Migrated: student list and profile (issue #32, `drizzle/0014_student_list_and_profile.sql`)
 
 - `app_fold_text(text)`: the shared database helper for accent- and case-insensitive search
@@ -1567,6 +1618,14 @@ app_next_session_day(p_class_session_id uuid) RETURNS date  -- SECURITY DEFINER;
 - **Own statements from former branches** (`0006` §2): teachers and sales see their own pay or
   commission rows only for branches currently in their list. Decide with the first pay story
   whether to add an own-rows clause to the select policy.
+- **Message approval and retry** (ADR `0011`): `waiting_approval` messages need an UPDATE path
+  for owners and branch managers (week 4, with the template editor and log screen), and a manual
+  retry of a `failed` message needs `message_guard` relaxed for that transition. The log screen
+  also decides whether other roles read messages (#74 denies them in week 3). The weekly owner
+  summary (week 5) needs a staff recipient kind. A staff "resend" needs its own path (staff rows
+  have `occasion = ''`); teacher-triggered guardian messages (absent notice) need either a
+  definer that enqueues for a student's linked guardians or the worker fanning out a student
+  request (#80 asks the architect).
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.
