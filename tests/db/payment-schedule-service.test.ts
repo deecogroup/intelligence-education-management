@@ -114,6 +114,13 @@ describe("getEnrolmentSchedule (AC1, AC5, AC6)", () => {
     const m = await inRollback(ctx("branch_manager"), (tx) => listEnrolmentSchedules(tx, ctx("branch_manager"), [{ id: PAY1.enrolmentId }, { id: PAY2.enrolmentId }, { id: FREE.id }]));
     expect([...m.keys()].sort()).toEqual([PAY1.enrolmentId, FREE.id].sort());
   });
+
+  it("lists no schedule for teacher or HR (AC6: tuition is restricted)", async () => {
+    for (const role of ["teacher", "hr"] as const) {
+      const m = await inRollback(ctx(role), (tx) => listEnrolmentSchedules(tx, ctx(role), [{ id: PAY1.enrolmentId }, { id: PAY2.enrolmentId }, { id: FREE.id }]));
+      expect(m.size, role).toBe(0);
+    }
+  });
 });
 
 describe("savePaymentSchedule (AC2-AC6)", () => {

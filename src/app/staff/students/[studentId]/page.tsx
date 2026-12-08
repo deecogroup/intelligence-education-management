@@ -75,6 +75,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       profile={profile.p}
       timeZone={profile.timeZone}
       schedules={profile.schedules}
+      showSchedules={can(session, "read", "tuition", profile.p.branchId)}
       canEdit={can(session, "write", "students", profile.p.branchId)}
       canEnrol={can(session, "write", "enrolments", profile.p.branchId)}
       t={t}
@@ -89,6 +90,7 @@ function Profile({
   profile: p,
   timeZone,
   schedules,
+  showSchedules,
   canEdit,
   canEnrol,
   t,
@@ -97,6 +99,8 @@ function Profile({
   profile: StudentProfile;
   timeZone: string;
   schedules: Map<string, PaymentSchedule>;
+  /** Tuition readers only (issue #83 AC6): HR and teachers get no schedule section at all. */
+  showSchedules: boolean;
   canEdit: boolean;
   canEnrol: boolean;
   t: T;
@@ -265,6 +269,7 @@ function Profile({
         </Section>
 
         {/* Payment schedules (issue #83 AC5); attendance (slice B) and messages come later. */}
+        {showSchedules ? (
         <Section title={ts("title")} testId="profile-payments" className="lg:col-span-2">
           {scheduled.length === 0 ? (
             <p className="text-sm text-muted-foreground">{ts("profileEmpty")}</p>
@@ -298,6 +303,7 @@ function Profile({
             </ul>
           )}
         </Section>
+        ) : null}
         <Section title={t("profile.attendance")} testId="profile-attendance">
           {canEdit ? (
             <Button asChild variant="outline" size="sm">
