@@ -349,6 +349,79 @@ export async function correctPayment(
   return out;
 }
 
+/**
+ * Constraint names of the payment-history import functions (#87, migration 0048; architecture.md §4
+ * "Migrated: payment history import"), for mapping to domain errors. `code` is the SQLSTATE. The
+ * errors the check step catches first (amount, note, date, receipt number length) are row errors;
+ * the rest are programming errors or 403 / 409.
+ */
+export const PAYMENT_IMPORT_DB_ERRORS = {
+  /** 42501: not signed-in staff, role not in payments.record_roles, or no tuition write at the branch. */
+  role: "payment_import_role",
+  /** 23514: amount not 1 to 999 999 999 999. */
+  amount: "payment_amount_vnd_check",
+  /** 23514: note over 500 characters. */
+  note: "payment_note_check",
+  /** 23514: paid_at before 2000 or more than five minutes ahead. */
+  paidAt: "payment_paid_at_check",
+  /** 23514: receipt number over 50 characters. */
+  externalReceiptNumber: "payment_external_receipt_number_check",
+  /** P0002: row not visible; 23514: the row's job is not a payments job committed by this transaction. */
+  job: "payment_import_job",
+  /** P0002: the import row is not visible. */
+  row: "payment_import_row",
+  /** 23514: the row is not `valid`, or already has a payment. */
+  rowStatus: "payment_import_row_status",
+  /** 23503: enrolment not visible (removed or moved since the check): 409, check again. */
+  enrolmentNotFound: "payment_enrolment_fk",
+  /** 23514: enrolment at another branch than the job. */
+  branch: "payment_import_branch",
+  /** 23514: method not in PAYMENT_METHODS (map unknown to `other` first). */
+  method: "payment_method_check",
+} as const;
+
+export type ImportPaymentInput = {
+  /** The checked `valid` import_row of a payments job committed by this transaction. */
+  importRowId: string;
+  enrolmentId: string;
+  /** Whole VND, 1 to MAX_PAYMENT_VND. */
+  amountVnd: number;
+  method: PaymentMethod;
+  /** Start of the paid day in the tenant's time zone; 2000 or later, not in the future. */
+  paidAt: Date;
+  /** Trimmed by the database, at most 500 characters; blank = none. Never audited. */
+  note?: string | null;
+  /** The receipt number from the file (trimmed, at most 50 characters); kept as is, never a receipt of ours. */
+  externalReceiptNumber?: string | null;
+};
+
+/**
+ * Writes one past payment of a payment-history import (#87): no receipt, no receipt counter, no
+ * commission accrual request. One call per file row inside the transaction that set the job
+ * committed. Writes no audit entry (the job's import.committed entry is the trail).
+ */
+export async function importPayment(tx: Tx, input: ImportPaymentInput): Promise<{ paymentId: string; branchId: string }> {
+  if (!Number.isSafeInteger(input.amountVnd)) {
+    throw new RangeError("amountVnd must be a whole number of VND");
+  }
+  const [r] = (await tx.execute(
+    sql`select * from app_import_payment(${input.importRowId}::uuid, ${input.enrolmentId}::uuid, ${input.amountVnd}::bigint,
+                                         ${input.method}, ${input.paidAt.toISOString()}::timestamptz, ${input.note ?? null}::text,
+                                         ${input.externalReceiptNumber ?? null}::text)`,
+  )) as unknown as { payment_id: string; branch_id: string }[];
+  return { paymentId: r.payment_id, branchId: r.branch_id };
+}
+
+/**
+ * Deletes the payments of an undone payments job (the one DELETE a payment allows) and returns how
+ * many it removed. The job must be set `undone` by this transaction first; the caller compares the
+ * count with the job's imported rows.
+ */
+export async function undoImportedPayments(tx: Tx, jobId: string): Promise<number> {
+  const [r] = (await tx.execute(sql`select app_import_undo_payments(${jobId}::uuid) as n`)) as unknown as { n: number | string }[];
+  return Number(r.n);
+}
+
 export type PaymentLine = {
   paymentId: string;
   enrolmentId: string;
@@ -361,8 +434,13 @@ export type PaymentLine = {
   createdAt: Date;
   recordedBy: string;
   recordedByName: string | null;
+  /** Null for a payment from a payment-history import (#87): it has no receipt of ours. */
   receiptId: string | null;
   receiptNumber: string | null;
+  /** The payment-history import that wrote this payment (#87), else null. */
+  importJobId: string | null;
+  /** The receipt number the branch's own file gave an imported payment (#87 AC4), else null. */
+  externalReceiptNumber: string | null;
   /** Set when voided: the line is shown struck through, with voidReason on hover or tap (AC6). */
   voidedAt: Date | null;
   voidedBy: string | null;
@@ -387,6 +465,8 @@ type PaymentLineRow = {
   recorded_by_name: string | null;
   receipt_id: string | null;
   receipt_number: string | null;
+  import_job_id: string | null;
+  external_receipt_number: string | null;
   voided_at: string | null;
   voided_by: string | null;
   voided_by_name: string | null;
@@ -425,6 +505,8 @@ export async function listEnrolmentPayments(tx: Tx, enrolmentIds: readonly strin
       recordedByName: x.recorded_by_name,
       receiptId: x.receipt_id,
       receiptNumber: x.receipt_number,
+      importJobId: x.import_job_id,
+      externalReceiptNumber: x.external_receipt_number,
       voidedAt: date(x.voided_at),
       voidedBy: x.voided_by,
       voidedByName: x.voided_by_name,

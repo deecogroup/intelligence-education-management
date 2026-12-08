@@ -10,6 +10,7 @@ import type { CheckSummary } from "@/features/import/check";
 import { commitErrorView } from "@/features/import/step-errors";
 import type { ImportFieldKey } from "@/features/import/fields";
 import type { CommitCounts, CommittedRow } from "@/features/import/repository";
+import { formatVnd } from "@/lib/format/money";
 import { useImportErrorText } from "./use-error-text";
 
 const OUTCOME_BADGE = { created: "success", filled: "secondary", skipped: "outline" } as const;
@@ -82,9 +83,18 @@ export function ConfirmStep({
   }
 
   const enrolments = kind === "enrolments";
+  const payments = kind === "payments";
   const syllabus = kind === "syllabus";
   const e = summary.enrolments;
-  const items = syllabus
+  const pay = summary.payments;
+  const items = payments
+    ? [
+        t("commit.willCreatePayments", { count: pay?.toCreate ?? 0, enrolments: pay?.enrolments ?? 0, total: formatVnd(pay?.totalVnd ?? 0) }),
+        ...((pay?.unknownMethod ?? 0) > 0 ? [t("commit.willUnknownMethod", { count: pay?.unknownMethod ?? 0 })] : []),
+        ...((pay?.overpaid ?? 0) > 0 ? [t("commit.willOverpaid", { count: pay?.overpaid ?? 0 })] : []),
+        t("commit.willSkip", { count: summary.skipped }),
+      ]
+    : syllabus
     ? [t("commit.willCreateLessons", { count: s?.lessonsToCreate ?? 0 }), t("commit.willSkip", { count: summary.skipped })]
     : enrolments
     ? [
@@ -106,7 +116,7 @@ export function ConfirmStep({
       <p className="text-sm">
         {syllabus
           ? t("commit.introSyllabus", { course: course?.name ?? "—" })
-          : t(enrolments ? "commit.introEnrolments" : "commit.intro", { branch: branchName })}
+          : t(payments ? "commit.introPayments" : enrolments ? "commit.introEnrolments" : "commit.intro", { branch: branchName })}
       </p>
       <ul className="flex list-disc flex-col gap-1 pl-5 text-sm" data-confirm-counts>
         {items.map((text) => (
@@ -153,6 +163,8 @@ export function ConfirmStep({
       )}
       {syllabus ? (
         <p className="text-sm text-muted-foreground">{t("commit.syllabusNote")}</p>
+      ) : payments ? (
+        <p className="text-sm text-muted-foreground">{t("commit.paymentNote")}</p>
       ) : enrolments ? (
         <p className="text-sm text-muted-foreground">{t("commit.enrolmentNote")}</p>
       ) : (
@@ -262,11 +274,13 @@ export function ResultStep({
   return (
     <section aria-labelledby={`${ids}-result`} className="flex flex-col gap-4">
       <h2 id={`${ids}-result`} className="text-lg font-medium">{t("steps.result")}</h2>
-      <p role="status" className="text-sm">{t(kind === "enrolments" ? "result.doneEnrolments" : "result.done", { branch: branchName })}</p>
+      <p role="status" className="text-sm">{t(kind === "payments" ? "result.donePayments" : kind === "enrolments" ? "result.doneEnrolments" : "result.done", { branch: branchName })}</p>
       <dl aria-label={t("result.title")} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        {(kind === "enrolments"
-          ? (["enrolmentsCreated", "enrolledCount", "pricesUnknown", "skipped"] as const)
-          : (["created", "filled", "familiesCreated", "familiesReused", "skipped"] as const)
+        {(kind === "payments"
+          ? (["paymentsCreated", "skipped"] as const)
+          : kind === "enrolments"
+            ? (["enrolmentsCreated", "enrolledCount", "pricesUnknown", "skipped"] as const)
+            : (["created", "filled", "familiesCreated", "familiesReused", "skipped"] as const)
         ).map((key) => (
           <div key={key} className="rounded-md border p-3" data-result={key}>
             <dt className="text-xs text-muted-foreground">{t(`result.${key}`)}</dt>

@@ -6,6 +6,7 @@ import { CommitConflict, commitImport, markImportFailed } from "@/features/impor
 import { failure, importJobRoute } from "@/features/import/route-support";
 import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { requireStaffRoute } from "@/lib/auth";
+import { PAYMENT_IMPORT_DB_ERRORS } from "@/modules/records";
 import { errorResponse } from "@/lib/errors";
 import { handleStaffRoute, isForbiddenError } from "@/lib/permissions";
 
@@ -34,6 +35,10 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
       // Syllabus replace (#91): a replaced lesson was taught or reported after the check (the
       // foreign key refused its delete; rolled back). Check again: only append is offered then.
       if (sqlState(e) === "23503" && LESSON_IN_USE.has(constraintName(e) ?? "")) return errorResponse("import.lessons_taught");
+      // Payment imports (#87): an enrolment removed or moved since the check (rolled back): check again.
+      if (sqlState(e) === "23503" && constraintName(e) === PAYMENT_IMPORT_DB_ERRORS.enrolmentNotFound) return errorResponse("import.check_changed");
+      // The role or branch right changed under the commit (the database checked it again).
+      if (sqlState(e) === "42501" && constraintName(e) === PAYMENT_IMPORT_DB_ERRORS.role) return errorResponse("auth.forbidden");
       // Lost a race (a code or a parent phone saved by someone else meanwhile, a serialization
       // failure or deadlock): rolled back and safe to retry after checking again.
       if (RETRYABLE.has(sqlState(e) ?? "")) {

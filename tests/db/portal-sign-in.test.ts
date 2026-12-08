@@ -1258,6 +1258,10 @@ describe("SECURITY DEFINER inventory", () => {
       "app_find_guardian_by_phone(p_phone text)",
       "app_guardian_is_unlinked(p_guardian_id uuid)",
       "app_import_match_students(p_phones text[])",
+      // 0048_payment_import (#87): the writer of a payment-history import and its undo (the app has
+      // no INSERT or DELETE on payment); bound by the tables' policies in the caller's context.
+      "app_import_payment(p_import_row_id uuid, p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_external_receipt_number text)",
+      "app_import_undo_payments(p_job_id uuid)",
       "app_import_used_records(p_job_id uuid)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
@@ -1304,6 +1308,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_student_codes_taken(p_codes text[])",
       // 0040_portal_links (#230 item 3): the tenant's subdomain for the portal address (system actor only).
       "app_tenant_subdomain()",
+      // 0032, replaced by 0038, 0041 and 0048 (#87: no payment_voided request for an imported payment).
       "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
       "class_session_busy_sync()",
@@ -1367,6 +1372,11 @@ describe("SECURITY DEFINER inventory", () => {
     expect(r.filter((x) => /^app_(record|void)_payment\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
       ["app_record_payment", pinned, true, "v"],
       ["app_void_payment", pinned, true, "v"],
+    ]);
+    // Added by 0048_payment_import: pinned, callable by the app, writing (volatile).
+    expect(r.filter((x) => /^app_import_(payment|undo_payments)\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      ["app_import_payment", pinned, true, "v"],
+      ["app_import_undo_payments", pinned, true, "v"],
     ]);
     // Added by 0036_payment_schedule_edit: pinned, callable by the app, writing (volatile).
     expect(r.filter((x) => x.name.startsWith("app_replace_payment_schedule(")).map((f) => [f.config, f.app, f.volatility])).toEqual([

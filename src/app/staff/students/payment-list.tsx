@@ -63,6 +63,7 @@ export function PaymentList({ items, today, backdateNoteDays, testId = "payment-
             <span className="text-sm text-muted-foreground tabular-nums">
               {t(`methods.${p.method}`)} · {formatDate(p.paidOn)}
             </span>
+            {p.imported ? <Badge variant="outline" data-testid="payment-imported-mark">{tl("importedMark")}</Badge> : null}
             {p.voided ? <Badge variant="secondary">{tl("voidedMark")}</Badge> : null}
           </div>
           <p className="text-sm text-muted-foreground">{tl("recordedBy", { name: p.recordedByName ?? "—" })}</p>
@@ -71,6 +72,11 @@ export function PaymentList({ items, today, backdateNoteDays, testId = "payment-
             <Link href={`/staff/receipts/${p.receiptId}`} className={`${anchor} self-start tabular-nums`} data-testid="payment-receipt-link">
               {tl("viewReceipt", { number: p.receiptNumber })}
             </Link>
+          ) : null}
+          {p.imported && p.externalReceiptNumber ? (
+            <p className="text-sm text-muted-foreground tabular-nums" data-testid="payment-external-receipt">
+              {tl("externalReceipt", { number: p.externalReceiptNumber })}
+            </p>
           ) : null}
           {p.corrects ? (
             <a href={`#payment-${p.corrects.id}`} className={`${anchor} self-start`} data-testid="payment-corrects-link">

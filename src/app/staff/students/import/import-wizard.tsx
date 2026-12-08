@@ -47,11 +47,14 @@ function InlineError({ message }: { message: string | null }) {
  */
 export function ImportWizard({
   branches,
+  paymentBranches = [],
   defaultBranchId,
   branchNames,
   courses = [],
 }: {
   branches: Branch[];
+  /** Branches where the user may import payment history (#87: tuition rights and payments.record_roles). */
+  paymentBranches?: Branch[];
   defaultBranchId?: string;
   branchNames: Record<string, string>;
   /** Courses whose syllabus the user may import (#91); empty hides the syllabus kind. */
@@ -60,10 +63,18 @@ export function ImportWizard({
   const t = useTranslations("import");
   const errorText = useImportErrorText();
   const ids = useId();
-  const [branchId, setBranchId] = useState(defaultBranchId ?? branches[0]?.id ?? "");
-  const [kind, setKind] = useState<ImportKind>("students");
+  // Students, enrolments and syllabus need the import right; payments (#87) the tuition rights.
+  const kinds: readonly ImportKind[] = [
+    ...(branches.length > 0 ? (courses.length > 0 ? (["students", "enrolments", "syllabus"] as const) : (["students", "enrolments"] as const)) : []),
+    ...(paymentBranches.length > 0 ? (["payments"] as const) : []),
+  ];
+  const [chosenBranchId, setBranchId] = useState(defaultBranchId ?? "");
+  const [chosenKind, setKind] = useState<ImportKind>(kinds[0] ?? "students");
+  const kind = kinds.includes(chosenKind) ? chosenKind : (kinds[0] ?? "students");
+  const kindBranches = kind === "payments" ? paymentBranches : branches;
+  // Each kind offers its own branches; the choice falls back to the first one offered.
+  const branchId = kindBranches.some((b) => b.id === chosenBranchId) ? chosenBranchId : (kindBranches[0]?.id ?? "");
   const [courseId, setCourseId] = useState(courses[0]?.id ?? "");
-  const kinds: readonly ImportKind[] = courses.length > 0 ? ["students", "enrolments", "syllabus"] : ["students", "enrolments"];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
@@ -134,7 +145,7 @@ export function ImportWizard({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {branches.map((b) => (
+                {kindBranches.map((b) => (
                   <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
                 ))}
               </SelectContent>
@@ -143,7 +154,7 @@ export function ImportWizard({
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${ids}-kind`}>{t("upload.kind")}</Label>
             <Select value={kind} onValueChange={(v) => setKind(v as ImportKind)}>
-              <SelectTrigger id={`${ids}-kind`} aria-describedby={kind === "enrolments" ? `${ids}-kind-hint` : undefined}>
+              <SelectTrigger id={`${ids}-kind`} aria-describedby={kind === "enrolments" || kind === "payments" ? `${ids}-kind-hint` : undefined}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -152,8 +163,8 @@ export function ImportWizard({
                 ))}
               </SelectContent>
             </Select>
-            {kind === "enrolments" && (
-              <p id={`${ids}-kind-hint`} className="text-sm text-muted-foreground">{t("upload.kindHint")}</p>
+            {(kind === "enrolments" || kind === "payments") && (
+              <p id={`${ids}-kind-hint`} className="text-sm text-muted-foreground">{t(kind === "payments" ? "upload.paymentsHint" : "upload.kindHint")}</p>
             )}
           </div>
           {kind === "syllabus" && (
@@ -201,7 +212,7 @@ export function ImportWizard({
         course={uploaded.course}
         totalRows={uploaded.preview.totalRows}
         branchNames={branchNames}
-        branchName={branches.find((b) => b.id === branchId)?.name ?? branchNames[branchId] ?? "—"}
+        branchName={kindBranches.find((b) => b.id === branchId)?.name ?? branchNames[branchId] ?? "—"}
         onBack={() => setChecking(false)}
         onRestart={() => {
           setChecking(false);
@@ -225,7 +236,8 @@ export function ImportWizard({
       <p className="text-sm text-muted-foreground">
         {t("map.intro")} {uploaded.mappingSource === "saved" ? t("map.saved") : t("map.suggested")}
       </p>
-      {uploaded.kind === "enrolments" && <p className="text-sm text-muted-foreground">{t("map.studentKeyHint")}</p>}
+      {(uploaded.kind === "enrolments" || uploaded.kind === "payments") && <p className="text-sm text-muted-foreground">{t("map.studentKeyHint")}</p>}
+      {uploaded.kind === "payments" && <p className="text-sm text-muted-foreground">{t("map.paymentHint")}</p>}
 
       <ul className="flex flex-col divide-y rounded-md border">
         {preview.headers.map((header, i) => (

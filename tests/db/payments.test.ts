@@ -841,6 +841,9 @@ describe("rollback of 0032 (drizzle/down/0032_payments.sql)", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
   const upSql = readFileSync(path.join(DIR, "0032_payments.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
   const downSql = readFileSync(path.join(DIR, "down", "0032_payments.sql"), "utf8");
+  // 0048 (payment imports) references payment from import_row: roll it back first, as
+  // `pnpm db:rollback` would (newest first).
+  const down0048 = readFileSync(path.join(DIR, "down", "0048_payment_import.sql"), "utf8");
 
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
@@ -879,6 +882,7 @@ describe("rollback of 0032 (drizzle/down/0032_payments.sql)", () => {
       await tx.unsafe(`ALTER TABLE commission_accrual_job NO FORCE ROW LEVEL SECURITY; DELETE FROM commission_accrual_job;
                        ALTER TABLE receipt NO FORCE ROW LEVEL SECURITY; DELETE FROM receipt;
                        ALTER TABLE payment NO FORCE ROW LEVEL SECURITY; DELETE FROM payment;`);
+      await tx.unsafe(down0048);
       await tx.unsafe(downSql);
       const down = await tables(tx);
       const action = (await tx`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'audit_log_action_check'`)[0].d as string;

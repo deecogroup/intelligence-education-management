@@ -275,14 +275,14 @@ export const TENANT_SETTINGS = {
     options: ["nearest", "up", "down"],
     default: "nearest",
   },
-  /** Defaults row 45: who records payments (app_record_payment, 0032/0038). */
+  /** Defaults rows 45 and 109: who records payments (app_record_payment, 0032/0038) and imports or undoes payment history (0048). */
   "payments.record_roles": {
     kind: "role_list",
     group: "tuition",
     defaultsRow: 45,
     scope: "center",
     managerVisible: true,
-    usedBy: [84],
+    usedBy: [84, 87],
     db: "sql",
     options: TUITION_ROLES,
     default: ["owner", "branch_manager", "accountant", "sales"],

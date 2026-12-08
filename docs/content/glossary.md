@@ -235,10 +235,12 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `paymentNote` | Ghi chú | | Optional note on a payment; required when the payment date is more than `payments.backdate_note_days` days back (issue #84 AC5). |
 | `amountPaid` | Số tiền đã đóng | Đã thu | Sum of an enrolment's payments that are not voided (issue #83/#84). |
 | `creditBalance` | Đóng dư | Tiền thừa, dư nợ, số dư | A negative balance: paid more than the agreed price (issue #84 AC2). Shown with the positive amount, e.g. "Đóng dư: 500.000 ₫". |
-| `cash` / `bankTransfer` / `card` | Tiền mặt / Chuyển khoản / Thẻ | | |
+| `cash` / `bankTransfer` / `card` / `other` | Tiền mặt / Chuyển khoản / Thẻ / Khác | | `other` is the fourth method: used for imported payments whose method the file does not give or we do not recognise (issue #87). Not offered when recording a payment at the desk. |
 | `receipt` | Phiếu thu | Biên lai, hóa đơn | "Hóa đơn" is the tax invoice. |
 | `receiptVoided` | Đã hủy | Đã huỷ, Vô hiệu, Xóa | The mark on the receipt of a voided payment (issue #85 AC4; the issue's "huỷ" follows the glossary spelling "hủy"). The receipt keeps its number. |
 | `receiptNumber` | Số phiếu thu | Mã phiếu | Heading "Phiếu thu số PT-2026-000123"; on the paper "Số phiếu thu: PT-2026-000123". |
+| `externalReceiptNumber` | Số phiếu thu trong file | Mã phiếu cũ, số biên lai | The receipt number written in an imported file (issue #87), kept for lookup only. Always say "trong file" so it is not confused with our own `receiptNumber` ("Số phiếu thu", PT-…). Shown as "Số phiếu thu trong file: …". |
+| `importedFromFile` | Nhập từ file | Import, đã import, nhập tay | Mark (badge) on a payment that came from an import, not from the desk; it has no system receipt (issue #87). Matches the menu term "Nhập từ Excel"; "file" because CSV is accepted too. |
 | `amountInWords` | Bằng chữ | | The amount in Vietnamese words on the receipt, first letter capitalised ("Một triệu năm trăm nghìn đồng"). Four is read "bốn" (21 "hai mươi mốt", 25 "hai mươi lăm"). |
 | `recordedBy` | Người ghi nhận | Người thu, Thu ngân | Who recorded the payment, shown on the receipt. |
 | `voidPayment` | Hủy thanh toán | Xóa thanh toán, Huỷ | Issue #86. The payment stays, shown struck through; never "xóa". Spelling "hủy". |

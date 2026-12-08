@@ -3,14 +3,15 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { headers } from "next/headers";
-import { branchNames, importBranches, importHistoryRows, importWizardEnabled, syllabusImportCourses } from "@/features/import/runtime";
+import { branchNames, importBranches, importHistoryRows, importWizardEnabled, paymentImportBranches, syllabusImportCourses } from "@/features/import/runtime";
 import { requireStaff } from "@/lib/auth";
-import { checkPageAccess, getBranchScope } from "@/lib/permissions";
+import { can, checkPageAccess, getBranchScope } from "@/lib/permissions";
 import { ImportHistory } from "./import-history";
 import { ImportWizard } from "./import-wizard";
 
 // Office staff screen (desktop-first, works at 375 px). Behind FEATURE_IMPORT_WIZARD.
-// Owner, branch managers and sales, for their own branches (issue #6); others see a refusal.
+// Owner, branch managers and sales, for their own branches (issue #6); the accountant for payment
+// history only (#87); others see a refusal.
 export default function ImportPage() {
   return (
     <Suspense>
@@ -24,7 +25,8 @@ async function ImportPageContent() {
   if (!importWizardEnabled()) notFound();
   const t = await getTranslations("import");
   const heading = <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>;
-  if (!(await checkPageAccess(session, "write", "import"))) {
+  // Payment imports (#87) need tuition rights, not the import right: the accountant has those only.
+  if (!can(session, "write", "tuition") && !(await checkPageAccess(session, "write", "import"))) {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         {heading}
@@ -35,8 +37,9 @@ async function ImportPageContent() {
   // Active branches where the role may import (permission map), for the picker.
   // Names of every branch, to name the branch of an existing student in the check step.
   // Courses whose syllabus the user may import (#91); the kind is offered only when there is one.
-  const [branches, scope, names, history, courses] = await Promise.all([
+  const [branches, paymentBranches, scope, names, history, courses] = await Promise.all([
     importBranches(session),
+    paymentImportBranches(session),
     getBranchScope(),
     branchNames(session.ctx),
     importHistoryRows(session, await headers()),
@@ -44,11 +47,11 @@ async function ImportPageContent() {
   ]);
   // Start on the branch chosen in the switcher, when one is chosen and offered here.
   const defaultBranchId =
-    scope.selected && branches.some((b) => b.id === scope.selected) ? scope.selected : undefined;
+    scope.selected && [...branches, ...paymentBranches].some((b) => b.id === scope.selected) ? scope.selected : undefined;
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       {heading}
-      <ImportWizard branches={branches} defaultBranchId={defaultBranchId} branchNames={names} courses={courses} />
+      <ImportWizard branches={branches} paymentBranches={paymentBranches} defaultBranchId={defaultBranchId} branchNames={names} courses={courses} />
       <ImportHistory items={history} branchNames={names} />
     </div>
   );

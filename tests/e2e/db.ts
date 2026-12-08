@@ -1016,6 +1016,61 @@ export async function makePaymentOlder(t: SeedCenter, paymentId: string): Promis
   }
 }
 
+/** Payments of an enrolment with their import marks (issue #87), oldest first; `receipts` counts receipt rows of the payment. */
+export async function importedPaymentsOf(
+  t: SeedCenter,
+  enrolmentId: string,
+): Promise<{ id: string; amount_vnd: string; method: string; external_receipt_number: string | null; import_job_id: string | null; receipts: number; voided: boolean }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select p.id, p.amount_vnd::text, p.method, p.external_receipt_number, p.import_job_id,
+                                 (select count(*)::int from receipt r where r.payment_id = p.id) as receipts, p.voided_at is not null as voided
+                            from payment p where p.enrolment_id = ${enrolmentId} order by p.paid_at, p.id`)) as unknown as {
+      id: string;
+      amount_vnd: string;
+      method: string;
+      external_receipt_number: string | null;
+      import_job_id: string | null;
+      receipts: number;
+      voided: boolean;
+    }[],
+  );
+}
+
+/** Commission accrual requests queued for the payments of an enrolment (issue #87 AC5: none for imported ones). */
+export async function commissionJobsOf(t: SeedCenter, enrolmentId: string): Promise<number> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select count(*)::int as n from commission_accrual_job j join payment p on p.id = j.payment_id where p.enrolment_id = ${enrolmentId}`)) as unknown as { n: number }[];
+    return r.n;
+  });
+}
+
+/**
+ * How far the branch's receipt counters are ahead of the receipts issued: the largest value of
+ * (next number - 1 - highest issued sequence) over the counters, 0 when there is none. A number
+ * consumed without a receipt raises it (issue #87 AC4: imported payments take none). Compare two
+ * readings rather than expecting 0: other specs reset counters when they remove their payments.
+ */
+export async function receiptCounterSlack(t: SeedCenter, branchId: string): Promise<number> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(sql`select
+        (c.next_number - 1 - coalesce((select max(substring(r.receipt_number from '(\\d+)$')::bigint)
+                                         from receipt r join tenant tn on tn.id = r.tenant_id
+                                        where r.tenant_id = c.tenant_id and r.branch_id = c.branch_id
+                                          and (c.year = 0 or extract(year from r.issued_at at time zone tn.time_zone) = c.year)), 0))::int as slack
+      from receipt_counter c where c.branch_id = ${branchId}`)) as unknown as { slack: number }[];
+    return Math.max(0, ...rows.map((r) => r.slack));
+  });
+}
+
+/** The id of the student's enrolment starting on `startDate` (YYYY-MM-DD), as the owner. */
+export async function enrolmentIdStartingOn(t: SeedCenter, studentId: string, startDate: string): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select id::text from enrolment where student_id = ${studentId} and start_date = ${startDate}`)) as unknown as { id: string }[];
+    if (!r) throw new Error(`no enrolment of ${studentId} starting ${startDate}`);
+    return r.id;
+  });
+}
+
 export type StoredSettingRow = { key: string; value: unknown; version: number };
 
 /** Stored `tenant_setting` rows of the seed center for `keys` (the owner's context, RLS applies). */

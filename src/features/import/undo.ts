@@ -10,7 +10,8 @@
 // rolls back instead of leaving half a job behind.
 import type { ImportKind } from "@/db/schema";
 import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
-import { authorize, type PermissionContext } from "@/lib/permissions/map";
+import type { PermissionContext } from "@/lib/permissions/map";
+import { authorizeImportAnywhere, authorizeImportKind, seesAllImportKinds } from "./rights";
 import type { ImportHistoryItem, PreviousStudentStatus, UndoCounts, UsedRecord } from "./repository";
 import type { ImportDeps } from "./service";
 import { authorizeSyllabusCourse } from "./syllabus-import";
@@ -32,12 +33,13 @@ export type UndoResult = { ok: true; counts: UndoCounts } | UndoFailure;
 
 async function undoableJob(deps: ImportDeps, ctx: PermissionContext, jobId: string) {
   // Roles that never import get 403 before the lookup (row-level security would answer 404).
-  authorize(ctx, "write", "import", null, { entity: { type: "import_job", id: jobId } });
+  authorizeImportAnywhere(ctx, "write", { type: "import_job", id: jobId });
   const job = await deps.repo.lockJob(ctx.tenantId, jobId);
   if (!job) return null;
   // The branch comes from the stored job (0007 step 3). Row-level security already hides another
-  // branch's job (404); this check is the backstop.
-  authorize(ctx, "write", "import", job.branchId, { entity: { type: "import_job", id: job.id } });
+  // branch's job (404); this check is the backstop. A payments job (#87, defaults row 109): the
+  // roles that record payments at its branch (tuition write + payments.record_roles).
+  await authorizeImportKind(deps.repo, ctx, "write", job.kind, job.branchId, { type: "import_job", id: job.id });
   // Syllabus imports (#91 AC5): undoing needs the right to edit the course's syllabus.
   if (job.kind === "syllabus" && !(await authorizeSyllabusCourse(deps, ctx, job.courseId!))) return null;
   return job;
@@ -82,7 +84,12 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
   if (!(await deps.repo.setJobUndone(ctx.tenantId, job.id))) return { ok: false, status: 409, reason: "notUndoable" };
 
   const counts: UndoCounts = { recordsRemoved: 0, familiesRemoved: 0, enrolmentsRemoved: 0, fieldsCleared: 0, statusesRestored: 0, rows: rows.length };
-  if (job.kind === "syllabus") {
+  if (job.kind === "payments") {
+    // The one DELETE a payment allows (0048): the job's unvoided payments. Row-level security skips
+    // a refused row without an error, so the count must match the rows the commit marked imported.
+    counts.paymentsRemoved = await deps.repo.deleteJobPayments(ctx.tenantId, job.id);
+    if (counts.paymentsRemoved !== rows.length) throw new UndoConflict();
+  } else if (job.kind === "syllabus") {
     const expected = rows.filter((r) => r.undoData?.createdLesson === true).length;
     const done = await deps.repo.undoSyllabus(job);
     if (done.removed !== expected) throw new UndoConflict();
@@ -123,7 +130,8 @@ export const HISTORY_LIMIT = 50;
 
 /** Recent imports of the user's branches (AC1): newest first. */
 export async function importHistory(deps: ImportDeps, ctx: PermissionContext): Promise<ImportHistoryItem[]> {
-  authorize(ctx, "read", "import", null, { entity: { type: "import_job" } });
-  return deps.repo.listHistory(ctx.tenantId, { limit: HISTORY_LIMIT });
+  authorizeImportAnywhere(ctx, "read", { type: "import_job" });
+  // Row-level security lets the accountant read jobs of every kind: they see payment imports only.
+  return deps.repo.listHistory(ctx.tenantId, { limit: HISTORY_LIMIT, ...(seesAllImportKinds(ctx) ? {} : { kinds: ["payments"] as const }) });
 }
 

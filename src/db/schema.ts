@@ -368,7 +368,12 @@ export const ENROLMENT_SOURCES = ["manual", "import"] as const;
  */
 export const PAYMENT_SCHEDULE_STATUSES = ["due", "cancelled"] as const;
 export type PaymentScheduleStatus = (typeof PAYMENT_SCHEDULE_STATUSES)[number];
-export const PAYMENT_METHODS = ["cash", "bank_transfer", "card"] as const;
+/**
+ * How money was received. `other` (migration 0048, issue #87 AC3) is what a payment-history import
+ * stores when the file's method is unknown; the record form offers the first three
+ * (PAYMENT_METHOD_OPTIONS in src/features/payments/form.ts).
+ */
+export const PAYMENT_METHODS = ["cash", "bank_transfer", "card", "other"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 /** What the commission accrual job is told (issue #72 AC6; the worker comes with #117). */
 export const COMMISSION_ACCRUAL_EVENTS = ["payment_recorded", "payment_voided"] as const;
@@ -424,11 +429,12 @@ export const IMPORT_JOB_STATUSES = [
 export type ImportJobStatus = (typeof IMPORT_JOB_STATUSES)[number];
 /**
  * What an import job writes (issue #30): `students` (with guardians and links, #28),
- * `enrolments` of existing students (#30), or the lessons of one course's syllabus (#91,
- * import_job.course_id). Fixed when the job is created: the app has no UPDATE grant on
- * import_job.kind (0016).
+ * `enrolments` of existing students (#30), the lessons of one course's syllabus (#91,
+ * import_job.course_id), or past `payments` of existing enrolments (#87, migration 0048; jobs,
+ * rows and mappings of this kind are tuition-restricted). Fixed when the job is created: the app
+ * has no UPDATE grant on import_job.kind (0016).
  */
-export const IMPORT_KINDS = ["students", "enrolments", "syllabus"] as const;
+export const IMPORT_KINDS = ["students", "enrolments", "syllabus", "payments"] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 /**
  * How a syllabus import writes the course's lessons (#91 AC3): `append` numbers the file's
@@ -1310,6 +1316,19 @@ export const payment = pgTable(
      * changed (payment_guard).
      */
     correctsPaymentId: uuid("corrects_payment_id"),
+    /**
+     * The payment-history import that wrote this payment (issue #87, migration 0048): set only by
+     * app_import_payment() in the transaction that commits that job (payment_guard), never
+     * changed. Such a payment has no receipt row and no commission accrual request; the import's
+     * undo deletes it (the one DELETE a payment allows) unless it was voided or corrected.
+     */
+    importJobId: uuid("import_job_id"),
+    /**
+     * The receipt number the branch's own file gave an imported payment (#87 AC4), trimmed, 1-50
+     * characters; imported payments only, never changed. Not unique (old files repeat numbers)
+     * and never drawn from receipt_counter.
+     */
+    externalReceiptNumber: text("external_receipt_number"),
     /** Set to now() on INSERT by payment_guard; a value from the caller is ignored. */
     createdAt: createdAt(),
     /** The inserting transaction, stamped by payment_guard; never set by the app. */
@@ -1345,6 +1364,12 @@ export const payment = pgTable(
       columns: [t.tenantId, t.correctsPaymentId],
       foreignColumns: [t.tenantId, t.id],
     }),
+    // Includes the branch: an imported payment is at its job's branch (= the enrolment's).
+    foreignKey({
+      name: "payment_import_job_fk",
+      columns: [t.tenantId, t.importJobId, t.branchId],
+      foreignColumns: [importJob.tenantId, importJob.id, importJob.branchId],
+    }),
     index("payment_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
     index("payment_tenant_branch_paid_at_idx").on(t.tenantId, t.branchId, t.paidAt),
     index("payment_tenant_schedule_idx")
@@ -1358,6 +1383,14 @@ export const payment = pgTable(
     uniqueIndex("payment_tenant_corrects_payment_key")
       .on(t.tenantId, t.correctsPaymentId)
       .where(sql`${t.correctsPaymentId} is not null`),
+    index("payment_tenant_import_job_idx")
+      .on(t.tenantId, t.importJobId, t.branchId)
+      .where(sql`${t.importJobId} is not null`),
+    // Duplicate warnings of the payment-history check (#87): same receipt number at the branch,
+    // compared case-insensitively (the check looks up lower(external_receipt_number)).
+    index("payment_tenant_branch_external_receipt_idx")
+      .on(t.tenantId, t.branchId, sql`lower(${t.externalReceiptNumber})`)
+      .where(sql`${t.externalReceiptNumber} is not null`),
     // Whole VND, 1 to 999 999 999 999 (below 10^12, far inside Number.MAX_SAFE_INTEGER).
     check("payment_amount_vnd_check", sql`${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000`),
     check("payment_method_check", sql`${t.method} in (${inList(PAYMENT_METHODS)})`),
@@ -1380,6 +1413,12 @@ export const payment = pgTable(
       "payment_note_check",
       sql`${t.note} is null or (${t.note} = btrim(${t.note}) and char_length(${t.note}) between 1 and 500)`,
     ),
+    check(
+      "payment_external_receipt_number_check",
+      sql`${t.externalReceiptNumber} is null or (${t.importJobId} is not null and ${t.externalReceiptNumber} = btrim(${t.externalReceiptNumber}) and char_length(${t.externalReceiptNumber}) between 1 and 50)`,
+    ),
+    // An imported payment is never a correction (a correction is recorded at the desk).
+    check("payment_import_job_check", sql`${t.importJobId} is null or ${t.correctsPaymentId} is null`),
   ],
 );
 
@@ -1515,6 +1554,12 @@ export const importRow = pgTable(
      * when the lesson is deleted.
      */
     syllabusLessonId: uuid("syllabus_lesson_id"),
+    /**
+     * Payment-history imports (#87, migration 0048): the payment this row created, written only by
+     * app_import_payment() in the commit transaction (import_row_result_guard), always a payment
+     * of the row's job; cleared when the import's undo deletes the payment.
+     */
+    paymentId: uuid("payment_id"),
     /** What undo must restore: created ids and previous values of filled fields. */
     undoData: jsonb("undo_data"),
     /**
@@ -1563,6 +1608,12 @@ export const importRow = pgTable(
       columns: [t.tenantId, t.syllabusLessonId],
       foreignColumns: [syllabusLesson.tenantId, syllabusLesson.id],
     }).onDelete("set null"),
+    // Migration: ON DELETE SET NULL (payment_id).
+    foreignKey({
+      name: "import_row_payment_fk",
+      columns: [t.tenantId, t.paymentId],
+      foreignColumns: [payment.tenantId, payment.id],
+    }).onDelete("set null"),
     index("import_row_tenant_job_status_idx").on(t.tenantId, t.importJobId, t.status),
     index("import_row_tenant_branch_idx").on(t.tenantId, t.branchId),
     index("import_row_tenant_student_idx")
@@ -1577,6 +1628,9 @@ export const importRow = pgTable(
     index("import_row_tenant_syllabus_lesson_idx")
       .on(t.tenantId, t.syllabusLessonId)
       .where(sql`${t.syllabusLessonId} is not null`),
+    index("import_row_tenant_payment_idx")
+      .on(t.tenantId, t.paymentId)
+      .where(sql`${t.paymentId} is not null`),
     check("import_row_status_check", sql`${t.status} in (${inList(IMPORT_ROW_STATUSES)})`),
     check(
       "import_row_action_check",

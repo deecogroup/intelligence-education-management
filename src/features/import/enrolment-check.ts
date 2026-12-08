@@ -191,7 +191,7 @@ const resultOf = (problems: readonly Problem[]) =>
   problems.some((p) => p.level === "error") ? "error" : problems.some((p) => p.level === "warning") ? "warning" : "ready";
 
 /** Finds the row's student in the job's branch: by code, else by name + parent phone. */
-function findStudent(
+export function findStudent(
   data: RowData,
   byCode: ReadonlyMap<string, BranchStudent>,
   byPhone: ReadonlyMap<string, BranchStudent[]>,

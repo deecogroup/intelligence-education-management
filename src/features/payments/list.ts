@@ -2,6 +2,7 @@
 // items built on the server from listEnrolmentPayments(), with the day-of-payment in the tenant's
 // time zone and whether the user may void or correct each payment. The money rules stay in the
 // database; `canVoid` and `canCorrect` only decide whether the buttons are offered.
+import type { PaymentMethod } from "@/db";
 import { todayIn } from "@/lib/format/date";
 import type { PermissionContext } from "@/lib/permissions/map";
 import type { PaymentLine } from "@/modules/records";
@@ -10,12 +11,16 @@ import { canRecordPayment, canVoidPayment, type PaymentSettings } from "./servic
 export type PaymentItem = {
   id: string;
   amountVnd: number;
-  method: "cash" | "bank_transfer" | "card";
+  /** `other` only on payments from a payment-history import (#87 AC3). */
+  method: PaymentMethod;
   /** Calendar date the money was received, in the tenant's time zone (`YYYY-MM-DD`). */
   paidOn: string;
   recordedByName: string | null;
   receiptId: string | null;
   receiptNumber: string | null;
+  /** Payment from a payment-history import (#87): no receipt of ours, the file's number instead. */
+  imported: boolean;
+  externalReceiptNumber: string | null;
   note: string | null;
   voided: boolean;
   voidedOn: string | null;
@@ -32,7 +37,7 @@ export type PaymentItem = {
 
 export function toPaymentItems(lines: readonly PaymentLine[], ctx: PermissionContext, settings: PaymentSettings): PaymentItem[] {
   const byId = new Map(lines.map((l) => [l.paymentId, l]));
-  const link = (id: string | null) => (id === null ? null : { id, receiptNumber: byId.get(id)?.receiptNumber ?? null });
+  const link = (id: string | null) => (id === null ? null : { id, receiptNumber: byId.get(id)?.receiptNumber ?? byId.get(id)?.externalReceiptNumber ?? null });
   return lines.map((l) => {
     const canVoid = canVoidPayment(ctx, l, settings);
     return {
@@ -43,6 +48,8 @@ export function toPaymentItems(lines: readonly PaymentLine[], ctx: PermissionCon
     recordedByName: l.recordedByName,
     receiptId: l.receiptId,
     receiptNumber: l.receiptNumber,
+    imported: l.importJobId !== null,
+    externalReceiptNumber: l.externalReceiptNumber,
     note: l.note,
     voided: l.voidedAt !== null,
     voidedOn: l.voidedAt ? todayIn(settings.timeZone, l.voidedAt) : null,
