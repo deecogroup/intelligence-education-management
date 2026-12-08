@@ -702,8 +702,8 @@
       "text_invalid": "Nội dung có ký tự không in được. Vui lòng gõ lại hoặc dán dưới dạng văn bản thường."
     },
     "registration_form": {
-      "no_price": "Ghi danh này chưa có học phí thỏa thuận nên chưa in được phiếu ghi danh.",
-      "schedule_mismatch": "Lịch đóng học phí không khớp với học phí thỏa thuận. Vui lòng sửa lịch đóng trước khi in phiếu ghi danh."
+      "no_price": "Ghi danh này chưa có học phí áp dụng nên chưa in được phiếu ghi danh.",
+      "schedule_mismatch": "Lịch đóng học phí không khớp với học phí áp dụng. Vui lòng sửa lịch đóng trước khi in phiếu ghi danh."
     }
   },
   "messageTemplates": {
@@ -2212,11 +2212,11 @@
     "title": "Phiếu ghi danh",
     "heading": "Phiếu ghi danh của {name}",
     "open": "In phiếu ghi danh",
-    "back": "Quay lại ghi danh",
+    "back": "Quay lại lịch đóng học phí",
     "print": "In phiếu",
     "placeholderMark": "Nội dung mẫu",
     "placeholderNote": "Trung tâm chưa nhập quy định. Phiếu đang in nội dung mẫu; chủ trung tâm nhập nội dung tại Cài đặt, mục Quy định của trung tâm.",
-    "statusWarning": "{status, select, finished {Ghi danh này đã hoàn thành.} cancelled {Ghi danh này đã hủy.} other {}} Vẫn có thể in phiếu.",
+    "statusWarning": "{status, select, finished {Ghi danh này đã hoàn thành. } cancelled {Ghi danh này đã hủy. } other {}}Vẫn có thể in phiếu.",
     "printedOn": "Ngày in: {date}",
     "sections": {
       "student": "Học viên",
@@ -2232,8 +2232,8 @@
       "branch": "Chi nhánh",
       "course": "Khóa học",
       "startDate": "Ngày bắt đầu",
-      "sessions": "Số buổi đã đăng ký",
-      "months": "Số tháng đã đăng ký",
+      "sessions": "Số buổi",
+      "months": "Số tháng",
       "salesperson": "Tư vấn viên",
       "listPrice": "Học phí niêm yết",
       "discount": "Giảm giá",

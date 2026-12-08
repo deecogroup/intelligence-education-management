@@ -81,7 +81,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `primaryContact` | Liên hệ chính | | The parent the center contacts first. |
 | `messageRecipient` | Người nhận tin nhắn | | Parent, student or both. |
 | `enrolment` | Ghi danh ⚠️ | Đăng ký, đăng ký học | Noun and verb. Q5. |
-| `registrationForm` | Phiếu ghi danh | Phiếu đăng ký | |
+| `registrationForm` | Phiếu ghi danh | Phiếu đăng ký | A4 print page of an enrolment (issue #88). Uses the glossary term for enrolment (Q5 still open): if the pilot center says "đăng ký", change `enrolment` and this row together. Placeholder policy text is marked "Nội dung mẫu" on screen only. Center policy field: "Quy định in trên phiếu ghi danh". |
 | `contract` | Hợp đồng | | |
 | `soldBySessions` | Theo buổi | | Course pricing basis. |
 | `soldByMonths` | Theo tháng | | |

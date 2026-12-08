@@ -15,6 +15,7 @@ import { requireStaff } from "@/lib/auth";
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
+import { formatVnPhone } from "@/lib/phone";
 import { safeLogoUrl } from "@/lib/tenancy/brand";
 import { getRegistrationForm, policyBlocks, recordRegistrationFormPrint } from "@/modules/records";
 import { PrintButton } from "./print-button";
@@ -176,7 +177,7 @@ async function RegistrationFormView({
             <ul className="flex flex-col gap-1 text-sm" data-testid="registration-form-guardians">
               {form.guardians.map((g) => (
                 <li key={g.id} className="break-words">
-                  {t("guardianLine", { relationship: t(`relationship.${g.relationship}`), name: g.fullName, phone: g.phone })}
+                  {t("guardianLine", { relationship: t(`relationship.${g.relationship}`), name: g.fullName, phone: formatVnPhone(g.phone) })}
                   {g.isPrimary ? ` (${t("primary")})` : ""}
                 </li>
               ))}
