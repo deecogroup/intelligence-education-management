@@ -1041,7 +1041,7 @@
         "startDate": "Ngày bắt đầu",
         "sessions": "Số buổi",
         "status": "Trạng thái",
-        "agreedPrice": "Học phí thỏa thuận"
+        "agreedPrice": "Học phí áp dụng"
       },
       "enrolmentStatus": {
         "active": "Đang học",
@@ -1933,7 +1933,7 @@
   "payments": {
     "title": "Học phí",
     "record": "Ghi nhận thanh toán",
-    "recordFor": "Ghi nhận thanh toán: {course}",
+    "recordFor": "Khóa học: {course}",
     "intro": "Khoản thanh toán được trừ vào đợt đóng cũ nhất chưa đóng đủ. Phiếu thu được tạo tự động.",
     "summary": {
       "agreedPrice": "Học phí áp dụng",
