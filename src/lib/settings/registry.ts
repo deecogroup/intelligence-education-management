@@ -240,7 +240,7 @@ export const TENANT_SETTINGS = {
     scope: "center",
     managerVisible: true,
     usedBy: [],
-    db: null,
+    db: "app_setting_int",
     min: 0,
     max: 60,
     nullable: false,
@@ -387,6 +387,61 @@ export const TENANT_SETTINGS = {
     db: "sql",
     options: ["yearly", "never"],
     default: "yearly",
+  },
+  /**
+   * Defaults row 115: a refund needs an approver's decision before it counts (app_request_refund, 0050);
+   * the approver is someone other than the requester unless refunds.allow_self_approval (row 122).
+   */
+  "refunds.approval_required": {
+    kind: "boolean",
+    group: "tuition",
+    defaultsRow: 115,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: "sql",
+    default: true,
+  },
+  /** Defaults row 115: who approves or rejects a requested refund (app_decide_refund, 0050). */
+  "refunds.approve_roles": {
+    kind: "role_list",
+    group: "tuition",
+    defaultsRow: 115,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: "sql",
+    options: TUITION_ROLES,
+    default: ["owner", "branch_manager"],
+  },
+  /**
+   * Defaults row 115: who records a refund straight away when no approval is required, and who
+   * approves when it is not required (app_request_refund / app_decide_refund, 0050).
+   */
+  "refunds.record_roles": {
+    kind: "role_list",
+    group: "tuition",
+    defaultsRow: 115,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: "sql",
+    options: TUITION_ROLES,
+    default: ["owner", "branch_manager", "accountant"],
+  },
+  /**
+   * Defaults row 122: while refunds.approval_required is on, may the requester approve their own
+   * refund? Off by default: a second person approves (app_decide_refund, 0050).
+   */
+  "refunds.allow_self_approval": {
+    kind: "boolean",
+    group: "tuition",
+    defaultsRow: 122,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: "sql",
+    default: false,
   },
   /**
    * Defaults rows 47 and 112: the center's policy text printed on the registration form
@@ -541,6 +596,21 @@ export const TENANT_SETTINGS = {
     maxLength: 10,
     default: "HV",
   },
+  /** Defaults row 116: longest pause a branch manager may record; longer needs the owner (pause_guard, 0050). */
+  "pauses.max_days": {
+    kind: "integer",
+    unit: "days",
+    group: "student_care",
+    defaultsRow: 116,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: "app_setting_int",
+    min: 1,
+    max: 365,
+    nullable: false,
+    default: 60,
+  },
 
   // ----- Sales ----------------------------------------------------------------------------------
   /**
@@ -596,7 +666,7 @@ export const TENANT_SETTINGS = {
     scope: "center",
     managerVisible: true,
     usedBy: [],
-    db: null,
+    db: "sql",
     default: true,
   },
   /** Defaults row 99: how many days ahead a portal absence report may start. */

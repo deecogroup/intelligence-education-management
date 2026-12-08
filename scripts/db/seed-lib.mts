@@ -30,6 +30,7 @@ import {
   exercise,
   guardian,
   holiday,
+  followUpTask,
   importJob,
   importMapping,
   importRow,
@@ -62,6 +63,9 @@ import {
   tenantSetting,
   userBranch,
   userCredential,
+  pause,
+  transfer,
+  transferAmount,
 } from "../../src/db/schema";
 import type { Tx } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
@@ -131,6 +135,7 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
         await seedGrowth(tx, t);
         await seedPayments(tx, t);
         await seedSchedule(tx, t);
+        await seedWeek4(tx, t);
         await seedMessages(tx, t);
       },
       db,
@@ -363,6 +368,65 @@ async function seedPayments(tx: Tx, t: SeedTenant): Promise<void> {
     await tx.execute(
       sql`select * from app_record_payment(${p.enrolmentId}::uuid, ${first.amountVnd}::bigint, ${p.method},
                                            ${paidAt.toISOString()}::timestamptz, null::text, false, ${p.idempotencyKey}::uuid)`,
+    );
+  }
+}
+
+/**
+ * Refunds, transfers, pauses and follow-up tasks (#114), in both branches, as the owner after the
+ * schedule. The transfers are written as app_transfer_enrolment() writes them (steps 4 and 5),
+ * with the new enrolments already inserted by seedRecords under fixed ids: the transfer row, its
+ * out/in amounts (nothing carried) and app_enrolment_end() for the old enrolment. Refund
+ * requests go through app_request_refund() (approval required by default, so no balance
+ * changes); pauses and tasks are plain inserts (row security and triggers apply).
+ */
+async function seedWeek4(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const owner = t.users.find((u) => u.role === "owner")!.id;
+  for (const x of t.records.week4.transfers) {
+    const studentId = t.records.enrolments.find((e) => e.id === x.fromEnrolmentId)!.studentId;
+    const [tr] = await tx
+      .insert(transfer)
+      .values({
+        tenantId,
+        branchId: x.branchId,
+        toBranchId: x.branchId,
+        fromEnrolmentId: x.fromEnrolmentId,
+        toEnrolmentId: x.toEnrolmentId,
+        kind: "course",
+        transferOn: x.transferOn,
+        reason: x.reason,
+        createdBy: owner,
+        idempotencyKey: x.idempotencyKey,
+      })
+      .returning({ id: transfer.id });
+    await tx.insert(transferAmount).values([
+      { tenantId, branchId: x.branchId, transferId: tr.id, enrolmentId: x.fromEnrolmentId, direction: "out", amountVnd: 0 },
+      { tenantId, branchId: x.branchId, transferId: tr.id, enrolmentId: x.toEnrolmentId, direction: "in", amountVnd: 0 },
+    ]);
+    await tx.execute(sql`select app_enrolment_end(${x.fromEnrolmentId}::uuid, ${x.transferOn}::date)`);
+    await tx.insert(pause).values({
+      tenantId,
+      branchId: x.branchId,
+      enrolmentId: x.toEnrolmentId,
+      startsOn: x.pause.startsOn,
+      endsOn: x.pause.endsOn,
+      reason: x.pause.reason,
+    });
+    await tx.insert(followUpTask).values({
+      tenantId,
+      branchId: x.branchId,
+      enrolmentId: x.toEnrolmentId,
+      studentId,
+      kind: "renewal",
+      assignedUserId: x.task.assignedUserId,
+      dueOn: x.task.dueOn,
+    });
+  }
+  for (const x of t.records.week4.refunds) {
+    await tx.execute(
+      sql`select * from app_request_refund(${x.enrolmentId}::uuid, ${x.amountVnd}::bigint, 0::bigint, null::integer, false,
+            ${x.effectiveOn}::date, ${x.reason}, null::text, null::timestamptz, ${x.idempotencyKey}::uuid)`,
     );
   }
 }

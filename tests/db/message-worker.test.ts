@@ -1370,6 +1370,17 @@ describe("rollback of 0045", () => {
   // and re-applied after it.
   const up49 = readFileSync(path.join(DIR, "0049_registration_form.sql"), "utf8");
   const down49 = readFileSync(path.join(DIR, "down", "0049_registration_form.sql"), "utf8");
+  // 0050 (#114) re-states it too (0049's list + the refund, transfer, pause and follow-up task
+  // actions): rolled back first and re-applied last. Its rollback refuses while refunds,
+  // transfers, pauses or tasks exist, so the seeded ones are removed first (rolled back too).
+  const up50 = readFileSync(path.join(DIR, "0050_refunds_transfers_pauses.sql"), "utf8");
+  const down50 = readFileSync(path.join(DIR, "down", "0050_refunds_transfers_pauses.sql"), "utf8");
+  const clear50 = `ALTER TABLE follow_up_task NO FORCE ROW LEVEL SECURITY; ALTER TABLE pause NO FORCE ROW LEVEL SECURITY;
+    ALTER TABLE transfer_amount NO FORCE ROW LEVEL SECURITY; ALTER TABLE transfer NO FORCE ROW LEVEL SECURITY;
+    ALTER TABLE refund NO FORCE ROW LEVEL SECURITY; ALTER TABLE commission_accrual_job NO FORCE ROW LEVEL SECURITY;
+    DELETE FROM follow_up_task; DELETE FROM pause; DELETE FROM transfer_amount; DELETE FROM transfer;
+    DELETE FROM commission_accrual_job WHERE refund_id IS NOT NULL; DELETE FROM refund;
+    ALTER TABLE commission_accrual_job FORCE ROW LEVEL SECURITY;`;
   let pg: postgres.Sql;
   beforeAll(() => {
     pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
@@ -1394,6 +1405,8 @@ describe("rollback of 0045", () => {
     try {
       await pg.begin(async (tx) => {
         seen.push(await state(tx));
+        await tx.unsafe(clear50);
+        await tx.unsafe(down50);
         await tx.unsafe(down49);
         await tx.unsafe(down47);
         await tx.unsafe(downSql);
@@ -1401,6 +1414,7 @@ describe("rollback of 0045", () => {
         await tx.unsafe(upSql);
         await tx.unsafe(up47);
         await tx.unsafe(up49);
+        await tx.unsafe(up50);
         seen.push(await state(tx));
         throw new Done();
       });

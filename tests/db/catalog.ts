@@ -170,6 +170,83 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "functions app_portal_student_classes / app_portal_student_sessions, which filter to the " +
       "account's linked students; never applies to iem_app or any staff context",
   },
+  "enrolment.enrolment_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal tuition (0050, #114): same shape as student_portal_sign_in; read only by the definer " +
+      "functions app_portal_student_tuition / _instalments / _payments, which filter to the account's " +
+      "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
+      "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
+  },
+  "enrolment_price.enrolment_price_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal tuition (0050, #114): same shape as student_portal_sign_in; read only by the definer " +
+      "functions app_portal_student_tuition / _instalments / _payments, which filter to the account's " +
+      "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
+      "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
+  },
+  "payment.payment_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal tuition (0050, #114): same shape as student_portal_sign_in; read only by the definer " +
+      "functions app_portal_student_tuition / _instalments / _payments, which filter to the account's " +
+      "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
+      "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
+  },
+  "payment_schedule.payment_schedule_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal tuition (0050, #114): same shape as student_portal_sign_in; read only by the definer " +
+      "functions app_portal_student_tuition / _instalments / _payments, which filter to the account's " +
+      "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
+      "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
+  },
+  "receipt.receipt_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal tuition (0050, #114): same shape as student_portal_sign_in; read only by the definer " +
+      "functions app_portal_student_tuition / _instalments / _payments, which filter to the account's " +
+      "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
+      "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
+  },
+  "refund.refund_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal tuition (0050, #114): same shape as student_portal_sign_in; read only by the definer " +
+      "functions app_portal_student_tuition / _instalments / _payments, which filter to the account's " +
+      "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
+      "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
+  },
+  "transfer_amount.transfer_amount_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal tuition (0050, #114): same shape as student_portal_sign_in; read only by the definer " +
+      "functions app_portal_student_tuition / _instalments / _payments, which filter to the account's " +
+      "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
+      "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
+  },
 };
 
 type Conn = Db | Tx;

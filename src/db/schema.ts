@@ -375,14 +375,66 @@ export type PaymentScheduleStatus = (typeof PAYMENT_SCHEDULE_STATUSES)[number];
  */
 export const PAYMENT_METHODS = ["cash", "bank_transfer", "card", "other"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
-/** What the commission accrual job is told (issue #72 AC6; the worker comes with #117). */
-export const COMMISSION_ACCRUAL_EVENTS = ["payment_recorded", "payment_voided"] as const;
+/**
+ * What the commission accrual job is told (issue #72 AC6; the worker comes with #117).
+ * `refund_recorded` (migration 0050, #114 for #121 AC3): an approved refund with money paid
+ * back; the row names the refund instead of a payment.
+ */
+export const COMMISSION_ACCRUAL_EVENTS = ["payment_recorded", "payment_voided", "refund_recorded"] as const;
 export type CommissionAccrualEvent = (typeof COMMISSION_ACCRUAL_EVENTS)[number];
 export const COMMISSION_ACCRUAL_JOB_STATUSES = ["pending", "done"] as const;
 export type CommissionAccrualJobStatus = (typeof COMMISSION_ACCRUAL_JOB_STATUSES)[number];
 /** Result of app_tuition_status() per enrolment (issue #72 AC5); `no_price` = price unknown (#30). */
 export const TUITION_STATUSES = ["paid", "partly_paid", "unpaid", "no_price"] as const;
 export type TuitionStatus = (typeof TUITION_STATUSES)[number];
+/**
+ * Refund lifecycle (migration 0050, #114 for #121): `requested` (no effect on any balance yet),
+ * then `approved` (money paid back with method and date: counts in every balance from then on)
+ * or `rejected`. Final once decided. Written only by app_request_refund() / app_decide_refund().
+ */
+export const REFUND_STATUSES = ["requested", "approved", "rejected"] as const;
+export type RefundStatus = (typeof REFUND_STATUSES)[number];
+/** A transfer to another course at the same branch, or to another branch (defaults row 39). */
+export const TRANSFER_KINDS = ["course", "branch"] as const;
+export type TransferKind = (typeof TRANSFER_KINDS)[number];
+/** transfer_amount rows: `out` at the old enrolment's branch, `in` at the new one's. */
+export const TRANSFER_DIRECTIONS = ["out", "in"] as const;
+export type TransferDirection = (typeof TRANSFER_DIRECTIONS)[number];
+export const PAUSE_STATUSES = ["active", "cancelled"] as const;
+export type PauseStatus = (typeof PAUSE_STATUSES)[number];
+/** Follow-up tasks (#118 overdue, renewals later in slice B). */
+export const FOLLOW_UP_TASK_KINDS = ["overdue", "renewal"] as const;
+export type FollowUpTaskKind = (typeof FOLLOW_UP_TASK_KINDS)[number];
+/**
+ * `open` -> `done` (staff marked it done; final for its overdue instalment) or `closed` (closed by
+ * the system because nothing is overdue any more, or by a manager; the same instalment may open a
+ * new task later).
+ */
+export const FOLLOW_UP_TASK_STATUSES = ["open", "done", "closed"] as const;
+export type FollowUpTaskStatus = (typeof FOLLOW_UP_TASK_STATUSES)[number];
+/**
+ * Tenant settings read by the week-4 money functions (migration 0050, #114). Registered in
+ * src/lib/settings/registry.ts; a malformed value raises 22023 in the database.
+ */
+export const REFUND_SETTINGS = {
+  /** JSON boolean, default true (#121 AC2): a refund needs an approver's decision. */
+  approvalRequired: "refunds.approval_required",
+  /** JSON array of roles that approve or reject refunds. Default: owner, branch_manager. */
+  approveRoles: "refunds.approve_roles",
+  /**
+   * JSON array of roles that record a refund at once when no approval is required. Default:
+   * owner, branch_manager, accountant.
+   */
+  recordRoles: "refunds.record_roles",
+  /**
+   * JSON boolean, default false (defaults row 122): while approval is required, may the person
+   * who requested a refund approve it too? Off = a second person approves (the requester may
+   * still reject, i.e. withdraw, their own request).
+   */
+  allowSelfApproval: "refunds.allow_self_approval",
+} as const;
+/** JSON integer 1-365, default 60 (#123 AC4): a longer pause needs the owner. */
+export const PAUSE_MAX_DAYS_SETTING = "pauses.max_days";
 /**
  * Tenant settings read by the payment functions (migration 0032, defaults rows 45 and 47).
  * Values are validated by the database; a malformed value raises 22023.
@@ -1481,6 +1533,116 @@ export const receiptCounter = pgTable(
 );
 
 /**
+ * Money paid back to a family for an enrolment (migration 0050, issue #114 for #121; ADR 0006
+ * §2: restricted as a whole table, tuition family). Written only by app_request_refund() and
+ * app_decide_refund() (SECURITY DEFINER): the app role has SELECT only. Amounts never change; a
+ * wrong request is rejected and a new one made. Only `approved` refunds count in balances
+ * (architecture.md §4, "Migrated: refunds, transfers, pauses and follow-up tasks"):
+ * `amount_vnd` leaves the enrolment's paid money, `price_released_vnd` leaves what the family
+ * owes (the value of the sessions returned).
+ */
+export const refund = pgTable(
+  "refund",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    status: text("status").$type<RefundStatus>().notNull().default("requested"),
+    /** Money paid back, whole VND, 0 to 999 999 999 999 (0: sessions returned without money). */
+    amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
+    /** Part of the agreed price no longer owed (value of the sessions returned), whole VND. */
+    priceReleasedVnd: bigint("price_released_vnd", { mode: "number" }).notNull().default(0),
+    /** Sessions given back (courses sold by sessions); NULL for courses sold by months. */
+    sessionsReturned: smallint("sessions_returned"),
+    /** True: the enrolment ends when the refund is approved (finished, roster places closed). */
+    endsEnrolment: boolean("ends_enrolment").notNull().default(false),
+    /** First day the returned sessions no longer apply (tenant calendar); earned tuition stops here (#124). */
+    effectiveOn: date("effective_on").notNull(),
+    reason: text("reason").notNull(),
+    /** How the money goes back; proposed at the request, required when approved. */
+    method: text("method").$type<PaymentMethod>(),
+    /** When the money was paid back; proposed at the request, required when approved. */
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    requestedBy: uuid("requested_by").notNull(),
+    decidedBy: uuid("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** Optional note of the approver, or the reason for a rejection; trimmed, 1-500 characters. */
+    decisionNote: text("decision_note"),
+    /** ADR 0007: the form's idempotency key; a repeat returns the first request. */
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("refund_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for commission_accrual_job, so a reversal request carries the refund's branch.
+    unique("refund_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    unique("refund_tenant_idempotency_key_key").on(t.tenantId, t.idempotencyKey),
+    foreignKey({
+      name: "refund_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }),
+    foreignKey({
+      name: "refund_requested_by_fk",
+      columns: [t.tenantId, t.requestedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "refund_decided_by_fk",
+      columns: [t.tenantId, t.decidedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("refund_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    index("refund_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
+    index("refund_tenant_branch_paid_at_idx")
+      .on(t.tenantId, t.branchId, t.paidAt)
+      .where(sql`${t.status} = 'approved'`),
+    index("refund_tenant_requested_by_idx").on(t.tenantId, t.requestedBy),
+    index("refund_tenant_decided_by_idx")
+      .on(t.tenantId, t.decidedBy)
+      .where(sql`${t.decidedBy} is not null`),
+    check("refund_status_check", sql`${t.status} in (${inList(REFUND_STATUSES)})`),
+    check("refund_amount_vnd_check", sql`${t.amountVnd} >= 0 and ${t.amountVnd} < 1000000000000`),
+    check(
+      "refund_price_released_vnd_check",
+      sql`${t.priceReleasedVnd} >= 0 and ${t.priceReleasedVnd} < 1000000000000`,
+    ),
+    check("refund_effect_check", sql`${t.amountVnd} > 0 or ${t.priceReleasedVnd} > 0 or ${t.endsEnrolment}`),
+    check(
+      "refund_sessions_returned_check",
+      sql`${t.sessionsReturned} is null or ${t.sessionsReturned} >= 0`,
+    ),
+    check(
+      "refund_reason_check",
+      sql`${t.reason} = btrim(${t.reason}) and char_length(${t.reason}) between 1 and 500`,
+    ),
+    check(
+      "refund_decision_note_check",
+      sql`${t.decisionNote} is null or (${t.decisionNote} = btrim(${t.decisionNote}) and char_length(${t.decisionNote}) between 1 and 500)`,
+    ),
+    check("refund_method_check", sql`${t.method} is null or ${t.method} in (${inList(PAYMENT_METHODS)})`),
+    check(
+      "refund_paid_at_check",
+      sql`${t.paidAt} is null or ${t.paidAt} >= '2000-01-01 00:00:00+00'::timestamptz`,
+    ),
+    check(
+      "refund_decision_check",
+      sql`(${t.status} = 'requested' and ${t.decidedBy} is null and ${t.decidedAt} is null)
+          or (${t.status} <> 'requested' and ${t.decidedBy} is not null and ${t.decidedAt} is not null)`,
+    ),
+    check(
+      "refund_approved_check",
+      sql`${t.status} <> 'approved' or (${t.method} is not null and ${t.paidAt} is not null)`,
+    ),
+  ],
+);
+
+/**
  * Commission accrual requests (issue #72 AC6, ADR 0006 §2): one row per payment event, written
  * by app_record_payment() / app_void_payment() in the payment's transaction, processed later by
  * a job running as the `system` actor (#117), never in the user's transaction. A stub outbox
@@ -1495,7 +1657,10 @@ export const commissionAccrualJob = pgTable(
       .notNull()
       .references(() => tenant.id, { onDelete: "cascade" }),
     branchId: uuid("branch_id").notNull(),
-    paymentId: uuid("payment_id").notNull(),
+    /** The payment of a `payment_recorded` / `payment_voided` request; NULL for a refund. */
+    paymentId: uuid("payment_id"),
+    /** The approved refund of a `refund_recorded` request (migration 0050); NULL otherwise. */
+    refundId: uuid("refund_id"),
     event: text("event").$type<CommissionAccrualEvent>().notNull(),
     status: text("status").$type<CommissionAccrualJobStatus>().notNull().default("pending"),
     processedAt: timestamp("processed_at", { withTimezone: true }),
@@ -1504,10 +1669,16 @@ export const commissionAccrualJob = pgTable(
   },
   (t) => [
     unique("commission_accrual_job_tenant_payment_event_key").on(t.tenantId, t.paymentId, t.event),
+    unique("commission_accrual_job_tenant_refund_event_key").on(t.tenantId, t.refundId, t.event),
     foreignKey({
       name: "commission_accrual_job_payment_fk",
       columns: [t.tenantId, t.paymentId, t.branchId],
       foreignColumns: [payment.tenantId, payment.id, payment.branchId],
+    }),
+    foreignKey({
+      name: "commission_accrual_job_refund_fk",
+      columns: [t.tenantId, t.refundId, t.branchId],
+      foreignColumns: [refund.tenantId, refund.id, refund.branchId],
     }),
     index("commission_accrual_job_tenant_pending_idx")
       .on(t.tenantId, t.createdAt)
@@ -1517,10 +1688,308 @@ export const commissionAccrualJob = pgTable(
       "commission_accrual_job_status_check",
       sql`${t.status} in (${inList(COMMISSION_ACCRUAL_JOB_STATUSES)})`,
     ),
+    // A payment event names a payment, a refund event a refund (0050).
+    check(
+      "commission_accrual_job_subject_check",
+      sql`(${t.event} = 'refund_recorded' and ${t.refundId} is not null and ${t.paymentId} is null)
+          or (${t.event} <> 'refund_recorded' and ${t.paymentId} is not null and ${t.refundId} is null)`,
+    ),
     check(
       "commission_accrual_job_processed_check",
       sql`(${t.status} = 'done') = (${t.processedAt} is not null)`,
     ),
+  ],
+);
+
+/**
+ * A move of an enrolment's remaining value to a new enrolment (migration 0050, issue #114 for
+ * #122): another course at the same branch (`course`) or another branch (`branch`, defaults row
+ * 39). Not restricted: no money here (the amounts are in `transfer_amount`), so teachers and HR
+ * of the old branch can see why an enrolment ended. Branch-scoped by the OLD enrolment's branch
+ * (`branch_id`); `to_branch_id` is the new enrolment's. Written only by app_transfer_enrolment()
+ * (SECURITY DEFINER), which also creates the new enrolment, moves the student for a branch
+ * transfer and ends the old enrolment in the same transaction. Append-only.
+ */
+export const transfer = pgTable(
+  "transfer",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    /** The old enrolment's branch. */
+    branchId: uuid("branch_id").notNull(),
+    toBranchId: uuid("to_branch_id").notNull(),
+    fromEnrolmentId: uuid("from_enrolment_id").notNull(),
+    toEnrolmentId: uuid("to_enrolment_id").notNull(),
+    kind: text("kind").$type<TransferKind>().notNull(),
+    /** First day of the new enrolment's arrangement (tenant calendar); the old roster ends the day before. */
+    transferOn: date("transfer_on").notNull(),
+    /** Sessions carried to the new enrolment (courses sold by sessions); NULL when not counted. */
+    sessionsCarried: smallint("sessions_carried"),
+    reason: text("reason"),
+    createdBy: uuid("created_by").notNull(),
+    /** ADR 0007: the form's idempotency key; a repeat returns the first transfer. */
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("transfer_tenant_id_id_key").on(t.tenantId, t.id),
+    // An enrolment is transferred away at most once and created by at most one transfer.
+    unique("transfer_tenant_from_enrolment_key").on(t.tenantId, t.fromEnrolmentId),
+    unique("transfer_tenant_to_enrolment_key").on(t.tenantId, t.toEnrolmentId),
+    unique("transfer_tenant_idempotency_key_key").on(t.tenantId, t.idempotencyKey),
+    foreignKey({
+      name: "transfer_from_enrolment_fk",
+      columns: [t.tenantId, t.fromEnrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }),
+    foreignKey({
+      name: "transfer_to_enrolment_fk",
+      columns: [t.tenantId, t.toEnrolmentId, t.toBranchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }),
+    foreignKey({
+      name: "transfer_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("transfer_tenant_branch_transfer_on_idx").on(t.tenantId, t.branchId, t.transferOn),
+    index("transfer_tenant_to_branch_idx").on(t.tenantId, t.toBranchId),
+    index("transfer_tenant_created_by_idx").on(t.tenantId, t.createdBy),
+    check("transfer_kind_check", sql`${t.kind} in (${inList(TRANSFER_KINDS)})`),
+    check("transfer_kind_branch_check", sql`(${t.kind} = 'branch') = (${t.toBranchId} <> ${t.branchId})`),
+    check("transfer_enrolments_check", sql`${t.fromEnrolmentId} <> ${t.toEnrolmentId}`),
+    check(
+      "transfer_sessions_carried_check",
+      sql`${t.sessionsCarried} is null or ${t.sessionsCarried} >= 0`,
+    ),
+    check(
+      "transfer_reason_check",
+      sql`${t.reason} is null or (${t.reason} = btrim(${t.reason}) and char_length(${t.reason}) between 1 and 500)`,
+    ),
+  ],
+);
+
+/**
+ * The money of a transfer, one row per side and branch (migration 0050; ADR 0006 §2: restricted
+ * as a whole table, tuition family, per-branch rows): `out` at the old enrolment's branch
+ * (`amount_vnd` carried away from its paid money, `price_released_vnd` no longer owed on it), `in`
+ * at the new enrolment's branch (`amount_vnd` credited to it as paid; nothing released). Both rows
+ * carry the same amount. Written only by app_transfer_enrolment(); append-only.
+ */
+export const transferAmount = pgTable(
+  "transfer_amount",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    transferId: uuid("transfer_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    direction: text("direction").$type<TransferDirection>().notNull(),
+    amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
+    priceReleasedVnd: bigint("price_released_vnd", { mode: "number" }).notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("transfer_amount_tenant_transfer_direction_key").on(t.tenantId, t.transferId, t.direction),
+    foreignKey({
+      name: "transfer_amount_transfer_fk",
+      columns: [t.tenantId, t.transferId],
+      foreignColumns: [transfer.tenantId, transfer.id],
+    }),
+    foreignKey({
+      name: "transfer_amount_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }),
+    index("transfer_amount_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    check("transfer_amount_direction_check", sql`${t.direction} in (${inList(TRANSFER_DIRECTIONS)})`),
+    check("transfer_amount_amount_vnd_check", sql`${t.amountVnd} >= 0 and ${t.amountVnd} < 1000000000000`),
+    check(
+      "transfer_amount_price_released_vnd_check",
+      sql`${t.priceReleasedVnd} >= 0 and ${t.priceReleasedVnd} < 1000000000000 and (${t.direction} = 'out' or ${t.priceReleasedVnd} = 0)`,
+    ),
+  ],
+);
+
+/**
+ * A pause of an enrolment (migration 0050, issue #114 for #123): from and to dates (tenant
+ * calendar, both included), a reason and, for courses sold by sessions, the sessions frozen. No
+ * money (a pause fee is out of scope; if one is added it goes to a restricted side table, ADR 0006
+ * §2). Written by the owner and branch managers of the branch (row security); a pause longer than
+ * `pauses.max_days` needs the owner and pauses of one enrolment never overlap (pause_guard). Only
+ * `ends_on` and the status change after insert (`active` -> `cancelled`).
+ */
+export const pause = pgTable(
+  "pause",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on").notNull(),
+    reason: text("reason").notNull(),
+    /** Sessions left frozen for the pause (courses sold by sessions); NULL for months. */
+    sessionsFrozen: smallint("sessions_frozen"),
+    status: text("status").$type<PauseStatus>().notNull().default("active"),
+    /** Stamped by pause_stamp from the context (NULL for non-user actors). */
+    createdBy: uuid("created_by"),
+    cancelledBy: uuid("cancelled_by"),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("pause_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "pause_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }),
+    foreignKey({
+      name: "pause_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "pause_cancelled_by_fk",
+      columns: [t.tenantId, t.cancelledBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("pause_tenant_enrolment_starts_on_idx").on(t.tenantId, t.enrolmentId, t.startsOn),
+    index("pause_tenant_branch_starts_on_idx")
+      .on(t.tenantId, t.branchId, t.startsOn)
+      .where(sql`${t.status} = 'active'`),
+    index("pause_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    index("pause_tenant_cancelled_by_idx")
+      .on(t.tenantId, t.cancelledBy)
+      .where(sql`${t.cancelledBy} is not null`),
+    check("pause_dates_check", sql`${t.endsOn} >= ${t.startsOn}`),
+    check(
+      "pause_reason_check",
+      sql`${t.reason} = btrim(${t.reason}) and char_length(${t.reason}) between 1 and 500`,
+    ),
+    check("pause_sessions_frozen_check", sql`${t.sessionsFrozen} is null or ${t.sessionsFrozen} >= 0`),
+    check("pause_status_check", sql`${t.status} in (${inList(PAUSE_STATUSES)})`),
+    check("pause_cancelled_check", sql`(${t.status} = 'cancelled') = (${t.cancelledAt} is not null)`),
+  ],
+);
+
+/**
+ * A task for a salesperson or manager about one enrolment (migration 0050, issue #114 for #118;
+ * renewals later). No amounts (the overdue amount is read from the ledger), but an overdue task is
+ * a tuition fact: read by the tuition roles of the branch, sales only their own tasks; HR and
+ * teachers never. Overdue tasks are created and closed by app_follow_up_overdue_sync() (the daily
+ * job, `system` actor); staff record the outcome and mark them done (follow_up_task_guard).
+ */
+export const followUpTask = pgTable(
+  "follow_up_task",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    kind: text("kind").$type<FollowUpTaskKind>().notNull(),
+    status: text("status").$type<FollowUpTaskStatus>().notNull().default("open"),
+    /** Who follows up (the credited salesperson, else a branch manager); NULL = unassigned. */
+    assignedUserId: uuid("assigned_user_id"),
+    /** When the follow-up is due (tenant calendar). */
+    dueOn: date("due_on").notNull(),
+    /**
+     * Overdue tasks: due date of the oldest unpaid instalment when the task was created. One open
+     * or done task per enrolment and date, so a task marked done is not created again while the
+     * same instalment stays unpaid; a closed task does not count (defaults row 118). NULL for
+     * other kinds.
+     */
+    overdueSince: date("overdue_since"),
+    /** Last contact outcome, trimmed, 1-1000 characters; `outcome_at`/`outcome_by` stamped. */
+    outcome: text("outcome"),
+    outcomeAt: timestamp("outcome_at", { withTimezone: true }),
+    outcomeBy: uuid("outcome_by"),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneBy: uuid("done_by"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    /** Stamped from the context; NULL when created by the system job. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("follow_up_task_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "follow_up_task_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId, t.studentId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
+    }),
+    foreignKey({
+      name: "follow_up_task_assigned_user_fk",
+      columns: [t.tenantId, t.assignedUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "follow_up_task_outcome_by_fk",
+      columns: [t.tenantId, t.outcomeBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "follow_up_task_done_by_fk",
+      columns: [t.tenantId, t.doneBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "follow_up_task_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("follow_up_task_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    // One open task per enrolment and kind.
+    uniqueIndex("follow_up_task_tenant_enrolment_kind_open_key")
+      .on(t.tenantId, t.enrolmentId, t.kind)
+      .where(sql`${t.status} = 'open'`),
+    // One open or done overdue task per enrolment and unpaid instalment date (overdue episode).
+    // Closed tasks are left out: once the job closed a task, the same instalment may open a new
+    // one if it becomes overdue again (e.g. the payment is voided; defaults row 118).
+    uniqueIndex("follow_up_task_tenant_enrolment_overdue_since_key")
+      .on(t.tenantId, t.enrolmentId, t.overdueSince)
+      .where(sql`${t.kind} = 'overdue' and ${t.status} <> 'closed'`),
+    index("follow_up_task_tenant_assigned_status_idx")
+      .on(t.tenantId, t.assignedUserId, t.status, t.dueOn)
+      .where(sql`${t.assignedUserId} is not null`),
+    index("follow_up_task_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status, t.dueOn),
+    index("follow_up_task_tenant_outcome_by_idx")
+      .on(t.tenantId, t.outcomeBy)
+      .where(sql`${t.outcomeBy} is not null`),
+    index("follow_up_task_tenant_done_by_idx")
+      .on(t.tenantId, t.doneBy)
+      .where(sql`${t.doneBy} is not null`),
+    index("follow_up_task_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check("follow_up_task_kind_check", sql`${t.kind} in (${inList(FOLLOW_UP_TASK_KINDS)})`),
+    check("follow_up_task_status_check", sql`${t.status} in (${inList(FOLLOW_UP_TASK_STATUSES)})`),
+    check(
+      "follow_up_task_overdue_since_check",
+      sql`(${t.kind} = 'overdue') = (${t.overdueSince} is not null)`,
+    ),
+    check(
+      "follow_up_task_outcome_check",
+      sql`${t.outcome} is null or (${t.outcome} = btrim(${t.outcome}) and char_length(${t.outcome}) between 1 and 1000)`,
+    ),
+    check("follow_up_task_done_check", sql`(${t.status} = 'done') = (${t.doneAt} is not null)`),
+    check("follow_up_task_closed_check", sql`(${t.status} = 'closed') = (${t.closedAt} is not null)`),
   ],
 );
 
@@ -3369,7 +3838,7 @@ export const LEAD_STAGES = [
   "lost",
 ] as const;
 export type LeadStage = (typeof LEAD_STAGES)[number];
-/** Why a lead was lost; required when the stage is `lost` (defaults row 114). */
+/** Why a lead was lost; required when the stage is `lost` (defaults row 124). */
 export const LEAD_LOST_REASONS = [
   "price",
   "schedule",

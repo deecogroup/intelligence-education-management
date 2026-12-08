@@ -1255,7 +1255,13 @@ describe("SECURITY DEFINER inventory", () => {
       // 0041_payment_correct (#86): void + corrected payment in one call; calls app_void_payment.
       "app_correct_payment(p_payment_id uuid, p_reason text, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_allow_overpayment boolean, p_idempotency_key uuid)",
       "app_course_has_class_outside(p_course_id uuid)",
+      // 0050_refunds_transfers_pauses (#114, #121): decides a requested refund (approve with method
+      // and date, or reject with a note); the only UPDATE path of refund.
+      "app_decide_refund(p_refund_id uuid, p_approve boolean, p_method text, p_paid_at timestamp with time zone, p_note text)",
       "app_find_guardian_by_phone(p_phone text)",
+      // 0050 (#118): creates and closes overdue follow-up tasks (system actor, or owner / branch
+      // manager / accountant for their branches); reads overdue amounts through the owner policies.
+      "app_follow_up_overdue_sync(p_as_of date)",
       "app_guardian_is_unlinked(p_guardian_id uuid)",
       "app_import_match_students(p_phones text[])",
       // 0048_payment_import (#87): the writer of a payment-history import and its undo (the app has
@@ -1297,11 +1303,15 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_sign_in_eligible(p_phone text)",
       "app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)",
       // 0031_portal_lessons: lesson detail and list, syllabus progress (read-only, #95).
+      // 0050 (#114 AC5): a child's tuition, instalments and payment history, read-only.
+      "app_portal_student_instalments(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_lesson(p_portal_account_id uuid, p_student_id uuid, p_class_session_id uuid)",
       "app_portal_student_lessons(p_portal_account_id uuid, p_student_id uuid, p_before_starts_at timestamp with time zone, p_before_session_id uuid, p_limit integer)",
+      "app_portal_student_payments(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)",
       "app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid)",
+      "app_portal_student_tuition(p_portal_account_id uuid, p_student_id uuid)",
       // 0032_payments: the only writers of payment, receipt, receipt_counter and payment accrual
       // requests (the app has SELECT only on them); bound by the tables' policies in the caller's context.
       // 0038_payment_record (#84): no instalment argument; note and overpayment confirmation.
@@ -1309,11 +1319,15 @@ describe("SECURITY DEFINER inventory", () => {
       // 0036_payment_schedule_edit: the only writer of payment_schedule (the app has SELECT only);
       // bound by the table's policies in the caller's context.
       "app_replace_payment_schedule(p_enrolment_id uuid, p_expected_stamp text, p_instalments jsonb)",
+      // 0050 (#121): the only INSERT path of refund (approves at once when no approval is required).
+      "app_request_refund(p_enrolment_id uuid, p_amount_vnd bigint, p_price_released_vnd bigint, p_sessions_returned integer, p_ends_enrolment boolean, p_effective_on date, p_reason text, p_method text, p_paid_at timestamp with time zone, p_idempotency_key uuid)",
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
       "app_student_codes_taken(p_codes text[])",
       // 0040_portal_links (#230 item 3): the tenant's subdomain for the portal address (system actor only).
       "app_tenant_subdomain()",
+      // 0050 (#122): the only writer of transfer and transfer_amount; creates the new enrolment.
+      "app_transfer_enrolment(p_from_enrolment_id uuid, p_to_course_id uuid, p_to_branch_id uuid, p_transfer_on date, p_start_date date, p_sessions_purchased integer, p_agreed_price_vnd bigint, p_salesperson_user_id uuid, p_amount_carried_vnd bigint, p_price_released_vnd bigint, p_sessions_carried integer, p_reason text, p_idempotency_key uuid)",
       // 0032, replaced by 0038, 0041 and 0048 (#87: no payment_voided request for an imported payment).
       "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
@@ -1351,12 +1365,16 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_sign_in_eligible", pinned, true, "s"],
       ["app_portal_student_classes", pinned, true, "s"],
       // 0031_portal_lessons: lesson reports, exercises and syllabus progress, read-only.
+      // 0050_refunds_transfers_pauses: tuition, instalments and payment history, read-only.
+      ["app_portal_student_instalments", pinned, true, "s"],
       ["app_portal_student_lesson", pinned, true, "s"],
       ["app_portal_student_lessons", pinned, true, "s"],
+      ["app_portal_student_payments", pinned, true, "s"],
       ["app_portal_student_sessions", pinned, true, "s"],
       // 0022_student_care: a child's course syllabus, read-only.
       ["app_portal_student_syllabus", pinned, true, "s"],
       ["app_portal_student_syllabus_progress", pinned, true, "s"],
+      ["app_portal_student_tuition", pinned, true, "s"],
     ]);
     // Added by 0015_schedule_chain: pinned, callable by the app, read-only.
     // ... and app_session_absences by 0022_student_care (excused pre-fill).
@@ -1397,6 +1415,13 @@ describe("SECURITY DEFINER inventory", () => {
     // Added by 0040_portal_links: read-only, system actor only.
     expect(r.filter((x) => x.name.startsWith("app_tenant_subdomain(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
       [pinned, true, "s"],
+    ]);
+    // Added by 0050_refunds_transfers_pauses: pinned, callable by the app, writing (volatile).
+    expect(r.filter((x) => /^app_(request_refund|decide_refund|transfer_enrolment|follow_up_overdue_sync)\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      ["app_decide_refund", pinned, true, "v"],
+      ["app_follow_up_overdue_sync", pinned, true, "v"],
+      ["app_request_refund", pinned, true, "v"],
+      ["app_transfer_enrolment", pinned, true, "v"],
     ]);
     // Trigger functions are not callable by the app.
     for (const f of r.filter((x) => x.name.endsWith("_guard()") || x.name.endsWith("_sync()"))) {

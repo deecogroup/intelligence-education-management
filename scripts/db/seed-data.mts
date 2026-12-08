@@ -305,6 +305,30 @@ export type SeedRecords = {
   draftImport: SeedDraftImport;
   portalAccount: SeedPortalAccount;
   schedule: SeedSchedule;
+  week4: SeedWeek4;
+};
+/**
+ * Refunds, transfers, pauses and follow-up tasks (#114, 0050), in both branches. Two extra
+ * students (one per branch, appended after everyone else and placed in no class) are moved to
+ * another course of their branch (a course transfer with no money carried), so the other
+ * seeded records keep their state. The new enrolments get a pause and a renewal task; the paid enrolments get a refund
+ * request that is not decided (it changes no balance).
+ */
+export type SeedWeek4 = {
+  transfers: {
+    fromEnrolmentId: string;
+    /** Listed in `enrolments` (inserted with the others, revision-1 price included). */
+    toEnrolmentId: string;
+    branchId: string;
+    transferOn: string;
+    reason: string;
+    idempotencyKey: string;
+    /** Pause of the new enrolment. */
+    pause: { startsOn: string; endsOn: string; reason: string };
+    /** Renewal task of the new enrolment. */
+    task: { assignedUserId: string; dueOn: string };
+  }[];
+  refunds: { enrolmentId: string; branchId: string; amountVnd: number; effectiveOn: string; reason: string; idempotencyKey: string }[];
 };
 
 function makeTenant(rng: Rng, t: "a" | "b", color: string): SeedTenant {
@@ -808,7 +832,9 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
     students,
     enrolments,
   );
+  const week4 = makeWeek4(t, [b1, b2], users, courses, guardians, students, studentGuardians, enrolments, payments);
   return {
+    week4,
     growth: { promotions, discounts, leads },
     schedule,
     courses,
@@ -858,6 +884,103 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
       studentIds: studentGuardians.filter((l) => l.guardianId === portalGuardian.id).map((l) => l.studentId),
     },
   };
+}
+
+/**
+ * Week-4 rows (#114). Uses its own random stream, so the records above do not change. Appends
+ * its two students, guardians and enrolments to the record lists (the seed inserts them with the
+ * others); they are created after the schedule, so no class has them.
+ */
+function makeWeek4(
+  t: "a" | "b",
+  [b1, b2]: string[],
+  users: SeedUser[],
+  courses: SeedCourse[],
+  guardians: SeedGuardian[],
+  students: SeedStudent[],
+  studentGuardians: SeedStudentGuardian[],
+  enrolments: SeedEnrolment[],
+  payments: SeedPayment[],
+): SeedWeek4 {
+  const T = t.toUpperCase();
+  const rng = createRng(deriveSeed(DEFAULT_SEED, `week4-${t}`));
+  const byRole = (role: StaffRole) => users.find((u) => u.role === role)!.id;
+  const [starters, b1Course, monthly] = courses;
+  const people = fakeStudents(rng, 2, t === "a" ? 50 : 550);
+  const key = (n: number) => `00000000-0000-4000-800d-0000000${t}${String(n).padStart(4, "0")}`;
+  const transfers = [b1, b2].map((branchId, i): SeedWeek4["transfers"][number] => {
+    const p = people[i];
+    // Siblings share a parent (fakeStudents), so a guardian may already be there.
+    let g = guardians.find((x) => x.phone === p.parentPhone);
+    if (!g) {
+      g = { id: recId(t, RECORD_KIND.guardian, guardians.length + 1), fullName: `${p.parentName} ${FAKE_MARK}`, phone: p.parentPhone };
+      guardians.push(g);
+    }
+    const s: SeedStudent = {
+      id: recId(t, RECORD_KIND.student, students.length + 1),
+      branchId,
+      studentCode: `HV${T}${String(students.length + 1).padStart(4, "0")}`,
+      status: "enrolled",
+      leavingReason: null,
+      fullName: `${p.fullName} ${FAKE_MARK}`,
+      dateOfBirth: p.dateOfBirth,
+      school: p.school,
+      grade: "Lớp 5",
+      level: starters.level,
+      learningGoal: GOALS[0],
+      importJobId: null,
+    };
+    students.push(s);
+    studentGuardians.push({ studentId: s.id, guardianId: g.id, relationship: RELATION[p.parentRelation], isPrimary: true });
+    const e: SeedEnrolment = {
+      id: recId(t, RECORD_KIND.enrolment, enrolments.length + 1),
+      branchId,
+      studentId: s.id,
+      courseId: starters.id,
+      startDate: "2026-10-01",
+      sessionsPurchased: starters.sessionCount,
+      agreedPriceVnd: starters.feeVnd,
+      salespersonUserId: byRole("sales"),
+      source: "manual",
+      importJobId: null,
+    };
+    enrolments.push(e);
+    // The enrolment the transfer creates (app_transfer_enrolment step 3), listed with the others.
+    const to = branchId === b1 ? b1Course : monthly;
+    const n: SeedEnrolment = {
+      id: recId(t, RECORD_KIND.enrolment, enrolments.length + 1),
+      branchId,
+      studentId: s.id,
+      courseId: to.id,
+      startDate: "2026-11-23",
+      sessionsPurchased: to.sessionCount,
+      agreedPriceVnd: to.feeVnd,
+      salespersonUserId: byRole("sales"),
+      source: "manual",
+      importJobId: null,
+    };
+    enrolments.push(n);
+    return {
+      fromEnrolmentId: e.id,
+      toEnrolmentId: n.id,
+      branchId,
+      transferOn: "2026-11-20",
+      reason: "Đổi sang khóa phù hợp trình độ (mẫu)",
+      idempotencyKey: key(i + 1),
+      pause: { startsOn: "2027-01-04", endsOn: "2027-01-24", reason: "Gia đình đi xa (mẫu)" },
+      // Owner at branch 1: tests delete the branch manager's user (tenancy.test.ts).
+      task: { assignedUserId: branchId === b1 ? byRole("owner") : byRole("sales"), dueOn: "2027-02-15" },
+    };
+  });
+  const refunds = payments.map((p, i) => ({
+    enrolmentId: p.enrolmentId,
+    branchId: p.branchId,
+    amountVnd: 100_000,
+    effectiveOn: "2026-11-25",
+    reason: "Hoàn một phần học phí (mẫu)",
+    idempotencyKey: key(i + 11),
+  }));
+  return { transfers, refunds };
 }
 
 /** The two seed tenants for a seed value. Same seed, same data. */

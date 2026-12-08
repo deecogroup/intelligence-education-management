@@ -5,8 +5,7 @@
 -- these tables, #108-#112, add theirs). Lead stages and the assignment mode are tenant settings
 -- in src/lib/settings/registry.ts (ADR 0013; TypeScript readers only); lead sources are rows
 -- (ADR 0005 "Enumerations"), with the built-in list created for every center by a trigger.
--- Journal: idx 47, after 0049_registration_form (0050 is claimed by another thread; whichever
--- merges second re-stamps `when` above the other and rechains its snapshot).
+-- Journal: idx 48, after 0050_refunds_transfers_pauses (snapshot chained after 0050's).
 -- Also replaces app_import_used_records() (0048) so a student with a lead row blocks the undo of
 -- the import that created it (reason 'lead', §9).
 -- Rollback: drizzle/down/0051_leads_promotions.sql (reversible; it refuses while leads,
@@ -210,7 +209,7 @@ CREATE INDEX "promotion_course_tenant_course_idx" ON "promotion_course" USING bt
 
 -- 1. Helpers ------------------------------------------------------------------------------------
 -- A user who may be a lead's salesperson at a branch: an active account with the sales or branch
--- manager role assigned to that branch, or an active owner (defaults row 115). SECURITY INVOKER:
+-- manager role assigned to that branch, or an active owner (defaults row 125). SECURITY INVOKER:
 -- app_user and user_branch are visible to every staff context of the center.
 CREATE FUNCTION app_lead_assignee_ok(p_user_id uuid, p_branch_id uuid) RETURNS boolean
   LANGUAGE sql STABLE
@@ -893,6 +892,10 @@ CREATE TRIGGER enrolment_discount_stamp BEFORE INSERT ON enrolment_discount
 -- * enrolment_discount_not_combinable: another discount on the same price revision, when this
 --   promotion or one already applied is not combinable (defaults row 56);
 -- * enrolment_discount_over_list_price: the discounts would exceed the revision's list price.
+-- * enrolment_discount_actor: the writer is not a signed-in staff user. The insert policy
+--   (app_can_write_tuition) already needs a staff role; the gate comes first anyway because since
+--   0050 this owner-role definer could read enrolment_price for the anonymous and system actors
+--   (tests/db/tuition-definers.test.ts).
 -- Several lines in one statement are checked one by one, each seeing the lines before it. The
 -- revision's agreed price is checked against its lines at commit (enrolment_discount_agreed_price,
 -- below).
@@ -911,6 +914,10 @@ DECLARE
   v_sum bigint;
   v_cap bigint;
 BEGIN
+  IF public.app_current_actor_type() IS DISTINCT FROM 'user' THEN
+    RAISE EXCEPTION 'discount lines are written by signed-in staff only'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'enrolment_discount_actor';
+  END IF;
   SELECT p.last_write_xact, p.list_price_vnd INTO v_stamp, v_list
     FROM public.enrolment_price p
    WHERE p.tenant_id = NEW.tenant_id AND p.enrolment_id = NEW.enrolment_id

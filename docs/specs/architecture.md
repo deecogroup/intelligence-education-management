@@ -371,7 +371,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
@@ -2954,12 +2954,327 @@ app_registration_form_detail(p_enrolment_id uuid)   -- SECURITY INVOKER, STABLE;
   sees the placeholder mark, the owner edits the policy text and a newly opened form shows it,
   HR and a teacher get 403.
 
+### Migrated: refunds, transfers, pauses and follow-up tasks (issue #114, `drizzle/0050_refunds_transfers_pauses.sql`)
+
+Journal idx 47, tag `0050_refunds_transfers_pauses` (`when` 1796743000000, runs after
+`0049_registration_form`; snapshot `0050_snapshot.json` chained after `0049_snapshot.json`).
+Schema for #118 (overdue list and follow-up task), #120 (block enrolments while overdue), #121
+(refund), #122 (transfer), #123 (pause) and #124 (earned tuition). Drizzle-visible changes:
+- new tables `refund`, `transfer`, `transfer_amount`, `pause` and `follow_up_task`;
+- `commission_accrual_job.payment_id` becomes nullable, and the table gains `refund_id`, the
+  event `refund_recorded` and `commission_accrual_job_subject_check`;
+- nine new audit actions.
+
+Rollback: `drizzle/down/0050_refunds_transfers_pauses.sql`. It refuses while any new row, any
+refund commission request or any new audit action exists. It restores verbatim the 0049
+versions of:
+- the tuition readers and the payment writers;
+- `commission_accrual_job_guard` and `app_audit_action_category`;
+- the public `restricted_tuition_select` and `class_enrolment_plan_*` policies.
+
+Tests run as `iem_app` in `tests/db/refunds-transfers.test.ts`. They cover:
+- row security per role, branch and tenant, the system actor, and direct writes;
+- the money rule and the allocation;
+- refund rights and settings, transfers, pauses and overdue tasks;
+- portal family A vs B and the student setting;
+- down and up.
+
+`tests/db/tuition-definers.test.ts` lists every SECURITY DEFINER function that may run as the
+`anonymous` or `system` actor and reaches a restricted tuition table (directly or through any
+chain of functions, read from the catalog). A new one fails CI until it is reviewed and added
+to the allowlist there; a definer whose first check refuses every actor but a signed-in user
+(`app_current_actor_type() IS DISTINCT FROM 'user'`) is not listed.
+
+The seed has every new table in both branches of both tenants (`seedWeek4`).
+
+**The money rule** (one definition: `app_enrolment_money_rows(ids)`, invoker, same row
+security as the caller). For an enrolment:
+
+| Figure | Definition |
+|---|---|
+| `paid_vnd` | payments not voided − **approved** refunds − money carried out by transfers + money carried in |
+| `released_vnd` | `price_released_vnd` of approved refunds + of transfers out |
+| `due_vnd` | current agreed price − released (NULL without a price) |
+| `balance_vnd` | due − paid (negative = credit) |
+
+Every reader and writer that used "sum of payments" and "agreed price" now uses this rule:
+- `app_tuition_status(_rows)` (so the ledger, its totals and the CSV);
+- `app_payment_allocation(_rows)` and `app_enrolment_next_due`;
+- the new overdue readers;
+- the overpayment checks of `app_record_payment` / `app_correct_payment`;
+- the "paid now" check of `app_replace_payment_schedule`.
+
+The rule moves no stored figure. A schedule still adds up to the **agreed price**. The allocation
+fills instalments oldest first with `paid` (0038), and takes `released` off the **latest**
+instalments.
+
+`app_payment_allocation(_rows)` gains a last column `released_vnd`. Per instalment, `paid_vnd`
+is the paid money that fits beside the released part. `status` is `paid` once
+paid + released ≥ amount. The next due amount is amount − paid − released.
+
+A requested or rejected refund counts nowhere.
+
+**Design decisions.**
+
+- **Staff enter both figures.** A refund or transfer carries two amounts:
+  - the money (`amount_vnd`: paid back, or carried to the new enrolment);
+  - the part of the price that is no longer owed (`price_released_vnd`).
+
+  The database checks only the caps: money ≤ paid, released ≤ due. How these figures are
+  proposed (sessions left × price per session, fees) is TypeScript in #121/#122, from defaults
+  rows 11 and 114. Nothing is worked out from sessions in SQL, so a center rule change never
+  needs a migration.
+- **Transfers are append-only history** (`transfer` without money, readable by every staff role
+  of the old branch; `transfer_amount` restricted, one `out` row at the old branch and one `in`
+  row at the new branch). Past payments, receipts and refunds stay where they were sold
+  (defaults row 39). A branch transfer moves `student.branch_id`.
+
+  **For #122: staff of only the new branch cannot see the `transfer` row** (its `branch_id` is
+  the old branch). They see the new enrolment, and its tuition roles see the `in` row of
+  `transfer_amount` (amount carried, `transfer_id`). A "transferred from" line on the new
+  enrolment must therefore come from the `in` row (tuition roles only) or from a reader that
+  #122 asks the architect for; do not widen the `transfer` policy from TypeScript.
+- **A transfer may leave the old enrolment owing or in credit** (defaults row 123). The database
+  only caps the figures (carried ≤ paid, released ≤ due); it does not force the old balance to
+  zero, because sessions already used are still owed and a credit may be refunded separately.
+  #122's form shows the resulting old balance (`from_balance_vnd`, also returned by the call)
+  and asks for confirmation when it is not zero. The old enrolment is `finished`, so its debt is
+  not in the overdue readers (active enrolments only); it shows in the ledger with finished
+  enrolments. Revisit if the owner answers row 123 with "always settle to zero" (then a
+  `transfer_unsettled` check in `app_transfer_enrolment`).
+- **The old enrolment ends as `finished`.** This applies to a transfer, and to a refund with
+  `ends_enrolment`. No new enrolment statuses (they would ripple through filters, CHECKs and
+  i18n). Screens show "Đã chuyển" / "Đã hoàn học phí" (glossary `enrolmentStatus`) when a
+  `transfer` / approved `refund` row names the enrolment (defaults row 119).
+
+  `app_enrolment_end(enrolment, from)` (internal) does three things:
+  - sets the end date to the day before;
+  - closes roster places that day;
+  - deletes places that start later.
+
+  The definers may close places although an accountant cannot plan classes. For this,
+  `class_enrolment`'s update/delete plan policies now apply `TO iem_app`, with owner-role twins
+  (`class_enrolment_owner_update` / `_delete`). The twins also admit a place whose enrolment this
+  transaction ended (`app_enrolment_ended_here`, a `last_write_xact` check), only to set
+  `left_on` or remove it.
+- **Refund approval** (defaults row 115, settings `refunds.approval_required` (true),
+  `refunds.approve_roles` (owner, branch manager), `refunds.record_roles` (owner, branch manager,
+  accountant)). Any tuition role of the branch may request (sales included). An approved refund
+  with money queues one `refund_recorded` commission request (#117 decides the reversal,
+  defaults row 120). While approval is required, the requester does not approve their own
+  refund (`refund_self_approval`), unless `refunds.allow_self_approval` (default false, defaults
+  row 122) is on; withdrawing (rejecting) their own request is allowed. With approval off, the
+  recording roles record at once, so the rule does not apply.
+- **Pauses are rows written through policies, not a definer.** Writers are the owner and branch
+  managers (`pause_insert` / `pause_update`). Readers are the student-records roles. There is no
+  DELETE grant, so a pause is cancelled, never deleted.
+
+  `pause_stamp` (BEFORE) stamps the row. `pause_guard` (AFTER, so row security answers first
+  for a forbidden row) checks:
+  - the enrolment is active (insert);
+  - a new or lengthened pause lies within the enrolment's start and end dates;
+  - a new or lengthened pause longer than `pauses.max_days` (60) needs the owner. Shortening is
+    never refused by these two, so a branch manager may shorten a pause the owner made longer;
+  - pauses do not overlap (23P01).
+
+  **Not here:** the roster effect (#123 AC1, AC3, defaults row 117). Roster readers
+  (`app_class_roster`, `app_session_roster`, attendance pre-fill, make-up credits) must adopt
+  `app_enrolment_paused_on(enrolment, date)` in #123's own migration.
+- **Overdue follow-up tasks are created by one definer, `app_follow_up_overdue_sync(as_of)`.** It
+  is run daily by the job as `system`, or by owner/branch manager/accountant for their branches
+  (e.g. right after a payment).
+  - Only the `system` actor may pass a date other than today; a user passes `NULL` or today in
+    the tenant time zone, else 42501 `follow_up_sync_as_of`. A future date would open tasks for
+    instalments not yet overdue (and done is final for its instalment); a past date would close
+    and reopen every open task. `due_on` is `least(as_of, today)`.
+  - An overdue task cannot be marked done while its `overdue_since` is later than today (tenant
+    time zone): 23514 `follow_up_task_not_yet_overdue` (defence in depth).
+  - One open overdue task per enrolment (partial unique).
+  - One task per episode: (enrolment, `overdue_since`) is unique among open and done overdue
+    tasks (partial unique `WHERE kind = 'overdue' AND status <> 'closed'`), so a task marked
+    done is not re-created for the same oldest unpaid due date. A **closed** task does not
+    count: when the same instalment is overdue again (a payment voided, a schedule changed) the
+    next run opens a new task (defaults row 118). A manager who closes a task by hand while it is
+    still overdue therefore sees it again the next day; to stop follow-up, mark it done.
+  - Assignment: the salesperson when `app_follow_up_assignable(user, branch)` accepts them
+    (active, a tuition role, works at the branch; the owner works everywhere), else the first
+    active branch manager by id, else none.
+  - Tasks are closed (`status = 'closed'`) when nothing is overdue any more.
+  - Only the job opens overdue tasks: the app role may insert `renewal` tasks only (restrictive
+    `follow_up_task_app_insert TO iem_app`), and `follow_up_task_guard` refuses an overdue insert
+    outside the owner role (`follow_up_task_kind`), so staff cannot pre-empt the job with an
+    invented `overdue_since`.
+
+  Staff edit tasks through policies (`follow_up_task_update`). Sales see and update only tasks
+  assigned to them, and may set only `outcome` and `status = 'done'` (`follow_up_task_guard`).
+  Every assignment (insert or change) must satisfy `app_follow_up_assignable` at the task's
+  branch (`follow_up_task_assignee`): no HR, teacher, disabled or invited user, nor a user of
+  another branch.
+- **Portal tuition** (ADR `0006` §2, amended). The three portal definers read through owner-role
+  twins that admit the `anonymous` actor, after `app_portal_account_student_ids()`; a student
+  account also needs `portal.students_see_payments`. They return enrolments of every status and
+  branch, but never:
+  - staff names or notes;
+  - void or refund reasons;
+  - requested or rejected refunds.
+
+**Contract for the builders.** Errors are `RAISE` with the constraint name in
+`constraint_name`. Map them in `src/lib/errors.ts` (Vietnamese in `messages/vi.json`).
+
+`app_request_refund` — #121, SECURITY DEFINER, volatile.
+
+```
+app_request_refund(p_enrolment_id uuid, p_amount_vnd bigint, p_price_released_vnd bigint,
+  p_sessions_returned integer, p_ends_enrolment boolean, p_effective_on date, p_reason text,
+  p_method text, p_paid_at timestamptz, p_idempotency_key uuid)
+  -> (refund_id, branch_id, status 'requested'|'approved', replayed, balance_vnd)
+```
+
+Approves at once when `refunds.approval_required` is false, the role is in
+`refunds.record_roles`, and the method and date are given. Errors:
+- `refund_request_role` 42501
+- `refund_enrolment_fk` 23503 (not found or not in the caller's branches)
+- `refund_effect_check`
+- `refund_reason_check` (1–500)
+- `refund_amount_exceeds_paid` (DETAIL `paid_vnd=`)
+- `refund_release_exceeds_due` (DETAIL `due_vnd=`)
+- `refund_enrolment_not_active`
+- `refund_method_check`
+- `refund_paid_at_check`
+- `refund_idempotency_mismatch` 23505
+- `refund_approved_check` (approval without method or date)
+
+`app_decide_refund` — #121, SECURITY DEFINER, volatile.
+
+```
+app_decide_refund(p_refund_id uuid, p_approve boolean, p_method text, p_paid_at timestamptz, p_note text)
+  -> (refund_id, enrolment_id, branch_id, status, ends_enrolment, balance_vnd)
+```
+
+Errors:
+- `refund_decide_role` 42501
+- `refund_self_approval` 42501 (the requester approving while approval is required and
+  `refunds.allow_self_approval` is off)
+- `refund_not_found` P0002
+- `refund_already_decided`
+- `refund_decision_note_check` (rejection needs a note)
+- the money errors above, checked again
+
+`app_transfer_enrolment` — #122, SECURITY DEFINER, volatile.
+
+```
+app_transfer_enrolment(p_from_enrolment_id uuid, p_to_course_id uuid, p_to_branch_id uuid,
+  p_transfer_on date, p_start_date date, p_sessions_purchased integer, p_agreed_price_vnd bigint,
+  p_salesperson_user_id uuid, p_amount_carried_vnd bigint, p_price_released_vnd bigint,
+  p_sessions_carried integer, p_reason text, p_idempotency_key uuid)
+  -> (transfer_id, to_enrolment_id, kind 'course'|'branch', branch_id, to_branch_id, replayed,
+      from_balance_vnd, to_balance_vnd)
+```
+
+Inputs:
+- `p_to_branch_id` NULL = same branch.
+- The agreed price defaults to the course fee at the new branch; a different price follows
+  `enrolment_price_fee_guard` (owner only, defaults row 21).
+
+Errors:
+- `transfer_role` 42501 (owner or a branch manager holding both branches)
+- `transfer_enrolment_not_found` P0002
+- `transfer_enrolment_not_active`
+- `transfer_unchanged`
+- `transfer_course_not_offered`
+- `transfer_carried_exceeds_paid`
+- `transfer_release_exceeds_due`
+- `transfer_student_branch`
+- `transfer_other_active_enrolments`
+- `transfer_price_required`
+- `transfer_idempotency_mismatch` 23505
+- the enrolment and price checks of 0004/0021
+
+Pause — #123, no definer: write the `pause` table directly through the policies.
+- `INSERT` columns: `tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason, sessions_frozen`.
+- `UPDATE` is allowed on `ends_on`, and on `status` → `'cancelled'`, with optimistic `version`.
+- Errors:
+  - 42501 (role or branch, by row security)
+  - `pause_owner_required` 42501 (DETAIL `max_days=`)
+  - `pause_outside_enrolment` 23514 (DETAIL `start_date= end_date=`)
+  - `pause_overlap` 23P01
+  - `pause_enrolment_not_active`
+  - `pause_immutable`
+  - `pause_cancelled_final`
+- Reader: `app_enrolment_paused_on(enrolment, date)`.
+
+`app_follow_up_overdue_sync` — #118, SECURITY DEFINER, volatile.
+
+```
+app_follow_up_overdue_sync(p_as_of date) -> (follow_up_task_id, enrolment_id, branch_id, change 'created'|'closed')
+```
+
+The job writes one `follow_up_task.created` / `.closed` audit entry per returned row. Errors:
+`follow_up_sync_role`, `follow_up_sync_as_of` (42501: a user passed a date other than today;
+the app passes `NULL`). Tasks are edited through the table:
+- `UPDATE` columns: `assigned_user_id, due_on, status, outcome`, with `version`;
+- `INSERT` of `renewal` tasks by staff (an `overdue` insert is refused).
+- Assignee pickers list users for which `app_follow_up_assignable(user_id, branch_id)` (invoker,
+  boolean) is true.
+
+Errors: `follow_up_task_sales` 42501, `follow_up_task_kind` 42501, `follow_up_task_assignee`
+23514, `follow_up_task_final`, `follow_up_task_immutable`, `follow_up_task_not_yet_overdue` 23514.
+
+Overdue readers — #118 list, #120 block. Invoker, tuition roles:
+
+```
+app_tuition_overdue(ids, as_of) -> (enrolment_id, branch_id, overdue_vnd, overdue_since, days_overdue, instalment_count)
+```
+
+- Capped at 1000 ids.
+- `_rows` is the internal uncapped variant.
+- Rule: active enrolments; an instalment is overdue when it is not covered and due date + grace
+  (`payments.overdue_grace_days`, now read in SQL) < `as_of`.
+- #120 calls it for the student's active enrolments before `createEnrolment`.
+
+Money breakdown — #121/#122 forms, #124. Invoker, tuition roles:
+
+```
+app_tuition_breakdown(ids) -> (enrolment_id, branch_id, agreed_price_vnd, payments_vnd,
+  refunded_vnd, carried_out_vnd, carried_in_vnd, released_vnd, paid_vnd, due_vnd, balance_vnd)
+```
+
+Capped at 1000 ids.
+
+Portal readers — #114 AC5. SECURITY DEFINER, STABLE, anonymous only, each `(portal_account_id, student_id)`:
+
+```
+app_portal_student_tuition -> (enrolment_id, course_name, branch_name, enrolment_status, start_date,
+  end_date, agreed_price_vnd, released_vnd, due_vnd, paid_vnd, balance_vnd, status, next_due_date, next_due_vnd)
+app_portal_student_instalments -> (enrolment_id, sequence, due_date, amount_vnd, paid_vnd, released_vnd, status)
+app_portal_student_payments -> (entry_id, kind 'payment'|'refund'|'transfer_in'|'transfer_out',
+  enrolment_id, amount_vnd, method, paid_at, occurred_on, receipt_number)
+```
+
+- No rows when the student is not the account's, or the setting hides it.
+- A staff context gets 42501.
+
+Audit:
+- Actions:
+  - `refund.requested`, `refund.approved`, `refund.rejected`
+  - `enrolment.transferred`
+  - `enrolment.paused`, `enrolment.pause_changed`
+  - `follow_up_task.created`, `follow_up_task.updated`, `follow_up_task.closed`
+- Entity types: `refund`, `transfer`, `pause`, `follow_up_task`.
+- Metadata shapes: in `src/lib/audit/metadata.ts`.
+- Restricted as tuition (SQL and TS lists agree): all of these except the two pause actions.
+- Services write the entry in the same transaction as the call.
+
+**Ownership.** Slice A owns `refund`, `transfer`, `transfer_amount`, `pause` and
+`follow_up_task` (§4 table). Slice B's renewal follow-ups will create `renewal` tasks through a
+function slice A documents with that story, not by writing the table from B's code. Slice D's
+commission job (#117) reads a refund through its `refund_recorded` accrual request.
+
 ### Migrated: leads, lead sources and promotions (issue #75, `drizzle/0051_leads_promotions.sql`)
 
-Journal idx 47, tag `0051_leads_promotions` (`when` 1796744000000, after `0049_registration_form`;
-snapshot `0051_snapshot.json` chained after `0049_snapshot.json`). `0050` is claimed by another
-thread: whichever merges second re-stamps its `when` above the other's and rechains its snapshot
-(`prevId`). Rollback `drizzle/down/0051_leads_promotions.sql` refuses while any lead, promotion or
+Journal idx 48, tag `0051_leads_promotions` (`when` 1796744000000, after
+`0050_refunds_transfers_pauses`; snapshot `0051_snapshot.json` chained after `0050_snapshot.json`).
+Rollback `drizzle/down/0051_leads_promotions.sql` refuses while any lead, promotion or
 discount exists or a center changed its lead sources (tested). No audit action is added: #108-#112
 add theirs (promotion changes carrying values go into the `tuition` category of
 `app_audit_action_category`). Tested as `iem_app` per role in `tests/db/leads-promotions.test.ts`.
@@ -2992,7 +3307,7 @@ add theirs (promotion changes carrying values go into the `tuition` category of
   branch changes, so unassign first), `lead_assign_self_only` (42501: sales may name only
   themselves on a new lead), `lead_source_retired`, `lead_immutable`, `lead_lost_reason_check`.
 - `app_lead_move(student_id, to_stage, lost_reason, note) → event id`: any stage to any other;
-  `lost` requires a reason from `LEAD_LOST_REASONS` (defaults row 114), others none; `enrolled`
+  `lost` requires a reason from `LEAD_LOST_REASONS` (defaults row 124), others none; `enrolled`
   requires an `active` enrolment of the student visible to the caller
   (`lead_enrolled_needs_enrolment`, 23514). Which stages a
   center uses is the settings `leads.placement_test_stage` and `leads.trial_stages` (registry,
@@ -3006,7 +3321,7 @@ add theirs (promotion changes carrying values go into the `tuition` category of
 - `app_lead_assign(student_id, user_id | null, note) → event id`: owner and branch manager assign,
   reassign or unassign; sales only take an unassigned lead for themselves (`lead_assign_self_only`,
   42501; #109 AC6). `lead_assignee_unchanged` when nothing changes.
-- `app_lead_assign_round_robin(student_id) → user id | null` (defaults rows 7, 115): next active
+- `app_lead_assign_round_robin(student_id) → user id | null` (defaults rows 7, 125): next active
   `sales` user of the lead's branch after the branch pointer, ordered by user id, wrapping; NULL
   (nothing written) when the branch has none. Locks the lead, then the pointer row (created on
   first use with `ON CONFLICT DO NOTHING`), so concurrent calls take turns (two-connection test).
@@ -3030,7 +3345,7 @@ extra step. Custom rows have a `name` (unique per center, case-insensitive).
   (`percent_bp`, 1-10000) or amount (`amount_vnd`), `all_courses`, `valid_from`/`valid_to`
   inclusive dates in the tenant zone, `combinable` (defaults row 56), `usage_limit`, `times_used`,
   `renewal_window_days` for early renewal only, `status` draft / active / withdrawn, `created_by`),
-  branches in `promotion_branch` ("all branches" = one row per branch, defaults row 116), courses
+  branches in `promotion_branch` ("all branches" = one row per branch, defaults row 126), courses
   in `promotion_course` unless `all_courses`. "Scheduled" and "expired" (#110 AC5) are derived from
   the dates. `promotion_guard` sets `times_used = 0`, `created_by`, `created_at` on insert.
 - A branch manager creates a draft and adds its branches in one transaction (the row is visible
@@ -3041,7 +3356,9 @@ extra step. Custom rows have a `name` (unique per center, case-insensitive).
 **Discount lines (AC4; slice A writes, D computes).** In the transaction that inserts an
 `enrolment_price` revision, slice A inserts one `enrolment_discount (branch_id, enrolment_id,
 price_revision, promotion_id, amount_vnd)` per promotion from D's quote. Trigger
-`enrolment_discount_guard` (AFTER INSERT, definer) refuses with 23514 and a constraint name:
+`enrolment_discount_guard` (AFTER INSERT, definer) first refuses any actor but a signed-in user
+(42501, `enrolment_discount_actor`; the gate `tests/db/tuition-definers.test.ts` requires of a
+definer that reads tuition since `0050`), then refuses with 23514 and a constraint name:
 `enrolment_discount_price_decision` (revision not written by this transaction),
 `enrolment_discount_no_list_price` (the revision has no list price),
 `enrolment_discount_promotion_unavailable` (not active, not valid today in the tenant zone, not at
@@ -3083,7 +3400,7 @@ owner's override, imports). Services that want the error at the statement run
 
 ## 5. Open items
 
-- **Lead lost reasons** (`0051`, defaults row 114): a fixed `CHECK` list, while the glossary says
+- **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
   the reason list is a tenant setting. If the owner wants per-center reasons, a migration turns it
   into rows like `lead_source` (codes kept as built-in keys).
 - **Price decisions with promotions** (`0051`, #111): see "Migrated: leads, lead sources and
@@ -3190,12 +3507,30 @@ owner's override, imports). Services that want the error at the statement run
   worker records `value_missing`.
 - **Payments follow-ups** (`0032`, #72): the commission job (#117) needs to read payment
   amounts as the `system` actor (a `system` clause or a definer, see "Migrated: payments");
-  portal tuition reads (week 4); refunds, transfers, pauses and overdue (week 4 schema); a
+  portal tuition reads and refunds, transfers, pauses and overdue (landed with `0050`, #114); a
   generic idempotency store for other commands (ADR `0007`). The payment-history import (#87)
   landed with `0048` (sibling definer `app_import_payment()`, undone with its import). For #117:
   imported payments have no `payment_recorded` request, so a `payment_voided` request for a payment
   without an earlier `payment_recorded` one must be a no-op; whether a correction of an imported
   payment earns commission is defaults row 110.
+- **Week-4 follow-ups of `0050`** (#114):
+  - **Pause effect on rosters** (#123, defaults row 117). `app_class_roster`,
+    `app_session_roster`, the attendance pre-fill and make-up credits must treat a paused
+    enrolment as "not expected" through `app_enrolment_paused_on`. This goes in #123's
+    migration, which the architect writes.
+  - **The receipt's "balance after this payment"** (`app_receipt_detail`, `0039`) still counts
+    payments only. With refunds or transfers on the enrolment, it can differ from the money
+    rule. Align it with `app_enrolment_money_rows` when #121 shows receipts next to refunds.
+  - **Voiding a payment after an approved refund** can leave `paid_vnd` negative. This is
+    allowed: the family owes the money back, and the balance shows it. Whether the void should
+    be refused instead is a question for #121.
+  - **Commission on transfers** (defaults row 120, #117): a transfer queues no request today.
+  - **The `system` owner-role twin** (`restricted_tuition_owner_select`). Any SECURITY DEFINER
+    function running as `system` can now read tuition rows of its tenant. Today only
+    `app_follow_up_overdue_sync` does, and it returns no amounts. A new system definer that
+    reads tuition must say so in its migration, and the definer inventory test lists it.
+    `tests/db/tuition-definers.test.ts` enforces this from the catalog for system and portal
+    definers alike (allowlist).
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.
