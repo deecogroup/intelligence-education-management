@@ -67,3 +67,20 @@ export {
 } from "./ledger-params";
 export { getRegistrationForm, recordRegistrationFormPrint, type RegistrationForm } from "./registration-form";
 export { policyBlocks, type PolicyBlock } from "./registration-form-policy";
+export {
+  EARNED_TUITION_DB_ERRORS,
+  earnedTuitionQuerySchema,
+  getEarnedTuition,
+  type EarnedTuitionQuery,
+  type EarnedTuitionReport,
+} from "./earned-tuition";
+export {
+  computeEarnedTuitionLine,
+  earnedToDate,
+  sumEarnedTuition,
+  type EarnedTuitionAsOf,
+  type EarnedTuitionEndReason,
+  type EarnedTuitionInput,
+  type EarnedTuitionLine,
+  type EarnedTuitionTotals,
+} from "./earned-tuition-model";
