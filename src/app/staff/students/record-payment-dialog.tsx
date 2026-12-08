@@ -7,26 +7,21 @@ import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toDisplayDate, parseDisplayDate } from "@/features/payment-schedules/form";
 import {
   balanceState,
   needsNote,
   newIdempotencyKey,
   parsePaymentDraft,
-  PAYMENT_METHOD_OPTIONS,
-  PAYMENT_NOTE_MAX,
   type PaymentDraft,
   type PaymentField,
   type PaymentFieldErrors,
-  type PaymentMethodOption,
 } from "@/features/payments/form";
 import type { PaymentRecorded } from "@/features/payments/service";
 import type { AppError, Result } from "@/lib/errors";
-import { formatVnd, parseVnd } from "@/lib/format/money";
+import { formatVnd } from "@/lib/format/money";
 import { recordPaymentAction } from "./actions";
+import { messageValues, PaymentFields } from "./payment-fields";
 
 // Record a payment dialog (issue #84), opened from the enrolment's page and from the payments
 // section of the student profile. Desktop-first, one column at 375 px. The idempotency key is made
@@ -35,16 +30,6 @@ import { recordPaymentAction } from "./actions";
 // balance asks for confirmation and resends with the same key (AC2). The server checks it all again.
 
 type Confirm = { balanceVnd: number; creditVnd: number };
-
-/** Meta figures ending in `Vnd` are formatted as money for the message (`balanceVnd` → `{balance}`). */
-function messageValues(meta: Record<string, string | number> | undefined): Record<string, string | number> {
-  const out: Record<string, string | number> = {};
-  for (const [k, v] of Object.entries(meta ?? {})) {
-    if (k.endsWith("Vnd") && typeof v === "number") out[k.slice(0, -3)] = formatVnd(k === "balanceVnd" ? Math.max(0, v) : v);
-    else out[k] = v;
-  }
-  return out;
-}
 
 export function RecordPaymentDialog({
   enrolmentId,
@@ -159,15 +144,6 @@ export function RecordPaymentDialog({
 
   const paidOnIso = parseDisplayDate(draft.paidOn);
   const noteRequired = paidOnIso !== null && paidOnIso <= today && needsNote(paidOnIso, today, backdateNoteDays);
-  const amountPreview = draft.amount.trim() === "" ? null : parseVnd(draft.amount);
-  const fieldId = (f: PaymentField) => `${ids}-${f}`;
-  const invalid = (f: PaymentField) => (fields[f] ? { "aria-invalid": true as const, "aria-describedby": `${fieldId(f)}-error` } : {});
-  const fieldError = (f: PaymentField) =>
-    fields[f] ? (
-      <p className="text-sm text-destructive" id={`${fieldId(f)}-error`}>
-        {te(fields[f]!.code as never, (fields[f]!.meta ?? {}) as never)}
-      </p>
-    ) : null;
 
   return (
     <Dialog open={open} onOpenChange={openChange}>
@@ -221,70 +197,7 @@ export function RecordPaymentDialog({
               </p>
             ) : null}
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={fieldId("amount")}>{t("fields.amount")}</Label>
-              <Input
-                id={fieldId("amount")}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder={t("fields.amountHint")}
-                value={draft.amount}
-                onChange={(e) => update({ amount: e.target.value })}
-                {...invalid("amount")}
-              />
-              {amountPreview !== null && amountPreview > 0 && !fields.amount ? (
-                <p className="text-xs text-muted-foreground tabular-nums" data-testid="amount-preview">
-                  {formatVnd(amountPreview)}
-                </p>
-              ) : null}
-              {fieldError("amount")}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={fieldId("method")}>{t("fields.method")}</Label>
-              <Select value={draft.method} onValueChange={(v) => update({ method: v as PaymentMethodOption })}>
-                <SelectTrigger id={fieldId("method")} {...invalid("method")}>
-                  <SelectValue placeholder={t("fields.methodPlaceholder")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {PAYMENT_METHOD_OPTIONS.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {t(`methods.${m}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {fieldError("method")}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={fieldId("paidOn")}>{t("fields.paidOn")}</Label>
-              <Input
-                id={fieldId("paidOn")}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder={t("fields.datePlaceholder")}
-                value={draft.paidOn}
-                onChange={(e) => update({ paidOn: e.target.value })}
-                {...invalid("paidOn")}
-              />
-              {fieldError("paidOn")}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={fieldId("note")}>{noteRequired ? t("fields.note") : t("fields.noteOptional")}</Label>
-              <textarea
-                id={fieldId("note")}
-                rows={2}
-                maxLength={PAYMENT_NOTE_MAX}
-                className="min-h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:text-sm"
-                value={draft.note}
-                onChange={(e) => update({ note: e.target.value })}
-                {...invalid("note")}
-              />
-              {noteRequired && !fields.note ? <p className="text-xs text-muted-foreground">{t("fields.noteRequiredHint", { days: backdateNoteDays })}</p> : null}
-              {fieldError("note")}
-            </div>
+            <PaymentFields ids={ids} draft={draft} fields={fields} onChange={update} noteRequired={noteRequired} backdateNoteDays={backdateNoteDays} />
 
             {confirm ? (
               <div className="flex flex-col gap-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm" role="alert" data-testid="overpayment-confirm">

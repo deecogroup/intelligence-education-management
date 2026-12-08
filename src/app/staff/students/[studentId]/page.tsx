@@ -20,11 +20,13 @@ import { can, checkPageAccess } from "@/lib/permissions";
 import { formatVnPhone } from "@/lib/phone";
 import { InstalmentTable, ScheduleMismatchWarning } from "@/components/payment-schedules/instalment-table";
 import { listEnrolmentSchedules } from "@/features/payment-schedules/service";
+import { toPaymentItems, type PaymentItem } from "@/features/payments/list";
 import { canRecordPayment, readPaymentSettings, type PaymentSettings } from "@/features/payments/service";
+import { listEnrolmentPayments, type PaymentSchedule } from "@/modules/records";
 import { TuitionSummary } from "@/components/payments/tuition-summary";
-import type { PaymentSchedule } from "@/modules/records";
 import { getStudentProfile, type StudentProfile } from "@/modules/records/students";
 import { STATUS_BADGE } from "../status-badge";
+import { PaymentList } from "../payment-list";
 import { RecordPaymentDialog } from "../record-payment-dialog";
 
 // Student profile (issue #32). Office roles in their branches; HR and teachers see a refusal
@@ -72,7 +74,10 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     );
     // Recording payments (issue #84): the settings only matter when a section is shown.
     const payments = schedules.size > 0 ? await readPaymentSettings(tx, session.ctx.tenantId) : null;
-    return { p, timeZone, schedules, payments };
+    const lines = payments ? await listEnrolmentPayments(tx, [...schedules.keys()]) : new Map();
+    const paymentItems = new Map<string, PaymentItem[]>();
+    if (payments) for (const [id, l] of lines) paymentItems.set(id, toPaymentItems(l, session, payments));
+    return { p, timeZone, schedules, payments, paymentItems };
   });
   if (!profile) notFound();
   return (
@@ -81,16 +86,19 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       timeZone={profile.timeZone}
       schedules={profile.schedules}
       payments={profile.payments}
+      paymentItems={profile.paymentItems}
       canRecord={(branchId) => profile.payments !== null && canRecordPayment(session, branchId, profile.payments)}
       showSchedules={can(session, "read", "tuition", profile.p.branchId)}
       canEdit={can(session, "write", "students", profile.p.branchId)}
       canEnrol={can(session, "write", "enrolments", profile.p.branchId)}
       t={t}
       ts={await getTranslations("paymentSchedule")}
+      tp={await getTranslations("payments.list")}
     />
   );
 }
 
+type TP = Awaited<ReturnType<typeof getTranslations<"payments.list">>>;
 type TS = Awaited<ReturnType<typeof getTranslations<"paymentSchedule">>>;
 
 function Profile({
@@ -98,18 +106,22 @@ function Profile({
   timeZone,
   schedules,
   payments,
+  paymentItems,
   canRecord,
   showSchedules,
   canEdit,
   canEnrol,
   t,
   ts,
+  tp,
 }: {
   profile: StudentProfile;
   timeZone: string;
   schedules: Map<string, PaymentSchedule>;
   /** Payment recording settings (issue #84); null when no schedule section is shown. */
   payments: PaymentSettings | null;
+  /** Payments per enrolment (issue #86), for the enrolments in `schedules`. */
+  paymentItems: Map<string, PaymentItem[]>;
   /** Whether the user may record payments at an enrolment's branch (issue #84). */
   canRecord: (branchId: string) => boolean;
   /** Tuition readers only (issue #83 AC6): HR and teachers get no schedule section at all. */
@@ -118,6 +130,7 @@ function Profile({
   canEnrol: boolean;
   t: T;
   ts: TS;
+  tp: TP;
 }) {
   const showPrice = p.enrolments.some((e) => "agreedPriceVnd" in e);
   const scheduled = p.enrolments.filter((e) => schedules.has(e.id));
@@ -323,6 +336,12 @@ function Profile({
                     ) : (
                       <InstalmentTable instalments={s.instalments} />
                     )}
+                    {payments ? (
+                      <div className="flex flex-col gap-2" data-testid="profile-payment-list">
+                        <h4 className="text-sm font-semibold">{tp("title")}</h4>
+                        <PaymentList items={paymentItems.get(e.id) ?? []} today={payments.today} backdateNoteDays={payments.backdateNoteDays} testId={`payment-list-${e.id}`} />
+                      </div>
+                    ) : null}
                   </li>
                 );
               })}

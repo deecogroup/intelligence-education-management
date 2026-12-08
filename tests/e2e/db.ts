@@ -18,12 +18,17 @@ type Tx = Parameters<Parameters<typeof withTenant>[1]>[0];
 
 /** Runs `fn` in the owner's context of a seed center, as the APP role (RLS applies). */
 async function asOwner<T>(t: SeedCenter, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return asRole(t, "owner", fn);
+}
+
+/** Runs `fn` in the context of the seed center's first user of `role`, as the APP role (RLS applies). */
+async function asRole<T>(t: SeedCenter, role: "owner" | "sales" | "accountant", fn: (tx: Tx) => Promise<T>): Promise<T> {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
   const { db, close } = createDb(url, { max: 1 });
   try {
-    const owner = seedUser(t, "owner");
-    return await withTenant({ tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) }, fn, db);
+    const u = seedUser(t, role);
+    return await withTenant({ tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds }, fn, db);
   } finally {
     await close();
   }
@@ -792,15 +797,24 @@ export async function receiptOfEnrolment(t: SeedCenter, enrolmentId: string): Pr
 export async function recordPaymentFixture(
   t: SeedCenter,
   enrolmentId: string,
-  input: { amountVnd: number; method?: "cash" | "bank_transfer" | "card" },
+  input: { amountVnd: number; method?: "cash" | "bank_transfer" | "card"; role?: "owner" | "sales" | "accountant" },
 ): Promise<{ id: string; number: string; paymentId: string }> {
-  await asOwner(t, async (tx) => {
+  await asRole(t, input.role ?? "owner", async (tx) => {
     await tx.execute(
       sql`select * from app_record_payment(${enrolmentId}::uuid, ${input.amountVnd}::bigint, ${input.method ?? "cash"},
                                            now() - interval '1 hour', null::text, false, gen_random_uuid())`,
     );
   });
-  return receiptOfEnrolment(t, enrolmentId);
+  // The receipt of the payment just recorded (the newest of the enrolment).
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select r.id, r.receipt_number as number, r.payment_id as "paymentId"
+        from receipt r join payment p on p.id = r.payment_id where p.enrolment_id = ${enrolmentId} order by p.created_at desc, p.id limit 1`)) as unknown as {
+      id: string;
+      number: string;
+      paymentId: string;
+    }[];
+    return r;
+  });
 }
 
 /** Voids a payment as the owner through app_void_payment() (issue #85 fixtures). */
@@ -808,4 +822,25 @@ export async function voidPaymentFixture(t: SeedCenter, paymentId: string, reaso
   await asOwner(t, async (tx) => {
     await tx.execute(sql`select * from app_void_payment(${paymentId}::uuid, ${reason})`);
   });
+}
+
+/**
+ * Makes a payment look recorded two days ago (issue #86 sales rule), as the database owner with
+ * the guard trigger and FORCE RLS lifted inside one transaction: created_at and paid_at move back.
+ */
+export async function makePaymentOlder(t: SeedCenter, paymentId: string): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to age a payment (see .env.example)");
+  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    await s.begin(async (q) => {
+      await q.unsafe("alter table payment no force row level security");
+      await q.unsafe("alter table payment disable trigger payment_guard");
+      await q`update payment set created_at = now() - interval '2 days', paid_at = now() - interval '2 days 1 hour' where tenant_id = ${t.id} and id = ${paymentId}`;
+      await q.unsafe("alter table payment enable trigger payment_guard");
+      await q.unsafe("alter table payment force row level security");
+    });
+  } finally {
+    await s.end();
+  }
 }
