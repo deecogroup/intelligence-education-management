@@ -21,7 +21,12 @@ const DANGER = "#b91c1c";
 function readLogo(logoUrl: string | null): Buffer | null {
   const safe = safeLogoUrl(logoUrl);
   if (!safe || !safe.startsWith("/")) return null;
-  const pathname = decodeURIComponent(safe.split(/[?#]/)[0]);
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(safe.split(/[?#]/)[0]);
+  } catch {
+    return null; // malformed escape such as %ZZ: no logo, not a 500
+  }
   if (!/\.(png|jpe?g)$/i.test(pathname)) return null;
   const publicDir = path.join(process.cwd(), "public");
   const file = path.resolve(publicDir, `.${pathname}`);

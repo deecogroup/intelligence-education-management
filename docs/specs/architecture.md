@@ -2220,7 +2220,8 @@ exist (tested by hand: rollback and re-apply). Tested as `iem_app` in
   transaction; entity `receipt`, metadata `paymentId`, `enrolmentId`, `voided` only. Restricted
   as tuition (`app_audit_action_category`, `AUDIT_RESTRICTED_ACTIONS`) although it carries no
   amount: the entry itself says that an enrolment has a payment, which HR and teachers do not
-  learn. Viewing and browser printing are not audited.
+  learn. Viewing the receipt page writes `student.viewed` (metadata `tuitionShown`), like the enrolment
+  page; browser printing is not audited.
 
 ```sql
 app_receipt_detail(p_receipt_id uuid)   -- SECURITY INVOKER, STABLE; EXECUTE for iem_app

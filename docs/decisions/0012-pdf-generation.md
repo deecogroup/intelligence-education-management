@@ -39,7 +39,7 @@ that has the precomposed Vietnamese letters (ă â đ ê ô ơ ư with five tone
 
 Spike (2026-12-08, outside the repository): PDFKit 0.21.0 with Be Vietnam Pro Regular and
 SemiBold, A5, rendered "PHIẾU THU – Đã hủy", "Một triệu năm trăm nghìn đồng", "Nguyễn Thị Ánh
-Tuyết" and "ưởỡựậẫẻỷ" correctly (checked by rasterising and by `pdftotext`); the file was 14 KB
+Mẫu" and "ưởỡựậẫẻỷ" correctly (checked by rasterising and by `pdftotext`); the file was 14 KB
 with both fonts subset.
 
 ## Decision

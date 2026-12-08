@@ -81,8 +81,8 @@ const num = (v: string | null): number | null => (v === null ? null : Number(v))
 /**
  * One receipt for the view, the A5 print page and the PDF, or null when the context may not
  * read it (teacher, HR, portal, system: 403 after can(); another branch or tenant, or an id
- * that is not a UUID: 404). Reading a receipt is not audited; a PDF download is
- * (recordReceiptDownload).
+ * that is not a UUID: 404). Opening the receipt page writes student.viewed (the page
+ * does it); a PDF download writes receipt.downloaded (recordReceiptDownload).
  */
 export async function getReceipt(tx: Tx, receiptId: string): Promise<ReceiptView | null> {
   if (!UUID_RE.test(receiptId)) return null;

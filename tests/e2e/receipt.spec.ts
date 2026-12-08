@@ -87,8 +87,9 @@ async function fetchPdf(page: Page, id: string) {
 }
 
 test("AC2: the receipt shows the center, branch, number, student, course, amount in figures and words, method, recorder and balance", async ({ page, baseURL }, info) => {
-  const { receipt, name } = await paid(info, "V", { amountVnd: 1_500_000, method: "cash" });
+  const { f, receipt, name } = await paid(info, "V", { amountVnd: 1_500_000, method: "cash" });
   await signIn(page, baseURL, CENTER_A.label, "accountant");
+  const since = new Date(Date.now() - 1000);
   await page.goto(receiptUrl(baseURL, receipt.id));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Phiếu thu số ${receipt.number}`);
   const paper = page.getByTestId("receipt-paper");
@@ -104,6 +105,10 @@ test("AC2: the receipt shows the center, branch, number, student, course, amount
   await expect(page.getByTestId("receipt-recordedBy")).toContainText(seedUser(A, "owner").fullName);
   await expect(page.getByTestId("receipt-balance")).toContainText(`Còn phải đóng: ${vnd(4_500_000)}`);
   await expect(page.getByTestId("receipt-voided")).toHaveCount(0);
+  // Opening the page shows tuition and the student's name, so it writes student.viewed.
+  const viewed = (await auditEntriesOf(A, seedUser(A, "accountant").id, "student.viewed", since)).filter((e) => e.entity_id === f.studentId);
+  expect(viewed.length).toBeGreaterThan(0);
+  expect(viewed[0]).toMatchObject({ entity_type: "student", branch_id: B1.id, data: { tuitionShown: true } });
   await noOverflow(page);
   await shot(page, info, "receipt");
 });

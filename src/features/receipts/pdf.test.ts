@@ -25,7 +25,7 @@ function view(patch: Partial<ReceiptView> = {}): ReceiptView {
     amountVnd: 1_500_000,
     method: "bank_transfer",
     paidAt: new Date("2026-03-04T17:00:00Z"),
-    recordedBy: { id: "u1", fullName: "Nguyễn Thị Ánh Tuyết" },
+    recordedBy: { id: "u1", fullName: "Nguyễn Thị Ánh Mẫu" },
     enrolmentId: "e1",
     student: { id: "s1", code: "HV0001", fullName: "Trần Văn Mẫu" },
     course: { id: "c1", name: "Tiếng Anh giao tiếp", level: "Cơ bản" },
@@ -92,7 +92,7 @@ describe("renderReceiptPdf", () => {
 
   it.skipIf(!hasPdftotext && !process.env.CI)("keeps the number and the Vietnamese letters (text extraction)", async () => {
     const out = text(await renderReceiptPdf(view(), labels));
-    for (const s of ["PT-2026-000123", "Trung tâm Mẫu", "Nguyễn Thị Ánh Tuyết", "Một triệu năm trăm nghìn đồng", "Chuyển khoản", "PHIẾU THU", "1.500.000"]) {
+    for (const s of ["PT-2026-000123", "Trung tâm Mẫu", "Nguyễn Thị Ánh Mẫu", "Một triệu năm trăm nghìn đồng", "Chuyển khoản", "PHIẾU THU", "1.500.000"]) {
       expect(out).toContain(s);
     }
     expect(out).not.toContain("Đã hủy");
@@ -110,5 +110,12 @@ describe("renderReceiptPdf", () => {
   it.skipIf(!hasPdftotext && !process.env.CI)("never fetches a remote logo and still renders a receipt for a missing local one", async () => {
     const out = text(await renderReceiptPdf(view({ center: { ...view().center, logoUrl: "/sample/does-not-exist.png" } }), labels));
     expect(out).toContain("Trung tâm Mẫu");
+  });
+
+  it.skipIf(!hasPdftotext && !process.env.CI)("renders without a logo for a traversal or malformed logo path (no throw)", async () => {
+    for (const logoUrl of ["/..%2f..%2fetc%2fpasswd.png", "/a%ZZ.png", "/../../etc/passwd.png"]) {
+      const out = text(await renderReceiptPdf(view({ center: { ...view().center, logoUrl } }), labels));
+      expect(out).toContain("PT-2026-000123");
+    }
   });
 });

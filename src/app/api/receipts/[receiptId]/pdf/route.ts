@@ -15,7 +15,7 @@ import { getReceipt, recordReceiptDownload } from "@/modules/records";
 // download writes `receipt.downloaded` in the same transaction that reads the receipt, before the
 // bytes are returned; a failed render rolls the entry back. The PDF is a money record: private, no cache.
 export function GET(request: Request, { params }: RouteContext<"/api/receipts/[receiptId]/pdf">) {
-  return handleStaffRoute(request, async () => {
+  return noStore(handleStaffRoute(request, async () => {
     const session = await requireStaffRoute();
     authorize(session, "read", "tuition", null, { entity: { type: "receipt" } });
     const { receiptId } = await params;
@@ -41,5 +41,12 @@ export function GET(request: Request, { params }: RouteContext<"/api/receipts/[r
         },
       });
     });
-  });
+  }));
+}
+
+/** Every answer of this route, refusals included, is private and uncached. */
+async function noStore(answer: Promise<Response>): Promise<Response> {
+  const res = await answer;
+  if (!res.headers.has("cache-control")) res.headers.set("cache-control", "private, no-store");
+  return res;
 }
