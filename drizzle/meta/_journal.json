@@ -194,8 +194,15 @@
     {
       "idx": 27,
       "version": "7",
-      "when": 1796701000000,
-      "tag": "0028_message_queue",
+      "when": 1796703000000,
+      "tag": "0029_next_session_day",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796704000000,
+      "tag": "0030_message_queue",
       "breakpoints": true
     }
   ]

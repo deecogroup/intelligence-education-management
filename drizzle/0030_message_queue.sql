@@ -29,7 +29,7 @@
 --   only, for message_insert; app_message_type_allowed(): invoker, the role x type table. For the
 --   first, the owner-role read policies on guardian, student_guardian and consent_record (0009)
 --   also admit the system actor.
--- No audit actions. Rollback: drizzle/down/0028_message_queue.sql (reversible; the five tables
+-- No audit actions. Rollback: drizzle/down/0030_message_queue.sql (reversible; the five tables
 -- and their rows are dropped).
 CREATE TABLE "message" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

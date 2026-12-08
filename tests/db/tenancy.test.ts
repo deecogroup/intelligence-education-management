@@ -13,7 +13,7 @@ const [A, B] = SEED_TENANTS;
 
 /**
  * Sign-in tables that no signed-in context reads (one_time_code; login_attempt, drizzle/0008;
- * code_check_failure, drizzle/0010; portal_link_token, drizzle/0028).
+ * code_check_failure, drizzle/0010; portal_link_token, drizzle/0030).
  */
 const PRE_SIGN_IN_ONLY = ["one_time_code", "login_attempt", "code_check_failure", "portal_link_token"];
 

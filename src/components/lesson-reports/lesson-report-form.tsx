@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
+import { useId, useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,10 +32,13 @@ import { CORRECTION_REASONS } from "@/features/attendance/sheet";
 import {
   CONTENT_PARTS,
   MAX_CARRY_OVER_NOTE,
+  MAX_EXERCISE_INSTRUCTIONS,
+  MAX_REPORT_EXERCISES,
   MAX_LESSON_REPORT_TEXT,
   MAX_REPORT_MATERIALS,
   MAX_TOPIC,
   type ContentPart,
+  type ExerciseDraft,
   type LessonReportForm,
 } from "@/features/lesson-reports/form";
 import type {
@@ -45,6 +48,7 @@ import type {
 } from "@/features/lesson-reports/service";
 import type { OverrideReasonCode } from "@/lib/audit/actions";
 import type { AppError, ErrorCode, Result } from "@/lib/errors";
+import { formatDate } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 import { saveLessonReportAction } from "./actions";
 
@@ -64,9 +68,34 @@ type Draft = {
   carryOverNote: string;
   materials: { label: string; url: string }[];
   teacherNote: string;
+  exercises: ExerciseRow[];
 };
 
-function toDraft(f: LessonReportForm): Draft {
+/** An exercise row being edited (#93): texts as typed; `added` rows can be removed. */
+type ExerciseRow = {
+  key: string;
+  id: string | null;
+  title: string;
+  instructions: string;
+  link: string;
+  dueDate: string;
+  ticked: boolean;
+  added: boolean;
+};
+
+let nextKey = 0;
+const exerciseRow = (e: ExerciseDraft): ExerciseRow => ({
+  key: e.id ?? `planned-${++nextKey}`,
+  id: e.id,
+  title: e.title,
+  instructions: e.instructions ?? "",
+  link: e.link ?? "",
+  dueDate: e.dueDate ?? "",
+  ticked: e.ticked,
+  added: false,
+});
+
+function toDraft(f: LessonReportForm, exercises: ExerciseDraft[]): Draft {
   return {
     coverage: f.coverage,
     topic: f.topic,
@@ -79,6 +108,7 @@ function toDraft(f: LessonReportForm): Draft {
     carryOverNote: f.carryOverNote ?? "",
     materials: f.materials.map((m) => ({ ...m })),
     teacherNote: f.teacherNote ?? "",
+    exercises: exercises.map(exerciseRow),
   };
 }
 
@@ -103,7 +133,13 @@ export function LessonReportFormView({
   attendanceHref?: string;
 }) {
   return view.canSave ? (
-    <EditableReport view={view} aboveBottomNav={aboveBottomNav} />
+    // A save refreshes the page: the new version remounts the form with the stored rows (new
+    // exercise ids included).
+    <EditableReport
+      key={view.version ?? "new"}
+      view={view}
+      aboveBottomNav={aboveBottomNav}
+    />
   ) : (
     <ReadOnlyReport view={view} attendanceHref={attendanceHref} />
   );
@@ -143,7 +179,9 @@ function EditableReport({
   const te = useTranslations("errors");
   const router = useRouter();
   const ids = useId();
-  const [draft, setDraft] = useState<Draft>(() => toDraft(view.form));
+  const [draft, setDraft] = useState<Draft>(() =>
+    toDraft(view.form, view.exercises),
+  );
   const [version, setVersion] = useState<number | null>(view.version);
   const [fields, setFields] = useState<Record<string, ErrorCode>>({});
   const [error, setError] = useState<SaveError | null>(null);
@@ -153,7 +191,7 @@ function EditableReport({
   const errorText = (e: AppError) =>
     te(e.code as never, (e.meta ?? {}) as never);
   const fieldError = (path: string) =>
-    fields[path] ? te(fields[path] as never) : null;
+    fields[path] ? te(fields[path] as never, { date: formatDate(view.sessionDay) } as never) : null;
   const aria = (path: string) =>
     fields[path]
       ? {
@@ -203,6 +241,15 @@ function EditableReport({
     ) {
       local.notCovered = "validation.required";
     }
+    draft.exercises.forEach((e, i) => {
+      if (!e.ticked) return;
+      if (e.title.trim() === "")
+        local[`exercises.${i}.title`] = "validation.required";
+      if (e.dueDate === "")
+        local[`exercises.${i}.dueDate`] = "validation.required";
+      else if (e.dueDate < view.sessionDay)
+        local[`exercises.${i}.dueDate`] = "lesson_report.due_before_session";
+    });
     setFields(local);
     if (Object.keys(local).length > 0) {
       const first = Object.keys(local)[0];
@@ -223,6 +270,10 @@ function EditableReport({
     const sentRows = draft.materials.flatMap((m, i) =>
       m.label.trim() || m.url.trim() ? [i] : [],
     );
+    // Only ticked exercises are sent; the server's `exercises.N.*` errors name sent rows.
+    const sentExercises = draft.exercises.flatMap((e, i) =>
+      e.ticked ? [i] : [],
+    );
     startTransition(async () => {
       let result: Result<LessonReportSaved>;
       try {
@@ -238,6 +289,16 @@ function EditableReport({
             draft.coverage === "partial" ? draft.carryOverNote : "",
           materials: sentRows.map((i) => draft.materials[i]),
           teacherNote: draft.teacherNote,
+          exercises: sentExercises.map((i) => {
+            const e = draft.exercises[i];
+            return {
+              id: e.id,
+              title: e.title,
+              instructions: e.instructions,
+              link: e.link,
+              dueDate: e.dueDate,
+            };
+          }),
           reasonCode,
         });
       } catch {
@@ -255,10 +316,16 @@ function EditableReport({
         setFields(
           Object.fromEntries(
             Object.entries(result.error.fields ?? {}).map(([path, code]) => [
-              path.replace(
-                /^materials\.(\d+)\./,
-                (_, n: string) => `materials.${sentRows[Number(n)] ?? n}.`,
-              ),
+              path
+                .replace(
+                  /^materials\.(\d+)\./,
+                  (_, n: string) => `materials.${sentRows[Number(n)] ?? n}.`,
+                )
+                .replace(
+                  /^exercises\.(\d+)\./,
+                  (_, n: string) =>
+                    `exercises.${sentExercises[Number(n)] ?? n}.`,
+                ),
               code,
             ]),
           ),
@@ -512,6 +579,15 @@ function EditableReport({
           </Button>
         )}
       </fieldset>
+
+      <ExercisesEditor
+        rows={draft.exercises}
+        sessionDay={view.sessionDay}
+        defaultDueDate={view.defaultDueDate}
+        fieldError={(path) => (fields[path] ? fieldError(path) : null)}
+        ids={ids}
+        onChange={(exercises) => update({ exercises })}
+      />
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${ids}-teacherNote`}>{t("teacherNote")}</Label>
@@ -834,6 +910,7 @@ function ReadOnlyReport({
                 </dd>
               </div>
             )}
+            <ReadOnlyExercises view={view} />
             {f.teacherNote && (
               <ReadField label={t("teacherNote")} value={f.teacherNote} />
             )}
@@ -854,6 +931,240 @@ function ReadField({ label, value }: { label: string; value: string }) {
     <div className="flex flex-col gap-0.5">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="break-words whitespace-pre-line">{value}</dd>
+    </div>
+  );
+}
+
+/** Exercises of the report (#93): planned ones pre-ticked, edit, add, due date (default: the next session's day). */
+function ExercisesEditor({
+  rows,
+  sessionDay,
+  defaultDueDate,
+  fieldError,
+  ids,
+  onChange,
+}: {
+  rows: ExerciseRow[];
+  sessionDay: string;
+  defaultDueDate: string | null;
+  fieldError: (path: string) => string | null;
+  ids: string;
+  onChange: (rows: ExerciseRow[]) => void;
+}) {
+  const t = useTranslations("lessonReport.exercises");
+  const set = (i: number, patch: Partial<ExerciseRow>) =>
+    onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const field = (
+    i: number,
+    name: "title" | "instructions" | "link" | "dueDate",
+    label: string,
+    input: (aria: Record<string, string | boolean>) => ReactNode,
+    hint?: string,
+  ) => {
+    const path = `exercises.${i}.${name}`;
+    const err = fieldError(path);
+    return (
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${ids}-${path}`} className="font-normal">
+          {label}
+        </Label>
+        {input(
+          err
+            ? {
+                "aria-invalid": true,
+                "aria-describedby": `${ids}-${path}-error`,
+              }
+            : hint
+              ? { "aria-describedby": `${ids}-${path}-hint` }
+              : {},
+        )}
+        {hint && !err && (
+          <p
+            id={`${ids}-${path}-hint`}
+            className="text-xs text-muted-foreground"
+          >
+            {hint}
+          </p>
+        )}
+        {err && (
+          <p id={`${ids}-${path}-error`} className="text-xs text-destructive">
+            {err}
+          </p>
+        )}
+      </div>
+    );
+  };
+  return (
+    <fieldset
+      className="flex flex-col gap-3"
+      data-testid="lesson-report-exercises"
+    >
+      <legend className="mb-1 text-sm font-medium">{t("title")}</legend>
+      {rows.length === 0 && (
+        <p className="text-sm text-muted-foreground">{t("empty")}</p>
+      )}
+      {rows.map((r, i) => (
+        <div
+          key={r.key}
+          className={cn(
+            "flex flex-col gap-3 rounded-md border p-3",
+            !r.ticked && "bg-muted/40",
+          )}
+          data-exercise-row={i}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <label className="flex min-h-touch flex-1 items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-5 shrink-0"
+                checked={r.ticked}
+                onChange={(e) => set(i, { ticked: e.target.checked })}
+              />
+              <span className="min-w-0 font-medium break-words">
+                {r.title.trim() || t("untitled")}
+              </span>
+            </label>
+            {r.added && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-touch md:h-10"
+                aria-label={t("remove", { title: r.title || t("untitled") })}
+                onClick={() => onChange(rows.filter((_, j) => j !== i))}
+              >
+                <Trash2Icon aria-hidden />
+              </Button>
+            )}
+          </div>
+          {r.ticked && (
+            <div className="flex flex-col gap-3 md:grid md:grid-cols-2">
+              {field(i, "title", t("exerciseTitle"), (aria) => (
+                <Input
+                  id={`${ids}-exercises.${i}.title`}
+                  value={r.title}
+                  maxLength={200}
+                  className="h-touch md:h-10"
+                  onChange={(e) => set(i, { title: e.target.value })}
+                  {...aria}
+                />
+              ))}
+              {field(
+                i,
+                "dueDate",
+                t("dueDate"),
+                (aria) => (
+                  <Input
+                    id={`${ids}-exercises.${i}.dueDate`}
+                    type="date"
+                    value={r.dueDate}
+                    min={sessionDay}
+                    className="h-touch md:h-10"
+                    onChange={(e) => set(i, { dueDate: e.target.value })}
+                    {...aria}
+                  />
+                ),
+                defaultDueDate ? undefined : t("noNextSession"),
+              )}
+              <div className="md:col-span-2">
+                {field(i, "instructions", t("instructions"), (aria) => (
+                  <Input
+                    id={`${ids}-exercises.${i}.instructions`}
+                    value={r.instructions}
+                    maxLength={MAX_EXERCISE_INSTRUCTIONS}
+                    className="h-touch md:h-10"
+                    onChange={(e) => set(i, { instructions: e.target.value })}
+                    {...aria}
+                  />
+                ))}
+              </div>
+              <div className="md:col-span-2">
+                {field(i, "link", t("link"), (aria) => (
+                  <Input
+                    id={`${ids}-exercises.${i}.link`}
+                    value={r.link}
+                    maxLength={500}
+                    inputMode="url"
+                    placeholder="https://"
+                    className="h-touch md:h-10"
+                    onChange={(e) => set(i, { link: e.target.value })}
+                    {...aria}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      ))}
+      {rows.length < MAX_REPORT_EXERCISES && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-touch self-start md:h-10"
+          onClick={() =>
+            onChange([
+              ...rows,
+              {
+                key: `added-${++nextKey}`,
+                id: null,
+                title: "",
+                instructions: "",
+                link: "",
+                dueDate: defaultDueDate ?? "",
+                ticked: true,
+                added: true,
+              },
+            ])
+          }
+        >
+          <PlusIcon aria-hidden />
+          {t("add")}
+        </Button>
+      )}
+    </fieldset>
+  );
+}
+
+function ReadOnlyExercises({ view }: { view: LessonReportView }) {
+  const t = useTranslations("lessonReport.exercises");
+  const list = view.exercises.filter((e) => e.ticked);
+  if (list.length === 0) return null;
+  return (
+    <div
+      className="flex flex-col gap-1"
+      data-testid="lesson-report-exercises-read"
+    >
+      <dt className="text-muted-foreground">{t("title")}</dt>
+      <dd>
+        <ul className="flex flex-col gap-2">
+          {list.map((e, i) => (
+            <li
+              key={e.id ?? i}
+              className="flex flex-col gap-0.5 rounded-md border p-2"
+            >
+              <span className="font-medium break-words">{e.title}</span>
+              {e.instructions && (
+                <span className="break-words text-muted-foreground">
+                  {e.instructions}
+                </span>
+              )}
+              {e.link && (
+                <a
+                  href={e.link}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="inline-flex min-h-touch items-center gap-1 break-all text-primary underline md:min-h-0"
+                >
+                  {e.link}
+                  <ExternalLinkIcon aria-hidden className="size-3.5" />
+                </a>
+              )}
+              <span className="text-xs tabular-nums">
+                {t("due", { date: formatDate(e.dueDate) })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </dd>
     </div>
   );
 }

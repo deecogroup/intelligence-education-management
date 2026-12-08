@@ -1,9 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { addDays } from "../../src/features/classes/plan";
-import { todayIn } from "../../src/lib/format/date";
+import { formatDateTime, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, deleteRosterFixture, insertTimetableFixture, lessonReportOf, SEED, seedUser, setSessionLesson, type RosterFixture } from "./db";
+import { auditEntriesOf, deleteRosterFixture, exercisesOf, insertTimetableFixture, lessonReportOf, SEED, seedUser, setSessionLesson, type RosterFixture } from "./db";
 import { signIn } from "./sign-in";
 
 // Lesson report (issue #92) on the seeded fake center A, with its own fixture classes (teacher 1,
@@ -34,8 +34,9 @@ test.afterAll(async () => {
 });
 
 /** A fixture class of teacher 1 at branch 1 with one session starting `minutes` from now. */
-async function sessionFixture(minutes: number, label: string) {
+async function sessionFixture(minutes: number, label: string, nextInDays?: number) {
   const startsAt = new Date(Date.now() + minutes * 60_000);
+  const next = nextInDays === undefined ? [] : [new Date(startsAt.getTime() + nextInDays * 24 * 60 * 60_000)];
   const code = `E2E-LR-${label}-${Date.now().toString(36)}`.slice(0, 30);
   const f = await insertTimetableFixture(SEED.A, {
     code,
@@ -44,15 +45,15 @@ async function sessionFixture(minutes: number, label: string) {
     teacherId: T1.id,
     startDate: addDays(todayIn(VN, startsAt), -7),
     names: ["Học Viên Báo Cáo An (Mẫu)"],
-    sessions: [{ startsAt, endsAt: new Date(startsAt.getTime() + 90 * 60_000) }],
+    sessions: [startsAt, ...next].map((at) => ({ startsAt: at, endsAt: new Date(at.getTime() + 90 * 60_000) })),
   });
   fixtures.push(f);
-  return { ...f, code, sessionId: f.sessionIds[0] };
+  return { ...f, code, sessionId: f.sessionIds[0], nextDay: next[0] ? formatDateTime(next[0], VN).split(" ")[0] : null };
 }
 
 test("phone: after attendance the teacher saves the pre-filled report, partly covered", async ({ page, baseURL }, info) => {
   test.skip(isDesktop(info), "phone-first screen (375 px)");
-  const f = await sessionFixture(-20, "P");
+  const f = await sessionFixture(-20, "P", 7);
   await setSessionLesson(SEED.A, f.sessionId, LESSON1.id, "scheduled");
   const since = new Date(Date.now() - 1000);
 
@@ -77,6 +78,14 @@ test("phone: after attendance the teacher saves the pre-filled report, partly co
   await expect(page.getByLabel("Kỹ năng")).toHaveValue(LESSON1.skills);
   await expect(page.getByLabel("Tên tài liệu")).toHaveValue(LESSON1.materials[0].label);
   await expect(page.getByLabel("Học hết bài")).toBeChecked();
+
+  // #93: the planned exercise is ticked, due on the next session's day; one more is added.
+  const [dd, mm, yyyy] = f.nextDay!.split("/");
+  const exercises = page.getByTestId("lesson-report-exercises");
+  await expect(exercises.getByRole("checkbox", { name: LESSON1.plannedExercises[0].title })).toBeChecked();
+  await expect(exercises.getByLabel("Hạn nộp").first()).toHaveValue(`${yyyy}-${mm}-${dd}`);
+  await exercises.getByRole("button", { name: "Thêm bài tập" }).click();
+  await exercises.getByLabel("Tên bài tập").nth(1).fill("Đọc trước bài 2 (mẫu)");
 
   // AC3: partly covered, the grammar left over.
   await page.getByLabel("Học chưa hết bài").check();
@@ -115,6 +124,10 @@ test("phone: after attendance the teacher saves the pre-filled report, partly co
     saved_by: teacher.id,
   });
   await expect(page.getByText(/^Đã lưu lúc /)).toBeVisible();
+  expect(await exercisesOf(SEED.A, f.sessionId)).toEqual([
+    { title: LESSON1.plannedExercises[0].title, due_date: `${yyyy}-${mm}-${dd}`, instructions: LESSON1.plannedExercises[0].instructions },
+    { title: "Đọc trước bài 2 (mẫu)", due_date: `${yyyy}-${mm}-${dd}`, instructions: null },
+  ]);
   const audits = (await auditEntriesOf(SEED.A, teacher.id, "lesson_report.saved", since)).filter((a) => a.data?.classId === f.classId);
   expect(audits).toHaveLength(1);
   expect(audits[0]).toMatchObject({ entity_type: "lesson_report", branch_id: B1.id, data: { coverage: "partial", created: true } });
@@ -144,6 +157,17 @@ test("desktop: without a lesson the topic is required; a branch manager saves af
   await page.getByTestId("lesson-report-save").click();
   await expect(page.getByText("Vui lòng nhập thông tin này.")).toBeVisible();
   await page.getByLabel("Chủ đề bài học").fill("Ôn tập (mẫu)");
+
+  // #93 AC3: an exercise due before the session is refused; no next session = no default.
+  const exercises = page.getByTestId("lesson-report-exercises");
+  await exercises.getByRole("button", { name: "Thêm bài tập" }).click();
+  await expect(exercises.getByText("Lớp chưa có buổi học sau. Hãy chọn hạn nộp.")).toBeVisible();
+  await exercises.getByLabel("Tên bài tập").fill("Ôn từ vựng (mẫu)");
+  const day = new Date(Date.now() - 4 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+  await exercises.getByLabel("Hạn nộp").fill(day);
+  await page.getByTestId("lesson-report-save").click();
+  await expect(exercises.getByText(/^Hạn nộp không được trước ngày học/)).toBeVisible();
+  await exercises.getByLabel("Hạn nộp").fill(new Date(Date.now() + 2 * 24 * 60 * 60_000).toISOString().slice(0, 10));
 
   // AC2: after the window, a reason first.
   await page.getByTestId("lesson-report-save").click();

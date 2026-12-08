@@ -99,6 +99,7 @@ function body(sessionId: string, over: Partial<SaveLessonReportInput> = {}): Sav
     carryOverNote: "",
     materials: [],
     teacherNote: "",
+    exercises: [],
     ...over,
   };
 }
@@ -287,6 +288,92 @@ describe("who (AC6, defaults row 40)", () => {
       // Sales of branch 2 only.
       expect(await get(tx, ctx("sales"), ids[0])).toBeNull();
       await expect(save(tx, ctx("sales"), body(ids[0]))).rejects.toBeInstanceOf(ForbiddenError);
+    });
+  });
+});
+
+describe("exercises (#93)", () => {
+  const ex = (over: Record<string, unknown> = {}) => ({ id: null as string | null, title: "Bài tập (mẫu)", instructions: "", link: "", dueDate: "2099-12-31", ...over });
+  const stored = (tx: Tx, sessionId: string) =>
+    rows<{ id: string; title: string; due_date: string; sort_order: number; link: string | null }>(
+      tx,
+      sql`select id, title, due_date::text, sort_order, link from exercise where class_session_id = ${sessionId} order by sort_order`,
+    );
+
+  it("pre-ticks the planned exercises with the next session's day as the due date (AC1, AC2)", async () => {
+    await rolledBack(async (tx) => {
+      const { ids } = await makeClass(tx, [
+        { status: "taught", when: "recent", lesson: 1 },
+        { status: "scheduled", when: "future", lesson: 2 },
+      ]);
+      const v = (await get(tx, ctx("teacher"), ids[0]))!;
+      expect(v.defaultDueDate).toBe("2099-01-02");
+      expect(v.exercises).toEqual(lesson(1).plannedExercises.map((e) => ({ id: null, title: e.title, instructions: e.instructions, link: null, dueDate: "2099-01-02", ticked: true })));
+    });
+  });
+
+  it("saves, edits, unticks and adds exercises with the report; lists 'exercises' in the audit fields", async () => {
+    await rolledBack(async (tx) => {
+      const { ids } = await makeClass(tx, [{ status: "taught", when: "recent", lesson: 1 }]);
+      const t = ctx("teacher");
+      expect(await save(tx, t, body(ids[0], { syllabusLessonId: lesson(1).id, exercises: [ex({ title: "A (mẫu)" }), ex({ title: "B (mẫu)", link: "https://example.com/b" })] }))).toMatchObject({
+        ok: true,
+        data: { version: 1 },
+      });
+      const first = await stored(tx, ids[0]);
+      expect(first.map((e) => [e.title, e.sort_order, e.link])).toEqual([
+        ["A (mẫu)", 1, null],
+        ["B (mẫu)", 2, "https://example.com/b"],
+      ]);
+      const v = (await get(tx, t, ids[0]))!;
+      expect(v.exercises.filter((e) => e.ticked).map((e) => e.id)).toEqual(first.map((e) => e.id));
+
+      // Only the exercises change: the report's version moves on; B unticked, A moved later, C added.
+      const r = await save(tx, t, body(ids[0], { version: 1, exercises: [ex({ id: first[0].id, title: "A (mẫu)", dueDate: "2099-12-30" }), ex({ title: "C (mẫu)" })] }));
+      expect(r).toEqual({ ok: true, data: { version: 2, created: false, changed: true } });
+      expect((await stored(tx, ids[0])).map((e) => [e.title, e.due_date])).toEqual([
+        ["A (mẫu)", "2099-12-30"],
+        ["C (mẫu)", "2099-12-31"],
+      ]);
+      const [report] = await rows<{ id: string }>(tx, sql`select id from lesson_report where class_session_id = ${ids[0]}`);
+      const a = await audits(tx, report.id);
+      expect(a.map((x) => x.data.fields)).toEqual([["syllabusLessonId", "coverage", "topic", "coveredContent", "exercises"], ["exercises"]]);
+
+      // An exercise removed meanwhile (stale id) refuses the save.
+      expect(await save(tx, t, body(ids[0], { version: 2, exercises: [ex({ id: first[1].id })] }))).toMatchObject({ ok: false, error: { code: "conflict.stale" } });
+    });
+  });
+
+  it("refuses a due date before the session's day (AC3)", async () => {
+    await rolledBack(async (tx) => {
+      const { ids } = await makeClass(tx, [{ status: "taught", when: "past", lesson: 1 }]);
+      const o = ctx("owner");
+      const r = await save(tx, o, body(ids[0], { syllabusLessonId: lesson(1).id, reasonCode: "late_report", exercises: [ex({ dueDate: "2099-01-01" }), ex({ dueDate: "2019-12-31" })] }));
+      expect(r).toMatchObject({
+        ok: false,
+        error: { code: "lesson_report.due_before_session", fields: { "exercises.1.dueDate": "lesson_report.due_before_session" }, meta: { date: "01/01/2020" } },
+      });
+      expect(await rows(tx, sql`select 1 from lesson_report where class_session_id = ${ids[0]}`)).toHaveLength(0);
+    });
+  });
+
+  it("a link with a space is a field error on that link, not a database error", async () => {
+    await rolledBack(async (tx) => {
+      const { ids } = await makeClass(tx, [{ status: "taught", when: "recent", lesson: 1 }]);
+      const r = await save(tx, ctx("teacher"), body(ids[0], { syllabusLessonId: lesson(1).id, exercises: [ex(), ex({ link: "https://example.com/tai lieu" })] }));
+      expect(r).toMatchObject({ ok: false, error: { code: "validation.invalid", fields: { "exercises.1.link": "syllabus.invalid_link" } } });
+    });
+  });
+
+  it("HR reads no exercise; another teacher's are not found", async () => {
+    await rolledBack(async (tx) => {
+      const { ids } = await makeClass(tx, [{ status: "taught", when: "recent", lesson: 1, teacher: OTHER }]);
+      expect(await save(tx, ctx("owner"), body(ids[0], { syllabusLessonId: lesson(1).id, exercises: [ex()] }))).toMatchObject({ ok: true });
+      await setRequestContext(tx, ctx("hr"));
+      expect(await rows(tx, sql`select 1 from exercise where class_session_id = ${ids[0]}`)).toHaveLength(0);
+      await setRequestContext(tx, ctx("teacher"));
+      expect(await rows(tx, sql`select 1 from exercise where class_session_id = ${ids[0]}`)).toHaveLength(0);
+      expect(await get(tx, ctx("teacher"), ids[0])).toBeNull();
     });
   });
 });

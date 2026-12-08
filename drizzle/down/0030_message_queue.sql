@@ -1,10 +1,10 @@
--- Rollback of 0028_message_queue. Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0030_message_queue. Applied by `pnpm db:rollback` as the owner role.
 -- Restores the owner-role read policies on guardian, student_guardian and consent_record of
 -- 0009 (anonymous actor only), drops app_message_recipient, app_message_rules,
 -- app_message_recipient_in_branch, app_message_related_belongs and app_message_type_allowed
 -- (after the tables: message_insert uses them), the five tables (their rows are lost: queued
 -- and sent messages, templates, settings, portal links) and the guard functions. No audit
--- actions were added by 0028, so audit history is untouched.
+-- actions were added by 0030, so audit history is untouched.
 ALTER POLICY guardian_owner_select ON guardian
   USING (app_can_see_student_records() OR app_current_actor_type() = 'anonymous');
 ALTER POLICY student_guardian_owner_select ON student_guardian

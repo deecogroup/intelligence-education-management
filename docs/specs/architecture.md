@@ -91,7 +91,7 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 |---|---|---|---|---|
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
 | `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, `portal_link_token`, §4) and tenant-level rows; no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
-| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (except creating `portal_link_token` rows), no student records, tuition or schedule writes (no role); reads and updates `message` (the queue worker) and calls `app_message_recipient` (`0028`); creates `portal_link_token` rows but reads, updates or deletes none; commission and other helpers that name `system` (§5) |
+| `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (except creating `portal_link_token` rows), no student records, tuition or schedule writes (no role); reads and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`); creates `portal_link_token` rows but reads, updates or deletes none; commission and other helpers that name `system` (§5) |
 | `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
 
 - A context with `userId: null` **must** say `anonymous` or `system`; there is no implicit
@@ -361,9 +361,9 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0028`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings`, `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `refund` (restricted), `transfer`, `pause` | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (restricted), `recordPayment` |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `referral`, `promotion`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); the owner dashboard reads only through other slices' functions |
 
@@ -1063,10 +1063,10 @@ by the owner, a branch manager or sales at the job's branch. Tested as `iem_app`
   and later the message queue (under `withSystemActor`); no `INSERT ... RETURNING` (the
   owner-only SELECT policy would refuse it).
 
-### Migrated: message queue, templates and portal links (issue #74, `drizzle/0028_message_queue.sql`, ADR `0011`)
+### Migrated: message queue, templates and portal links (issue #74, `drizzle/0030_message_queue.sql`, ADR `0011`)
 
-Journal idx 27, tag `0028_message_queue` (snapshot chained to 0027's). Rollback
-`drizzle/down/0028_message_queue.sql` is exact (drops the five tables with their rows and
+Journal idx 28, tag `0030_message_queue` (snapshot chained to 0029's; number 0028 is unused). Rollback
+`drizzle/down/0030_message_queue.sql` is exact (drops the five tables with their rows and
 restores the three `0009` owner-role policies, then drops the functions those tables' policies
 and triggers use). No audit actions. Tested as `iem_app` in
 `tests/db/message-queue.test.ts`.
@@ -1510,6 +1510,46 @@ app_lesson_report_prefill(p_class_session_id uuid)  -- SECURITY DEFINER; no row 
                  skills text, materials jsonb, planned_exercises jsonb, extra_content jsonb,
                  carry_over_class_session_id uuid, carry_over_syllabus_lesson_id uuid, carry_over jsonb)
 lesson_report_relink() RETURNS trigger              -- SECURITY DEFINER; triggers lesson_report_lock_plan (BEFORE), lesson_report_relink (AFTER)
+```
+
+### Migrated: exercise due date default (issue #93, `drizzle/0029_next_session_day.sql`)
+
+The one database gap of the exercises on a lesson report (`exercise`, its RLS and
+`exercise_guard` exist since 0022): AC2's default due date, the next session's date. No table,
+column or audit action changes. Journal idx 27, tag `0029_next_session_day` (snapshot a copy
+chained to 0027's). Rollback `drizzle/down/0029_next_session_day.sql` drops the function (exact).
+Tested as `iem_app` in `tests/db/next-session-day.test.ts`.
+
+- **`app_next_session_day(p_class_session_id)`** (SECURITY DEFINER, VOLATILE, pinned
+  `search_path`, EXECUTE for `iem_app` only) returns the local date, in the tenant's
+  `time_zone`, of the nearest later non-cancelled session (taught or scheduled) of the same
+  class in walk order (`starts_at`, `sequence_no`, `id`): the same local day `exercise_guard`
+  compares due dates with, so the default always passes the guard. NULL when there is no later
+  session (the service leaves the due date empty or asks for one) and when the caller may not
+  read this session's report. Only the date leaves the function: no id, teacher or status of
+  the next session.
+- **Why a definer:** the next session may be another teacher's (the caller substitutes this
+  session, or the next one was handed to another teacher), hidden by
+  `class_session_teacher_select`. Same gate and context switch as `app_lesson_report_prefill`
+  (0027): a signed-in `user` of the tenant, `app_can_read_lesson_report` (student-records roles
+  of the branch, the teacher or substitute of the session; not HR, not other teachers), the
+  session visible under the caller's policies; then role `branch_manager` with `branch_ids` =
+  the session's branch for the one read, settings restored. A separate function rather than a
+  column of the pre-fill: changing the pre-fill's result type means DROP and CREATE of a
+  function the service already calls, and the due date is only needed when the report has
+  exercises.
+- **Audit:** no new action. `lesson_report.saved` and `lesson_report.corrected` name exercise
+  changes in `metadata.fields` as `"exercises"` (LESSON_REPORT_AUDIT_FIELDS, TS only): any
+  exercise added, removed (unticked) or changed, due date included; never titles,
+  instructions or links. The exercises are written in the same transaction as the report and
+  its audit entry.
+- **Left to the service:** the Vietnamese message for a due date before the session (the guard
+  raises `23514`); exercises only on a saved report (they reference it); pre-ticking the
+  lesson's `planned_exercises` (AC1, from `app_lesson_report_prefill`); the lock order of 0027
+  (lock the report first; exercises after the report row).
+
+```sql
+app_next_session_day(p_class_session_id uuid) RETURNS date  -- SECURITY DEFINER; NULL when none or not allowed
 ```
 
 ## 5. Open items
