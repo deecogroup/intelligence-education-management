@@ -3,6 +3,8 @@
 // worker's own transactions (withSystemActor) become savepoints of it, so nothing is kept.
 // Facts are set up the staff way (as the owner), then the worker runs as the system actor.
 import { sql } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import postgres from "postgres";
 import { PgBoss } from "pg-boss";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -17,7 +19,7 @@ import { mintPortalLink, portalLinkTarget } from "@/lib/messaging/queue/portal-l
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
 import { appBossOptions, bossJobSender, type JobSender } from "@/lib/messaging/queue/jobs";
 import { DELIVER_PAYLOAD_KEYS, DELIVER_QUEUE, PGBOSS_SCHEMA, type DeliverPayload } from "@/lib/messaging/queue/queues";
-import { sweepTenant } from "@/lib/messaging/queue/sweep";
+import { markSendUnknown, sweepTenant } from "@/lib/messaging/queue/sweep";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
@@ -28,6 +30,7 @@ function staff(role: StaffRole, t: SeedTenant = A): RequestContext {
   const u = userOf(role, t);
   return { tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds };
 }
+const anonymous = (t: SeedTenant = A): RequestContext => ({ actorType: "anonymous", tenantId: t.id, userId: null, role: null, branchIds: [] });
 const system = (t: SeedTenant = A): RequestContext => ({
   actorType: "system",
   tenantId: t.id,
@@ -115,7 +118,7 @@ function deps(tx: Tx, over: Partial<DeliverDeps> & { at?: Date } = {}): DeliverD
 
 type Pick = { related_id: string; student_id: string; branch_id: string; guardian_id: string };
 /** As the owner: a record of `relatedType` of a student of its branch with a linked guardian who has a phone. */
-async function pick(tx: Tx, relatedType: string, skip = 0): Promise<Pick> {
+async function pick(tx: Tx, relatedType: string, skip = 0, opts: { unmessaged?: boolean } = {}): Promise<Pick> {
   const roster = (cls: ReturnType<typeof sql>, startsAt: ReturnType<typeof sql>) =>
     sql`join tenant t on true
         join class_enrolment ce on ce.class_id = ${cls}
@@ -131,7 +134,12 @@ async function pick(tx: Tx, relatedType: string, skip = 0): Promise<Pick> {
     class_session: sql`select cs.id as related_id, ce.student_id, cs.branch_id, sg.guardian_id
                        from class_session cs ${roster(sql`cs.class_id`, sql`cs.starts_at`)}`,
   };
-  const [r] = await rows<Pick>(tx, sql`${q[relatedType]} order by 2, 1, 4 limit 1 offset ${skip}`);
+  // A record and guardian no message of any type names yet (the seed sends some absent notices).
+  const unmessaged = opts.unmessaged
+    ? sql`where not exists (select 1 from message m where m.related_id = ${sql.raw(relatedType === "enrolment" ? "e.id" : "cs.id")}
+                              and m.guardian_id = sg.guardian_id)`
+    : sql``;
+  const [r] = await rows<Pick>(tx, sql`${q[relatedType]} ${unmessaged} order by 2, 1, 4 limit 1 offset ${skip}`);
   if (!r) throw new Error(`seed: no ${relatedType} with a linked student`);
   if (relatedType === "class_session") {
     // An absent notice is only due while the student is marked absent (0037, #98): mark them.
@@ -148,14 +156,21 @@ const ids = { n: 0 };
 const newId = () => `00000000-0000-4000-8080-${String(++ids.n).padStart(12, "0")}`;
 
 /** As the system actor (a job): a message with a fixed id and its own occasion. */
-async function insertMessage(tx: Tx, type: MessageType, p: Pick, kind: "guardian" | "student" = "guardian", t: SeedTenant = A) {
+async function insertMessage(
+  tx: Tx,
+  type: MessageType,
+  p: Pick,
+  kind: "guardian" | "student" = "guardian",
+  t: SeedTenant = A,
+  occasion = "test0080",
+) {
   const id = newId();
   await setRequestContext(tx, system(t));
   await tx.execute(
     sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id,
                              related_type, related_id, occasion)
         values (${id}, ${t.id}, ${p.branch_id}, ${type}, ${kind}, ${p.student_id},
-                ${kind === "guardian" ? p.guardian_id : null}, ${MESSAGE_RELATED_TYPE_OF[type]}, ${p.related_id}, 'test0080')`,
+                ${kind === "guardian" ? p.guardian_id : null}, ${MESSAGE_RELATED_TYPE_OF[type]}, ${p.related_id}, ${occasion})`,
   );
   return id;
 }
@@ -233,7 +248,8 @@ describe("enqueue (#80 AC1, AC6)", () => {
   it("files one message per related record, type and recipient, with one job in the caller's transaction", async () => {
     const r = await scenario(async (tx) => {
       await setRequestContext(tx, staff("owner"));
-      const p = await pick(tx, "class_session");
+      // A session and guardian the seed sent nothing about, so the first enqueue files the row.
+      const p = await pick(tx, "class_session", 0, { unmessaged: true });
       const jobs = recordingJobs();
       const input = {
         type: "absent_notice" as const,
@@ -242,6 +258,11 @@ describe("enqueue (#80 AC1, AC6)", () => {
         recipient: { kind: "guardian" as const, guardianId: p.guardian_id },
         relatedId: p.related_id,
       };
+      await setRequestContext(tx, staff("owner"));
+      const [{ before }] = await rows<{ before: number }>(
+        tx,
+        sql`select count(*)::int as before from message where related_id = ${p.related_id} and guardian_id = ${p.guardian_id}`,
+      );
       // Attendance saved twice.
       expect(await enqueueMessage(tx, staff("owner"), input, jobs)).toBeNull();
       expect(await enqueueMessage(tx, staff("owner"), input, jobs)).toBeNull();
@@ -260,13 +281,13 @@ describe("enqueue (#80 AC1, AC6)", () => {
       for (const j of jobs.sent) {
         if (j.payload.messageId !== id) outcomes.push(await deliverMessage(j.payload, deps(tx)));
       }
-      return { n, jobs: jobs.sent.length, keyed: jobs.sent.some((j) => j.payload.messageId === id), outcomes };
+      return { before, n, jobs: jobs.sent.map((j) => j.payload.messageId), id, outcomes };
     });
-    // The seed already holds a sent absent notice for one such record; either way exactly one row.
+    expect(r.before).toBe(0);
     expect(r.n).toBe(1);
-    // Only an insert that made a row sends a job, so the repeat sends none (at most one job in all).
-    expect(r.jobs).toBeLessThanOrEqual(1);
-    expect(r.outcomes.every((o) => o === "not_found")).toBe(true);
+    // Only the insert that made the row sends a job, for that row; the repeat sends none.
+    expect(r.jobs).toEqual([r.id]);
+    expect(r.outcomes).toEqual([]);
   });
 
   it("a teacher files a student request; a system job may set an occasion and params and gets the id", async () => {
@@ -491,7 +512,7 @@ describe("retries and fallback (#80 AC5)", () => {
 });
 
 describe("an unexpected error in the checks or rendering (ADR 0011 §8)", () => {
-  it("is recorded as an attempt with the retry schedule, then fails send_failed instead of looping", async () => {
+  it("is recorded as an attempt with the retry schedule, then fails internal_error instead of looping (0045)", async () => {
     const r = await scenario(async (tx) => {
       await setRequestContext(tx, staff("owner"));
       // A consent request: its Zalo text has {lien_ket}, so the root domain is looked up.
@@ -521,10 +542,10 @@ describe("an unexpected error in the checks or rendering (ADR 0011 §8)", () => 
       return { steps, after, errors, calls: zalo.texts.length };
     });
     expect(r.steps).toEqual([
-      { outcome: "retry_scheduled", status: "queued", attempts: 1, code: "send_failed", next: "1" },
-      { outcome: "retry_scheduled", status: "queued", attempts: 2, code: "send_failed", next: "5" },
-      { outcome: "retry_scheduled", status: "queued", attempts: 3, code: "send_failed", next: "30" },
-      { outcome: "failed", status: "failed", attempts: 4, code: "send_failed", next: null },
+      { outcome: "retry_scheduled", status: "queued", attempts: 1, code: "internal_error", next: "1" },
+      { outcome: "retry_scheduled", status: "queued", attempts: 2, code: "internal_error", next: "5" },
+      { outcome: "retry_scheduled", status: "queued", attempts: 3, code: "internal_error", next: "30" },
+      { outcome: "failed", status: "failed", attempts: 4, code: "internal_error", next: null },
     ]);
     expect(r.after).toBe("not_pending");
     expect(r.errors).toEqual(["RenderBugError", "RenderBugError", "RenderBugError", "RenderBugError"]);
@@ -890,7 +911,7 @@ describe("the sweeper (ADR 0011 §1)", () => {
       const later = await insertMessage(tx, "makeup_reminder", p);
       await tx.execute(sql`update message set send_after = ${new Date(MORNING.getTime() + 3600_000).toISOString()}::timestamptz where id = ${later}`);
       const sending = await insertMessage(tx, "schedule_change", p);
-      await tx.execute(sql`update message set status = 'sending' where id = ${sending}`);
+      await tx.execute(sql`update message set status = 'sending', last_attempt_at = ${MORNING.toISOString()}::timestamptz where id = ${sending}`);
       const jobs = recordingJobs();
       await sweepTenant(A.id, { jobs, now: () => MORNING, db: tx as unknown as Db });
       const swept = jobs.sent.map((j) => j.payload);
@@ -990,5 +1011,433 @@ describe("pg-boss as the app role (ADR 0011 §7)", () => {
       sql`select array(select jsonb_object_keys(data) order by 1) as keys from pgboss.job where name = ${DELIVER_QUEUE}`,
     );
     for (const j of jobs) expect(j.keys).toEqual([...DELIVER_PAYLOAD_KEYS].sort());
+  });
+});
+
+// ===== #230 items 1, 3, 4 (migration 0045, ADR 0011 §3, §8a) =====================================
+
+/** Run `q` in a savepoint and return its SQLSTATE (undefined when it succeeded). */
+async function sqlState(tx: Tx, q: ReturnType<typeof sql>): Promise<string | undefined> {
+  try {
+    await tx.transaction(async (sp) => {
+      await sp.execute(q);
+    });
+    return undefined;
+  } catch (e) {
+    const err = e as { code?: string; cause?: { code?: string } };
+    return err.cause?.code ?? err.code ?? "unknown";
+  }
+}
+
+/** As the owner: an integer tenant setting. */
+async function setting(tx: Tx, key: string, value: number) {
+  await setRequestContext(tx, staff("owner"));
+  await tx.execute(
+    sql`insert into tenant_setting (tenant_id, key, value, updated_by)
+        values (${A.id}, ${key}, ${JSON.stringify(value)}::jsonb, ${userOf("owner").id})
+        on conflict (tenant_id, key) do update set value = excluded.value`,
+  );
+}
+
+type AuditRow = { action: string; entity_type: string; entity_id: string; branch_id: string | null; actor_type: string; data: unknown };
+/** As the owner: the audit entries about these messages. */
+async function auditOf(tx: Tx, ids: string[]): Promise<AuditRow[]> {
+  await setRequestContext(tx, staff("owner"));
+  return rows<AuditRow>(
+    tx,
+    sql`select action, entity_type, entity_id, branch_id, actor_type, data from audit_log
+         where entity_type = 'message' and entity_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+         order by id`,
+  );
+}
+
+const minutes = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
+
+describe("rows stuck in sending (#230 item 1, ADR 0011 §8a)", () => {
+  /** As the system actor: the row as the worker leaves it during a channel call that started at `at`. */
+  async function sendingSince(tx: Tx, id: string, at: Date) {
+    await setRequestContext(tx, system());
+    await tx.execute(
+      sql`update message set status = 'sending', channel = 'fake', attempts = 1, last_attempt_at = ${at.toISOString()}::timestamptz
+           where id = ${id}`,
+    );
+  }
+
+  it("marks rows sending longer than the setting failed / send_unknown with an audit entry, never re-sends them", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      const stuck = await insertMessage(tx, "absent_notice", p, "guardian", A, "stuck1");
+      const young = await insertMessage(tx, "absent_notice", p, "guardian", A, "stuck2");
+      await sendingSince(tx, stuck, minutes(MORNING, -11));
+      await sendingSince(tx, young, minutes(MORNING, -9));
+      const marked = await markSendUnknown(A.id, { now: () => MORNING, db: tx as unknown as Db });
+      // Neither the sweeper nor a later job sends it again.
+      const jobs = recordingJobs();
+      await sweepTenant(A.id, { jobs, now: () => MORNING, db: tx as unknown as Db });
+      const again = await deliverMessage({ tenantId: A.id, messageId: stuck }, deps(tx));
+      return {
+        marked,
+        stuck: await readMessage(tx, stuck),
+        young: await readMessage(tx, young),
+        swept: jobs.sent.map((j) => j.payload.messageId),
+        again,
+        audit: await auditOf(tx, [stuck, young]),
+        stuckId: stuck,
+        branch: p.branch_id,
+      };
+    });
+    expect(r.marked).toBe(1);
+    expect(r.stuck).toMatchObject({ status: "failed", last_error_code: "send_unknown", attempts: 1, channel: "fake" });
+    expect(r.young).toMatchObject({ status: "sending", last_error_code: null });
+    expect(r.swept).not.toContain(r.stuckId);
+    expect(r.again).toBe("not_pending");
+    expect(r.audit).toEqual([
+      {
+        action: "message.send_unknown",
+        entity_type: "message",
+        entity_id: r.stuckId,
+        branch_id: r.branch,
+        actor_type: "system",
+        data: { channel: "fake", attempt: 1 },
+      },
+    ]);
+  });
+
+  it("follows the tenant setting messaging.send_unknown_after_minutes", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      const id = await insertMessage(tx, "absent_notice", p, "guardian", A, "stuck3");
+      await sendingSince(tx, id, minutes(MORNING, -20));
+      await setting(tx, "messaging.send_unknown_after_minutes", 30);
+      const at30 = await markSendUnknown(A.id, { now: () => MORNING, db: tx as unknown as Db });
+      const at31 = await markSendUnknown(A.id, { now: () => minutes(MORNING, 11), db: tx as unknown as Db });
+      // Out of range (5 to 1440): refused loudly, not silently replaced by the default.
+      await setting(tx, "messaging.send_unknown_after_minutes", 1);
+      const bad = await markSendUnknown(A.id, { now: () => MORNING, db: tx as unknown as Db }).then(
+        () => "ok",
+        (e: { code?: string; cause?: { code?: string } }) => e.cause?.code ?? e.code,
+      );
+      return { at30, at31, bad };
+    });
+    expect(r).toEqual({ at30: 0, at31: 1, bad: "22023" });
+  });
+
+  it("records and audits the late outcome of the call it gave up on: sent, or the channel's error; no fallback, no retry", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "granted");
+      const ok = await insertMessage(tx, "absent_notice", p, "guardian", A, "late1");
+      const bad = await insertMessage(tx, "absent_notice", p, "guardian", A, "late2");
+      const transient = await insertMessage(tx, "absent_notice", p, "guardian", A, "late3");
+      const marked: number[] = [];
+      /** A Zalo call that lasts 11 minutes: the sweeper runs while it is under way. */
+      const slow = (answer: QueueChannelResult): QueueChannel => ({
+        name: "fake",
+        route: "zalo",
+        async send() {
+          marked.push(await markSendUnknown(A.id, { now: () => minutes(MORNING, 11), db: tx as unknown as Db }));
+          return answer;
+        },
+      });
+      const sms = scripted("sms", []);
+      const okOutcome = await deliverMessage(
+        { tenantId: A.id, messageId: ok },
+        deps(tx, { channels: [slow({ ok: true, providerMessageId: "fake-zalo-late", costVnd: 0 }), sms] }),
+      );
+      const d = deps(tx, { channels: [slow({ ok: false, error: "rejected" }), sms] });
+      const badOutcome = await deliverMessage({ tenantId: A.id, messageId: bad }, d);
+      // A late transient failure is final too: no retry job, no SMS (defaults row 106).
+      const t = deps(tx, { channels: [slow({ ok: false, error: "send_failed" }), sms] });
+      const transientOutcome = await deliverMessage({ tenantId: A.id, messageId: transient }, t);
+      return {
+        marked,
+        okOutcome,
+        badOutcome,
+        transientOutcome,
+        ok: await readMessage(tx, ok),
+        bad: await readMessage(tx, bad),
+        transient: await readMessage(tx, transient),
+        smsCalls: sms.texts.length,
+        retries: d.jobs.sent.length + t.jobs.sent.length,
+        audit: await auditOf(tx, [ok, bad, transient]),
+        ids: { ok, bad, transient },
+        branch: p.branch_id,
+      };
+    });
+    expect(r.marked).toEqual([1, 1, 1]);
+    expect(r.okOutcome).toBe("sent");
+    // The code stays send_unknown on a late success: the trace that the outcome came late.
+    expect(r.ok).toMatchObject({ status: "sent", provider_message_id: "fake-zalo-late", cost_vnd: "0", last_error_code: "send_unknown", attempts: 1 });
+    expect(r.badOutcome).toBe("failed");
+    expect(r.bad).toMatchObject({ status: "failed", last_error_code: "rejected", attempts: 1, provider_message_id: null });
+    expect(r.transientOutcome).toBe("failed");
+    expect(r.transient).toMatchObject({ status: "failed", last_error_code: "send_failed", attempts: 1, provider_message_id: null });
+    expect(r.smsCalls).toBe(0);
+    expect(r.retries).toBe(0);
+    // Each message: the sweeper's "unknown", then the resolution (codes only, no phone or text).
+    const entry = (id: string, action: string, data: unknown) => ({
+      action,
+      entity_type: "message",
+      entity_id: id,
+      branch_id: r.branch,
+      actor_type: "system",
+      data,
+    });
+    const unknown = { channel: "fake", attempt: 1 };
+    expect(r.audit).toEqual([
+      entry(r.ids.ok, "message.send_unknown", unknown),
+      entry(r.ids.ok, "message.send_resolved", { ...unknown, outcome: "sent" }),
+      entry(r.ids.bad, "message.send_unknown", unknown),
+      entry(r.ids.bad, "message.send_resolved", { ...unknown, outcome: "rejected" }),
+      entry(r.ids.transient, "message.send_unknown", unknown),
+      entry(r.ids.transient, "message.send_resolved", { ...unknown, outcome: "send_failed" }),
+    ]);
+  });
+
+  it("message_guard: a send_unknown row changes only to its call's outcome; other final rows never (as iem_app)", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      const unknown = await insertMessage(tx, "absent_notice", p, "guardian", A, "guard1");
+      const failed = await insertMessage(tx, "absent_notice", p, "guardian", A, "guard2");
+      const plain = await insertMessage(tx, "absent_notice", p, "guardian", A, "guard3");
+      await setRequestContext(tx, system());
+      await tx.execute(
+        sql`update message set status = 'sending', channel = 'fake', attempts = 1, rendered_text = 'x',
+                   last_attempt_at = ${MORNING.toISOString()}::timestamptz where id in (${unknown}, ${failed})`,
+      );
+      await tx.execute(sql`update message set status = 'failed', last_error_code = 'send_unknown' where id = ${unknown}`);
+      await tx.execute(sql`update message set status = 'failed', last_error_code = 'send_failed' where id = ${failed}`);
+      const sentSql = (id: string) =>
+        sql`update message set status = 'sent', sent_at = now(), cost_vnd = 0, provider_message_id = 'p' where id = ${id}`;
+      return {
+        // A row without a call under way is not `sending`.
+        sendingWithoutAttempt: await sqlState(tx, sql`update message set status = 'sending' where id = ${plain}`),
+        // Back to the queue (a resend), another text, another attempt number, a non-channel code.
+        requeue: await sqlState(tx, sql`update message set status = 'queued' where id = ${unknown}`),
+        newText: await sqlState(tx, sql`update message set status = 'sent', sent_at = now(), cost_vnd = 0, rendered_text = 'y' where id = ${unknown}`),
+        newAttempt: await sqlState(tx, sql`update message set status = 'sent', sent_at = now(), cost_vnd = 0, attempts = 2 where id = ${unknown}`),
+        otherCode: await sqlState(tx, sql`update message set last_error_code = 'internal_error' where id = ${unknown}`),
+        // An ordinary failed row stays failed.
+        failedToSent: await sqlState(tx, sentSql(failed)),
+        // The one admitted change, once.
+        late: await sqlState(tx, sentSql(unknown)),
+        afterLate: await sqlState(tx, sql`update message set cost_vnd = 5 where id = ${unknown}`),
+      };
+    });
+    expect(r).toEqual({
+      sendingWithoutAttempt: "23514",
+      requeue: "23514",
+      newText: "23514",
+      newAttempt: "23514",
+      otherCode: "23514",
+      failedToSent: "23514",
+      late: undefined,
+      afterLate: "23514",
+    });
+  });
+});
+
+describe("per-recipient rate check (#230 item 4, ADR 0011 §3)", () => {
+  it("fails rate_limited once the phone had the cap within the window, audits it, and sends nothing", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "granted");
+      await setting(tx, "messaging.max_per_recipient", 2);
+      const ids: string[] = [];
+      for (const o of ["rate1", "rate2", "rate3", "rate4"]) ids.push(await insertMessage(tx, "absent_notice", p, "guardian", A, o));
+      const zalo = scripted("zalo", []);
+      const outcomes = [];
+      // Three within the window; the fourth 25 hours later, when the first two have left it.
+      for (const [i, at] of [MORNING, minutes(MORNING, 1), minutes(MORNING, 2), minutes(MORNING, 25 * 60)].entries()) {
+        outcomes.push(await deliverMessage({ tenantId: A.id, messageId: ids[i] }, deps(tx, { at, channels: [zalo] })));
+      }
+      const limited = await readMessage(tx, ids[2]);
+      return { outcomes, limited, calls: zalo.texts.length, audit: await auditOf(tx, ids), limitedId: ids[2], branch: p.branch_id };
+    });
+    expect(r.outcomes).toEqual(["sent", "sent", "failed", "sent"]);
+    expect(r.limited).toMatchObject({ status: "failed", last_error_code: "rate_limited", provider_message_id: null, cost_vnd: null, attempts: 0 });
+    expect(r.calls).toBe(3);
+    expect(r.audit).toEqual([
+      {
+        action: "message.rate_limited",
+        entity_type: "message",
+        entity_id: r.limitedId,
+        branch_id: r.branch,
+        actor_type: "system",
+        data: { recentCount: 2, maxCount: 2, windowHours: 24 },
+      },
+    ]);
+  });
+
+  it("counts by phone number: a student whose own phone is the parent's is the same recipient", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      // The student's own phone is the parent's number.
+      await tx.execute(sql`update student set phone = (select phone from guardian where id = ${p.guardian_id}) where id = ${p.student_id}`);
+      const toParent = await insertMessage(tx, "absent_notice", p, "guardian", A, "phone1");
+      const toStudent = await insertMessage(tx, "absent_notice", p, "student", A, "phone2");
+      const elsewhere = await insertMessage(tx, "absent_notice", p, "guardian", A, "phone3");
+      // As the worker leaves them: one sent within the window, one sent 2 days before.
+      await setRequestContext(tx, system());
+      await tx.execute(
+        sql`update message set status = 'sending', channel = 'fake', rendered_text = 'x', attempts = 1,
+                   last_attempt_at = ${minutes(MORNING, -60).toISOString()}::timestamptz where id in (${toStudent}, ${elsewhere})`,
+      );
+      await tx.execute(sql`update message set status = 'sent', sent_at = ${minutes(MORNING, -60).toISOString()}::timestamptz, cost_vnd = 0 where id = ${toStudent}`);
+      await tx.execute(sql`update message set status = 'sent', sent_at = ${minutes(MORNING, -48 * 60).toISOString()}::timestamptz, cost_vnd = 0 where id = ${elsewhere}`);
+      const [rate] = await rows<{ recent_count: number; max_per_recipient: number; window_hours: number }>(
+        tx,
+        sql`select * from app_message_recipient_rate(${toParent}, ${MORNING.toISOString()}::timestamptz)`,
+      );
+      return rate;
+    });
+    expect(r).toEqual({ recent_count: 1, max_per_recipient: 20, window_hours: 24 });
+  });
+
+  it("counts calls open or unknown within the window, not their late failures or older calls", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      const target = await insertMessage(tx, "absent_notice", p, "guardian", A, "open0");
+      const ids: string[] = [];
+      for (const o of ["open1", "open2", "open3", "open4", "open5"]) ids.push(await insertMessage(tx, "absent_notice", p, "guardian", A, o));
+      const [sending, unknown, resolvedFailed, resolvedSent, old] = ids;
+      await setRequestContext(tx, system());
+      const at = (m: number) => sql`${minutes(MORNING, m).toISOString()}::timestamptz`;
+      await tx.execute(
+        sql`update message set status = 'sending', channel = 'fake', rendered_text = 'x', attempts = 1, last_attempt_at = ${at(-30)}
+             where id in (${sending}, ${unknown}, ${resolvedFailed}, ${resolvedSent})`,
+      );
+      await tx.execute(
+        sql`update message set status = 'sending', channel = 'fake', rendered_text = 'x', attempts = 1, last_attempt_at = ${at(-25 * 60)}
+             where id = ${old}`,
+      );
+      await tx.execute(
+        sql`update message set status = 'failed', last_error_code = 'send_unknown' where id in (${unknown}, ${resolvedFailed}, ${resolvedSent})`,
+      );
+      // Late outcomes (message_guard's one admitted change): a failure is not counted, a success
+      // counts once, by sent_at.
+      await tx.execute(sql`update message set last_error_code = 'send_failed' where id = ${resolvedFailed}`);
+      await tx.execute(sql`update message set status = 'sent', sent_at = ${at(-5)}, cost_vnd = 0 where id = ${resolvedSent}`);
+      const [rate] = await rows<{ recent_count: number }>(
+        tx,
+        sql`select recent_count from app_message_recipient_rate(${target}, ${MORNING.toISOString()}::timestamptz)`,
+      );
+      return rate.recent_count;
+    });
+    // sending + unknown + resolvedSent; not resolvedFailed, not the call 25 hours ago.
+    expect(r).toBe(3);
+  });
+
+  it("app_message_recipient_rate: the worker only; nothing of another tenant (as iem_app)", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      const id = await insertMessage(tx, "absent_notice", p, "guardian", A, "rate9");
+      const q = sql`select * from app_message_recipient_rate(${id})`;
+      const refused: Record<string, string | undefined> = {};
+      for (const c of [staff("owner"), staff("branch_manager"), staff("teacher"), staff("accountant"), anonymous()]) {
+        await setRequestContext(tx, c);
+        refused[c.role ?? "anonymous"] = await sqlState(tx, q);
+      }
+      await setRequestContext(tx, system(B));
+      const other = await rows(tx, q);
+      await setRequestContext(tx, system());
+      const own = await rows(tx, q);
+      return { refused, other: other.length, own: own.length };
+    });
+    expect(r.refused).toEqual({ owner: "42501", branch_manager: "42501", teacher: "42501", accountant: "42501", anonymous: "42501" });
+    expect(r.other).toBe(0);
+    expect(r.own).toBe(1);
+  });
+});
+
+describe("rollback of 0045", () => {
+  const DIR = path.resolve(import.meta.dirname, "../../drizzle");
+  const upSql = readFileSync(path.join(DIR, "0045_message_queue_followups.sql"), "utf8");
+  const downSql = readFileSync(path.join(DIR, "down", "0045_message_queue_followups.sql"), "utf8");
+  let pg: postgres.Sql;
+  beforeAll(() => {
+    pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+  });
+  afterAll(async () => {
+    await pg?.end();
+  });
+  const state = async (tx: postgres.TransactionSql) =>
+    (
+      await tx`select (select count(*)::int from pg_proc where proname = 'app_message_recipient_rate') as fns,
+                      (select string_agg(conname || ':' || pg_get_constraintdef(oid), ' ' order by conname)
+                         from pg_constraint where conrelid in ('message'::regclass, 'audit_log'::regclass) and contype = 'c') as checks,
+                      (select count(*)::int from pg_indexes
+                        where indexname in ('message_tenant_sent_at_idx', 'message_tenant_open_attempt_idx')) as idx,
+                      (select md5(prosrc) from pg_proc where proname = 'message_guard') as guard,
+                      (select bool_and(relforcerowsecurity) from pg_class where oid in ('message'::regclass, 'audit_log'::regclass)) as forced`
+    )[0] as { fns: number; checks: string; idx: number; guard: string; forced: boolean };
+  class Done extends Error {}
+
+  it("runs down and up again cleanly (inside one rolled-back transaction)", async () => {
+    const seen: Awaited<ReturnType<typeof state>>[] = [];
+    try {
+      await pg.begin(async (tx) => {
+        seen.push(await state(tx));
+        await tx.unsafe(downSql);
+        seen.push(await state(tx));
+        await tx.unsafe(upSql);
+        seen.push(await state(tx));
+        throw new Done();
+      });
+    } catch (e) {
+      if (!(e instanceof Done)) throw e;
+    }
+    expect(seen.map((s) => [s.fns, s.idx, s.forced])).toEqual([
+      [1, 2, true],
+      [0, 0, true],
+      [1, 2, true],
+    ]);
+    for (const gone of ["internal_error", "send_unknown", "rate_limited", "message.send_unknown", "message.send_resolved", "message_sending_check"]) {
+      expect(seen[1].checks).not.toContain(gone);
+    }
+    expect(seen[1].checks).toContain("portal.link_sign_in");
+    expect(seen[1].guard).not.toBe(seen[0].guard);
+    expect(seen[2]).toEqual(seen[0]);
+  });
+
+  it("refuses while a message uses a new code, or audit_log holds a new action", async () => {
+    const attempt = async (setup: (tx: postgres.TransactionSql) => Promise<unknown>) => {
+      try {
+        await pg.begin(async (tx) => {
+          await setup(tx);
+          await tx.unsafe(downSql);
+          throw new Done();
+        });
+      } catch (e) {
+        if (e instanceof Done) return "rolled back";
+        return (e as Error).message;
+      }
+      return "?";
+    };
+    const audits: string[] = [];
+    for (const action of ["message.send_unknown", "message.send_resolved", "message.rate_limited"]) {
+      audits.push(
+        await attempt(async (tx) => {
+          await tx`alter table audit_log no force row level security`;
+          await tx`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', ${action}, 'message')`;
+          await tx`alter table audit_log force row level security`;
+        }),
+      );
+    }
+    const code = await attempt(async (tx) => {
+      await tx`alter table message no force row level security`;
+      await tx`update message set status = 'failed', last_error_code = 'internal_error' where id = (select id from message where status = 'queued' limit 1)`;
+      await tx`alter table message force row level security`;
+    });
+    for (const audit of audits) expect(audit).toMatch(/audit_log has message\.\* entries/);
+    expect(code).toMatch(/messages use error codes added by it/);
   });
 });

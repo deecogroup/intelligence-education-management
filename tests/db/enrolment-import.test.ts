@@ -619,6 +619,15 @@ describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
 
   it("restores the pre-0016 mapping key, grants and 0014 action list, and drops the stamps, once the enrolment imports are gone", async () => {
     const r = await ownerRolledBack(async (tx) => {
+      // down0046 refuses while payment imports exist (other files may have left some).
+      await tx.unsafe(`ALTER TABLE payment NO FORCE ROW LEVEL SECURITY; ALTER TABLE payment DISABLE TRIGGER payment_guard;
+        ALTER TABLE import_job NO FORCE ROW LEVEL SECURITY; ALTER TABLE import_mapping NO FORCE ROW LEVEL SECURITY;
+        ALTER TABLE import_job DISABLE TRIGGER USER; ALTER TABLE import_row DISABLE TRIGGER USER;
+        DELETE FROM payment WHERE import_job_id IS NOT NULL;
+        DELETE FROM import_job WHERE kind = 'payments';
+        DELETE FROM import_mapping WHERE kind = 'payments';
+        ALTER TABLE payment ENABLE TRIGGER payment_guard; ALTER TABLE payment FORCE ROW LEVEL SECURITY;
+        ALTER TABLE import_job ENABLE TRIGGER USER; ALTER TABLE import_row ENABLE TRIGGER USER;`);
       await tx.unsafe(`ALTER TABLE import_job NO FORCE ROW LEVEL SECURITY; ALTER TABLE enrolment NO FORCE ROW LEVEL SECURITY;
         ALTER TABLE enrolment_price NO FORCE ROW LEVEL SECURITY; ALTER TABLE import_mapping NO FORCE ROW LEVEL SECURITY;
         ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY;

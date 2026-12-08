@@ -463,6 +463,38 @@ describe("undo (AC5, defaults row 18)", () => {
     expect(r.n).toBe(0);
   });
 
+  it("a void of an imported payment queues no payment_voided accrual (it never had a payment_recorded); a desk void still does", async () => {
+    const r = await inRollback(ctx("accountant"), async (tx) => {
+      await tx.execute(sql`select * from app_void_payment(${realJob.paymentId}::uuid, 'Nhập trùng')`);
+      const imported = await rows(tx, sql`select event from commission_accrual_job where payment_id = ${realJob.paymentId}`);
+      const [d] = await rows<{ payment_id: string }>(
+        tx,
+        sql`select * from app_record_payment(${E2real.id}::uuid, 1000::bigint, 'cash', now() - interval '1 minute', null, true, ${crypto.randomUUID()}::uuid)`,
+      );
+      await tx.execute(sql`select * from app_void_payment(${d.payment_id}::uuid, 'Nhập nhầm')`);
+      const desk = await rows<{ event: string }>(tx, sql`select event from commission_accrual_job where payment_id = ${d.payment_id} order by event`);
+      return { imported, desk };
+    });
+    expect(r.imported).toEqual([]);
+    expect(r.desk.map((j) => j.event)).toEqual(["payment_recorded", "payment_voided"]);
+  });
+
+  it("a correction of an imported payment queues payment_recorded for the new payment only (defaults row 109)", async () => {
+    const r = await inRollback(ctx("accountant"), async (tx) => {
+      const [c] = await rows<{ payment_id: string }>(
+        tx,
+        sql`select * from app_correct_payment(${realJob.paymentId}::uuid, 'Sai số tiền', 1200000::bigint, 'cash',
+                    ${new Date(Date.now() - 400 * DAY).toISOString()}::timestamptz, 'Theo sổ cũ', false, ${crypto.randomUUID()}::uuid)`,
+      );
+      return {
+        original: await rows(tx, sql`select event from commission_accrual_job where payment_id = ${realJob.paymentId}`),
+        corrected: await rows<{ event: string }>(tx, sql`select event from commission_accrual_job where payment_id = ${c.payment_id}`),
+      };
+    });
+    expect(r.original).toEqual([]);
+    expect(r.corrected).toEqual([{ event: "payment_recorded" }]);
+  });
+
   it("a correction of an imported payment is a desk payment: new receipt, linked, the import is blocked", async () => {
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const [c] = await rows<{ payment_id: string; receipt_number: string }>(
@@ -529,6 +561,8 @@ describe("migration 0046 down and up (owner, rolled back)", () => {
     deleteRule: (await tx`select qual from pg_policies where tablename = 'payment' and policyname = 'append_only_delete'`)[0].qual as string,
     lineColumns: (await tx`select 'external_receipt_number' = any (proargnames) as b from pg_proc where proname = 'app_enrolment_payments'`)[0].b as boolean,
     linesGrant: (await tx`select has_function_privilege('iem_app', 'app_enrolment_payments(uuid[])', 'EXECUTE') as b`)[0].b as boolean,
+    voidSkipsImported: (await tx`select prosrc like '%v_payment.import_job_id IS NULL%' as b from pg_proc where proname = 'app_void_payment'`)[0].b as boolean,
+    voidGrant: (await tx`select has_function_privilege('iem_app', 'app_void_payment(uuid, text)', 'EXECUTE') as b`)[0].b as boolean,
   });
 
   it("refuses while a payments job exists (the one committed in beforeAll)", async () => {
@@ -540,13 +574,16 @@ describe("migration 0046 down and up (owner, rolled back)", () => {
     expect((r as Error).message).toMatch(/payment import jobs or saved mappings exist/);
   });
 
-  it("runs down (0044 shape back) and up again once no payment import exists", async () => {
+  it("runs down (0045 shape back) and up again once no payment import exists", async () => {
     const r = await ownerRolledBack(async (tx) => {
       await tx.unsafe(`ALTER TABLE payment NO FORCE ROW LEVEL SECURITY; ALTER TABLE payment DISABLE TRIGGER payment_guard;
                        ALTER TABLE import_job NO FORCE ROW LEVEL SECURITY; ALTER TABLE import_job DISABLE TRIGGER USER;
                        ALTER TABLE import_row DISABLE TRIGGER USER;
                        DELETE FROM payment WHERE import_job_id IS NOT NULL;
                        DELETE FROM import_job WHERE kind = 'payments';
+                       ALTER TABLE import_mapping NO FORCE ROW LEVEL SECURITY;
+                       DELETE FROM import_mapping WHERE kind = 'payments';
+                       ALTER TABLE import_mapping FORCE ROW LEVEL SECURITY;
                        ALTER TABLE payment ENABLE TRIGGER payment_guard; ALTER TABLE payment FORCE ROW LEVEL SECURITY;
                        ALTER TABLE import_job ENABLE TRIGGER USER; ALTER TABLE import_job FORCE ROW LEVEL SECURITY;
                        ALTER TABLE import_row ENABLE TRIGGER USER;`);
@@ -557,9 +594,9 @@ describe("migration 0046 down and up (owner, rolled back)", () => {
       return { before, down, up: await state(tx) };
     });
     if (r instanceof Error) throw r;
-    expect(r.before).toMatchObject({ columns: 3, fns: 3, policies: 3, lineColumns: true, linesGrant: true });
+    expect(r.before).toMatchObject({ columns: 3, fns: 3, policies: 3, lineColumns: true, linesGrant: true, voidSkipsImported: true, voidGrant: true });
     expect(r.before.deleteRule).toMatch(/import_job_id IS NOT NULL/);
-    expect(r.down).toEqual({ columns: 0, fns: 0, policies: 0, deleteRule: "false", lineColumns: false, linesGrant: true });
+    expect(r.down).toEqual({ columns: 0, fns: 0, policies: 0, deleteRule: "false", lineColumns: false, linesGrant: true, voidSkipsImported: false, voidGrant: true });
     expect(r.up).toEqual(r.before);
   });
 });

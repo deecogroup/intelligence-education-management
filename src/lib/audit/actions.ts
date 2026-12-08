@@ -274,9 +274,44 @@ export const AUDIT_ACTIONS = [
    * branch X") is a tuition fact HR and teachers do not learn.
    */
   "ledger.exported",
+  // Message queue (#230, migration 0045, ADR 0011 §8a). Only the outcomes a person should look
+  // at are audited: the message row is the delivery log, so sent, failed, skipped and cancelled
+  // messages are not (one entry per message would double the writes and repeat what the row
+  // says). Entity = the `message`; actor = `system` (the worker). Metadata: codes and counts
+  // only, never the recipient, phone, text or type (a type would say e.g. that an enrolment
+  // has an overdue reminder, a tuition fact; with the id alone, only readers of `message`
+  // (owner, branch managers) learn more).
+  /**
+   * The worker stopped during a channel call and the row stayed `sending` longer than the
+   * tenant setting `messaging.send_unknown_after_minutes`: the sweeper marked it `failed` /
+   * `send_unknown` and will not re-send it (the family may or may not have received it).
+   * Metadata: the channel of the call and the attempt number.
+   */
+  "message.send_unknown",
+  /**
+   * The channel call of a `failed` / `send_unknown` message answered after all, and its outcome
+   * replaced the unknown one (message_guard admits this once): `sent`, or `failed` with the
+   * channel's error code (final: no retry, no SMS fallback). Metadata: the channel, the attempt
+   * and the outcome code.
+   */
+  "message.send_resolved",
+  /**
+   * The per-recipient rate check refused a message (`failed` / `rate_limited`): the recipient's
+   * phone already had the cap within the window (tenant settings `messaging.max_per_recipient`,
+   * `messaging.recipient_window_hours`). A burst of these points at an enqueue loop. Metadata:
+   * the count found, the cap and the window in hours.
+   */
+  "message.rate_limited",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/**
+ * `message.send_resolved` outcomes: `sent`, or the channel's error code (QueueChannelError in
+ * src/lib/messaging/queue/channels.ts; deliver.ts checks the two stay in step).
+ */
+export const MESSAGE_SEND_RESOLVED_OUTCOMES = ["sent", "invalid_phone", "fake_phone_refused", "send_failed", "rejected"] as const;
+export type MessageSendResolvedOutcome = (typeof MESSAGE_SEND_RESOLVED_OUTCOMES)[number];
 
 /**
  * Restricted families of ADR 0006 §2 (roles.md): tuition (prices, fees, payments), teacher pay
@@ -342,6 +377,7 @@ export const AUDIT_ENTITY_TYPES = [
   "lesson_report",
   "payment",
   "receipt",
+  "message",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

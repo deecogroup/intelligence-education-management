@@ -2,7 +2,7 @@
 -- Refuses while a payment import job or saved mapping exists, or a payment has method 'other'
 -- (an imported payment can only leave through its import's undo, and an undone job is removed by
 -- the owner by hand; a payment, its method and its import trail are never cut down by a
--- rollback). Then restores 0041's payment_guard and app_enrolment_payments, 0019's
+-- rollback). Then restores 0041's payment_guard, app_void_payment and app_enrolment_payments, 0019's
 -- import_job_status_guard, 0025's import_row_result_guard and app_import_used_records, the
 -- always-false DELETE policy of payment (0032), drops the tuition policies of the import tables
 -- and the three new functions, the new columns with their constraints and indexes, and
@@ -24,6 +24,79 @@ END $$;
 ALTER TABLE "import_job" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "import_mapping" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "payment" FORCE ROW LEVEL SECURITY;
+
+-- 0041's app_void_payment, verbatim (every void queues payment_voided again).
+CREATE OR REPLACE FUNCTION app_void_payment(p_payment_id uuid, p_reason text)
+  RETURNS TABLE (payment_id uuid, enrolment_id uuid, branch_id uuid, amount_vnd bigint,
+                 voided_at timestamptz, own_same_day boolean)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+#variable_conflict use_column
+DECLARE
+  v_tenant uuid := public.app_current_tenant_id();
+  v_user uuid := public.app_current_user_id();
+  v_role text := public.app_current_role();
+  v_payment public.payment%ROWTYPE;
+  v_enrolment uuid;
+  v_time_zone text;
+  v_any_roles text[];
+  v_own_roles text[];
+  v_any boolean;
+  v_own boolean;
+  v_reason text := pg_catalog.btrim(p_reason);
+  v_now timestamptz := pg_catalog.now();
+BEGIN
+  IF v_tenant IS NULL OR v_user IS NULL OR public.app_current_actor_type() IS DISTINCT FROM 'user' THEN
+    RAISE EXCEPTION 'payments are voided by signed-in staff only'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'payment_void_role';
+  END IF;
+  v_any_roles := public.app_payment_roles_setting('payments.void_roles', ARRAY['owner', 'branch_manager', 'accountant']);
+  v_own_roles := public.app_payment_roles_setting('payments.void_own_same_day_roles', ARRAY['sales']);
+  IF NOT coalesce(v_role = ANY (v_any_roles) OR v_role = ANY (v_own_roles), false) THEN
+    RAISE EXCEPTION 'this role may not void payments'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'payment_void_role';
+  END IF;
+  -- The enrolment lock first (as app_record_payment and app_replace_payment_schedule), then the row.
+  SELECT p.enrolment_id INTO v_enrolment FROM public.payment p
+   WHERE p.tenant_id = v_tenant AND p.id = p_payment_id;
+  IF FOUND THEN
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended('payment_schedule:' || v_tenant::text || ':' || v_enrolment::text, 0));
+  END IF;
+  SELECT * INTO v_payment FROM public.payment p
+   WHERE p.tenant_id = v_tenant AND p.id = p_payment_id
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'payment not found'
+      USING ERRCODE = 'no_data_found', CONSTRAINT = 'payment_not_found';
+  END IF;
+  IF v_payment.voided_at IS NOT NULL THEN
+    RAISE EXCEPTION 'the payment is already voided'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'payment_already_voided';
+  END IF;
+  SELECT t.time_zone INTO v_time_zone FROM public.tenant t WHERE t.id = v_tenant;
+  v_any := v_role = ANY (v_any_roles);
+  v_own := v_role = ANY (v_own_roles)
+           AND v_payment.recorded_by = v_user
+           AND (v_payment.created_at AT TIME ZONE v_time_zone)::date = (v_now AT TIME ZONE v_time_zone)::date;
+  IF NOT public.app_can_write_tuition(v_payment.branch_id) OR NOT (coalesce(v_any, false) OR coalesce(v_own, false)) THEN
+    RAISE EXCEPTION 'this role may not void this payment'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'payment_void_role';
+  END IF;
+  IF v_reason IS NULL OR pg_catalog.char_length(v_reason) NOT BETWEEN 1 AND 500 THEN
+    RAISE EXCEPTION 'a void needs a reason of 1 to 500 characters'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'payment_void_reason_check';
+  END IF;
+
+  UPDATE public.payment p SET voided_at = v_now, voided_by = v_user, void_reason = v_reason
+   WHERE p.tenant_id = v_tenant AND p.id = p_payment_id;
+  INSERT INTO public.commission_accrual_job (tenant_id, branch_id, payment_id, event)
+    VALUES (v_tenant, v_payment.branch_id, v_payment.id, 'payment_voided');
+  RETURN QUERY SELECT v_payment.id, v_payment.enrolment_id, v_payment.branch_id, v_payment.amount_vnd,
+                      v_now, NOT coalesce(v_any, false);
+END
+$$;
 
 DROP FUNCTION IF EXISTS app_import_payment(uuid, uuid, bigint, text, timestamptz, text, text);
 DROP FUNCTION IF EXISTS app_import_undo_payments(uuid);

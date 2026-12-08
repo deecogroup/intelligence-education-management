@@ -43,6 +43,22 @@ const contextSettingRule = [
   },
 ];
 
+// Client-bundle guard (#230 review): a "use client" module must not import the database layer or
+// the audit writer (both reach Postgres; write.ts has no "server-only" marker so the worker can
+// use it outside Next). Type-only imports are erased and allowed, as are @/db/schema constants.
+// ESLint scopes rules by path, not by directive, so this is a syntax rule on the directive.
+const SERVER_ONLY_MODULES = String.raw`^(@\/db|@\/db\/(client|tenant|platform)|@\/lib\/audit|@\/lib\/audit\/write|.*\/audit\/write)$`;
+const clientImportRule = [
+  {
+    selector: `Program:has(> ExpressionStatement[directive="use client"]) ImportDeclaration[importKind!="type"][source.value=/${SERVER_ONLY_MODULES}/]`,
+    message: 'A "use client" module must not import @/db or the audit writer: they run on the server only.',
+  },
+  {
+    selector: `Program:has(> ExpressionStatement[directive="use client"]) ImportExpression[source.value=/${SERVER_ONLY_MODULES}/]`,
+    message: 'A "use client" module must not import @/db or the audit writer: they run on the server only.',
+  },
+];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -60,7 +76,7 @@ const eslintConfig = defineConfig([
   {
     files: ["src/**/*.{ts,tsx,mts,js,mjs}", "scripts/**/*.{ts,tsx,mts,js,mjs}"],
     ignores: ["src/db/**"],
-    rules: { "no-restricted-syntax": contextSettingRule },
+    rules: { "no-restricted-syntax": [...contextSettingRule, ...clientImportRule] },
   },
   {
     files: ["src/**/*.test.{ts,tsx}", "src/**/test-support/**", "src/lib/fake/**"],

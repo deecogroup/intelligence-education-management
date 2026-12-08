@@ -2575,12 +2575,43 @@ programming errors once input went through `tuitionLedgerFilterSchema`.
 - **Open for the owner / slice A**: whether the ledger shows cancelled (and finished) enrolments
   by default. Most reversible: the database lists all; the screen's default filter decides (the
   totals follow the filter).
+### Migrated: message queue follow-ups (issue #230 items 1, 2, 4, `drizzle/0045_message_queue_followups.sql`, ADR `0011` §8a)
+
+- Journal order: idx 43 after 0044_tuition_ledger (`when` 1796737000000; snapshot
+  `0045_snapshot.json` chained after 0044's). Its `audit_log_action_check` keeps 0044's
+  `ledger.exported`, and the rollback restores 0044's list.
+- `message_last_error_code_check` + `internal_error`, `send_unknown`, `rate_limited`;
+  `message_sending_check` (`sending` has `last_attempt_at`); indexes `message_tenant_sent_at_idx`
+  and the partial `message_tenant_open_attempt_idx (tenant_id, last_attempt_at) WHERE status =
+  'sending' OR (status = 'failed' AND last_error_code = 'send_unknown')`, one per branch of the
+  rate check's `UNION ALL` count.
+- `audit_log_action_check` + `message.send_unknown`, `message.send_resolved`,
+  `message.rate_limited` (system actor,
+  entity `message`, codes and counts only; not restricted). `AUDIT_ENTITY_TYPES` + `message`.
+- `message_guard`: a `failed` / `send_unknown` row may change once more, to its call's late
+  outcome (`sent`, or `failed` with a channel code), same attempt and text.
+- Definer `app_message_recipient_rate(p_message_id, p_at)`: system actor only, a count of
+  messages to the same phone within `messaging.recipient_window_hours` and the two settings.
+- Tenant settings (integers, `app_setting_int`): `messaging.send_unknown_after_minutes` (10, 5 to
+  1440, row 106), `messaging.max_per_recipient` (20, 1 to 1000) and
+  `messaging.recipient_window_hours` (24, 1 to 168, row 107).
+- Worker: `recordUnexpectedError` writes `internal_error`; the rate check runs right before the
+  channel call (`failed` / `rate_limited` + audit); `markSendUnknown` runs in every sweep; phase 2
+  records a late outcome on a `send_unknown` row and audits it (`message.send_resolved`). `src/lib/audit/write.ts` dropped its
+  `server-only` marker so the worker can import it (the module index keeps it).
+- Rollback `drizzle/down/0045_message_queue_followups.sql`: refuses while messages use the new
+  codes or `audit_log` holds the new actions; otherwise exact. Tested in
+  `tests/db/message-worker.test.ts` as `iem_app` (stuck rows, the setting, late outcomes, the
+  guard's attacks, the rate check by phone and window, the definer refused to owner, branch
+  manager, teacher, accountant and anonymous contexts and empty for another tenant, rollback).
 
 ### Migrated: payment history import (issue #87, `drizzle/0046_payment_import.sql`)
 
-Journal idx 43, tag `0046_payment_import` (`when` 1796738000000, runs after `0044_tuition_ledger`;
-snapshot `0046_snapshot.json` chained after `0044_snapshot.json`, the snapshot chain tip). No object
-overlap with 0044 (ledger readers, `app_current_actor_type`, audit category). Drizzle-visible
+Journal idx 44, tag `0046_payment_import` (`when` 1796738000000, runs after
+`0045_message_queue_followups`; snapshot `0046_snapshot.json` chained after `0045_snapshot.json`, the
+snapshot chain tip). No object overlap with 0044 (ledger readers, `app_current_actor_type`, audit
+category) or 0045 (message tables, `message_guard`, `audit_log_action_check`: 0046 adds no audit
+action, so 0045's list stands). Drizzle-visible
 changes: kind `payments` in `import_job_kind_check` and `import_mapping_kind_check`
 (`IMPORT_KINDS`), method `other` in `payment_method_check` (`PAYMENT_METHODS`), `payment.import_job_id`
 (`payment_import_job_fk` to `import_job (tenant_id, id, branch_id)`, so an imported payment is at its
@@ -2588,7 +2619,7 @@ job's branch; NO ACTION: a job with payments cannot be deleted), `payment.extern
 (`payment_external_receipt_number_check`: imported payments only, trimmed, 1-50 characters),
 `payment_import_job_check` (an imported payment is never a correction), indexes
 `payment_tenant_import_job_idx` and `payment_tenant_branch_external_receipt_idx` (duplicate
-warnings), and `import_row.payment_id` (`import_row_payment_fk`, `ON DELETE SET NULL (payment_id)`,
+warnings; on `lower(external_receipt_number)`, as the check compares case-insensitively), and `import_row.payment_id` (`import_row_payment_fk`, `ON DELETE SET NULL (payment_id)`,
 index `import_row_tenant_payment_idx`). **No audit action is added** (see below). Rollback
 `drizzle/down/0046_payment_import.sql` restores every replaced function and policy and refuses while a
 `payments` job or mapping, or a payment with method `other` or an import job, exists (rolled back and
@@ -2608,7 +2639,7 @@ re-applied by hand and in the test). Old rollback tests that drop `import_job.ki
   (preview, amounts) or mapping; the test proves it stays so even when student records are widened
   to HR. The error file is built from `import_row`, so it is covered by the same rows; the route must
   still answer 403 first (below).
-- **Who** (#87 "roles allowed", defaults row 106). `import_job_status_guard` now asks
+- **Who** (#87 "roles allowed", defaults row 108). `import_job_status_guard` now asks
   `app_import_job_saver(kind, branch)`: kinds `students`, `enrolments`, `syllabus` as before (owner,
   branch manager, sales; syllabus narrowed by its own guard); kind `payments`: a signed-in tuition
   writer of the job's branch, i.e. also the **accountant** (only for this kind). The writers
@@ -2633,7 +2664,7 @@ re-applied by hand and in the test). Old rollback tests that drop `import_job.ki
   for past payments is out of scope).
 - **Not applied to imports:** the overpayment confirmation and the back-dating note of 0038 (history
   is all back-dated, and a credit in the file is a fact). The check step turns them into warnings
-  (defaults row 108). The table checks still apply (amount 1 to 999 999 999 999, date from 2000 and
+  (defaults row 110). The table checks still apply (amount 1 to 999 999 999 999, date from 2000 and
   not in the future, note at most 500 after trim).
 - **Read side unchanged:** imported payments are ordinary `payment` rows, so `app_tuition_status`,
   `app_payment_allocation` (oldest instalment first), `app_replace_payment_schedule`'s "paid now"
@@ -2641,11 +2672,14 @@ re-applied by hand and in the test). Old rollback tests that drop `import_job.ki
   last columns, `import_job_id` and `external_receipt_number` (DROP and CREATE, grants restated);
   for an imported payment `receipt_id` and `receipt_number` are NULL, so the screen shows the file's
   number without a receipt link. `app_receipt_detail` is never reached for them.
-- **Void and correction** of an imported payment work as for any payment (0041). A correction is a
-  desk payment: new receipt number of ours, `payment_recorded` accrual request, no import link
-  (`payment_import_job_check`). A void enqueues `payment_voided` for a payment that never had a
-  `payment_recorded` request: the #117 worker must treat that as a no-op (open item). Defaults row 107.
-- **Undo** (AC5, defaults rows 18 and 107). Whole job, same order as #31. `app_import_used_records`
+- **Void and correction** of an imported payment work as for any payment (0041), except for
+  commission: 0046 replaces `app_void_payment` (0041's body otherwise verbatim; the down restores
+  0041's) so it queues `payment_voided` only for a payment without `import_job_id`. An imported
+  payment never had a `payment_recorded` request, so the #117 worker never sees an unmatched void.
+  A correction is a desk payment: new receipt number of ours, `payment_recorded` accrual request for
+  the new payment, no import link (`payment_import_job_check`); `app_correct_payment` calls
+  `app_void_payment`, so the original gets no accrual request either. Defaults row 109.
+- **Undo** (AC5, defaults rows 18 and 109). Whole job, same order as #31. `app_import_used_records`
   for kind `payments` takes the enrolment locks in enrolment order, locks the job's payments and
   returns `('payment', payment id, student id, 'voided' | 'edited')`; any row refuses the undo (a
   correction voids its original, so it shows as `voided`). Then the job is set `undone` and
@@ -2725,7 +2759,7 @@ for other kinds.
   no match or still ambiguous = error. Amount with `parseVnd`, missing or 0 = error. Method through a
   heading list (`Tiền mặt`/`TM` cash, `Chuyển khoản`/`CK` bank_transfer, `Thẻ`/`POS` card); anything
   else or blank = `other` with a warning. `paidOn` as a date; stored `paid_at` = start of that day in
-  the tenant's time zone (defaults row 105); future or before 2000 = error. Warnings of row 108
+  the tenant's time zone (defaults row 105); future or before 2000 = error. Warnings of row 110
   (over the agreed price, finished/cancelled enrolment, likely duplicate by enrolment + date + amount
   or by receipt number at the branch, unknown method). Store the matched `student_id` on the row at
   the check (as the enrolment import); the enrolment id goes in `data` until the commit.
@@ -2837,7 +2871,7 @@ for other kinds.
   landed with `0046` (sibling definer `app_import_payment()`, undone with its import). For #117:
   imported payments have no `payment_recorded` request, so a `payment_voided` request for a payment
   without an earlier `payment_recorded` one must be a no-op; whether a correction of an imported
-  payment earns commission is defaults row 107.
+  payment earns commission is defaults row 109.
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.

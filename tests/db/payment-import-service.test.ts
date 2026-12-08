@@ -2,8 +2,9 @@
 // under row-level security: matching a seed enrolment of the job's branch (plain branch-scoped
 // reads, so the accountant works), the check's warnings and errors, the commit (no receipt, no
 // counter, no commission accrual, counts-only audit), the undo, and who may do what (AC6).
-// Each commit is rolled back, so the seed stays as it is (checked jobs remain, as in
-// enrolment-import-service.test.ts).
+// Each commit is rolled back, so the seed stays as it is. The checked jobs and the saved mapping
+// this file creates are removed in afterAll (the 0046 rollback tests refuse while any payments job
+// or mapping exists, and CI runs every file on one fresh database).
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { strToU8 } from "fflate";
@@ -91,11 +92,35 @@ async function rolledBack<T>(c: StaffContext, fn: (deps: ImportDeps, tx: Tx, aud
   return out as T;
 }
 
-beforeAll(() => {
+// Jobs uploaded by this file, and the payments mappings that existed before it ran.
+const createdJobs: string[] = [];
+let mappingsBefore: string[] = [];
+const paymentMappings = (tx: Tx) =>
+  rows<{ id: string }>(tx, sql`select tenant_id::text || ':' || branch_id::text || ':' || header_signature as id from import_mapping where kind = 'payments'`);
+
+beforeAll(async () => {
   app = createDb(process.env.DATABASE_URL!, { max: 1 });
   expect(E).toBeTruthy();
+  mappingsBefore = (await withTenant(ctx("owner"), paymentMappings, app.db)).map((m) => m.id);
 });
 afterAll(async () => {
+  if (app) {
+    // As the center owner (import_job_keep_history lets only the owner remove kept history).
+    await withTenant(
+      ctx("owner"),
+      async (tx) => {
+        if (createdJobs.length > 0) {
+          await tx.execute(sql`delete from import_job where id in (${sql.join(createdJobs.map((id) => sql`${id}::uuid`), sql`, `)})`);
+        }
+        for (const m of await paymentMappings(tx)) {
+          if (mappingsBefore.includes(m.id)) continue;
+          await tx.execute(sql`delete from import_mapping where kind = 'payments'
+            and tenant_id::text || ':' || branch_id::text || ':' || header_signature = ${m.id}`);
+        }
+      },
+      app.db,
+    );
+  }
   await app?.close();
 });
 
@@ -119,6 +144,7 @@ const MAPPING = ["studentCode", "courseName", "paidOn", "amountVnd", "method", "
 async function checkedJob(c: StaffContext) {
   const up = await run(c, (d) => uploadImportFile(d, c, { branchId: B2, kind: "payments", fileName: "p.csv", contentType: "text/csv", bytes: csv() }));
   if (!up.ok) throw new Error("upload failed");
+  createdJobs.push(up.jobId);
   expect(await run(c, (d) => saveImportMapping(d, c, { jobId: up.jobId, mapping: MAPPING }))).toEqual({ ok: true });
   const r = await run(c, (d) => runImportCheck(d, c, { jobId: up.jobId }));
   if (!r.ok) throw new Error(JSON.stringify(r));

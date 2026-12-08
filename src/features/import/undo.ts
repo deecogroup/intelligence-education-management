@@ -37,7 +37,7 @@ async function undoableJob(deps: ImportDeps, ctx: PermissionContext, jobId: stri
   const job = await deps.repo.lockJob(ctx.tenantId, jobId);
   if (!job) return null;
   // The branch comes from the stored job (0007 step 3). Row-level security already hides another
-  // branch's job (404); this check is the backstop. A payments job (#87, defaults row 106): the
+  // branch's job (404); this check is the backstop. A payments job (#87, defaults row 108): the
   // roles that record payments at its branch (tuition write + payments.record_roles).
   await authorizeImportKind(deps.repo, ctx, "write", job.kind, job.branchId, { type: "import_job", id: job.id });
   // Syllabus imports (#91 AC5): undoing needs the right to edit the course's syllabus.

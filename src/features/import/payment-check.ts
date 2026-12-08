@@ -252,7 +252,7 @@ export function checkPaymentRows(rows: readonly SheetRow[], mapping: ColumnMappi
       };
       data.payment = payment;
 
-      // Warnings of defaults row 108. Only rows without errors count towards what is paid.
+      // Warnings of defaults row 110. Only rows without errors count towards what is paid.
       const hasError = problems.some((p) => p.level === "error");
       const key = `${enrolment.id}|${v.paidOn}|${v.amountVnd}`;
       const first = earlier.get(key);

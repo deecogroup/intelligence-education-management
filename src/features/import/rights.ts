@@ -1,7 +1,7 @@
 // Who may work on which kind of import job (issues #11, #87).
 //
 // - Students, enrolments, syllabus: the `import` resource (owner, branch manager, sales).
-// - Payments (#87, defaults row 106): tuition data. Writing needs `tuition.write` at the job's
+// - Payments (#87, defaults row 108): tuition data. Writing needs `tuition.write` at the job's
 //   branch and a role in the tenant setting payments.record_roles (the accountant is in it, and
 //   is not in `import`); reading the job, its rows, preview and error file needs `tuition.read`
 //   there. HR and teachers have neither: 403 before any lookup (AC6).

@@ -11,18 +11,23 @@
 //      not a recipient themselves;
 //   4. rules (./rules.ts): disabled, approval, recipient, consent, address, quiet hours;
 //   5. render (Zalo template, else SMS) → `failed` / value_missing or template_missing;
-//   6. `sending` committed, then the channel call outside any transaction; then `sent`, a Zalo →
-//      SMS fallback once, a retry after 1, 5, 30 minutes, or `failed`.
+//   6. the per-recipient rate check (app_message_recipient_rate, 0045) → `failed` / rate_limited;
+//   7. `sending` committed, then the channel call outside any transaction; then `sent`, a Zalo →
+//      SMS fallback once, a retry after 1, 5, 30 minutes, or `failed`. A row the sweeper marked
+//      `failed` / send_unknown meanwhile (the call outlived messaging.send_unknown_after_minutes)
+//      takes the call's late outcome instead, audited as `message.send_resolved` (0045, ADR 0011 §8a).
 import { sql } from "drizzle-orm";
 import { TenantNotActiveError, withSystemActor, type MessageError, type MessageStatus, type MessageTemplateChannel, type MessageType, type Tx } from "@/db";
 import { MAX_DELIVERY_ATTEMPTS, nextRetryAt } from "./backoff";
 import { PERMANENT_CHANNEL_ERRORS, type QueueChannel, type QueueChannelResult } from "./channels";
 import type { JobSender } from "./jobs";
 import { deliverPayload, type DeliverPayload } from "./queues";
-import { decideRules, type MessageRecipientFacts, type MessageRules } from "./rules";
+import { decideRules, rateLimited, type MessageRecipientFacts, type MessageRules, type RecipientRate } from "./rules";
 import { mintPortalLink, portalLinkTarget, readPortalOrigin } from "./portal-link";
 import { renderMessage, templateValues, type RenderValues } from "./values";
 import { PORTAL_LINK_PLACEHOLDER_TOKEN, portalLinkUrl, redactPortalLinkTokens } from "@/lib/auth/portal/link-contract";
+import type { MessageSendResolvedOutcome } from "@/lib/audit/actions";
+import { writeAudit } from "@/lib/audit/write";
 import { env } from "@/lib/env";
 import { placeholders } from "@/lib/messaging/templates/render";
 
@@ -62,6 +67,7 @@ export type DeliverOutcome =
 
 type Row = {
   id: string;
+  branch_id: string;
   message_type: MessageType;
   recipient_kind: "guardian" | "student";
   student_id: string | null;
@@ -97,7 +103,7 @@ const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`;
 async function lockRow(tx: Tx, id: string): Promise<Row | undefined> {
   const [r] = await rows<Row>(
     tx,
-    sql`select id, message_type, recipient_kind, student_id, params, status, send_after, attempts, template_id,
+    sql`select id, branch_id, message_type, recipient_kind, student_id, params, status, send_after, attempts, template_id,
                default_template_id, last_error_code
           from message where id = ${id} for update`,
   );
@@ -191,6 +197,16 @@ async function messageRules(tx: Tx, type: MessageType, now: Date): Promise<Messa
     timeZone: r.time_zone,
     quietUntil: r.quiet_until === null ? null : new Date(r.quiet_until),
   };
+}
+
+/** The per-recipient rate check's facts (0045, ADR 0011 §3): a count and the two settings. */
+async function recipientRate(tx: Tx, id: string, at: Date): Promise<RecipientRate | undefined> {
+  const [r] = await rows<{ recent_count: number; max_per_recipient: number; window_hours: number }>(
+    tx,
+    sql`select recent_count, max_per_recipient, window_hours from app_message_recipient_rate(${id}, ${ts(at)})`,
+  );
+  if (!r) return undefined;
+  return { recentCount: r.recent_count, maxPerRecipient: r.max_per_recipient, windowHours: r.window_hours };
 }
 
 /** The center's active override for a type and channel, else the active built-in (ADR 0011 §2). */
@@ -396,6 +412,23 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           await setFailed(tx, messageId, "no_address");
           return "failed";
         }
+        // The per-recipient rate check (ADR 0011 §3, defaults row 107), right before the call so a
+        // quiet-hours hold or a failed render never counts against it. A soft cap: two jobs for one
+        // phone running at once may both pass.
+        const rate = await recipientRate(tx, messageId, at);
+        if (!rate) return "not_found";
+        if (rateLimited(rate)) {
+          await setFailed(tx, messageId, "rate_limited");
+          await writeAudit(tx, {
+            action: "message.rate_limited",
+            entityType: "message",
+            entityId: messageId,
+            branchId: row.branch_id,
+            actor: { type: "system" },
+            metadata: { recentCount: rate.recentCount, maxCount: rate.maxPerRecipient, windowHours: rate.windowHours },
+          });
+          return "failed";
+        }
         // One link for this attempt, shared by the texts that carry `{lien_ket}` (a retry runs this
         // again and the new link ends the earlier one). Only the channel gets the token.
         if (origin && attempts.some((a) => placeholders(a.template.body).includes("lien_ket"))) {
@@ -443,7 +476,33 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
       async (tx): Promise<DeliverOutcome | "fallback"> => {
         const at = now();
         const row = await lockRow(tx, messageId);
-        if (!row || row.status !== "sending" || row.attempts !== attemptNo) return "not_pending";
+        if (!row || row.attempts !== attemptNo) return "not_pending";
+        if (row.status === "failed" && row.last_error_code === "send_unknown") {
+          // The sweeper gave up on this call (0045, ADR 0011 §8a): record what it reports now,
+          // without a fallback or a retry (message_guard admits this one change of a final row),
+          // and audit the resolution next to the sweeper's `message.send_unknown`.
+          const resolved: MessageSendResolvedOutcome = result.ok ? "sent" : result.error;
+          if (result.ok) {
+            await tx.execute(
+              sql`update message
+                     set status = 'sent', sent_at = ${ts(at)}, cost_vnd = ${result.costVnd},
+                         provider_message_id = ${result.providerMessageId}
+                   where id = ${messageId}`,
+            );
+          } else {
+            await tx.execute(sql`update message set last_error_code = ${result.error} where id = ${messageId}`);
+          }
+          await writeAudit(tx, {
+            action: "message.send_resolved",
+            entityType: "message",
+            entityId: messageId,
+            branchId: row.branch_id,
+            actor: { type: "system" },
+            metadata: { channel: a.channel.name, attempt: attemptNo, outcome: resolved },
+          });
+          return result.ok ? "sent" : "failed";
+        }
+        if (row.status !== "sending") return "not_pending";
         if (result.ok) {
           await tx.execute(
             sql`update message
@@ -485,8 +544,7 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
  * setting): without this, pg-boss's retry and then the sweeper would run it every minute for
  * ever. The error is recorded as a delivery attempt on the row, with the channel-failure
  * schedule (./backoff.ts): back to `queued` 1, 5 and 30 minutes later, and `failed` after
- * MAX_DELIVERY_ATTEMPTS. The code is `send_failed` because the 0030/0033 CHECK list has no code
- * for an internal error (a dedicated `internal_error` needs a migration; ADR 0011 §8). Only rows
+ * MAX_DELIVERY_ATTEMPTS, with code `internal_error` (0045; `send_failed` before). Only rows
  * still `queued`/`held_quiet_hours` are touched; returns null when nothing was recorded (row
  * gone or not pending, tenant inactive, database down), and the caller rethrows the original.
  */
@@ -508,7 +566,7 @@ async function recordUnexpectedError(
         await tx.execute(
           sql`update message
                  set status = 'queued', send_after = ${ts(retryAt)}, attempts = ${attemptNo},
-                     last_attempt_at = ${ts(at)}, last_error_code = 'send_failed'
+                     last_attempt_at = ${ts(at)}, last_error_code = 'internal_error'
                where id = ${messageId}`,
         );
         await deps.jobs.sendDeliver(tx, payload, retryAt);
@@ -517,7 +575,7 @@ async function recordUnexpectedError(
       await tx.execute(
         sql`update message
                set status = 'failed', attempts = ${attemptNo}, last_attempt_at = ${ts(at)},
-                   last_error_code = 'send_failed'
+                   last_error_code = 'internal_error'
              where id = ${messageId}`,
       );
       return "failed";

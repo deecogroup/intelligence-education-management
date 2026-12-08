@@ -190,7 +190,7 @@ describe("payment values (AC3)", () => {
   });
 });
 
-describe("checkPaymentRows (AC2, defaults row 108)", () => {
+describe("checkPaymentRows (AC2, defaults row 110)", () => {
   const checked = checkPaymentRows(rowsOf(CSV), MAPPING, checkCtx());
   const byRow = Object.fromEntries(checked.map((r) => [r.rowNumber, r]));
 
