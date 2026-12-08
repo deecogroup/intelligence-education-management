@@ -84,7 +84,7 @@ async function as<T>(tx: Tx, c: UserContext, fn: () => Promise<T>): Promise<T> {
   await setRequestContext(tx, c);
   return fn();
 }
-const save = (tx: Tx, c: UserContext, input: SaveLessonReportInput) => as(tx, c, () => saveLessonReport({ tx }, c, input));
+const save = (tx: Tx, c: UserContext, input: SaveLessonReportInput) => as(tx, c, () => saveLessonReport({ tx, jobs: { async sendDeliver() {} } }, c, input));
 const get = (tx: Tx, c: UserContext, id: string) => as(tx, c, () => getLessonReport(tx, c, id));
 
 function body(sessionId: string, over: Partial<SaveLessonReportInput> = {}): SaveLessonReportInput {

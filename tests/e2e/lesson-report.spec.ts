@@ -3,7 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { addDays } from "../../src/features/classes/plan";
 import { formatDateTime, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, deleteRosterFixture, exercisesOf, insertTimetableFixture, lessonReportOf, SEED, seedUser, setSessionLesson, type RosterFixture } from "./db";
+import { auditEntriesOf, deleteRosterFixture, exercisesOf, insertTimetableFixture, lessonReportMessagesOf, lessonReportOf, SEED, seedUser, setSessionLesson, type RosterFixture } from "./db";
 import { signIn } from "./sign-in";
 
 // Lesson report (issue #92) on the seeded fake center A, with its own fixture classes (teacher 1,
@@ -132,6 +132,11 @@ test("phone: after attendance the teacher saves the pre-filled report, partly co
   expect(audits).toHaveLength(1);
   expect(audits[0]).toMatchObject({ entity_type: "lesson_report", branch_id: B1.id, data: { coverage: "partial", created: true } });
   expect(JSON.stringify(audits[0].data)).not.toContain("tham gia");
+
+  // #94 AC1: one parent message request per student on the roster, filed by the save, queued for the worker.
+  const queued = await lessonReportMessagesOf(SEED.A, f.sessionId);
+  expect(queued).toHaveLength(1);
+  expect(queued[0]).toMatchObject({ student_id: f.students[0].id, status: "queued", recipient_kind: "student", requested_by: teacher.id });
 
   // The session page now offers to edit it.
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/teacher/sessions/${f.sessionId}`));

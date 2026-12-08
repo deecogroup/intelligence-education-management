@@ -95,6 +95,7 @@ function renderValuesFor(type: MessageType): RenderValues {
     amountDueVnd: null,
     paymentDueDate: null,
     sessionsLeft: null,
+    classSessionId: null,
     portalAccountId: null,
   };
   const student = { studentName: "Lê Thu Hà (Mẫu)" };

@@ -20,7 +20,7 @@ import { PERMANENT_CHANNEL_ERRORS, type QueueChannel, type QueueChannelResult } 
 import type { JobSender } from "./jobs";
 import { deliverPayload, type DeliverPayload } from "./queues";
 import { decideRules, type MessageRecipientFacts, type MessageRules } from "./rules";
-import { mintPortalLink, readPortalOrigin } from "./portal-link";
+import { mintPortalLink, portalLinkTarget, readPortalOrigin } from "./portal-link";
 import { renderMessage, templateValues, type RenderValues } from "./values";
 import { PORTAL_LINK_PLACEHOLDER_TOKEN, portalLinkUrl, redactPortalLinkTokens } from "@/lib/auth/portal/link-contract";
 import { env } from "@/lib/env";
@@ -64,6 +64,7 @@ type Row = {
   id: string;
   message_type: MessageType;
   recipient_kind: "guardian" | "student";
+  student_id: string | null;
   params: unknown;
   status: MessageStatus;
   send_after: Date | string;
@@ -96,7 +97,7 @@ const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`;
 async function lockRow(tx: Tx, id: string): Promise<Row | undefined> {
   const [r] = await rows<Row>(
     tx,
-    sql`select id, message_type, recipient_kind, params, status, send_after, attempts, template_id,
+    sql`select id, message_type, recipient_kind, student_id, params, status, send_after, attempts, template_id,
                default_template_id, last_error_code
           from message where id = ${id} for update`,
   );
@@ -121,6 +122,7 @@ async function renderValues(tx: Tx, id: string): Promise<RenderValues | undefine
     payment_due_date: string | null;
     sessions_left: number | null;
     portal_account_id: string | null;
+    class_session_id: string | null;
   }>(
     tx,
     sql`select related_ok, cancelled, center_name, student_name, class_name, branch_name,
@@ -128,7 +130,7 @@ async function renderValues(tx: Tx, id: string): Promise<RenderValues | undefine
                to_char(previous_starts_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as previous_starts_at,
                due_date::text as due_date, absence_from::text as absence_from, absence_to::text as absence_to,
                course_name, amount_due_vnd::text as amount_due_vnd, payment_due_date::text as payment_due_date,
-               sessions_left, portal_account_id
+               sessions_left, portal_account_id, class_session_id
           from app_message_render_values(${id})`,
   );
   if (!r) return undefined;
@@ -149,6 +151,7 @@ async function renderValues(tx: Tx, id: string): Promise<RenderValues | undefine
     paymentDueDate: r.payment_due_date,
     sessionsLeft: r.sessions_left,
     portalAccountId: r.portal_account_id,
+    classSessionId: r.class_session_id,
   };
 }
 
@@ -396,7 +399,7 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
         // One link for this attempt, shared by the texts that carry `{lien_ket}` (a retry runs this
         // again and the new link ends the earlier one). Only the channel gets the token.
         if (origin && attempts.some((a) => placeholders(a.template.body).includes("lien_ket"))) {
-          const signed = valuesWith(await mintPortalLink(tx, messageId, row.message_type, origin, deps.generateToken));
+          const signed = valuesWith(await mintPortalLink(tx, messageId, portalLinkTarget(row.message_type, values.classSessionId, row.student_id), origin, deps.generateToken));
           for (const a of attempts) {
             if (!placeholders(a.template.body).includes("lien_ket")) continue;
             const r = renderMessage(a.template.body, signed);

@@ -31,6 +31,8 @@ export type RenderValues = {
   paymentDueDate: string | null;
   sessionsLeft: number | null;
   portalAccountId: string | null;
+  /** 0043: the session the portal lesson page takes (lesson_report_ready, homework_reminder), else null. */
+  classSessionId: string | null;
 };
 
 export type ValuesContext = {
