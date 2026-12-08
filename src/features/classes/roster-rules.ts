@@ -1,6 +1,6 @@
-// Class roster rules (issue #39) that need no database: the default joined date, the capacity
-// decision (defaults row 24) and the left-date check. Shared by the server (./roster.ts) and
-// the roster tab, so the dialog warns with the same rule the server enforces.
+// Class roster rules (issue #39) that need no database: the default joined date and its bounds
+// (defaults row 88), the capacity decision (defaults row 24) and the left-date check. Shared by
+// the server (./roster.ts) and the roster tab, so the dialog warns with the rule the server enforces.
 import type { StaffRole } from "@/db/schema";
 import type { ErrorCode } from "@/lib/errors";
 
@@ -10,6 +10,47 @@ export const MAX_STUDENTS_PER_ADD = 50;
 /** AC2: today (tenant time zone) or the class start date, whichever is later. */
 export function defaultJoinDate(today: string, classStartDate: string): string {
   return classStartDate > today ? classStartDate : today;
+}
+
+/** How far ahead a joined date may be when the class has no planned end date (defaults row 88). */
+export const MAX_JOIN_AHEAD_DAYS = 365;
+
+/** Defaults row 88: owners and branch managers may back-date a joined date down to the class start. */
+export function canBackDateJoin(role: StaffRole): boolean {
+  return role === "owner" || role === "branch_manager";
+}
+
+const addDays = (day: string, days: number): string => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+export type JoinedDateBounds = {
+  /** Earliest joined date: the class start (owner, branch manager), or also not before today (sales). */
+  min: string;
+  /** Latest joined date: the class's planned end date, else MAX_JOIN_AHEAD_DAYS after today or the class start. */
+  max: string;
+};
+
+/** Defaults row 88: the joined dates this role may choose for a class. */
+export function joinedDateBounds(input: { today: string; startDate: string; plannedEndDate: string | null; role: StaffRole }): JoinedDateBounds {
+  const firstDay = defaultJoinDate(input.today, input.startDate);
+  const min = canBackDateJoin(input.role) ? input.startDate : firstDay;
+  const max = input.plannedEndDate ?? addDays(firstDay, MAX_JOIN_AHEAD_DAYS);
+  return { min, max };
+}
+
+/** Why a joined date is refused, with the date the message names; null when it is allowed. */
+export function joinedDateProblem(
+  joinedOn: string,
+  bounds: JoinedDateBounds,
+  startDate: string,
+): { code: Extract<ErrorCode, "classes.joined_before_start" | "classes.joined_in_past" | "classes.joined_too_late">; date: string } | null {
+  if (joinedOn < startDate) return { code: "classes.joined_before_start", date: startDate };
+  if (joinedOn < bounds.min) return { code: "classes.joined_in_past", date: bounds.min };
+  if (joinedOn > bounds.max) return { code: "classes.joined_too_late", date: bounds.max };
+  return null;
 }
 
 /** Defaults row 24: owners and branch managers may go past the class maximum, with a reason. */
@@ -54,12 +95,17 @@ export function capacityDecision(input: CapacityInput): CapacityDecision {
 /**
  * AC4: the left date is the last day on the roster. It may not be before the joined date, nor
  * before the last session the student already has attendance for (that attendance is kept and
- * stays on the student's roster days).
+ * stays on the student's roster days), nor later than a left date already set.
  */
-export function leftDateProblem(leftOn: string, joinedOn: string, lastAttendedOn: string | null): Extract<
-  ErrorCode,
-  "classes.left_before_joined" | "classes.left_before_attendance"
-> | null {
+export function leftDateProblem(
+  leftOn: string,
+  joinedOn: string,
+  lastAttendedOn: string | null,
+  currentLeftOn: string | null = null,
+): Extract<ErrorCode, "classes.left_before_joined" | "classes.left_before_attendance" | "classes.left_after_current"> | null {
+  // A left date already set may only move earlier: a later one would put the student back on
+  // sessions without the capacity check of an add.
+  if (currentLeftOn !== null && leftOn > currentLeftOn) return "classes.left_after_current";
   if (leftOn < joinedOn) return "classes.left_before_joined";
   if (lastAttendedOn !== null && leftOn < lastAttendedOn) return "classes.left_before_attendance";
   return null;

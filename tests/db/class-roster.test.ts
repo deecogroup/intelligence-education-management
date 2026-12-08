@@ -159,7 +159,7 @@ describe("candidates (AC1)", () => {
     expect(out.folded.data.candidates.map((c) => c.enrolmentId).sort()).toEqual([out.free.id, out.leftOther.id].sort());
     expect(out.byCode.data.candidates.map((c) => c.enrolmentId)).toEqual([out.free.id]);
     // Names and codes only.
-    expect(Object.keys(out.all.data.candidates[0]).sort()).toEqual(["enrolmentId", "fullName", "studentCode", "studentId"]);
+    expect(Object.keys(out.all.data.candidates[0]).sort()).toEqual(["enrolmentId", "fullName", "studentCode"]);
   });
 });
 
@@ -215,6 +215,28 @@ describe("add (AC2)", () => {
     expect(out.early).toMatchObject({ ok: false, error: { code: "classes.joined_before_start", fields: { joinedOn: "classes.joined_before_start" } } });
     expect(out.taken).toMatchObject({ ok: false, error: { code: "classes.student_in_class" } });
     expect(out.closed).toMatchObject({ ok: false, error: { code: "classes.class_closed" } });
+  });
+
+  it("joined date bounds (defaults row 88): sales from today, a manager back to the class start, never after the planned end", async () => {
+    const out = await rolledBack(owner(), async (tx) => {
+      const classId = await newClass(tx, { max: 10, room: 12, start: "2026-11-02", branchId: B2 });
+      await tx.execute(sql`update class set planned_end_date = '2027-03-01' where id = ${classId}`);
+      const es = await enrolled(tx, 3, { branchId: B2 });
+      await as(tx, sales());
+      const salesPast = await addStudentsToClass({ tx }, sales(), { classId, enrolmentIds: [es[0].id], joinedOn: "2026-11-02" });
+      const salesLate = await addStudentsToClass({ tx }, sales(), { classId, enrolmentIds: [es[0].id], joinedOn: "2027-03-02" });
+      const salesToday = await addStudentsToClass({ tx }, sales(), { classId, enrolmentIds: [es[0].id], joinedOn: TODAY });
+      await as(tx, manager2());
+      const managerBack = await addStudentsToClass({ tx }, manager2(), { classId, enrolmentIds: [es[1].id], joinedOn: "2026-11-02" });
+      await tx.execute(sql`update class set planned_end_date = null where id = ${classId}`);
+      const farAhead = await addStudentsToClass({ tx }, manager2(), { classId, enrolmentIds: [es[2].id], joinedOn: "2099-01-01" });
+      return { salesPast, salesLate, salesToday, managerBack, farAhead };
+    });
+    expect(out.salesPast).toMatchObject({ ok: false, error: { code: "classes.joined_in_past", fields: { joinedOn: "classes.joined_in_past" }, meta: { date: TODAY } } });
+    expect(out.salesLate).toMatchObject({ ok: false, error: { code: "classes.joined_too_late", meta: { date: "2027-03-01" } } });
+    expect(out.salesToday).toMatchObject({ ok: true });
+    expect(out.managerBack).toMatchObject({ ok: true });
+    expect(out.farAhead).toMatchObject({ ok: false, error: { code: "classes.joined_too_late" } });
   });
 });
 
@@ -289,8 +311,12 @@ describe("capacity (AC3, defaults row 24)", () => {
       await new Promise((r) => setTimeout(r, 100));
       const second = withTenant(sales(), (tx) => addStudentsToClass({ tx }, sales(), { classId, enrolmentIds: [es[1].id], joinedOn: TODAY }), pool.db);
       const results = await Promise.all([first, second]);
-      expect(results[0]).toEqual({ ok: true, data: { added: 1, overMaximum: false } });
-      expect(results[1]).toMatchObject({ ok: false, error: { code: "classes.class_full" } });
+      // Exactly one wins and one is refused, whichever took the lock first.
+      const wins = results.filter((r) => r.ok);
+      const refused = results.filter((r) => !r.ok);
+      expect(wins).toEqual([{ ok: true, data: { added: 1, overMaximum: false } }]);
+      expect(refused).toHaveLength(1);
+      expect(refused[0]).toMatchObject({ ok: false, error: { code: "classes.class_full" } });
       const [n] = await withTenant(owner(), (tx) => rows<{ n: number }>(tx, sql`select count(*)::int as n from class_enrolment where class_id = ${classId}`), pool.db);
       expect(n.n).toBe(1);
     } finally {
@@ -369,6 +395,39 @@ describe("remove (AC4)", () => {
     expect(out.beforeAttendance).toMatchObject({ ok: false, error: { code: "classes.left_before_attendance" } });
     expect(out.already).toMatchObject({ ok: false, error: { code: "classes.student_already_left" } });
     expect(out.wrongClass).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+
+  it("a left date already set cannot be pushed later: no way past the room capacity (review blocker)", async () => {
+    const tomorrow = new Date(`${TODAY}T00:00:00Z`);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const TOMORROW = tomorrow.toISOString().slice(0, 10);
+    const out = await rolledBack(owner(), async (tx) => {
+      const classId = await newClass(tx, { max: 1, room: 1, branchId: B2 });
+      const [x, y] = await enrolled(tx, 2, { branchId: B2 });
+      await place(tx, classId, x);
+      const [xRow] = await rows<{ id: string }>(tx, sql`select id::text from class_enrolment where enrolment_id = ${x.id}`);
+      await as(tx, manager2());
+      const leaveToday = await removeStudentFromClass({ tx }, manager2(), { classId, classEnrolmentId: xRow.id, leftOn: TODAY });
+      const addY = await addStudentsToClass({ tx }, manager2(), { classId, enrolmentIds: [y.id], joinedOn: TOMORROW });
+      const extend = await removeStudentFromClass({ tx }, manager2(), { classId, classEnrolmentId: xRow.id, leftOn: "2099-01-01" });
+      const extendOwner = await as(tx, owner()).then(() =>
+        removeStudentFromClass({ tx }, owner(), { classId, classEnrolmentId: xRow.id, leftOn: TOMORROW }),
+      );
+      const same = await removeStudentFromClass({ tx }, owner(), { classId, classEnrolmentId: xRow.id, leftOn: TODAY });
+      const [row] = await rows<{ left_on: string }>(tx, sql`select left_on::text from class_enrolment where id = ${xRow.id}`);
+      const [onTomorrow] = await rows<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from class_enrolment where class_id = ${classId} and joined_on <= ${TOMORROW}::date and (left_on is null or left_on >= ${TOMORROW}::date)`,
+      );
+      return { leaveToday, addY, extend, extendOwner, same, leftOn: row.left_on, onTomorrow: onTomorrow.n };
+    });
+    expect(out.leaveToday).toEqual({ ok: true, data: { leftOn: TODAY } });
+    expect(out.addY).toEqual({ ok: true, data: { added: 1, overMaximum: false } });
+    expect(out.extend).toMatchObject({ ok: false, error: { code: "classes.left_after_current", fields: { leftOn: "classes.left_after_current" }, meta: { date: TODAY } } });
+    expect(out.extendOwner).toMatchObject({ ok: false, error: { code: "classes.left_after_current" } });
+    expect(out.same).toEqual({ ok: true, data: { leftOn: TODAY } });
+    expect(out.leftOn).toBe(TODAY);
+    expect(out.onTomorrow).toBe(1); // the room's one place
   });
 });
 

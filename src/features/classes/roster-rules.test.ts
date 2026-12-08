@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { canOverrideMaximum, capacityDecision, defaultJoinDate, leftDateProblem, rosterLimit, type CapacityInput } from "./roster-rules";
+import {
+  canBackDateJoin,
+  canOverrideMaximum,
+  capacityDecision,
+  defaultJoinDate,
+  joinedDateBounds,
+  joinedDateProblem,
+  leftDateProblem,
+  rosterLimit,
+  type CapacityInput,
+} from "./roster-rules";
 
 describe("defaultJoinDate (issue #39 AC2)", () => {
   it("is today once the class has started", () => {
@@ -78,5 +88,36 @@ describe("leftDateProblem (issue #39 AC4)", () => {
   it("refuses a left date before the last session with attendance (it stays on the roster)", () => {
     expect(leftDateProblem("2026-11-20", "2026-11-02", "2026-11-25")).toBe("classes.left_before_attendance");
     expect(leftDateProblem("2026-11-25", "2026-11-02", "2026-11-25")).toBeNull();
+  });
+  it("a left date already set may only move earlier (a later one would bypass the capacity check)", () => {
+    expect(leftDateProblem("2099-01-01", "2026-11-02", null, "2026-12-08")).toBe("classes.left_after_current");
+    expect(leftDateProblem("2026-12-09", "2026-11-02", null, "2026-12-08")).toBe("classes.left_after_current");
+    expect(leftDateProblem("2026-12-08", "2026-11-02", null, "2026-12-08")).toBeNull();
+    expect(leftDateProblem("2026-12-01", "2026-11-02", null, "2026-12-08")).toBeNull();
+  });
+});
+
+describe("joinedDateBounds and joinedDateProblem (defaults row 88)", () => {
+  const today = "2026-12-08";
+  it("owners and branch managers may back-date down to the class start; sales not before today", () => {
+    expect(canBackDateJoin("owner")).toBe(true);
+    expect(canBackDateJoin("branch_manager")).toBe(true);
+    for (const r of ["sales", "accountant", "hr", "teacher"] as const) expect(canBackDateJoin(r)).toBe(false);
+    expect(joinedDateBounds({ today, startDate: "2026-11-02", plannedEndDate: "2027-03-01", role: "branch_manager" })).toEqual({ min: "2026-11-02", max: "2027-03-01" });
+    expect(joinedDateBounds({ today, startDate: "2026-11-02", plannedEndDate: "2027-03-01", role: "sales" })).toEqual({ min: today, max: "2027-03-01" });
+    // A class that has not started: its start date for everyone.
+    expect(joinedDateBounds({ today, startDate: "2027-01-04", plannedEndDate: null, role: "sales" }).min).toBe("2027-01-04");
+  });
+  it("no planned end date: one year after today or the class start, whichever is later", () => {
+    expect(joinedDateBounds({ today, startDate: "2026-11-02", plannedEndDate: null, role: "owner" }).max).toBe("2027-12-08");
+    expect(joinedDateBounds({ today, startDate: "2027-01-04", plannedEndDate: null, role: "owner" }).max).toBe("2028-01-04");
+  });
+  it("names the refused bound", () => {
+    const sales = joinedDateBounds({ today, startDate: "2026-11-02", plannedEndDate: "2027-03-01", role: "sales" });
+    expect(joinedDateProblem("2026-11-01", sales, "2026-11-02")).toEqual({ code: "classes.joined_before_start", date: "2026-11-02" });
+    expect(joinedDateProblem("2026-12-07", sales, "2026-11-02")).toEqual({ code: "classes.joined_in_past", date: today });
+    expect(joinedDateProblem("2027-03-02", sales, "2026-11-02")).toEqual({ code: "classes.joined_too_late", date: "2027-03-01" });
+    expect(joinedDateProblem(today, sales, "2026-11-02")).toBeNull();
+    expect(joinedDateProblem("2027-03-01", sales, "2026-11-02")).toBeNull();
   });
 });

@@ -153,6 +153,11 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `capacity` | Sĩ số tối đa | | |
 | `minimumToOpen` | Sĩ số tối thiểu để mở lớp | | |
 | `roomCapacity` | Sức chứa phòng | | |
+| `joinedOn` | Ngày vào lớp | | First day on the roster (#39). |
+| `leftOn` | Ngày rời lớp | | Last day on the roster, inclusive (#39). |
+| `removeFromClass` | Cho rời lớp | Xóa khỏi lớp | Sets the left date; attendance is kept (#39). |
+| `capacityOverrideReason` | Lý do xếp vượt sĩ số | | Owner or branch manager going past the class maximum (#39). |
+| `pastMembers` | Đã rời lớp | | Students whose left date has passed (#39). |
 | `waitingList` | Danh sách chờ | | |
 | `roomBooking` | Đặt phòng | | |
 | `holiday` | Ngày nghỉ | Ngày lễ | Covers public holidays and closures. |

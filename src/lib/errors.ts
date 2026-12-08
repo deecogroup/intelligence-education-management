@@ -63,6 +63,8 @@ export const ERROR_CODES = [
   // Class roster (#39)
   "classes.class_closed",
   "classes.joined_before_start",
+  "classes.joined_in_past",
+  "classes.joined_too_late",
   "classes.student_other_branch",
   "classes.student_not_eligible",
   "classes.student_in_class",
@@ -72,6 +74,7 @@ export const ERROR_CODES = [
   "classes.student_already_left",
   "classes.left_before_joined",
   "classes.left_before_attendance",
+  "classes.left_after_current",
   // Import from Excel (#26-#28): upload, column mapping, check and commit.
   "import.too_large",
   "import.too_many_rows",
@@ -156,6 +159,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "classes.status_locked": 409,
   "classes.class_closed": 409,
   "classes.joined_before_start": 422,
+  "classes.joined_in_past": 422,
+  "classes.joined_too_late": 422,
   "classes.student_other_branch": 422,
   "classes.student_not_eligible": 422,
   "classes.student_in_class": 409,
@@ -165,6 +170,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "classes.student_already_left": 409,
   "classes.left_before_joined": 422,
   "classes.left_before_attendance": 422,
+  "classes.left_after_current": 422,
   "import.too_large": 413,
   "import.too_many_rows": 400,
   "import.empty": 400,

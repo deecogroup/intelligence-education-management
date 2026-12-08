@@ -2,6 +2,7 @@
 // role with the owner's context of a seed center: RLS applies as in the app. Uses DATABASE_URL from the
 // environment or .env.local (playwright.config.ts loads it).
 import { sql } from "drizzle-orm";
+import postgres from "postgres";
 import { createDb } from "../../src/db/client";
 import { withTenant } from "../../src/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
@@ -209,7 +210,13 @@ export async function insertRosterFixture(
   });
 }
 
-/** Removes a roster fixture: its roster rows, class, room, enrolments and students. */
+/**
+ * Removes a roster fixture: its roster rows, class, room, enrolments and students, and the
+ * class.student_* audit entries the flows wrote for it (committed entries would block the
+ * migration rollback tests). The audit entries are removed as the database owner with FORCE
+ * RLS lifted inside one transaction (as the DB race test and session generation do), scoped
+ * by tenant, action and class.
+ */
 export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | undefined): Promise<void> {
   if (!f) return;
   await asOwner(t, async (tx) => {
@@ -221,4 +228,17 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
       await tx.execute(sql`delete from student where id = ${s.id}`);
     }
   });
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the roster fixture's audit entries (see .env.example)");
+  const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    await s.begin(async (q) => {
+      await q`alter table audit_log no force row level security`;
+      await q`delete from audit_log where tenant_id = ${t.id} and action in ('class.student_added', 'class.student_updated', 'class.student_removed')
+        and entity_type = 'class_enrolment' and data->>'classId' = ${f.classId}`;
+      await q`alter table audit_log force row level security`;
+    });
+  } finally {
+    await s.end();
+  }
 }

@@ -35,7 +35,7 @@ function useErrorMessage() {
   };
 }
 
-/** Rows on the roster on or after `day` (what the server counts against the limit). */
+/** Rows on the roster on or after `day` (what the server counts against the limit; pass every row, past ones too). */
 const countFrom = (members: RosterMember[], day: string) => members.filter((m) => m.leftOn === null || m.leftOn >= day).length;
 
 // Roster tab (issue #39 AC1-AC5, AC7): the students of the class with their joined date (and
@@ -209,6 +209,8 @@ function AddStudentsDialog({ cls, roster, onDone }: { cls: ClassView; roster: Cl
   const [reasonCode, setReasonCode] = useState<OverrideReasonCode | "">("");
   const [error, setError] = useState<AppError | null>(null);
   const [reasonMissing, setReasonMissing] = useState(false);
+  // Bumped to search again after the server says a chosen student can no longer be placed.
+  const [searchRun, setSearchRun] = useState(0);
 
   // Searches as the user types (debounced); the server applies the eligibility rules (AC1).
   useEffect(() => {
@@ -230,9 +232,12 @@ function AddStudentsDialog({ cls, roster, onDone }: { cls: ClassView; roster: Cl
       live = false;
       clearTimeout(timer);
     };
-  }, [cls.id, q]);
+  }, [cls.id, q, searchRun]);
 
-  const current = joinedOn ? countFrom(roster.current, joinedOn) : roster.current.length;
+  // Same count as the server: every row not left before the joined date, past rows included
+  // (a back-dated joined date can reach students who have left since).
+  const allRows = [...roster.current, ...roster.past];
+  const current = countFrom(allRows, joinedOn || roster.defaultJoinedOn);
   const decision = capacityDecision({
     current,
     adding: selected.size,
@@ -255,6 +260,7 @@ function AddStudentsDialog({ cls, roster, onDone }: { cls: ClassView; roster: Cl
       : null;
 
   function toggle(c: RosterCandidate, on: boolean) {
+    setError(null);
     setSelected((prev) => {
       const next = new Map(prev);
       if (on) next.set(c.enrolmentId, c);
@@ -280,7 +286,15 @@ function AddStudentsDialog({ cls, roster, onDone }: { cls: ClassView; roster: Cl
       } catch {
         result = { ok: false as const, error: { code: "internal" as const } };
       }
-      if (!result.ok) return setError(result.error);
+      if (!result.ok) {
+        setError(result.error);
+        // A chosen student was placed elsewhere or their enrolment changed: search again.
+        if (result.error.code === "classes.student_in_class" || result.error.code === "classes.student_not_eligible") {
+          setSelected(new Map());
+          setSearchRun((n) => n + 1);
+        }
+        return;
+      }
       toast.success(t("addDialog.added", { count: result.data.added }));
       onDone();
       router.refresh();
@@ -325,7 +339,7 @@ function AddStudentsDialog({ cls, roster, onDone }: { cls: ClassView; roster: Cl
             <p className="text-sm text-muted-foreground">{t("addDialog.loading")}</p>
           ) : candidates.length === 0 ? (
             <p className="text-sm text-muted-foreground" data-testid="candidates-empty">
-              {search.q ? t("addDialog.noneSearch", { q: search.q }) : t("addDialog.none")}
+              {search.q ? t("addDialog.noneSearch", { q: search.q }) : t("addDialog.none", { course: cls.courseName })}
             </p>
           ) : (
             <ul className="flex max-h-72 flex-col overflow-y-auto rounded-md border" data-testid="roster-candidates">
@@ -334,7 +348,7 @@ function AddStudentsDialog({ cls, roster, onDone }: { cls: ClassView; roster: Cl
                   <label className="flex min-h-touch cursor-pointer items-center gap-3 px-3 py-2 text-sm md:min-h-10">
                     <input
                       type="checkbox"
-                      className="size-4"
+                      className="size-4 accent-primary"
                       checked={selected.has(c.enrolmentId)}
                       onChange={(e) => toggle(c, e.target.checked)}
                     />
@@ -359,9 +373,13 @@ function AddStudentsDialog({ cls, roster, onDone }: { cls: ClassView; roster: Cl
             type="date"
             className="md:w-48"
             required
-            min={cls.startDate}
+            min={roster.joinedOnMin}
+            max={roster.joinedOnMax}
             value={joinedOn}
-            onChange={(e) => setJoinedOn(e.target.value)}
+            onChange={(e) => {
+              setJoinedOn(e.target.value);
+              setError(null);
+            }}
             aria-invalid={joinedError ? true : undefined}
             aria-describedby={`${ids}-joinedOn-hint${joinedError ? ` ${ids}-joinedOn-error` : ""}`}
           />
@@ -442,7 +460,9 @@ function RemoveDialog({ classId, member, today, onDone }: { classId: string; mem
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const joinedOn = member.joinedOn ?? today;
-  const [leftOn, setLeftOn] = useState(joinedOn > today ? joinedOn : today);
+  const fallback = joinedOn > today ? joinedOn : today;
+  // A left date already set may only move earlier (server rule): default to it when it is sooner.
+  const [leftOn, setLeftOn] = useState(member.leftOn !== null && member.leftOn < fallback ? member.leftOn : fallback);
   const [error, setError] = useState<AppError | null>(null);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -466,8 +486,8 @@ function RemoveDialog({ classId, member, today, onDone }: { classId: string; mem
   return (
     <DialogContent className="sm:max-w-lg">
       <DialogHeader>
-        <DialogTitle>{t("removeDialog.title")}</DialogTitle>
-        <DialogDescription>{t("removeDialog.description", { name: member.fullName, code: member.studentCode, date: formatDate(joinedOn) })}</DialogDescription>
+        <DialogTitle>{t("removeDialog.title", { name: member.fullName })}</DialogTitle>
+        <DialogDescription>{t("removeDialog.description", { code: member.studentCode, date: formatDate(joinedOn) })}</DialogDescription>
       </DialogHeader>
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
         <div className="flex flex-col gap-2">
@@ -478,8 +498,12 @@ function RemoveDialog({ classId, member, today, onDone }: { classId: string; mem
             className="md:w-48"
             required
             min={joinedOn}
+            max={member.leftOn ?? undefined}
             value={leftOn}
-            onChange={(e) => setLeftOn(e.target.value)}
+            onChange={(e) => {
+              setLeftOn(e.target.value);
+              setError(null);
+            }}
             aria-invalid={fieldError ? true : undefined}
             aria-describedby={`${ids}-leftOn-hint${fieldError ? ` ${ids}-leftOn-error` : ""}`}
           />

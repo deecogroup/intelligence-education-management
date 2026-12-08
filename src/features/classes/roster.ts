@@ -9,15 +9,19 @@
 // - Candidates (AC1): enrolments of the class's branch and course, status active, with no
 //   roster row in this class and none in another class that is open or not left by today.
 //   Search by name (accent- and case-insensitive, app_fold_text) or student code.
-// - Joined date (AC2): default today or the class start date, whichever is later
-//   (./roster-rules.ts); not before the class start. app_session_roster puts the student on
-//   every session from that day (joined_on..left_on, both inclusive, tenant time zone).
+// - Joined date (AC2, defaults row 88): default today or the class start date, whichever is
+//   later (./roster-rules.ts). Owners and branch managers may back-date it down to the class
+//   start; sales not before today. Not after the class's planned end date (no end date: one
+//   year after today or the class start). app_session_roster puts the student on every session
+//   from that day (joined_on..left_on, both inclusive, tenant time zone).
 // - Capacity (AC3, defaults row 24): the class row is locked (FOR UPDATE) and the roster rows
 //   on or after the joined date are counted, so concurrent adds queue and cannot both pass the
 //   limit. Nobody passes the room capacity; owners and branch managers pass the class maximum
 //   with a reason code (OVERRIDE_REASON_CODES, stored in the audit entry), sales never.
 // - Remove (AC4): a left date, the last day on the roster (default today); not before the
-//   joined date or the last session with attendance. Attendance rows are never touched.
+//   joined date or the last session with attendance. A left date already set may only move
+//   earlier (a later one would bypass the capacity check); the class row is locked as for an
+//   add. Attendance rows are never touched.
 // - Roster (AC5, AC7): names, codes and dates only, never tuition. A teacher of the class gets
 //   names and codes from app_class_roster (defaults row 23); HR gets no roster.
 // - The database checks again: class_enrolment_course_guard (course, active enrolment, no
@@ -26,12 +30,21 @@
 //   24, 41 and 88.
 import { and, asc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
-import { classEnrolment, enrolment, schoolClass, student, tenant, type Tx } from "@/db";
+import { classEnrolment, enrolment, room, schoolClass, student, tenant, type Tx } from "@/db";
 import { OVERRIDE_REASON_CODES, writeAudit, type AuditRequest, type OverrideReasonCode } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
-import { canOverrideMaximum, capacityDecision, defaultJoinDate, leftDateProblem, MAX_STUDENTS_PER_ADD, rosterLimit } from "./roster-rules";
+import {
+  canOverrideMaximum,
+  capacityDecision,
+  defaultJoinDate,
+  joinedDateBounds,
+  joinedDateProblem,
+  leftDateProblem,
+  MAX_STUDENTS_PER_ADD,
+  rosterLimit,
+} from "./roster-rules";
 
 /** Candidates returned per search (the dialog asks for a narrower search beyond that). */
 export const MAX_CANDIDATES = 50;
@@ -58,11 +71,14 @@ export type ClassRoster = {
   namesOnly: boolean;
   /** Default joined date for the add dialog. */
   defaultJoinedOn: string;
+  /** Joined dates this user may choose (defaults row 88). */
+  joinedOnMin: string;
+  joinedOnMax: string;
   /** Whether this user may go past the class maximum with a reason. */
   canOverride: boolean;
 };
 
-export type RosterCandidate = { enrolmentId: string; studentId: string; studentCode: string; fullName: string };
+export type RosterCandidate = { enrolmentId: string; studentCode: string; fullName: string };
 
 export type RosterDeps = { tx: Tx; request?: AuditRequest; now?: () => Date };
 
@@ -99,6 +115,7 @@ const classColumns = {
   courseId: schoolClass.courseId,
   status: schoolClass.status,
   startDate: schoolClass.startDate,
+  plannedEndDate: schoolClass.plannedEndDate,
   maxStudents: schoolClass.maxStudents,
   roomId: schoolClass.roomId,
 };
@@ -110,7 +127,7 @@ const classColumns = {
 export async function getClassRoster(
   tx: Tx,
   ctx: PermissionContext,
-  cls: { id: string; branchId: string; startDate: string },
+  cls: { id: string; branchId: string; startDate: string; plannedEndDate: string | null },
   now: Date = new Date(),
 ): Promise<ClassRoster | null> {
   authorize(ctx, "read", "classes", cls.branchId, entity(cls.id));
@@ -139,12 +156,15 @@ export async function getClassRoster(
       .where(and(eq(classEnrolment.tenantId, ctx.tenantId), eq(classEnrolment.classId, cls.id), lt(classEnrolment.leftOn, today)))
       .orderBy(asc(student.fullName), asc(student.studentCode));
   }
+  const bounds = joinedDateBounds({ today, startDate: cls.startDate, plannedEndDate: cls.plannedEndDate, role: ctx.role });
   return {
     current,
     past,
     canEdit: can(ctx, "write", "classes", cls.branchId),
     namesOnly,
     defaultJoinedOn: defaultJoinDate(today, cls.startDate),
+    joinedOnMin: bounds.min,
+    joinedOnMax: bounds.max,
     canOverride: canOverrideMaximum(ctx.role),
   };
 }
@@ -194,7 +214,7 @@ export async function listRosterCandidates(
   const q = parsed.data.q;
   const like = `%${escapeLike(q)}%`;
   const rows = await tx
-    .select({ enrolmentId: enrolment.id, studentId: student.id, studentCode: student.studentCode, fullName: student.fullName })
+    .select({ enrolmentId: enrolment.id, studentCode: student.studentCode, fullName: student.fullName })
     .from(enrolment)
     .innerJoin(student, and(eq(student.tenantId, enrolment.tenantId), eq(student.id, enrolment.studentId)))
     .where(
@@ -242,8 +262,11 @@ export async function addStudentsToClass(deps: RosterDeps, ctx: PermissionContex
   const cls = await plannersClass(tx, ctx, input.classId, true);
   if (!cls) return fail("not_found");
   if (cls.status !== "planned" && cls.status !== "open") return fail("classes.class_closed");
-  if (input.joinedOn < cls.startDate) {
-    return fail("classes.joined_before_start", { fields: { joinedOn: "classes.joined_before_start" }, meta: { date: cls.startDate } });
+  const today = todayIn(await tenantTimeZone(tx, ctx.tenantId), deps.now?.() ?? new Date());
+  const bounds = joinedDateBounds({ today, startDate: cls.startDate, plannedEndDate: cls.plannedEndDate, role: ctx.role });
+  const joinedProblem = joinedDateProblem(input.joinedOn, bounds, cls.startDate);
+  if (joinedProblem) {
+    return fail(joinedProblem.code, { fields: { joinedOn: joinedProblem.code }, meta: { date: joinedProblem.date } });
   }
 
   const ids = input.enrolmentIds.map((x) => x.toLowerCase());
@@ -271,10 +294,13 @@ export async function addStudentsToClass(deps: RosterDeps, ctx: PermissionContex
         or(isNull(classEnrolment.leftOn), gte(classEnrolment.leftOn, input.joinedOn)),
       ),
     );
-  const roomCapacity = cls.roomId
-    ? ((await tx.execute(sql`select capacity from room where tenant_id = ${ctx.tenantId} and id = ${cls.roomId}`)) as unknown as { capacity: number }[])[0]
-        ?.capacity ?? null
-    : null;
+  const [roomRow] = cls.roomId
+    ? await tx
+        .select({ capacity: room.capacity })
+        .from(room)
+        .where(and(eq(room.tenantId, ctx.tenantId), eq(room.id, cls.roomId)))
+    : [];
+  const roomCapacity = roomRow?.capacity ?? null;
   const reasonCode: OverrideReasonCode | null = input.reasonCode ?? null;
   const decision = capacityDecision({
     current: counted.n,
@@ -349,7 +375,8 @@ export async function removeStudentFromClass(deps: RosterDeps, ctx: PermissionCo
   }
   const input = parsed.data;
   const { tx } = deps;
-  const cls = await plannersClass(tx, ctx, input.classId, false);
+  // Locks the class row, as an add does: a remove and an add of this class run one at a time.
+  const cls = await plannersClass(tx, ctx, input.classId, true);
   if (!cls) return fail("not_found");
   const [row] = await tx
     .select({
@@ -371,9 +398,9 @@ export async function removeStudentFromClass(deps: RosterDeps, ctx: PermissionCo
   const [last] = (await tx.execute(sql`select max((s.starts_at at time zone ${timeZone})::date)::text as day
     from attendance a join class_session s on s.tenant_id = a.tenant_id and s.id = a.class_session_id
     where a.tenant_id = ${ctx.tenantId} and a.class_enrolment_id = ${row.id}`)) as unknown as { day: string | null }[];
-  const problem = leftDateProblem(input.leftOn, row.joinedOn, last?.day ?? null);
+  const problem = leftDateProblem(input.leftOn, row.joinedOn, last?.day ?? null, row.leftOn);
   if (problem) {
-    const date = problem === "classes.left_before_joined" ? row.joinedOn : last!.day!;
+    const date = problem === "classes.left_after_current" ? row.leftOn! : problem === "classes.left_before_joined" ? row.joinedOn : last!.day!;
     return fail(problem, { fields: { leftOn: problem as ErrorCode }, meta: { date } });
   }
 

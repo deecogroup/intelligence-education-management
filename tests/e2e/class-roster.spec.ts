@@ -94,10 +94,11 @@ test("a branch manager adds a student found without accents, from today, then se
   // AC4: a left date (default today, the last day on the roster).
   await row.getByRole("button", { name: `Cho ${nhung.fullName} rời lớp` }).click();
   const remove = page.getByRole("dialog");
+  await expect(remove.getByRole("heading", { name: `Cho ${nhung.fullName} rời lớp?` })).toBeVisible();
   await expect(remove.getByLabel("Ngày rời lớp")).toHaveValue(TODAY);
   await remove.getByLabel("Ngày rời lớp").fill("2026-11-01");
   await remove.getByRole("button", { name: "Cho rời lớp" }).click();
-  await expect(remove.getByText(`Ngày rời lớp không được trước ngày vào lớp (${formatDate(TODAY)}).`)).toBeVisible();
+  await expect(remove.getByText(`Ngày rời lớp không được trước ngày vào lớp (${formatDate(TODAY)}). Vui lòng chọn ngày khác.`)).toBeVisible();
   await remove.getByLabel("Ngày rời lớp").fill(TODAY);
   await shot(page, info, "remove-dialog");
   await remove.getByRole("button", { name: "Cho rời lớp" }).click();
@@ -125,7 +126,7 @@ test("past the class maximum: a branch manager needs a reason, and nobody passes
   await dialog.getByRole("checkbox", { name: new RegExp(cuong.code) }).check();
   await dialog.getByRole("checkbox", { name: new RegExp(dung.code) }).check();
   // Two more would pass the room's 2 places: blocked for everyone.
-  await expect(dialog.getByTestId("roster-capacity")).toHaveText("Thêm 2 học viên sẽ vượt sức chứa phòng (2 chỗ). Không thể xếp vượt sức chứa phòng.");
+  await expect(dialog.getByTestId("roster-capacity")).toHaveText("Thêm 2 học viên sẽ vượt sức chứa phòng (2 chỗ). Vui lòng bỏ bớt học viên hoặc đổi sang phòng lớn hơn.");
   await expect(dialog.getByRole("button", { name: "Thêm 2 học viên" })).toBeDisabled();
   await dialog.getByRole("checkbox", { name: new RegExp(dung.code) }).uncheck();
   await expect(dialog.getByTestId("roster-capacity")).toContainText("Thêm 1 học viên sẽ vượt sĩ số tối đa (1).");
@@ -168,7 +169,7 @@ test("the class teacher sees names and codes only; another teacher's class is no
   await signIn(page, baseURL, CENTER_A.label, "teacher");
   await openRoster(page, baseURL, tn1a.id);
   const roster = page.getByTestId("class-roster");
-  await expect(page.getByTestId("roster-note")).toHaveText("Bạn chỉ xem được họ tên và mã học viên.");
+  await expect(page.getByTestId("roster-note")).toHaveText("Giáo viên chỉ xem được họ tên và mã học viên.");
   for (const s of names) {
     await expect(rosterRow(page, info, s.studentCode)).toContainText(s.fullName);
     await expect(rosterRow(page, info, s.studentCode)).not.toContainText("02/11/2026");
@@ -193,7 +194,7 @@ test("HR has no roster tab; the accountant reads the roster without changing it"
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await openRoster(page, baseURL, tn1a.id);
   await expect(page.getByTestId("roster-note")).toHaveText(
-    "Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên thêm hoặc cho học viên rời lớp được.",
+    "Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên được thêm học viên hoặc cho học viên rời lớp.",
   );
   await expect(page.getByRole("button", { name: "Thêm học viên" })).toHaveCount(0);
   await expect(page.getByText("₫")).toHaveCount(0);
