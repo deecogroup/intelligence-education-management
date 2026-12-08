@@ -2810,6 +2810,149 @@ restores the 0045 action list and refuses while `setting.changed` entries exist.
 - **Never in `tenant_setting`**: restricted figures (pay rates, commission rules, targets, prices),
   because every actor reads the table.
 
+### Migrated: registration form (issue #88, `drizzle/0049_registration_form.sql`)
+
+Journal idx 46, tag `0049_registration_form` (`when` 1796742000000, runs after
+`0048_payment_import`; snapshot `0049_snapshot.json` chained after `0048_snapshot.json`).
+Drizzle-visible change: `registration_form.printed` in `audit_log_action_check`. No table,
+column, index, policy or grant change. Rollback `drizzle/down/0049_registration_form.sql` drops
+`app_registration_form_detail`, restores `0044`'s `app_audit_action_category` and the 0047/0048
+action list, and refuses while `registration_form.printed` entries exist. Tested as `iem_app` in
+`tests/db/registration-form.test.ts` (reads per role and branch, HR/teacher/other tenant/system
+read nothing from the function or the restricted tables, policy text saved by the owner and
+read by sales, the audit entry and its restriction, down and up).
+
+**Design decisions.**
+
+- **A print-friendly A4 HTML page, not a PDF.** AC1 asks for a print page; the receipt (#85)
+  already prints from an HTML page with `window.print()`. A PDF (ADR `0012`) would need a second
+  layout for long, free-form policy text with no gain for a form signed on paper. If the owner
+  later wants a downloadable file, a PDF route can reuse the same view (ADR `0012`).
+- **What counts as a print** (AC4): opening the print view. The page renders the form and
+  writes one `registration_form.printed` entry in the same transaction; the browser's print
+  dialog (button or Ctrl+P) cannot be observed, and every printed copy needs the page open, so
+  each print is covered (a reload counts again; over-counting is the safe side for an audit
+  trail). No `student.viewed` entry besides it: this entry is the access record (it carries the
+  student id). Links to the page use `prefetch={false}` so a prefetch never writes an entry. A
+  refused form (below) writes nothing.
+- **One read for the form's data**: `app_registration_form_detail(enrolment_id)`, SECURITY
+  INVOKER, STABLE, SQL, like `app_receipt_detail`. Zero rows unless the enrolment is in the
+  caller's tenant and branches and `app_can_read_tuition(branch)` (owner, branch manager,
+  accountant, sales of the branch; AC5: HR, teachers, portal, anonymous and `system` read
+  nothing). Guardians and schedule come back as `jsonb` arrays so the form is one row.
+- **Current price, not the price at enrolment**: the highest `enrolment_price` revision (as
+  `app_tuition_status`); the form is printed for signing now. Its revision is in the audit
+  entry, so which price a family was given can be traced.
+- **Discounts**: no discount table exists yet (promotions, vouchers and manual discounts are
+  slice D, #110, #147). The form shows list price, agreed price and their difference as one
+  discount line (`list_price_vnd` is stored with each price revision since `0021`). When slice D
+  stores applied discounts, this function gains a `discounts jsonb` column (additive) and the
+  form itemises them. Defaults row 113.
+- **Refusals** (defaults row 113): no agreed price (`schedule_status = 'no_price'`) or a saved
+  schedule that no longer adds up to the current price (`'mismatch'`) → the page shows the
+  reason and a link to the enrolment, and writes no audit entry. No saved schedule (`'none'`) →
+  the form prints one instalment of the full agreed price due on the start date (defaults row
+  46), flagged `scheduleDefault`.
+- **Policy text = tenant setting** `registration_form.policy_text` (registry, ADR `0013`; kind
+  `text`, format `policy_text`, max 4000 code points and 120 lines, default `""`, group
+  `tuition`, `managerVisible`, `db: null`, defaults row 112). Stored form from
+  `normalizePolicyText` (LF line ends, NFC, no trailing spaces or edge blank lines); control
+  characters other than LF and tab, and U+2028/2029, are refused (`settings.text_invalid`),
+  too long → `settings.text_too_long`. `""` = not written: the form prints the built-in
+  placeholder from the i18n files (AC2). Owner edits on Settings → Center rules (AC3); read with
+  `getTenantSetting` when the form opens, so edits apply to forms printed afterwards. The
+  `setting.changed` entry records `valuesOmitted` (the sanitiser refuses text with spaces;
+  `auditable()` now also omits strings over 40 characters). Not a restricted figure.
+- **Restricted audit**: `registration_form.printed` is tuition in `app_audit_action_category`
+  and `AUDIT_RESTRICTED_ACTIONS`. Metadata allowlist: `studentId`, `priceRevision`,
+  `instalmentCount`, `scheduleDefault`, `policyPlaceholder`; never an amount, name or the text.
+
+```sql
+app_registration_form_detail(p_enrolment_id uuid)   -- SECURITY INVOKER, STABLE; EXECUTE for iem_app
+  RETURNS TABLE (enrolment_id uuid, enrolment_status text, start_date date, end_date date,
+                 sessions_purchased integer, enrolled_at timestamptz, salesperson_name text,
+                 tenant_name text, tenant_logo_url text, tenant_primary_color text, time_zone text,
+                 branch_id uuid, branch_code text, branch_name text, branch_address text,
+                 student_id uuid, student_code text, student_name text,
+                 course_id uuid, course_name text, course_level text, billing_unit text,
+                 course_session_count integer, course_month_count integer, session_minutes integer,
+                 price_revision integer, list_price_vnd bigint, agreed_price_vnd bigint,
+                 price_set_at timestamptz,
+                 scheduled_vnd bigint, schedule_status text,      -- 'no_price' | 'none' | 'matches' | 'mismatch'
+                 instalments jsonb,   -- [{sequence, dueDate 'YYYY-MM-DD', amountVnd}], due rows by sequence
+                 guardians jsonb)     -- [{guardianId, fullName, phone, relationship, isPrimary}], primary first
+```
+
+**Service contract (fullstack-builder, slice A).**
+
+- **Module** `src/modules/records/registration-form.ts`, exported from `@/modules/records`:
+
+  ```ts
+  type RegistrationForm = {
+    enrolmentId: string; status: EnrolmentStatus; startDate: string; endDate: string | null;
+    enrolledAt: Date; printedOn: string;            // todayIn(center.timeZone), 'YYYY-MM-DD'
+    center: { name: string; logoUrl: string | null; primaryColor: string | null; timeZone: string };
+    branch: { id: string; code: string; name: string; address: string | null };
+    student: { id: string; code: string; fullName: string };
+    guardians: { id: string; fullName: string; phone: string; relationship: GuardianRelationship; isPrimary: boolean }[];
+    salespersonName: string | null;
+    course: { id: string; name: string; level: string | null; billingUnit: BillingUnit; sessionMinutes: number };
+    quantity: { unit: "sessions" | "months"; count: number };   // sessions: sessions_purchased ?? course_session_count; months: course_month_count
+    price: { revision: number; listPriceVnd: number | null; agreedPriceVnd: number;
+             discountVnd: number | null } | null;               // discount = list - agreed when list > agreed, else null
+    schedule: { isDefault: boolean; instalments: { sequence: number; dueDate: string; amountVnd: number }[] };
+    policy: { text: string; isPlaceholder: boolean };            // text "" when isPlaceholder
+    blockedBy: "registration_form.no_price" | "registration_form.schedule_mismatch" | null;
+  };
+  getRegistrationForm(tx: Tx, enrolmentId: string): Promise<RegistrationForm | null>;
+  recordRegistrationFormPrint(tx: Tx, form: RegistrationForm, request?: AuditRequest): Promise<void>;
+  ```
+
+  `getRegistrationForm` returns null for a non-UUID, a missing enrolment, another branch or
+  tenant, and for HR/teacher (zero rows); it reads the policy with
+  `getTenantSetting(tx, "registration_form.policy_text")`. Amounts are numbers (all below
+  10^12). `schedule_status` `none` → `{ isDefault: true, instalments: [{ sequence: 1, dueDate:
+  startDate, amountVnd: agreedPriceVnd }] }`; `matches` → the saved rows, `isDefault: false`;
+  `no_price` / `mismatch` → `blockedBy` set (`price` null for `no_price`).
+  `recordRegistrationFormPrint` refuses (throws) when `blockedBy` is set and writes
+  `registration_form.printed`: entity `enrolment` / `form.enrolmentId`, `branchId:
+  form.branch.id`, metadata `{ studentId, priceRevision, instalmentCount (saved instalments, 0
+  when isDefault), scheduleDefault, policyPlaceholder }`.
+- **Route** `src/app/staff/students/[studentId]/enrolments/[enrolmentId]/registration-form/page.tsx`
+  (A4 print view, desktop-first, readable at 375 px): `requireStaff()` →
+  `checkPageAccess(session, "read", "tuition")` false → `ForbiddenState` (403, audited by
+  `checkPageAccess`; AC5) → UUID parse of both ids else `notFound()` → in one `withTenant`:
+  `getRegistrationForm`; null or `form.student.id !== studentId` → `notFound()` (404);
+  `blockedBy` → an error state with `t(\`errors.${blockedBy}\`)` (HTTP-equivalent 409) and a
+  link back to the enrolment page, no audit; else `recordRegistrationFormPrint(tx, form,
+  auditRequestFromHeaders(...))` and render. `export const dynamic = "force-dynamic"`.
+- **Entry point**: on the enrolment page, a "In phiếu ghi danh" link (shown only when
+  `can(ctx, "read", "tuition")` at the enrolment's branch) with `prefetch={false}`.
+- **Print layout**: `@page { size: A4; margin: 15mm }`; screen chrome, the print button
+  (`window.print()`, as `src/app/staff/receipts/[receiptId]/print-button.tsx`), status
+  warnings (finished/cancelled) and the placeholder mark are `print:hidden`. Logo only through
+  `safeLogoUrl()`. Policy text rendered by a pure `policyBlocks(text)` (paragraphs split on
+  blank lines, consecutive "- " lines as one list, other line breaks kept) into text nodes,
+  never HTML. Signature lines for the parent and the center. When `policy.isPlaceholder`, print
+  `t("registrationForm.policyPlaceholder")` and show a visible "nội dung mẫu" mark on screen
+  (AC2).
+- **Center rules screen** (AC3): for `kind === "text" && format === "policy_text"` render a
+  full-width `Textarea` (about 12 rows, `maxLength` from the definition, a character counter);
+  branch managers see it read-only with line breaks kept (`whitespace-pre-wrap`). The value is
+  sent as typed; the service normalises it. Label and help: `centerRules.registration_form.policy_text`
+  (drafts added with 0049, for ux-content review).
+- **Error codes** (in `src/lib/errors.ts`, Vietnamese drafts in `messages/vi.json`):
+  `registration_form.no_price` (409), `registration_form.schedule_mismatch` (409),
+  `settings.text_too_long` (422), `settings.text_invalid` (422).
+- **i18n** (builder with ux-content): `registrationForm.*` — title "Phiếu ghi danh" (glossary
+  `registrationForm`; the word for enrolment on the form is glossary Q5), section labels, the
+  placeholder policy text, the placeholder mark, status warnings, signature captions.
+- **Tests**: unit tests for the mapping (quantity, discount, default schedule, blocked states)
+  and `policyBlocks`; a DB service test of `getRegistrationForm` + `recordRegistrationFormPrint`
+  (one entry per call, none when blocked); Playwright: sales prints at 1280 px and 375 px and
+  sees the placeholder mark, the owner edits the policy text and a newly opened form shows it,
+  HR and a teacher get 403.
+
 ## 5. Open items
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to

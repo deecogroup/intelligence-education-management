@@ -697,7 +697,13 @@
       "receipt_format_invalid": "Mẫu số phiếu thu phải có đúng một '{branch}' và một '{seq}', tối đa 40 ký tự, chỉ gồm chữ không dấu, số và ký hiệu thường.",
       "receipt_format_year": "Đánh số lại hằng năm cần '{yyyy}' hoặc '{yy}' trong mẫu; không đánh số lại thì mẫu không được có năm.",
       "quiet_hours_equal": "Giờ bắt đầu và giờ kết thúc không được trùng nhau.",
-      "escalate_before_grace": "Số ngày báo quản lý chi nhánh không được nhỏ hơn số ngày ân hạn."
+      "escalate_before_grace": "Số ngày báo quản lý chi nhánh không được nhỏ hơn số ngày ân hạn.",
+      "text_too_long": "Nội dung quá dài: tối đa 4000 ký tự và 120 dòng.",
+      "text_invalid": "Nội dung có ký tự không in được. Vui lòng gõ lại hoặc dán dưới dạng văn bản thường."
+    },
+    "registration_form": {
+      "no_price": "Ghi danh này chưa có học phí thỏa thuận nên chưa in được phiếu ghi danh.",
+      "schedule_mismatch": "Lịch đóng học phí không khớp với học phí thỏa thuận. Vui lòng sửa lịch đóng trước khi in phiếu ghi danh."
     }
   },
   "messageTemplates": {
@@ -2488,6 +2494,12 @@
     "unsaved": "Có thay đổi chưa lưu",
     "errorSummary": "Chưa lưu được. Vui lòng kiểm tra các ô báo lỗi.",
     "groupNav": "Nhóm quy định",
-    "savedStatus": "Đã lưu."
+    "savedStatus": "Đã lưu.",
+    "registration_form": {
+      "policy_text": {
+        "label": "Quy định in trên phiếu ghi danh",
+        "help": "Văn bản thường, tối đa 4000 ký tự. Xuống dòng được giữ nguyên; để một dòng trống giữa các đoạn; dòng bắt đầu bằng \"- \" là một mục liệt kê. Để trống thì phiếu in nội dung mẫu. Thay đổi áp dụng cho các phiếu in sau đó."
+      }
+    }
   }
 }

@@ -1366,6 +1366,10 @@ describe("rollback of 0045", () => {
   // first and re-applied last, as `pnpm db:rollback` would.
   const up47 = readFileSync(path.join(DIR, "0047_tenant_settings.sql"), "utf8");
   const down47 = readFileSync(path.join(DIR, "down", "0047_tenant_settings.sql"), "utf8");
+  // 0049 (#88) does the same (0047's list + registration_form.printed): rolled back before 0047
+  // and re-applied after it.
+  const up49 = readFileSync(path.join(DIR, "0049_registration_form.sql"), "utf8");
+  const down49 = readFileSync(path.join(DIR, "down", "0049_registration_form.sql"), "utf8");
   let pg: postgres.Sql;
   beforeAll(() => {
     pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
@@ -1390,11 +1394,13 @@ describe("rollback of 0045", () => {
     try {
       await pg.begin(async (tx) => {
         seen.push(await state(tx));
+        await tx.unsafe(down49);
         await tx.unsafe(down47);
         await tx.unsafe(downSql);
         seen.push(await state(tx));
         await tx.unsafe(upSql);
         await tx.unsafe(up47);
+        await tx.unsafe(up49);
         seen.push(await state(tx));
         throw new Done();
       });
@@ -1411,6 +1417,7 @@ describe("rollback of 0045", () => {
     }
     expect(seen[1].checks).toContain("portal.link_sign_in");
     expect(seen[1].checks).not.toContain("setting.changed");
+    expect(seen[1].checks).not.toContain("registration_form.printed");
     expect(seen[1].guard).not.toBe(seen[0].guard);
     expect(seen[2]).toEqual(seen[0]);
   });

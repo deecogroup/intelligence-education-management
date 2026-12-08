@@ -549,6 +549,18 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** A text value could not be stored safely in the log (spaces, non-ASCII letters); values left out. */
     valuesOmitted: z.literal(true),
   },
+  "registration_form.printed": {
+    /** The enrolment's student (the entity is the enrolment). */
+    studentId: z.uuid(),
+    /** The enrolment_price revision printed (the current one when the form was opened). */
+    priceRevision: z.number().int().min(1).max(32767),
+    /** `due` instalments printed (0 when the built-in single instalment was printed). */
+    instalmentCount: COUNT,
+    /** No schedule was saved: the form showed one instalment of the agreed price due on the start date (defaults row 46). */
+    scheduleDefault: z.boolean(),
+    /** The center has no policy text: the neutral built-in placeholder was printed (issue #88 AC2). */
+    policyPlaceholder: z.boolean(),
+  },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

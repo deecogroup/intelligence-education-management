@@ -141,11 +141,20 @@ class StaleWrite extends Error {
 
 export type SettingsDeps = { tx: Tx; request?: AuditRequest };
 
-/** A value as it may appear in the audit entry, or undefined when it would be dropped. */
+/** Longest string a setting value may log (SETTING_VALUE in src/lib/audit/metadata.ts). */
+const AUDIT_SETTING_STRING_MAX = 40;
+
+/**
+ * A value as it may appear in the audit entry, or undefined when it would be dropped: a string
+ * the sanitiser refuses, or one longer than the metadata allows (a policy text without spaces,
+ * #88), so the entry says `valuesOmitted` instead of silently losing both values.
+ */
 function auditable(value: unknown): unknown {
   const strings = Array.isArray(value) ? value : [value];
   return strings.some(
-    (v) => typeof v === "string" && isForbiddenMetadataString(v),
+    (v) =>
+      typeof v === "string" &&
+      (isForbiddenMetadataString(v) || [...v].length > AUDIT_SETTING_STRING_MAX),
   )
     ? undefined
     : value;

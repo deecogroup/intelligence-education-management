@@ -157,8 +157,13 @@ export const ERROR_CODES = [
   "settings.code_prefix_invalid",
   "settings.receipt_format_invalid",
   "settings.receipt_format_year",
+  "settings.text_too_long",
+  "settings.text_invalid",
   "settings.quiet_hours_equal",
   "settings.escalate_before_grace",
+  // Registration form (#88, migration 0049): the form cannot be printed as it stands
+  "registration_form.no_price",
+  "registration_form.schedule_mismatch",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -304,8 +309,12 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "settings.code_prefix_invalid": 422,
   "settings.receipt_format_invalid": 422,
   "settings.receipt_format_year": 422,
+  "settings.text_too_long": 422,
+  "settings.text_invalid": 422,
   "settings.quiet_hours_equal": 422,
   "settings.escalate_before_grace": 422,
+  "registration_form.no_price": 409,
+  "registration_form.schedule_mismatch": 409,
 };
 
 export type AppError = {
