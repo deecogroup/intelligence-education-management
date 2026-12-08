@@ -307,7 +307,7 @@ export function SyllabusEditor({ view }: { view: SyllabusView }) {
           </div>
           {error && (
             <p role="alert" className="text-sm text-destructive">
-              {te((error.fields?.form ?? (error.fields ? "validation.invalid" : error.code)) as never)}
+              {te((error.fields?.form ?? error.fields?.lessons ?? (error.fields ? "validation.invalid" : error.code)) as never)}
             </p>
           )}
           {saved && (

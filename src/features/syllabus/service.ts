@@ -22,7 +22,7 @@ export type SyllabusLessonView = {
   skills: string | null;
   materials: Material[];
   plannedExercises: PlannedExercise[];
-  /** Linked to a taught session or a lesson report the reader can see: editors (owner, the branch manager) see them all; it can be edited but not removed (AC3). */
+  /** Linked to a taught session or a lesson report the reader can see (editors see them all, 0024); it can be edited but not removed (AC3). */
   taught: boolean;
 };
 
@@ -49,11 +49,14 @@ function fieldErrors(error: z.ZodError): Record<string, ErrorCode> {
   return out;
 }
 
-/** Owner: every course. Branch manager: a course offered only at their branches (row 30). */
-function mayManage(ctx: PermissionContext, branchIds: readonly string[]): boolean {
+/**
+ * Owner: every course. Branch manager: a course offered only at their branches (row 30) that
+ * has no class at another branch (0024: they could not see that branch's sessions).
+ */
+function mayManage(ctx: PermissionContext, c: { branchIds: readonly string[]; classOutside: boolean }): boolean {
   if (!can(ctx, "write", "courses")) return false;
   if (ctx.role === "owner") return true;
-  return branchIds.length > 0 && branchIds.every((b) => can(ctx, "write", "courses", b));
+  return c.branchIds.length > 0 && c.branchIds.every((b) => can(ctx, "write", "courses", b)) && !c.classOutside;
 }
 
 async function courseWithBranches(tx: Tx, ctx: PermissionContext, courseId: string) {
@@ -68,7 +71,10 @@ async function courseWithBranches(tx: Tx, ctx: PermissionContext, courseId: stri
       .from(courseBranch)
       .where(and(eq(courseBranch.tenantId, ctx.tenantId), eq(courseBranch.courseId, c.id)))
   ).map((r) => r.branchId);
-  return { ...c, branchIds };
+  // Only a branch manager's rights depend on it (0024); skip the call for everyone else.
+  if (ctx.role !== "branch_manager") return { ...c, branchIds, classOutside: false };
+  const [o] = (await tx.execute(sql`select app_course_has_class_outside(${c.id}::uuid) as outside`)) as unknown as { outside: boolean }[];
+  return { ...c, branchIds, classOutside: o.outside };
 }
 
 /** Ids of the course's lessons that a taught session or a lesson report points at (AC3). */
@@ -97,7 +103,7 @@ export async function getSyllabus(tx: Tx, ctx: PermissionContext, courseId: stri
     billingUnit: c.billingUnit,
     sessionCount: c.billingUnit === "sessions" ? c.sessionCount : null,
     version: s?.version ?? 0,
-    canEdit: mayManage(ctx, c.branchIds),
+    canEdit: mayManage(ctx, c),
     lessons: lessons.map((l) => ({
       id: l.id,
       sequenceNo: l.sequenceNo,
@@ -135,6 +141,10 @@ export async function saveSyllabus(deps: SyllabusDeps, ctx: PermissionContext, r
     throw new ForbiddenError({ ctx, action: "write", resource: "courses", reason: "branch", entity: { type: "course", id: c.id } });
   }
   for (const b of c.branchIds) authorize(ctx, "write", "courses", b, { entity: { type: "course", id: c.id } });
+  // A class still running at a branch the course left (class_guard) is out of their sight.
+  if (ctx.role !== "owner" && c.classOutside) {
+    throw new ForbiddenError({ ctx, action: "write", resource: "courses", reason: "branch", entity: { type: "course", id: c.id } });
+  }
 
   // The syllabus row is the lock: created on the first save, its version bumped on every save.
   let [s] = await tx
@@ -248,7 +258,7 @@ async function relinkSessions(tx: Tx, syllabusId: string, courseId: string): Pro
        where cs.status <> 'taught'
          and cs.syllabus_lesson_id is distinct from l.id)
     update class_session cs set syllabus_lesson_id = target.lesson_id
-      from target where cs.id = target.id
+      from target where cs.id = target.id and cs.status <> 'taught'
     returning cs.id`)) as unknown as { id: string }[];
   return rows.length;
 }

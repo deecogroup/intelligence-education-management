@@ -94,6 +94,7 @@ export async function listCourses(tx: Tx, ctx: PermissionContext): Promise<Cours
     .where(eq(courseBranch.tenantId, ctx.tenantId));
   const branchesOf = new Map<string, string[]>();
   for (const o of offers) branchesOf.set(o.courseId, [...(branchesOf.get(o.courseId) ?? []), o.branchId]);
+  const outside = await coursesWithClassOutside(tx, ctx, rows.map((r) => r.id));
   const fees = can(ctx, "read", "course_fees") ? await readFees(tx, ctx.tenantId) : null;
   const feeBranches = new Set(allowedBranchIdsFor(ctx, "read", "course_fees"));
   return rows.map((r) => {
@@ -108,7 +109,7 @@ export async function listCourses(tx: Tx, ctx: PermissionContext): Promise<Cours
       status: r.status as CourseStatus,
       branchIds,
       version: r.version,
-      canEdit: mayManage(ctx, branchIds),
+      canEdit: mayManage(ctx, branchIds) && !outside.has(r.id),
     };
     // A fee the caller cannot read is left out, never shown as "no fee".
     if (fees && branchIds.some((b) => feeBranches.has(b))) view.feeVnd = fees.get(r.id) ?? null;
@@ -130,6 +131,21 @@ function mayManage(ctx: PermissionContext, branchIds: readonly string[]): boolea
   if (!can(ctx, "write", "courses")) return false;
   if (ctx.role === "owner") return true;
   return branchIds.length > 0 && branchIds.every((b) => can(ctx, "write", "courses", b));
+}
+
+/**
+ * Branch manager only: the courses that still have a class at a branch outside their list (a
+ * course withdrawn from a branch keeps its running classes). app_can_manage_course() refuses
+ * them those courses (0024), so the screen must not offer the edit.
+ */
+async function coursesWithClassOutside(tx: Tx, ctx: PermissionContext, courseIds: string[]): Promise<Set<string>> {
+  if (ctx.role !== "branch_manager" || courseIds.length === 0) return new Set();
+  const out = new Set<string>();
+  for (const id of courseIds) {
+    const [r] = (await tx.execute(sql`select app_course_has_class_outside(${id}::uuid) as outside`)) as unknown as { outside: boolean }[];
+    if (r.outside) out.add(id);
+  }
+  return out;
 }
 
 /** Throws ForbiddenError (403, audited) unless the user may manage courses at every branch. */
@@ -254,6 +270,9 @@ export async function updateCourse(deps: CourseDeps, ctx: PermissionContext, raw
     throw new ForbiddenError({ ctx, action: "write", resource: "courses", reason: "branch", entity: { type: "course", id: current.id } });
   }
   authorizeBranches(ctx, [...new Set([...currentBranches, ...branchIds])], current.id);
+  if ((await coursesWithClassOutside(tx, ctx, [current.id])).size > 0) {
+    throw new ForbiddenError({ ctx, action: "write", resource: "courses", reason: "branch", entity: { type: "course", id: current.id } });
+  }
   if (current.version !== input.version) return fail("conflict.stale");
   const added = branchIds.filter((b) => !currentBranches.includes(b));
   const removed = currentBranches.filter((b) => !branchIds.includes(b));

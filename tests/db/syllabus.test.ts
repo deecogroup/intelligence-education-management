@@ -4,7 +4,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { classSession, syllabus, syllabusLesson, type StaffRole } from "@/db/schema";
-import { withTenant } from "@/db/tenant";
+import { setRequestContext, withTenant } from "@/db/tenant";
 import { getSyllabus, saveSyllabus, type SyllabusView } from "@/features/syllabus/service";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { SEED_SYLLABUS_LESSONS, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
@@ -227,6 +227,45 @@ describe("saveSyllabus (AC1–AC5)", () => {
       const v = (await getSyllabus(tx, ctx("branch_manager"), SHARED.id))!;
       expect(v.canEdit).toBe(false);
       await expect(saveSyllabus({ tx }, ctx("branch_manager"), asInput(v))).rejects.toBeInstanceOf(ForbiddenError);
+    });
+  });
+
+  it("the branch manager cannot edit a course withdrawn from another branch while a class still runs there (0024)", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      // The owner withdraws the shared course from branch 2; its branch-2 class keeps running.
+      const B2 = A.branches[1].id;
+      await tx.execute(sql`delete from course_fee where course_id = ${SHARED.id} and branch_id = ${B2}`);
+      await tx.execute(sql`delete from course_branch where course_id = ${SHARED.id} and branch_id = ${B2}`);
+      expect(SCHED.classes.some((k) => k.courseId === SHARED.id && k.branchId === B2)).toBe(true);
+      await setRequestContext(tx, ctx("branch_manager"));
+      const [m] = (await tx.execute(sql`select app_can_manage_course(${SHARED.id}::uuid) as ok, app_course_has_class_outside(${SHARED.id}::uuid) as outside`)) as unknown as {
+        ok: boolean;
+        outside: boolean;
+      }[];
+      expect(m).toEqual({ ok: false, outside: true });
+      const v = (await getSyllabus(tx, ctx("branch_manager"), SHARED.id))!;
+      expect(v.canEdit).toBe(false);
+      await expect(saveSyllabus({ tx }, ctx("branch_manager"), asInput(v))).rejects.toBeInstanceOf(ForbiddenError);
+      const rows = await tx.update(syllabusLesson).set({ title: "x" }).where(eq(syllabusLesson.courseId, SHARED.id)).returning({ id: syllabusLesson.id });
+      expect(rows).toHaveLength(0);
+    });
+  });
+
+  it("app_course_has_class_outside is false for the branch manager's own course and for the owner", async () => {
+    await inRollback(ctx("branch_manager"), async (tx) => {
+      const probe = sql`select app_current_actor_type() as actor, app_current_user_id() as "user", app_current_role() as role,
+                               app_current_branch_ids()::text as branches, (select count(*)::int from class) as classes`;
+      const [before] = (await tx.execute(probe)) as unknown as Record<string, unknown>[];
+      const [m] = (await tx.execute(sql`select app_course_has_class_outside(${B1_COURSE.id}::uuid) as outside`)) as unknown as { outside: boolean }[];
+      expect(m.outside).toBe(false);
+      // It borrows the anonymous context internally; the caller's context comes back unchanged.
+      await tx.execute(sql`select app_course_has_class_outside(${SHARED.id}::uuid)`);
+      const [after] = (await tx.execute(probe)) as unknown as Record<string, unknown>[];
+      expect(after).toEqual(before);
+      expect(before.actor).toBe("user");
+      await setRequestContext(tx, ctx("owner"));
+      const [o] = (await tx.execute(sql`select app_course_has_class_outside(${SHARED.id}::uuid) as outside`)) as unknown as { outside: boolean }[];
+      expect(o.outside).toBe(false);
     });
   });
 
