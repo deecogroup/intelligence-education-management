@@ -222,6 +222,7 @@ export async function insertRosterFixture(
  */
 export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | undefined): Promise<void> {
   if (!f) return;
+  await deleteMessagesOf(t, f.students.map((s) => s.id));
   await asOwner(t, async (tx) => {
     // Attendance taken in the tests (#41) blocks deleting the roster rows and sessions, and so
     // do lesson reports (#92).
@@ -712,6 +713,44 @@ export async function deleteScheduleFixture(t: SeedCenter, f: ScheduleFixture | 
     });
   } finally {
     await s.end();
+  }
+}
+
+export type AbsentNoticeRow = { student_id: string; status: string; recipient_kind: string; requested_by: string | null };
+
+/** The absent-notice messages filed for a session, read as the database owner (staff cannot read messages). */
+export async function absentNoticesOf(t: SeedCenter, sessionId: string): Promise<AbsentNoticeRow[]> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to read messages (see .env.example)");
+  const q = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    // message has FORCE RLS: lifted inside one transaction, as the audit clean-up does.
+    return await q.begin(async (tx) => {
+      await tx`alter table message no force row level security`;
+      const found = await tx<AbsentNoticeRow[]>`select student_id, status, recipient_kind, requested_by from message
+        where tenant_id = ${t.id} and related_id = ${sessionId} and message_type = 'absent_notice' order by created_at`;
+      await tx`alter table message force row level security`;
+      return found;
+    });
+  } finally {
+    await q.end();
+  }
+}
+
+/** Removes the messages of fake students (a message references its student), as the database owner. */
+export async function deleteMessagesOf(t: SeedCenter, studentIds: string[]): Promise<void> {
+  if (studentIds.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove test messages (see .env.example)");
+  const q = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    await q.begin(async (tx) => {
+      await tx`alter table message no force row level security`;
+      await tx`delete from message where tenant_id = ${t.id} and student_id in ${tx(studentIds)}`;
+      await tx`alter table message force row level security`;
+    });
+  } finally {
+    await q.end();
   }
 }
 

@@ -1112,6 +1112,7 @@
       "leadSourceHint": "Ví dụ: Facebook, người quen giới thiệu, đi ngang qua.",
       "branch": "Chi nhánh",
       "messageRecipient": "Người nhận tin nhắn",
+      "messageRecipientHint": "Thông báo vắng và các tin nhắn tự động khác sẽ gửi đến người được chọn. Mặc định là phụ huynh.",
       "phone": "Số điện thoại học viên (không bắt buộc)",
       "status": "Trạng thái",
       "parentName": "Họ tên phụ huynh",
