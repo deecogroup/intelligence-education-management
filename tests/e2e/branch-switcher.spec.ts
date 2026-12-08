@@ -85,9 +85,16 @@ test("a branch cookie naming a same-center branch the user is not assigned to sh
   // No switcher, and no branch 2 anywhere in the shell.
   await expect(page.getByTestId("branch-switcher")).toHaveCount(0);
 
-  // A page of a branch-2 student answers as if it did not exist.
+  // The list and the shell never name branch 2.
+  await expect(page.locator("body")).not.toContainText(BRANCH_2.name);
+
+  // A page of a branch-2 student answers as if it did not exist: the not-found state (the page streams, so the status may be 200),
+  // no name of the student, and no branch 2 anywhere in the shell.
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${other[0].id}`));
+  await expect(page.getByRole("heading", { level: 1, name: "Không tìm thấy trang" })).toBeVisible();
   await expect(page.getByText(other[0].fullName)).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText(BRANCH_2.name);
+  await expect(page.getByTestId("branch-switcher")).toHaveCount(0);
 });
 
 test("sections with restricted data are refused for roles without access, and audited", async ({ page, baseURL }) => {

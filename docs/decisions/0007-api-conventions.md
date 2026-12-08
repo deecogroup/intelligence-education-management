@@ -71,8 +71,8 @@ Slice functions never open their own `withTenant`.
 
 Every entry point, read or write, in this order:
 
-1. `const session = await requireStaff()` (`0004`). Mutating Route Handlers also call
-   `assertSameOrigin(request)` (below).
+1. `const session = await requireStaff()` (`0004`). Mutating Route Handlers also check
+   `isSameOriginRequest(request.headers)` (below; `src/lib/auth/origin.ts`).
 2. Validate input with zod: action arguments, route `params`, `searchParams` and request
    bodies. Unknown keys are rejected (`z.strictObject`). Never accept `tenantId`, `role`, actor
    ids, branch lists, computed prices or totals from the client; send references (ids) plus
@@ -187,10 +187,15 @@ type Result<T> =
 
 - **Origin:** keep Next.js's built-in Server Action check. Do not set
   `experimental.serverActions.allowedOrigins` to a wildcard of all center subdomains: that
-  would allow one center's page to post to another's. Mutating Route Handlers call a shared
-  `assertSameOrigin(request)` helper (platform-owned) that **rejects a missing `Origin`
-  header** as well as a mismatched one (unlike the built-in action check, which lets a
-  missing `Origin` through); webhooks instead verify the provider's signature. `GET` never
+  would allow one center's page to post to another's. Mutating Route Handlers call the shared
+  `isSameOriginRequest(headers)` helper (`src/lib/auth/origin.ts`, platform-owned): it refuses
+  a mismatched `Origin` (host differs, or `null`) and a browser-reported `Sec-Fetch-Site` of
+  `cross-site` or `same-site` (another subdomain), with 403 `auth.forbidden` (not audited). A
+  request with **no** `Origin` and no `Sec-Fetch-Site` passes: that is a non-browser client,
+  which cannot carry a victim's cookies; this is the same as the built-in Server Action check.
+  Follow-up (open): decide whether mutating Route Handlers should also reject a missing `Origin`
+  outright, once the clients that call them are all known. Webhooks instead verify the
+  provider's signature. `GET` never
   mutates.
 - **Rate limits:** sign-in per `0004`. Other abusable or expensive operations (one-time codes,
   exports, imports, message sends) use the same Postgres-backed limiter keyed by tenant and
@@ -221,7 +226,7 @@ which sensitive record goes to `audit_log`, not to logs.
 - One pattern per need: reviewers can reject a PR that reads through a Server Action, gates
   access in a layout, returns raw rows, sends display strings, takes `branchId` for `can()`
   from the client, or skips `requireStaff()` → zod → `can()` → `withTenant` → audit.
-- Platform must provide `can()`, `assertSameOrigin()`, the error catalogue and the rate
+- Platform must provide `can()`, `isSameOriginRequest()`, the error catalogue and the rate
   limiter before the first slice ships mutations; ux-content adds the `errors` namespace.
 - No page numbers in staff tables, only next/previous; a screen that needs "page 7 of 12"
   needs a decision.

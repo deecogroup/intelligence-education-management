@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import type ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { callsAny, exportedValues, hasUseServerDirective, parse, routeHandlers } from "./entry-point-ast";
+import { callsAny, exportedValues, fileCallsCheck, hasUseServerDirective, inlineServerFunctions, parse, routeHandlers } from "./entry-point-ast";
 
 // Issue #6 / #62 / 0007: every entry point checks the session itself. Layouts do not re-render
 // on client navigation and do not stop nested segments from rendering (Next.js
@@ -16,7 +17,7 @@ import { callsAny, exportedValues, hasUseServerDirective, parse, routeHandlers }
 // - Every exported action of every "use server" file under src calls requireStaff(); under
 //   src/app/portal it calls requirePortal(). The exceptions are listed in PUBLIC_ACTIONS, each
 //   with its reason (sign-in, sign-out, a dev-only tool, the signed portal link).
-// - Every exported handler of every route.ts under src/app calls requireStaffRoute() (401
+// - Every exported handler of every route.ts anywhere under src/app calls requireStaffRoute() (401
 //   instead of a redirect), except the public endpoints listed in PUBLIC_ROUTES.
 // - Every page.tsx under src/app/staff and src/app/teacher calls requireStaff(); under
 //   src/app/portal it calls requirePortal(), except the public sign-in pages (ADR 0010).
@@ -73,7 +74,7 @@ const actions = actionFiles.flatMap((file) =>
 );
 const publicActionIds = Object.keys(PUBLIC_ACTIONS);
 
-const routeFiles = walk(path.join(APP, "api")).filter((f) => /(^|\/)route\.tsx?$/.test(relApp(f)));
+const routeFiles = walk(APP).filter((f) => /(^|\/)route\.tsx?$/.test(relApp(f)));
 const routes = routeFiles.filter((f) => !PUBLIC_ROUTES.has(relApp(f)));
 
 const pageFiles = (dir: string) => walk(path.join(APP, dir)).filter((f) => /(^|\/)page\.tsx?$/.test(relApp(f)));
@@ -91,28 +92,40 @@ function code(file: string): string {
 
 describe("the entry-point scanner (issue #62)", () => {
   const checks: ReadonlySet<string> = new Set(["requireStaff"]);
-  const calls = (source: string, name = "act") => {
-    const sf = parse(source);
+  const IMPORT = `import { requireStaff } from "@/lib/auth";\nimport { handleStaffAction, handleStaffRoute } from "@/lib/permissions";\n`;
+  const calls = (source: string, { imports = IMPORT, name = "act" } = {}) => {
+    const sf = parse(imports + source);
     const fn = exportedValues(sf).find((e) => e.name === name)?.fn;
     expect(fn, `export ${name}`).toBeTruthy();
     return callsAny(sf, fn as NonNullable<typeof fn>, checks);
   };
 
-  it("accepts a call in the handler, in a callback, and through a helper the handler calls", () => {
+  it("accepts a call that runs first: in the handler, in a known wrapper's callback, in a helper", () => {
     expect(calls(`export async function act() { await requireStaff(); }`)).toBe(true);
-    expect(calls(`export const act = async () => { await requireStaff(); };`)).toBe(true);
+    expect(calls(`export const act = async () => { const s = await requireStaff(); return s; };`)).toBe(true);
     expect(calls(`export const act = async () => requireStaff();`)).toBe(true);
-    expect(calls(`export async function act() { return wrap(async () => { await requireStaff(); }); }`)).toBe(true);
+    expect(calls(`export async function act() { "use server"; await requireStaff(); }`)).toBe(true);
+    expect(calls(`export function act(r: Request) { return handleStaffRoute(r, async () => { await requireStaff(); }); }`)).toBe(true);
+    expect(calls(`export async function act() { return handleStaffAction(async () => { const s = await requireStaff(); return s; }); }`)).toBe(true);
+    expect(calls(`export function act(r: Request) { return noStore(handleStaffRoute(r, async () => { await requireStaff(); })); }`)).toBe(true);
     expect(calls(`async function guard() { await requireStaff(); }\nexport async function act() { await guard(); }`)).toBe(true);
     expect(calls(`const guard = async () => requireStaff();\nexport async function act() { await guard(); }`)).toBe(true);
-    expect(calls(`const check = requireStaff;\nexport async function act() { await requireStaff(); }`)).toBe(true);
+    expect(calls(`export async function act() { const id = parse(1); if (!id) throw new Error("x"); await requireStaff(); }`)).toBe(true);
+  });
+
+  it("accepts an alias or a namespace import of the real module, and a relative path to it", () => {
+    expect(calls(`export async function act() { await rs(); }`, { imports: `import { requireStaff as rs } from "@/lib/auth";\n` })).toBe(true);
+    expect(calls(`export async function act() { await auth.requireStaff(); }`, { imports: `import * as auth from "@/lib/auth";\n` })).toBe(true);
+    expect(calls(`export async function act() { await requireStaff(); }`, { imports: `import { requireStaff } from "@/lib/auth/current";\n` })).toBe(true);
+    const sf = parse(`import { requireStaff } from "./current";\nexport async function act() { await requireStaff(); }`, "/x/src/lib/auth/other.ts");
+    expect(callsAny(sf, exportedValues(sf)[0].fn as ts.Node, checks)).toBe(true);
   });
 
   it("refuses a string literal, a comment, an import, or a name that is not called", () => {
     expect(calls(`export async function act() { return "requireStaff()"; }`)).toBe(false);
     expect(calls("export async function act() { return `requireStaff()`; }")).toBe(false);
     expect(calls(`export async function act() { /* requireStaff() */ }`)).toBe(false);
-    expect(calls(`import { requireStaff } from "@/lib/auth";\nexport async function act() { return requireStaff; }`)).toBe(false);
+    expect(calls(`export async function act() { return requireStaff; }`)).toBe(false);
     expect(calls(`export async function act() { const x = { requireStaff: 1 }; return x.requireStaff; }`)).toBe(false);
   });
 
@@ -125,6 +138,78 @@ describe("the entry-point scanner (issue #62)", () => {
 
   it("refuses a handler that calls itself in a cycle without a check", () => {
     expect(calls(`async function a() { return b(); }\nasync function b() { return a(); }\nexport async function act() { return a(); }`)).toBe(false);
+  });
+
+  // Bypasses the reviewer listed: every one must fail.
+  it("refuses a check that does not run unconditionally and first", () => {
+    expect(calls(`export async function act(x: boolean) { if (x) { await requireStaff(); } }`), "conditional").toBe(false);
+    expect(calls(`export async function act(x: boolean) { if (x) return 1; await requireStaff(); }`), "early return").toBe(false);
+    expect(calls(`export async function act() { try { await requireStaff(); } catch {} }`), "try/catch swallow").toBe(false);
+    expect(calls(`export async function act() { try { await requireStaff(); } finally { } }`), "try").toBe(false);
+    expect(calls(`export async function act() { await db.insert(); await requireStaff(); }`), "after side effect").toBe(false);
+    expect(calls(`export async function act() { await fetch("x"); const s = await requireStaff(); return s; }`), "after await").toBe(false);
+    expect(calls(`export async function act(x: boolean) { x && (await requireStaff()); }`), "&&").toBe(false);
+    expect(calls(`export async function act() { false && requireStaff(); }`), "false &&").toBe(false);
+    expect(calls(`export async function act(x: boolean) { x ? await requireStaff() : 0; }`), "?:").toBe(false);
+    expect(calls(`export async function act() { await requireStaff().catch(() => null); }`), ".catch").toBe(false);
+    expect(calls(`export async function act() { await requireStaff().then(() => 1); }`), ".then").toBe(false);
+    expect(calls(`export async function act() { noop(() => requireStaff()); }`), "callback never run").toBe(false);
+    expect(calls(`export async function act() { return noop(async () => { await requireStaff(); }); }`), "unknown wrapper").toBe(false);
+    expect(calls(`export function act(r: Request) { return handleStaffRoute(r, async () => { if (r) return 1; await requireStaff(); }); }`), "wrapper early return").toBe(false);
+    expect(calls(`export function act(r: Request) { return handleStaffRoute(r, async () => { try { await requireStaff(); } catch {} }); }`), "wrapper try/catch").toBe(false);
+    expect(calls(`async function guard(x: boolean) { if (x) await requireStaff(); }\nexport async function act() { await guard(false); }`), "conditional helper").toBe(false);
+  });
+
+  it("refuses a check name that is declared or imported from somewhere else", () => {
+    const own = `export async function act() { const requireStaff = async () => 1; await requireStaff(); }`;
+    expect(calls(own, { imports: "" }), "local shadow").toBe(false);
+    expect(calls(own), "local shadow of the import").toBe(false);
+    expect(calls(`export async function act(requireStaff: () => void) { await requireStaff(); }`), "parameter shadow").toBe(false);
+    expect(calls(`export async function act() { { function requireStaff() {} await requireStaff(); } }`), "block shadow").toBe(false);
+    expect(calls(`async function requireStaff() {}\nexport async function act() { await requireStaff(); }`, { imports: "" }), "declared in the file").toBe(false);
+    expect(calls(`export async function act() { await requireStaff(); }`, { imports: "" }), "not imported").toBe(false);
+    expect(calls(`export async function act() { await requireStaff(); }`, { imports: `import { requireStaff } from "./fake";\n` }), "fake module").toBe(false);
+    expect(calls(`export async function act() { await requireStaff(); }`, { imports: `import { requireStaff } from "@/lib/fake";\n` }), "fake alias module").toBe(false);
+    expect(calls(`export async function act() { await rs(); }`, { imports: `import { requireStaff as rs } from "./fake";\n` }), "alias from fake module").toBe(false);
+    expect(calls(`export async function act() { await requireStaff(); }`, { imports: `import { somethingElse as requireStaff } from "@/lib/auth";\n` }), "other name aliased").toBe(false);
+    expect(calls(`export async function act() { await auth.requireStaff(); }`, { imports: `import * as auth from "./fake";\n` }), "namespace from fake module").toBe(false);
+    expect(calls(`export async function act() { await requireStaff(); }`, { imports: `import type { requireStaff } from "@/lib/auth";\n` }), "type-only import").toBe(false);
+    expect(calls(`export async function act(r: Request) { return handleStaffRoute(r, async () => { await requireStaff(); }); }`, { imports: `import { requireStaff } from "@/lib/auth";\nimport { handleStaffRoute } from "./fake";\n` }), "fake wrapper").toBe(false);
+  });
+
+  it("does not take a nested function for a top-level one (name collision)", () => {
+    expect(
+      calls(`function guard() {}\nfunction other() { function guard() { return requireStaff(); } return guard; }\nexport async function act() { await guard(); }`),
+      "nested guard declared last",
+    ).toBe(false);
+    expect(calls(`function other() { const guard = () => requireStaff(); return guard; }\nfunction guard() {}\nexport async function act() { await guard(); }`)).toBe(false);
+  });
+
+  it("refuses an exported function that is reassigned", () => {
+    const unreadable = (src: string) => exportedValues(parse(IMPORT + src)).find((e) => e.name === "act")?.fn;
+    expect(unreadable(`export let act = async () => { await requireStaff(); };\nact = async () => 1;`), "export let reassigned").toBeNull();
+    expect(unreadable(`export let act = async () => { await requireStaff(); };`), "export let").toBeNull();
+    expect(unreadable(`export var act = async () => { await requireStaff(); };`), "export var").toBeNull();
+    expect(unreadable(`export async function act() { await requireStaff(); }\nact = async () => 1 as never;`), "function reassigned").toBeNull();
+    expect(calls(`let guard = async () => { await requireStaff(); };\nguard = async () => {};\nexport async function act() { await guard(); }`), "helper let reassigned").toBe(false);
+    expect(calls(`const guard = async () => requireStaff();\nexport async function act() { await guard(); }\nlet n = 0; n++;`)).toBe(true);
+  });
+
+  it("finds inline Server Actions with a function-level directive", () => {
+    const sf = parse(`export default function Page() { async function a() { "use server"; await x(); }\n const b = async () => { "use server"; };\n async function c() { await y(); } }`);
+    expect(inlineServerFunctions(sf)).toHaveLength(2);
+    const ok = parse(IMPORT + `export default function Page() { async function a() { "use server"; await requireStaff(); } }`);
+    expect(inlineServerFunctions(ok).map((f) => callsAny(ok, f, checks))).toEqual([true]);
+    const bad = parse(IMPORT + `export default function Page() { async function a() { "use server"; await db.write(); } }`);
+    expect(inlineServerFunctions(bad).map((f) => callsAny(bad, f, checks))).toEqual([false]);
+  });
+
+  it("checks pages over the whole file: any function calling the imported check; strings do not count", () => {
+    const f = (src: string) => fileCallsCheck(parse(IMPORT + src), checks);
+    expect(f(`async function Data() { await requireStaff(); }\nexport default function Page() { return null; }`)).toBe(true);
+    expect(f(`export default function Page() { return "requireStaff()"; }`)).toBe(false);
+    expect(f("export default function Page() { return `requireStaff()`; } // requireStaff()")).toBe(false);
+    expect(f(`export default function Page() { const requireStaff = () => 1; requireStaff(); return null; }`)).toBe(false);
   });
 
   it("does not follow another module: a re-export or a constant has no readable handler", () => {
@@ -178,6 +263,18 @@ describe("Server Actions check the session themselves", () => {
     expect(callsAny(sf, entry?.fn as NonNullable<typeof entry>["fn"] & object, checks), `${a.id} must call ${[...checks].join("/")}()`).toBe(true);
   });
 
+  it("inline Server Actions (function-level directive) in other files check the session too", () => {
+    const inline = walk(SRC)
+      .filter((f) => isSource(f) && /["']use server["']/.test(readFileSync(f, "utf8")))
+      .map((f) => ({ f, sf: read(f) }))
+      .filter(({ sf }) => !hasUseServerDirective(sf))
+      .flatMap(({ f, sf }) => inlineServerFunctions(sf).map((fn) => ({ f, sf, fn })));
+    for (const { f, sf, fn } of inline) {
+      const checks = relSrc(f).startsWith("app/portal/") ? PORTAL_CHECKS : STAFF_CHECKS;
+      expect(callsAny(sf, fn, checks), `${relSrc(f)}: inline action must call ${[...checks].join("/")}() first`).toBe(true);
+    }
+  });
+
   it("the public list has no stale entries", () => {
     const found = new Set(actionFiles.flatMap((f) => exportedValues(read(f)).map((e) => `${relSrc(f)}#${e.name}`)));
     for (const id of publicActionIds) expect(found, id).toContain(id);
@@ -212,18 +309,18 @@ describe("Route Handlers check the session themselves", () => {
 
 describe("pages check the session themselves", () => {
   // Pages hand the loading to Server Components below them (inside <Suspense>), so the call is
-  // not always in the default export itself; the page file is checked as text, comments
-  // stripped. The parser-based check above covers the entry points that are plain functions.
+  // not always in the default export itself: the page file must contain a real call of the
+  // imported check in any of its functions (strings and comments do not count).
   it("finds the pages", () => {
     expect(staffPages.length).toBeGreaterThanOrEqual(5);
     expect(portalPages.length).toBeGreaterThanOrEqual(2);
   });
 
   it.each(staffPages.map(relApp))("%s calls requireStaff()", (file) => {
-    expect(code(path.join(APP, file))).toMatch(/\brequireStaff\(\)/);
+    expect(fileCallsCheck(read(path.join(APP, file)), STAFF_CHECKS)).toBe(true);
   });
 
   it.each(portalPages.map(relApp))("%s calls requirePortal()", (file) => {
-    expect(code(path.join(APP, file))).toMatch(/\brequirePortal\(\)/);
+    expect(fileCallsCheck(read(path.join(APP, file)), PORTAL_CHECKS)).toBe(true);
   });
 });

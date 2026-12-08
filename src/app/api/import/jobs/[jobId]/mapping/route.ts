@@ -15,8 +15,8 @@ const bodySchema = z.strictObject({ mapping: z.array(z.unknown()).max(500) });
 // A job hidden by row-level security (other branch or center) answers 404, never 403.
 export function PUT(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/mapping">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
+    if (!importWizardEnabled()) return errorResponse("not_found");
     // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
     // Not audited on purpose (see isSameOriginRequest()).
     if (!isSameOriginRequest(request.headers)) return errorResponse("auth.forbidden");

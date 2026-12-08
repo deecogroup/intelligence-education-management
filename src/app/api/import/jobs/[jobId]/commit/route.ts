@@ -15,8 +15,8 @@ import { handleStaffRoute, isForbiddenError } from "@/lib/permissions";
 // marked failed in a transaction of its own so staff see what happened.
 export function POST(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/commit">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
+    if (!importWizardEnabled()) return errorResponse("not_found");
     const { jobId } = await params;
     const t = await getTranslations({ locale: "vi", namespace: "import" });
     const labels = { guardianFallbackName: (name: string) => t("commit.guardianFallbackName", { name }) };

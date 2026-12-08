@@ -1,18 +1,107 @@
+import path from "node:path";
 import ts from "typescript";
 
 // Reads an entry-point file with the TypeScript parser (no regex), for entry-points.test.ts
-// (issue #62). A session check counts only when it is an actual call that the exported
-// handler runs: in its own body, in a function passed to a call (handleStaffRoute(request,
-// async () => ...)), or in a function of the same file that the handler calls (followed
-// through any number of steps). A string literal, a comment, an import, or a helper that
-// nothing calls does not count.
-
+// (issue #62). A session check counts only when all of these hold:
+// - it is a call of the real check, imported from the real auth module (@/lib/auth, ...; an
+//   alias or a namespace import is fine, another module or a local declaration of the same name
+//   is not);
+// - it runs unconditionally and first: a top-level statement of the handler body (expression,
+//   variable initializer or return), or of the callback body passed to a known wrapper
+//   (handleStaffRoute / handleStaffAction), or of a top-level helper function that the handler
+//   calls that way; never inside if/try/&&/?:/catch, with no other await or return before it, and
+//   not followed by .catch()/.then();
+// - the function that holds it is not reassigned.
+// A string literal, a comment, an import, or a helper nothing calls does not count.
 export type EntryPoint = { name: string; node: ts.Node };
 
 const ROUTE_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
 
 export function parse(source: string, fileName = "file.tsx"): ts.SourceFile {
   return ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, fileName.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+}
+
+/** Where each check may be imported from (alias paths, without extension or /index). */
+const AUTH = ["@/lib/auth", "@/lib/auth/current"];
+const PORTAL = ["@/lib/auth/portal", "@/lib/auth/portal/current"];
+const PERMISSIONS = ["@/lib/permissions", "@/lib/permissions/entry"];
+export const CHECK_MODULES: Record<string, readonly string[]> = {
+  requireStaff: AUTH,
+  requireStaffRoute: AUTH,
+  requirePortal: PORTAL,
+};
+/** Wrappers whose callback body counts as the handler body. */
+export const WRAPPER_MODULES: Record<string, readonly string[]> = {
+  handleStaffRoute: PERMISSIONS,
+  handleStaffAction: PERMISSIONS,
+};
+
+const isFunctionLike = (n: ts.Node): n is ts.FunctionLikeDeclaration =>
+  ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n);
+
+function unwrap(e: ts.Expression): ts.Expression {
+  let cur = e;
+  while (ts.isParenthesizedExpression(cur) || ts.isAsExpression(cur) || ts.isSatisfiesExpression(cur) || ts.isNonNullExpression(cur)) {
+    cur = cur.expression;
+  }
+  return cur;
+}
+
+/** Also strips `await` (the awaited call is the one that runs). */
+function unwrapAwait(e: ts.Expression): ts.Expression {
+  let cur = unwrap(e);
+  while (ts.isAwaitExpression(cur)) cur = unwrap(cur.expression);
+  return cur;
+}
+
+const hasExportModifier = (n: ts.Node) =>
+  ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+const hasDefaultModifier = (n: ts.Node) =>
+  ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+
+function bindingNames(name: ts.BindingName, out: string[] = []): string[] {
+  if (ts.isIdentifier(name)) out.push(name.text);
+  else for (const el of name.elements) if (ts.isBindingElement(el)) bindingNames(el.name, out);
+  return out;
+}
+
+/** Names assigned after their declaration (`x = ...`, `x++`), anywhere in the file. */
+function reassignedNames(sf: ts.SourceFile): Set<string> {
+  const out = new Set<string>();
+  const visit = (n: ts.Node) => {
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+      const l = unwrap(n.left);
+      if (ts.isIdentifier(l)) out.add(l.text);
+    }
+    if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)) {
+      const o = unwrap(n.operand);
+      if (ts.isIdentifier(o)) out.add(o.text);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
+}
+
+/**
+ * Functions declared at the top level of the file by name (`function f`, `const f = () =>`),
+ * never reassigned. Nested declarations are not included: a nested function of the same name is
+ * a different function.
+ */
+function topFunctionsByName(sf: ts.SourceFile): Map<string, ts.Node> {
+  const reassigned = reassignedNames(sf);
+  const map = new Map<string, ts.Node>();
+  for (const st of sf.statements) {
+    if (ts.isFunctionDeclaration(st) && st.name && st.body && !reassigned.has(st.name.text)) map.set(st.name.text, st);
+    if (ts.isVariableStatement(st) && (st.declarationList.flags & ts.NodeFlags.Const) !== 0) {
+      for (const d of st.declarationList.declarations) {
+        if (!ts.isIdentifier(d.name) || !d.initializer || reassigned.has(d.name.text)) continue;
+        const init = unwrap(d.initializer);
+        if (isFunctionLike(init)) map.set(d.name.text, init);
+      }
+    }
+  }
+  return map;
 }
 
 /** `"use server"` as a directive of the file (first statements, string literal expression). */
@@ -24,53 +113,45 @@ export function hasUseServerDirective(sf: ts.SourceFile): boolean {
   return false;
 }
 
-const isFunctionLike = (n: ts.Node): n is ts.FunctionLikeDeclaration =>
-  ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n);
-
-/** Every function declared anywhere in the file by name (`function f`, `const f = () =>`). */
-function functionsByName(sf: ts.SourceFile): Map<string, ts.Node> {
-  const map = new Map<string, ts.Node>();
+/** Functions with a function-level `"use server"` directive (inline Server Actions). */
+export function inlineServerFunctions(sf: ts.SourceFile): ts.FunctionLikeDeclaration[] {
+  const out: ts.FunctionLikeDeclaration[] = [];
   const visit = (n: ts.Node) => {
-    if (ts.isFunctionDeclaration(n) && n.name && n.body) map.set(n.name.text, n);
-    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
-      const init = unwrap(n.initializer);
-      if (isFunctionLike(init)) map.set(n.name.text, init);
+    if (isFunctionLike(n) && n.body && ts.isBlock(n.body)) {
+      for (const st of n.body.statements) {
+        if (!ts.isExpressionStatement(st) || !ts.isStringLiteral(st.expression)) break;
+        if (st.expression.text === "use server") {
+          out.push(n);
+          break;
+        }
+      }
     }
     ts.forEachChild(n, visit);
   };
   visit(sf);
-  return map;
+  return out;
 }
-
-function unwrap(e: ts.Expression): ts.Expression {
-  let cur = e;
-  while (ts.isParenthesizedExpression(cur) || ts.isAsExpression(cur) || ts.isSatisfiesExpression(cur) || ts.isNonNullExpression(cur)) {
-    cur = cur.expression;
-  }
-  return cur;
-}
-
-const hasExportModifier = (n: ts.Node) =>
-  ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
-const hasDefaultModifier = (n: ts.Node) =>
-  ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
 
 /**
  * The exported values of a file: [name, function node or null]. null means the export is not
- * a function we can read (a re-export from another module, a constant), which the test
- * reports instead of passing silently. Type-only exports are skipped.
+ * a function we can read (a re-export from another module, a constant, a `let`/`var` that may
+ * be reassigned), which the test reports instead of passing silently. Type-only exports are skipped.
  */
 export function exportedValues(sf: ts.SourceFile): { name: string; fn: ts.Node | null }[] {
-  const byName = functionsByName(sf);
+  const byName = topFunctionsByName(sf);
+  const reassigned = reassignedNames(sf);
   const out: { name: string; fn: ts.Node | null }[] = [];
   for (const st of sf.statements) {
     if (ts.isFunctionDeclaration(st) && hasExportModifier(st)) {
-      out.push({ name: hasDefaultModifier(st) ? "default" : (st.name?.text ?? "default"), fn: st.body ? st : null });
+      const name = hasDefaultModifier(st) ? "default" : (st.name?.text ?? "default");
+      out.push({ name, fn: st.body && !reassigned.has(name) ? st : null });
     } else if (ts.isVariableStatement(st) && hasExportModifier(st)) {
+      const isConst = (st.declarationList.flags & ts.NodeFlags.Const) !== 0;
       for (const d of st.declarationList.declarations) {
         const init = d.initializer ? unwrap(d.initializer) : null;
         const name = ts.isIdentifier(d.name) ? d.name.text : "<pattern>";
-        out.push({ name, fn: init && isFunctionLike(init) ? init : init && ts.isIdentifier(init) ? (byName.get(init.text) ?? null) : null });
+        const fn = !isConst || reassigned.has(name) ? null : init && isFunctionLike(init) ? init : init && ts.isIdentifier(init) ? (byName.get(init.text) ?? null) : null;
+        out.push({ name, fn });
       }
     } else if (ts.isExportAssignment(st)) {
       const e = unwrap(st.expression);
@@ -95,48 +176,184 @@ export function routeHandlers(sf: ts.SourceFile): { name: string; fn: ts.Node | 
   return exportedValues(sf).filter((e) => ROUTE_METHODS.has(e.name) || e.name === "*");
 }
 
-/**
- * Whether running `fn` calls one of `checks` (identifier calls such as `requireStaff()`).
- * `fn` is a function-like node from the same file `sf`.
- */
-export function callsAny(sf: ts.SourceFile, fn: ts.Node, checks: ReadonlySet<string>): boolean {
-  const byName = functionsByName(sf);
-  const seen = new Set<ts.Node>();
+/** `./current` inside src/lib/auth becomes `@/lib/auth/current`; `/index` and extensions dropped. */
+function normalizeModule(spec: string, fileName: string): string {
+  let m = spec;
+  if (m.startsWith(".")) {
+    const norm = fileName.split(path.sep).join("/");
+    const i = norm.lastIndexOf("/src/");
+    if (i < 0) return m;
+    m = "@/" + path.posix.relative("/src", path.posix.resolve(path.posix.dirname(norm.slice(i)), m)).replace(/^\//, "");
+  }
+  return m.replace(/\.(tsx?|jsx?)$/, "").replace(/\/index$/, "");
+}
 
-  const run = (node: ts.Node): boolean => {
-    if (seen.has(node)) return false;
-    seen.add(node);
-    const body = isFunctionLike(node) ? node.body : node;
-    return body ? scan(body) : false;
-  };
+type ImportRef = { module: string; imported: string };
 
-  const scan = (n: ts.Node): boolean => {
-    if (isFunctionLike(n) && !isInvokedHere(n)) return false;
-    if (ts.isCallExpression(n)) {
-      const callee = unwrap(n.expression);
-      if (ts.isIdentifier(callee)) {
-        if (checks.has(callee.text)) return true;
-        const target = byName.get(callee.text);
-        if (target && run(target)) return true;
+class Resolver {
+  private imports = new Map<string, { module: string; imported: string | "*" }>();
+  private top = new Set<string>();
+  readonly functions: Map<string, ts.Node>;
+  constructor(
+    readonly sf: ts.SourceFile,
+    private checks: ReadonlySet<string>,
+  ) {
+    this.functions = topFunctionsByName(sf);
+    for (const st of sf.statements) {
+      if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier) && st.importClause && !st.importClause.isTypeOnly) {
+        const mod = normalizeModule(st.moduleSpecifier.text, sf.fileName);
+        const nb = st.importClause.namedBindings;
+        if (nb && ts.isNamespaceImport(nb)) this.imports.set(nb.name.text, { module: mod, imported: "*" });
+        else if (nb && ts.isNamedImports(nb)) {
+          for (const el of nb.elements) if (!el.isTypeOnly) this.imports.set(el.name.text, { module: mod, imported: (el.propertyName ?? el.name).text });
+        }
+      } else if (ts.isFunctionDeclaration(st) && st.name) this.top.add(st.name.text);
+      else if (ts.isClassDeclaration(st) && st.name) this.top.add(st.name.text);
+      else if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) bindingNames(d.name).forEach((x) => this.top.add(x));
+    }
+  }
+
+  /** Whether `name` at `from` is declared in a scope between `from` and the file (shadowed). */
+  private declaredLocally(from: ts.Node, name: string): boolean {
+    for (let n: ts.Node | undefined = from.parent; n && !ts.isSourceFile(n); n = n.parent) {
+      if (isFunctionLike(n)) {
+        if (n.parameters.some((p) => bindingNames(p.name).includes(name))) return true;
+        if (ts.isFunctionExpression(n) && n.name?.text === name) return true;
+      }
+      if (ts.isCatchClause(n) && n.variableDeclaration && bindingNames(n.variableDeclaration.name).includes(name)) return true;
+      if ((ts.isForStatement(n) || ts.isForOfStatement(n) || ts.isForInStatement(n)) && n.initializer && ts.isVariableDeclarationList(n.initializer)) {
+        if (n.initializer.declarations.some((d) => bindingNames(d.name).includes(name))) return true;
+      }
+      if (ts.isBlock(n) || ts.isCaseBlock(n) || ts.isModuleBlock(n)) {
+        const stmts = ts.isCaseBlock(n) ? n.clauses.flatMap((c) => [...c.statements]) : [...n.statements];
+        for (const st of stmts) {
+          if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name?.text === name) return true;
+          if (ts.isVariableStatement(st) && st.declarationList.declarations.some((d) => bindingNames(d.name).includes(name))) return true;
+        }
       }
     }
+    return false;
+  }
+
+  /** The import behind a callee (`f`, or `ns.f` for a namespace import), when not shadowed. */
+  importOf(callee: ts.Expression): ImportRef | null {
+    const c = unwrap(callee);
+    if (ts.isIdentifier(c)) {
+      const imp = this.imports.get(c.text);
+      if (!imp || imp.imported === "*" || this.top.has(c.text) || this.declaredLocally(c, c.text)) return null;
+      return { module: imp.module, imported: imp.imported };
+    }
+    if (ts.isPropertyAccessExpression(c) && ts.isIdentifier(c.expression)) {
+      const imp = this.imports.get(c.expression.text);
+      if (!imp || imp.imported !== "*" || this.top.has(c.expression.text) || this.declaredLocally(c.expression, c.expression.text)) return null;
+      return { module: imp.module, imported: c.name.text };
+    }
+    return null;
+  }
+
+  isCheck(callee: ts.Expression): boolean {
+    const ref = this.importOf(callee);
+    return !!ref && this.checks.has(ref.imported) && !!CHECK_MODULES[ref.imported]?.includes(ref.module);
+  }
+
+  isWrapper(callee: ts.Expression): boolean {
+    const ref = this.importOf(callee);
+    return !!ref && !!WRAPPER_MODULES[ref.imported]?.includes(ref.module);
+  }
+
+  /** A top-level helper function called by name (not shadowed, not an import). */
+  helperOf(callee: ts.Expression): ts.Node | null {
+    const c = unwrap(callee);
+    if (!ts.isIdentifier(c) || this.imports.has(c.text) || this.declaredLocally(c, c.text)) return null;
+    return this.functions.get(c.text) ?? null;
+  }
+
+  private seen = new Set<ts.Node>();
+
+  /** Whether running the function runs a check first, unconditionally. */
+  fnChecksFirst(fn: ts.Node): boolean {
+    if (!isFunctionLike(fn) || !fn.body || this.seen.has(fn)) return false;
+    this.seen.add(fn);
+    try {
+      return ts.isBlock(fn.body) ? this.blockChecksFirst(fn.body) : this.evalsCheck(fn.body);
+    } finally {
+      this.seen.delete(fn);
+    }
+  }
+
+  private blockChecksFirst(block: ts.Block): boolean {
+    for (const st of block.statements) {
+      if (ts.isExpressionStatement(st)) {
+        if (ts.isStringLiteral(st.expression)) continue; // directive
+        if (this.evalsCheck(st.expression)) return true;
+      } else if (ts.isReturnStatement(st)) {
+        return !!st.expression && this.evalsCheck(st.expression);
+      } else if (ts.isVariableStatement(st)) {
+        for (const d of st.declarationList.declarations) {
+          if (!d.initializer) continue;
+          if (this.evalsCheck(d.initializer)) return true;
+          if (hasAwaitOrReturn(d.initializer)) return false;
+        }
+        continue;
+      }
+      if (hasAwaitOrReturn(st)) return false;
+    }
+    return false;
+  }
+
+  /** The expression always runs a check first: the call itself, a wrapper's callback, a helper, or an argument. */
+  evalsCheck(expr: ts.Expression): boolean {
+    const e = unwrapAwait(expr);
+    if (!ts.isCallExpression(e)) return false;
+    if (this.isCheck(e.expression)) return true;
+    const helper = this.helperOf(e.expression);
+    if (helper && this.fnChecksFirst(helper)) return true;
+    for (const arg of e.arguments) {
+      const a = unwrap(arg);
+      if (isFunctionLike(a)) {
+        if (this.isWrapper(e.expression) && this.fnChecksFirst(a)) return true;
+        continue; // any other callback may never run
+      }
+      if (this.evalsCheck(a)) return true;
+      if (hasAwaitOrReturn(a)) return false;
+    }
+    return false;
+  }
+
+  /** Any real check call anywhere in the file (for pages, where Server Components below do the loading). */
+  callsAnywhere(): boolean {
     let found = false;
-    ts.forEachChild(n, (c) => {
-      if (!found && scan(c)) found = true;
-    });
+    const visit = (n: ts.Node) => {
+      if (found) return;
+      if (ts.isCallExpression(n) && this.isCheck(n.expression)) found = true;
+      else ts.forEachChild(n, visit);
+    };
+    visit(this.sf);
     return found;
-  };
+  }
+}
 
-  // A function written inside the body runs only when it is passed to a call or called on the
-  // spot (an immediately invoked function); a function assigned to a name runs when that name
-  // is called (followed through byName above), not by being declared.
-  const isInvokedHere = (f: ts.Node): boolean => {
-    const parent = f.parent;
-    if (!parent) return false;
-    let p: ts.Node = parent;
-    while (ts.isParenthesizedExpression(p) && p.parent) p = p.parent;
-    return ts.isCallExpression(p);
-  };
+/** An await or a return before the check can stop or delay it (nested functions do not run here). */
+function hasAwaitOrReturn(n: ts.Node): boolean {
+  if (isFunctionLike(n)) return false;
+  if (ts.isAwaitExpression(n) || ts.isReturnStatement(n) || ts.isYieldExpression(n)) return true;
+  if (ts.isForOfStatement(n) && n.awaitModifier) return true;
+  let found = false;
+  ts.forEachChild(n, (c) => {
+    if (!found && hasAwaitOrReturn(c)) found = true;
+  });
+  return found;
+}
 
-  return isFunctionLike(fn) ? (fn.body ? scan(fn.body) : false) : run(fn);
+/**
+ * Whether running `fn` (a function-like node of `sf`) calls one of `checks` (real export names,
+ * e.g. "requireStaff") unconditionally, first, from the real module. See the header.
+ */
+export function callsAny(sf: ts.SourceFile, fn: ts.Node, checks: ReadonlySet<string>): boolean {
+  return new Resolver(sf, checks).fnChecksFirst(fn);
+}
+
+/** Whether the file calls a real check anywhere (for pages). */
+export function fileCallsCheck(sf: ts.SourceFile, checks: ReadonlySet<string>): boolean {
+  return new Resolver(sf, checks).callsAnywhere();
 }

@@ -11,8 +11,8 @@ import { handleStaffRoute, isForbiddenError } from "@/lib/permissions";
 
 export function GET(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/undo">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
+    if (!importWizardEnabled()) return errorResponse("not_found");
     const { jobId } = await params;
     // The used-records check locks rows, so it needs the write role even to look.
     return importJobRoute(request, session, jobId, { mutating: false, write: true }, async (deps, ctx) => {
@@ -24,8 +24,8 @@ export function GET(request: Request, { params }: RouteContext<"/api/import/jobs
 
 export function POST(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/undo">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
+    if (!importWizardEnabled()) return errorResponse("not_found");
     const { jobId } = await params;
     try {
       return await importJobRoute(request, session, jobId, { mutating: true }, async (deps, ctx) => {

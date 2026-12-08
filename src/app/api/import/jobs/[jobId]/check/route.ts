@@ -9,8 +9,8 @@ import { handleStaffRoute } from "@/lib/permissions";
 // The check of a 5,000-row file takes a few seconds; it runs in this request.
 export function POST(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/check">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
+    if (!importWizardEnabled()) return errorResponse("not_found");
     const { jobId } = await params;
     return importJobRoute(request, session, jobId, { mutating: true }, async (deps, ctx) => {
       const result = await runImportCheck(deps, ctx, { jobId });
@@ -21,8 +21,8 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
 
 export function GET(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/check">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
+    if (!importWizardEnabled()) return errorResponse("not_found");
     const { jobId } = await params;
     return importJobRoute(request, session, jobId, { mutating: false }, async (deps, ctx) => {
       const result = await getImportSummary(deps, ctx, { jobId });

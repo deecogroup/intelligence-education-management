@@ -232,6 +232,9 @@ export type PermissionContext = {
   branchIds: readonly string[];
 };
 
+/** Resources where `ownRows` cannot stand in for the row's owner: pay and commission. */
+const OWN_ROWS_FORBIDDEN: ReadonlySet<PermissionResource> = new Set<PermissionResource>(["teacher_pay", "commission"]);
+
 export type PermissionTarget = {
   /**
    * The person the row belongs to (`teacher_user_id`, `sales_user_id`) for `own`-scoped
@@ -246,6 +249,9 @@ export type PermissionTarget = {
    * or decided per row by the database (attendance and lesson reports of a session the teacher
    * teaches). Without it, authorize() refuses, so a new pay or commission loader cannot forget
    * the filter by accident (issue #62).
+   *
+   * Never honoured for `teacher_pay` and `commission` (OWN_ROWS_FORBIDDEN): their rows are
+   * always decided by `subjectUserId` (the row's owner) or filtered with listFilter().
    */
   ownRows?: boolean;
 };
@@ -327,6 +333,10 @@ export type ListFilter = {
  * What a list loader must filter by (issue #62): the allowed branch ids and, for `own` scope,
  * the caller's user id (`teacher_user_id`, `sales_user_id`). Throws ForbiddenError when the
  * role has no permission or no allowed branch. RLS filters the same way as a second layer.
+ *
+ * The branch ids are the user's assigned branches where the action is allowed. They do NOT
+ * follow the branch switcher selection (the cookie preference): a loader that should honour
+ * the selection narrows the result itself with branchScopeFromSelection() (or equivalent).
  */
 export function listFilter(
   ctx: PermissionContext,
@@ -407,7 +417,7 @@ export function authorize(
     reason === null &&
     permissionScope(ctx, action, resource) === "own" &&
     options.subjectUserId === undefined &&
-    options.ownRows !== true
+    (options.ownRows !== true || OWN_ROWS_FORBIDDEN.has(resource))
   ) {
     reason = "own";
   }

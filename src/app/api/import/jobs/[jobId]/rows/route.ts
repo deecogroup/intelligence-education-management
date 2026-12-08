@@ -15,8 +15,8 @@ const query = z.strictObject({
 // Checked rows of an import job, by row number (keyset paging: ?after=<rowNumber>).
 export function GET(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/rows">) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
+    if (!importWizardEnabled()) return errorResponse("not_found");
     const { jobId } = await params;
     return importJobRoute(request, session, jobId, { mutating: false }, async (deps, ctx) => {
       const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));

@@ -311,10 +311,12 @@ describe("own-scoped permissions need a subject or an explicit own-rows flag", (
     }
   });
 
-  it.each(own)("%s reading %s: allowed with the caller as subject or with ownRows", (role, resource) => {
+  it.each(own)("%s reading %s: allowed with the caller as subject; ownRows is not honoured", (role, resource) => {
     const c = ctx(role);
     expect(() => authorize(c, "read", resource, X, { subjectUserId: ME })).not.toThrow();
-    expect(() => authorize(c, "read", resource, X, { ownRows: true })).not.toThrow();
+    // ownRows stands in for the row's owner on attendance and reports only, never on pay or commission.
+    expect(() => authorize(c, "read", resource, X, { ownRows: true })).toThrow(ForbiddenError);
+    expect(() => authorize(c, "read", resource, X, { ownRows: true, subjectUserId: ME })).not.toThrow();
     expect(() => authorize(c, "read", resource, X, { subjectUserId: SOMEONE_ELSE })).toThrow(ForbiddenError);
     expect(() => authorize(c, "read", resource, X, { subjectUserId: null })).toThrow(ForbiddenError);
   });
