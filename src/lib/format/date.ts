@@ -14,6 +14,17 @@ export function formatDate(value: string | null | undefined): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : value;
 }
 
+/** A calendar date `YYYY-MM-DD` as `dd/MM` (calendar headers, glossary "T2 07/12"). */
+export function formatDayMonth(value: string): string {
+  const m = ISO_DATE.exec(value);
+  return m ? `${m[3]}/${m[2]}` : value;
+}
+
+/** Two local `HH:mm` times as a range: `18:00–19:30` (en dash, no spaces). */
+export function formatTimeRange(start: string, end: string): string {
+  return `${start}–${end}`;
+}
+
 /** A calendar range. One day: `07/12/2026`; same year: `07/12 – 13/12/2026`; otherwise both full dates. */
 export function formatDateRange(start: string, end: string): string {
   if (start === end) return formatDate(start);

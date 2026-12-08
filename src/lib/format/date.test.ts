@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysInclusive, formatDate, formatDateRange, formatDateTime, todayIn } from "./date";
+import { daysInclusive, formatDate, formatDateRange, formatDayMonth, formatTimeRange, formatDateTime, todayIn } from "./date";
 
 describe("date formatters", () => {
   it("formats calendar dates without time zone conversion", () => {
@@ -14,6 +14,8 @@ describe("date formatters", () => {
   });
 
   it("shortens ranges within one year and keeps a single day as one date", () => {
+    expect(formatDayMonth("2026-12-07")).toBe("07/12");
+    expect(formatTimeRange("18:00", "19:30")).toBe("18:00–19:30");
     expect(formatDateRange("2026-09-02", "2026-09-02")).toBe("02/09/2026");
     expect(formatDateRange("2026-12-07", "2026-12-13")).toBe("07/12 – 13/12/2026");
     expect(formatDateRange("2026-12-30", "2027-01-02")).toBe("30/12/2026 – 02/01/2027");

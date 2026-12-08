@@ -128,6 +128,14 @@ export async function deleteHolidays(t: SeedCenter, opts: { names?: string[]; ye
   });
 }
 
+/** Adds a closure (fixture for an end-to-end test; remove with deleteHolidays, far-future years only). */
+export async function insertHoliday(t: SeedCenter, input: { name: string; branchId: string | null; startDate: string; endDate?: string }): Promise<void> {
+  await asOwner(t, (tx) =>
+    tx.execute(sql`insert into holiday (tenant_id, branch_id, name, start_date, end_date)
+      values (${t.id}, ${input.branchId}, ${input.name}, ${input.startDate}, ${input.endDate ?? input.startDate})`),
+  );
+}
+
 /** Adds a teacher profile without a login (fixture for an end-to-end test; remove with deleteTeachersNamed). */
 export async function insertTeacher(t: SeedCenter, input: { fullName: string; homeBranchId: string; branchIds: string[] }): Promise<void> {
   await asOwner(t, async (tx) => {
