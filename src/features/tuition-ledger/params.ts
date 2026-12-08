@@ -31,6 +31,8 @@ export type LedgerParams = {
   /** `YYYY-MM-DD`, from the `dd/MM/yyyy` the user typed. */
   dueFrom: string | null;
   dueTo: string | null;
+  /** `?branch=` is present but not a UUID: the page ignores it with a notice, the export answers 422. */
+  branchProblem: boolean;
   /** A date was typed but is not a date, or the range ends before it starts (both dates ignored). */
   dateProblem: boolean;
   cursor: TuitionLedgerCursor | null;
@@ -51,8 +53,10 @@ export function parseLedgerDate(input: string): string | null {
 
 /**
  * Reads the screen state from the URL. Lenient like the other GET pages: malformed values are
- * dropped (an edited URL shows the default list, never an error page); a well-formed branch id
- * outside the user's branches is refused by the entry point, not here.
+ * dropped (an edited URL shows the default list, never an error page). A malformed branch is
+ * flagged (`branchProblem`) because "all my branches" in its place would be a silent widening:
+ * the page says so, the export refuses it. A well-formed branch id outside the user's branches is
+ * refused by the entry point, not here.
  */
 export function parseLedgerParams(raw: Raw): LedgerParams {
   const uuid = (v: string | string[] | undefined) => {
@@ -72,8 +76,11 @@ export function parseLedgerParams(raw: Raw): LedgerParams {
     dueFrom = null;
     dueTo = null;
   }
+  const typedBranch = (first(raw.branch) ?? "").trim();
+  const branchId = uuid(typedBranch);
   return {
-    branchId: uuid(raw.branch),
+    branchId,
+    branchProblem: typedBranch !== "" && branchId === null,
     status: status.success ? status.data : null,
     enrolmentStatuses:
       enrolment === ENROLMENT_FILTER_ALL ? null : enrolmentStatus.success ? [enrolmentStatus.data] : DEFAULT_LEDGER_ENROLMENT_STATUSES,
@@ -98,7 +105,7 @@ export function enrolmentFilterValue(p: Pick<LedgerParams, "enrolmentStatuses">)
 const ddMmYyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 /** The URL query for a state (filters live in the URL). Omits empty values and the default enrolment filter. */
-export function ledgerQuery(p: Partial<Omit<LedgerParams, "cursor" | "dateProblem">> & { after?: string | null }): string {
+export function ledgerQuery(p: Partial<Omit<LedgerParams, "cursor" | "dateProblem" | "branchProblem">> & { after?: string | null }): string {
   const s = new URLSearchParams();
   if (p.branchId) s.set("branch", p.branchId);
   if (p.status) s.set("status", p.status);

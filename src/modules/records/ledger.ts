@@ -244,36 +244,45 @@ export async function exportTuitionLedger(tx: Tx, filter: TuitionLedgerFilter): 
 }
 
 /**
- * Writes `ledger.exported` (AC4): entity = the branch when one branch was exported, else the
- * tenant; metadata = the filter (statuses, ids, dates, branch count), the row count and whether
- * the cap cut the file short. Never amounts or names. Restricted as tuition.
+ * Writes `ledger.exported` (AC4): one entry per exported branch, entity = that branch, with
+ * `branch_id` set, so the 0034 branch rule decides who reads it. Never an entry without a branch:
+ * a tenant-level entry would be readable by a tuition user of any branch and leak another
+ * branch's counts. A branch with no row in the file still gets an entry (`rows: 0`), so every
+ * export is traceable at each branch it covered. Metadata = the filter (statuses, ids, dates,
+ * branch count), the branch's rows in the file and whether the cap cut the file short. Never
+ * amounts or names. Restricted as tuition. Call in the transaction that read the rows.
  */
 export async function recordLedgerExport(
   tx: Tx,
   filter: TuitionLedgerFilter,
-  result: { rows: number; truncated: boolean },
+  result: { items: readonly Pick<TuitionLedgerRow, "branchId">[]; truncated: boolean },
   request?: AuditRequest,
 ): Promise<void> {
-  const one = filter.branchIds.length === 1 ? filter.branchIds[0] : null;
-  const tenantId = one
-    ? null
-    : ((await tx.execute(sql`select app_current_tenant_id()::text as id`)) as unknown as { id: string }[])[0].id;
-  await writeAudit(tx, {
-    action: "ledger.exported",
-    entityType: one ? "branch" : "tenant",
-    entityId: one ?? tenantId,
-    branchId: one,
-    metadata: {
-      rows: result.rows,
-      truncated: result.truncated,
-      branchCount: filter.branchIds.length,
-      tuitionStatuses: filter.statuses ?? undefined,
-      enrolmentStatuses: filter.enrolmentStatuses ?? undefined,
-      courseId: filter.courseId ?? undefined,
-      salespersonId: filter.salespersonId ?? undefined,
-      dueFrom: filter.dueFrom ?? undefined,
-      dueTo: filter.dueTo ?? undefined,
-    },
-    request,
-  });
+  const branchIds = [...new Set(filter.branchIds)];
+  const perBranch = new Map<string, number>(branchIds.map((b) => [b, 0]));
+  for (const item of result.items) {
+    const n = perBranch.get(item.branchId);
+    if (n === undefined) throw new Error("recordLedgerExport: a row outside the exported branches");
+    perBranch.set(item.branchId, n + 1);
+  }
+  for (const [branchId, rows] of perBranch) {
+    await writeAudit(tx, {
+      action: "ledger.exported",
+      entityType: "branch",
+      entityId: branchId,
+      branchId,
+      metadata: {
+        rows,
+        truncated: result.truncated,
+        branchCount: branchIds.length,
+        tuitionStatuses: filter.statuses ?? undefined,
+        enrolmentStatuses: filter.enrolmentStatuses ?? undefined,
+        courseId: filter.courseId ?? undefined,
+        salespersonId: filter.salespersonId ?? undefined,
+        dueFrom: filter.dueFrom ?? undefined,
+        dueTo: filter.dueTo ?? undefined,
+      },
+      request,
+    });
+  }
 }

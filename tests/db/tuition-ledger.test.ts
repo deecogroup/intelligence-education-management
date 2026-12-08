@@ -4,7 +4,8 @@
 //   credit), status and the next due date by the allocation rule (app_payment_allocation).
 // * AC2: filters (branch, tuition status, enrolment status, course, salesperson, next-due range)
 //   and totals of the filtered set.
-// * AC4: ledger.exported audit entry (filter and row count only), restricted as tuition; export cap.
+// * AC4: ledger.exported audit entries, one per exported branch (filter and the branch's row count
+//   only), restricted as tuition and by branch; export cap.
 // * AC5: "all branches" = only the caller's branches.
 // * AC6: HR and teacher read zero rows and zero totals; another tenant reads nothing of this one.
 // Also: keyset paging, input validation, the refactored app_tuition_status / app_payment_allocation.
@@ -295,7 +296,7 @@ describe("export (AC4)", () => {
     const f: TuitionLedgerFilter = { branchIds: [B1], statuses: ["partly_paid", "unpaid"], dueFrom: "2000-01-01", dueTo: "2099-12-31" };
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const x = await exportTuitionLedger(tx, f);
-      await recordLedgerExport(tx, f, { rows: x.items.length, truncated: x.truncated });
+      await recordLedgerExport(tx, f, { items: x.items, truncated: x.truncated });
       const [entry] = await rows<{ entity_type: string; entity_id: string; branch_id: string; data: Record<string, unknown> }>(
         tx,
         sql`select entity_type, entity_id::text, branch_id, data from audit_log where action = 'ledger.exported'`,
@@ -320,15 +321,51 @@ describe("export (AC4)", () => {
     expect(r.hr).toEqual([]);
   });
 
-  it("a several-branch export is a tenant entry without a branch", async () => {
+  it("a several-branch export writes one entry per branch, rows counted per branch, never a no-branch entry", async () => {
+    type Entry = { entity_type: string; entity_id: string; branch_id: string | null; data: { rows: number } & Record<string, unknown> };
+    const all = sql`select entity_type, entity_id::text, branch_id::text, data from audit_log where action = 'ledger.exported' order by branch_id`;
     const r = await inRollback(ctx("owner"), async (tx) => {
-      await recordLedgerExport(tx, BOTH, { rows: 3, truncated: true });
-      return rows<{ entity_type: string; entity_id: string; branch_id: string | null; data: Record<string, unknown> }>(
+      const x = await exportTuitionLedger(tx, { ...BOTH, enrolmentStatuses: null });
+      await recordLedgerExport(tx, BOTH, { items: x.items, truncated: x.truncated });
+      const owner = await rows<Entry>(tx, all);
+      const read = async (role: StaffRole, branches: string[]) => {
+        await tx.execute(sql`select set_config('app.role', ${role}, true), set_config('app.user_id', ${userId(role)}, true)`);
+        await tx.execute(sql`select set_config('app.branch_ids', ${branches.join(",")}, true)`);
+        return (await rows<Entry>(tx, all)).map((e) => e.branch_id);
+      };
+      return {
+        x,
+        owner,
+        accountant: await read("accountant", [B1, B2]),
+        sales2: await read("sales", [B2]),
+        sales1: await read("sales", [B1]),
+      };
+    });
+    const perBranch = (b: string) => r.x.items.filter((i) => i.branchId === b).length;
+    expect(r.x.items.length).toBeGreaterThan(0);
+    expect(r.owner).toEqual(
+      [B1, B2].sort().map((b) => ({ entity_type: "branch", entity_id: b, branch_id: b, data: { rows: perBranch(b), truncated: false, branchCount: 2 } })),
+    );
+    expect(r.owner.some((e) => e.branch_id === null)).toBe(false);
+    expect(r.owner.reduce((n, e) => n + e.data.rows, 0)).toBe(r.x.items.length);
+    expect(r.accountant).toEqual([B1, B2].sort());
+    // A sales user of branch 2 does not learn branch 1's counts (the leak a tenant entry had).
+    expect(r.sales2).toEqual([B2]);
+    expect(r.sales1).toEqual([B1]);
+  });
+
+  it("a branch with no exported row still gets an entry with rows 0", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      await recordLedgerExport(tx, BOTH, { items: [{ branchId: B2 }], truncated: true });
+      return rows<{ branch_id: string; data: Record<string, unknown> }>(
         tx,
-        sql`select entity_type, entity_id::text, branch_id, data from audit_log where action = 'ledger.exported'`,
+        sql`select branch_id::text, data from audit_log where action = 'ledger.exported' order by branch_id`,
       );
     });
-    expect(r).toEqual([{ entity_type: "tenant", entity_id: A.id, branch_id: null, data: { rows: 3, truncated: true, branchCount: 2 } }]);
+    expect(Object.fromEntries(r.map((e) => [e.branch_id, e.data]))).toEqual({
+      [B1]: { rows: 0, truncated: true, branchCount: 2 },
+      [B2]: { rows: 1, truncated: true, branchCount: 2 },
+    });
   });
 });
 

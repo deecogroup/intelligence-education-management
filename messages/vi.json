@@ -2130,6 +2130,7 @@
       "dueTo": "Hạn đóng đến ngày",
       "datePlaceholder": "dd/mm/yyyy",
       "dateProblem": "Ngày không hợp lệ hoặc ngày bắt đầu sau ngày kết thúc. Hãy nhập theo dạng dd/mm/yyyy.",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
       "apply": "Lọc",
       "clear": "Xóa bộ lọc"
     },

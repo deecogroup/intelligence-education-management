@@ -19,7 +19,7 @@ import { signIn } from "./sign-in";
 // from the seed; each test removes them afterwards.
 // - AC1, AC2: columns, filters (URL), totals of the filtered set, credit shown as "Đóng dư".
 // - AC3: a row opens the enrolment (payments and schedule).
-// - AC4: export downloads an .xlsx and writes ledger.exported once.
+// - AC4: export downloads an .xlsx and writes ledger.exported once per exported branch.
 // - AC5: "all branches" = only the user's branches. AC6: HR and teachers: not in the menu, 403.
 const A = SEED.A;
 const [B1, B2] = A.branches;
@@ -168,7 +168,7 @@ test("AC3: a row opens the enrolment with its payments and schedule", async ({ p
   await expect(page.getByTestId("enrolment-tuition")).toBeVisible();
 });
 
-test("AC4: the export downloads an Excel file with the filtered rows and writes ledger.exported once", async ({ page, baseURL }, info) => {
+test("AC4: the export downloads an Excel file with the filtered rows and writes ledger.exported once per branch", async ({ page, baseURL }, info) => {
   const f = await makeFixtures(info);
   const owner = seedUser(A, "accountant");
   const since = new Date(Date.now() - 1000);
@@ -204,6 +204,16 @@ test("AC4: the export downloads an Excel file with the filtered rows and writes 
   expect(res.status()).toBe(200);
   expect(res.headers()["cache-control"]).toBe("private, no-store");
   expect(res.headers()["content-disposition"]).toMatch(/attachment; filename="so-hoc-phi-\d{8}\.xlsx"/);
+  // An all-branches export: one entry per branch (never one without a branch), rows per branch.
+  const perBranch = (await auditEntriesOf(A, owner.id, "ledger.exported", since)).filter((e) => e.data?.dueFrom === `2031-${month(info)}-01` && e.data?.branchCount === 2);
+  expect(perBranch.map((e) => e.branch_id).sort()).toEqual([B1.id, B2.id].sort());
+  for (const e of perBranch) expect(e).toMatchObject({ entity_type: "branch", entity_id: e.branch_id });
+  expect(Object.fromEntries(perBranch.map((e) => [e.branch_id, e.data?.rows]))).toEqual({ [B1.id]: 3, [B2.id]: 1 });
+
+  // A malformed branch in the URL is ignored with a notice on the screen (the export answers 422 validation.invalid).
+  await page.goto(ledgerUrl(baseURL, `?${rangeOf(info)}&branch=not-a-uuid`));
+  await expect(page.getByTestId("ledger-branch-problem")).toBeVisible();
+  expect((await apiGet(page, baseURL, `/api/tuition/ledger/export?${rangeOf(info)}&branch=not-a-uuid`)).status()).toBe(422);
 });
 
 test("AC5: all branches means only the user's: sales of branch 2 see branch 2 only, and branch 1 by URL is refused", async ({ page, baseURL }, info) => {

@@ -2469,15 +2469,23 @@ while `ledger.exported` entries exist (rolled back and re-applied by hand). Test
   `balance_vnd` (net), `outstanding_vnd` (positive balances) and `credit_vnd` (credits as a positive
   amount; `balance = outstanding - credit`). Sums are `bigint`.
 - **Audit `ledger.exported`** (AC4): written by `recordLedgerExport()` in the export route's
-  transaction. Entity = the branch when one branch was exported (with `branch_id`), else the tenant
-  (no branch, like `student.list_viewed`). Metadata: `rows`, `truncated`, `branchCount`,
-  `tuitionStatuses`, `enrolmentStatuses`, `courseId`, `salespersonId`, `dueFrom`, `dueTo`; never
-  amounts, names or student ids. **Restricted as tuition** (`app_audit_action_category`,
-  `AUDIT_RESTRICTED_ACTIONS`) although it carries no amount: a row count under a status filter
-  ("37 unpaid enrolments at branch X") is a tuition fact HR and teachers do not learn. Accepted
-  limit: a several-branch export has no branch, so a tuition reader of any branch of the tenant
-  reads that entry (counts and filter only), the rule `0034` already applies to entries without
-  a branch.
+  transaction, **one entry per exported branch**: entity = that branch, `branch_id` set. Metadata:
+  `rows` (that branch's rows in the file, counted from the exported items; a covered branch with
+  no row still gets an entry with `rows: 0`, so the export is traceable at every branch it
+  covered), `truncated` (whole file), `branchCount`, `tuitionStatuses`, `enrolmentStatuses`,
+  `courseId`, `salespersonId`, `dueFrom`, `dueTo`; never amounts, names or student ids. The
+  per-branch `rows` of one export sum to the file's row count. **Restricted as tuition**
+  (`app_audit_action_category`, `AUDIT_RESTRICTED_ACTIONS`) although it carries no amount: a row
+  count under a status filter ("37 unpaid enrolments at branch X") is a tuition fact HR and
+  teachers do not learn. **Never an entry without a branch** for this action: under `0034` a
+  no-branch tuition entry is readable by a tuition user of any branch, so a sales user of branch 2
+  would learn branch 1's counts from an owner's several-branch export. With one entry per branch
+  the `0034` branch rule applies as for any branch-scoped entry. An export over an empty branch
+  list (nothing read, empty file) writes no entry. All entries are written in the same
+  transaction as the read, so a failure leaves neither file nor entries.
+- **Malformed `?branch=`**: `parseLedgerParams` flags a present but non-UUID branch
+  (`branchProblem`) instead of reading it as "all my branches": the export answers 422
+  `validation.invalid`, the screen ignores it and shows a notice (`filters.branchProblem`).
 - **Performance** (pilot scale, measured on 5 010 enrolments / 15 000 instalments, local
   Postgres 16): a page 0.18 s, totals 0.16 s, a 5 000-row export 0.5 s; before the changes below
   a page took 1.0 s. Two causes, both fixed here: (1) `app_current_actor_type()` (0008) had a
@@ -2522,7 +2530,7 @@ programming errors once input went through `tuitionLedgerFilterSchema`.
   `ledger-params.ts`): `listTuitionLedger(tx, filter, cursor?, pageSize = 50): Promise<{ items:
   TuitionLedgerRow[]; nextCursor: string | null }>`, `tuitionLedgerTotals(tx, filter):
   Promise<TuitionLedgerTotals>`, `exportTuitionLedger(tx, filter): Promise<{ items, totals,
-  truncated }>` and `recordLedgerExport(tx, filter, { rows, truncated }, request?)`;
+  truncated }>` and `recordLedgerExport(tx, filter, { items, truncated }, request?)` (items = the exported rows, counted per branch);
   `TuitionLedgerFilter = { branchIds, statuses?, enrolmentStatuses?, courseId?, salespersonId?,
   dueFrom?, dueTo? }` (validate with `tuitionLedgerFilterSchema`, then resolve `branchIds` with the
   switcher scope); `encodeTuitionLedgerCursor` / `decodeTuitionLedgerCursor`;

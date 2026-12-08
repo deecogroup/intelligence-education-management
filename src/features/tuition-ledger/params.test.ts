@@ -25,7 +25,7 @@ describe("parseLedgerParams", () => {
     const p = parseLedgerParams({});
     expect(p.enrolmentStatuses).toEqual(DEFAULT_LEDGER_ENROLMENT_STATUSES);
     expect(DEFAULT_LEDGER_ENROLMENT_STATUSES).toEqual(["active"]);
-    expect(p).toMatchObject({ branchId: null, status: null, courseId: null, salespersonId: null, dueFrom: null, dueTo: null, dateProblem: false, cursor: null });
+    expect(p).toMatchObject({ branchId: null, status: null, courseId: null, salespersonId: null, dueFrom: null, dueTo: null, branchProblem: false, dateProblem: false, cursor: null });
   });
 
   it("reads filters and drops malformed values", () => {
@@ -33,6 +33,12 @@ describe("parseLedgerParams", () => {
     expect(p).toMatchObject({ branchId: ID, status: "partly_paid", enrolmentStatuses: null, courseId: null, salespersonId: ID, dueFrom: "2026-12-01", dueTo: "2026-12-31" });
     expect(parseLedgerParams({ status: "overdue", enrolment: "bogus" })).toMatchObject({ status: null, enrolmentStatuses: ["active"] });
     expect(parseLedgerParams({ enrolment: "finished" }).enrolmentStatuses).toEqual(["finished"]);
+  });
+
+  it("flags a malformed branch instead of silently reading it as every branch", () => {
+    expect(parseLedgerParams({ branch: "not-a-uuid" })).toMatchObject({ branchId: null, branchProblem: true });
+    expect(parseLedgerParams({ branch: "" })).toMatchObject({ branchId: null, branchProblem: false });
+    expect(parseLedgerParams({ branch: ID })).toMatchObject({ branchId: ID, branchProblem: false });
   });
 
   it("ignores both dates and flags a problem for a bad date or a backwards range", () => {

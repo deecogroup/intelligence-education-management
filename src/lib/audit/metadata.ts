@@ -479,11 +479,11 @@ export const AUDIT_METADATA_SCHEMAS = {
     voided: z.boolean(),
   },
   "ledger.exported": {
-    /** Rows written to the file (at most TUITION_LEDGER_EXPORT_MAX). */
+    /** Rows of this entry's branch written to the file (0 allowed; the file holds at most TUITION_LEDGER_EXPORT_MAX). */
     rows: COUNT,
     /** The filtered set had more rows than the export cap; the file holds the first ones in list order. */
     truncated: z.boolean(),
-    /** Branches the export covered (the branch itself is the entry's entity when there is one). */
+    /** Branches the export covered; one entry per branch, the branch is the entry's entity. */
     branchCount: COUNT,
     /** Tuition status filter; absent = every status. */
     tuitionStatuses: z.array(z.enum(TUITION_STATUSES)).max(TUITION_STATUSES.length),

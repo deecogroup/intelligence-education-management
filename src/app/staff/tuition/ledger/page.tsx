@@ -67,7 +67,7 @@ async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tui
     })),
   ]);
   const showBranch = session.branchIds.length > 1;
-  const query = { ...params, dateProblem: undefined, cursor: undefined };
+  const query = { ...params, dateProblem: undefined, branchProblem: undefined, cursor: undefined };
   const exportHref = `/api/tuition/ledger/export${ledgerQuery(query)}`;
   const filtered =
     params.branchId !== null ||
@@ -182,6 +182,11 @@ async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tui
           ) : null}
         </div>
       </form>
+      {params.branchProblem ? (
+        <p role="alert" className="text-sm text-destructive" data-testid="ledger-branch-problem">
+          {t("filters.branchProblem")}
+        </p>
+      ) : null}
       {params.dateProblem ? (
         <p role="alert" className="text-sm text-destructive" data-testid="ledger-date-problem">
           {t("filters.dateProblem")}

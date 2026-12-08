@@ -368,6 +368,15 @@ test.describe("listing routes: own tenant and branches only", () => {
       const text = await textOf(await res.body());
       for (const s of SEED.B.records.students) expect(text).not.toContain(s.fullName);
       expect(text).not.toContain(SEED.B.name);
+
+      // Naming one of center B's branches is refused, never read as "all my branches".
+      const theirs = await get(owner, `?enrolment=all&branch=${SEED.B.branches[0].id}`);
+      expect(theirs.status()).toBe(403);
+      expect(await theirs.json()).toEqual({ error: { code: "auth.forbidden" } });
+      // A malformed branch is a validation error, not a silent widening to every branch.
+      const malformed = await get(owner, "?enrolment=all&branch=not-a-uuid");
+      expect(malformed.status()).toBe(422);
+      expect(await malformed.json()).toEqual({ error: { code: "validation.invalid" } });
     } finally {
       await owner.close();
     }

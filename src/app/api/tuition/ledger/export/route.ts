@@ -19,6 +19,8 @@ export function GET(request: Request) {
     handleStaffRoute(request, async () => {
       const session = await requireStaffRoute();
       const params = parseLedgerParams(Object.fromEntries(new URL(request.url).searchParams));
+      // A malformed branch is never read as "all my branches" (the file would hold more than asked).
+      if (params.branchProblem) return errorResponse("validation.invalid");
       authorize(session, "read", "tuition", params.branchId);
       if (params.dateProblem) return errorResponse("validation.invalid");
       const scope = branchScopeFromSelection(session, await readBranchCookie());

@@ -54,7 +54,7 @@ export async function buildLedgerExportFile(
   now: Date = new Date(),
 ): Promise<LedgerExportFile> {
   const data = await exportTuitionLedger(tx, filter);
-  await recordLedgerExport(tx, filter, { rows: data.items.length, truncated: data.truncated }, request);
+  await recordLedgerExport(tx, filter, { items: data.items, truncated: data.truncated }, request);
   const today = todayIn(await tenantTimeZone(tx, tenantId), now);
   return {
     bytes: writeXlsx([ledgerSheet(data, labels)]),

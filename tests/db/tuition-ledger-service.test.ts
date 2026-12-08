@@ -1,6 +1,6 @@
 // Tuition ledger entry-point helpers (issue #89), against the seeded database as the APP role.
 // Every test runs in a rolled-back transaction.
-// * AC4: the export file is built and `ledger.exported` written once, in the same transaction.
+// * AC4: the export file is built and `ledger.exported` written once per exported branch, in the same transaction.
 // * AC5: "all branches" resolves to the user's own branches only; a role keeps only branches where it reads tuition.
 // * AC6: HR and teachers have no tuition read right (the entry points answer 403 before any lookup).
 // * Filter options (course, salesperson) come from the center's data.
@@ -70,30 +70,33 @@ describe("ledgerBranchIds (AC5, AC6)", () => {
 });
 
 describe("buildLedgerExportFile (AC4)", () => {
-  it("writes the Excel file with Vietnamese headers and ledger.exported exactly once", async () => {
+  it("writes the Excel file with Vietnamese headers and ledger.exported once per exported branch", async () => {
     const filter = ledgerFilter(parseLedgerParams({ enrolment: "all" }), [B1, B2]);
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const file = await buildLedgerExportFile(tx, A.id, filter, labels, undefined, new Date("2026-12-07T10:00:00Z"));
-      const entries = (await tx.execute(sql`select data from audit_log where action = 'ledger.exported'`)) as unknown as { data: Record<string, unknown> }[];
+      const entries = (await tx.execute(
+        sql`select branch_id::text as branch_id, data from audit_log where action = 'ledger.exported' order by branch_id`,
+      )) as unknown as { branch_id: string | null; data: { rows: number } & Record<string, unknown> }[];
       return { file, entries };
     });
     expect(r.file.fileName).toBe("so-hoc-phi-20261207.xlsx");
     expect(r.file.rows).toBeGreaterThan(0);
-    expect(r.entries).toHaveLength(1);
-    expect(r.entries[0].data).toMatchObject({ rows: r.file.rows, truncated: false, branchCount: 2 });
+    expect(r.entries.map((e) => e.branch_id)).toEqual([B1, B2].sort());
+    for (const e of r.entries) expect(e.data).toMatchObject({ truncated: false, branchCount: 2 });
+    expect(r.entries.reduce((n, e) => n + e.data.rows, 0)).toBe(r.file.rows);
     const files = unzipSync(r.file.bytes);
     expect(strFromU8(files["xl/sharedStrings.xml"])).toContain("Học phí áp dụng");
     expect(strFromU8(files["xl/sharedStrings.xml"])).toContain("Tổng cộng");
   });
 
-  it("an empty branch list exports an empty file and still records the export", async () => {
+  it("an empty branch list exports an empty file and writes no entry (no branch to file it under; never a no-branch entry)", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const file = await buildLedgerExportFile(tx, A.id, ledgerFilter(parseLedgerParams({}), []), labels);
       const n = (await tx.execute(sql`select count(*)::int as n from audit_log where action = 'ledger.exported'`)) as unknown as { n: number }[];
       return { file, n: n[0].n };
     });
     expect(r.file.rows).toBe(0);
-    expect(r.n).toBe(1);
+    expect(r.n).toBe(0);
   });
 });
 
