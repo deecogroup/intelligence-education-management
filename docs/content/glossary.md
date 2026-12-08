@@ -315,6 +315,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `sessionDate` / `amount` | (variables) | | Formatted with the rules below. |
 | `oneTimeCode` | Mã xác nhận | OTP, mã xác thực | |
 | `signIn` / `signOut` | Đăng nhập / Đăng xuất | Login | |
+| `portalLink` | Liên kết đăng nhập | Link, đường dẫn | The link in a Zalo or SMS message that opens the portal. Single use, expires. Say "liên kết". |
 | `zaloOa` | Zalo OA | | Brand name, keep as is. |
 | `message` | Tin nhắn | | |
 | `messageTemplate` | Mẫu tin nhắn | Template | |

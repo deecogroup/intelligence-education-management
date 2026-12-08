@@ -37,7 +37,20 @@ describe("ipRateLimitBucket", () => {
 
   it("keeps IPv4-mapped IPv6 addresses on their own, not in one shared /64", () => {
     expect(ipRateLimitBucket("::ffff:203.0.113.9")).toBe("::ffff:203.0.113.9/128");
-    expect(ipRateLimitBucket("::ffff:cb00:7109")).toBe("::ffff:cb00:7109/128");
+    expect(ipRateLimitBucket("::ffff:cb00:7109")).toBe("::ffff:203.0.113.9/128");
+  });
+
+  it("writes IPv4-mapped IPv6 addresses in one canonical form, whatever the spelling", () => {
+    for (const spelling of [
+      "::ffff:a00:1",
+      "::FFFF:A00:1",
+      "::ffff:10.0.0.1",
+      "0:0:0:0:0:ffff:a00:1",
+      "0000:0000:0000:0000:0000:ffff:0a00:0001",
+      "0:0:0:0:0:FFFF:10.0.0.1",
+    ]) {
+      expect(ipRateLimitBucket(spelling)).toBe("::ffff:10.0.0.1/128");
+    }
   });
 
   it("returns null for an unknown or malformed IP", () => {
