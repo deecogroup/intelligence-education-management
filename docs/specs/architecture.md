@@ -331,7 +331,7 @@ Staff sign-in uses tables from two migrations: `0004_schema_v2_records` (`sessio
   later is a `SECURITY DEFINER` lookup by token hash.
 - **Without a trusted proxy (`TRUSTED_PROXY_HOPS=0`) the per-IP limit is off**; the server logs
   a warning on the first sign-in in production.
-- **`invited` users** are recorded as `account_not_active` (issue #54, `0023`), `disabled`
+- **`invited` users** are recorded as `account_not_active` (issue #54, `0024`), `disabled`
   users as `account_disabled`. The person signing in gets the same generic answer for both.
 
 ## 3. Migrations
@@ -1185,7 +1185,7 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
   only), `previousStatus`, `duplicateOverridden`. The rollback refuses while such entries exist.
 - Tested as `iem_app` in `tests/db/manual-enrolment.test.ts`.
 
-### Migrated: sign-in reason for invited users (issue #54, `drizzle/0023_sign_in_not_active_reason.sql`)
+### Migrated: sign-in reason for invited users (issue #54, `drizzle/0024_sign_in_not_active_reason.sql`)
 
 - Journal order: idx 21 after 0021_manual_enrolment (snapshot `prevId` = 0021's). File number
   0022 is reserved by the student-care migration in flight; whichever merges second takes the
@@ -1199,7 +1199,7 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
   `PORTAL_SIGN_IN_FAILURE_REASONS` includes it by spreading, but portal sign-in never produces
   it: portal accounts have no `invited` status.
 - Rollback rewrites `login_attempt` rows with `account_not_active` to `account_disabled` (what
-  was recorded for invited users before 0023; rate-limit counts are unchanged), the one place a
+  was recorded for invited users before 0024; rate-limit counts are unchanged), the one place a
   migration updates `login_attempt`, as the owner with FORCE RLS lifted in the same transaction.
   `audit_log` entries keep `account_not_active`: audit history is never rewritten.
 - Tested in `tests/db/auth.test.ts` (invited user) and `tests/db/auth-tables.test.ts`

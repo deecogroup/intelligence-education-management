@@ -290,7 +290,7 @@ export type GuardianAuditField = (typeof GUARDIAN_AUDIT_FIELDS)[number];
 /**
  * Why a sign-in failed (`auth.sign_in_failed` metadata.reason and login_attempt.reason, whose
  * CHECK is generated from this list). Never the password itself. `account_disabled`: the account
- * is `disabled`; `account_not_active`: the account is still `invited` (issue #54, 0023). Both are
+ * is `disabled`; `account_not_active`: the account is still `invited` (issue #54, 0024). Both are
  * recorded only; the person signing in gets the same generic answer for every reason.
  */
 export const SIGN_IN_FAILURE_REASONS = [

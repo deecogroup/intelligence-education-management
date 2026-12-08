@@ -5,7 +5,7 @@
 -- same generic answer either way. audit_log metadata has no CHECK on reasons (the list is
 -- enforced by the application, src/lib/audit/metadata.ts), and portal accounts have no
 -- 'invited' status, so nothing else changes.
--- Rollback: drizzle/down/0023_sign_in_not_active_reason.sql (reversible; rewrites
+-- Rollback: drizzle/down/0024_sign_in_not_active_reason.sql (reversible; rewrites
 -- 'account_not_active' attempts to 'account_disabled', the reason recorded for invited users
 -- before this migration).
 ALTER TABLE "login_attempt" DROP CONSTRAINT "login_attempt_reason_check";--> statement-breakpoint
