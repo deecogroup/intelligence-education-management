@@ -233,7 +233,7 @@ export function CorrectPaymentDialog({ payment, today, backdateNoteDays }: { pay
             {!confirm ? (
               <DialogFooter>
                 <Button type="button" variant="outline" className="h-touch md:h-10" disabled={pending} onClick={() => openChange(false)}>
-                  {t("cancel")}
+                  {tc("dismiss")}
                 </Button>
                 <Button type="submit" className="h-touch md:h-10" disabled={pending} data-testid="correct-payment-save">
                   {pending ? tc("submitting") : tc("submit")}

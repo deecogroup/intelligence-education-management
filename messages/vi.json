@@ -2017,6 +2017,7 @@
       "intro": "Khoản thanh toán cũ được hủy và một khoản thay thế được ghi nhận với số liệu đã sửa, cùng một phiếu thu mới. Phiếu thu cũ được giữ và hiển thị là đã hủy.",
       "reason": "Lý do sửa",
       "reasonHint": "Bắt buộc, tối đa 500 ký tự. Lý do được lưu cùng khoản thanh toán cũ.",
+      "dismiss": "Không sửa",
       "submit": "Lưu thay đổi",
       "submitting": "Đang lưu…",
       "doneTitle": "Đã sửa thanh toán",
