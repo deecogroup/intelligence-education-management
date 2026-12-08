@@ -342,8 +342,11 @@ CREATE POLICY follow_up_task_insert ON follow_up_task AS RESTRICTIVE FOR INSERT
   WITH CHECK (app_can_see_follow_up(branch_id, assigned_user_id, true));
 --> statement-breakpoint
 -- The app role inserts renewal tasks only (contract: staff INSERT is renewal only). Overdue
--- tasks come from app_follow_up_overdue_sync (owner role), so no staff member can pre-empt the
--- job with an invented overdue_since; follow_up_task_guard says so first (follow_up_task_kind).
+-- tasks come only from app_follow_up_overdue_sync (SECURITY DEFINER, runs as the owner role);
+-- follow_up_task_guard says so first (follow_up_task_kind). A user may run the sync only as of
+-- today in the tenant time zone (follow_up_sync_as_of), and an overdue task cannot be marked done
+-- before its overdue_since (follow_up_task_not_yet_overdue), so no staff member can pre-empt the
+-- job with an invented overdue_since or churn open tasks with a past date.
 CREATE POLICY follow_up_task_app_insert ON follow_up_task AS RESTRICTIVE FOR INSERT TO iem_app
   WITH CHECK (kind = 'renewal');
 --> statement-breakpoint
@@ -1519,7 +1522,9 @@ GRANT EXECUTE ON FUNCTION app_enrolment_paused_on(uuid, date) TO iem_app;
 -- (42501 follow_up_task_kind; the app role also has follow_up_task_app_insert). Any assignment
 -- (insert or change) names a user app_follow_up_assignable() accepts at the task's branch
 -- (23514 follow_up_task_assignee). Afterwards: the subject never changes; a done or closed task
--- is final; sales may only record the outcome and mark their task done (42501
+-- is final; an overdue task is not marked done while its overdue_since is later than today in the
+-- tenant time zone (23514 follow_up_task_not_yet_overdue; defence in depth with
+-- follow_up_sync_as_of, since done is final for its instalment); sales may only record the outcome and mark their task done (42501
 -- follow_up_task_sales); 'closed' is set by the system actor (the overdue job) or the owner, a
 -- branch manager or an accountant; outcome, done and closed stamps are the database's.
 CREATE FUNCTION follow_up_task_guard() RETURNS trigger
@@ -1564,6 +1569,12 @@ BEGIN
     RAISE EXCEPTION 'a done or closed task does not change'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'follow_up_task_final';
   END IF;
+  IF NEW.kind = 'overdue' AND NEW.status = 'done'
+     AND NEW.overdue_since > (SELECT (pg_catalog.now() AT TIME ZONE t.time_zone)::date
+                                FROM public.tenant t WHERE t.id = NEW.tenant_id) THEN
+    RAISE EXCEPTION 'an overdue task is not done before its instalment is overdue'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'follow_up_task_not_yet_overdue';
+  END IF;
   IF v_role = 'sales' AND (NEW.assigned_user_id IS DISTINCT FROM OLD.assigned_user_id
                            OR NEW.due_on IS DISTINCT FROM OLD.due_on OR NEW.status = 'closed') THEN
     RAISE EXCEPTION 'sales record the outcome and mark their own task done only'
@@ -1593,7 +1604,11 @@ CREATE TRIGGER follow_up_task_guard BEFORE INSERT OR UPDATE ON follow_up_task
 -- app_follow_up_overdue_sync (#118 AC1, AC2, AC5): run daily by the overdue job as the system actor
 -- (every branch of its tenant), or by the owner, a branch manager or an accountant for their
 -- branches (e.g. right after a payment, so tasks close at once). As of p_as_of (tenant calendar;
--- NULL = today there), for the active enrolments of the context's branches:
+-- NULL = today there). Only the system actor may pass another date (backfill, tests); a user
+-- passes NULL or today, else 42501 follow_up_sync_as_of, so nobody can open tasks for future
+-- instalments (done is final for its instalment) or close and reopen every open task with a past
+-- date. due_on is never later than today (least(p_as_of, today)). For the active enrolments of the
+-- context's branches:
 -- * an enrolment with something overdue (app_tuition_overdue_rows) and no open overdue task, and no
 --   task marked done for the same oldest unpaid due date (overdue_since), gets one open task due
 --   that day, assigned to the credited salesperson when app_follow_up_assignable() accepts them
@@ -1619,6 +1634,7 @@ DECLARE
   v_tenant uuid := public.app_current_tenant_id();
   v_actor text := public.app_current_actor_type();
   v_as_of date;
+  v_today date;
   v_ids uuid[];
 BEGIN
   IF v_tenant IS NULL OR NOT (coalesce(v_actor = 'system', false)
@@ -1627,8 +1643,13 @@ BEGIN
     RAISE EXCEPTION 'overdue follow-ups are synced by the system or a manager'
       USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'follow_up_sync_role';
   END IF;
-  SELECT coalesce(p_as_of, (pg_catalog.now() AT TIME ZONE t.time_zone)::date) INTO v_as_of
+  SELECT (pg_catalog.now() AT TIME ZONE t.time_zone)::date INTO v_today
     FROM public.tenant t WHERE t.id = v_tenant;
+  IF p_as_of IS NOT NULL AND p_as_of IS DISTINCT FROM v_today AND v_actor <> 'system' THEN
+    RAISE EXCEPTION 'only the overdue job syncs follow-ups as of another day'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'follow_up_sync_as_of';
+  END IF;
+  v_as_of := coalesce(p_as_of, v_today);
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('follow_up_overdue:' || v_tenant::text, 0));
   SELECT coalesce(pg_catalog.array_agg(e.id), '{}'::uuid[]) INTO v_ids
     FROM public.enrolment e
@@ -1648,7 +1669,7 @@ BEGIN
                       WHERE u.tenant_id = v_tenant AND u.role = 'branch_manager' AND u.status = 'active'
                         AND ub.branch_id = e.branch_id
                       ORDER BY u.id LIMIT 1)),
-           v_as_of, od.overdue_since
+           least(v_as_of, v_today), od.overdue_since
       FROM od
       JOIN public.enrolment e ON e.tenant_id = v_tenant AND e.id = od.enrolment_id
      WHERE NOT EXISTS (SELECT 1 FROM public.follow_up_task t

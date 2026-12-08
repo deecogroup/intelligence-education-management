@@ -7,10 +7,14 @@
 // tuition table (directly, or through any chain of public functions) and does not refuse every
 // actor but a signed-in user must be on the allowlist, or CI fails.
 //
-// Detection is textual (function sources), on purpose conservative: table names after
-// FROM/JOIN/UPDATE/INTO, function names followed by "(", comments included. The "user only" gate
-// is the usual first check `app_current_actor_type() IS DISTINCT FROM 'user'`. A probe definer
-// created in a rolled-back transaction proves the detector flags a new ungated reader.
+// Detection is textual (function sources with SQL comments stripped), on purpose conservative:
+// table names after FROM/JOIN/UPDATE/INTO (quoted or schema-qualified too), function names
+// followed by "(". A definer counts as gated to signed-in users only when the FIRST statement of
+// its PL/pgSQL body is `IF ... THEN RAISE` whose condition is an OR chain with
+// `app_current_actor_type() IS DISTINCT FROM 'user'` as one top-level term; a gate in a comment,
+// later in the body, or under an AND does not count. (DECLARE initialisers run before that gate;
+// none of ours reads tuition, and a reviewer must keep it so.) Probe definers created in a
+// rolled-back transaction prove the detector flags new ungated readers.
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -31,19 +35,97 @@ const ALLOWLIST: Record<string, string> = {
 
 type Fn = { name: string; src: string; definer: boolean };
 
-const USER_ONLY = /app_current_actor_type\(\)\s+IS\s+DISTINCT\s+FROM\s+'user'/i;
+const GATE_TERM = /^\(*\s*(public\s*\.\s*)?"?app_current_actor_type"?\s*\(\s*\)\s+IS\s+DISTINCT\s+FROM\s+'user'\s*\)*$/i;
+
+/** The source with -- and block comments removed; string literals and quoted names kept. */
+function stripSqlComments(src: string): string {
+  let out = "";
+  for (let i = 0; i < src.length; ) {
+    const c = src[i];
+    if (c === "'" || c === '"') {
+      let j = i + 1;
+      while (j < src.length) {
+        if (src[j] === c && src[j + 1] === c) j += 2;
+        else if (src[j] === c) break;
+        else j++;
+      }
+      out += src.slice(i, j + 1);
+      i = j + 1;
+    } else if (c === "-" && src[i + 1] === "-") {
+      while (i < src.length && src[i] !== "\n") i++;
+    } else if (c === "/" && src[i + 1] === "*") {
+      let depth = 1;
+      i += 2;
+      while (i < src.length && depth > 0) {
+        if (src[i] === "/" && src[i + 1] === "*") {
+          depth++;
+          i += 2;
+        } else if (src[i] === "*" && src[i + 1] === "/") {
+          depth--;
+          i += 2;
+        } else i++;
+      }
+      out += " ";
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+/** Top-level OR terms of a condition (parentheses and string literals respected). */
+function orTerms(cond: string): string[] {
+  const terms: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < cond.length; i++) {
+    const c = cond[i];
+    if (c === "'") {
+      i++;
+      while (i < cond.length && !(cond[i] === "'" && cond[i + 1] !== "'")) i += cond[i] === "'" ? 2 : 1;
+    } else if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if (depth === 0 && /^or\b/i.test(cond.slice(i)) && /\s/.test(cond[i - 1] ?? " ")) {
+      terms.push(cond.slice(start, i));
+      start = i + 2;
+    }
+  }
+  terms.push(cond.slice(start));
+  return terms.map((t) => t.trim());
+}
+
+/**
+ * True when the first statement of the (comment-free) PL/pgSQL body refuses every actor but a
+ * user. Compiler directives (#variable_conflict) may come first, and the gate may follow early
+ * exits that read nothing (`IF v_tenant IS NULL THEN RETURN; END IF;`).
+ */
+function gatedToUsers(src: string): boolean {
+  const body = /^\s*(?:#[^\n]*\n\s*)*(?:DECLARE\b[\s\S]*?)?\bBEGIN\b([\s\S]*)$/i.exec(src);
+  if (!body) return false;
+  let rest = body[1];
+  for (let m; (m = /^\s*IF\s+([^;]*?)\s+THEN\s+RETURN(\s+NULL)?\s*;\s*END\s+IF\s*;/i.exec(rest)); ) {
+    if (/\b(select|from)\b|\(/i.test(m[1])) return false;
+    rest = rest.slice(m[0].length);
+  }
+  const first = /^\s*IF\s+([\s\S]*?)\s+THEN\s+RAISE\b/i.exec(rest);
+  return !!first && orTerms(first[1]).some((t) => GATE_TERM.test(t));
+}
 
 /** Definers that reach a tuition table and are not gated to signed-in users, sorted. */
 function ungatedTuitionDefiners(fns: Fn[], tables: string[]): string[] {
-  const tableRe = new RegExp(`\\b(from|join|update|into)\\s+(public\\.)?"?(${tables.join("|")})\\b`, "i");
+  const tableRe = new RegExp(
+    `\\b(from|join|update|into)\\s+(only\\s+)?("?public"?\\s*\\.\\s*)?"?(${tables.join("|")})("|\\b)`,
+    "i",
+  );
   const byName = new Map<string, string[]>();
-  for (const f of fns) byName.set(f.name, [...(byName.get(f.name) ?? []), f.src]);
+  for (const f of fns) byName.set(f.name, [...(byName.get(f.name) ?? []), stripSqlComments(f.src)]);
   const names = [...byName.keys()];
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const calls = new Map(
     names.map((n) => [
       n,
-      names.filter((g) => g !== n && byName.get(n)!.some((s) => new RegExp(`\\b${escape(g)}\\s*\\(`).test(s))),
+      names.filter((g) => g !== n && byName.get(n)!.some((s) => new RegExp(`(\\b|")${escape(g)}"?\\s*\\(`).test(s))),
     ]),
   );
   const reaches = new Map(names.map((n) => [n, byName.get(n)!.some((s) => tableRe.test(s))]));
@@ -58,7 +140,7 @@ function ungatedTuitionDefiners(fns: Fn[], tables: string[]): string[] {
   }
   const definers = new Set(fns.filter((f) => f.definer).map((f) => f.name));
   return [...definers]
-    .filter((n) => reaches.get(n) && !byName.get(n)!.some((s) => USER_ONLY.test(s)))
+    .filter((n) => reaches.get(n) && !byName.get(n)!.every((s) => gatedToUsers(s)))
     .sort();
 }
 
@@ -106,6 +188,38 @@ describe("SECURITY DEFINER functions that read tuition outside a staff user's co
                              IF public.app_current_actor_type() IS DISTINCT FROM 'user' THEN RAISE EXCEPTION 'no'; END IF;
                              RETURN (SELECT sum(amount_vnd) FROM public.payment WHERE enrolment_id = p);
                            END $$`);
+        // Not gated: the gate only in a comment; the gate after a read; the gate under AND; a
+        // quoted, schema-qualified table name.
+        await tx.unsafe(`CREATE FUNCTION zz_probe_comment(p uuid) RETURNS bigint LANGUAGE plpgsql STABLE SECURITY DEFINER
+                           SET search_path = pg_catalog, public, pg_temp AS $$
+                           BEGIN
+                             -- IF public.app_current_actor_type() IS DISTINCT FROM 'user' THEN RAISE EXCEPTION 'no'; END IF;
+                             RETURN (SELECT sum(amount_vnd) FROM public.payment WHERE enrolment_id = p);
+                           END $$`);
+        await tx.unsafe(`CREATE FUNCTION zz_probe_late(p uuid) RETURNS bigint LANGUAGE plpgsql STABLE SECURITY DEFINER
+                           SET search_path = pg_catalog, public, pg_temp AS $$
+                           DECLARE v bigint;
+                           BEGIN
+                             SELECT sum(amount_vnd) INTO v FROM public.payment WHERE enrolment_id = p;
+                             IF public.app_current_actor_type() IS DISTINCT FROM 'user' THEN RETURN v; END IF;
+                             RETURN 0;
+                           END $$`);
+        await tx.unsafe(`CREATE FUNCTION zz_probe_and(p uuid) RETURNS bigint LANGUAGE plpgsql STABLE SECURITY DEFINER
+                           SET search_path = pg_catalog, public, pg_temp AS $$
+                           BEGIN
+                             IF p IS NULL AND public.app_current_actor_type() IS DISTINCT FROM 'user' THEN RAISE EXCEPTION 'no'; END IF;
+                             RETURN (SELECT sum(amount_vnd) FROM public.payment WHERE enrolment_id = p);
+                           END $$`);
+        await tx.unsafe(`CREATE FUNCTION zz_probe_quoted(p uuid) RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER
+                           SET search_path = pg_catalog, public, pg_temp
+                           AS $$ SELECT sum(amount_vnd) FROM "public"."payment" WHERE enrolment_id = p $$`);
+        // Gated: an OR chain with the gate as a top-level term.
+        await tx.unsafe(`CREATE FUNCTION zz_probe_or(p uuid) RETURNS bigint LANGUAGE plpgsql STABLE SECURITY DEFINER
+                           SET search_path = pg_catalog, public, pg_temp AS $$
+                           BEGIN
+                             IF p IS NULL OR public.app_current_actor_type() IS DISTINCT FROM 'user' THEN RAISE EXCEPTION 'no'; END IF;
+                             RETURN (SELECT sum(amount_vnd) FROM public.payment WHERE enrolment_id = p);
+                           END $$`);
         const { fns, tables } = await catalog(tx);
         found = ungatedTuitionDefiners(fns, tables);
         throw new Done();
@@ -115,6 +229,8 @@ describe("SECURITY DEFINER functions that read tuition outside a staff user's co
       });
     expect(found).toContain("zz_probe_definer");
     expect(found).not.toContain("zz_probe_gated");
+    expect(found).not.toContain("zz_probe_or");
+    for (const f of ["zz_probe_comment", "zz_probe_late", "zz_probe_and", "zz_probe_quoted"]) expect(found).toContain(f);
     expect(found).not.toContain("zz_probe_helper"); // not a definer
   });
 });

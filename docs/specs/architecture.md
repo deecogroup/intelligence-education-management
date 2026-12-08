@@ -3082,6 +3082,12 @@ A requested or rejected refund counts nowhere.
 - **Overdue follow-up tasks are created by one definer, `app_follow_up_overdue_sync(as_of)`.** It
   is run daily by the job as `system`, or by owner/branch manager/accountant for their branches
   (e.g. right after a payment).
+  - Only the `system` actor may pass a date other than today; a user passes `NULL` or today in
+    the tenant time zone, else 42501 `follow_up_sync_as_of`. A future date would open tasks for
+    instalments not yet overdue (and done is final for its instalment); a past date would close
+    and reopen every open task. `due_on` is `least(as_of, today)`.
+  - An overdue task cannot be marked done while its `overdue_since` is later than today (tenant
+    time zone): 23514 `follow_up_task_not_yet_overdue` (defence in depth).
   - One open overdue task per enrolment (partial unique).
   - One task per episode: (enrolment, `overdue_since`) is unique among open and done overdue
     tasks (partial unique `WHERE kind = 'overdue' AND status <> 'closed'`), so a task marked
@@ -3202,15 +3208,16 @@ Pause — #123, no definer: write the `pause` table directly through the policie
 app_follow_up_overdue_sync(p_as_of date) -> (follow_up_task_id, enrolment_id, branch_id, change 'created'|'closed')
 ```
 
-The job writes one `follow_up_task.created` / `.closed` audit entry per returned row. Error:
-`follow_up_sync_role`. Tasks are edited through the table:
+The job writes one `follow_up_task.created` / `.closed` audit entry per returned row. Errors:
+`follow_up_sync_role`, `follow_up_sync_as_of` (42501: a user passed a date other than today;
+the app passes `NULL`). Tasks are edited through the table:
 - `UPDATE` columns: `assigned_user_id, due_on, status, outcome`, with `version`;
 - `INSERT` of `renewal` tasks by staff (an `overdue` insert is refused).
 - Assignee pickers list users for which `app_follow_up_assignable(user_id, branch_id)` (invoker,
   boolean) is true.
 
 Errors: `follow_up_task_sales` 42501, `follow_up_task_kind` 42501, `follow_up_task_assignee`
-23514, `follow_up_task_final`, `follow_up_task_immutable`.
+23514, `follow_up_task_final`, `follow_up_task_immutable`, `follow_up_task_not_yet_overdue` 23514.
 
 Overdue readers — #118 list, #120 block. Invoker, tuition roles:
 

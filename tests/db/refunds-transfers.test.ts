@@ -556,7 +556,9 @@ describe("pauses (#123)", () => {
 // ===== Overdue follow-up tasks ====================================================================
 describe("overdue follow-up tasks (#118)", () => {
   type Change = { follow_up_task_id: string; enrolment_id: string; branch_id: string; change: string };
-  const sync = (asOf = "2030-01-01") => sql`select * from app_follow_up_overdue_sync(${asOf}::date)`;
+  const sync = (asOf: string | null = "2030-01-01") => sql`select * from app_follow_up_overdue_sync(${asOf}::date)`;
+  const today = async (tx: Tx) =>
+    (await one<{ d: string }>(tx, sql`select (now() at time zone time_zone)::date::text as d from tenant where id = ${A.id}`)).d;
 
   it("the job opens one task per overdue enrolment, assigned to the salesperson or else the branch manager, and closes it when paid", async () => {
     const r = await asSystem(async (tx) => {
@@ -566,18 +568,20 @@ describe("overdue follow-up tasks (#118)", () => {
         sql`select enrolment_id, assigned_user_id, due_on::text, overdue_since::text from follow_up_task where kind = 'overdue' order by enrolment_id`,
       );
       const again = await rows<Change>(tx, sync());
+      const day = await today(tx);
       // Paid in full (as the owner, in the same transaction): the next run closes the task.
       await as(tx, seeded("owner"));
       await tx.execute(sql`select * from app_record_payment(${E1.id}::uuid, ${SECOND1}::bigint, 'cash', ${NOW}::timestamptz, null::text, false, ${randomUUID()}::uuid)`);
       await as(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
       const closed = await rows<Change>(tx, sync());
-      return { created, tasks, again, closed };
+      return { created, tasks, again, closed, day };
     });
     expect(r.created.map((c) => [c.enrolment_id, c.change]).sort()).toEqual([[E1.id, "created"], [E2.id, "created"]].sort());
     const t1 = r.tasks.find((t) => t.enrolment_id === E1.id)!;
     const t2 = r.tasks.find((t) => t.enrolment_id === E2.id)!;
     // Sales work at branch 2 only: E1 (branch 1) goes to the branch-1 manager.
-    expect(t1).toMatchObject({ assigned_user_id: userId("branch_manager"), due_on: "2030-01-01", overdue_since: PAY1.instalments[1].dueDate });
+    // due_on is never later than today, even when the job runs as of a later date.
+    expect(t1).toMatchObject({ assigned_user_id: userId("branch_manager"), due_on: r.day, overdue_since: PAY1.instalments[1].dueDate });
     expect(t2).toMatchObject({ assigned_user_id: userId("sales"), overdue_since: PAY2.instalments[1].dueDate });
     expect(r.again).toEqual([]);
     expect(r.closed).toEqual([expect.objectContaining({ enrolment_id: E1.id, change: "closed" })]);
@@ -701,16 +705,60 @@ describe("overdue follow-up tasks (#118)", () => {
 
   it("a branch manager syncs their branch only; teachers, HR and sales cannot sync", async () => {
     const r = await inRollback(seeded("branch_manager"), async (tx) => {
-      const created = await rows<Change>(tx, sync());
+      const created = await rows<Change>(tx, sync(null));
       const out: Record<string, string | undefined> = {};
       for (const role of ["teacher", "hr", "sales"] as const) {
         await as(tx, seeded(role));
-        out[role] = (await fails(tx, sync())).constraint;
+        out[role] = (await fails(tx, sync(null))).constraint;
       }
       return { created: created.map((c) => c.branch_id), out };
     });
     expect(r.created).toEqual([B1]);
     expect(r.out).toEqual({ teacher: "follow_up_sync_role", hr: "follow_up_sync_role", sales: "follow_up_sync_role" });
+  });
+
+  it("users sync as of today only; only the job passes another date; a task is not done before its instalment is overdue", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const day = await today(tx);
+      // E1's unpaid instalment moves to the far future: nothing of E1 is overdue today.
+      const due = await rows<{ id: string; amount_vnd: string }>(
+        tx,
+        sql`select id, amount_vnd from payment_schedule where enrolment_id = ${E1.id} and status = 'due' order by sequence`,
+      );
+      const { s } = await one<{ s: string }>(tx, sql`select app_payment_schedule_stamp(${E1.id}::uuid) as s`);
+      const items = due.map((x, i) => ({ id: x.id, dueDate: i === due.length - 1 ? "2099-06-01" : "2026-06-01", amountVnd: Number(x.amount_vnd) }));
+      await tx.execute(sql`select * from app_replace_payment_schedule(${E1.id}::uuid, ${s}, ${JSON.stringify(items)}::jsonb)`);
+      await as(tx, seeded("branch_manager"));
+      const future = await fails(tx, sync("2099-07-01"));
+      const past = await fails(tx, sync("2026-01-01"));
+      await as(tx, seeded("owner"));
+      const ownerFuture = await fails(tx, sync("2099-07-01"));
+      await as(tx, seeded("accountant"));
+      const accountantPast = await fails(tx, sync("2026-01-01"));
+      await as(tx, seeded("branch_manager"));
+      const asToday = await rows<Change>(tx, sync(day)); // today, spelled out, is allowed
+      const asNull = await rows<Change>(tx, sync(null));
+      const noTask = (await one<{ n: number }>(tx, sql`select count(*)::int as n from follow_up_task where kind = 'overdue'`)).n;
+      // The job may pass a date (backfill); the task is still due today at the latest.
+      await as(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
+      const job = await rows<Change>(tx, sync("2099-07-01"));
+      const task = await one<{ id: string; due_on: string; overdue_since: string }>(
+        tx,
+        sql`select id, due_on::text, overdue_since::text from follow_up_task where kind = 'overdue' and enrolment_id = ${E1.id} and status = 'open'`,
+      );
+      await as(tx, seeded("branch_manager"));
+      const done = await fails(tx, sql`update follow_up_task set outcome = 'Đã gọi (mẫu)', status = 'done' where id = ${task.id}`);
+      await tx.execute(sql`update follow_up_task set outcome = 'Đã gọi (mẫu)' where id = ${task.id}`); // the outcome alone is fine
+      const status = (await one<{ status: string }>(tx, sql`select status from follow_up_task where id = ${task.id}`)).status;
+      return { day, future, past, ownerFuture, accountantPast, asToday, asNull, noTask, job, task, done, status };
+    });
+    for (const f of [r.future, r.past, r.ownerFuture, r.accountantPast]) expect(f).toMatchObject({ code: "42501", constraint: "follow_up_sync_as_of" });
+    expect([...r.asToday, ...r.asNull].filter((c) => c.enrolment_id === E1.id)).toEqual([]);
+    expect(r.noTask).toBe(0);
+    expect(r.job).toContainEqual(expect.objectContaining({ enrolment_id: E1.id, change: "created" }));
+    expect(r.task).toMatchObject({ due_on: r.day, overdue_since: "2099-06-01" });
+    expect(r.done).toMatchObject({ code: "23514", constraint: "follow_up_task_not_yet_overdue" });
+    expect(r.status).toBe("open");
   });
 });
 
