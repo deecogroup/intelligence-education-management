@@ -15,9 +15,11 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/db/migrate.mts",
     "db:rollback": "tsx --env-file-if-exists=.env.local scripts/db/rollback.mts",
+    "db:sync-templates": "tsx --env-file-if-exists=.env.local scripts/db/sync-message-templates.mts",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/db/seed.mts",
     "seed": "pnpm db:seed",
-    "seed:fixtures": "tsx scripts/fixtures/generate.mts"
+    "seed:fixtures": "tsx scripts/fixtures/generate.mts",
+    "content:messages": "tsx scripts/content/message-templates.mts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
