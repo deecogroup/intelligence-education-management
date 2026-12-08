@@ -495,9 +495,11 @@ describe("app_import_used_records() for kind 'syllabus'", () => {
         sql`select id from class_session where class_id = ${B1_CLASS.id} and status = 'scheduled' order by sequence_no limit 2`,
       );
       await tx.execute(sql`update class_session set syllabus_lesson_id = ${job.created[0]}, status = 'taught' where id = ${s1.id}`);
-      await tx.execute(sql`update class_session set syllabus_lesson_id = ${job.created[1]} where id = ${s2.id}`);
+      // A report needs a taught session (0027): teach s2, report, then set it back so only the report counts.
+      await tx.execute(sql`update class_session set syllabus_lesson_id = ${job.created[1]}, status = 'taught' where id = ${s2.id}`);
       await tx.execute(sql`insert into lesson_report (tenant_id, branch_id, class_session_id, class_id, syllabus_lesson_id, topic)
           values (${A.id}, ${B1}, ${s2.id}, ${B1_CLASS.id}, ${job.created[1]}, 'Chủ đề (mẫu)')`);
+      await tx.execute(sql`update class_session set status = 'scheduled' where id = ${s2.id}`);
       return { job, used: await used(tx, job.jobId) };
     });
     expect(r.used).toEqual(

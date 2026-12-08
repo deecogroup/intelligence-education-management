@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { carryOverMissing, changedFields, fromStored, prefillForm, readCarryOver, saveLessonReportSchema, storedFromRow, toStored } from "./form";
+
+const SESSION = "00000000-0000-4000-8000-000000000001";
+const LESSON = "00000000-0000-4000-8000-000000000002";
+
+const input = (over: Record<string, unknown> = {}) => ({
+  sessionId: SESSION,
+  syllabusLessonId: LESSON,
+  version: null,
+  coverage: "full",
+  topic: "  Chào hỏi  (mẫu) ",
+  content: { vocabulary: "hello\r\nhi", grammar: "", skills: "nói" },
+  notCovered: [],
+  carryOverNote: "",
+  materials: [],
+  teacherNote: "",
+  ...over,
+});
+
+describe("saveLessonReportSchema", () => {
+  it("normalises texts and turns empty ones into null", () => {
+    const r = saveLessonReportSchema.parse(input());
+    expect(r.topic).toBe("Chào hỏi (mẫu)");
+    expect(r.content).toEqual({ vocabulary: "hello\nhi", grammar: null, skills: "nói" });
+    expect(r.teacherNote).toBeNull();
+    expect(r.carryOverNote).toBeNull();
+  });
+
+  it("requires a topic (AC5)", () => {
+    const r = saveLessonReportSchema.safeParse(input({ topic: "   " }));
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]).toMatchObject({ path: ["topic"], message: "validation.required" });
+  });
+
+  it("accepts http(s) links only and at most 20 materials", () => {
+    expect(saveLessonReportSchema.safeParse(input({ materials: [{ label: "x", url: "javascript:alert(1)" }] })).success).toBe(false);
+    expect(saveLessonReportSchema.safeParse(input({ materials: [{ label: "x", url: "https://example.com/a" }] })).success).toBe(true);
+    const many = Array.from({ length: 21 }, () => ({ label: "x", url: "https://example.com/" }));
+    expect(saveLessonReportSchema.safeParse(input({ materials: many })).success).toBe(false);
+  });
+
+  it("refuses unknown keys and reason codes", () => {
+    expect(saveLessonReportSchema.safeParse(input({ savedBy: SESSION })).success).toBe(false);
+    expect(saveLessonReportSchema.safeParse(input({ reasonCode: "because" })).success).toBe(false);
+    expect(saveLessonReportSchema.safeParse(input({ reasonCode: "entry_error" })).success).toBe(true);
+  });
+});
+
+describe("toStored / fromStored", () => {
+  it("keeps every part covered when the lesson was fully covered", () => {
+    const s = toStored(saveLessonReportSchema.parse(input({ notCovered: ["skills"], carryOverNote: "x" })));
+    expect(s).toMatchObject({ coverage: "full", coveredContent: { vocabulary: "hello\nhi", skills: "nói" }, carryOver: null });
+  });
+
+  it("moves the parts not covered to carry_over (AC3) and reads them back", () => {
+    const s = toStored(saveLessonReportSchema.parse(input({ coverage: "partial", notCovered: ["skills"], carryOverNote: "trang 5" })));
+    expect(s.coveredContent).toEqual({ vocabulary: "hello\nhi" });
+    expect(s.carryOver).toEqual({ skills: "nói", note: "trang 5" });
+    expect(carryOverMissing(s)).toBe(false);
+    const back = fromStored({ ...s, teacherNote: null });
+    expect(back.content).toEqual({ vocabulary: "hello\nhi", grammar: null, skills: "nói" });
+    expect(back.notCovered).toEqual(["skills"]);
+    expect(back.carryOverNote).toBe("trang 5");
+  });
+
+  it("needs a part or a note when partly covered", () => {
+    const s = toStored(saveLessonReportSchema.parse(input({ coverage: "partial", notCovered: ["grammar"] })));
+    // Grammar is empty: nothing is left to carry over.
+    expect(carryOverMissing(s)).toBe(true);
+  });
+});
+
+describe("prefillForm", () => {
+  const lesson = { id: LESSON, title: "Bài chào hỏi", vocabulary: "hello", grammar: "to be", skills: "nghe", materials: [{ label: "Sách", url: "https://example.com/b" }, { url: "ftp://x" }] };
+
+  it("starts from the session's lesson (AC1)", () => {
+    expect(prefillForm(lesson, null)).toEqual({
+      coverage: "full",
+      topic: "Bài chào hỏi",
+      content: { vocabulary: "hello", grammar: "to be", skills: "nghe" },
+      notCovered: [],
+      carryOverNote: null,
+      materials: [{ label: "Sách", url: "https://example.com/b" }],
+      teacherNote: null,
+    });
+  });
+
+  it("starts empty without a lesson (AC5)", () => {
+    expect(prefillForm(null, null)).toMatchObject({ topic: "", content: { vocabulary: null, grammar: null, skills: null }, materials: [] });
+  });
+
+  it("keeps only the parts left when the previous session left part of this lesson (AC3)", () => {
+    const f = prefillForm(lesson, { lessonId: LESSON, value: { parts: { grammar: "to be (phủ định)" }, note: null } });
+    expect(f.content).toEqual({ vocabulary: null, grammar: "to be (phủ định)", skills: null });
+  });
+
+  it("keeps the lesson's content when the carry-over is of another lesson or only a note", () => {
+    expect(prefillForm(lesson, { lessonId: SESSION, value: { parts: { grammar: "x" }, note: null } }).content.vocabulary).toBe("hello");
+    expect(prefillForm(lesson, { lessonId: LESSON, value: { parts: {}, note: "trang 5" } }).content.vocabulary).toBe("hello");
+  });
+});
+
+describe("readCarryOver", () => {
+  it("reads stored objects leniently", () => {
+    expect(readCarryOver(null)).toBeNull();
+    expect(readCarryOver({})).toBeNull();
+    expect(readCarryOver([1])).toBeNull();
+    expect(readCarryOver({ grammar: "a", other: 1 })).toEqual({ parts: { grammar: "a" }, note: null });
+  });
+});
+
+describe("changedFields", () => {
+  const base = toStored(saveLessonReportSchema.parse(input()));
+
+  it("lists every filled field of a new report", () => {
+    expect(changedFields(null, { ...base, syllabusLessonId: LESSON })).toEqual(["syllabusLessonId", "coverage", "topic", "coveredContent"]);
+    expect(changedFields(null, { ...base, coveredContent: {}, syllabusLessonId: null, teacherNote: "x" })).toEqual(["coverage", "topic", "teacherNote"]);
+  });
+
+  it("lists only what changed, and nothing for the same values", () => {
+    const stored = storedFromRow({ ...base, teacherNote: null });
+    expect(changedFields({ ...stored, syllabusLessonId: LESSON }, { ...base, syllabusLessonId: LESSON })).toEqual([]);
+    const partial = toStored(saveLessonReportSchema.parse(input({ coverage: "partial", notCovered: ["skills"] })));
+    expect(changedFields({ ...stored, syllabusLessonId: LESSON }, { ...partial, syllabusLessonId: LESSON })).toEqual(["coverage", "coveredContent", "carryOver"]);
+  });
+});

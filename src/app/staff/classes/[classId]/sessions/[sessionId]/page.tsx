@@ -1,4 +1,4 @@
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, NotebookPenIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -7,11 +7,13 @@ import { z } from "zod";
 import { AttendanceSheetView } from "@/components/attendance/attendance-sheet";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
 import { getAttendanceSheet } from "@/features/attendance/service";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, formatTimeRange } from "@/lib/format/date";
 import { checkPageAccess } from "@/lib/permissions";
+import { can } from "@/lib/permissions/map";
 
 // A session's attendance from the class detail (issue #41 AC5, AC7), desktop-first. Sales,
 // accountants and HR see the saved marks of their branches read-only, with why; the owner and
@@ -64,6 +66,14 @@ async function SessionAttendance({ params }: Pick<PageProps<"/staff/classes/[cla
           {tt("session.timeLine", { weekday: tt(`weekday.${s.weekday}` as never), date: formatDate(s.date), time: formatTimeRange(s.startTime, s.endTime) })}
         </p>
       </div>
+      {s.status !== "cancelled" && can(session, "read", "lesson_reports", s.branchId) && (
+        <Button asChild variant="outline" className="h-touch self-start md:h-10" data-testid="attendance-report-link">
+          <Link href={`/staff/classes/${s.classId}/sessions/${s.id}/report`}>
+            <NotebookPenIcon aria-hidden />
+            {t("reportLink")}
+          </Link>
+        </Button>
+      )}
       <AttendanceSheetView sheet={sheet} />
     </div>
   );
