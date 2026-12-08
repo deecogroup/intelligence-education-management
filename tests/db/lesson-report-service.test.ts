@@ -357,6 +357,14 @@ describe("exercises (#93)", () => {
     });
   });
 
+  it("a link with a space is a field error on that link, not a database error", async () => {
+    await rolledBack(async (tx) => {
+      const { ids } = await makeClass(tx, [{ status: "taught", when: "recent", lesson: 1 }]);
+      const r = await save(tx, ctx("teacher"), body(ids[0], { syllabusLessonId: lesson(1).id, exercises: [ex(), ex({ link: "https://example.com/tai lieu" })] }));
+      expect(r).toMatchObject({ ok: false, error: { code: "validation.invalid", fields: { "exercises.1.link": "syllabus.invalid_link" } } });
+    });
+  });
+
   it("HR reads no exercise; another teacher's are not found", async () => {
     await rolledBack(async (tx) => {
       const { ids } = await makeClass(tx, [{ status: "taught", when: "recent", lesson: 1, teacher: OTHER }]);

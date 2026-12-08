@@ -54,7 +54,10 @@ export const exerciseInputSchema = z.strictObject({
     .string()
     .trim()
     .transform((s) => (s === "" ? null : s))
-    .pipe(linkUrl.nullable()),
+    // The database's rule too (exercise_link_check): no whitespace anywhere.
+    .pipe(
+      linkUrl.regex(/^https?:\/\/\S+$/, "syllabus.invalid_link").nullable(),
+    ),
   dueDate: isoDay,
 });
 export type ExerciseInput = z.output<typeof exerciseInputSchema>;

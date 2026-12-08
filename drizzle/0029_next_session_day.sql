@@ -3,7 +3,7 @@
 -- audit action changes (the exercise names in lesson_report.saved/corrected metadata.fields are
 -- TS-only, LESSON_REPORT_AUDIT_FIELDS "exercises").
 -- architecture.md §4, "Migrated: exercise due date default".
--- Rollback: drizzle/down/0028_next_session_day.sql (reversible; drops the function).
+-- Rollback: drizzle/down/0029_next_session_day.sql (reversible; drops the function).
 --
 -- AC2: the due date defaults to the next session's date. The next session may be another
 -- teacher's (the caller is the substitute of this session, or the class teacher and the next one

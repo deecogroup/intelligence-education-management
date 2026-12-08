@@ -259,7 +259,7 @@ async function storedExercises(
   return lock ? await q.for("update") : await q;
 }
 
-/** The next session's local day (app_next_session_day, 0028), or null. */
+/** The next session's local day (app_next_session_day, 0029), or null. */
 async function nextSessionDay(
   tx: Tx,
   sessionId: string,
@@ -657,17 +657,16 @@ export async function saveLessonReport(
     if (c.code === "42501") return fail("lesson_report.closed");
     // Another save created the report meanwhile.
     if (c.code === "23505") return fail("conflict.stale");
-    // exercise_guard: the session moved later meanwhile; lesson_report_guard: the session is
-    // not taught (or was cancelled) meanwhile.
-    if (c.code === "23514")
-      return fail(
-        /exercise/.test(c.message ?? "")
-          ? "lesson_report.due_before_session"
-          : "lesson_report.attendance_first",
-        /exercise/.test(c.message ?? "")
-          ? { meta: { date: formatDay(sessionDay) } }
-          : undefined,
-      );
+    if (c.code === "23514") {
+      // exercise_guard: the session moved later meanwhile.
+      if (/cannot be due before its session/.test(c.message ?? ""))
+        return fail("lesson_report.due_before_session", {
+          meta: { date: formatDay(sessionDay) },
+        });
+      // lesson_report_guard: the session is not taught (or was cancelled) meanwhile.
+      if (/attendance first|cancelled session/.test(c.message ?? ""))
+        return fail("lesson_report.attendance_first");
+    }
     throw e;
   }
   return ok({ version: saved.version, created: !before, changed: true });

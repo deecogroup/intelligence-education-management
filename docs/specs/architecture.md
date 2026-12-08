@@ -1461,12 +1461,12 @@ app_lesson_report_prefill(p_class_session_id uuid)  -- SECURITY DEFINER; no row 
 lesson_report_relink() RETURNS trigger              -- SECURITY DEFINER; triggers lesson_report_lock_plan (BEFORE), lesson_report_relink (AFTER)
 ```
 
-### Migrated: exercise due date default (issue #93, `drizzle/0028_next_session_day.sql`)
+### Migrated: exercise due date default (issue #93, `drizzle/0029_next_session_day.sql`)
 
 The one database gap of the exercises on a lesson report (`exercise`, its RLS and
 `exercise_guard` exist since 0022): AC2's default due date, the next session's date. No table,
-column or audit action changes. Journal idx 27, tag `0028_next_session_day` (snapshot a copy
-chained to 0027's). Rollback `drizzle/down/0028_next_session_day.sql` drops the function (exact).
+column or audit action changes. Journal idx 27, tag `0029_next_session_day` (snapshot a copy
+chained to 0027's). Rollback `drizzle/down/0029_next_session_day.sql` drops the function (exact).
 Tested as `iem_app` in `tests/db/next-session-day.test.ts`.
 
 - **`app_next_session_day(p_class_session_id)`** (SECURITY DEFINER, VOLATILE, pinned

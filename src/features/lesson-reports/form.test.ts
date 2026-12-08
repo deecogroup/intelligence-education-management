@@ -254,54 +254,173 @@ describe("changedFields", () => {
 
 describe("exercises (#93)", () => {
   const EX = "00000000-0000-4000-8000-0000000000e1";
-  const planned = [{ title: "Bài tập 1", instructions: "Làm trang 5" }, { title: "Bài tập 2" }];
+  const planned = [
+    { title: "Bài tập 1", instructions: "Làm trang 5" },
+    { title: "Bài tập 2" },
+  ];
 
   it("a new report lists the planned exercises ticked with the default due date (AC1, AC2)", () => {
     expect(exerciseDrafts(null, planned, "2026-12-15")).toEqual([
-      { id: null, title: "Bài tập 1", instructions: "Làm trang 5", link: null, dueDate: "2026-12-15", ticked: true },
-      { id: null, title: "Bài tập 2", instructions: null, link: null, dueDate: "2026-12-15", ticked: true },
+      {
+        id: null,
+        title: "Bài tập 1",
+        instructions: "Làm trang 5",
+        link: null,
+        dueDate: "2026-12-15",
+        ticked: true,
+      },
+      {
+        id: null,
+        title: "Bài tập 2",
+        instructions: null,
+        link: null,
+        dueDate: "2026-12-15",
+        ticked: true,
+      },
     ]);
     expect(exerciseDrafts(null, "not an array", null)).toEqual([]);
   });
 
   it("a saved report lists its exercises ticked, then planned ones it lacks unticked", () => {
-    const stored = [{ id: EX, title: "Bài tập 1", instructions: null, link: "https://example.com/x", dueDate: "2026-12-20" }];
+    const stored = [
+      {
+        id: EX,
+        title: "Bài tập 1",
+        instructions: null,
+        link: "https://example.com/x",
+        dueDate: "2026-12-20",
+      },
+    ];
     expect(exerciseDrafts(stored, planned, null)).toEqual([
       { ...stored[0], ticked: true },
-      { id: null, title: "Bài tập 2", instructions: null, link: null, dueDate: null, ticked: false },
+      {
+        id: null,
+        title: "Bài tập 2",
+        instructions: null,
+        link: null,
+        dueDate: null,
+        ticked: false,
+      },
     ]);
   });
 
   it("plans inserts, updates of changed rows only, and deletes of unticked ones", () => {
     const stored = [
-      { id: EX, title: "A", instructions: null, link: null, dueDate: "2026-12-20", sortOrder: 1 },
-      { id: SESSION, title: "B", instructions: null, link: null, dueDate: "2026-12-20", sortOrder: 2 },
+      {
+        id: EX,
+        title: "A",
+        instructions: null,
+        link: null,
+        dueDate: "2026-12-20",
+        sortOrder: 1,
+      },
+      {
+        id: SESSION,
+        title: "B",
+        instructions: null,
+        link: null,
+        dueDate: "2026-12-20",
+        sortOrder: 2,
+      },
     ];
     const same = planExercises(stored, [
-      { id: EX, title: "A", instructions: null, link: null, dueDate: "2026-12-20" },
-      { id: SESSION, title: "B", instructions: null, link: null, dueDate: "2026-12-20" },
+      {
+        id: EX,
+        title: "A",
+        instructions: null,
+        link: null,
+        dueDate: "2026-12-20",
+      },
+      {
+        id: SESSION,
+        title: "B",
+        instructions: null,
+        link: null,
+        dueDate: "2026-12-20",
+      },
     ]);
     expect(exercisesChanged(same)).toBe(false);
     const p = planExercises(stored, [
-      { id: EX, title: "A", instructions: null, link: null, dueDate: "2026-12-21" },
-      { id: null, title: "C", instructions: null, link: null, dueDate: "2026-12-20" },
+      {
+        id: EX,
+        title: "A",
+        instructions: null,
+        link: null,
+        dueDate: "2026-12-21",
+      },
+      {
+        id: null,
+        title: "C",
+        instructions: null,
+        link: null,
+        dueDate: "2026-12-20",
+      },
     ]);
-    expect(p.updates.map((u) => [u.id, u.dueDate, u.sortOrder])).toEqual([[EX, "2026-12-21", 1]]);
+    expect(p.updates.map((u) => [u.id, u.dueDate, u.sortOrder])).toEqual([
+      [EX, "2026-12-21", 1],
+    ]);
     expect(p.inserts.map((u) => [u.title, u.sortOrder])).toEqual([["C", 2]]);
     expect(p.deletes).toEqual([SESSION]);
-    expect(planExercises(stored, [{ id: LESSON, title: "X", instructions: null, link: null, dueDate: "2026-12-20" }]).unknownIds).toBe(true);
+    expect(
+      planExercises(stored, [
+        {
+          id: LESSON,
+          title: "X",
+          instructions: null,
+          link: null,
+          dueDate: "2026-12-20",
+        },
+      ]).unknownIds,
+    ).toBe(true);
   });
 
   it("finds an exercise due before the session's day (AC3)", () => {
-    expect(firstDueBefore([{ dueDate: "2026-12-08" }, { dueDate: "2026-12-07" }], "2026-12-08")).toBe(1);
-    expect(firstDueBefore([{ dueDate: "2026-12-08" }, { dueDate: null }], "2026-12-08")).toBe(-1);
+    expect(
+      firstDueBefore(
+        [{ dueDate: "2026-12-08" }, { dueDate: "2026-12-07" }],
+        "2026-12-08",
+      ),
+    ).toBe(1);
+    expect(
+      firstDueBefore(
+        [{ dueDate: "2026-12-08" }, { dueDate: null }],
+        "2026-12-08",
+      ),
+    ).toBe(-1);
   });
 
   it("validates exercise input: title required, http(s) link or empty, a real date", () => {
-    const ex = (over: Record<string, unknown>) => saveLessonReportSchema.safeParse(input({ exercises: [{ id: null, title: "Bài", instructions: "", link: "", dueDate: "2026-12-10", ...over }] }));
-    expect(ex({}).data?.exercises[0]).toEqual({ id: null, title: "Bài", instructions: null, link: null, dueDate: "2026-12-10" });
+    const ex = (over: Record<string, unknown>) =>
+      saveLessonReportSchema.safeParse(
+        input({
+          exercises: [
+            {
+              id: null,
+              title: "Bài",
+              instructions: "",
+              link: "",
+              dueDate: "2026-12-10",
+              ...over,
+            },
+          ],
+        }),
+      );
+    expect(ex({}).data?.exercises[0]).toEqual({
+      id: null,
+      title: "Bài",
+      instructions: null,
+      link: null,
+      dueDate: "2026-12-10",
+    });
     expect(ex({ title: " " }).success).toBe(false);
     expect(ex({ link: "javascript:alert(1)" }).success).toBe(false);
+    // new URL() accepts a space; the database's exercise_link_check does not.
+    expect(
+      ex({ link: "https://example.com/a b" }).error?.issues[0],
+    ).toMatchObject({
+      path: ["exercises", 0, "link"],
+      message: "syllabus.invalid_link",
+    });
     expect(ex({ dueDate: "2026-02-30" }).success).toBe(false);
   });
 });

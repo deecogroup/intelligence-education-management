@@ -1,4 +1,4 @@
-// Migration 0028_next_session_day (issue #93 AC2): app_next_session_day(), the local date of the
+// Migration 0029_next_session_day (issue #93 AC2): app_next_session_day(), the local date of the
 // class's next non-cancelled session (walk order starts_at, sequence_no, id), the default due date
 // of the report's exercises, also when another teacher teaches that next session. Roles: the
 // session's teacher, its substitute, the class teacher whose next session is covered, another
@@ -222,10 +222,10 @@ describe("lesson report audit fields name exercises (#93, TS only)", () => {
   });
 });
 
-describe("rollback of 0028", () => {
+describe("rollback of 0029", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
-  const upSql = readFileSync(path.join(DIR, "0028_next_session_day.sql"), "utf8");
-  const downSql = readFileSync(path.join(DIR, "down", "0028_next_session_day.sql"), "utf8");
+  const upSql = readFileSync(path.join(DIR, "0029_next_session_day.sql"), "utf8");
+  const downSql = readFileSync(path.join(DIR, "down", "0029_next_session_day.sql"), "utf8");
   const count = async (tx: postgres.TransactionSql) =>
     (await tx`select count(*)::int as n from pg_proc where pronamespace = 'public'::regnamespace
               and proname = 'app_next_session_day'`)[0].n;
