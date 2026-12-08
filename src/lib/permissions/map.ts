@@ -61,6 +61,13 @@ export const PERMISSION_RESOURCES = [
    * teacher, any time for the owner and branch managers (defaults row 22).
    */
   "attendance",
+  /**
+   * The lesson report of a session (issue #92): what was taught, what carries over, the
+   * teacher's note. Teachers read and write their own sessions' (`own`: the session's teacher or
+   * substitute, decided per session by the database), writes inside the attendance window; the
+   * owner and branch managers correct at any time. HR reads none (defaults row 42).
+   */
+  "lesson_reports",
   /** Center settings (branding, rules, templates). */
   "settings",
   /** Staff accounts, roles and branch assignments. */
@@ -191,6 +198,14 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // The database checks the same (attendance_* policies, app_attendance_teacher_may_write).
   attendance: {
     read: { ...OFFICE, hr: "branch", teacher: "own" },
+    write: { owner: "all", branch_manager: "branch", teacher: "own" },
+  },
+  // Lesson reports (issue #92 AC2, AC6; 0022 app_can_read/write_lesson_report): the
+  // student-records roles of the branch read them, and the teacher or substitute of the session
+  // (the class teacher of a covered session reads only, defaults row 40). HR reads none. Writes:
+  // the effective teacher inside the attendance window, the owner and branch managers at any time.
+  lesson_reports: {
+    read: { ...OFFICE, teacher: "own" },
     write: { owner: "all", branch_manager: "branch", teacher: "own" },
   },
   // roles.md: settings and users belong to the owner.

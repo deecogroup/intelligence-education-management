@@ -609,6 +609,13 @@
       "lesson_taught": "Có bài học đã được dạy nên không xóa được. Hãy giữ lại bài học đó.",
       "invalid_link": "Đường dẫn phải bắt đầu bằng http:// hoặc https://.",
       "too_many_lessons": "Chương trình học có tối đa 300 bài học."
+    },
+    "lesson_report": {
+      "attendance_first": "Cần điểm danh buổi học này trước, rồi mới viết báo cáo buổi học.",
+      "closed": "Đã hết thời gian sửa báo cáo buổi học này. Vui lòng liên hệ quản lý chi nhánh nếu cần sửa.",
+      "reason_required": "Vui lòng chọn lý do sửa báo cáo rồi lưu lại.",
+      "carry_over_required": "Học chưa hết bài: hãy chọn phần chưa dạy hoặc ghi chú phần còn lại.",
+      "session_cancelled": "Buổi học này đã hủy nên không có báo cáo buổi học."
     }
   },
   "messageTemplates": {
@@ -1544,7 +1551,11 @@
       "attendanceOpensAt": "Điểm danh mở lúc {time} ngày {date}.",
       "attendanceClosed": "Đã hết thời gian điểm danh. Liên hệ quản lý chi nhánh nếu cần sửa.",
       "timeLine": "{weekday}, {date} · {time}",
-      "none": "Chưa có"
+      "none": "Chưa có",
+      "report": "Viết báo cáo buổi học",
+      "reportEdit": "Sửa báo cáo buổi học",
+      "reportView": "Xem báo cáo buổi học",
+      "reportAfterAttendance": "Báo cáo buổi học mở sau khi điểm danh."
     },
     "staff": {
       "title": "Lịch dạy",
@@ -1668,6 +1679,69 @@
       "family_request": "Theo yêu cầu của gia đình",
       "manager_decision": "Quản lý quyết định",
       "other": "Lý do khác"
+    },
+    "reportLink": "Báo cáo buổi học"
+  },
+  "lessonReport": {
+    "title": "Báo cáo buổi học",
+    "back": "Buổi học",
+    "staffBack": "Lớp {code}",
+    "staffSubtitle": "{code} · {name}",
+    "attendanceLink": "Điểm danh",
+    "lesson": "Bài học {number}: {title}",
+    "noLesson": "Buổi học này chưa gắn bài học trong chương trình học. Hãy nhập chủ đề bài học.",
+    "carriedSame": "Buổi trước học chưa hết bài này. Nội dung dưới đây là phần còn lại.",
+    "carriedOther": "Buổi trước còn phần chưa học:",
+    "carriedNote": "Ghi chú phần còn lại: {note}",
+    "topic": "Chủ đề bài học",
+    "covered": "Nội dung đã học",
+    "part": {
+      "vocabulary": "Từ vựng",
+      "grammar": "Ngữ pháp",
+      "skills": "Kỹ năng"
+    },
+    "coverage": {
+      "label": "Mức độ hoàn thành",
+      "full": "Học hết bài",
+      "partial": "Học chưa hết bài"
+    },
+    "notCovered": "Phần chưa dạy",
+    "notCoveredHint": "Chọn phần chưa dạy. Phần này sẽ chuyển sang buổi sau.",
+    "carryOverNote": "Ghi chú phần còn lại (không bắt buộc)",
+    "materials": "Tài liệu",
+    "materialsEmpty": "Chưa có tài liệu.",
+    "materialLabel": "Tên tài liệu",
+    "materialUrl": "Đường dẫn",
+    "addMaterial": "Thêm tài liệu",
+    "removeMaterial": "Xóa tài liệu {label}",
+    "teacherNote": "Nhận xét của giáo viên (không bắt buộc)",
+    "teacherNoteHint": "Phụ huynh sẽ đọc được nhận xét này.",
+    "save": "Lưu báo cáo",
+    "saving": "Đang lưu...",
+    "retry": "Thử lại",
+    "saved": "Đã lưu báo cáo buổi học.",
+    "unchanged": "Báo cáo không có thay đổi.",
+    "saveFailed": "Chưa lưu được. Nội dung vẫn còn trên màn hình, hãy thử lại.",
+    "stale": "Báo cáo vừa được người khác sửa. Tải lại để xem bản mới nhất.",
+    "reload": "Tải lại",
+    "lastSaved": "Đã lưu lúc {time} ngày {date}",
+    "afterWindow": "Đã hết thời gian sửa của giáo viên (đến {time} ngày {date}). Khi lưu, bạn cần chọn lý do sửa.",
+    "readOnly": {
+      "role": "Bạn chỉ xem được báo cáo buổi học này.",
+      "replaced": "Buổi học này có giáo viên dạy thay nên giáo viên dạy thay viết báo cáo.",
+      "cancelled": "Buổi học này đã hủy.",
+      "notTaught": "Cần điểm danh buổi học này trước, rồi mới viết báo cáo buổi học.",
+      "closed": "Đã hết thời gian sửa báo cáo (đến {time} ngày {date}). Liên hệ quản lý chi nhánh nếu cần sửa.",
+      "none": "Chưa có báo cáo buổi học."
+    },
+    "reasonDialog": {
+      "title": "Lý do sửa báo cáo",
+      "description": "Đã hết thời gian sửa của giáo viên. Chọn lý do để lưu vào nhật ký.",
+      "label": "Lý do",
+      "placeholder": "Chọn lý do",
+      "error": "Vui lòng chọn lý do.",
+      "cancel": "Hủy",
+      "submit": "Lưu báo cáo"
     }
   }
 }

@@ -222,7 +222,9 @@ export async function insertRosterFixture(
 export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | undefined): Promise<void> {
   if (!f) return;
   await asOwner(t, async (tx) => {
-    // Attendance taken in the tests (#41) blocks deleting the roster rows and sessions.
+    // Attendance taken in the tests (#41) blocks deleting the roster rows and sessions, and so
+    // do lesson reports (#92).
+    await tx.execute(sql`delete from lesson_report where class_id = ${f.classId}`);
     await tx.execute(sql`delete from attendance where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class where id = ${f.classId}`);
@@ -241,6 +243,8 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('class.student_added', 'class.student_updated', 'class.student_removed')
         and entity_type = 'class_enrolment' and data->>'classId' = ${f.classId}`;
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('attendance.recorded', 'attendance.corrected')
+        and data->>'classId' = ${f.classId}`;
+      await q`delete from audit_log where tenant_id = ${t.id} and action in ('lesson_report.saved', 'lesson_report.corrected')
         and data->>'classId' = ${f.classId}`;
       await q`alter table audit_log force row level security`;
     });
@@ -334,6 +338,33 @@ export async function sessionStatusOf(t: SeedCenter, sessionId: string): Promise
   return asOwner(t, async (tx) => {
     const [row] = (await tx.execute(sql`select status from class_session where id = ${sessionId}`)) as unknown as { status: string }[];
     return row.status;
+  });
+}
+
+/** Links a fixture session to a syllabus lesson of its class's course (or none) and sets its status, as the owner. */
+export async function setSessionLesson(t: SeedCenter, sessionId: string, lessonId: string | null, status: "scheduled" | "taught"): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update class_session set syllabus_lesson_id = ${lessonId}, status = ${status} where id = ${sessionId}`);
+  });
+}
+
+export type StoredLessonReport = {
+  coverage: string;
+  topic: string;
+  covered_content: Record<string, string>;
+  carry_over: Record<string, string> | null;
+  materials: { label: string; url: string }[];
+  teacher_note: string | null;
+  saved_by: string | null;
+};
+
+/** A session's stored lesson report (#92), or null. */
+export async function lessonReportOf(t: SeedCenter, sessionId: string): Promise<StoredLessonReport | null> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(
+      sql`select coverage, topic, covered_content, carry_over, materials, teacher_note, saved_by from lesson_report where class_session_id = ${sessionId}`,
+    )) as unknown as StoredLessonReport[];
+    return row ?? null;
   });
 }
 
