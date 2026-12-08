@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
+import { SectionPlaceholder } from "@/components/shells/section-placeholder";
 import { PortalLessonDetailView } from "@/components/portal/portal-lessons";
 import { anonymousContext, withTenant } from "@/db";
 import { requirePortalConsent } from "@/features/portal-consent/guard";
@@ -37,7 +38,8 @@ async function PortalLesson({
 }: Pick<PageProps<"/portal/learning/[sessionId]">, "params" | "searchParams">) {
   const session = await requirePortal();
   await requirePortalConsent(session);
-  if (!portalTimetableEnabled()) notFound();
+  // Same placeholder as the list, so a message link never opens a 404 while the flag is off.
+  if (!portalTimetableEnabled()) return <SectionPlaceholder shell="portal" segment="learning" />;
   const id = z.uuid().safeParse((await params).sessionId);
   if (!id.success) notFound();
   const requested = (await searchParams)[CHILD_PARAM];

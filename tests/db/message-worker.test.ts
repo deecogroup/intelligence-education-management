@@ -255,7 +255,7 @@ describe("enqueue (#80 AC1, AC6)", () => {
         sql`select id from message where related_id = ${p.related_id} and message_type = 'absent_notice'
               and guardian_id = ${p.guardian_id} and occasion = ''`,
       );
-      // The second job names an id that was never inserted: the worker finds nothing to do.
+      // A job for an id that was never inserted (if any) finds nothing to do.
       const outcomes = [];
       for (const j of jobs.sent) {
         if (j.payload.messageId !== id) outcomes.push(await deliverMessage(j.payload, deps(tx)));
@@ -264,7 +264,8 @@ describe("enqueue (#80 AC1, AC6)", () => {
     });
     // The seed already holds a sent absent notice for one such record; either way exactly one row.
     expect(r.n).toBe(1);
-    expect(r.jobs).toBe(2);
+    // Only an insert that made a row sends a job, so the repeat sends none (at most one job in all).
+    expect(r.jobs).toBeLessThanOrEqual(1);
     expect(r.outcomes.every((o) => o === "not_found")).toBe(true);
   });
 

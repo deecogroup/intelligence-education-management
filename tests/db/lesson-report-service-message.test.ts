@@ -257,8 +257,8 @@ describe("no second message on an edit or a correction (AC2)", () => {
     expect(r.report[0].version).toBe(4);
     expect(r.ids).toHaveLength(2);
     expect(r.after).toEqual(r.ids);
-    // A repeat still sends its job (a staff request cannot tell a duplicate); the worker finds no row and is done.
-    expect(r.jobs).toBe(8);
+    // Only the first save sends jobs: a duplicate request inserts no row, so it sends none.
+    expect(r.jobs).toBe(2);
   });
 });
 

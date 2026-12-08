@@ -115,9 +115,10 @@ export async function enqueueMessage(
 
   let created: string | null = null;
   if (staff) {
-    // No RETURNING: staff cannot read messages (ADR 0011 §3). On a duplicate nothing is
-    // inserted and the job finds no row with this id, which the worker treats as done.
-    await tx.insert(message).values(values).onConflictDoNothing();
+    // No RETURNING: staff cannot read messages (ADR 0011 §3). The driver's row count tells a
+    // new row from a duplicate; on a duplicate nothing was inserted, so no job is sent.
+    const res = (await tx.insert(message).values(values).onConflictDoNothing()) as unknown as { count?: number };
+    if (res.count === 0) return null;
   } else {
     const r = await tx.insert(message).values(values).onConflictDoNothing().returning({ id: message.id });
     created = r[0]?.id ?? null;
