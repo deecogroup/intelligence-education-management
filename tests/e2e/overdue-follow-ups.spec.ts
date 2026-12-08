@@ -197,3 +197,38 @@ test("both pages are in the menu under Tuition for tuition roles", async ({ page
   await expect(page.getByRole("heading", { level: 1, name: "Danh sách quá hạn" })).toBeVisible();
   await noOverflow(page);
 });
+
+test("AC3: owner filters the list by branch and age through the form", async ({ page, baseURL }, info) => {
+  test.setTimeout(120_000);
+  const f = await overdueFixture(info);
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(overdueUrl(baseURL));
+  await expect(page.getByTestId("overdue-filters")).toBeVisible();
+  const other = A.branches.find((b) => b.id !== B1.id)!;
+  const pick = async (branchId: string, ageLabel: string) => {
+    await page.locator("#overdue-branch").selectOption(branchId);
+    await page.locator("#overdue-age").selectOption({ label: ageLabel });
+    await page.getByRole("button", { name: "Lọc", exact: true }).click();
+  };
+  // Fixture: branch 1, long overdue (> 30 days). Right branch + bucket shows it; wrong ones do not.
+  await pick(B1.id, "Trên 30 ngày");
+  await expect(overdueRow(page, f.name)).toHaveCount(1);
+  await noOverflow(page);
+  await pick(other.id, "Trên 30 ngày");
+  await expect(overdueRow(page, f.name)).toHaveCount(0);
+  await page.goto(overdueUrl(baseURL, `?branch=${B1.id}&age=8-30`));
+  await expect(overdueRow(page, f.name)).toHaveCount(0);
+  // A made-up branch id shows nothing and no error page.
+  await page.goto(overdueUrl(baseURL, `?branch=00000000-0000-4000-8000-000000000000&age=30%2B`));
+  await expect(overdueRow(page, f.name)).toHaveCount(0);
+  await noOverflow(page);
+});
+
+test("AC7: a branch manager cannot reach another center's data by switching subdomain with a valid session", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  const b = SEED.B ? centerUrl(baseURL, "mau-b", "/staff/tuition/overdue") : null;
+  if (!b) test.skip();
+  const res = await page.goto(b!);
+  const body = (await page.locator("body").innerText()).toLowerCase();
+  expect(page.url().includes("/staff/tuition/overdue") && res?.status() === 200 && /trung tâm mẫu b/i.test(body) && body.includes("danh sách quá hạn") && !/đăng nhập/.test(body)).toBe(false);
+});
