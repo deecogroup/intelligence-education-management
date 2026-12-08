@@ -3134,10 +3134,15 @@ export const message = pgTable(
     index("message_tenant_status_send_after_idx")
       .on(t.tenantId, t.status, t.sendAfter)
       .where(sql`${t.status} in ('queued', 'held_quiet_hours', 'waiting_approval', 'sending')`),
-    // Per-recipient rate check (0045, app_message_recipient_rate): messages sent in a window.
+    // Per-recipient rate check (0045, app_message_recipient_rate): messages sent in a window,
+    // and channel calls started in a window whose outcome is open or unknown (the two branches
+    // of its UNION ALL; the second index holds only those few rows).
     index("message_tenant_sent_at_idx")
       .on(t.tenantId, t.sentAt)
       .where(sql`${t.sentAt} is not null`),
+    index("message_tenant_open_attempt_idx")
+      .on(t.tenantId, t.lastAttemptAt)
+      .where(sql`${t.status} = 'sending' or (${t.status} = 'failed' and ${t.lastErrorCode} = 'send_unknown')`),
     // A student's messages (profile, week 4).
     index("message_tenant_student_created_idx").on(t.tenantId, t.studentId, t.createdAt.desc()),
     index("message_tenant_guardian_idx")

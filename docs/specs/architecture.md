@@ -2581,8 +2581,12 @@ programming errors once input went through `tuitionLedgerFilterSchema`.
   `0045_snapshot.json` chained after 0044's). Its `audit_log_action_check` keeps 0044's
   `ledger.exported`, and the rollback restores 0044's list.
 - `message_last_error_code_check` + `internal_error`, `send_unknown`, `rate_limited`;
-  `message_sending_check` (`sending` has `last_attempt_at`); index `message_tenant_sent_at_idx`.
-- `audit_log_action_check` + `message.send_unknown`, `message.rate_limited` (system actor,
+  `message_sending_check` (`sending` has `last_attempt_at`); indexes `message_tenant_sent_at_idx`
+  and the partial `message_tenant_open_attempt_idx (tenant_id, last_attempt_at) WHERE status =
+  'sending' OR (status = 'failed' AND last_error_code = 'send_unknown')`, one per branch of the
+  rate check's `UNION ALL` count.
+- `audit_log_action_check` + `message.send_unknown`, `message.send_resolved`,
+  `message.rate_limited` (system actor,
   entity `message`, codes and counts only; not restricted). `AUDIT_ENTITY_TYPES` + `message`.
 - `message_guard`: a `failed` / `send_unknown` row may change once more, to its call's late
   outcome (`sent`, or `failed` with a channel code), same attempt and text.
@@ -2593,7 +2597,7 @@ programming errors once input went through `tuitionLedgerFilterSchema`.
   `messaging.recipient_window_hours` (24, 1 to 168, row 107).
 - Worker: `recordUnexpectedError` writes `internal_error`; the rate check runs right before the
   channel call (`failed` / `rate_limited` + audit); `markSendUnknown` runs in every sweep; phase 2
-  records a late outcome on a `send_unknown` row. `src/lib/audit/write.ts` dropped its
+  records a late outcome on a `send_unknown` row and audits it (`message.send_resolved`). `src/lib/audit/write.ts` dropped its
   `server-only` marker so the worker can import it (the module index keeps it).
 - Rollback `drizzle/down/0045_message_queue_followups.sql`: refuses while messages use the new
   codes or `audit_log` holds the new actions; otherwise exact. Tested in

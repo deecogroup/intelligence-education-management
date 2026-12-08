@@ -14,9 +14,13 @@
 --     `messaging.recipient_window_hours` (default 24, rolling; defaults row 107).
 -- * message_sending_check: a `sending` row has last_attempt_at (the worker always set it), so
 --   "stuck since" is defined.
--- * message_tenant_sent_at_idx: the rate check's count of messages sent in the window.
--- * audit_log_action_check gains `message.send_unknown` and `message.rate_limited` (system
---   actor; codes and counts only, never recipient, phone, text or message type). Not
+-- * message_tenant_sent_at_idx and message_tenant_open_attempt_idx: the rate check's two
+--   counts, messages sent in the window (by sent_at) and channel calls started in it whose
+--   outcome is open or unknown (`sending`, `failed` / `send_unknown`, by last_attempt_at; a
+--   partial index holding only those few rows).
+-- * audit_log_action_check gains `message.send_unknown`, `message.send_resolved` (the late
+--   outcome of a send_unknown row) and `message.rate_limited` (system actor; codes and counts
+--   only, never recipient, phone, text or message type). Not
 --   restricted (app_audit_action_category unchanged): the entry names the message id only,
 --   which only owners and branch managers can open.
 -- * message_guard: a `failed` / `send_unknown` row may change once more, to the outcome the
@@ -30,7 +34,8 @@
 ALTER TABLE "audit_log" DROP CONSTRAINT "audit_log_action_check";--> statement-breakpoint
 ALTER TABLE "message" DROP CONSTRAINT "message_last_error_code_check";--> statement-breakpoint
 CREATE INDEX "message_tenant_sent_at_idx" ON "message" USING btree ("tenant_id","sent_at") WHERE "message"."sent_at" is not null;--> statement-breakpoint
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'message.send_unknown', 'message.rate_limited'));--> statement-breakpoint
+CREATE INDEX "message_tenant_open_attempt_idx" ON "message" USING btree ("tenant_id","last_attempt_at") WHERE "message"."status" = 'sending' or ("message"."status" = 'failed' and "message"."last_error_code" = 'send_unknown');--> statement-breakpoint
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited'));--> statement-breakpoint
 ALTER TABLE "message" ADD CONSTRAINT "message_sending_check" CHECK ("message"."status" <> 'sending' or "message"."last_attempt_at" is not null);--> statement-breakpoint
 ALTER TABLE "message" ADD CONSTRAINT "message_last_error_code_check" CHECK ("message"."last_error_code" is null or "message"."last_error_code" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'recipient_not_allowed', 'template_missing', 'related_mismatch', 'value_missing', 'internal_error', 'send_unknown', 'rate_limited'));--> statement-breakpoint
 
@@ -104,6 +109,8 @@ CREATE FUNCTION app_message_recipient_rate(p_message_id uuid, p_at timestamptz D
 DECLARE
   v_tenant uuid := public.app_current_tenant_id();
   v_phone text;
+  v_guardian uuid;
+  v_students uuid[];
   v_since timestamptz;
 BEGIN
   IF v_tenant IS NULL OR public.app_current_actor_type() IS DISTINCT FROM 'system' THEN
@@ -127,17 +134,33 @@ BEGIN
     RETURN NEXT;
     RETURN;
   END IF;
+  -- The recipients holding this phone now: at most one guardian (guardian_tenant_phone_key) and
+  -- the students whose own number it is (student_tenant_phone_idx). Then two index range scans,
+  -- never the tenant's whole history: sent rows by (tenant_id, sent_at) through
+  -- message_tenant_sent_at_idx, open or unknown calls by (tenant_id, last_attempt_at) through the
+  -- partial message_tenant_open_attempt_idx (its predicate repeated verbatim so the planner can
+  -- use it). The two sets are disjoint (status differs), hence UNION ALL.
+  SELECT g.id INTO v_guardian
+    FROM public.guardian g
+   WHERE g.tenant_id = v_tenant AND g.phone = v_phone;
+  SELECT coalesce(array_agg(s.id), '{}') INTO v_students
+    FROM public.student s
+   WHERE s.tenant_id = v_tenant AND s.phone = v_phone;
   SELECT count(*)::integer INTO recent_count
-    FROM public.message m
-    LEFT JOIN public.guardian g
-      ON m.recipient_kind = 'guardian' AND g.tenant_id = m.tenant_id AND g.id = m.guardian_id
-    LEFT JOIN public.student s
-      ON m.recipient_kind = 'student' AND s.tenant_id = m.tenant_id AND s.id = m.student_id
-   WHERE m.tenant_id = v_tenant AND m.id <> p_message_id
-     AND ((m.status = 'sent' AND m.sent_at > v_since AND m.sent_at <= p_at)
-          OR ((m.status = 'sending' OR (m.status = 'failed' AND m.last_error_code = 'send_unknown'))
-              AND m.last_attempt_at > v_since AND m.last_attempt_at <= p_at))
-     AND coalesce(g.phone, s.phone) = v_phone;
+    FROM (SELECT 1
+            FROM public.message m
+           WHERE m.tenant_id = v_tenant AND m.sent_at IS NOT NULL
+             AND m.sent_at > v_since AND m.sent_at <= p_at
+             AND m.status = 'sent' AND m.id <> p_message_id
+             AND (m.guardian_id = v_guardian OR (m.recipient_kind = 'student' AND m.student_id = ANY (v_students)))
+          UNION ALL
+          SELECT 1
+            FROM public.message m
+           WHERE m.tenant_id = v_tenant
+             AND (m.status = 'sending' OR (m.status = 'failed' AND m.last_error_code = 'send_unknown'))
+             AND m.last_attempt_at > v_since AND m.last_attempt_at <= p_at
+             AND m.id <> p_message_id
+             AND (m.guardian_id = v_guardian OR (m.recipient_kind = 'student' AND m.student_id = ANY (v_students)))) c;
   RETURN NEXT;
 END
 $$;

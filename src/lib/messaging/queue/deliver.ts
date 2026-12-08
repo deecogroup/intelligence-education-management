@@ -15,7 +15,7 @@
 //   7. `sending` committed, then the channel call outside any transaction; then `sent`, a Zalo →
 //      SMS fallback once, a retry after 1, 5, 30 minutes, or `failed`. A row the sweeper marked
 //      `failed` / send_unknown meanwhile (the call outlived messaging.send_unknown_after_minutes)
-//      takes the call's late outcome instead (0045, ADR 0011 §8a).
+//      takes the call's late outcome instead, audited as `message.send_resolved` (0045, ADR 0011 §8a).
 import { sql } from "drizzle-orm";
 import { TenantNotActiveError, withSystemActor, type MessageError, type MessageStatus, type MessageTemplateChannel, type MessageType, type Tx } from "@/db";
 import { MAX_DELIVERY_ATTEMPTS, nextRetryAt } from "./backoff";
@@ -26,6 +26,7 @@ import { decideRules, rateLimited, type MessageRecipientFacts, type MessageRules
 import { mintPortalLink, portalLinkTarget, readPortalOrigin } from "./portal-link";
 import { renderMessage, templateValues, type RenderValues } from "./values";
 import { PORTAL_LINK_PLACEHOLDER_TOKEN, portalLinkUrl, redactPortalLinkTokens } from "@/lib/auth/portal/link-contract";
+import type { MessageSendResolvedOutcome } from "@/lib/audit/actions";
 import { writeAudit } from "@/lib/audit/write";
 import { env } from "@/lib/env";
 import { placeholders } from "@/lib/messaging/templates/render";
@@ -478,7 +479,9 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
         if (!row || row.attempts !== attemptNo) return "not_pending";
         if (row.status === "failed" && row.last_error_code === "send_unknown") {
           // The sweeper gave up on this call (0045, ADR 0011 §8a): record what it reports now,
-          // without a fallback or a retry (message_guard admits this one change of a final row).
+          // without a fallback or a retry (message_guard admits this one change of a final row),
+          // and audit the resolution next to the sweeper's `message.send_unknown`.
+          const resolved: MessageSendResolvedOutcome = result.ok ? "sent" : result.error;
           if (result.ok) {
             await tx.execute(
               sql`update message
@@ -486,10 +489,18 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
                          provider_message_id = ${result.providerMessageId}
                    where id = ${messageId}`,
             );
-            return "sent";
+          } else {
+            await tx.execute(sql`update message set last_error_code = ${result.error} where id = ${messageId}`);
           }
-          await tx.execute(sql`update message set last_error_code = ${result.error} where id = ${messageId}`);
-          return "failed";
+          await writeAudit(tx, {
+            action: "message.send_resolved",
+            entityType: "message",
+            entityId: messageId,
+            branchId: row.branch_id,
+            actor: { type: "system" },
+            metadata: { channel: a.channel.name, attempt: attemptNo, outcome: resolved },
+          });
+          return result.ok ? "sent" : "failed";
         }
         if (row.status !== "sending") return "not_pending";
         if (result.ok) {

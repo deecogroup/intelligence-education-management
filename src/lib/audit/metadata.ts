@@ -25,6 +25,7 @@ import {
   STUDENT_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
   LESSON_REPORT_AUDIT_FIELDS,
+  MESSAGE_SEND_RESOLVED_OUTCOMES,
   OVERRIDE_REASON_CODES,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   PRICE_OVERRIDE_REASON_CODES,
@@ -502,6 +503,14 @@ export const AUDIT_METADATA_SCHEMAS = {
     channel: z.enum(MESSAGE_CHANNELS),
     /** The delivery attempt that was under way (message.attempts, 1 to 20). */
     attempt: z.number().int().min(1).max(20),
+  },
+  "message.send_resolved": {
+    /** The channel whose call answered late (the attempt's channel). */
+    channel: z.enum(MESSAGE_CHANNELS),
+    /** The delivery attempt the answer belongs to (1 to 20). */
+    attempt: z.number().int().min(1).max(20),
+    /** What the channel reported: `sent`, or its error code (the row's new last_error_code). */
+    outcome: z.enum(MESSAGE_SEND_RESOLVED_OUTCOMES),
   },
   "message.rate_limited": {
     /** Messages to the same phone found within the window (sent, or in flight). */

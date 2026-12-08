@@ -657,7 +657,10 @@ change of a `failed` / `send_unknown` row, to the outcome its own channel call r
 (`sent` with sent_at, cost and provider id, or `failed` with a channel error code), with attempt,
 channel, template and text unchanged. The worker's phase 2 does that when it finds its row
 already marked (no fallback, no retry; a late success keeps `last_error_code = 'send_unknown'` as
-the trace that the answer came late). Manual resolution by the owner, (b), can be added later on
+the trace that the answer came late) and writes `message.send_resolved` (point 4), so the audit
+log shows both the "unknown" and its resolution. A late *transient* failure (`send_failed`) is
+final too: it is not retried and gets no SMS fallback, so the family may not receive that
+message at all (defaults row 106). Manual resolution by the owner, (b), can be added later on
 the same transition (a definer for owners and branch managers, e.g.
 `app_message_resolve_unknown(id, outcome)`; "sent" by hand has no cost to record, so it may want
 its own code; a migration either way), and "send again" belongs to the retry path of
@@ -695,9 +698,18 @@ Failing rather than holding: the guard exists for enqueue loops (a bug filing me
 ever new related records), and a held flood would trickle out at the cap every day for days; a
 dropped notice is visible in the log, and the owner can ask for the hold variant (row 107). It
 is a soft cap: two jobs for one phone running at the same moment may both pass (worker
-concurrency 4), enough for a loop guard. Index `message_tenant_sent_at_idx (tenant_id, sent_at)
-WHERE sent_at IS NOT NULL` serves the count; the `sending` part uses
-`message_tenant_status_send_after_idx`. Every type is counted and capped, the consent request
+concurrency 4), enough for a loop guard. *Query shape* (it runs inside the worker's locked
+phase-1 transaction on every delivery, so it must never scan the tenant's history): the definer
+first resolves the recipients holding the phone (the guardian by `guardian_tenant_phone_key`,
+students by `student_tenant_phone_idx`), then counts a `UNION ALL` of two index range scans:
+`sent` rows through `message_tenant_sent_at_idx (tenant_id, sent_at) WHERE sent_at IS NOT NULL`,
+and open or unknown calls through the partial `message_tenant_open_attempt_idx (tenant_id,
+last_attempt_at) WHERE status = 'sending' OR (status = 'failed' AND last_error_code =
+'send_unknown')`, which holds only those few rows. (A single `OR` of both conditions could use
+neither index for the second branch and scanned every message of the tenant: about 200 ms cold
+on 200,000 rows. With the two branches, EXPLAIN on the same rolled-back dataset shows both
+index scans, about 1 ms with a generic plan and 0.2 ms with a custom one, where the planner may
+pick `message_tenant_guardian_idx` instead.) Every type is counted and capped, the consent request
 included (row 107 asks about exemptions). Counting uses each recipient's current phone: messages
 to a number that has since changed count under the new number (the record keeps no history).
 
@@ -707,6 +719,9 @@ to a number that has since changed count under the new number (the record keeps 
 *Decision:* two actions, actor `system`, entity type `message` (new in `AUDIT_ENTITY_TYPES`),
 entity id = the message, branch = the message's branch:
 - `message.send_unknown`: metadata `channel` (`fake`/`sms`/`zalo`) and `attempt` (1 to 20);
+- `message.send_resolved`: the late outcome of a `send_unknown` row (point 1); metadata
+  `channel`, `attempt` and `outcome` (`sent` or the channel's error code,
+  `MESSAGE_SEND_RESOLVED_OUTCOMES`);
 - `message.rate_limited`: metadata `recentCount`, `maxCount`, `windowHours`.
 
 The message row is already the delivery log (status, code, times, cost, text) for owners and
@@ -726,7 +741,8 @@ the `server-only` marker (the module index `src/lib/audit/index.ts` keeps it), s
 run by `tsx` outside Next, can import it.
 
 **Rollback** (`drizzle/down/0045_message_queue_followups.sql`): refuses while messages use the
-new codes or `audit_log` holds the new actions (history is not rewritten, as in `0037` and
+new codes or `audit_log` holds the new actions (`message.send_unknown`, `message.send_resolved`,
+`message.rate_limited`) (history is not rewritten, as in `0037` and
 `0040`); otherwise exact.
 
 **Left for builders** (no migration needed): the message log screen (week 4) shows the three

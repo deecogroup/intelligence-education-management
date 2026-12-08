@@ -1124,13 +1124,14 @@ describe("rows stuck in sending (#230 item 1, ADR 0011 §8a)", () => {
     expect(r).toEqual({ at30: 0, at31: 1, bad: "22023" });
   });
 
-  it("records the late outcome of the call it gave up on: sent, or the channel's error; no fallback, no retry", async () => {
+  it("records and audits the late outcome of the call it gave up on: sent, or the channel's error; no fallback, no retry", async () => {
     const r = await scenario(async (tx) => {
       await setRequestContext(tx, staff("owner"));
       const p = await pick(tx, "class_session");
       await consent(tx, p.student_id, "granted");
       const ok = await insertMessage(tx, "absent_notice", p, "guardian", A, "late1");
       const bad = await insertMessage(tx, "absent_notice", p, "guardian", A, "late2");
+      const transient = await insertMessage(tx, "absent_notice", p, "guardian", A, "late3");
       const marked: number[] = [];
       /** A Zalo call that lasts 11 minutes: the sweeper runs while it is under way. */
       const slow = (answer: QueueChannelResult): QueueChannel => ({
@@ -1148,24 +1149,52 @@ describe("rows stuck in sending (#230 item 1, ADR 0011 §8a)", () => {
       );
       const d = deps(tx, { channels: [slow({ ok: false, error: "rejected" }), sms] });
       const badOutcome = await deliverMessage({ tenantId: A.id, messageId: bad }, d);
+      // A late transient failure is final too: no retry job, no SMS (defaults row 106).
+      const t = deps(tx, { channels: [slow({ ok: false, error: "send_failed" }), sms] });
+      const transientOutcome = await deliverMessage({ tenantId: A.id, messageId: transient }, t);
       return {
         marked,
         okOutcome,
         badOutcome,
+        transientOutcome,
         ok: await readMessage(tx, ok),
         bad: await readMessage(tx, bad),
+        transient: await readMessage(tx, transient),
         smsCalls: sms.texts.length,
-        retries: d.jobs.sent.length,
+        retries: d.jobs.sent.length + t.jobs.sent.length,
+        audit: await auditOf(tx, [ok, bad, transient]),
+        ids: { ok, bad, transient },
+        branch: p.branch_id,
       };
     });
-    expect(r.marked).toEqual([1, 1]);
+    expect(r.marked).toEqual([1, 1, 1]);
     expect(r.okOutcome).toBe("sent");
     // The code stays send_unknown on a late success: the trace that the outcome came late.
     expect(r.ok).toMatchObject({ status: "sent", provider_message_id: "fake-zalo-late", cost_vnd: "0", last_error_code: "send_unknown", attempts: 1 });
     expect(r.badOutcome).toBe("failed");
     expect(r.bad).toMatchObject({ status: "failed", last_error_code: "rejected", attempts: 1, provider_message_id: null });
+    expect(r.transientOutcome).toBe("failed");
+    expect(r.transient).toMatchObject({ status: "failed", last_error_code: "send_failed", attempts: 1, provider_message_id: null });
     expect(r.smsCalls).toBe(0);
     expect(r.retries).toBe(0);
+    // Each message: the sweeper's "unknown", then the resolution (codes only, no phone or text).
+    const entry = (id: string, action: string, data: unknown) => ({
+      action,
+      entity_type: "message",
+      entity_id: id,
+      branch_id: r.branch,
+      actor_type: "system",
+      data,
+    });
+    const unknown = { channel: "fake", attempt: 1 };
+    expect(r.audit).toEqual([
+      entry(r.ids.ok, "message.send_unknown", unknown),
+      entry(r.ids.ok, "message.send_resolved", { ...unknown, outcome: "sent" }),
+      entry(r.ids.bad, "message.send_unknown", unknown),
+      entry(r.ids.bad, "message.send_resolved", { ...unknown, outcome: "rejected" }),
+      entry(r.ids.transient, "message.send_unknown", unknown),
+      entry(r.ids.transient, "message.send_resolved", { ...unknown, outcome: "send_failed" }),
+    ]);
   });
 
   it("message_guard: a send_unknown row changes only to its call's outcome; other final rows never (as iem_app)", async () => {
@@ -1219,7 +1248,7 @@ describe("per-recipient rate check (#230 item 4, ADR 0011 §3)", () => {
       const p = await pick(tx, "class_session");
       await consent(tx, p.student_id, "granted");
       await setting(tx, "messaging.max_per_recipient", 2);
-      const ids = [];
+      const ids: string[] = [];
       for (const o of ["rate1", "rate2", "rate3", "rate4"]) ids.push(await insertMessage(tx, "absent_notice", p, "guardian", A, o));
       const zalo = scripted("zalo", []);
       const outcomes = [];
@@ -1271,6 +1300,41 @@ describe("per-recipient rate check (#230 item 4, ADR 0011 §3)", () => {
     expect(r).toEqual({ recent_count: 1, max_per_recipient: 20, window_hours: 24 });
   });
 
+  it("counts calls open or unknown within the window, not their late failures or older calls", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      const target = await insertMessage(tx, "absent_notice", p, "guardian", A, "open0");
+      const ids: string[] = [];
+      for (const o of ["open1", "open2", "open3", "open4", "open5"]) ids.push(await insertMessage(tx, "absent_notice", p, "guardian", A, o));
+      const [sending, unknown, resolvedFailed, resolvedSent, old] = ids;
+      await setRequestContext(tx, system());
+      const at = (m: number) => sql`${minutes(MORNING, m).toISOString()}::timestamptz`;
+      await tx.execute(
+        sql`update message set status = 'sending', channel = 'fake', rendered_text = 'x', attempts = 1, last_attempt_at = ${at(-30)}
+             where id in (${sending}, ${unknown}, ${resolvedFailed}, ${resolvedSent})`,
+      );
+      await tx.execute(
+        sql`update message set status = 'sending', channel = 'fake', rendered_text = 'x', attempts = 1, last_attempt_at = ${at(-25 * 60)}
+             where id = ${old}`,
+      );
+      await tx.execute(
+        sql`update message set status = 'failed', last_error_code = 'send_unknown' where id in (${unknown}, ${resolvedFailed}, ${resolvedSent})`,
+      );
+      // Late outcomes (message_guard's one admitted change): a failure is not counted, a success
+      // counts once, by sent_at.
+      await tx.execute(sql`update message set last_error_code = 'send_failed' where id = ${resolvedFailed}`);
+      await tx.execute(sql`update message set status = 'sent', sent_at = ${at(-5)}, cost_vnd = 0 where id = ${resolvedSent}`);
+      const [rate] = await rows<{ recent_count: number }>(
+        tx,
+        sql`select recent_count from app_message_recipient_rate(${target}, ${MORNING.toISOString()}::timestamptz)`,
+      );
+      return rate.recent_count;
+    });
+    // sending + unknown + resolvedSent; not resolvedFailed, not the call 25 hours ago.
+    expect(r).toBe(3);
+  });
+
   it("app_message_recipient_rate: the worker only; nothing of another tenant (as iem_app)", async () => {
     const r = await scenario(async (tx) => {
       await setRequestContext(tx, staff("owner"));
@@ -1310,7 +1374,8 @@ describe("rollback of 0045", () => {
       await tx`select (select count(*)::int from pg_proc where proname = 'app_message_recipient_rate') as fns,
                       (select string_agg(conname || ':' || pg_get_constraintdef(oid), ' ' order by conname)
                          from pg_constraint where conrelid in ('message'::regclass, 'audit_log'::regclass) and contype = 'c') as checks,
-                      (select count(*)::int from pg_indexes where indexname = 'message_tenant_sent_at_idx') as idx,
+                      (select count(*)::int from pg_indexes
+                        where indexname in ('message_tenant_sent_at_idx', 'message_tenant_open_attempt_idx')) as idx,
                       (select md5(prosrc) from pg_proc where proname = 'message_guard') as guard,
                       (select bool_and(relforcerowsecurity) from pg_class where oid in ('message'::regclass, 'audit_log'::regclass)) as forced`
     )[0] as { fns: number; checks: string; idx: number; guard: string; forced: boolean };
@@ -1331,11 +1396,11 @@ describe("rollback of 0045", () => {
       if (!(e instanceof Done)) throw e;
     }
     expect(seen.map((s) => [s.fns, s.idx, s.forced])).toEqual([
-      [1, 1, true],
+      [1, 2, true],
       [0, 0, true],
-      [1, 1, true],
+      [1, 2, true],
     ]);
-    for (const gone of ["internal_error", "send_unknown", "rate_limited", "message.send_unknown", "message_sending_check"]) {
+    for (const gone of ["internal_error", "send_unknown", "rate_limited", "message.send_unknown", "message.send_resolved", "message_sending_check"]) {
       expect(seen[1].checks).not.toContain(gone);
     }
     expect(seen[1].checks).toContain("portal.link_sign_in");
@@ -1357,17 +1422,22 @@ describe("rollback of 0045", () => {
       }
       return "?";
     };
-    const audit = await attempt(async (tx) => {
-      await tx`alter table audit_log no force row level security`;
-      await tx`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', 'message.rate_limited', 'message')`;
-      await tx`alter table audit_log force row level security`;
-    });
+    const audits: string[] = [];
+    for (const action of ["message.send_unknown", "message.send_resolved", "message.rate_limited"]) {
+      audits.push(
+        await attempt(async (tx) => {
+          await tx`alter table audit_log no force row level security`;
+          await tx`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', ${action}, 'message')`;
+          await tx`alter table audit_log force row level security`;
+        }),
+      );
+    }
     const code = await attempt(async (tx) => {
       await tx`alter table message no force row level security`;
       await tx`update message set status = 'failed', last_error_code = 'internal_error' where id = (select id from message where status = 'queued' limit 1)`;
       await tx`alter table message force row level security`;
     });
-    expect(audit).toMatch(/audit_log has message\.\* entries/);
+    for (const audit of audits) expect(audit).toMatch(/audit_log has message\.\* entries/);
     expect(code).toMatch(/messages use error codes added by it/);
   });
 });

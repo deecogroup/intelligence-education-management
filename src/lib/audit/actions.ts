@@ -289,6 +289,13 @@ export const AUDIT_ACTIONS = [
    */
   "message.send_unknown",
   /**
+   * The channel call of a `failed` / `send_unknown` message answered after all, and its outcome
+   * replaced the unknown one (message_guard admits this once): `sent`, or `failed` with the
+   * channel's error code (final: no retry, no SMS fallback). Metadata: the channel, the attempt
+   * and the outcome code.
+   */
+  "message.send_resolved",
+  /**
    * The per-recipient rate check refused a message (`failed` / `rate_limited`): the recipient's
    * phone already had the cap within the window (tenant settings `messaging.max_per_recipient`,
    * `messaging.recipient_window_hours`). A burst of these points at an enqueue loop. Metadata:
@@ -298,6 +305,13 @@ export const AUDIT_ACTIONS = [
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/**
+ * `message.send_resolved` outcomes: `sent`, or the channel's error code (QueueChannelError in
+ * src/lib/messaging/queue/channels.ts; deliver.ts checks the two stay in step).
+ */
+export const MESSAGE_SEND_RESOLVED_OUTCOMES = ["sent", "invalid_phone", "fake_phone_refused", "send_failed", "rejected"] as const;
+export type MessageSendResolvedOutcome = (typeof MESSAGE_SEND_RESOLVED_OUTCOMES)[number];
 
 /**
  * Restricted families of ADR 0006 §2 (roles.md): tuition (prices, fees, payments), teacher pay
