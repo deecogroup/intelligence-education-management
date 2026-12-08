@@ -330,6 +330,13 @@
       "when": 1796742000000,
       "tag": "0049_registration_form",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796743000000,
+      "tag": "0050_refunds_transfers_pauses",
+      "breakpoints": true
     }
   ]
 }

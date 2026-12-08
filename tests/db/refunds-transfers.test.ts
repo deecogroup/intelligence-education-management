@@ -1,0 +1,771 @@
+// Refunds, transfers, pauses, overdue follow-up tasks and the portal tuition read (issue #114,
+// migration 0050), against the seeded database as the APP role (iem_app) unless stated
+// otherwise. Every test runs in a rolled-back transaction; nothing is committed.
+// * Row security: HR and teachers, sales against managers, another branch, another tenant, the
+//   app role writing directly, the system actor.
+// * The money rule (app_enrolment_money_rows): approved refunds and money carried out reduce what
+//   is paid, carried-in money adds to it, released price reduces what is owed; the allocation
+//   takes released value off the latest instalments; the payment writers use the same rule.
+// * Transfers (course and branch), pauses, overdue follow-up tasks.
+// * Portal: family A against family B, the student-account setting (defaults row 31).
+// * Rollback of 0050: refuses while rows exist; down and up again inside one transaction.
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { sql } from "drizzle-orm";
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDb, type Db, type Tx } from "@/db/client";
+import { anonymousContext, type RequestContext } from "@/db/context";
+import type { StaffRole } from "@/db/schema";
+import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
+import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+
+const [A, B] = SEED_TENANTS;
+const [B1, B2] = A.branches.map((b) => b.id);
+const rec = A.records;
+const userId = (role: StaffRole, t = A) => t.users.find((u) => u.role === role)!.id;
+/** Each role with the branches the seed gives it. */
+const seeded = (role: StaffRole, t = A): RequestContext => {
+  const u = t.users.find((x) => x.role === role)!;
+  return { tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds };
+};
+const PAY1 = rec.payments.find((p) => p.branchId === B1)!;
+const PAY2 = rec.payments.find((p) => p.branchId === B2)!;
+const E1 = rec.enrolments.find((e) => e.id === PAY1.enrolmentId)!;
+const E2 = rec.enrolments.find((e) => e.id === PAY2.enrolmentId)!;
+const FIRST1 = PAY1.instalments[0].amountVnd; // paid by the seed
+const SECOND1 = PAY1.instalments[1].amountVnd;
+const PLACE1 = rec.schedule.classEnrolments.find((c) => c.enrolmentId === E1.id)!;
+const STARTERS = rec.courses.find((c) => c.branchIds.length === 2)!;
+const NOW = new Date(Date.now() - 3600_000).toISOString();
+
+let app: { db: Db; close: () => Promise<void> };
+beforeAll(() => {
+  app = createDb(process.env.DATABASE_URL!, { max: 2 });
+});
+afterAll(async () => {
+  await app?.close();
+});
+
+class Rollback extends Error {}
+async function inRollback<T>(c: RequestContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  let out: T | undefined;
+  await withTenant(
+    c,
+    async (tx) => {
+      out = await fn(tx);
+      throw new Rollback();
+    },
+    app.db,
+  ).catch((e) => {
+    if (!(e instanceof Rollback)) throw e;
+  });
+  return out as T;
+}
+async function asSystem<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  let out: T | undefined;
+  await withSystemActor(
+    A.id,
+    async (tx) => {
+      out = await fn(tx);
+      throw new Rollback();
+    },
+    app.db,
+  ).catch((e) => {
+    if (!(e instanceof Rollback)) throw e;
+  });
+  return out as T;
+}
+type Q = ReturnType<typeof sql>;
+async function rows<T>(tx: Tx, q: Q): Promise<T[]> {
+  return (await tx.execute(q)) as unknown as T[];
+}
+async function one<T>(tx: Tx, q: Q): Promise<T> {
+  return (await rows<T>(tx, q))[0];
+}
+type PgFailure = { code?: string; constraint?: string; detail?: string; message: string };
+async function fails(tx: Tx, q: Q): Promise<PgFailure> {
+  try {
+    await tx.transaction(async (sp) => {
+      await sp.execute(q);
+    });
+  } catch (e) {
+    const err = e as { message: string; cause?: { message: string; code?: string; constraint_name?: string; detail?: string } };
+    const c = (err.cause ?? err) as { message: string; code?: string; constraint_name?: string; detail?: string };
+    return { code: c.code, constraint: c.constraint_name, detail: c.detail, message: c.message };
+  }
+  throw new Error("expected the statement to fail");
+}
+async function as(tx: Tx, c: RequestContext): Promise<void> {
+  await setRequestContext(tx, c);
+}
+async function setSetting(tx: Tx, key: string, value: unknown): Promise<void> {
+  await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, ${key}, ${JSON.stringify(value)}::jsonb)
+                       on conflict (tenant_id, key) do update set value = excluded.value`);
+}
+const count = async (tx: Tx, table: string): Promise<number> =>
+  (await one<{ n: number }>(tx, sql`select count(*)::int as n from ${sql.identifier(table)}`)).n;
+
+type Money = { agreed_price_vnd: string | null; paid_vnd: string; released_vnd: string; due_vnd: string | null; balance_vnd: string | null };
+const money = async (tx: Tx, enrolmentId: string) =>
+  one<Money>(tx, sql`select * from app_enrolment_money_rows(array[${enrolmentId}]::uuid[])`);
+type Requested = { refund_id: string; branch_id: string; status: string; replayed: boolean; balance_vnd: string | null };
+const request = (
+  enrolmentId: string,
+  o: { amount?: number; released?: number; ends?: boolean; on?: string; method?: string | null; paidAt?: string | null; key?: string } = {},
+) =>
+  sql`select * from app_request_refund(${enrolmentId}::uuid, ${o.amount ?? 100_000}::bigint, ${o.released ?? 0}::bigint,
+        null::integer, ${o.ends ?? false}, ${o.on ?? "2027-03-01"}::date, 'Gia đình chuyển nhà (mẫu)',
+        ${o.method ?? null}::text, ${o.paidAt ?? null}::timestamptz, ${o.key ?? randomUUID()}::uuid)`;
+const decide = (refundId: string, approve: boolean, note: string | null = null, method: string | null = "cash") =>
+  sql`select * from app_decide_refund(${refundId}::uuid, ${approve}, ${method}::text, ${NOW}::timestamptz, ${note}::text)`;
+type Transferred = { transfer_id: string; to_enrolment_id: string; kind: string; branch_id: string; to_branch_id: string; replayed: boolean; from_balance_vnd: string | null; to_balance_vnd: string | null };
+const transfer = (
+  fromId: string,
+  courseId: string,
+  toBranch: string | null,
+  o: { carried?: number; released?: number; key?: string; on?: string } = {},
+) =>
+  sql`select * from app_transfer_enrolment(${fromId}::uuid, ${courseId}::uuid, ${toBranch}::uuid, ${o.on ?? "2027-03-01"}::date,
+        ${o.on ?? "2027-03-01"}::date, null::integer, null::bigint, null::uuid, ${o.carried ?? 0}::bigint, ${o.released ?? 0}::bigint,
+        null::integer, 'Chuyển theo nguyện vọng (mẫu)', ${o.key ?? randomUUID()}::uuid)`;
+const seededRefund = async (tx: Tx, enrolmentId: string) =>
+  (await one<{ id: string }>(tx, sql`select id from refund where enrolment_id = ${enrolmentId}`)).id;
+
+// ===== Row security ===============================================================================
+describe("row security of the new tables (as iem_app)", () => {
+  const TABLES = ["refund", "transfer", "transfer_amount", "pause", "follow_up_task"] as const;
+  const counts = (c: RequestContext) =>
+    inRollback(c, async (tx) => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await count(tx, t)] as const))));
+
+  it("the seed has rows in both branches of both tenants (isolation suite)", async () => {
+    expect(await counts(seeded("owner"))).toEqual({ refund: 2, transfer: 2, transfer_amount: 4, pause: 2, follow_up_task: 2 });
+    expect(await counts(seeded("owner", B))).toEqual({ refund: 2, transfer: 2, transfer_amount: 4, pause: 2, follow_up_task: 2 });
+  });
+
+  it("HR and teachers: no refunds, amounts, pauses or tasks; transfers (no money) of their branches", async () => {
+    for (const role of ["hr", "teacher"] as const) {
+      expect(await counts(seeded(role)), role).toEqual({ refund: 0, transfer: 2, transfer_amount: 0, pause: 0, follow_up_task: 0 });
+    }
+  });
+
+  it("a branch manager sees branch 1 only; the accountant both", async () => {
+    expect(await counts(seeded("branch_manager"))).toEqual({ refund: 1, transfer: 1, transfer_amount: 2, pause: 1, follow_up_task: 1 });
+    expect(await counts(seeded("accountant"))).toEqual({ refund: 2, transfer: 2, transfer_amount: 4, pause: 2, follow_up_task: 2 });
+  });
+
+  it("sales see the tuition rows of their branch, and only the tasks assigned to them", async () => {
+    expect(await counts(seeded("sales"))).toEqual({ refund: 1, transfer: 1, transfer_amount: 2, pause: 1, follow_up_task: 1 });
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      // Another task at branch 2, assigned to the accountant.
+      await tx.execute(sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id, due_on)
+                           values (${A.id}, ${B2}, ${E2.id}, ${E2.studentId}, 'renewal', ${userId("accountant")}, '2027-02-01')`);
+      await as(tx, seeded("sales"));
+      const seen = await count(tx, "follow_up_task");
+      // Sales cannot create a task for someone else either.
+      const f = await fails(
+        tx,
+        sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id, due_on, overdue_since)
+            values (${A.id}, ${B2}, ${E2.id}, ${E2.studentId}, 'overdue', ${userId("accountant")}, '2027-02-01', '2027-01-01')`,
+      );
+      await as(tx, seeded("accountant"));
+      return { seen, f: f.code, accountant: await count(tx, "follow_up_task") };
+    });
+    expect(r).toEqual({ seen: 1, f: "42501", accountant: 3 });
+  });
+
+  it("another tenant sees nothing and cannot act on this tenant's rows", async () => {
+    const r = await inRollback(seeded("owner", B), async (tx) => {
+      const n: Record<string, number> = {};
+      for (const t of TABLES) {
+        n[t] = (await one<{ n: number }>(tx, sql`select count(*)::int as n from ${sql.identifier(t)} where tenant_id = ${A.id}`)).n;
+      }
+      const ownRefund = (await one<{ id: string }>(tx, sql`select id from refund limit 1`)).id;
+      return { n, ownRefund };
+    });
+    expect(Object.values(r.n)).toEqual([0, 0, 0, 0, 0]);
+    const aRefund = await inRollback(seeded("owner"), (tx) => seededRefund(tx, E1.id));
+    const f = await inRollback(seeded("owner", B), async (tx) => ({
+      decide: await fails(tx, decide(aRefund, true)),
+      transfer: await fails(tx, transfer(E1.id, STARTERS.id, null)),
+      request: await fails(tx, request(E1.id)),
+      money: await rows(tx, sql`select * from app_enrolment_money_rows(array[${E1.id}]::uuid[])`),
+    }));
+    expect(f.decide).toMatchObject({ code: "P0002", constraint: "refund_not_found" });
+    expect(f.transfer).toMatchObject({ code: "P0002", constraint: "transfer_enrolment_not_found" });
+    expect(f.request).toMatchObject({ code: "23503", constraint: "refund_enrolment_fk" });
+    expect(f.money).toEqual([]);
+  });
+
+  it("the app role cannot write refunds, transfers or amounts directly", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const id = await seededRefund(tx, E1.id);
+      return {
+        insert: (await fails(tx, sql`insert into refund (tenant_id, branch_id, enrolment_id, amount_vnd, effective_on, reason, requested_by, idempotency_key)
+                                     values (${A.id}, ${B1}, ${E1.id}, 1, '2027-01-01', 'x', ${userId("owner")}, ${randomUUID()})`)).code,
+        update: (await fails(tx, sql`update refund set status = 'approved' where id = ${id}`)).code,
+        transfer: (await fails(tx, sql`delete from transfer`)).code,
+        amount: (await fails(tx, sql`update transfer_amount set amount_vnd = 1`)).code,
+      };
+    });
+    expect(r).toEqual({ insert: "42501", update: "42501", transfer: "42501", amount: "42501" });
+  });
+
+  it("the system actor reads no refund or amount through the app role; the overdue job reads them inside its definer", async () => {
+    const r = await asSystem(async (tx) => ({
+      refund: await count(tx, "refund"),
+      amounts: await count(tx, "transfer_amount"),
+      tasks: await count(tx, "follow_up_task"),
+    }));
+    expect(r).toEqual({ refund: 0, amounts: 0, tasks: 2 });
+  });
+
+  it("new audit actions are accepted and classified (tuition, except pauses)", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) =>
+      one<Record<string, string | null>>(
+        tx,
+        sql`select app_audit_action_category('refund.requested') as a, app_audit_action_category('enrolment.transferred') as b,
+                   app_audit_action_category('follow_up_task.closed') as c, app_audit_action_category('enrolment.paused') as d,
+                   app_audit_action_category('enrolment.pause_changed') as e`,
+      ),
+    );
+    expect(r).toEqual({ a: "tuition", b: "tuition", c: "tuition", d: null, e: null });
+  });
+});
+
+// ===== Refunds ====================================================================================
+describe("refunds (#121)", () => {
+  it("a request changes nothing; approval reduces what is paid, queues a commission request and fills instalments again", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const before = await money(tx, E1.id);
+      const id = await seededRefund(tx, E1.id); // requested by the seed, 100 000
+      const [d] = await rows<{ status: string; balance_vnd: string }>(tx, decide(id, true));
+      const after = await money(tx, E1.id);
+      const job = await rows<{ event: string; payment_id: string | null }>(
+        tx,
+        sql`select event, payment_id from commission_accrual_job where refund_id = ${id}`,
+      );
+      const alloc = await rows<{ sequence: number; paid_vnd: string; released_vnd: string; status: string }>(
+        tx,
+        sql`select sequence, paid_vnd, released_vnd, status from app_payment_allocation(array[${E1.id}]::uuid[]) order by sequence`,
+      );
+      const again = await fails(tx, decide(id, false, "Không hợp lệ"));
+      return { before, d, after, job, alloc, again };
+    });
+    expect(Number(r.before.paid_vnd)).toBe(FIRST1);
+    expect(r.d).toMatchObject({ status: "approved", balance_vnd: String(E1.agreedPriceVnd - FIRST1 + 100_000) });
+    expect(Number(r.after.paid_vnd)).toBe(FIRST1 - 100_000);
+    expect(r.job).toEqual([{ event: "refund_recorded", payment_id: null }]);
+    expect(r.alloc.map((a) => [a.sequence, Number(a.paid_vnd), Number(a.released_vnd), a.status])).toEqual([
+      [1, FIRST1 - 100_000, 0, "partly_paid"],
+      [2, 0, 0, "unpaid"],
+    ]);
+    expect(r.again).toMatchObject({ code: "23514", constraint: "refund_already_decided" });
+  });
+
+  it("refuses more than was paid, and releasing more than is owed (with the figure)", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => ({
+      paid: await fails(tx, request(E1.id, { amount: FIRST1 + 1 })),
+      due: await fails(tx, request(E1.id, { amount: 0, released: E1.agreedPriceVnd + 1 })),
+      nothing: await fails(tx, request(E1.id, { amount: 0 })),
+    }));
+    expect(r.paid).toMatchObject({ code: "23514", constraint: "refund_amount_exceeds_paid", detail: `paid_vnd=${FIRST1}` });
+    expect(r.due).toMatchObject({ code: "23514", constraint: "refund_release_exceeds_due", detail: `due_vnd=${E1.agreedPriceVnd}` });
+    expect(r.nothing).toMatchObject({ code: "23514", constraint: "refund_effect_check" });
+  });
+
+  it("released price comes off the latest instalments; the overpayment check uses the new balance", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const [q] = await rows<Requested>(tx, request(E1.id, { amount: 0, released: SECOND1 }));
+      await tx.execute(decide(q.refund_id, true));
+      const m = await money(tx, E1.id);
+      const alloc = await rows<{ sequence: number; paid_vnd: string; released_vnd: string; status: string }>(
+        tx,
+        sql`select sequence, paid_vnd, released_vnd, status from app_payment_allocation(array[${E1.id}]::uuid[]) order by sequence`,
+      );
+      const next = await rows(tx, sql`select * from app_enrolment_next_due(array[${E1.id}]::uuid[])`);
+      const status = await one<{ status: string }>(tx, sql`select status from app_tuition_status(array[${E1.id}]::uuid[])`);
+      // Nothing is owed any more: a payment of 1 đồng is an overpayment.
+      const over = await fails(
+        tx,
+        sql`select * from app_record_payment(${E1.id}::uuid, 1::bigint, 'cash', ${NOW}::timestamptz, null::text, false, ${randomUUID()}::uuid)`,
+      );
+      return { m, alloc, next, status: status.status, over };
+    });
+    expect(r.m).toMatchObject({ released_vnd: String(SECOND1), due_vnd: String(FIRST1), balance_vnd: "0" });
+    expect(r.alloc.map((a) => [a.sequence, Number(a.paid_vnd), Number(a.released_vnd), a.status])).toEqual([
+      [1, FIRST1, 0, "paid"],
+      [2, 0, SECOND1, "paid"],
+    ]);
+    expect(r.next).toEqual([]);
+    expect(r.status).toBe("paid");
+    expect(r.over).toMatchObject({ constraint: "payment_overpayment", detail: "balance_vnd=0" });
+  });
+
+  it("an approved refund that ends the enrolment finishes it and closes its class place", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const [q] = await rows<Requested>(tx, request(E1.id, { amount: 50_000, ends: true, on: "2027-03-01" }));
+      await tx.execute(decide(q.refund_id, true));
+      return {
+        e: await one(tx, sql`select status, end_date::text from enrolment where id = ${E1.id}`),
+        place: await one(tx, sql`select left_on::text from class_enrolment where id = ${PLACE1.id}`),
+      };
+    });
+    expect(r.e).toEqual({ status: "finished", end_date: "2027-02-28" });
+    expect(r.place).toEqual({ left_on: "2027-02-28" });
+  });
+
+  it("who requests and who decides (defaults row 115), with another branch and the settings", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const id2 = await seededRefund(tx, E2.id);
+      await as(tx, seeded("sales")); // branch 2
+      const [salesReq] = await rows<Requested>(tx, request(E2.id, { method: "cash", paidAt: NOW }));
+      const salesDecide = await fails(tx, decide(id2, true));
+      await as(tx, seeded("branch_manager")); // branch 1 only
+      const otherBranch = await fails(tx, decide(id2, true));
+      const otherBranchRequest = await fails(tx, request(E2.id));
+      await as(tx, seeded("accountant"));
+      const accountantDecide = await fails(tx, decide(id2, true));
+      await as(tx, seeded("owner"));
+      const noNote = await fails(tx, decide(id2, false, "  "));
+      const [rej] = await rows<{ status: string }>(tx, decide(id2, false, "Đã trao đổi lại với gia đình"));
+      // No approval required: the accountant records at once (method and date given); sales still only request.
+      await setSetting(tx, "refunds.approval_required", false);
+      await as(tx, seeded("accountant"));
+      const [atOnce] = await rows<Requested>(tx, request(E2.id, { amount: 10_000, method: "bank_transfer", paidAt: NOW }));
+      const [noMethod] = await rows<Requested>(tx, request(E2.id, { amount: 10_000 }));
+      const [byAccountant] = await rows<{ status: string }>(tx, decide(noMethod.refund_id, true));
+      await as(tx, seeded("sales"));
+      const [salesStill] = await rows<Requested>(tx, request(E2.id, { amount: 10_000, method: "cash", paidAt: NOW }));
+      return { salesReq: salesReq.status, salesDecide, otherBranch, otherBranchRequest, accountantDecide, noNote, rej, atOnce: atOnce.status, byAccountant, salesStill: salesStill.status };
+    });
+    expect(r.salesReq).toBe("requested");
+    expect(r.salesDecide).toMatchObject({ code: "42501", constraint: "refund_decide_role" });
+    expect(r.otherBranch).toMatchObject({ code: "P0002", constraint: "refund_not_found" });
+    expect(r.otherBranchRequest).toMatchObject({ code: "23503", constraint: "refund_enrolment_fk" });
+    expect(r.accountantDecide).toMatchObject({ code: "42501", constraint: "refund_decide_role" });
+    expect(r.noNote).toMatchObject({ code: "23514", constraint: "refund_decision_note_check" });
+    expect(r.rej).toMatchObject({ status: "rejected" });
+    expect(r.atOnce).toBe("approved");
+    expect(r.byAccountant).toMatchObject({ status: "approved" });
+    expect(r.salesStill).toBe("requested");
+  });
+
+  it("HR and teachers cannot request; a repeat with the same key replays, other input with it is refused", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const key = randomUUID();
+      const [first] = await rows<Requested>(tx, request(E1.id, { key }));
+      const [again] = await rows<Requested>(tx, request(E1.id, { key }));
+      const mismatch = await fails(tx, request(E1.id, { key, amount: 1 }));
+      await as(tx, seeded("hr"));
+      const hr = await fails(tx, request(E1.id));
+      await as(tx, seeded("teacher"));
+      const teacher = await fails(tx, request(E1.id));
+      return { same: again.refund_id === first.refund_id, replayed: again.replayed, mismatch, hr, teacher };
+    });
+    expect(r).toMatchObject({ same: true, replayed: true });
+    expect(r.mismatch).toMatchObject({ code: "23505", constraint: "refund_idempotency_mismatch" });
+    expect(r.hr).toMatchObject({ code: "42501", constraint: "refund_request_role" });
+    expect(r.teacher).toMatchObject({ code: "42501", constraint: "refund_request_role" });
+  });
+});
+
+// ===== Transfers ==================================================================================
+describe("transfers (#122)", () => {
+  it("a branch transfer carries the money, releases the old price, moves the student and closes the old place", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const [t] = await rows<Transferred>(tx, transfer(E1.id, STARTERS.id, B2, { carried: FIRST1, released: E1.agreedPriceVnd }));
+      const amounts = await rows<{ branch_id: string; direction: string; amount_vnd: string; price_released_vnd: string }>(
+        tx,
+        sql`select branch_id, direction, amount_vnd, price_released_vnd from transfer_amount where transfer_id = ${t.transfer_id} order by direction`,
+      );
+      const newPrice = await one<{ agreed_price_vnd: string }>(tx, sql`select agreed_price_vnd from enrolment_price where enrolment_id = ${t.to_enrolment_id}`);
+      const old = await money(tx, E1.id);
+      const neu = await money(tx, t.to_enrolment_id);
+      const student = await one(tx, sql`select branch_id from student where id = ${E1.studentId}`);
+      const e = await one(tx, sql`select status, end_date::text from enrolment where id = ${E1.id}`);
+      const place = await one(tx, sql`select left_on::text from class_enrolment where id = ${PLACE1.id}`);
+      // The branch-1 manager keeps the old enrolment and the transfer, but no longer the student.
+      await as(tx, seeded("branch_manager"));
+      const bm = {
+        student: (await rows(tx, sql`select 1 from student where id = ${E1.studentId}`)).length,
+        oldEnrolment: (await rows(tx, sql`select 1 from enrolment where id = ${E1.id}`)).length,
+        transfer: (await rows(tx, sql`select 1 from transfer where id = ${t.transfer_id}`)).length,
+        newEnrolment: (await rows(tx, sql`select 1 from enrolment where id = ${t.to_enrolment_id}`)).length,
+      };
+      return { t, amounts, newPrice, old, neu, student, e, place, bm };
+    });
+    expect(r.t).toMatchObject({ kind: "branch", branch_id: B1, to_branch_id: B2, replayed: false, from_balance_vnd: "0" });
+    const fee = Number(r.newPrice.agreed_price_vnd);
+    expect(r.t.to_balance_vnd).toBe(String(fee - FIRST1));
+    expect(r.amounts).toEqual([
+      { branch_id: B2, direction: "in", amount_vnd: String(FIRST1), price_released_vnd: "0" },
+      { branch_id: B1, direction: "out", amount_vnd: String(FIRST1), price_released_vnd: String(E1.agreedPriceVnd) },
+    ]);
+    expect(r.old).toMatchObject({ paid_vnd: "0", released_vnd: String(E1.agreedPriceVnd), due_vnd: "0", balance_vnd: "0" });
+    expect(r.neu).toMatchObject({ paid_vnd: String(FIRST1), released_vnd: "0" });
+    expect(r.student).toEqual({ branch_id: B2 });
+    expect(r.e).toEqual({ status: "finished", end_date: "2027-02-28" });
+    expect(r.place).toEqual({ left_on: "2027-02-28" });
+    expect(r.bm).toEqual({ student: 0, oldEnrolment: 1, transfer: 1, newEnrolment: 0 });
+  });
+
+  it("checks rights, state, course and money", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const out: Record<string, PgFailure> = {};
+      out.carried = await fails(tx, transfer(E1.id, STARTERS.id, B2, { carried: FIRST1 + 1 }));
+      out.released = await fails(tx, transfer(E1.id, STARTERS.id, B2, { released: E1.agreedPriceVnd + 1 }));
+      const b1Only = rec.courses.find((c) => c.branchIds.length === 1 && c.branchIds[0] === B1)!;
+      out.notOffered = await fails(tx, transfer(E1.id, b1Only.id, B2));
+      out.unchanged = await fails(tx, transfer(E1.id, E1.courseId, null));
+      const finished = rec.week4.transfers[0].fromEnrolmentId;
+      out.notActive = await fails(tx, transfer(finished, STARTERS.id, B2));
+      // A second active enrolment of the student at branch 1 blocks a branch transfer.
+      await tx.execute(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+                           values (${A.id}, ${B1}, ${E1.studentId}, ${STARTERS.id}, '2026-12-01')`);
+      out.otherActive = await fails(tx, transfer(E1.id, STARTERS.id, B2));
+      await as(tx, seeded("branch_manager")); // branch 1 only
+      out.bmOtherBranch = await fails(tx, transfer(E1.id, STARTERS.id, B2));
+      await as(tx, seeded("accountant"));
+      out.accountant = await fails(tx, transfer(E1.id, STARTERS.id, null));
+      return out;
+    });
+    expect(r.carried).toMatchObject({ code: "23514", constraint: "transfer_carried_exceeds_paid", detail: `paid_vnd=${FIRST1}` });
+    expect(r.released).toMatchObject({ code: "23514", constraint: "transfer_release_exceeds_due" });
+    expect(r.notOffered).toMatchObject({ code: "23514", constraint: "transfer_course_not_offered" });
+    expect(r.unchanged).toMatchObject({ code: "23514", constraint: "transfer_unchanged" });
+    expect(r.notActive).toMatchObject({ code: "23514", constraint: "transfer_enrolment_not_active" });
+    expect(r.otherActive).toMatchObject({ code: "23514", constraint: "transfer_other_active_enrolments" });
+    expect(r.bmOtherBranch).toMatchObject({ code: "42501", constraint: "transfer_role" });
+    expect(r.accountant).toMatchObject({ code: "42501", constraint: "transfer_role" });
+  });
+
+  it("a course transfer by the branch manager stays at the branch; a repeat replays", async () => {
+    const r = await inRollback(seeded("branch_manager"), async (tx) => {
+      const b1Only = rec.courses.find((c) => c.branchIds.length === 1 && c.branchIds[0] === B1)!;
+      const from = rec.enrolments.find((e) => e.branchId === B1 && e.courseId === STARTERS.id && e.source === "manual" && !rec.week4.transfers.some((t) => t.fromEnrolmentId === e.id))!;
+      const key = randomUUID();
+      const [t] = await rows<Transferred>(tx, transfer(from.id, b1Only.id, null, { key }));
+      const [again] = await rows<Transferred>(tx, transfer(from.id, b1Only.id, null, { key }));
+      return { t, again };
+    });
+    expect(r.t).toMatchObject({ kind: "course", branch_id: B1, to_branch_id: B1, replayed: false });
+    expect(r.again).toMatchObject({ transfer_id: r.t.transfer_id, to_enrolment_id: r.t.to_enrolment_id, replayed: true });
+  });
+});
+
+// ===== Pauses =====================================================================================
+describe("pauses (#123)", () => {
+  const insert = (enrolmentId: string, branchId: string, from: string, to: string) =>
+    sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason)
+        values (${A.id}, ${branchId}, ${enrolmentId}, ${from}, ${to}, 'Ốm dài ngày (mẫu)') returning id`;
+
+  it("a branch manager pauses up to pauses.max_days; longer needs the owner; pauses never overlap", async () => {
+    const r = await inRollback(seeded("branch_manager"), async (tx) => {
+      const ok = await one<{ id: string }>(tx, insert(E1.id, B1, "2027-01-01", "2027-03-01")); // 60 days
+      const long = await fails(tx, insert(E1.id, B1, "2027-04-01", "2027-05-31")); // 61 days
+      const extend = await fails(tx, sql`update pause set ends_on = '2027-03-02' where id = ${ok.id}`);
+      const overlap = await fails(tx, insert(E1.id, B1, "2027-03-01", "2027-03-05"));
+      const paused = await one(tx, sql`select app_enrolment_paused_on(${E1.id}, '2027-02-01') as a, app_enrolment_paused_on(${E1.id}, '2027-03-02') as b`);
+      await tx.execute(sql`update pause set status = 'cancelled' where id = ${ok.id}`);
+      const cancelled = await one(tx, sql`select status, cancelled_by from pause where id = ${ok.id}`);
+      const reopen = await fails(tx, sql`update pause set status = 'active' where id = ${ok.id}`);
+      const remove = (await fails(tx, sql`delete from pause where id = ${ok.id}`)).code;
+      await as(tx, seeded("owner"));
+      await tx.execute(insert(E1.id, B1, "2027-04-01", "2027-05-31"));
+      await setSetting(tx, "pauses.max_days", 90);
+      await as(tx, seeded("branch_manager"));
+      await tx.execute(insert(E1.id, B1, "2027-06-01", "2027-08-29"));
+      return { long, extend, overlap, paused, cancelled, reopen, remove };
+    });
+    expect(r.long).toMatchObject({ code: "42501", constraint: "pause_owner_required", detail: "max_days=60" });
+    expect(r.extend).toMatchObject({ code: "42501", constraint: "pause_owner_required" });
+    expect(r.overlap).toMatchObject({ code: "23P01", constraint: "pause_overlap" });
+    expect(r.paused).toEqual({ a: true, b: false });
+    expect(r.cancelled).toEqual({ status: "cancelled", cancelled_by: userId("branch_manager") });
+    expect(r.reopen).toMatchObject({ code: "23514", constraint: "pause_cancelled_final" });
+    expect(r.remove).toBe("42501"); // never deleted: no DELETE grant
+  });
+
+  it("only owners and branch managers pause, only active enrolments, only at their branches", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const finished = rec.week4.transfers[0];
+      const notActive = await fails(tx, insert(finished.fromEnrolmentId, finished.branchId, "2027-01-01", "2027-01-10"));
+      await as(tx, seeded("accountant"));
+      const accountant = await fails(tx, insert(E1.id, B1, "2027-01-01", "2027-01-10"));
+      await as(tx, seeded("sales"));
+      const sales = await fails(tx, insert(E2.id, B2, "2027-01-01", "2027-01-10"));
+      await as(tx, seeded("branch_manager"));
+      const otherBranch = await fails(tx, insert(E2.id, B2, "2027-01-01", "2027-01-10"));
+      return { notActive, accountant: accountant.code, sales: sales.code, otherBranch: otherBranch.code };
+    });
+    expect(r.notActive).toMatchObject({ code: "23514", constraint: "pause_enrolment_not_active" });
+    expect(r).toMatchObject({ accountant: "42501", sales: "42501", otherBranch: "42501" });
+  });
+});
+
+// ===== Overdue follow-up tasks ====================================================================
+describe("overdue follow-up tasks (#118)", () => {
+  type Change = { follow_up_task_id: string; enrolment_id: string; branch_id: string; change: string };
+  const sync = (asOf = "2030-01-01") => sql`select * from app_follow_up_overdue_sync(${asOf}::date)`;
+
+  it("the job opens one task per overdue enrolment, assigned to the salesperson or else the branch manager, and closes it when paid", async () => {
+    const r = await asSystem(async (tx) => {
+      const created = await rows<Change>(tx, sync());
+      const tasks = await rows<{ enrolment_id: string; assigned_user_id: string | null; due_on: string; overdue_since: string }>(
+        tx,
+        sql`select enrolment_id, assigned_user_id, due_on::text, overdue_since::text from follow_up_task where kind = 'overdue' order by enrolment_id`,
+      );
+      const again = await rows<Change>(tx, sync());
+      // Paid in full (as the owner, in the same transaction): the next run closes the task.
+      await as(tx, seeded("owner"));
+      await tx.execute(sql`select * from app_record_payment(${E1.id}::uuid, ${SECOND1}::bigint, 'cash', ${NOW}::timestamptz, null::text, false, ${randomUUID()}::uuid)`);
+      await as(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
+      const closed = await rows<Change>(tx, sync());
+      return { created, tasks, again, closed };
+    });
+    expect(r.created.map((c) => [c.enrolment_id, c.change]).sort()).toEqual([[E1.id, "created"], [E2.id, "created"]].sort());
+    const t1 = r.tasks.find((t) => t.enrolment_id === E1.id)!;
+    const t2 = r.tasks.find((t) => t.enrolment_id === E2.id)!;
+    // Sales work at branch 2 only: E1 (branch 1) goes to the branch-1 manager.
+    expect(t1).toMatchObject({ assigned_user_id: userId("branch_manager"), due_on: "2030-01-01", overdue_since: PAY1.instalments[1].dueDate });
+    expect(t2).toMatchObject({ assigned_user_id: userId("sales"), overdue_since: PAY2.instalments[1].dueDate });
+    expect(r.again).toEqual([]);
+    expect(r.closed).toEqual([expect.objectContaining({ enrolment_id: E1.id, change: "closed" })]);
+  });
+
+  it("a task marked done stays done and the same episode opens no new task; sales record the outcome only", async () => {
+    const r = await asSystem(async (tx) => {
+      await tx.execute(sync());
+      const id = (await one<{ id: string }>(tx, sql`select id from follow_up_task where kind = 'overdue' and enrolment_id = ${E2.id}`)).id;
+      await as(tx, seeded("sales"));
+      const reassign = await fails(tx, sql`update follow_up_task set assigned_user_id = ${userId("owner")} where id = ${id}`);
+      const close = await fails(tx, sql`update follow_up_task set status = 'closed' where id = ${id}`);
+      await tx.execute(sql`update follow_up_task set outcome = 'Phụ huynh hẹn đóng cuối tuần (mẫu)', status = 'done' where id = ${id}`);
+      const done = await one(tx, sql`select status, outcome_by, done_by from follow_up_task where id = ${id}`);
+      const final = await fails(tx, sql`update follow_up_task set status = 'open' where id = ${id}`);
+      await as(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
+      const again = await rows<Change>(tx, sync());
+      return { reassign, close, done, final, again };
+    });
+    expect(r.reassign).toMatchObject({ code: "42501", constraint: "follow_up_task_sales" });
+    expect(r.close).toMatchObject({ code: "42501", constraint: "follow_up_task_sales" });
+    expect(r.done).toEqual({ status: "done", outcome_by: userId("sales"), done_by: userId("sales") });
+    expect(r.final).toMatchObject({ code: "23514", constraint: "follow_up_task_final" });
+    expect(r.again).toEqual([]);
+  });
+
+  it("a branch manager syncs their branch only; teachers, HR and sales cannot sync", async () => {
+    const r = await inRollback(seeded("branch_manager"), async (tx) => {
+      const created = await rows<Change>(tx, sync());
+      const out: Record<string, string | undefined> = {};
+      for (const role of ["teacher", "hr", "sales"] as const) {
+        await as(tx, seeded(role));
+        out[role] = (await fails(tx, sync())).constraint;
+      }
+      return { created: created.map((c) => c.branch_id), out };
+    });
+    expect(r.created).toEqual([B1]);
+    expect(r.out).toEqual({ teacher: "follow_up_sync_role", hr: "follow_up_sync_role", sales: "follow_up_sync_role" });
+  });
+});
+
+// ===== Portal =====================================================================================
+describe("portal tuition (#114 AC5, defaults rows 31 and 121)", () => {
+  let phoneSeq = Math.floor(Math.random() * 400_000);
+  const newPhone = () => `0108${String(++phoneSeq).padStart(6, "0")}`;
+
+  async function family(tx: Tx, opts: { adult?: boolean } = {}) {
+    const phone = newPhone();
+    const s = await one<{ id: string }>(
+      tx,
+      sql`insert into student (tenant_id, branch_id, student_code, status, full_name, date_of_birth, phone, portal_access)
+          values (${A.id}, ${B1}, ${`RT-${randomUUID().slice(0, 8)}`}, 'enrolled', 'Học Viên Cổng Học Phí (Mẫu)',
+                  ${opts.adult ? "2000-01-01" : "2016-01-01"}::date, ${opts.adult ? phone : null}, ${opts.adult ? true : false}) returning id`,
+    );
+    const e = await one<{ id: string }>(
+      tx,
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+          values (${A.id}, ${B1}, ${s.id}, ${STARTERS.id}, '2026-11-01') returning id`,
+    );
+    await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd, created_by)
+                         values (${A.id}, ${B1}, ${e.id}, 1, ${STARTERS.feeVnd}, 3000000, ${userId("owner")})`);
+    await tx.execute(sql`select * from app_record_payment(${e.id}::uuid, 1000000::bigint, 'cash', ${NOW}::timestamptz, null::text, false, ${randomUUID()}::uuid)`);
+    const [q] = await rows<Requested>(tx, request(e.id, { amount: 200_000 }));
+    await tx.execute(decide(q.refund_id, true));
+    await rows<Requested>(tx, request(e.id, { amount: 50_000 })); // stays requested: never shown
+    let account: { id: string };
+    if (opts.adult) {
+      account = await one(tx, sql`insert into portal_account (tenant_id, kind, student_id, phone) values (${A.id}, 'student', ${s.id}, ${phone}) returning id`);
+    } else {
+      const g = await one<{ id: string }>(tx, sql`insert into guardian (tenant_id, full_name, phone) values (${A.id}, 'Phụ Huynh Học Phí (Mẫu)', ${phone}) returning id`);
+      await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship) values (${A.id}, ${s.id}, ${g.id}, 'mother')`);
+      account = await one(tx, sql`insert into portal_account (tenant_id, kind, guardian_id, phone) values (${A.id}, 'guardian', ${g.id}, ${phone}) returning id`);
+    }
+    await tx.execute(sql`insert into portal_account_student (tenant_id, portal_account_id, student_id) values (${A.id}, ${account.id}, ${s.id})`);
+    return { student: s.id, enrolment: e.id, account: account.id };
+  }
+  const read = async (tx: Tx, account: string, student: string) => ({
+    tuition: await rows<Record<string, unknown>>(tx, sql`select * from app_portal_student_tuition(${account}::uuid, ${student}::uuid)`),
+    instalments: await rows(tx, sql`select * from app_portal_student_instalments(${account}::uuid, ${student}::uuid)`),
+    payments: await rows<{ kind: string; amount_vnd: string; receipt_number: string | null }>(
+      tx,
+      sql`select * from app_portal_student_payments(${account}::uuid, ${student}::uuid)`,
+    ),
+  });
+
+  it("a parent sees their own child's tuition and money history; another family's account sees nothing", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const fa = await family(tx);
+      const fb = await family(tx);
+      await as(tx, anonymousContext(A.id));
+      return { own: await read(tx, fa.account, fa.student), cross: await read(tx, fb.account, fa.student), ownB: await read(tx, fb.account, fb.student) };
+    });
+    expect(r.own.tuition).toHaveLength(1);
+    expect(r.own.tuition[0]).toMatchObject({
+      agreed_price_vnd: "3000000",
+      released_vnd: "0",
+      due_vnd: "3000000",
+      paid_vnd: "800000",
+      balance_vnd: "2200000",
+      status: "partly_paid",
+      course_name: STARTERS.name,
+    });
+    expect(r.own.payments.map((p) => [p.kind, p.amount_vnd, p.receipt_number !== null]).sort()).toEqual(
+      [["payment", "1000000", true], ["refund", "200000", false]].sort(),
+    );
+    expect(r.cross).toEqual({ tuition: [], instalments: [], payments: [] });
+    expect(r.ownB.tuition).toHaveLength(1);
+  });
+
+  it("a student account sees its own tuition unless the center turns it off; parents always", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const fa = await family(tx);
+      const sa = await family(tx, { adult: true });
+      await as(tx, anonymousContext(A.id));
+      const on = (await read(tx, sa.account, sa.student)).tuition.length;
+      await as(tx, seeded("owner"));
+      await setSetting(tx, "portal.students_see_payments", false);
+      await as(tx, anonymousContext(A.id));
+      return { on, off: await read(tx, sa.account, sa.student), parent: (await read(tx, fa.account, fa.student)).tuition.length };
+    });
+    expect(r.on).toBe(1);
+    expect(r.off).toEqual({ tuition: [], instalments: [], payments: [] });
+    expect(r.parent).toBe(1);
+  });
+
+  it("staff contexts and another tenant's portal get nothing", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const fa = await family(tx);
+      const staff = await fails(tx, sql`select * from app_portal_student_tuition(${fa.account}::uuid, ${fa.student}::uuid)`);
+      await as(tx, anonymousContext(B.id));
+      const other = await read(tx, fa.account, fa.student);
+      // The anonymous actor reads no tuition table directly through the app role.
+      const direct = {
+        payment: await count(tx, "payment"),
+        refund: await count(tx, "refund"),
+        enrolmentPrice: await count(tx, "enrolment_price"),
+      };
+      return { staff: staff.code, other, direct };
+    });
+    expect(r.staff).toBe("42501");
+    expect(r.other).toEqual({ tuition: [], instalments: [], payments: [] });
+    expect(r.direct).toEqual({ payment: 0, refund: 0, enrolmentPrice: 0 });
+  });
+});
+
+// ===== Rollback of 0050 ===========================================================================
+describe("rollback of 0050 (owner role, rolled back)", () => {
+  const DIR = path.resolve(import.meta.dirname, "../../drizzle");
+  const upSql = readFileSync(path.join(DIR, "0050_refunds_transfers_pauses.sql"), "utf8");
+  const downSql = readFileSync(path.join(DIR, "down", "0050_refunds_transfers_pauses.sql"), "utf8");
+  const CLEAR = `ALTER TABLE follow_up_task NO FORCE ROW LEVEL SECURITY; ALTER TABLE pause NO FORCE ROW LEVEL SECURITY;
+    ALTER TABLE transfer_amount NO FORCE ROW LEVEL SECURITY; ALTER TABLE transfer NO FORCE ROW LEVEL SECURITY;
+    ALTER TABLE refund NO FORCE ROW LEVEL SECURITY; ALTER TABLE commission_accrual_job NO FORCE ROW LEVEL SECURITY;
+    DELETE FROM follow_up_task; DELETE FROM pause; DELETE FROM transfer_amount; DELETE FROM transfer;
+    DELETE FROM commission_accrual_job WHERE refund_id IS NOT NULL; DELETE FROM refund;
+    ALTER TABLE commission_accrual_job FORCE ROW LEVEL SECURITY;`;
+  let pg: postgres.Sql;
+  beforeAll(() => {
+    pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+  });
+  afterAll(async () => {
+    await pg?.end({ timeout: 5 });
+  });
+  class Done extends Error {}
+  async function rolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
+    let out: T | Error = new Error("not run");
+    try {
+      await pg.begin(async (tx) => {
+        try {
+          out = await fn(tx);
+        } catch (e) {
+          out = e as Error;
+        }
+        throw new Done();
+      });
+    } catch (e) {
+      if (!(e instanceof Done)) throw e;
+    }
+    return out;
+  }
+  const state = async (tx: postgres.TransactionSql) =>
+    (
+      await tx`select (select count(*)::int from pg_class where relname in ('refund', 'transfer', 'transfer_amount', 'pause', 'follow_up_task') and relkind = 'r') as tables,
+                      (select count(*)::int from pg_proc where proname in ('app_request_refund', 'app_decide_refund', 'app_transfer_enrolment',
+                         'app_follow_up_overdue_sync', 'app_enrolment_money_rows', 'app_tuition_overdue', 'app_portal_student_tuition')) as fns,
+                      (select pronargs || ':' || array_length(proallargtypes, 1) from pg_proc where proname = 'app_payment_allocation') as alloc,
+                      (select string_agg(tablename || '.' || policyname || ':' || array_to_string(roles, ','), ' ' order by tablename, policyname)
+                         from pg_policies where tablename in ('payment', 'payment_schedule', 'receipt', 'enrolment_price', 'enrolment', 'class_enrolment')) as policies,
+                      (select md5(string_agg(prosrc, '' order by proname)) from pg_proc where proname in ('app_record_payment', 'app_correct_payment',
+                         'app_replace_payment_schedule', 'app_tuition_status_rows', 'app_enrolment_next_due', 'commission_accrual_job_guard',
+                         'app_audit_action_category')) as src,
+                      (select pg_get_constraintdef(oid) from pg_constraint where conname = 'audit_log_action_check') as audit,
+                      (select attnotnull from pg_attribute where attrelid = 'commission_accrual_job'::regclass and attname = 'payment_id') as payment_not_null`
+    )[0] as { tables: number; fns: number; alloc: string; policies: string; src: string; audit: string; payment_not_null: boolean };
+
+  it("refuses while seeded refunds, transfers, pauses or tasks exist", async () => {
+    const r = await rolledBack(async (tx) => {
+      await tx.unsafe(downSql);
+      return "ran";
+    });
+    expect(r).toBeInstanceOf(Error);
+    expect((r as Error).message).toMatch(/refunds, transfers, pauses or follow-up tasks exist/);
+  });
+
+  it("refuses while audit_log holds a new action", async () => {
+    const r = await rolledBack(async (tx) => {
+      await tx.unsafe(CLEAR);
+      await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
+      await tx`insert into audit_log (tenant_id, actor_type, action, entity_type, entity_id, branch_id, data)
+               values (${A.id}, 'system', 'enrolment.paused', 'pause', ${randomUUID()}, ${B1}, '{}'::jsonb)`;
+      await tx.unsafe(downSql);
+      return "ran";
+    });
+    expect(r).toBeInstanceOf(Error);
+    expect((r as Error).message).toMatch(/audit_log has entries of actions added by 0050/);
+  });
+
+  it("runs down (0049 shape back) and up again", async () => {
+    const r = await rolledBack(async (tx) => {
+      await tx.unsafe(CLEAR);
+      const before = await state(tx);
+      await tx.unsafe(downSql);
+      const down = await state(tx);
+      await tx.unsafe(upSql);
+      return { before, down, up: await state(tx) };
+    });
+    if (r instanceof Error) throw r;
+    expect(r.before).toMatchObject({ tables: 5, fns: 7, alloc: "1:9", payment_not_null: false });
+    expect(r.down).toMatchObject({ tables: 0, fns: 0, alloc: "1:8", payment_not_null: true });
+    expect(r.down.audit).not.toContain("refund.requested");
+    expect(r.down.audit).toContain("registration_form.printed");
+    expect(r.down.policies).not.toMatch(/\b(payment|payment_schedule|receipt|enrolment_price|enrolment)\.\w*portal_read/);
+    expect(r.down.policies).not.toContain("owner_select");
+    expect(r.down.policies).toContain("payment.restricted_tuition_select:public");
+    expect(r.down.policies).toContain("class_enrolment.class_enrolment_plan_update:public");
+    expect(r.down.src).not.toBe(r.before.src);
+    expect(r.up).toEqual(r.before);
+  });
+});

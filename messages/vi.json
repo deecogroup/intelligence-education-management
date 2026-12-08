@@ -2567,6 +2567,26 @@
       }
     },
     "textCount": "{count}/{max} ký tự",
-    "textOverLimit": "Vượt quá giới hạn, hãy rút gọn trước khi lưu."
+    "textOverLimit": "Vượt quá giới hạn, hãy rút gọn trước khi lưu.",
+    "refunds": {
+      "approval_required": {
+        "label": "Hoàn học phí cần duyệt",
+        "help": "Khoản hoàn học phí chỉ được tính sau khi người có quyền duyệt. Khi tắt, người ghi nhận được hoàn ngay."
+      },
+      "approve_roles": {
+        "label": "Vai trò duyệt hoàn học phí",
+        "help": "Những vai trò được duyệt hoặc từ chối yêu cầu hoàn học phí."
+      },
+      "record_roles": {
+        "label": "Vai trò ghi nhận hoàn học phí",
+        "help": "Những vai trò được ghi nhận hoàn học phí ngay khi không cần duyệt."
+      }
+    },
+    "pauses": {
+      "max_days": {
+        "label": "Thời gian bảo lưu tối đa",
+        "help": "Quản lý chi nhánh được bảo lưu ghi danh đến số ngày này. Bảo lưu dài hơn cần chủ trung tâm."
+      }
+    }
   }
 }

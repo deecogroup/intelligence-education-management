@@ -270,6 +270,8 @@ describe("registry and SQL readers agree (AC1)", () => {
       "payments.void_roles",
       "payments.void_own_same_day_roles",
       "payments.schedule_roles",
+      "refunds.approve_roles",
+      "refunds.record_roles",
     ] as const) {
       agree(
         await probe(
@@ -288,6 +290,24 @@ describe("registry and SQL readers agree (AC1)", () => {
       );
       expect(dup).toMatchObject({ db: true, registry: false });
     }
+  });
+
+  it("refunds.approval_required and portal.students_see_payments (JSON booleans, 0050)", async () => {
+    const values = [true, false, "true", 1, 0, null, [], {}];
+    agree(
+      await probe(
+        "refunds.approval_required",
+        values,
+        sql`select app_refund_approval_required()`,
+      ),
+    );
+    agree(
+      await probe(
+        "portal.students_see_payments",
+        values,
+        sql`select app_portal_students_see_payments()`,
+      ),
+    );
   });
 
   it("payments.backdate_note_days", async () => {

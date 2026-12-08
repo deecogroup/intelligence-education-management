@@ -14,6 +14,15 @@ by the `anonymous` actor only, not by "no user in context" (`message_send_log`: 
 placeholder that `withTenant` refuses. Commission helpers (§2) still name `system` when they
 are created.
 
+2026-12-08, `drizzle/0050_refunds_transfers_pauses.sql` (issue #114; details in `architecture.md`
+§4 "Migrated: refunds, transfers, pauses and follow-up tasks"). §2: the portal tuition read is
+decided (last bullet of §2): SECURITY DEFINER portal functions read the tuition family through
+owner-role policy twins that admit the `anonymous` actor, never through the app role. The
+restrictive `restricted_tuition_select` policies of `enrolment_price`, `payment`,
+`payment_schedule`, `receipt`, `refund` and `transfer_amount` apply `TO iem_app`, each with a
+`restricted_tuition_owner_select` twin `TO iem_owner`. `refund` and `transfer_amount` are
+restricted as whole tables; `transfer` and `pause` hold no figures and are not restricted.
+
 ## Context
 
 `0003` decided the mechanism (forced RLS, `iem_owner`/`iem_app`, `withTenant`, composite
@@ -147,12 +156,27 @@ Rules:
   role, but the policies are the control that tests check.
 - No views for access control. If a view is ever needed, it is `WITH (security_invoker =
   true)` and noted in its migration.
-- **Portal (parent/student) access is not covered yet.** Parents see tuition for their own
-  children only, students their own unless the center hides it (a tenant setting). Portal
-  users are not staff and have no role or branch list; they need their own context shape
-  (`portal_account_id` plus allowed student ids) and portal variants of the tuition read
-  helper that check `student_id`. Decided with the portal story (slice B); until then no
-  portal code may read restricted tables. Open item in `architecture.md` §5.
+- **Portal (parent/student) access to tuition** (amended with `0050`, #114). Parents see
+  tuition for their own children only; students see their own unless the center hides it
+  (`portal.students_see_payments`, defaults row 31). Portal users stay the `anonymous` actor
+  (ADR `0010`): no role, no branch list. They never read a restricted table through the app
+  role: `restricted_tuition_select` is `TO iem_app`, so for `iem_app` an anonymous context
+  matches nothing. They read only through `SECURITY DEFINER` portal functions
+  (`app_portal_student_tuition`, `_instalments`, `_payments`) that first check the student
+  against `app_portal_account_student_ids()` and, for a student account, the setting. Inside
+  those functions the owner role reads through two policy kinds:
+  1. `restricted_tuition_owner_select` (restrictive, `TO iem_owner`):
+     `app_can_read_tuition(branch_id) OR app_current_actor_type() IN ('anonymous', 'system')`.
+     The `system` part serves the overdue job (`app_follow_up_overdue_sync`), which returns no
+     amounts.
+  2. `<table>_portal_read` (permissive, `TO iem_owner`, anonymous actor and the tenant only).
+     These are listed in `BRANCHLESS_PERMISSIVE_POLICIES`, like the `0015`/`0031` portal
+     policies.
+
+  Staff definers keep the staff rules: for a user context the twin reduces to
+  `app_can_read_tuition`. Every portal function filters to the account's students in its
+  own body, so the anonymous twin is never used by a query without that filter. A new portal
+  read of a restricted family follows the same pattern.
 
 ### 3. Cross-branch reads use projection tables
 
