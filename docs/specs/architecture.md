@@ -2978,6 +2978,12 @@ Tests run as `iem_app` in `tests/db/refunds-transfers.test.ts`. They cover:
 - portal family A vs B and the student setting;
 - down and up.
 
+`tests/db/tuition-definers.test.ts` lists every SECURITY DEFINER function that may run as the
+`anonymous` or `system` actor and reaches a restricted tuition table (directly or through any
+chain of functions, read from the catalog). A new one fails CI until it is reviewed and added
+to the allowlist there; a definer whose first check refuses every actor but a signed-in user
+(`app_current_actor_type() IS DISTINCT FROM 'user'`) is not listed.
+
 The seed has every new table in both branches of both tenants (`seedWeek4`).
 
 **The money rule** (one definition: `app_enrolment_money_rows(ids)`, invoker, same row
@@ -3021,6 +3027,20 @@ A requested or rejected refund counts nowhere.
   of the old branch; `transfer_amount` restricted, one `out` row at the old branch and one `in`
   row at the new branch). Past payments, receipts and refunds stay where they were sold
   (defaults row 39). A branch transfer moves `student.branch_id`.
+
+  **For #122: staff of only the new branch cannot see the `transfer` row** (its `branch_id` is
+  the old branch). They see the new enrolment, and its tuition roles see the `in` row of
+  `transfer_amount` (amount carried, `transfer_id`). A "transferred from" line on the new
+  enrolment must therefore come from the `in` row (tuition roles only) or from a reader that
+  #122 asks the architect for; do not widen the `transfer` policy from TypeScript.
+- **A transfer may leave the old enrolment owing or in credit** (defaults row 123). The database
+  only caps the figures (carried ≤ paid, released ≤ due); it does not force the old balance to
+  zero, because sessions already used are still owed and a credit may be refunded separately.
+  #122's form shows the resulting old balance (`from_balance_vnd`, also returned by the call)
+  and asks for confirmation when it is not zero. The old enrolment is `finished`, so its debt is
+  not in the overdue readers (active enrolments only); it shows in the ledger with finished
+  enrolments. Revisit if the owner answers row 123 with "always settle to zero" (then a
+  `transfer_unsettled` check in `app_transfer_enrolment`).
 - **The old enrolment ends as `finished`.** This applies to a transfer, and to a refund with
   `ends_enrolment`. No new enrolment statuses (they would ripple through filters, CHECKs and
   i18n). Screens show "Đã chuyển" / "Đã hoàn học phí" (glossary `enrolmentStatus`) when a
@@ -3040,15 +3060,20 @@ A requested or rejected refund counts nowhere.
   `refunds.approve_roles` (owner, branch manager), `refunds.record_roles` (owner, branch manager,
   accountant)). Any tuition role of the branch may request (sales included). An approved refund
   with money queues one `refund_recorded` commission request (#117 decides the reversal,
-  defaults row 120).
+  defaults row 120). While approval is required, the requester does not approve their own
+  refund (`refund_self_approval`), unless `refunds.allow_self_approval` (default false, defaults
+  row 122) is on; withdrawing (rejecting) their own request is allowed. With approval off, the
+  recording roles record at once, so the rule does not apply.
 - **Pauses are rows written through policies, not a definer.** Writers are the owner and branch
   managers (`pause_insert` / `pause_update`). Readers are the student-records roles. There is no
   DELETE grant, so a pause is cancelled, never deleted.
 
   `pause_stamp` (BEFORE) stamps the row. `pause_guard` (AFTER, so row security answers first
-  for a forbidden row) checks three things:
-  - the enrolment is active;
-  - longer than `pauses.max_days` (60) needs the owner;
+  for a forbidden row) checks:
+  - the enrolment is active (insert);
+  - a new or lengthened pause lies within the enrolment's start and end dates;
+  - a new or lengthened pause longer than `pauses.max_days` (60) needs the owner. Shortening is
+    never refused by these two, so a branch manager may shorten a pause the owner made longer;
   - pauses do not overlap (23P01).
 
   **Not here:** the roster effect (#123 AC1, AC3, defaults row 117). Roster readers
@@ -3058,14 +3083,26 @@ A requested or rejected refund counts nowhere.
   is run daily by the job as `system`, or by owner/branch manager/accountant for their branches
   (e.g. right after a payment).
   - One open overdue task per enrolment (partial unique).
-  - One task per episode: (enrolment, `overdue_since`) is unique for overdue tasks, so a task
-    marked done is not re-created for the same oldest unpaid due date (defaults row 118).
-  - Assignment: the salesperson when active at the branch, else the first active branch manager
-    by id, else none.
+  - One task per episode: (enrolment, `overdue_since`) is unique among open and done overdue
+    tasks (partial unique `WHERE kind = 'overdue' AND status <> 'closed'`), so a task marked
+    done is not re-created for the same oldest unpaid due date. A **closed** task does not
+    count: when the same instalment is overdue again (a payment voided, a schedule changed) the
+    next run opens a new task (defaults row 118). A manager who closes a task by hand while it is
+    still overdue therefore sees it again the next day; to stop follow-up, mark it done.
+  - Assignment: the salesperson when `app_follow_up_assignable(user, branch)` accepts them
+    (active, a tuition role, works at the branch; the owner works everywhere), else the first
+    active branch manager by id, else none.
   - Tasks are closed (`status = 'closed'`) when nothing is overdue any more.
+  - Only the job opens overdue tasks: the app role may insert `renewal` tasks only (restrictive
+    `follow_up_task_app_insert TO iem_app`), and `follow_up_task_guard` refuses an overdue insert
+    outside the owner role (`follow_up_task_kind`), so staff cannot pre-empt the job with an
+    invented `overdue_since`.
 
   Staff edit tasks through policies (`follow_up_task_update`). Sales see and update only tasks
   assigned to them, and may set only `outcome` and `status = 'done'` (`follow_up_task_guard`).
+  Every assignment (insert or change) must satisfy `app_follow_up_assignable` at the task's
+  branch (`follow_up_task_assignee`): no HR, teacher, disabled or invited user, nor a user of
+  another branch.
 - **Portal tuition** (ADR `0006` §2, amended). The three portal definers read through owner-role
   twins that admit the `anonymous` actor, after `app_portal_account_student_ids()`; a student
   account also needs `portal.students_see_payments`. They return enrolments of every status and
@@ -3109,6 +3146,8 @@ app_decide_refund(p_refund_id uuid, p_approve boolean, p_method text, p_paid_at 
 
 Errors:
 - `refund_decide_role` 42501
+- `refund_self_approval` 42501 (the requester approving while approval is required and
+  `refunds.allow_self_approval` is off)
 - `refund_not_found` P0002
 - `refund_already_decided`
 - `refund_decision_note_check` (rejection needs a note)
@@ -3150,6 +3189,7 @@ Pause — #123, no definer: write the `pause` table directly through the policie
 - Errors:
   - 42501 (role or branch, by row security)
   - `pause_owner_required` 42501 (DETAIL `max_days=`)
+  - `pause_outside_enrolment` 23514 (DETAIL `start_date= end_date=`)
   - `pause_overlap` 23P01
   - `pause_enrolment_not_active`
   - `pause_immutable`
@@ -3165,9 +3205,12 @@ app_follow_up_overdue_sync(p_as_of date) -> (follow_up_task_id, enrolment_id, br
 The job writes one `follow_up_task.created` / `.closed` audit entry per returned row. Error:
 `follow_up_sync_role`. Tasks are edited through the table:
 - `UPDATE` columns: `assigned_user_id, due_on, status, outcome`, with `version`;
-- `INSERT` of `renewal` tasks by staff.
+- `INSERT` of `renewal` tasks by staff (an `overdue` insert is refused).
+- Assignee pickers list users for which `app_follow_up_assignable(user_id, branch_id)` (invoker,
+  boolean) is true.
 
-Errors: `follow_up_task_sales` 42501, `follow_up_task_final`, `follow_up_task_immutable`.
+Errors: `follow_up_task_sales` 42501, `follow_up_task_kind` 42501, `follow_up_task_assignee`
+23514, `follow_up_task_final`, `follow_up_task_immutable`.
 
 Overdue readers — #118 list, #120 block. Invoker, tuition roles:
 
@@ -3330,6 +3373,8 @@ commission job (#117) reads a refund through its `refund_recorded` accrual reque
     function running as `system` can now read tuition rows of its tenant. Today only
     `app_follow_up_overdue_sync` does, and it returns no amounts. A new system definer that
     reads tuition must say so in its migration, and the definer inventory test lists it.
+    `tests/db/tuition-definers.test.ts` enforces this from the catalog for system and portal
+    definers alike (allowlist).
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.

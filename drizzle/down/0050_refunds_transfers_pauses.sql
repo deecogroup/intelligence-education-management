@@ -719,6 +719,7 @@ DROP TABLE IF EXISTS "transfer_amount";
 DROP TABLE IF EXISTS "transfer";
 DROP TABLE IF EXISTS "refund";
 DROP FUNCTION IF EXISTS app_can_see_follow_up(p_branch_id uuid, p_assigned_user_id uuid, p_write boolean);
+DROP FUNCTION IF EXISTS app_follow_up_assignable(p_user_id uuid, p_branch_id uuid);
 DROP FUNCTION IF EXISTS app_decide_refund(p_refund_id uuid, p_approve boolean, p_method text, p_paid_at timestamp with time zone, p_note text);
 DROP FUNCTION IF EXISTS app_enrolment_end(p_enrolment_id uuid, p_from date);
 DROP FUNCTION IF EXISTS app_enrolment_ended_here(p_enrolment_id uuid);
@@ -731,6 +732,7 @@ DROP FUNCTION IF EXISTS app_portal_student_tuition(p_portal_account_id uuid, p_s
 DROP FUNCTION IF EXISTS app_portal_students_see_payments();
 DROP FUNCTION IF EXISTS app_portal_tuition_allowed(p_portal_account_id uuid, p_student_id uuid);
 DROP FUNCTION IF EXISTS app_refund_approval_required();
+DROP FUNCTION IF EXISTS app_refund_allow_self_approval();
 DROP FUNCTION IF EXISTS app_refund_approve(p_refund_id uuid, p_method text, p_paid_at timestamp with time zone, p_note text);
 DROP FUNCTION IF EXISTS app_request_refund(p_enrolment_id uuid, p_amount_vnd bigint, p_price_released_vnd bigint, p_sessions_returned integer, p_ends_enrolment boolean, p_effective_on date, p_reason text, p_method text, p_paid_at timestamp with time zone, p_idempotency_key uuid);
 DROP FUNCTION IF EXISTS app_transfer_enrolment(p_from_enrolment_id uuid, p_to_course_id uuid, p_to_branch_id uuid, p_transfer_on date, p_start_date date, p_sessions_purchased integer, p_agreed_price_vnd bigint, p_salesperson_user_id uuid, p_amount_carried_vnd bigint, p_price_released_vnd bigint, p_sessions_carried integer, p_reason text, p_idempotency_key uuid);

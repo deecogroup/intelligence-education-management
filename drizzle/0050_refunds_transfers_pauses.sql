@@ -159,7 +159,7 @@ ALTER TABLE "transfer_amount" ADD CONSTRAINT "transfer_amount_transfer_fk" FOREI
 ALTER TABLE "transfer_amount" ADD CONSTRAINT "transfer_amount_enrolment_fk" FOREIGN KEY ("tenant_id","enrolment_id","branch_id") REFERENCES "public"."enrolment"("tenant_id","id","branch_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "follow_up_task_tenant_enrolment_idx" ON "follow_up_task" USING btree ("tenant_id","enrolment_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "follow_up_task_tenant_enrolment_kind_open_key" ON "follow_up_task" USING btree ("tenant_id","enrolment_id","kind") WHERE "follow_up_task"."status" = 'open';--> statement-breakpoint
-CREATE UNIQUE INDEX "follow_up_task_tenant_enrolment_overdue_since_key" ON "follow_up_task" USING btree ("tenant_id","enrolment_id","overdue_since") WHERE "follow_up_task"."kind" = 'overdue';--> statement-breakpoint
+CREATE UNIQUE INDEX "follow_up_task_tenant_enrolment_overdue_since_key" ON "follow_up_task" USING btree ("tenant_id","enrolment_id","overdue_since") WHERE "follow_up_task"."kind" = 'overdue' and "follow_up_task"."status" <> 'closed';--> statement-breakpoint
 CREATE INDEX "follow_up_task_tenant_assigned_status_idx" ON "follow_up_task" USING btree ("tenant_id","assigned_user_id","status","due_on") WHERE "follow_up_task"."assigned_user_id" is not null;--> statement-breakpoint
 CREATE INDEX "follow_up_task_tenant_branch_status_idx" ON "follow_up_task" USING btree ("tenant_id","branch_id","status","due_on");--> statement-breakpoint
 CREATE INDEX "follow_up_task_tenant_outcome_by_idx" ON "follow_up_task" USING btree ("tenant_id","outcome_by") WHERE "follow_up_task"."outcome_by" is not null;--> statement-breakpoint
@@ -340,6 +340,32 @@ CREATE POLICY follow_up_task_select ON follow_up_task AS RESTRICTIVE FOR SELECT
 --> statement-breakpoint
 CREATE POLICY follow_up_task_insert ON follow_up_task AS RESTRICTIVE FOR INSERT
   WITH CHECK (app_can_see_follow_up(branch_id, assigned_user_id, true));
+--> statement-breakpoint
+-- The app role inserts renewal tasks only (contract: staff INSERT is renewal only). Overdue
+-- tasks come from app_follow_up_overdue_sync (owner role), so no staff member can pre-empt the
+-- job with an invented overdue_since; follow_up_task_guard says so first (follow_up_task_kind).
+CREATE POLICY follow_up_task_app_insert ON follow_up_task AS RESTRICTIVE FOR INSERT TO iem_app
+  WITH CHECK (kind = 'renewal');
+--> statement-breakpoint
+-- Who may hold a task at a branch: an active user of a tuition role (the roles that can see the
+-- task, app_can_read_tuition) who works at the branch (the owner works at every branch). Used by
+-- the sync to pick the assignee and by follow_up_task_guard for any assignment (no HR, teacher,
+-- disabled or invited user, nor a user of another branch).
+CREATE FUNCTION app_follow_up_assignable(p_user_id uuid, p_branch_id uuid) RETURNS boolean
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$ SELECT EXISTS (SELECT 1 FROM public.app_user u
+                        WHERE u.tenant_id = public.app_current_tenant_id() AND u.id = p_user_id
+                          AND u.status = 'active'
+                          AND u.role IN ('owner', 'branch_manager', 'accountant', 'sales')
+                          AND (u.role = 'owner'
+                               OR EXISTS (SELECT 1 FROM public.user_branch ub
+                                           WHERE ub.tenant_id = u.tenant_id AND ub.user_id = u.id
+                                             AND ub.branch_id = p_branch_id))) $$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_follow_up_assignable(uuid, uuid) FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_follow_up_assignable(uuid, uuid) TO iem_app;
 --> statement-breakpoint
 CREATE POLICY follow_up_task_update ON follow_up_task AS RESTRICTIVE FOR UPDATE
   USING (app_can_see_follow_up(branch_id, assigned_user_id, true))
@@ -687,6 +713,30 @@ $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION app_refund_approval_required() FROM PUBLIC;
 --> statement-breakpoint
+-- refunds.allow_self_approval: JSON boolean, default false (defaults row 122): while approval is
+-- required, the requester may not approve their own refund. Internal (no app EXECUTE).
+CREATE FUNCTION app_refund_allow_self_approval() RETURNS boolean
+  LANGUAGE plpgsql STABLE
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+DECLARE
+  v_value jsonb;
+BEGIN
+  SELECT s.value INTO v_value FROM public.tenant_setting s
+   WHERE s.tenant_id = public.app_current_tenant_id() AND s.key = 'refunds.allow_self_approval';
+  IF v_value IS NULL THEN
+    RETURN false;
+  END IF;
+  IF pg_catalog.jsonb_typeof(v_value) <> 'boolean' THEN
+    RAISE EXCEPTION 'tenant setting refunds.allow_self_approval must be true or false'
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+  RETURN (v_value #>> '{}')::boolean;
+END
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_refund_allow_self_approval() FROM PUBLIC;
+--> statement-breakpoint
 -- portal.students_see_payments: JSON boolean, default true (defaults row 31: shown unless the
 -- center turns it off). Internal (no app EXECUTE).
 CREATE FUNCTION app_portal_students_see_payments() RETURNS boolean
@@ -1022,7 +1072,10 @@ GRANT EXECUTE ON FUNCTION app_request_refund(uuid, bigint, bigint, integer, bool
 -- refunds.approve_roles (default owner, branch manager) when refunds.approval_required is true,
 -- else a role in refunds.record_roles (default owner, branch manager, accountant); tuition write
 -- rights at the refund's branch. Approve: method and paid_at default to the proposed ones and are
--- then required; the money is checked again under the enrolment lock. Reject: p_note required.
+-- then required; the money is checked again under the enrolment lock. While approval is required,
+-- the requester does not approve their own refund unless refunds.allow_self_approval is true
+-- (default false, defaults row 122; 42501 refund_self_approval); rejecting (withdrawing) their
+-- own request is allowed. Reject: p_note required.
 -- Not idempotent by key: a second decision gets refund_already_decided (the screen reloads).
 CREATE FUNCTION app_decide_refund(p_refund_id uuid, p_approve boolean, p_method text, p_paid_at timestamptz,
                                   p_note text)
@@ -1074,6 +1127,10 @@ BEGIN
   IF v_r.status <> 'requested' THEN
     RAISE EXCEPTION 'this refund was already decided'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'refund_already_decided';
+  END IF;
+  IF p_approve AND v_required AND v_r.requested_by = v_user AND NOT public.app_refund_allow_self_approval() THEN
+    RAISE EXCEPTION 'a refund is approved by someone other than the person who requested it'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'refund_self_approval';
   END IF;
   IF p_approve THEN
     PERFORM public.app_refund_approve(p_refund_id, coalesce(p_method, v_r.method), coalesce(p_paid_at, v_r.paid_at), v_note);
@@ -1349,8 +1406,10 @@ GRANT EXECUTE ON FUNCTION app_transfer_enrolment(uuid, uuid, uuid, date, date, i
 -- pause_stamp (BEFORE): stamps who and when; only ends_on and active -> cancelled change after
 -- insert. pause_guard (AFTER, so row security and keys are checked first): the enrolment is
 -- active (insert); no overlap with another active pause of the enrolment (23P01 pause_overlap,
--- under a per-enrolment lock); a pause longer than pauses.max_days (default 60, 1-365) needs the
--- owner (42501 pause_owner_required, DETAIL max_days). Roster effects (#123 AC1, AC3) are not
+-- under a per-enrolment lock); a new or lengthened pause lies within the enrolment's start and
+-- end dates (23514 pause_outside_enrolment, DETAIL start_date= end_date=) and, longer than
+-- pauses.max_days (default 60, 1-365), needs the owner (42501 pause_owner_required, DETAIL
+-- max_days); shortening is never refused by these two. Roster effects (#123 AC1, AC3) are not
 -- here: readers that build rosters consult active pauses (follow-up, architecture.md §4).
 CREATE FUNCTION pause_stamp() RETURNS trigger
   LANGUAGE plpgsql
@@ -1397,17 +1456,26 @@ CREATE FUNCTION pause_guard() RETURNS trigger
   AS $$
 DECLARE
   v_max integer;
+  v_e record;
 BEGIN
   IF NEW.status <> 'active' THEN
     RETURN NULL;
   END IF;
-  IF TG_OP = 'INSERT' AND NOT EXISTS (
-       SELECT 1 FROM public.enrolment e
-        WHERE e.tenant_id = NEW.tenant_id AND e.id = NEW.enrolment_id AND e.status = 'active') THEN
+  SELECT e.status, e.start_date, e.end_date INTO v_e FROM public.enrolment e
+   WHERE e.tenant_id = NEW.tenant_id AND e.id = NEW.enrolment_id;
+  IF TG_OP = 'INSERT' AND v_e.status IS DISTINCT FROM 'active' THEN
     RAISE EXCEPTION 'only an active enrolment can be paused'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'pause_enrolment_not_active';
   END IF;
-  IF TG_OP = 'INSERT' OR NEW.ends_on <> OLD.ends_on THEN
+  -- A new pause, or a longer one. Shortening (or cancelling) is always allowed, so a branch
+  -- manager may shorten a pause the owner made longer than the limit, or one that ends after an
+  -- enrolment end date set later.
+  IF TG_OP = 'INSERT' OR NEW.ends_on > OLD.ends_on THEN
+    IF NEW.starts_on < v_e.start_date OR NEW.ends_on > v_e.end_date THEN
+      RAISE EXCEPTION 'a pause lies within the enrolment''s start and end dates'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'pause_outside_enrolment',
+              DETAIL = pg_catalog.format('start_date=%s end_date=%s', v_e.start_date, coalesce(v_e.end_date::text, ''));
+    END IF;
     v_max := public.app_setting_int('pauses.max_days', 60, 1, 365);
     IF NEW.ends_on - NEW.starts_on + 1 > v_max AND public.app_current_role() IS DISTINCT FROM 'owner' THEN
       RAISE EXCEPTION 'a pause longer than % days needs the owner', v_max
@@ -1446,11 +1514,14 @@ GRANT EXECUTE ON FUNCTION app_enrolment_paused_on(uuid, date) TO iem_app;
 --> statement-breakpoint
 
 -- ===== 9. Follow-up tasks (#118) ================================================================
--- follow_up_task_guard (BEFORE): new rows are 'open' with no outcome, created_by from the context.
--- Afterwards: the subject never changes; a done or closed task is final; sales may only record the
--- outcome and mark their task done (42501 follow_up_task_sales); 'closed' is set by the system
--- actor (the overdue job) or the owner, a branch manager or an accountant; outcome, done and
--- closed stamps are the database's.
+-- follow_up_task_guard (BEFORE): new rows are 'open' with no outcome, created_by from the context;
+-- an overdue task is inserted only by the owner role, i.e. inside app_follow_up_overdue_sync
+-- (42501 follow_up_task_kind; the app role also has follow_up_task_app_insert). Any assignment
+-- (insert or change) names a user app_follow_up_assignable() accepts at the task's branch
+-- (23514 follow_up_task_assignee). Afterwards: the subject never changes; a done or closed task
+-- is final; sales may only record the outcome and mark their task done (42501
+-- follow_up_task_sales); 'closed' is set by the system actor (the overdue job) or the owner, a
+-- branch manager or an accountant; outcome, done and closed stamps are the database's.
 CREATE FUNCTION follow_up_task_guard() RETURNS trigger
   LANGUAGE plpgsql
   SET search_path = pg_catalog, public, pg_temp
@@ -1459,6 +1530,16 @@ DECLARE
   v_role text := public.app_current_role();
   v_system boolean := coalesce(public.app_current_actor_type() = 'system', false);
 BEGIN
+  IF TG_OP = 'INSERT' AND NEW.kind = 'overdue' AND current_user IS DISTINCT FROM 'iem_owner' THEN
+    RAISE EXCEPTION 'overdue tasks are opened by the overdue job only'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'follow_up_task_kind';
+  END IF;
+  IF NEW.assigned_user_id IS NOT NULL
+     AND (TG_OP = 'INSERT' OR NEW.assigned_user_id IS DISTINCT FROM OLD.assigned_user_id)
+     AND NOT public.app_follow_up_assignable(NEW.assigned_user_id, NEW.branch_id) THEN
+    RAISE EXCEPTION 'a task is assigned to an active tuition role of its branch'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'follow_up_task_assignee';
+  END IF;
   IF TG_OP = 'INSERT' THEN
     NEW.status := 'open';
     NEW.outcome := NULL;
@@ -1514,11 +1595,15 @@ CREATE TRIGGER follow_up_task_guard BEFORE INSERT OR UPDATE ON follow_up_task
 -- branches (e.g. right after a payment, so tasks close at once). As of p_as_of (tenant calendar;
 -- NULL = today there), for the active enrolments of the context's branches:
 -- * an enrolment with something overdue (app_tuition_overdue_rows) and no open overdue task, and no
---   task yet for the same oldest unpaid due date (overdue_since), gets one open task due that day,
---   assigned to the credited salesperson when they are active and work at the branch, else to the
---   first active branch manager of the branch (by id), else unassigned;
+--   task marked done for the same oldest unpaid due date (overdue_since), gets one open task due
+--   that day, assigned to the credited salesperson when app_follow_up_assignable() accepts them
+--   (active, a tuition role, works at the branch), else to the first active branch manager of the
+--   branch (by id), else unassigned;
 -- * an open overdue task whose enrolment is no longer overdue (paid, ended, refunded, transferred)
---   is closed. A task marked done stays done; marking done never clears overdue (AC4).
+--   is closed. A task marked done stays done and is final for its instalment; marking done never
+--   clears overdue (AC4). A closed task is not: when the same instalment is overdue again (a
+--   payment voided, a schedule changed) a new task opens (defaults row 118; the partial unique
+--   index leaves closed tasks out).
 -- Returns the tasks created and closed (change 'created' | 'closed') for the job's audit entries.
 -- Serialised per tenant (advisory lock). SECURITY DEFINER because the system actor cannot read
 -- tuition through the app role; it reads amounts through the owner-role policies and returns
@@ -1556,11 +1641,8 @@ BEGIN
     INSERT INTO public.follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id,
                                        due_on, overdue_since)
     SELECT v_tenant, e.branch_id, e.id, e.student_id, 'overdue',
-           coalesce((SELECT u.id FROM public.app_user u
-                      WHERE u.tenant_id = v_tenant AND u.id = e.salesperson_user_id AND u.status = 'active'
-                        AND (u.role = 'owner' OR EXISTS (SELECT 1 FROM public.user_branch ub
-                                                          WHERE ub.tenant_id = v_tenant AND ub.user_id = u.id
-                                                            AND ub.branch_id = e.branch_id))),
+           coalesce(CASE WHEN public.app_follow_up_assignable(e.salesperson_user_id, e.branch_id)
+                         THEN e.salesperson_user_id END,
                     (SELECT u.id FROM public.app_user u
                        JOIN public.user_branch ub ON ub.tenant_id = u.tenant_id AND ub.user_id = u.id
                       WHERE u.tenant_id = v_tenant AND u.role = 'branch_manager' AND u.status = 'active'
@@ -1571,6 +1653,7 @@ BEGIN
       JOIN public.enrolment e ON e.tenant_id = v_tenant AND e.id = od.enrolment_id
      WHERE NOT EXISTS (SELECT 1 FROM public.follow_up_task t
                         WHERE t.tenant_id = v_tenant AND t.enrolment_id = e.id AND t.kind = 'overdue'
+                          AND t.status <> 'closed'
                           AND (t.status = 'open' OR t.overdue_since = od.overdue_since))
     ON CONFLICT DO NOTHING
     RETURNING id, enrolment_id, branch_id

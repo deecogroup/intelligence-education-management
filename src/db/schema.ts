@@ -405,7 +405,11 @@ export type PauseStatus = (typeof PAUSE_STATUSES)[number];
 /** Follow-up tasks (#118 overdue, renewals later in slice B). */
 export const FOLLOW_UP_TASK_KINDS = ["overdue", "renewal"] as const;
 export type FollowUpTaskKind = (typeof FOLLOW_UP_TASK_KINDS)[number];
-/** `open` -> `done` (staff marked it done) or `closed` (closed by the system: no longer overdue). */
+/**
+ * `open` -> `done` (staff marked it done; final for its overdue instalment) or `closed` (closed by
+ * the system because nothing is overdue any more, or by a manager; the same instalment may open a
+ * new task later).
+ */
 export const FOLLOW_UP_TASK_STATUSES = ["open", "done", "closed"] as const;
 export type FollowUpTaskStatus = (typeof FOLLOW_UP_TASK_STATUSES)[number];
 /**
@@ -422,6 +426,12 @@ export const REFUND_SETTINGS = {
    * owner, branch_manager, accountant.
    */
   recordRoles: "refunds.record_roles",
+  /**
+   * JSON boolean, default false (defaults row 122): while approval is required, may the person
+   * who requested a refund approve it too? Off = a second person approves (the requester may
+   * still reject, i.e. withdraw, their own request).
+   */
+  allowSelfApproval: "refunds.allow_self_approval",
 } as const;
 /** JSON integer 1-365, default 60 (#123 AC4): a longer pause needs the owner. */
 export const PAUSE_MAX_DAYS_SETTING = "pauses.max_days";
@@ -1898,9 +1908,10 @@ export const followUpTask = pgTable(
     /** When the follow-up is due (tenant calendar). */
     dueOn: date("due_on").notNull(),
     /**
-     * Overdue tasks: due date of the oldest unpaid instalment when the task was created. One task
-     * per enrolment and date, so a task marked done is not created again while the same instalment
-     * stays unpaid. NULL for other kinds.
+     * Overdue tasks: due date of the oldest unpaid instalment when the task was created. One open
+     * or done task per enrolment and date, so a task marked done is not created again while the
+     * same instalment stays unpaid; a closed task does not count (defaults row 118). NULL for
+     * other kinds.
      */
     overdueSince: date("overdue_since"),
     /** Last contact outcome, trimmed, 1-1000 characters; `outcome_at`/`outcome_by` stamped. */
@@ -1948,10 +1959,12 @@ export const followUpTask = pgTable(
     uniqueIndex("follow_up_task_tenant_enrolment_kind_open_key")
       .on(t.tenantId, t.enrolmentId, t.kind)
       .where(sql`${t.status} = 'open'`),
-    // One overdue task per enrolment and unpaid instalment date (overdue episode).
+    // One open or done overdue task per enrolment and unpaid instalment date (overdue episode).
+    // Closed tasks are left out: once the job closed a task, the same instalment may open a new
+    // one if it becomes overdue again (e.g. the payment is voided; defaults row 118).
     uniqueIndex("follow_up_task_tenant_enrolment_overdue_since_key")
       .on(t.tenantId, t.enrolmentId, t.overdueSince)
-      .where(sql`${t.kind} = 'overdue'`),
+      .where(sql`${t.kind} = 'overdue' and ${t.status} <> 'closed'`),
     index("follow_up_task_tenant_assigned_status_idx")
       .on(t.tenantId, t.assignedUserId, t.status, t.dueOn)
       .where(sql`${t.assignedUserId} is not null`),

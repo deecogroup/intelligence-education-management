@@ -2580,6 +2580,10 @@
       "record_roles": {
         "label": "Vai trò ghi nhận hoàn học phí",
         "help": "Những vai trò được ghi nhận hoàn học phí ngay khi không cần duyệt."
+      },
+      "allow_self_approval": {
+        "label": "Người tạo yêu cầu được tự duyệt",
+        "help": "Khi tắt, yêu cầu hoàn học phí phải do một người khác duyệt. Người tạo yêu cầu vẫn có thể tự từ chối (rút lại) yêu cầu của mình."
       }
     },
     "pauses": {

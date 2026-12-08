@@ -4271,7 +4271,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"follow_up_task\".\"kind\" = 'overdue'",
+          "where": "\"follow_up_task\".\"kind\" = 'overdue' and \"follow_up_task\".\"status\" <> 'closed'",
           "concurrently": false,
           "method": "btree",
           "with": {}

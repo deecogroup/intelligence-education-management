@@ -292,13 +292,20 @@ describe("registry and SQL readers agree (AC1)", () => {
     }
   });
 
-  it("refunds.approval_required and portal.students_see_payments (JSON booleans, 0050)", async () => {
+  it("refunds.approval_required, refunds.allow_self_approval and portal.students_see_payments (JSON booleans, 0050)", async () => {
     const values = [true, false, "true", 1, 0, null, [], {}];
     agree(
       await probe(
         "refunds.approval_required",
         values,
         sql`select app_refund_approval_required()`,
+      ),
+    );
+    agree(
+      await probe(
+        "refunds.allow_self_approval",
+        values,
+        sql`select app_refund_allow_self_approval()`,
       ),
     );
     agree(

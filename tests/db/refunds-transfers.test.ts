@@ -130,6 +130,16 @@ const transfer = (
   sql`select * from app_transfer_enrolment(${fromId}::uuid, ${courseId}::uuid, ${toBranch}::uuid, ${o.on ?? "2027-03-01"}::date,
         ${o.on ?? "2027-03-01"}::date, null::integer, null::bigint, null::uuid, ${o.carried ?? 0}::bigint, ${o.released ?? 0}::bigint,
         null::integer, 'Chuyển theo nguyện vọng (mẫu)', ${o.key ?? randomUUID()}::uuid)`;
+/**
+ * Approves as the branch-1 manager, a second person (the owner requested it; defaults row 122),
+ * then acts as `back` again.
+ */
+async function approveB1<T = { status: string; balance_vnd: string }>(tx: Tx, refundId: string, back: RequestContext = seeded("owner")): Promise<T[]> {
+  await as(tx, seeded("branch_manager"));
+  const r = await rows<T>(tx, decide(refundId, true));
+  await as(tx, back);
+  return r;
+}
 const seededRefund = async (tx: Tx, enrolmentId: string) =>
   (await one<{ id: string }>(tx, sql`select id from refund where enrolment_id = ${enrolmentId}`)).id;
 
@@ -240,7 +250,7 @@ describe("refunds (#121)", () => {
     const r = await inRollback(seeded("owner"), async (tx) => {
       const before = await money(tx, E1.id);
       const id = await seededRefund(tx, E1.id); // requested by the seed, 100 000
-      const [d] = await rows<{ status: string; balance_vnd: string }>(tx, decide(id, true));
+      const [d] = await approveB1(tx, id);
       const after = await money(tx, E1.id);
       const job = await rows<{ event: string; payment_id: string | null }>(
         tx,
@@ -278,7 +288,7 @@ describe("refunds (#121)", () => {
   it("released price comes off the latest instalments; the overpayment check uses the new balance", async () => {
     const r = await inRollback(seeded("owner"), async (tx) => {
       const [q] = await rows<Requested>(tx, request(E1.id, { amount: 0, released: SECOND1 }));
-      await tx.execute(decide(q.refund_id, true));
+      await approveB1(tx, q.refund_id);
       const m = await money(tx, E1.id);
       const alloc = await rows<{ sequence: number; paid_vnd: string; released_vnd: string; status: string }>(
         tx,
@@ -306,7 +316,7 @@ describe("refunds (#121)", () => {
   it("an approved refund that ends the enrolment finishes it and closes its class place", async () => {
     const r = await inRollback(seeded("owner"), async (tx) => {
       const [q] = await rows<Requested>(tx, request(E1.id, { amount: 50_000, ends: true, on: "2027-03-01" }));
-      await tx.execute(decide(q.refund_id, true));
+      await approveB1(tx, q.refund_id);
       return {
         e: await one(tx, sql`select status, end_date::text from enrolment where id = ${E1.id}`),
         place: await one(tx, sql`select left_on::text from class_enrolment where id = ${PLACE1.id}`),
@@ -350,6 +360,28 @@ describe("refunds (#121)", () => {
     expect(r.atOnce).toBe("approved");
     expect(r.byAccountant).toMatchObject({ status: "approved" });
     expect(r.salesStill).toBe("requested");
+  });
+
+  it("the requester does not approve their own refund unless refunds.allow_self_approval (defaults row 122); they may withdraw it", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const [a] = await rows<Requested>(tx, request(E1.id, { amount: 10_000 }));
+      const ownerOwn = await fails(tx, decide(a.refund_id, true));
+      const [withdrawn] = await rows<{ status: string }>(tx, decide(a.refund_id, false, "Rút lại yêu cầu (mẫu)"));
+      const [b] = await rows<Requested>(tx, request(E1.id, { amount: 10_000 }));
+      const [byOther] = await approveB1(tx, b.refund_id);
+      await as(tx, seeded("branch_manager"));
+      const [c] = await rows<Requested>(tx, request(E1.id, { amount: 10_000 }));
+      const bmOwn = await fails(tx, decide(c.refund_id, true));
+      await as(tx, seeded("owner"));
+      const [byOwner] = await rows<{ status: string }>(tx, decide(c.refund_id, true));
+      await setSetting(tx, "refunds.allow_self_approval", true);
+      const [d] = await rows<Requested>(tx, request(E1.id, { amount: 10_000 }));
+      const [self] = await rows<{ status: string }>(tx, decide(d.refund_id, true));
+      return { ownerOwn, withdrawn: withdrawn.status, byOther: byOther.status, bmOwn, byOwner: byOwner.status, self: self.status };
+    });
+    expect(r.ownerOwn).toMatchObject({ code: "42501", constraint: "refund_self_approval" });
+    expect(r.bmOwn).toMatchObject({ code: "42501", constraint: "refund_self_approval" });
+    expect(r).toMatchObject({ withdrawn: "rejected", byOther: "approved", byOwner: "approved", self: "approved" });
   });
 
   it("HR and teachers cannot request; a repeat with the same key replays, other input with it is refused", async () => {
@@ -488,6 +520,22 @@ describe("pauses (#123)", () => {
     expect(r.remove).toBe("42501"); // never deleted: no DELETE grant
   });
 
+  it("a pause lies within the enrolment; a branch manager may shorten a pause over the limit, never lengthen it", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      const { d } = await one<{ d: string }>(tx, sql`select (start_date - 1)::text as d from enrolment where id = ${E1.id}`);
+      const before = await fails(tx, insert(E1.id, B1, d, "2027-01-10"));
+      const long = await one<{ id: string }>(tx, insert(E1.id, B1, "2027-04-01", "2027-06-29")); // 90 days, by the owner
+      await as(tx, seeded("branch_manager"));
+      await tx.execute(sql`update pause set ends_on = '2027-06-15' where id = ${long.id}`); // 76 days: shorter, allowed
+      const longer = await fails(tx, sql`update pause set ends_on = '2027-06-20' where id = ${long.id}`);
+      await tx.execute(sql`update pause set ends_on = '2027-05-01' where id = ${long.id}`);
+      return { before, longer, ends: (await one<{ e: string }>(tx, sql`select ends_on::text as e from pause where id = ${long.id}`)).e };
+    });
+    expect(r.before).toMatchObject({ code: "23514", constraint: "pause_outside_enrolment" });
+    expect(r.longer).toMatchObject({ code: "42501", constraint: "pause_owner_required" });
+    expect(r.ends).toBe("2027-05-01");
+  });
+
   it("only owners and branch managers pause, only active enrolments, only at their branches", async () => {
     const r = await inRollback(seeded("owner"), async (tx) => {
       const finished = rec.week4.transfers[0];
@@ -556,6 +604,101 @@ describe("overdue follow-up tasks (#118)", () => {
     expect(r.again).toEqual([]);
   });
 
+  it("staff never insert overdue tasks (only the job does); renewal tasks they may", async () => {
+    const overdue = (assignee: string) =>
+      sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id, due_on, overdue_since)
+          values (${A.id}, ${B1}, ${E1.id}, ${E1.studentId}, 'overdue', ${assignee}, '2027-02-01', '2027-01-01')`;
+    const r = await inRollback(seeded("branch_manager"), async (tx) => {
+      const bm = await fails(tx, overdue(userId("branch_manager")));
+      await as(tx, seeded("owner"));
+      const owner = await fails(tx, overdue(userId("owner")));
+      await as(tx, seeded("sales"));
+      const sales = await fails(
+        tx,
+        sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id, due_on, overdue_since)
+            values (${A.id}, ${B2}, ${E2.id}, ${E2.studentId}, 'overdue', ${userId("sales")}, '2027-02-01', '2027-01-01')`,
+      );
+      await tx.execute(sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id, due_on)
+                           values (${A.id}, ${B2}, ${E2.id}, ${E2.studentId}, 'renewal', ${userId("sales")}, '2027-02-01')`);
+      // The job still opens them, after the staff attempts, with its own dates.
+      await as(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
+      const created = await rows<Change>(tx, sync());
+      const policy = await rows(tx, sql`select 1 from pg_policies where tablename = 'follow_up_task' and policyname = 'follow_up_task_app_insert'
+                                          and roles = '{iem_app}' and with_check = '(kind = ''renewal''::text)'`);
+      return { bm, owner, sales, created: created.length, policy: policy.length };
+    });
+    for (const f of [r.bm, r.owner, r.sales]) expect(f).toMatchObject({ code: "42501", constraint: "follow_up_task_kind" });
+    expect(r).toMatchObject({ created: 2, policy: 1 });
+  });
+
+  it("a task closed by the job opens again when the same instalment is overdue again (payment voided)", async () => {
+    const r = await asSystem(async (tx) => {
+      const first = await rows<Change>(tx, sync());
+      await as(tx, seeded("owner"));
+      const [p] = await rows<{ payment_id: string }>(
+        tx,
+        sql`select * from app_record_payment(${E1.id}::uuid, ${SECOND1}::bigint, 'cash', ${NOW}::timestamptz, null::text, false, ${randomUUID()}::uuid)`,
+      );
+      await as(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
+      const closed = await rows<Change>(tx, sync());
+      await as(tx, seeded("owner"));
+      await tx.execute(sql`select * from app_void_payment(${p.payment_id}::uuid, 'Ghi nhầm khoản thu (mẫu)')`);
+      await as(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
+      const reopened = await rows<Change>(tx, sync());
+      const tasks = await rows<{ status: string; overdue_since: string }>(
+        tx,
+        sql`select status, overdue_since::text from follow_up_task where kind = 'overdue' and enrolment_id = ${E1.id} order by created_at, status`,
+      );
+      return { first: first.find((c) => c.enrolment_id === E1.id), closed, reopened, tasks };
+    });
+    expect(r.first).toMatchObject({ change: "created" });
+    expect(r.closed).toEqual([expect.objectContaining({ enrolment_id: E1.id, change: "closed" })]);
+    expect(r.reopened).toEqual([expect.objectContaining({ enrolment_id: E1.id, change: "created" })]);
+    expect(r.reopened[0].follow_up_task_id).not.toBe(r.first!.follow_up_task_id);
+    const since = PAY1.instalments[1].dueDate;
+    expect(r.tasks.map((t) => [t.status, t.overdue_since]).sort()).toEqual([["closed", since], ["open", since]]);
+  });
+
+  it("tasks go only to active tuition roles of the branch: the job's choice and every reassignment", async () => {
+    const r = await asSystem(async (tx) => {
+      // E2's salesperson (branch 2) becomes a teacher: the job does not give them the task, and
+      // branch 2 has no branch manager, so it stays unassigned.
+      await as(tx, seeded("owner"));
+      await tx.execute(sql`update app_user set role = 'teacher' where id = ${userId("sales")}`);
+      await as(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
+      await tx.execute(sync());
+      const t2 = await one<{ assigned_user_id: string | null }>(tx, sql`select assigned_user_id from follow_up_task where kind = 'overdue' and enrolment_id = ${E2.id}`);
+      const { id } = await one<{ id: string }>(tx, sql`select id from follow_up_task where kind = 'overdue' and enrolment_id = ${E1.id}`);
+      const assign = (u: string) => sql`update follow_up_task set assigned_user_id = ${u} where id = ${id}`;
+      await as(tx, seeded("branch_manager"));
+      const out: Record<string, string | undefined> = {};
+      for (const role of ["hr", "teacher", "sales"] as const) out[role] = (await fails(tx, assign(userId(role)))).constraint;
+      await tx.execute(assign(userId("accountant")));
+      await as(tx, seeded("owner"));
+      await tx.execute(sql`update app_user set status = 'disabled' where id = ${userId("owner")}`);
+      await as(tx, seeded("branch_manager"));
+      out.disabled = (await fails(tx, assign(userId("owner")))).constraint;
+      out.renewalToHr = (
+        await fails(
+          tx,
+          sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id, due_on)
+              values (${A.id}, ${B1}, ${E1.id}, ${E1.studentId}, 'renewal', ${userId("hr")}, '2027-02-01')`,
+        )
+      ).constraint;
+      const t1 = await one<{ assigned_user_id: string }>(tx, sql`select assigned_user_id from follow_up_task where id = ${id}`);
+      return { t2: t2.assigned_user_id, t1: t1.assigned_user_id, out };
+    });
+    expect(r.t2).toBeNull();
+    expect(r.t1).toBe(userId("accountant"));
+    expect(r.out).toEqual({
+      hr: "follow_up_task_assignee",
+      teacher: "follow_up_task_assignee",
+      sales: "follow_up_task_assignee", // works at branch 2 only (and is a teacher now)
+      disabled: "follow_up_task_assignee",
+      renewalToHr: "follow_up_task_assignee",
+    });
+  });
+
   it("a branch manager syncs their branch only; teachers, HR and sales cannot sync", async () => {
     const r = await inRollback(seeded("branch_manager"), async (tx) => {
       const created = await rows<Change>(tx, sync());
@@ -593,7 +736,7 @@ describe("portal tuition (#114 AC5, defaults rows 31 and 121)", () => {
                          values (${A.id}, ${B1}, ${e.id}, 1, ${STARTERS.feeVnd}, 3000000, ${userId("owner")})`);
     await tx.execute(sql`select * from app_record_payment(${e.id}::uuid, 1000000::bigint, 'cash', ${NOW}::timestamptz, null::text, false, ${randomUUID()}::uuid)`);
     const [q] = await rows<Requested>(tx, request(e.id, { amount: 200_000 }));
-    await tx.execute(decide(q.refund_id, true));
+    await approveB1(tx, q.refund_id);
     await rows<Requested>(tx, request(e.id, { amount: 50_000 })); // stays requested: never shown
     let account: { id: string };
     if (opts.adult) {
