@@ -392,7 +392,7 @@ async function seedSchedule(tx: Tx, t: SeedTenant): Promise<void> {
 function sentMessageSeed(t: SeedTenant) {
   const r = t.records;
   const sc = r.schedule;
-  // A session of branch 1 and a guardian of a student on its class roster (0027 checks that a
+  // A session of branch 1 and a guardian of a student on its class roster (0028 checks that a
   // staff request's related record belongs to the student).
   for (const session of sc.sessions.filter((x) => x.branchId === t.branches[0].id)) {
     const link = r.studentGuardians.find(
@@ -458,7 +458,7 @@ async function seedMessages(tx: Tx, t: SeedTenant): Promise<void> {
       guardianId: link.guardianId,
       relatedType: "class_session" as const,
       relatedId: session.id,
-      // No params: staff enqueue requests only (0027); the worker derives the values.
+      // No params: staff enqueue requests only (0028); the worker derives the values.
       requestedBy: owner,
     },
   ]);

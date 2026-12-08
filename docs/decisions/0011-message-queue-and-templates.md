@@ -155,7 +155,7 @@ Tuition messages (payment, overdue, renewal: amounts and due dates of an enrolme
 roles that read tuition; consent requests only for roles that write consent
 (`app_can_write_student_records`); absence confirmations only for roles that read absence
 reports. The accountant's list is the narrowest reading of "payments, receipts" in `roles.md`;
-renewal reminders stay with sales and managers. Widening a role is a migration. The `system`
+renewal reminders stay with sales and managers. Widening a role is a migration; the table is an open owner question (defaults row 95). The `system`
 actor (jobs) is not limited by this table. And each type names one kind of related record
 (`message_type_related_check`, `MESSAGE_RELATED_TYPE_OF`): `payment_reminder`,
 `overdue_reminder`, `renewal_reminder` an `enrolment`; `absence_confirmation` an

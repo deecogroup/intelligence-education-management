@@ -2379,7 +2379,7 @@ export type MessageRecipientKind = (typeof MESSAGE_RECIPIENT_KINDS)[number];
  * message.related_type: the record a message is about (no foreign key; related_id is its id).
  * A CHECK list, extended by the migration that adds a new kind of record (e.g. a payment
  * schedule). For a staff request the database checks that the record exists, is in the
- * message's branch and belongs to the student (app_message_related_belongs, 0027); the worker
+ * message's branch and belongs to the student (app_message_related_belongs, 0028); the worker
  * re-checks before rendering and records `related_mismatch` (ADR 0011 §3).
  * `student`: the student themselves (consent request); `enrolment`; `class_session`,
  * `lesson_report` and `exercise` (the student is on the class roster); `absence_report`.
@@ -2394,7 +2394,7 @@ export const MESSAGE_RELATED_TYPES = [
 ] as const;
 export type MessageRelatedType = (typeof MESSAGE_RELATED_TYPES)[number];
 /**
- * The related record each message type is about (message_type_related_check, 0027, review of
+ * The related record each message type is about (message_type_related_check, 0028, review of
  * #74): a tuition reminder names an enrolment, never a session or the student, so the worker
  * renders amounts only from an enrolment, and a care message never names an enrolment.
  */
@@ -2413,7 +2413,7 @@ export const MESSAGE_RELATED_TYPE_OF = {
 } as const satisfies Record<MessageType, MessageRelatedType>;
 /**
  * Which message types a signed-in staff role may enqueue (message_insert through
- * app_message_type_allowed, 0027, ADR 0011 §3; roles.md). Tuition messages (payment, overdue,
+ * app_message_type_allowed, 0028, ADR 0011 §3; roles.md). Tuition messages (payment, overdue,
  * renewal) only for roles that see tuition; a teacher only the care messages of their own
  * sessions; HR none. The system actor (jobs) is not limited by role. Change together with
  * app_message_type_allowed (tests/db/message-queue.test.ts compares them).

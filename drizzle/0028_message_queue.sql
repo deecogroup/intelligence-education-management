@@ -26,8 +26,9 @@
 --   recipient choice and consent of a message's recipient for the worker, which reads no
 --   student records itself.
 -- * app_message_recipient_in_branch(), app_message_related_belongs(): SECURITY DEFINER, boolean
---   only, for message_insert; app_message_type_allowed(): invoker, the role x type table. For the first the owner-role read policies on guardian,
---   student_guardian and consent_record (0009) also admit the system actor.
+--   only, for message_insert; app_message_type_allowed(): invoker, the role x type table. For the
+--   first, the owner-role read policies on guardian, student_guardian and consent_record (0009)
+--   also admit the system actor.
 -- No audit actions. Rollback: drizzle/down/0028_message_queue.sql (reversible; the five tables
 -- and their rows are dropped).
 CREATE TABLE "message" (
