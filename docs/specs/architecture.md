@@ -1334,7 +1334,7 @@ path calls it instead of writing links itself: session generation (#38), the pla
 undo (#91), later the lesson report (#92) and session cancel/move. It replaces the
 "lesson n = session n" `relinkSessions` of `src/features/syllabus/service.ts` (defaults rows 90
 and 93). Journal idx 25, tag `0026_lessons_relinked` (snapshot chained to 0025's). Rollback
-`drizzle/down/0026_lessons_relinked.sql` drops the functions and the audit action; it refuses
+`drizzle/down/0026_lessons_relinked.sql` drops the functions, the trigger and the audit action; it refuses
 while `audit_log` holds `class.lessons_relinked`; links already written stay. Tested as
 `iem_app` in `tests/db/lesson-relink.test.ts`.
 
@@ -1352,8 +1352,22 @@ while `audit_log` holds `class.lessons_relinked`; links already written stay. Te
   must be one the caller may update (`SELECT ... FOR UPDATE` under RLS): `P0002` for another
   branch's or tenant's class. `class_session_guard` and `class_session_syllabus_guard` still
   apply to each write.
-- **Locks and writes:** class row, then its sessions, `FOR UPDATE` (as regeneration); only
-  sessions whose link changes are updated (no `version` bump); returns the number changed.
+- **Lock order (every path):** (syllabus row →) course row → the course's classes (id order) →
+  their sessions (class id, then walk order) → lessons. The relink takes the class row
+  `FOR UPDATE` (session generation already holds it), then its sessions `FOR NO KEY UPDATE`;
+  its updates key-share the linked lessons. A syllabus writer (editor, import and undo) writes
+  the syllabus row first (lock + version bump, before any lesson: keep it so), and the trigger
+  `syllabus_lock_course_plan` (BEFORE INSERT OR UPDATE ON syllabus) then locks the course row
+  `FOR UPDATE` (class and enrolment inserts key-share it, so a class created meanwhile is
+  generated before or after the save, never against half-renumbered lessons) and every class
+  and session of the course, before it renumbers or deletes a lesson. So no writer holds a
+  lesson while waiting for a class (deadlock with a relink or regeneration, #99 review). The
+  relink does not lock the syllabus row: a row lock needs the syllabus UPDATE policy
+  (`app_can_manage_course`), which sales and some branch managers fail (they would read "no
+  syllabus"), and generation would take it after the class. Non-editors lock nothing in the
+  trigger; the syllabus policies refuse their write as before.
+- **Writes:** only sessions whose link changes are updated (no `version` bump); returns the
+  number changed.
 - **Audit:** the functions write none. The manual action logs `class.lessons_relinked`
   (entity = the class; metadata `upcomingUpdatedCount`, the function's result). Generation,
   the editor and the import keep their own actions (`class.sessions_generated`,
