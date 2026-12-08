@@ -1251,6 +1251,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_guardian_is_unlinked(p_guardian_id uuid)",
       "app_import_match_students(p_phones text[])",
       "app_import_used_records(p_job_id uuid)",
+      // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
+      "app_lesson_report_prefill(p_class_session_id uuid)",
       "app_message_recipient(p_message_id uuid)",
       "app_message_recipient_in_branch(p_student_id uuid, p_guardian_id uuid, p_branch_id uuid)",
       "app_message_related_belongs(p_related_type text, p_related_id uuid, p_student_id uuid, p_branch_id uuid)",
@@ -1269,6 +1271,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_student_codes_taken(p_codes text[])",
       "attendance_guard()",
       "class_session_busy_sync()",
+      "lesson_report_relink()",
       "resolve_tenant(p_subdomain text)",
     ]);
     for (const f of r) {
@@ -1295,7 +1298,7 @@ describe("SECURITY DEFINER inventory", () => {
     for (const f of r.filter((x) => ["app_class_roster", "app_session_roster", "app_session_absences"].some((n) => x.name.startsWith(n)))) {
       expect([f.config, f.app, f.volatility], f.name).toEqual([pinned, true, "s"]);
     }
-    // Added by 0027_message_queue, all read-only: the message worker's recipient lookup (system
+    // Added by 0028_message_queue, all read-only: the message worker's recipient lookup (system
     // actor only), and the boolean recipient-in-branch and related-record checks of the message
     // INSERT policy.
     expect(r.filter((x) => x.name.startsWith("app_message_re")).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([

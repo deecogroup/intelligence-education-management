@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ClipboardCheckIcon } from "lucide-react";
+import { ArrowLeftIcon, ClipboardCheckIcon, NotebookPenIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { withTenant } from "@/db";
 import { getAttendanceWindow, type LocalMoment, type WindowState } from "@/features/attendance/service";
+import { getLessonReport, type LessonReportView } from "@/features/lesson-reports/service";
 import { getOwnTeacher, getSessionPage, tenantTimeZone } from "@/features/teachers/timetable";
 import { mondayOf } from "@/features/classes/plan";
 import { requireStaff } from "@/lib/auth";
@@ -45,10 +46,15 @@ async function TeacherSession({ params }: Pick<PageProps<"/teacher/sessions/[ses
   if (!id.success) notFound();
   const data = await withTenant(session.ctx, async (tx) => {
     const own = await getOwnTeacher(tx, session);
-    if (own.status !== "ok") return { own, view: null, attendance: null };
+    if (own.status !== "ok") return { own, view: null, attendance: null, report: null };
     const timeZone = await tenantTimeZone(tx, session.tenantId);
     const view = await getSessionPage(tx, session, id.data.toLowerCase(), timeZone);
-    return { own, view, attendance: view ? await getAttendanceWindow(tx, session, view.id) : null };
+    return {
+      own,
+      view,
+      attendance: view ? await getAttendanceWindow(tx, session, view.id) : null,
+      report: view && view.status !== "cancelled" ? await getLessonReport(tx, session, view.id) : null,
+    };
   });
   if (data.own.status !== "ok") {
     return (
@@ -112,6 +118,7 @@ async function TeacherSession({ params }: Pick<PageProps<"/teacher/sessions/[ses
       </Card>
 
       {canTakeAttendance && data.attendance && <AttendanceAction sessionId={s.id} window={data.attendance} />}
+      {data.report && <ReportAction report={data.report} />}
 
       <Card data-testid="session-roster">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
@@ -176,5 +183,32 @@ async function AttendanceAction({ sessionId, window }: { sessionId: string; wind
       </Button>
       {closed && <p className="text-sm text-muted-foreground">{t("attendanceClosed")}</p>}
     </div>
+  );
+}
+
+/** Lesson report entry point (issue #92): after attendance; write, edit or view. */
+async function ReportAction({ report }: { report: LessonReportView }) {
+  const t = await getTranslations("timetable.session");
+  if (report.readOnlyReason === "not_taught") {
+    return (
+      <div className="flex flex-col gap-1">
+        <Button type="button" size="lg" variant="outline" disabled aria-describedby="report-after-attendance" data-testid="lesson-report-action">
+          <NotebookPenIcon aria-hidden />
+          {t("report")}
+        </Button>
+        <p id="report-after-attendance" className="text-sm text-muted-foreground">
+          {t("reportAfterAttendance")}
+        </p>
+      </div>
+    );
+  }
+  const label = !report.canSave ? t("reportView") : report.version !== null ? t("reportEdit") : t("report");
+  return (
+    <Button asChild size="lg" variant={report.canSave && report.version === null ? "default" : "outline"} data-testid="lesson-report-action">
+      <Link href={`/teacher/sessions/${report.session.id}/report`}>
+        <NotebookPenIcon aria-hidden />
+        {label}
+      </Link>
+    </Button>
   );
 }

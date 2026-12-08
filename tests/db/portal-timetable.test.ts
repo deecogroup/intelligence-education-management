@@ -209,7 +209,8 @@ describe("portal timetable service (#44)", () => {
     const text = JSON.stringify(r.binh);
     expect(text).not.toContain("Bạn Cùng Lớp");
     expect(text).not.toContain("Họ Tên Đầy Đủ");
-    expect(text).not.toMatch(/price|fee|vnd|amount/i);
+    // Ids are random hex (e.g. "6afeeeac-..."): only the rest is checked for tuition words.
+    expect(text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "")).not.toMatch(/price|fee|vnd|amount/i);
   });
 
   it("a student account sees only itself, without a switcher (AC3)", async () => {

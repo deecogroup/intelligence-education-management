@@ -51,7 +51,7 @@ only** / have the queue write one log row per attempt there as well (the plan in
   transaction and sends the pg-boss job after commit (or in the same transaction through
   pg-boss's `db` option, #80's choice); a missing job is repaired by the sweeper.
 
-### 2. Tables (migration `drizzle/0027_message_queue.sql`)
+### 2. Tables (migration `drizzle/0028_message_queue.sql`)
 
 | Table | Scope | Readers | Writers |
 |---|---|---|---|

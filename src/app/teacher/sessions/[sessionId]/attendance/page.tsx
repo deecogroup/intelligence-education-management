@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ClockIcon } from "lucide-react";
+import { ArrowLeftIcon, ClockIcon, NotebookPenIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -92,6 +92,14 @@ async function TeacherAttendance({ params }: Pick<PageProps<"/teacher/sessions/[
         />
       ) : (
         <AttendanceSheetView sheet={sheet} aboveBottomNav />
+      )}
+      {s.status === "taught" && s.kind !== "replaced" && (
+        <Button asChild variant="outline" size="lg" className="self-start" data-testid="attendance-report-link">
+          <Link href={`/teacher/sessions/${s.id}/report`}>
+            <NotebookPenIcon aria-hidden />
+            {t("reportLink")}
+          </Link>
+        </Button>
       )}
     </div>
   );

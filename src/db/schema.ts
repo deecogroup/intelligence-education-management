@@ -2345,7 +2345,7 @@ export const messageSendLog = pgTable(
 );
 
 // ---------------------------------------------------------------------------------------------
-// Message queue, templates and portal links (issue #74, drizzle/0027_message_queue.sql, ADR 0011)
+// Message queue, templates and portal links (issue #74, drizzle/0028_message_queue.sql, ADR 0011)
 // ---------------------------------------------------------------------------------------------
 
 /**

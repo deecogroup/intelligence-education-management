@@ -7,14 +7,14 @@ export const MAX_LESSONS = 300;
 export const MAX_LINKS = 20;
 export const MAX_EXERCISES = 20;
 
-const oneLine = (max: number) =>
+export const oneLine = (max: number) =>
   z
     .string()
     .transform((s) => s.normalize("NFC").trim().replace(/\s+/g, " "))
     .pipe(z.string().max(max, "validation.too_long"));
 
 /** Multi-line text (one item per line is common); empty = none. */
-const notes = z
+export const notes = z
   .string()
   .transform((s) =>
     s
@@ -30,7 +30,7 @@ const notes = z
   .transform((s) => (s === "" ? null : s));
 
 /** Materials are links only, http(s) (renderers must not trust them, 0022). */
-const url = z
+export const linkUrl = z
   .string()
   .trim()
   .max(500, "validation.too_long")
@@ -43,7 +43,7 @@ const url = z
     }
   }, "syllabus.invalid_link");
 
-export const materialSchema = z.strictObject({ label: oneLine(120), url });
+export const materialSchema = z.strictObject({ label: oneLine(120), url: linkUrl });
 export const plannedExerciseSchema = z.strictObject({
   title: oneLine(200).pipe(z.string().min(1, "validation.required")),
   instructions: oneLine(500).transform((s) => (s === "" ? null : s)),
@@ -86,7 +86,7 @@ export function readMaterials(v: unknown): Material[] {
   return v.flatMap((m) => {
     const r = storedMaterial.safeParse(m);
     // Only http(s) links reach the screen, whoever stored them.
-    return r.success && url.safeParse(r.data.url).success ? [{ label: r.data.label ?? "", url: r.data.url }] : [];
+    return r.success && linkUrl.safeParse(r.data.url).success ? [{ label: r.data.label ?? "", url: r.data.url }] : [];
   });
 }
 export function readExercises(v: unknown): PlannedExercise[] {

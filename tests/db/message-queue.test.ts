@@ -1,4 +1,4 @@
-// Message queue, templates, settings and portal links (issue #74, drizzle/0027_message_queue.sql,
+// Message queue, templates, settings and portal links (issue #74, drizzle/0028_message_queue.sql,
 // ADR 0011). Runs as the APP role unless stated otherwise. The generic checks (forced RLS,
 // tenant_id NOT NULL, tenant-led index, rows in both tenants and none of the other, branch
 // isolation of `message`, foreign-key indexes) run in tenancy.test.ts, branch-isolation.test.ts

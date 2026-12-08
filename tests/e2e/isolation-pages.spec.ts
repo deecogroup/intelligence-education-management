@@ -48,6 +48,10 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // attendance from the class detail is read by every role with attendance (writes by role).
   "/teacher/sessions/[sessionId]/attendance": { action: "read", resource: "teacher_timetable" },
   "/staff/classes/[classId]/sessions/[sessionId]": { action: "read", resource: "attendance" },
+  // Lesson report (issue #92): the teacher's screen sits with the session page; from the class
+  // detail it is read by the student-records roles of the branch (HR refused, AC6).
+  "/teacher/sessions/[sessionId]/report": { action: "read", resource: "teacher_timetable" },
+  "/staff/classes/[classId]/sessions/[sessionId]/report": { action: "read", resource: "lesson_reports" },
 };
 
 const TN1A = SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!;
@@ -67,6 +71,8 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   "/teacher/sessions/[sessionId]/attendance": TN1A_SESSION.id,
   "/staff/classes/[classId]": TN1A.id,
   "/staff/classes/[classId]/sessions/[sessionId]": [TN1A.id, TN1A_SESSION.id],
+  "/teacher/sessions/[sessionId]/report": TN1A_SESSION.id,
+  "/staff/classes/[classId]/sessions/[sessionId]/report": [TN1A.id, TN1A_SESSION.id],
   "/staff/students/[studentId]": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/edit": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/enrol": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,

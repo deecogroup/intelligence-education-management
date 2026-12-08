@@ -8,6 +8,7 @@ import {
   CONSENT_SOURCES,
   GUARDIAN_RELATIONSHIPS,
   IMPORT_KINDS,
+  LESSON_COVERAGES,
   SYLLABUS_IMPORT_MODES,
   MESSAGE_RECIPIENTS,
   STAFF_ROLES,
@@ -18,6 +19,7 @@ import {
   GUARDIAN_AUDIT_FIELDS,
   STUDENT_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
+  LESSON_REPORT_AUDIT_FIELDS,
   OVERRIDE_REASON_CODES,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   PRICE_OVERRIDE_REASON_CODES,
@@ -404,6 +406,28 @@ export const AUDIT_METADATA_SCHEMAS = {
   "class.lessons_relinked": {
     /** Sessions not yet taught whose lesson changed (the count app_relink_class_lessons returns); not "…link…": the sanitiser drops such keys. */
     upcomingUpdatedCount: COUNT,
+  },
+  "lesson_report.saved": {
+    classId: z.uuid(),
+    /** The lesson the report covers (lesson_report.syllabus_lesson_id); null without a syllabus lesson (AC5). */
+    syllabusLessonId: z.uuid().nullable(),
+    coverage: z.enum(LESSON_COVERAGES),
+    /** This save created the report (first save of the session). */
+    created: z.boolean(),
+    /** Fields that differ from the stored report (every filled field on the first save); never their texts. */
+    fields: fieldList(LESSON_REPORT_AUDIT_FIELDS),
+  },
+  "lesson_report.corrected": {
+    classId: z.uuid(),
+    syllabusLessonId: z.uuid().nullable(),
+    /** Null when the correction created the report. */
+    previousCoverage: z.enum(LESSON_COVERAGES).nullable(),
+    coverage: z.enum(LESSON_COVERAGES),
+    created: z.boolean(),
+    fields: fieldList(LESSON_REPORT_AUDIT_FIELDS),
+    /** Saved after the teacher's edit window (defaults row 22): the reason code is then required. */
+    afterWindow: z.boolean(),
+    reasonCode: z.enum(OVERRIDE_REASON_CODES),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

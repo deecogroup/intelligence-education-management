@@ -206,6 +206,22 @@ export const AUDIT_ACTIONS = [
    * too but log under their own actions.
    */
   "class.lessons_relinked",
+  /**
+   * The session's teacher or substitute saved its lesson report inside the attendance edit
+   * window (issue #92 AC2, defaults rows 22 and 40): first save or edit. Entity = the
+   * `lesson_report`; metadata: the class, the lesson reported on, the coverage, whether this
+   * save created the report, and which fields changed (LESSON_REPORT_AUDIT_FIELDS), never their
+   * texts. The parent message (#94) follows this event, and `lesson_report.corrected` with
+   * created = true (an owner's or branch manager's first save of a report).
+   */
+  "lesson_report.saved",
+  /**
+   * The owner or a branch manager created or changed a lesson report (issue #92 AC2): inside or
+   * after the teacher's window. Entity = the `lesson_report`; metadata as `lesson_report.saved`
+   * plus the previous coverage, whether it was after the window and the reason code
+   * (OVERRIDE_REASON_CODES; required after the window). Never the texts or a free-text reason.
+   */
+  "lesson_report.corrected",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -236,6 +252,7 @@ export const AUDIT_ENTITY_TYPES = [
   "enrolment",
   "absence_report",
   "syllabus",
+  "lesson_report",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -251,7 +268,8 @@ export type ImportFillableField = (typeof IMPORT_FILLABLE_FIELDS)[number];
 
 /**
  * Why a rule was overridden (defaults rows 22 and 24): an attendance correction after the
- * teacher's edit window (`attendance.corrected`), or a class filled past its maximum
+ * teacher's edit window (`attendance.corrected`), a lesson report correction
+ * (`lesson_report.corrected`, #92 AC2), or a class filled past its maximum
  * (`class.student_added`). A code, never free text: the audit log holds no prose. The list is
  * TypeScript only (no migration to change it); labels come from the glossary (ux-content).
  */
@@ -290,6 +308,23 @@ export const COURSE_AUDIT_FIELDS = [
 ] as const;
 
 export type CourseAuditField = (typeof COURSE_AUDIT_FIELDS)[number];
+
+/**
+ * Lesson report fields named in `lesson_report.saved` and `lesson_report.corrected`
+ * metadata.fields (issue #92), as the camelCase columns of `lesson_report`. Names only: the
+ * topic, content, carry-over, materials and teacher note are never logged.
+ */
+export const LESSON_REPORT_AUDIT_FIELDS = [
+  "syllabusLessonId",
+  "coverage",
+  "topic",
+  "coveredContent",
+  "carryOver",
+  "materials",
+  "teacherNote",
+] as const;
+
+export type LessonReportAuditField = (typeof LESSON_REPORT_AUDIT_FIELDS)[number];
 
 /** Student fields named in `student.updated` metadata.fields (issue #33). Names only. */
 export const STUDENT_AUDIT_FIELDS = [

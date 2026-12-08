@@ -333,10 +333,18 @@ describe("class_session.syllabus_lesson_id (#73 AC2)", () => {
 
 describe("lesson report and exercise writes (#73 AC3, #92, #93)", () => {
   const s = futureOf(C1); // teacher 1's own session, linked to a lesson
-  /** Insert a report for `session` as `who`, the session having started `minutesAgo` minutes ago. */
+  /**
+   * Move `session` so it started `minutesAgo` minutes ago and, once started, mark it taught as
+   * attendance does (#41; a report needs a taught session since 0027, #92 AC1). Run as the owner.
+   */
+  const taughtAgo = async (tx: Tx, session: { id: string }, minutesAgo: number) => {
+    await startedAgo(tx, session, minutesAgo);
+    if (minutesAgo >= 0) await tx.execute(sql`update class_session set status = 'taught', taught_at = starts_at where id = ${session.id}`);
+  };
+  /** Insert a report for `session` as `who`, the session having started (and been taught) `minutesAgo` minutes ago. */
   const attempt = (session: (typeof sc.sessions)[number], minutesAgo: number, who: RequestContext) =>
     inRolledBack(ctx("owner"), async (tx) => {
-      await startedAgo(tx, session, minutesAgo);
+      await taughtAgo(tx, session, minutesAgo);
       await setRequestContext(tx, who);
       return failsHere(tx, insertReport(session));
     });
@@ -344,8 +352,10 @@ describe("lesson report and exercise writes (#73 AC3, #92, #93)", () => {
   it("the effective teacher writes inside the attendance window only; owner and branch manager at any time", async () => {
     expect(s.syllabusLessonId).not.toBeNull();
     expect(await attempt(s, 60, teacherCtx())).toBe("ok");
-    expect(await attempt(s, -20, teacherCtx())).toBe("ok");
-    expect(await attempt(s, -45, teacherCtx())).toMatch(RLS);
+    // Inside the window but not started: attendance cannot have marked it taught yet (0027).
+    expect(await attempt(s, -20, teacherCtx())).toMatch(/needs the session's attendance first/);
+    // Before the window opens: refused (the taught check fires before row security).
+    expect(await attempt(s, -45, teacherCtx())).toMatch(/needs the session's attendance first|row-level security/);
     expect(await attempt(s, 3 * 24 * 60, teacherCtx())).toMatch(RLS);
     expect(await attempt(s, 3 * 24 * 60, managerB1())).toBe("ok");
     expect(await attempt(s, 3 * 24 * 60, ctx("owner"))).toBe("ok");
@@ -374,7 +384,7 @@ describe("lesson report and exercise writes (#73 AC3, #92, #93)", () => {
     expect(editCovered).toHaveLength(1);
     // Teacher 2 substitutes teacher 1's own session: teacher 1 reads the report but cannot write it.
     const r = await inRolledBack(ctx("owner"), async (tx) => {
-      await startedAgo(tx, s, 60);
+      await taughtAgo(tx, s, 60);
       await tx.execute(sql`update class_session set substitute_teacher_id = ${T2.id} where id = ${s.id}`);
       await setRequestContext(tx, teacherCtx());
       const insert = await failsHere(tx, insertReport(s));
@@ -405,7 +415,7 @@ describe("lesson report and exercise writes (#73 AC3, #92, #93)", () => {
     expect(left).toEqual([]);
     // A teacher inside the window still cannot delete the report.
     const inWindow = await inRolledBack(ctx("owner"), async (tx) => {
-      await startedAgo(tx, s, 60);
+      await taughtAgo(tx, s, 60);
       await tx.execute(insertReport(s));
       await setRequestContext(tx, teacherCtx());
       return rows(tx, sql`delete from lesson_report where class_session_id = ${s.id} returning 1`);
@@ -415,7 +425,7 @@ describe("lesson report and exercise writes (#73 AC3, #92, #93)", () => {
 
   it("saved_by and saved_at are stamped by the database; the session and lesson are checked", async () => {
     const r = await inRolledBack(ctx("owner"), async (tx) => {
-      await startedAgo(tx, s, 60);
+      await taughtAgo(tx, s, 60);
       await setRequestContext(tx, teacherCtx());
       const [ins] = await rows<{ id: string; saved_by: string }>(tx, insertReport(s, { savedBy: user("owner").id }));
       await setRequestContext(tx, managerB1());
@@ -426,6 +436,7 @@ describe("lesson report and exercise writes (#73 AC3, #92, #93)", () => {
     // saved_by is not in the column grant: the app cannot set it on update.
     expect(r.updated).toMatch(/permission denied/);
     const restamp = await inRolledBack(ctx("owner"), async (tx) => {
+      await taughtAgo(tx, s, 60);
       await tx.execute(insertReport(s));
       await setRequestContext(tx, managerB1());
       return rows<{ saved_by: string }>(tx, sql`update lesson_report set topic = 'Sửa (mẫu)' where class_session_id = ${s.id} returning saved_by`);
@@ -433,33 +444,42 @@ describe("lesson report and exercise writes (#73 AC3, #92, #93)", () => {
     expect(restamp).toEqual([{ saved_by: user("branch_manager").id }]);
 
     const errs = await inRolledBack(ctx("owner"), async (tx) => ({
-      otherCourse: await failsHere(tx, insertReport(s, { lessonId: lessonOf(course2.id, 1).id })),
+      notTaught: await failsHere(tx, insertReport(s)),
+      otherCourse: await (async () => {
+        await taughtAgo(tx, s, 60);
+        return failsHere(tx, insertReport(s, { lessonId: lessonOf(course2.id, 1).id }));
+      })(),
       noLesson: await failsHere(tx, insertReport(s, { lessonId: null })),
       cancelled: await (async () => {
         await tx.execute(sql`update class_session set status = 'cancelled' where id = ${s.id}`);
         return failsHere(tx, insertReport(s));
       })(),
     }));
+    expect(errs.notTaught).toMatch(/needs the session's attendance first/);
     expect(errs.otherCourse).toMatch(/not part of the syllabus of this class's course/);
     expect(errs.noLesson).toBe("ok");
     expect(errs.cancelled).toMatch(/cancelled session has no lesson report/);
     const twice = await inRolledBack(ctx("owner"), async (tx) => {
+      await taughtAgo(tx, s, 60);
       await tx.execute(insertReport(s));
       return failsHere(tx, insertReport(s));
     });
     expect(twice).toMatch(/lesson_report_tenant_session_key/);
     expect(
-      await failsIn(
-        ctx("owner"),
-        sql`insert into lesson_report (tenant_id, branch_id, class_session_id, class_id, topic, carry_over)
-            values (${A.id}, ${s.branchId}, ${s.id}, ${s.classId}, 'Chủ đề (mẫu)', '{"grammar": "x"}'::jsonb)`,
-      ),
+      await inRolledBack(ctx("owner"), async (tx) => {
+        await taughtAgo(tx, s, 60);
+        return failsHere(
+          tx,
+          sql`insert into lesson_report (tenant_id, branch_id, class_session_id, class_id, topic, carry_over)
+              values (${A.id}, ${s.branchId}, ${s.id}, ${s.classId}, 'Chủ đề (mẫu)', '{"grammar": "x"}'::jsonb)`,
+        );
+      }),
     ).toMatch(/lesson_report_carry_over_check/);
   });
 
   it("exercises: the teacher adds, edits and removes them inside the window; due date and link are checked", async () => {
     const r = await inRolledBack(ctx("owner"), async (tx) => {
-      await startedAgo(tx, s, 60);
+      await taughtAgo(tx, s, 60);
       const [rep] = await rows<{ id: string }>(tx, insertReport(s));
       const today = (await rows<{ d: string }>(tx, sql`select (now() at time zone 'Asia/Ho_Chi_Minh')::date::text as d`))[0].d;
       await setRequestContext(tx, teacherCtx());
