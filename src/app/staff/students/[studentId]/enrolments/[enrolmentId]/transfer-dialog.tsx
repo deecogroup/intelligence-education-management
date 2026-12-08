@@ -94,6 +94,8 @@ export function TransferDialog(p: Props) {
   const [formError, setFormError] = useState<AppError | null>(null);
   const [done, setDone] = useState<TransferDone | null>(null);
   const [recalculating, startRecalc] = useTransition();
+  // The date the proposal and the cap were calculated for; a different date makes them stale.
+  const [proposalOn, setProposalOn] = useState(p.today);
 
   const branch: TransferBranchOption | undefined = targets.find((b) => b.id === draft.toBranchId);
   const selected = branch?.courses.find((c) => c.id === draft.courseId);
@@ -103,6 +105,7 @@ export function TransferDialog(p: Props) {
     if (next) {
       setKey(newIdempotencyKey());
       setProposal(p.proposal);
+      setProposalOn(p.today);
       setDraft(draftFrom(p.proposal));
       setStartTouched(false);
       setFields({});
@@ -151,14 +154,14 @@ export function TransferDialog(p: Props) {
     });
   }
 
-  function recalculate() {
+  function recalculate(silent = false) {
     const transferOn = parseDisplayDate(draft.transferOn);
     if (transferOn === null) {
-      setFields((f) => ({ ...f, transferOn: { code: "transfers.invalid_date" } }));
+      if (!silent) setFields((f) => ({ ...f, transferOn: { code: "transfers.invalid_date" } }));
       return;
     }
     if (transferOn > p.today) {
-      setFields((f) => ({ ...f, transferOn: { code: "transfers.date_in_future" } }));
+      if (!silent) setFields((f) => ({ ...f, transferOn: { code: "transfers.date_in_future" } }));
       return;
     }
     startRecalc(async () => {
@@ -173,9 +176,21 @@ export function TransferDialog(p: Props) {
         return;
       }
       setProposal(result.data.proposal);
+      setProposalOn(transferOn);
       if (result.data.proposal) applyProposal(result.data.proposal);
     });
   }
+
+  // Changing the transfer date recalculates the proposal and the cap by itself (after a short pause
+  // while typing); until then the figures are stale and the form cannot be confirmed.
+  const wantedOn = parseDisplayDate(draft.transferOn);
+  const stale = p.proposal !== null && wantedOn !== null && wantedOn <= p.today && wantedOn !== proposalOn;
+  useEffect(() => {
+    if (!open || !stale) return;
+    const timer = setTimeout(() => recalculate(true), 400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, stale, draft.transferOn]);
 
   const rules = {
     today: p.today,
@@ -189,7 +204,7 @@ export function TransferDialog(p: Props) {
   };
 
   function save() {
-    if (inFlight.current) return;
+    if (inFlight.current || stale || recalculating) return;
     const parsed = parseTransferDraft(draft, rules);
     if (!parsed.ok) {
       setFields(parsed.fields);
@@ -342,7 +357,7 @@ export function TransferDialog(p: Props) {
                   </Button>
                 ) : null}
                 {p.proposal !== null ? (
-                  <Button type="button" variant="outline" size="sm" className="h-touch md:h-9" disabled={recalculating} onClick={recalculate} data-testid="transfer-recalculate">
+                  <Button type="button" variant="outline" size="sm" className="h-touch md:h-9" disabled={recalculating} onClick={() => recalculate()} data-testid="transfer-recalculate">
                     {recalculating ? tf("recalculating") : tf("recalculate")}
                   </Button>
                 ) : null}
@@ -353,6 +368,11 @@ export function TransferDialog(p: Props) {
               <Label htmlFor={fieldId("transferOn")}>{tf("transferOn")}</Label>
               <Input id={fieldId("transferOn")} inputMode="numeric" autoComplete="off" placeholder={tf("datePlaceholder")} value={draft.transferOn} onChange={(e) => update({ transferOn: e.target.value })} {...invalid("transferOn")} />
               <p className="text-xs text-muted-foreground">{tf("transferOnHint")}</p>
+              {stale || (recalculating && wantedOn !== proposalOn) ? (
+                <p className="text-xs text-warning" role="status" data-testid="transfer-stale">
+                  {tf("stale")}
+                </p>
+              ) : null}
               {fieldError("transferOn")}
             </div>
 
@@ -453,7 +473,7 @@ export function TransferDialog(p: Props) {
               <Button type="button" variant="outline" className="h-touch md:h-10" disabled={pending} onClick={() => openChange(false)}>
                 {tf("cancel")}
               </Button>
-              <Button type="submit" className="h-touch md:h-10" disabled={pending} data-testid="transfer-save">
+              <Button type="submit" className="h-touch md:h-10" disabled={pending || stale || recalculating} data-testid="transfer-save">
                 {pending ? tf("saving") : tf("submit")}
               </Button>
             </DialogFooter>

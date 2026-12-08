@@ -349,7 +349,9 @@ export async function getTransferScreen(
   ctx: PermissionContext,
   enrolmentRow: { id: string; branchId: string; status: string },
 ): Promise<TransferScreen | null> {
-  if (!can(ctx, "read", "transfers", enrolmentRow.branchId)) return null;
+  // The read-only "transferred from / to" lines go to every role that reads tuition here (sales
+  // included, defaults row 135); the buttons stay with transfers.write below.
+  if (!can(ctx, "read", "transfers", enrolmentRow.branchId) && !can(ctx, "read", "tuition", enrolmentRow.branchId)) return null;
   const { tx } = deps;
   const [found] = await tx.select({ courseId: enrolment.courseId }).from(enrolment).where(eq(enrolment.id, enrolmentRow.id));
   if (!found) return null;

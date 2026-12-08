@@ -40,8 +40,8 @@ export function TransferCard({ screen, studentId, courseName, enrolmentId }: { s
         {links.in ? (
           <p className="text-sm tabular-nums" data-testid="transfer-in">
             {links.in.fromCourseName
-              ? tl("inCourse", { kind: links.in.kind ?? "course", date: formatDate(links.in.transferOn), course: links.in.fromCourseName, amount: formatVnd(links.in.carriedVnd) })
-              : tl("in", { kind: links.in.kind ?? "course", date: formatDate(links.in.transferOn), amount: formatVnd(links.in.carriedVnd) })}
+              ? tl("inCourse", { kind: links.in.kind, date: formatDate(links.in.transferOn), course: links.in.fromCourseName, amount: formatVnd(links.in.carriedVnd) })
+              : tl("in", { kind: links.in.kind, date: formatDate(links.in.transferOn), amount: formatVnd(links.in.carriedVnd) })}
           </p>
         ) : null}
         {screen.canTransfer ? (

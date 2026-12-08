@@ -194,6 +194,8 @@ export async function transferEnrolment(tx: Tx, input: TransferEnrolmentInput, r
   };
   if (out.replayed) return out;
 
+  // A branch transfer moves the student's lead first so the audit entries can say so.
+  const lead = out.kind === "branch" ? await moveLead(tx, input.fromEnrolmentId, out.toBranchId) : { moved: false, unassigned: false };
   const metadata = {
     fromEnrolmentId: input.fromEnrolmentId,
     toEnrolmentId: out.toEnrolmentId,
@@ -204,11 +206,11 @@ export async function transferEnrolment(tx: Tx, input: TransferEnrolmentInput, r
     releasedVnd: input.priceReleasedVnd,
     transferOn: input.transferOn,
     carriedCount: input.sessionsCarried,
+    ...(out.kind === "branch" ? { enquiryMoved: lead.moved, enquiryUnassigned: lead.unassigned } : {}),
   };
   await writeAudit(tx, { action: "enrolment.transferred", entityType: "enrolment", entityId: input.fromEnrolmentId, branchId: out.branchId, metadata, request });
   if (out.kind === "branch") {
     await writeAudit(tx, { action: "enrolment.transferred", entityType: "enrolment", entityId: out.toEnrolmentId, branchId: out.toBranchId, metadata, request });
-    await moveLead(tx, input.fromEnrolmentId, out.toBranchId);
   }
   return out;
 }
@@ -218,26 +220,31 @@ export async function transferEnrolment(tx: Tx, input: TransferEnrolmentInput, r
  * the transfer; here the lead's branch follows. A salesperson who does not work at the new branch
  * is removed first (app_lead_assign), as lead_assignee is checked again on a branch change.
  */
-async function moveLead(tx: Tx, fromEnrolmentId: string, toBranchId: string): Promise<void> {
+async function moveLead(tx: Tx, fromEnrolmentId: string, toBranchId: string): Promise<{ moved: boolean; unassigned: boolean }> {
   const rows = (await tx.execute(
     sql`select l.student_id, l.assigned_user_id, l.branch_id
           from lead l join enrolment e on e.tenant_id = l.tenant_id and e.student_id = l.student_id
          where e.id = ${fromEnrolmentId}::uuid`,
   )) as unknown as { student_id: string; assigned_user_id: string | null; branch_id: string }[];
   const lead = rows[0];
-  if (!lead || lead.branch_id === toBranchId) return;
+  if (!lead || lead.branch_id === toBranchId) return { moved: false, unassigned: false };
+  let unassigned = false;
   if (lead.assigned_user_id) {
     const [ok] = (await tx.execute(sql`select app_lead_assignee_ok(${lead.assigned_user_id}::uuid, ${toBranchId}::uuid) as ok`)) as unknown as { ok: boolean }[];
-    if (!ok?.ok) await tx.execute(sql`select app_lead_assign(${lead.student_id}::uuid, null::uuid, null::text)`);
+    if (!ok?.ok) {
+      await tx.execute(sql`select app_lead_assign(${lead.student_id}::uuid, null::uuid, null::text)`);
+      unassigned = true;
+    }
   }
   await tx.execute(sql`update lead set branch_id = ${toBranchId}::uuid, version = version + 1 where student_id = ${lead.student_id}::uuid`);
+  return { moved: true, unassigned };
 }
 
 export type TransferLinks = {
   /** This enrolment was transferred away (old branch: every staff role reads `transfer`). */
   out: { transferId: string; toEnrolmentId: string; toBranchId: string; kind: TransferKind; transferOn: string; toCourseName: string | null } | null;
   /** This enrolment was created by a transfer (the `in` row of transfer_amount: tuition roles only). */
-  in: { transferId: string; transferOn: string; carriedVnd: number; fromCourseName: string | null; kind: TransferKind | null } | null;
+  in: { transferId: string; transferOn: string; carriedVnd: number; fromCourseName: string | null; kind: TransferKind } | null;
 };
 
 /**
@@ -263,13 +270,13 @@ export async function readTransferLinks(tx: Tx, enrolmentId: string): Promise<Tr
     .leftJoin(otherCourse, and(eq(otherCourse.tenantId, other.tenantId), eq(otherCourse.id, other.courseId)))
     .where(eq(transfer.fromEnrolmentId, enrolmentId));
   const [inRow] = await tx
-    .select({ transferId: transferAmount.transferId, transferOn: transferAmount.transferOn, carriedVnd: transferAmount.amountVnd })
+    .select({ transferId: transferAmount.transferId, transferOn: transferAmount.transferOn, carriedVnd: transferAmount.amountVnd, kind: transferAmount.kind })
     .from(transferAmount)
     .where(and(eq(transferAmount.enrolmentId, enrolmentId), eq(transferAmount.direction, "in")));
-  let from: { fromCourseName: string | null; kind: TransferKind | null } = { fromCourseName: null, kind: null };
+  let from: { fromCourseName: string | null } = { fromCourseName: null };
   if (inRow) {
     const [t] = await tx
-      .select({ kind: transfer.kind, fromCourseName: otherCourse.name })
+      .select({ fromCourseName: otherCourse.name })
       .from(transfer)
       .leftJoin(other, and(eq(other.tenantId, transfer.tenantId), eq(other.id, transfer.fromEnrolmentId)))
       .leftJoin(otherCourse, and(eq(otherCourse.tenantId, other.tenantId), eq(otherCourse.id, other.courseId)))

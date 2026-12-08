@@ -601,6 +601,10 @@ export const AUDIT_METADATA_SCHEMAS = {
      * after "sessions": the generic sanitiser drops keys naming sign-in sessions.
      */
     carriedCount: COUNT.nullable(),
+    /** Branch transfers only: the student's enquiry (lead; named "enquiry" because the sanitiser drops keys naming a lead) followed the student to the new branch. */
+    enquiryMoved: z.boolean().optional(),
+    /** Branch transfers only: the lead's salesperson did not work at the new branch and was taken off. */
+    enquiryUnassigned: z.boolean().optional(),
   },
   "enrolment.paused": {
     enrolmentId: z.uuid(),

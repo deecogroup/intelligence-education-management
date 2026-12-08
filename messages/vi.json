@@ -1195,7 +1195,9 @@
       "enrolmentStatus": {
         "active": "Đang học",
         "finished": "Đã hoàn thành",
-        "cancelled": "Đã hủy"
+        "cancelled": "Đã hủy",
+        "refunded": "Đã hoàn học phí",
+        "transferred": "Đã chuyển"
       },
       "sessionsCount": "{count} buổi",
       "consent": "Xác nhận đồng ý",
@@ -2924,6 +2926,7 @@
       "useProposal": "Dùng đề xuất",
       "recalculate": "Tính lại theo ngày chuyển",
       "recalculating": "Đang tính…",
+      "stale": "Ngày chuyển đã đổi, đang tính lại số tiền đề xuất. Chưa thể xác nhận cho đến khi tính xong.",
       "transferOn": "Ngày chuyển",
       "transferOnHint": "Hôm nay hoặc ngày đã qua. Ghi danh cũ kết thúc vào ngày trước ngày chuyển; số buổi đã học tính đến trước ngày này.",
       "startDate": "Ngày bắt đầu ghi danh mới",

@@ -303,6 +303,11 @@ test("AC3: a branch transfer moves the student; the old enrolment stays at the o
   // The new enrolment is priced at the target branch's list fee (owner left the price empty).
   expect(n).toMatchObject({ branch_id: A2.id, course_id: bothBranches.id, agreed_price_vnd: n.fee_vnd, status: "active" });
 
+  // The student profile lists the old enrolment as transferred, not as completed.
+  await page.goto(studentUrl);
+  await expect(page.getByTestId("profile-enrolments")).toContainText("Đã chuyển");
+  await expect(page.getByTestId("profile-enrolments")).not.toContainText("Đã hoàn thành");
+
   // Old-branch manager: the student and the new enrolment are gone (404); the old enrolment is not shown with the student.
   await open(page, baseURL, f, "branch_manager");
   await expect(notFound).toBeVisible();
@@ -315,6 +320,8 @@ test("AC3: a branch transfer moves the student; the old enrolment stays at the o
   await expect(page.getByTestId("enrolment-details")).toBeVisible();
   await expect(page.getByTestId("transfer-branch")).toHaveCount(0);
   await expect(page.getByTestId("transfer-course")).toHaveCount(0);
+  // ...but reads the "transferred from" line, with its kind (read through the tuition right, defaults row 135).
+  await expect(page.getByTestId("transfer-in")).toContainText("Chuyển chi nhánh");
   // The accountant (both branches) sees where the new enrolment came from and the carried money.
   await open(page, baseURL, { ...f, enrolmentId: made.to_enrolment_id }, "accountant");
   await expect(page.getByTestId("transfer-in")).toContainText("Chuyển chi nhánh");

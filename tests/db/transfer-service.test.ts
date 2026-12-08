@@ -333,7 +333,7 @@ describe("a branch transfer (AC2, AC3)", () => {
       await as(tx, mgr2);
       expect((await rows<{ n: number }>(tx, sql`select count(*)::int as n from transfer where id = ${done.data.transferId}`))[0].n).toBe(0);
       const s = await getTransferScreen({ tx }, mgr2, { id: done.data.toEnrolmentId, branchId: B2, status: "active" });
-      expect(s).toMatchObject({ links: { out: null, in: { transferOn: TODAY, kind: null } } });
+      expect(s).toMatchObject({ links: { out: null, in: { transferOn: TODAY, kind: "branch" } } });
     });
   });
 
@@ -348,6 +348,8 @@ describe("a branch transfer (AC2, AC3)", () => {
       expect(l).toEqual({ branch_id: B2, assigned_user_id: null });
       const [ev] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from lead_stage_event where student_id = ${E1.studentId} and kind = 'assignment'`);
       expect(ev.n).toBe(1);
+      const aud = await rows<{ data: Record<string, unknown> }>(tx, sql`select data from audit_log where action = 'enrolment.transferred' and data->>'fromEnrolmentId' = ${E1.id}`);
+      expect(aud[0].data).toMatchObject({ enquiryMoved: true, enquiryUnassigned: true });
     });
   });
 

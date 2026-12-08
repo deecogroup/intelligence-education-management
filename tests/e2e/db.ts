@@ -924,7 +924,9 @@ export async function recordPaymentFixture(
   await asRole(t, input.role ?? "owner", async (tx) => {
     await tx.execute(
       sql`select * from app_record_payment(${enrolmentId}::uuid, ${input.amountVnd}::bigint, ${input.method ?? "cash"},
-                                           now() - interval '1 hour', null::text, false, gen_random_uuid())`,
+                                           (select greatest(((now() at time zone tn.time_zone)::date + time '00:00') at time zone tn.time_zone, now() - interval '1 hour')
+                                              from tenant tn where tn.id = ${t.id}),
+                                           null::text, false, gen_random_uuid())`,
     );
   });
   // The receipt of the payment just recorded (the newest of the enrolment).

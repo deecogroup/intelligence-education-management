@@ -264,3 +264,27 @@ describe("portal absence metadata (issue #97)", () => {
     expect(r.dropped).toEqual(["source", "portalAccountId"]);
   });
 });
+
+describe("enrolment.transferred lead flags (issue #122)", () => {
+  it("keeps enquiryMoved and enquiryUnassigned through both layers and drops non-booleans", async () => {
+    const { sanitizeAuditMetadata } = await import("./sanitize");
+    const id = "3f2a1c4e-0000-4000-8000-000000000001";
+    const input = {
+      fromEnrolmentId: id,
+      toEnrolmentId: id,
+      kind: "branch",
+      toBranchId: id,
+      courseId: id,
+      carriedVnd: 1_000_000,
+      releasedVnd: 0,
+      transferOn: "2027-01-04",
+      carriedCount: null,
+      enquiryMoved: true,
+      enquiryUnassigned: false,
+    };
+    const v = validateAuditMetadata("enrolment.transferred", input);
+    expect(v).toEqual({ data: input, dropped: [] });
+    expect(sanitizeAuditMetadata(v.data)).toEqual({ data: input, dropped: [] });
+    expect(validateAuditMetadata("enrolment.transferred", { ...input, enquiryMoved: "yes" }).dropped).toEqual(["enquiryMoved"]);
+  });
+});
