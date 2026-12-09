@@ -6551,7 +6551,7 @@ enums only, **never the leave reason or a note**): `availability.created|updated
 (entity `teacher_availability`), `leave.requested`, `leave.withdrawn` (entity `leave_request`),
 `leave.decided` (entity `leave_request_part`, branch of the part, `status`), `substitute.assigned`
 (entity `class_session`; the log table already records who and when), `room_booking.created|
-updated|cancelled`, `class.trial_added` and `class.makeup_added` (entity `class_enrolment`; #154 named its actions `trial.booked` and `trial.cancelled` instead, 0093). None
+updated|cancelled`, `class.trial_added` and `class.makeup_added` (entity `class_enrolment`; #154 named its actions `trial.booked` and `trial.cancelled` instead, 0094). None
 carries a figure, so none is restricted; a `leave.*` entry must have the part's or the home branch
 so the branch rule of the audit screen applies.
 
@@ -6723,7 +6723,8 @@ at a former branch is shown by date and branch only (its `class_session` row is 
   `effective_from <= ` the session's day: course, then level (`course.level`), then general (row
   64); since `0089` resolved by `app_pay_rate_pick` (§ "Migrated: pay rate pick and audit"), shared
   with #142. A rate used by an approved statement is replaced by a new row from a later day.
-- #142: one statement per (period, teacher, branch); recalculation deletes the draft's `session`
+- #142: one statement per (period, teacher, branch), built by `app_pay_build_statements` since
+  `0093` (§ "Migrated: pay statement build"); recalculation deletes the draft's `session`
   lines and inserts them again (adjustments stay); `amount_vnd` comes from the shared rounding
   function (row 33), `quantity` is 1 (`per_session`) or the session's whole minutes
   (`per_hour`, `floor((ends_at - starts_at) / 1 minute)`; both enforced, see the guard above). A session with
@@ -6731,8 +6732,9 @@ at a former branch is shown by date and branch only (its `class_session` row is 
   periods are the calendar month (row 13); a tenant setting for period start and payday can come
   with #142 without a migration (periods store their dates).
 - #143: approve = `UPDATE pay_statement SET status = 'approved'` on each draft part; export follows
-  read. Audit actions for rates are added by `0089` (#141, `pay_rate.*`); for statements and
-  periods they are not added yet: #143 asks the architect for them, in the `pay` category of `app_audit_action_category` (already read by owner,
+  read. Audit actions for rates are added by `0089` (#141, `pay_rate.*`); for periods and the
+  build (`payroll_period.*`, `pay_statement.built` / `.rebuilt` / `.discarded`) by `0093` (#142);
+  approval, adjustments and export are not added yet: #143 asks the architect for them, in the `pay` category of `app_audit_action_category` (already read by owner,
   branch managers, accountants and HR of the entry's branch, `0034`).
 - #170: approved pay per month and branch = sum of `pay_statement_line.amount_vnd` of approved
   statements, read as the caller (HR and accountants their branches); drafts are provisional.
@@ -6891,7 +6893,8 @@ rechains after 0090 and, if it changes the audit action list, writes the union).
 `room_booking` table of 0086 (#76). Rollback `drizzle/down/0090_room_bookings.sql` refuses while a
 `room_booking.*` audit entry exists, then restores 0086's `room_booking_guard`, the app's `DELETE`
 with `room_booking_plan_delete`, drops `people_count` (bookings stay) and restores 0089's audit
-action list verbatim. `ROLLBACK_0090` (`tests/db/rollback-0090.ts`) clears those entries first;
+action list verbatim. `ROLLBACK_0090` (`tests/db/rollback-0090.ts`; since #100 it runs `ROLLBACK_0092`,
+which since #142 runs `ROLLBACK_0093`, first and `REAPPLY_0090` ends with `REAPPLY_0092`) clears those entries first;
 `ROLLBACK_0089` runs it first and `REAPPLY_0089` (= `UP_0089` + `REAPPLY_0090`) re-applies it last,
 so every older chain (`ROLLBACK_0087` runs `ROLLBACK_0089` first) inherits it. Tests: `tests/db/room-bookings.test.ts` (attacks as `iem_app`,
 capacity, reads per role, the clash read-back, audit actions, rollback);
@@ -7005,8 +7008,8 @@ note text):
 ### Migrated: clash checks (issue #100, `drizzle/0092_class_clash_override.sql`)
 
 Journal idx 76, tag `0092_class_clash_override` (`when` 1796792000000, after `0090_room_bookings`,
-idx 75; snapshot `0092_snapshot.json` chained after `0090_snapshot.json`; 0088 and 0091 are held
-by other branches: whichever lands later rechains after the newest snapshot on main and, if it
+idx 75; snapshot `0092_snapshot.json` chained after `0090_snapshot.json`; 0088 and 0091 were held
+by other branches (0091 became 0093, #142, which rechained after this one): whichever lands later rechains after the newest snapshot on main and, if it
 changes the audit action list, writes the union). **The only schema change is one audit action**,
 `class.clash_overridden`; everything else is a TypeScript service over existing tables and the
 existing definer `app_teacher_timetable` (0086). `app_audit_action_category` stays 0089's (no
@@ -7242,22 +7245,195 @@ cannot override and gets `classes.clash_override_not_allowed`; owner and branch 
 writes one entry; HR, accountant and teacher get `forbidden`; 30 sessions under 1 second), and a
 Playwright test of the clash panel at 375 and 1280 px.
 
-### Migrated: trial lessons (issue #154, `drizzle/0093_trial_booking.sql`)
+### Migrated: pay statement build (issue #142, `drizzle/0093_pay_statement_build.sql`)
 
-Journal idx 77, tag `0093_trial_booking` (`when` 1796793000000, after `0092_class_clash_override`,
-idx 76; snapshot `0093_snapshot.json` chained after `0092_snapshot.json`). Rollback
-`drizzle/down/0093_trial_booking.sql` refuses while a `trial.*` audit entry or a
-`trial_confirmation` message, center template or message setting exists, deletes the built-in
-`trial_confirmation` templates (the template sync writes them again), then restores everything
-below verbatim (0092's audit action list, 0030's message type CHECKs, `app_message_rules` and
-`app_message_type_allowed`, 0043's `app_message_render_values` and `app_message_obsolete`, 0054's
-`app_message_related_holds` and `app_class_roster`, 0051's lead policies for every role). Trial
-places and the stages they moved stay. `ROLLBACK_0093` (`tests/db/rollback-0093.ts`) clears those
-rows first; `ROLLBACK_0092` runs it first and `REAPPLY_0092` (= `UP_0092` + `REAPPLY_0093`)
-re-applies it last, so every older chain inherits it. Tests: `tests/db/trial-booking.test.ts`
+Journal idx 77, tag `0093_pay_statement_build` (`when` 1796793000000, after
+`0092_class_clash_override`, idx 76, `when` 1796792000000; snapshot `0093_snapshot.json` chained
+after `0092_snapshot.json`). First numbered 0091 (idx 76, after `0090_room_bookings`, #107, which
+landed first); renumbered 0093 and rechained after 0092 (#100) when that landed first, so its tag
+sorts above every snapshot on main (drizzle-kit diffs against the highest-numbered snapshot file).
+0091 is a retired number. The audit action list is 0092's (0090's plus `class.clash_overridden`)
+plus the six actions below, and `app_audit_action_category` is 0092's (= 0089's: neither 0090 nor
+0092 changes it) plus them. 0088 is held by another branch: if it lands later it takes a number
+above 0093, rechains after 0093 and writes the union of the audit action list and
+`app_audit_action_category`. No table, column, index, policy or grant changes: 0087's
+`payroll_period`, `pay_statement` and `pay_statement_line` (rows, guards, row security) are used as
+they are. Defaults rows 8, 13, 33, 40, 64, 211, 212 and 226 (new, a guess: recalculation keeps
+adjustments; see below).
+
+**What it adds.**
+- Audit actions in the `pay` family (`app_audit_action_category`, `AUDIT_RESTRICTED_ACTIONS`;
+  `tests/db/audit-restricted.test.ts` keeps them equal): `payroll_period.created`,
+  `payroll_period.status_changed`, `payroll_period.deleted` (entity type `payroll_period`, **no
+  branch**: periods are center-wide; `app_can_read_audit_category` (0079) lets the owner, branch
+  managers, accountants and HR holding a branch read a `pay` entry without a branch) and
+  `pay_statement.built`, `pay_statement.rebuilt`, `pay_statement.discarded` (entity type
+  `pay_statement`, branch = the statement's branch: the pay readers of that branch). Sales,
+  teachers, the portal and jobs read none.
+- `app_pay_build_statements(p_period_id uuid, p_teacher_id uuid DEFAULT NULL)` (plpgsql, `SECURITY
+  INVOKER`, pinned `search_path`, `EXECUTE` to `iem_app` only): the one calculation of a period's
+  draft statements. Set-based (a handful of statements whatever the number of sessions; the
+  sessions are found branch by branch through `class_session_tenant_branch_starts_idx` with the
+  period as a `starts_at` range, the rate by one indexed `app_pay_rate_pick` per session through
+  `CROSS JOIN LATERAL`). No new index is needed.
+
+```sql
+app_pay_build_statements(p_period_id uuid, p_teacher_id uuid DEFAULT NULL)
+  RETURNS TABLE (statement_id uuid, branch_id uuid, teacher_id uuid,
+                 outcome text,                 -- created | rebuilt | discarded | approved
+                 session_line_count integer, unpriced_line_count integer, adjustment_line_count integer,
+                 unpaid_session_count integer, -- taught sessions of this teacher and branch on no line
+                 total_vnd bigint,             -- sum of the lines' amount_vnd (unpriced lines count 0)
+                 version integer)              -- after the build (a discarded draft: its last)
+-- one row per statement of the period in scope, ordered by teacher, branch
+```
+
+**How it calculates** (as the caller; every line still passes 0087's `pay_statement_line_guard`):
+1. Refuses unless the caller is a signed-in owner, accountant or HR (42501
+   `pay_statement_build_role`: branch managers, teachers, sales, the portal and jobs). NULL period:
+   22004. A transaction advisory lock on the period serialises builds of one period; then the period
+   is read `FOR SHARE` (as the guards take it): missing or of another center → P0002
+   `pay_statement_build_period_not_found`; approved → 55000 `pay_statement_period_locked`. Open and
+   `in_review` periods are calculated alike (row 226).
+2. **Branches:** only those where `app_can_write_pay(branch)` holds, i.e. the caller's branches. An
+   HR or accountant holding some branches calculates those parts of each teacher's statement only
+   (row 211: one part per branch); the other parts stay as they were until someone holding their
+   branch calculates.
+3. **Sessions in scope:** `class_session.status = 'taught'` (row 8; cancelled, moved and scheduled
+   sessions are never paid, AC4) whose local day `(starts_at AT TIME ZONE tenant.time_zone)::date` is
+   in `starts_on..ends_on`, taught by `coalesce(substitute_teacher_id, teacher_id)` (row 40), that
+   teacher being `p_teacher_id` when given.
+4. **Drafts in scope:** the period's drafts at those branches of the teachers in scope, plus, for a
+   one-teacher build, any draft of the period there holding a line for a session in scope (its
+   teacher changed since: the line moves). Locked `FOR UPDATE` in id order; a draft approved by
+   another transaction meanwhile is re-read as approved and left alone. Their `session` lines are
+   deleted (for another teacher's draft: only the lines of sessions in scope). **Adjustment lines
+   stay** (row 226; the 0087 contract: bonuses, deductions and corrections typed by HR survive a
+   recalculation).
+5. **New drafts** for each (teacher, branch) with a session in scope that is on no line and no
+   statement in the period yet (`ON CONFLICT DO NOTHING` on the unique key: an approved statement
+   blocks a second one).
+6. **Lines:** one `session` line per session in scope on no line (a session is paid once; one on an
+   approved statement is left alone), on the draft of its teacher and branch, priced by
+   `app_pay_rate_pick(teacher, branch, class.course_id, local day)` (row 64): `per_session` quantity
+   1, amount = rate; `per_hour` quantity = whole minutes (`floor`, as the guard), amount =
+   `app_round_vnd(minutes × rate, 60, app_vnd_rounding_unit(), app_vnd_rounding_mode())` (row 33;
+   equal to `roundVnd(BigInt(minutes × rate), 60n, rule)`); no rate → an **unpriced** line
+   (`pay_rate_id`, `unit`, `rate_vnd`, `amount_vnd` NULL, `quantity` 1), which approval refuses
+   (`pay_statement_unpriced`, AC2).
+7. A rebuilt draft left with **no line at all** is deleted (`discarded`); the remaining rebuilt
+   drafts' `version` is raised by one, so an approval holding the old version fails as stale.
+8. **Approved statements are never touched** (AC3, row 212); they come back as `approved` with
+   `unpaid_session_count` = sessions in scope of their teacher and branch on no line (taught after
+   the approval: paid by a correction in a later period, #143).
+
+**Locks.** Advisory lock (per period), then the period `FOR SHARE`, then drafts `FOR UPDATE` in id
+order, then lines (their guards take statement and period `FOR SHARE`: already held). An approval of
+one statement (row lock, then period `FOR SHARE`) runs alongside without a cycle; a period approval
+(`UPDATE payroll_period`) waits for the build. **The service must not change the period in the build
+transaction** unless it locked the period `FOR UPDATE` before calling the build (0087: an upgrade
+from `FOR SHARE` deadlocks two such transactions); moving a period to review is its own action.
+
+**Contract for the builder (#142, slice C, `src/features/payroll/`).**
+- Permission resource: **`teacher_pay`** (no new resource; `src/lib/permissions/map.ts`): read
+  owner all, branch manager / accountant / HR their branches; write owner all, accountant / HR their
+  branches; teachers `own` (and `OWN_ROWS_FORBIDDEN`, so a teacher never reaches these staff pages:
+  their view is #143's, through `app_my_pay_statements`); sales nothing. Page guard: `read
+  teacher_pay` on at least one of the caller's branches; actions: `write teacher_pay` on at least one
+  branch (periods are center-wide; the build limits itself to the caller's branches).
+- `listPayrollPeriods(deps, ctx)`: periods newest first (`starts_on`, `ends_on`, `status`,
+  `version`) with, per period, the caller's readable statement counts (drafts, approved, unpriced
+  lines): one grouped query, no per-period queries. Not audited.
+- `createPayrollPeriod(deps, ctx, { startsOn, endsOn })`: the form proposes the calendar month after
+  the latest period (row 13: monthly; the dates are stored, so a tenant setting for a different start
+  day can come later without a migration). Audit `payroll_period.created` (`startsOn`, `endsOn`).
+- `setPayrollPeriodStatus(deps, ctx, { periodId, version, status: "open" | "in_review" })`: `open` ↔
+  `in_review` only (approval is #143); `SELECT ... FOR UPDATE` on the period first; optimistic
+  `version`. Audit `payroll_period.status_changed` (`previousStatus`, `status`, days).
+- `deletePayrollPeriod(deps, ctx, { periodId, version })`: an open period without statements (the
+  delete policy allows `open` only; a statement blocks it through `pay_statement_period_fk`). Audit
+  `payroll_period.deleted` (days).
+- `calculatePayrollPeriod(deps, ctx, { periodId, teacherId? })`: one transaction: `select * from
+  app_pay_build_statements($1, $2)`, then one audit entry per returned row except `approved`:
+  `created` → `pay_statement.built`, `rebuilt` → `pay_statement.rebuilt`, `discarded` →
+  `pay_statement.discarded` (`reason: "empty"`, `lineCount: 0`, `totalVnd: 0`). Built / rebuilt
+  metadata: `periodId`, `teacherId`, `scope` (`period` | `teacher`), `taughtLineCount`
+  (`session_line_count`; "session" is a forbidden metadata key token), `unpricedLineCount`,
+  `adjustmentLineCount`, `unpaidTaughtCount` (`unpaid_session_count`), `totalVnd`, `version`.
+  Returns the rows (by teacher, with names from `teacher`, tenant-level) so the screen can say what
+  changed. Entity = the statement, branch = the statement's branch.
+- `listPayStatements(deps, ctx, { periodId, branchId? })`: one row per teacher with their parts
+  (branch, status, version, line counts, unpriced count, total) and the teacher's total = the sum of
+  the parts' totals (no stored total, AC5; totals are sums of `amount_vnd`, already rounded per
+  line, so no rounding at summing). One query grouped by statement (`pay_statement` LEFT JOIN
+  `pay_statement_line`), read as the caller: a branch manager gets only their branches' parts and
+  lines (AC6) and must be told the teacher may have parts elsewhere ("Chỉ hiển thị chi nhánh của
+  bạn"), never another branch's figures. A teacher with an approved part shows `unpaid` sessions
+  only from the build result, not stored.
+- `getPayStatement(deps, ctx, { periodId, teacherId })`: the teacher's parts the caller reads, each
+  with its lines by session start (session day and time, class name and branch from
+  `class_session` / `class`, readable by the pay roles at their branches), adjustments last; an
+  unpriced line is flagged ("Chưa có đơn giá") with a link to Teacher profile → Pay rates (#141).
+- Pages: **Payroll** `/staff/payroll` (periods; "Mở kỳ lương" form), **Period**
+  `/staff/payroll/[periodId]` (statements per teacher with flags, "Tính lương" for the period and per
+  teacher, period status open / in review), **Statement** `/staff/payroll/[periodId]/teachers/[teacherId]`
+  (parts by branch with lines). Desktop-first (office screens), usable at 375 px. Add the routes to
+  the isolation page spec (`tests/e2e/isolation-pages.spec.ts`).
+- Error codes (`src/lib/errors.ts` + `messages/vi.json`, builder with ux-content): 23P01
+  `payroll_period_overlap` → `payroll.period_overlap` (409); 23514 `payroll_period_dates_check` →
+  `payroll.period_dates_invalid` (422; also validated in the form: end on or after start, under a
+  year); P0002 `pay_statement_build_period_not_found` or no row → `payroll.period_not_found` (404);
+  55000 `pay_statement_period_locked` / 23514 `payroll_period_locked` → `payroll.period_locked`
+  (409); 23503 `pay_statement_period_fk` on delete → `payroll.period_in_use` (409); a delete that
+  hits no row because the period is not open → `payroll.period_locked`; 42501
+  `pay_statement_build_role` or row security → `ForbiddenError`; a missing statement →
+  `pay_statement.not_found` (404); version mismatch → `conflict.stale`. Messages never carry
+  figures or names.
+- Tests: `tests/db/pay-build.test.ts` (this migration). The service tests cover the audit entries
+  per outcome, the error mapping and the branch manager's partial view; Playwright covers the three
+  pages at 375 px and 1280 px, and that sales and teachers get 403 on them.
+
+**Sets up #143 (review, adjust, approve).** Approval stays `UPDATE pay_statement SET status =
+'approved'` per draft part the approver holds (0087 guards: unpriced, stale rate, stale session);
+the screen offers "Tính lại" when they refuse. Adjustments are `INSERT` of `kind = 'adjustment'`
+lines on a draft (a correction of an earlier approved line with `corrects_line_id`) and survive
+recalculation; their removal is a `DELETE` on a draft. A discard by hand is `DELETE` of a draft
+(`pay_statement.discarded`, `reason: "by_user"`, `lineCount`, `totalVnd`). Period approval is
+`UPDATE payroll_period SET status = 'approved'` from `in_review`, locking the period `FOR UPDATE`
+first if the same transaction approves statements. #143 asks the architect for its own audit
+actions (statement approved, adjustment added / removed, export) in the `pay` family.
+
+Rollback `drizzle/down/0093_pay_statement_build.sql` refuses while `audit_log` holds an entry of
+the six actions, then drops `app_pay_build_statements` and restores 0092's audit action list and
+`app_audit_action_category` (0089's) verbatim (periods, statements and lines stay). In tests
+`ROLLBACK_0093` (`CLEAR_0093`, then the down script) and `REAPPLY_0093`
+(`tests/db/rollback-0093.ts`); `ROLLBACK_0092` now runs `ROLLBACK_0093` first and `REAPPLY_0092`
+(= `UP_0092` + `REAPPLY_0093`) re-applies it last, so every older chain (`ROLLBACK_0090` runs
+`ROLLBACK_0092` first, `ROLLBACK_0089` runs `ROLLBACK_0090` first) does too. A test that runs an older down script on its own calls
+`dropAuditRowsOutside()` with it.
+
+### Migrated: trial lessons (issue #154, `drizzle/0094_trial_booking.sql`)
+
+Journal idx 78, tag `0094_trial_booking` (`when` 1796794000000, after `0093_pay_statement_build`,
+idx 77, `when` 1796793000000; snapshot `0094_snapshot.json` chained after `0093_snapshot.json`).
+First numbered 0093 (idx 77, after 0092); renumbered 0094 and rechained after
+`0093_pay_statement_build` (#142) when that landed first. The audit action list is 0093's (0092's
+plus the six `payroll_period.*` / `pay_statement.*` actions) plus `trial.booked` and
+`trial.cancelled`; `app_audit_action_category` stays 0093's (trial actions are not restricted).
+No other object is touched by both migrations. Rollback `drizzle/down/0094_trial_booking.sql`
+refuses while a `trial.*` audit entry or a `trial_confirmation` message, center template or
+message setting exists, deletes the built-in `trial_confirmation` templates (the template sync
+writes them again), then restores everything below verbatim (0093's audit action list, 0030's
+message type CHECKs, `app_message_rules` and `app_message_type_allowed`, 0043's
+`app_message_render_values` and `app_message_obsolete`, 0054's `app_message_related_holds` and
+`app_class_roster`, 0051's lead policies for every role). Trial places and the stages they moved
+stay. `ROLLBACK_0094` (`tests/db/rollback-0094.ts`) clears those rows first; `ROLLBACK_0093`
+(`tests/db/rollback-0093.ts`, #142) runs it first and `REAPPLY_0093` (= `UP_0093` +
+`REAPPLY_0094`) re-applies it last, so every older chain (`ROLLBACK_0092`, `ROLLBACK_0090`, ...)
+inherits it. Tests: `tests/db/trial-booking.test.ts`
 (places by role, rosters, `app_trial_sync_done` by role and mark, the flag, the message, audit,
 rollback and chain); definer inventory in `tests/db/portal-sign-in.test.ts`; render values in
-`tests/db/message-render.test.ts`. Defaults rows 6, 24, 43, 209, 222 and 226-233.
+`tests/db/message-render.test.ts`. Defaults rows 6, 24, 43, 209, 222 and 227-234.
 
 **Decisions.**
 
@@ -7273,9 +7449,9 @@ rollback and chain); definer inventory in `tests/db/portal-sign-in.test.ts`; ren
 - **States are derived, not stored.** Booked = the place exists; done = attendance `present` or
   `late` on it; missed = `absent` or `excused`; the session cancelled = `class_session.status`.
   Cancelling deletes the place, refused by `attendance_class_enrolment_fk` (23503) once a mark
-  exists (defaults row 232).
+  exists (defaults row 233).
 - **Capacity: the trial counts on its day only** (spec 03: regular, make-up and trial students all
-  count; defaults rows 24 and 227). The places covering the session's local day (any tag, paused
+  count; defaults rows 24 and 228). The places covering the session's local day (any tag, paused
   places too: the seat is held) plus one, against the smaller of the class maximum and the room
   capacity of the **session's** room (`class_session.room_id`, falling back to the class's). Same
   `capacityDecision` as the roster add (`classes/roster-rules.ts`): nobody passes the room; owner or
@@ -7289,7 +7465,7 @@ rollback and chain); definer inventory in `tests/db/portal-sign-in.test.ts`; ren
   places (another trial, or a class if the family already studies here) overlapping the session.
   `override` severity: owner and branch manager save with a `CLASH_OVERRIDE_REASON_CODES` reason
   (`class.clash_overridden`, `via: "trial_booked"`), sales are stopped (setting
-  `schedule.clash_override_roles`, defaults rows 222 and 233). Capacity is not asked of
+  `schedule.clash_override_roles`, defaults rows 222 and 234). Capacity is not asked of
   `checkClashes` (it counts a class's roster only when `classId` is set, and then checks every
   roster student's clashes too); `placeTrial` counts it exactly.
 - **Stage moves.** Booking moves the lead to `trial` through `app_lead_move` (the booker is a lead
@@ -7299,7 +7475,7 @@ rollback and chain); definer inventory in `tests/db/portal-sign-in.test.ts`; ren
   **`app_trial_sync_done`** (below): the saver is usually the teacher, who neither reads nor writes
   leads, so a narrow definer does it. Nothing moves when the trial stages are off (the attendance
   save does not call it), on `absent` / `excused`, for a lead in any other stage, or back on a later
-  correction (defaults rows 228, 229).
+  correction (defaults rows 229, 230).
 - **Owner-role twins of four lead policies.** 0051's `lead_read`, `lead_update`,
   `lead_stage_event_read`, `lead_stage_event_insert` were restrictive for every role, which is what
   bound the `app_lead_*` definers. They are now `TO iem_app` (same expression) plus `*_owner` twins
@@ -7314,7 +7490,7 @@ rollback and chain); definer inventory in `tests/db/portal-sign-in.test.ts`; ren
   reaches only leads of the caller's branches. **Rule for later migrations:** a new owner-role
   function that reads `lead` must refuse non-lead roles before reading, or check
   `app_trial_done_writer()` is false.
-- **Teachers: the name on the session's roster only** (AC5, defaults rows 23 and 231).
+- **Teachers: the name on the session's roster only** (AC5, defaults rows 23 and 232).
   `app_session_roster` (0054) already returns `tag` for trial places to the session's teacher.
   `app_class_roster` now leaves trial places out for a teacher (listed to the student-records roles
   only), so the teacher does not see upcoming trial leads on the class tab.
@@ -7328,7 +7504,7 @@ rollback and chain); definer inventory in `tests/db/portal-sign-in.test.ts`; ren
   student has a place in the class on the session's day (a cancelled trial: `related_mismatch`);
   `cancelled` (obsolete) once the session is cancelled or has started. Built-in text in
   `catalog.ts` (draft by the architect, ux-content to review). **Consent** (AC3, defaults row
-  230): the service files it only when the student's latest `messages` consent is `granted`
+  231): the service files it only when the student's latest `messages` consent is `granted`
   (`consent_record`, 0018); otherwise nothing is filed (`confirmation: "no_consent"`). A lead
   created by the lead form has no consent until staff record it on the student profile (#33) or the
   parent gives it in the portal (#45), so most first trials send nothing; the booking dialog says
@@ -7436,7 +7612,7 @@ bookTrial(deps, ctx, raw): Promise<Result<TrialBooked>>
   // Lock order: class (placeTrial), then lead (app_lead_move). Never the student.
 cancelTrial(deps, ctx, raw: { placeId: string }): Promise<Result<{ placeId: string }>>
   // authorize(write, "leads", null); removeTrialPlace; audit trial.cancelled. No stage change, no message
-  // (defaults row 232); a confirmation still queued fails at the worker (related_mismatch).
+  // (defaults row 233); a confirmation still queued fails at the worker (related_mismatch).
 export type LeadTrial = {
   placeId: string; classId: string; classCode: string; className: string;
   classSessionId: string | null; startsAt: string | null; day: string;
@@ -7459,7 +7635,7 @@ syncTrialDone(tx, session: { sessionId: string; classId: string; branchId: strin
 Slice B, `saveAttendance` (`src/features/attendance/service.ts`): `AttendanceRow` gains `tag`
 (from `app_session_roster`); in the savepoint, after `syncMakeupMarks`, when some mark was inserted
 or changed status and `getTenantSetting(sp, "leads.trial_stages")` is on, call `syncTrialDone`;
-`newlyAbsent` leaves out trial places (no absent notice for a trial, defaults row 231). The teacher's
+`newlyAbsent` leaves out trial places (no absent notice for a trial, defaults row 232). The teacher's
 session view (`src/features/teachers/timetable.ts`) shows the tag too.
 
 | Error code | HTTP | When |

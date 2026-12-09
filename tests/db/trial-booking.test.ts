@@ -1,4 +1,4 @@
-// Trial lessons (issue #154, drizzle/0093_trial_booking.sql; architecture.md §4 "Migrated: trial
+// Trial lessons (issue #154, drizzle/0094_trial_booking.sql; architecture.md §4 "Migrated: trial
 // lessons (#154)"). Runs as the APP role (iem_app) against the seed (scripts/db/seed-data.mts:
 // tenant A, the branch manager works at branch 1, sales at branch 2, accountant, HR and the teacher
 // at both; the teacher login is teacher 1, who teaches TN1-A at branch 1 and TN1-B at branch 2).
@@ -8,7 +8,7 @@
 // late moves trial -> trial_done once with its history row, absent and other stages move nothing,
 // a cancelled session, the flag gives the app role nothing), the trial_confirmation message (who
 // files it, what the worker renders, when it no longer holds or is obsolete), the two audit
-// actions, and the rollback of 0093 with its chain.
+// actions, and the rollback of 0094 with its chain.
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -21,6 +21,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { CLEAR_0092, DOWN_0092, REAPPLY_0092, ROLLBACK_0092, UP_0092 } from "./rollback-0092";
 import { CLEAR_0093, DOWN_0093, REAPPLY_0093, ROLLBACK_0093, UP_0093 } from "./rollback-0093";
+import { CLEAR_0094, DOWN_0094, REAPPLY_0094, ROLLBACK_0094, UP_0094 } from "./rollback-0094";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -487,7 +488,7 @@ describe("trial.booked and trial.cancelled", () => {
 
 // ===== Rollback ====================================================================================
 
-describe("rollback of 0093 (drizzle/down/0093_trial_booking.sql)", () => {
+describe("rollback of 0094 (drizzle/down/0094_trial_booking.sql)", () => {
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     let out: T | Error = new Error("not run");
@@ -507,11 +508,12 @@ describe("rollback of 0093 (drizzle/down/0093_trial_booking.sql)", () => {
     }
     return out;
   }
-  type State = { trialAction: boolean; clashAction: boolean; trialType: boolean; syncFn: boolean; writerFn: boolean; leadReadRoles: string; ownerTwins: number; classIdx: boolean };
+  type State = { trialAction: boolean; payAction: boolean; clashAction: boolean; trialType: boolean; syncFn: boolean; writerFn: boolean; leadReadRoles: string; ownerTwins: number; classIdx: boolean };
   const state = async (tx: postgres.TransactionSql): Promise<State> =>
     (
       await tx<State[]>`
         select (select pg_get_constraintdef(oid) like '%trial.booked%' from pg_constraint where conname = 'audit_log_action_check') as "trialAction",
+               (select pg_get_constraintdef(oid) like '%pay_statement.discarded%' from pg_constraint where conname = 'audit_log_action_check') as "payAction",
                (select pg_get_constraintdef(oid) like '%class.clash_overridden%' from pg_constraint where conname = 'audit_log_action_check') as "clashAction",
                (select pg_get_constraintdef(oid) like '%trial_confirmation%' from pg_constraint where conname = 'message_message_type_check') as "trialType",
                exists (select 1 from pg_proc where proname = 'app_trial_sync_done') as "syncFn",
@@ -520,8 +522,8 @@ describe("rollback of 0093 (drizzle/down/0093_trial_booking.sql)", () => {
                (select count(*)::int from pg_policies where policyname in ('lead_read_owner', 'lead_update_owner', 'lead_stage_event_read_owner', 'lead_stage_event_insert_owner')) as "ownerTwins",
                exists (select 1 from pg_indexes where indexname = 'class_enrolment_tenant_class_idx') as "classIdx"`
     )[0];
-  const UP: State = { trialAction: true, clashAction: true, trialType: true, syncFn: true, writerFn: true, leadReadRoles: "iem_app", ownerTwins: 4, classIdx: true };
-  const DOWN: State = { trialAction: false, clashAction: true, trialType: false, syncFn: false, writerFn: false, leadReadRoles: "public", ownerTwins: 0, classIdx: false };
+  const UP: State = { trialAction: true, payAction: true, clashAction: true, trialType: true, syncFn: true, writerFn: true, leadReadRoles: "iem_app", ownerTwins: 4, classIdx: true };
+  const DOWN: State = { trialAction: false, payAction: true, clashAction: true, trialType: false, syncFn: false, writerFn: false, leadReadRoles: "public", ownerTwins: 0, classIdx: false };
   const entry = (tx: postgres.TransactionSql) => tx`
     insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
     values (${A.id}, ${B1}, 'system', 'trial.booked', 'class_enrolment', ${crypto.randomUUID()})`;
@@ -531,10 +533,10 @@ describe("rollback of 0093 (drizzle/down/0093_trial_booking.sql)", () => {
       await tx`alter table audit_log no force row level security`;
       await entry(tx);
       await tx`alter table audit_log force row level security`;
-      await tx.unsafe(DOWN_0093);
+      await tx.unsafe(DOWN_0094);
       return "ran";
     });
-    expect((err as Error).message).toMatch(/remove them by hand before rolling back 0093/);
+    expect((err as Error).message).toMatch(/remove them by hand before rolling back 0094/);
   });
 
   it("refuses while a trial_confirmation message exists", async () => {
@@ -544,23 +546,23 @@ describe("rollback of 0093 (drizzle/down/0093_trial_booking.sql)", () => {
       await tx`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id)
                values (${A.id}, ${B2}, 'trial_confirmation', 'student', ${LEAD2.id}, 'class_session', ${session.id})`;
       await tx`alter table message force row level security`;
-      await dropAuditRowsOutside(tx, DOWN_0093);
-      await tx.unsafe(DOWN_0093);
+      await dropAuditRowsOutside(tx, DOWN_0094);
+      await tx.unsafe(DOWN_0094);
       return "ran";
     });
     expect((err as Error).message).toMatch(/trial_confirmation messages, templates or settings exist/);
   });
 
-  it("restores 0092's state (action list, message types, lead policies for every role, no trial functions) and the up file re-applies it", async () => {
+  it("restores 0093's state (0093_pay_statement_build's action list, message types, lead policies for every role, no trial functions) and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await dropAuditRowsOutside(tx, DOWN_0093);
-      await tx.unsafe(CLEAR_0093);
-      await tx.unsafe(DOWN_0093);
+      await dropAuditRowsOutside(tx, DOWN_0094);
+      await tx.unsafe(CLEAR_0094);
+      await tx.unsafe(DOWN_0094);
       const down = await state(tx);
       const templates = (await tx<{ n: number }[]>`
         select count(*)::int as n from message_template_default where message_type = 'trial_confirmation'`)[0].n;
-      await tx.unsafe(UP_0093);
+      await tx.unsafe(UP_0094);
       return { before, down, templates, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -570,20 +572,28 @@ describe("rollback of 0093 (drizzle/down/0093_trial_booking.sql)", () => {
     expect(out.up).toEqual(UP);
   });
 
-  it("is chained newest first: ROLLBACK_0092 runs ROLLBACK_0093 first and REAPPLY_0092 re-applies it last", async () => {
-    expect(ROLLBACK_0093).toBe(`${CLEAR_0093}\n${DOWN_0093}`);
-    expect(REAPPLY_0093).toBe(UP_0093);
+  it("is chained newest first: ROLLBACK_0093 runs ROLLBACK_0094 first and REAPPLY_0093 re-applies it last; older chains inherit it", async () => {
+    expect(ROLLBACK_0094).toBe(`${CLEAR_0094}\n${DOWN_0094}`);
+    expect(REAPPLY_0094).toBe(UP_0094);
+    expect(ROLLBACK_0093).toBe(`${ROLLBACK_0094}\n${CLEAR_0093}\n${DOWN_0093}`);
+    expect(REAPPLY_0093).toBe(`${UP_0093}\n${REAPPLY_0094}`);
     expect(ROLLBACK_0092).toBe(`${ROLLBACK_0093}\n${CLEAR_0092}\n${DOWN_0092}`);
     expect(REAPPLY_0092).toBe(`${UP_0092}\n${REAPPLY_0093}`);
     const out = await ownerRolledBack(async (tx) => {
-      await dropAuditRowsOutside(tx, [DOWN_0093, DOWN_0092]);
+      await dropAuditRowsOutside(tx, [DOWN_0094, DOWN_0093, DOWN_0092]);
+      await tx.unsafe(ROLLBACK_0093);
+      const at0092 = await state(tx);
+      await tx.unsafe(REAPPLY_0093);
+      const again = await state(tx);
       await tx.unsafe(ROLLBACK_0092);
       const at0090 = await state(tx);
       await tx.unsafe(REAPPLY_0092);
-      return { at0090, up: await state(tx) };
+      return { at0092, again, at0090, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
-    expect(out.at0090).toEqual({ ...DOWN, clashAction: false });
+    expect(out.at0092).toEqual({ ...DOWN, payAction: false });
+    expect(out.again).toEqual(UP);
+    expect(out.at0090).toEqual({ ...DOWN, payAction: false, clashAction: false });
     expect(out.up).toEqual(UP);
   });
 });

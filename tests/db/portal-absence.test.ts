@@ -20,7 +20,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { MAX_ABSENCE_DAYS } from "@/features/absences/schema";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
-import { DOWN_0093, REAPPLY_0093, ROLLBACK_0093 } from "./rollback-0093";
+import { DOWN_0094, REAPPLY_0094, ROLLBACK_0094 } from "./rollback-0094";
 
 const [A, B] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -1023,10 +1023,10 @@ describe("rollback of 0037", () => {
     try {
       await owner.begin(async (tx) => {
         seen.push(await state(tx));
-        // 0093 (#154) redefines app_message_render_values and app_message_obsolete again: rolled
+        // 0094 (#154) redefines app_message_render_values and app_message_obsolete again: rolled
         // back first and re-applied last.
-        await dropAuditRowsOutside(tx, [DOWN_0093, down45, down43, downSql]);
-        await tx.unsafe(ROLLBACK_0093);
+        await dropAuditRowsOutside(tx, [DOWN_0094, down45, down43, downSql]);
+        await tx.unsafe(ROLLBACK_0094);
         await tx.unsafe(down45);
         await tx.unsafe(down43);
         await tx.unsafe(downSql);
@@ -1034,7 +1034,7 @@ describe("rollback of 0037", () => {
         await tx.unsafe(upSql);
         await tx.unsafe(up43);
         await tx.unsafe(up45);
-        await tx.unsafe(REAPPLY_0093);
+        await tx.unsafe(REAPPLY_0094);
         seen.push(await state(tx));
         throw new Rollback();
       });

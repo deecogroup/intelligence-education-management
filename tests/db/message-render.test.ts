@@ -186,7 +186,7 @@ const NEEDED: Record<MessageType, string[]> = {
   // previous_starts_at: no session-move record yet (value_missing).
   schedule_change: ["center_name", "class_name", "portal_account_id", "session_starts_at", "student_name"],
   consent_request: ["center_name", "portal_account_id", "student_name"],
-  // 0093 (#154): as the make-up reminder; no portal link (a lead's family has no account yet).
+  // 0094 (#154): as the make-up reminder; no portal link (a lead's family has no account yet).
   trial_confirmation: ["branch_name", "center_name", "class_name", "session_starts_at", "student_name"],
 };
 

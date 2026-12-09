@@ -17,6 +17,7 @@ import {
   HandCoinsIcon,
   HouseIcon,
   BanknoteIcon,
+  CalculatorIcon,
   LandmarkIcon,
   LayoutDashboardIcon,
   LibraryIcon,
@@ -44,7 +45,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -72,6 +73,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "rooms/calendar", labelKey: "roomCalendar", icon: CalendarRangeIcon },
     { segment: "holidays", labelKey: "holidays", icon: CalendarOffIcon },
     { segment: "teachers", labelKey: "teachers", icon: BookOpenIcon },
+    // Payroll (issue #142): owner, accountants, HR and branch managers (their branches); sales and teachers never see it.
+    { segment: "payroll", labelKey: "payroll", icon: CalculatorIcon, requires: { action: "read", resource: "teacher_pay" } },
     { segment: "tuition", labelKey: "tuition", icon: WalletIcon },
     // Under Tuition (issue #89): the ledger, for tuition readers only; HR and teachers never see it.
     { segment: "tuition/ledger", labelKey: "tuitionLedger", icon: ReceiptTextIcon, requires: { action: "read", resource: "tuition" } },

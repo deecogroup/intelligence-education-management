@@ -67,4 +67,4 @@ Trung tâm Mẫu A: Đã xếp buổi học thử cho học viên Lê Thu Hà (M
 ## Open points
 
 - No portal link: a lead's family usually has no portal account yet (defaults row 43). Draft wording by the architect for #154, modelled on the make-up confirmation; ux-content to review.
-- Not sent when the trial is cancelled before the worker picks it up (the place is gone: related_mismatch), nor once the session is cancelled or has started (cancelled, 0093).
+- Not sent when the trial is cancelled before the worker picks it up (the place is gone: related_mismatch), nor once the session is cancelled or has started (cancelled, 0094).

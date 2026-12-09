@@ -3238,7 +3238,7 @@ export const classSession = pgTable(
  * Since 0086 (#76): `makeup` and `trial` rows are one-day places (`left_on = joined_on`); a
  * trial row has no enrolment (`enrolment_id` NULL, the student must be at the class's branch);
  * only `regular` rows follow the one-row-per-class and no-overlap rules of an enrolment.
- * Since 0093 (#154): a `trial` place is a lead's trial lesson (booked by owner, branch manager or
+ * Since 0094 (#154): a `trial` place is a lead's trial lesson (booked by owner, branch manager or
  * sales; cancelled by deleting it while it has no attendance); attendance present or late on it
  * moves the lead from `trial` to `trial_done` (app_trial_sync_done). A teacher sees a trial place
  * only on the roster of that day's session (app_session_roster), not in app_class_roster.
@@ -3300,7 +3300,7 @@ export const classEnrolment = pgTable(
       .on(t.tenantId, t.enrolmentId)
       .where(sql`${t.leftOn} is null`),
     index("class_enrolment_tenant_student_idx").on(t.tenantId, t.studentId),
-    // Every place of a class, whatever its tag (0093, #154): the day counts of the roster, the
+    // Every place of a class, whatever its tag (0094, #154): the day counts of the roster, the
     // trial booking's capacity check and app_class_roster. Since 0086 the (class, enrolment) key
     // is partial (regular places only), so no full index led by the class was left.
     index("class_enrolment_tenant_class_idx").on(t.tenantId, t.classId),
@@ -4130,7 +4130,7 @@ export const MESSAGE_TYPES = [
   "makeup_reminder",
   "schedule_change",
   "consent_request",
-  /** A lead's trial lesson was booked (#154 AC3, migration 0093); sent only with recorded consent. */
+  /** A lead's trial lesson was booked (#154 AC3, migration 0094); sent only with recorded consent. */
   "trial_confirmation",
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
@@ -6468,6 +6468,20 @@ export const PAYROLL_PERIOD_STATUSES = ["open", "in_review", "approved"] as cons
 export type PayrollPeriodStatus = (typeof PAYROLL_PERIOD_STATUSES)[number];
 export const PAY_STATEMENT_STATUSES = ["draft", "approved"] as const;
 export type PayStatementStatus = (typeof PAY_STATEMENT_STATUSES)[number];
+/**
+ * What app_pay_build_statements (migration 0093, #142) did to a statement, one row each:
+ * `created` (a new draft), `rebuilt` (a draft's session lines rebuilt, adjustments kept),
+ * `discarded` (a draft left with no line was deleted), `approved` (untouched; reported for its
+ * unpaid sessions).
+ */
+export const PAY_STATEMENT_BUILD_OUTCOMES = ["created", "rebuilt", "discarded", "approved"] as const;
+export type PayStatementBuildOutcome = (typeof PAY_STATEMENT_BUILD_OUTCOMES)[number];
+/** pay_statement.built / .rebuilt metadata: the whole period, or one teacher (p_teacher_id). */
+export const PAY_STATEMENT_BUILD_SCOPES = ["period", "teacher"] as const;
+export type PayStatementBuildScope = (typeof PAY_STATEMENT_BUILD_SCOPES)[number];
+/** pay_statement.discarded metadata: a recalculation left it empty, or a pay writer discarded it. */
+export const PAY_STATEMENT_DISCARD_REASONS = ["empty", "by_user"] as const;
+export type PayStatementDiscardReason = (typeof PAY_STATEMENT_DISCARD_REASONS)[number];
 export const PAY_STATEMENT_LINE_KINDS = ["session", "adjustment"] as const;
 export type PayStatementLineKind = (typeof PAY_STATEMENT_LINE_KINDS)[number];
 export const WAITING_LIST_STATUSES = ["waiting", "placed", "withdrawn"] as const;

@@ -1389,7 +1389,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_tenant_subdomain()",
       // 0050 (#122): the only writer of transfer and transfer_amount; creates the new enrolment.
       "app_transfer_enrolment(p_from_enrolment_id uuid, p_to_course_id uuid, p_to_branch_id uuid, p_transfer_on date, p_start_date date, p_sessions_purchased integer, p_agreed_price_vnd bigint, p_salesperson_user_id uuid, p_amount_carried_vnd bigint, p_price_released_vnd bigint, p_sessions_carried integer, p_reason text, p_idempotency_key uuid)",
-      // 0093 (#154 AC4): called by saveAttendance (owner, branch manager, or the session's teacher
+      // 0094 (#154 AC4): called by saveAttendance (owner, branch manager, or the session's teacher
       // in their window; refuses anyone else first); moves leads whose trial place on the session
       // is marked present or late from trial to trial_done with their history row, through the
       // lead policies' owner-role twins (app.trial_done_writer on around its writes, put back);
@@ -1514,7 +1514,7 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_commission_accrue_pending", pinned, true, "v"],
       ["app_sales_leaderboard", pinned, true, "s"],
     ]);
-    // Added by 0093_trial_booking: pinned, callable by the app, writing (volatile).
+    // Added by 0094_trial_booking: pinned, callable by the app, writing (volatile).
     expect(r.filter((x) => x.name.startsWith("app_trial_sync_done(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
       [pinned, true, "v"],
     ]);
