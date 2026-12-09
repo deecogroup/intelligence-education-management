@@ -22,7 +22,7 @@ function Section<C>({ id, title, intro, caption, rows, total, cols, monthText, b
         {r.sub ? <div className="text-xs text-muted-foreground">{r.sub}</div> : null}
       </TableCell>
       {cols.map((c) => (
-        <TableCell key={c.key} className={`whitespace-nowrap tabular-nums ${c.right ? "md:text-right" : ""}`} data-testid={`pc-cell-${id}-${c.key}`}>
+        <TableCell key={c.key} className={`whitespace-nowrap tabular-nums md:px-2 ${c.right ? "md:text-right" : ""}`} data-testid={`pc-cell-${id}-${c.key}`}>
           {label(c.label)}
           {c.render(r.cell, isTotal)}
         </TableCell>
@@ -39,9 +39,9 @@ function Section<C>({ id, title, intro, caption, rows, total, cols, monthText, b
         <TableCaption className="sr-only">{caption}</TableCaption>
         <TableHeader>
           <TableRow>
-            <TableHead>{t("columns.month")}</TableHead>
+            <TableHead className="h-auto min-w-28 py-2 whitespace-normal">{t("columns.month")}</TableHead>
             {cols.map((c) => (
-              <TableHead key={c.key} className={c.right ? "text-right" : undefined}>
+              <TableHead key={c.key} className={`h-auto py-2 whitespace-normal align-bottom ${c.right ? "text-right" : ""}`}>
                 {c.label}
               </TableHead>
             ))}
