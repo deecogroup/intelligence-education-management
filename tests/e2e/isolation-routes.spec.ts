@@ -81,6 +81,7 @@ const BODIES: Record<string, (t: Target) => RequestBody> = {
  */
 const LISTING_ROUTES: Record<string, string> = {
   "/api/tuition/ledger/export": "tuition ledger Excel export (issue #89): rows of the session's tenant and branches",
+  "/api/reports/earned-outstanding/export": "earned and outstanding Excel export (issue #168): figures of the session's tenant and branches",
 };
 
 const ROUTES = discoverApiRoutes();
@@ -404,4 +405,48 @@ test.describe("listing routes: own tenant and branches only", () => {
       await bm.close();
     }
   });
+});
+
+// Earned and outstanding export (issue #168): own tenant and branches only; sales, HR and teachers 403.
+test.describe("earned and outstanding export: own tenant and branches only", () => {
+  const REPORT = "/api/reports/earned-outstanding/export";
+  const get = (c: Caller, query = "", ua = auditMarker()) =>
+    c.api.fetch(`${REPORT}${query}`, { method: "GET", headers: { host: c.host, cookie: c.cookie, "user-agent": ua }, maxRedirects: 0 });
+
+  test("a foreign branch is 403, a malformed branch is 422, and the owner's file holds none of center B's names", async ({ browser, baseURL }, info) => {
+    apiOnly(info);
+    const owner = await callerFor(browser, baseURL, CENTER_A.label, "owner");
+    try {
+      const res = await get(owner);
+      expect(res.status()).toBe(200);
+      const { unzipSync, strFromU8 } = await import("fflate");
+      const text = strFromU8(unzipSync(new Uint8Array(await res.body()))["xl/sharedStrings.xml"]);
+      for (const c of SEED.B.records.courses) expect(text).not.toContain(c.name);
+      expect(text).not.toContain(SEED.B.name);
+      const theirs = await get(owner, `?branch=${SEED.B.branches[0].id}`);
+      expect(theirs.status()).toBe(403);
+      const malformed = await get(owner, "?branch=not-a-uuid");
+      expect(malformed.status()).toBe(422);
+    } finally {
+      await owner.close();
+    }
+  });
+
+  for (const role of ["sales", "hr", "teacher"] as const) {
+    test(`${role} gets 403 (audited)`, async ({ browser, baseURL }, info) => {
+      apiOnly(info);
+      const caller = await callerFor(browser, baseURL, CENTER_A.label, role);
+      const user = seedUser(SEED.A, role);
+      try {
+        const ua = auditMarker();
+        const before = await deniedEntriesTagged(SEED.A, user.id, ua);
+        const res = await get(caller, "", ua);
+        expect(res.status()).toBe(403);
+        expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
+        expect(newEntries(before, await deniedEntriesTagged(SEED.A, user.id, ua))).toHaveLength(1);
+      } finally {
+        await caller.close();
+      }
+    });
+  }
 });

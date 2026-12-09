@@ -521,6 +521,13 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Next instalment due date range, inclusive (tenant calendar dates). */
     dueFrom: DATE,
     dueTo: DATE,
+    /**
+     * Set when the entry records the "Earned and outstanding" finance report export (issue #168)
+     * instead of the ledger: no migration is needed, the action's database check is unchanged.
+     */
+    report: z.enum(["earned_outstanding"]),
+    /** The report's month, `YYYY-MM` (tenant calendar). */
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   },
   // Message queue (0045): codes and counts only, no recipient, phone, text or message type.
   "message.send_unknown": {
