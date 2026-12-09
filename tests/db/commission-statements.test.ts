@@ -18,7 +18,8 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0070, ROLLBACK_0070 } from "./rollback-0070";
-import { CLEAR_0072, DOWN_0072, ROLLBACK_0072, UP_0072 } from "./rollback-0072";
+import { CLEAR_0072, DOWN_0072, REAPPLY_0072, ROLLBACK_0072, UP_0072 } from "./rollback-0072";
+import { ROLLBACK_0075, UP_0075 } from "./rollback-0075";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -706,6 +707,7 @@ describe("rollback of 0072 (drizzle/down/0072_commission_statements.sql)", () =>
 
   it("restores 0055's two guards and 0070's category and action list verbatim, drops the function and indexes; the up file restores them", async () => {
     const out = await ownerRolledBack(async (tx) => {
+      await tx.unsafe(ROLLBACK_0075); // newest first: 0075 (sales targets, #150) restores 0072's list and function
       await tx.unsafe(CLEAR_0072);
       const before = await state(tx);
       await tx.unsafe(DOWN_0072);
@@ -718,7 +720,9 @@ describe("rollback of 0072 (drizzle/down/0072_commission_statements.sql)", () =>
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       await tx.unsafe(UP_0072);
-      return { before, down, refused, up: await state(tx) };
+      const up = await state(tx);
+      await tx.unsafe(UP_0075);
+      return { before, down, refused, up };
     });
     if (out instanceof Error) throw out;
     expect(out.before).toMatchObject({ fn: 1, idx: 3, cat: "commission", finCat: "tuition" });
@@ -749,13 +753,13 @@ describe("rollback of 0072 (drizzle/down/0072_commission_statements.sql)", () =>
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       const before = await state(tx);
       await insertEntry();
-      await tx.unsafe(ROLLBACK_0072);
+      await tx.unsafe(ROLLBACK_0072); // 0075, then 0072
       const at0070 = await state(tx);
-      await tx.unsafe(UP_0072);
+      await tx.unsafe(REAPPLY_0072); // 0072, then 0075
       await insertEntry();
       await tx.unsafe(ROLLBACK_0070); // newest first: 0072, then 0070
       const at0068 = await state(tx);
-      await tx.unsafe(REAPPLY_0070); // 0070, then 0072
+      await tx.unsafe(REAPPLY_0070); // 0070, then 0072 and 0075
       return { before, at0070, at0068, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
