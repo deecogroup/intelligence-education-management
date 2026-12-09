@@ -174,17 +174,27 @@ for (const role of ["owner", "accountant"] as const) {
     await expect(page.getByRole("heading", { level: 1, name: "Lương và hoa hồng" })).toBeVisible();
     await expect(page.getByTestId("pc-period")).toContainText(`${month.slice(5)}/${month.slice(0, 4)}`);
     await expect(page.getByTestId("pc-section-pay")).toBeVisible();
-    await expect(page.getByTestId("pc-section-commission")).toBeVisible();
-    // The page leads with the charts: KPI tiles (draft apart from approved), the monthly charts, then the folded tables.
-    await expect(page.getByTestId("pc-kpi-pay-provisional")).toContainText(/400\.000/);
-    expect(digits(await page.getByTestId("pc-kpi-pay-approved").textContent())).toBe(0);
+    // (The commission section is omitted when the month has no commission figures: see the commission test below.)
+    // The page leads with the charts: cards (draft apart from approved), the monthly charts, then the folded tables.
+    await expect(page.getByTestId("pc-kpi-value-pay-draft")).toContainText(/400\.000/);
+    await expect(page.getByTestId("pc-kpi-value-pay-draft")).toHaveAttribute("data-vnd", "400000");
+    await expect(page.getByTestId("pc-kpi-value-pay-approved")).toHaveAttribute("data-vnd", "0");
     await expect(page.getByTestId("pc-kpi-pay-unpriced")).toContainText("1 dòng chưa có đơn giá");
-    await expect(page.getByTestId("pc-bar-pay-provisional-" + month)).toHaveAttribute("aria-label", /Tạm tính.*400\.000/);
+    // Every card says how it moved against the previous period (or "Kỳ trước: 0").
+    for (const k of ["pay-approved", "pay-draft"]) await expect(page.getByTestId(`pc-kpi-change-${k}`)).toContainText(/so với kỳ trước|Kỳ trước: 0/);
+    await expect(page.getByTestId("pc-previous-period-pay")).toContainText("So với: tháng");
+    // Draft and approved are separate bars, the draft marked by its word in the accessible name.
+    await expect(page.getByTestId("pc-bar-pay-draft-" + month)).toHaveAttribute("aria-label", /Tạm tính \(bản nháp\).*400\.000/);
     await expect(page.getByTestId("pc-bar-pay-approved-" + month)).toHaveAttribute("aria-label", /Đã duyệt.*: 0/);
-    await expect(page.getByTestId("pc-chart-pay-branches")).toBeVisible(); // two branches: comparison chart
-    await expect(page.getByTestId("pc-kpi-commission-provisional")).toBeVisible();
+    await expect(page.getByTestId("pc-bar-pay-draft-" + month)).toContainText("400 nghìn"); // compact label
+    await expect(page.getByTestId("pc-legend-pay").getByTestId("pc-legend-pay-draft")).toBeVisible();
+    await expect(page.getByTestId("pc-chart-pay-branches")).toBeVisible(); // two branches: comparison chart, one group per branch
+    await expect(page.getByTestId("pc-chart-pay-branches").locator("li")).toHaveCount(2);
+    await expect(page.getByTestId("pc-chart-pay").locator("li").first()).toBeVisible();
     await expectChartsFit(page, info, ["pc-chart-pay", "pc-chart-pay-branches"]);
-    await expect(page.getByTestId("pc-table-pay")).toBeHidden(); // folded
+    await expect(page.getByTestId("pc-table-pay")).toHaveCount(1); // always in the page ...
+    await expect(page.getByTestId("pc-table-pay")).toBeHidden(); // ... folded under "Xem bảng số liệu"
+    await expect(page.getByText("Xem bảng số liệu").first()).toBeVisible();
     await openTables(page);
 
     // Branch 1: 2 priced sessions = 400.000 draft, nothing approved, the draft is marked.
@@ -205,7 +215,7 @@ for (const role of ["owner", "accountant"] as const) {
   });
 }
 
-test("AC1: commission section of the current months is consistent (branches add up to the total row)", async ({ page, baseURL }) => {
+test("AC1: commission section of the current months is consistent (branches add up to the total row)", async ({ page, baseURL }, info) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
   await expect(page.getByTestId("pc-section-commission").getByRole("heading", { level: 2, name: "Hoa hồng" })).toBeVisible();
@@ -218,6 +228,23 @@ test("AC1: commission section of the current months is consistent (branches add 
     const sum = (await Promise.all((await branchRows.all()).map(async (r) => digits(await r.getByTestId(`pc-cell-commission-${key}`).textContent())))).reduce((a, b) => a + b, 0);
     expect(digits(await total.getByTestId(`pc-cell-commission-${key}`).textContent()), key).toBe(sum);
   }
+  // Three separate commission series (approved, draft, not yet filed), each card with its change against the previous period.
+  for (const k of ["approved", "draft", "unfiled"]) {
+    await expect(page.getByTestId(`pc-kpi-commission-${k}`)).toBeVisible();
+    await expect(page.getByTestId(`pc-kpi-change-commission-${k}`)).toContainText(/so với kỳ trước|Kỳ trước: 0/);
+    await expect(page.getByTestId(`pc-legend-commission-${k}`)).toBeVisible();
+  }
+  await expect(page.getByTestId("pc-legend-commission-draft")).toContainText("Bản nháp");
+  await expect(page.getByTestId("pc-legend-commission-unfiled")).toContainText("chưa vào bảng");
+  await expect(page.getByTestId("pc-current-month-note-commission")).toContainText("Tháng hiện tại chưa kết thúc");
+  // One month: the unfiled card opens the month's commission lines.
+  const current = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()).slice(0, 7);
+  await page.goto(url(baseURL, monthQuery(current)));
+  const unfiledCard = page.getByTestId("pc-kpi-value-commission-unfiled");
+  if (Number(await unfiledCard.getAttribute("data-vnd")) > 0) await expect(unfiledCard.locator("a")).toHaveAttribute("href", new RegExp(`^/staff/commission\\?month=${current}`));
+  await page.goto(url(baseURL));
+  await shot(page, info, "pay-commission-owner-commission");
+  await openTables(page);
   // Provisional = draft + unfiled, in the total row.
   const n = async (k: string) => digits(await total.getByTestId(`pc-cell-commission-${k}`).textContent());
   expect(await n("provisional")).toBe((await n("draft")) + (await n("unfiled")));
@@ -235,6 +262,15 @@ test("AC3: HR reaches the report from the menu and sees the pay section only", a
   await expect(page.getByTestId("pc-row-commission")).toHaveCount(0);
   await expect(page.getByTestId("pc-chart-commission")).toHaveCount(0); // HR: no commission chart or tile
   await expect(page.getByTestId("pc-kpi-commission-approved")).toHaveCount(0);
+  // The page's HTML holds no commission series, legend entry, total or link, also when the URL asks for one.
+  for (const query of [monthQuery(month), `${monthQuery(month)}&hide=commission-draft`]) {
+    await page.goto(url(baseURL, query));
+    await expect(page.getByTestId("pc-section-pay")).toBeVisible();
+    const html = await page.locator("main").innerHTML();
+    for (const needle of ["commission-", "pc-section-commission", "pc-legend-commission", "pc-chart-commission", "pc-table-commission", "Bản nháp", "chưa vào bảng", "Chưa vào bảng", "/staff/commission", "Mở bảng hoa hồng"]) expect(html, needle).not.toContain(needle);
+    await expect(page.getByTestId("pc-legend-pay").locator("li")).toHaveCount(2);
+  }
+  await page.goto(url(baseURL, monthQuery(month)));
   await expectChartsFit(page, info, ["pc-chart-pay"]);
   await openTables(page);
   const main = page.locator("main");
@@ -279,7 +315,10 @@ test("AC3: a branch manager sees only their own branch, on the page and in the e
   // Charts show the own branch only: no comparison chart, the bars carry the 400.000 of branch 1.
   await expect(page.getByTestId("pc-chart-pay")).toBeVisible();
   await expect(page.getByTestId("pc-chart-pay-branches")).toHaveCount(0);
-  await expect(page.getByTestId("pc-kpi-pay-provisional")).toContainText(/400\.000/);
+  await expect(page.getByTestId("pc-kpi-value-pay-draft")).toHaveAttribute("data-vnd", "400000"); // totals: own branch only
+  await expect(page.getByTestId("pc-bar-pay-draft-" + month)).toHaveAttribute("style", /--bar:\s*100%/); // the scale is the own branch's figure
+  expect(await page.getByTestId("pc-chart-pay").innerHTML()).not.toContain(B2.name);
+  await expect(page.getByTestId("pc-kpi-change-pay-draft")).toContainText(/so với kỳ trước|Kỳ trước: 0/);
   await expectChartsFit(page, info, ["pc-chart-pay"]);
   await openTables(page);
   await expect(payRow(page, B1.name).getByTestId("pc-cell-pay-draft")).toContainText(/400\.000/);
@@ -329,13 +368,26 @@ test("AC2: the month range changes the table", async ({ page, baseURL }) => {
   await page.getByRole("button", { name: "Xem báo cáo" }).click();
   await expect(page).toHaveURL(new RegExp(`from=${otherMonth}&to=${otherMonth}`));
   await expect(page.getByTestId("pc-period")).toContainText(`${otherMonth.slice(5)}/${otherMonth.slice(0, 4)}`);
-  await openTables(page);
+  // No pay figures in that month: the empty state replaces the charts and tables of the section.
   await expect(page.getByTestId("pc-row-pay").filter({ hasText: monthText(month) })).toHaveCount(0);
-  expect(digits(await page.getByTestId("pc-row-pay").filter({ hasText: "Tổng cộng" }).getByTestId("pc-cell-pay-draft").textContent())).toBe(0);
+  if ((await page.getByTestId("pc-kpi-value-pay-draft").count()) === 0) await expect(page.getByText("Chưa có số liệu trong khoảng thời gian này")).toBeVisible();
+  else await expect(page.getByTestId("pc-kpi-value-pay-draft")).toHaveAttribute("data-vnd", "0");
   // A range covering both months shows the draft again, in the fixture's month only.
   const [a, b] = [month, otherMonth].sort();
   await page.goto(url(baseURL, `?from=${a}&to=${b}`));
   await openTables(page);
   await expect(payRow(page, B1.name).getByTestId("pc-cell-pay-draft")).toContainText(/400\.000/);
   expect(digits(await page.getByTestId("pc-row-pay").filter({ hasText: "Tổng cộng" }).getByTestId("pc-cell-pay-draft").textContent())).toBe(400000);
+  await expect(page.getByTestId("pc-kpi-value-pay-draft")).toHaveAttribute("data-vnd", "400000");
+});
+
+test("legend: hiding a series is a link that writes hide= and leaves the totals; the last visible series is not a link", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(url(baseURL, monthQuery(month)));
+  await page.getByTestId("pc-legend-pay-draft").click();
+  await expect(page).toHaveURL(/hide=pay-draft/);
+  await expect(page.getByTestId("pc-bar-pay-draft-" + month)).toHaveCount(0);
+  await expect(page.getByTestId("pc-bar-pay-approved-" + month)).toBeVisible();
+  await expect(page.getByTestId("pc-kpi-value-pay-draft")).toHaveAttribute("data-vnd", "400000"); // a view choice: totals unchanged
+  expect(await page.getByTestId("pc-legend-pay-approved").evaluate((el) => el.tagName)).toBe("SPAN");
 });

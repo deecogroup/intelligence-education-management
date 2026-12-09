@@ -4338,6 +4338,7 @@
     "monthRowName": "{month} · {name}",
     "period": "Từ tháng {from} đến tháng {to}",
     "exportButton": "Xuất Excel",
+    "introPayOnly": "Lương giáo viên theo từng tháng và chi nhánh. Số liệu đã duyệt là số cuối cùng; số liệu tạm tính (phiếu lương nháp) còn có thể thay đổi nên không cộng vào số đã duyệt. Lương tính theo tháng bắt đầu của kỳ lương.",
     "provisional": "Tạm tính",
     "provisionalHint": "Tạm tính: chưa duyệt, còn có thể thay đổi",
     "totalRow": "Tổng cộng",
@@ -4368,24 +4369,35 @@
       "provisionalTotal": "Tạm tính (cộng)"
     },
     "charts": {
-      "approved": "Đã duyệt",
-      "approvedTotal": "Đã duyệt (tổng)",
-      "provisionalTotal": "Tạm tính (tổng)",
-      "provisionalPay": "Tạm tính (bản nháp)",
-      "provisionalCommission": "Tạm tính (bản nháp và chưa vào bảng)",
       "kpiLabel": "Tổng quan: {section}",
       "legendLabel": "Chú thích biểu đồ",
-      "monthlyCaption": "{section} theo tháng: đã duyệt và tạm tính",
-      "branchesCaption": "{section} theo chi nhánh: đã duyệt và tạm tính",
+      "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
+      "hideSeries": "Ẩn {series} khỏi biểu đồ",
+      "showSeries": "Hiện {series} trên biểu đồ",
+      "series": {
+        "payApproved": { "label": "Đã duyệt", "short": "Đã duyệt" },
+        "payDraft": { "label": "Tạm tính (bản nháp)", "short": "Tạm tính" },
+        "commissionApproved": { "label": "Đã duyệt", "short": "Đã duyệt" },
+        "commissionDraft": { "label": "Bản nháp", "short": "Bản nháp" },
+        "commissionUnfiled": { "label": "Tạm tính (chưa vào bảng)", "short": "Chưa vào bảng" }
+      },
+      "previousPeriod": "So với: tháng {from} đến tháng {to}",
+      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
+      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
+      "changeNone": "= Không đổi so với kỳ trước",
+      "previousZero": "Kỳ trước: 0",
+      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "monthlyCaption": "{section} theo tháng",
+      "branchesCaption": "{section} theo chi nhánh",
       "cellLabel": "{series}, {scope}: {amount}",
-      "monthTiny": "T{month}/{year}",
+      "monthTiny": "T{month}",
+      "monthTinyYear": "T{month}/{year}",
       "compact": {
         "billion": "{value} tỷ",
         "million": "{value} triệu",
         "thousand": "{value} nghìn",
         "unit": "{value}"
       },
-      "noFigures": "Chưa có số liệu để vẽ biểu đồ trong khoảng thời gian này.",
       "showTable": "Xem bảng số liệu"
     },
     "links": {
@@ -4394,7 +4406,8 @@
     },
     "empty": {
       "title": "Chưa có số liệu trong khoảng thời gian này",
-      "description": "Khi có phiếu lương hoặc bảng hoa hồng, số liệu sẽ hiện ở đây."
+      "description": "Khi có phiếu lương hoặc bảng hoa hồng, số liệu sẽ hiện ở đây.",
+      "descriptionPayOnly": "Khi có phiếu lương, số liệu sẽ hiện ở đây."
     },
     "export": {
       "paySheet": "Lương giáo viên",

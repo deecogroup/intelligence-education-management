@@ -8,7 +8,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Label } from "@/components/ui/label";
 import { withTenant } from "@/db";
 import { cashQuery, parseCashParams } from "@/features/finance-reports/cash-params";
-import { payCommissionBranchIds } from "@/features/finance-reports/pay-commission-params";
+import { previousMonthRange } from "@/features/finance-reports/pay-commission-chart";
+import { payCommissionBranchIds, payCommissionQuery } from "@/features/finance-reports/pay-commission-params";
+import { parseHiddenSeries, type ReportSection } from "@/features/finance-reports/series";
 import { getPayCommissionReport } from "@/features/finance-reports/pay-commission-service";
 import { monthOf, reportMonths } from "@/features/finance-reports/params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
@@ -16,7 +18,7 @@ import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { can } from "@/lib/permissions/map";
-import { CommissionCharts, PayCharts } from "./pay-commission-charts";
+import { CommissionCharts, PayCharts, type DrillHref } from "./pay-commission-charts";
 
 // Reports > Finance > Pay and commission (issue #170): approved teacher pay and commission per month
 // and branch, drafts shown apart as "Tạm tính" and never added to approved figures. Owner, branch
@@ -54,9 +56,14 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
   const scope = await getBranchScope();
   const branchIds = payCommissionBranchIds(session, params.branchId, scope.branchIds);
   const payAllowed = new Set(allowedBranchIdsFor(session, "read", "pay_report"));
-  const [allBranches, report] = await Promise.all([
+  // The previous period of the same length feeds the change on the figure cards (totals only): the same
+  // service, as the same user, so HR never reads commission and a branch manager only their branches.
+  const prevRange = previousMonthRange(params.from, params.to);
+  const [allBranches, [report, previous]] = await Promise.all([
     listAllowedBranches(session),
-    withTenant(session.ctx, (tx) => getPayCommissionReport(tx, session.ctx, { branchIds, from: params.from, to: params.to })),
+    withTenant(session.ctx, (tx) =>
+      Promise.all([getPayCommissionReport(tx, session.ctx, { branchIds, from: params.from, to: params.to }), getPayCommissionReport(tx, session.ctx, { branchIds, ...prevRange })]),
+    ),
   ]);
   const branches = allBranches.filter((b) => payAllowed.has(b.id));
   const showBranch = payAllowed.size > 1;
@@ -66,11 +73,21 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
   const months = reportMonths(currentMonth);
   const commission = report.commission;
   const unpriced = report.pay.total.unpricedLineCount;
-  const hasData =
-    report.pay.total.approvedStatementCount + report.pay.total.draftStatementCount + unpriced > 0 ||
-    (commission !== null && commission.total.approvedStatementCount + commission.total.draftStatementCount + commission.total.unfiledLineCount > 0);
+  const hasPay = report.pay.total.approvedStatementCount + report.pay.total.draftStatementCount + unpriced > 0;
+  const hasCommission = commission !== null && commission.total.approvedStatementCount + commission.total.draftStatementCount + commission.total.unfiledLineCount > 0;
   const canPayroll = can(session, "read", "teacher_pay");
   const canStatements = can(session, "read", "commission_statements");
+  const canCommission = can(session, "read", "commission");
+  const sections: ReportSection[] = commission !== null ? ["pay", "commission"] : ["pay"];
+  const hide = parseHiddenSeries((await searchParams).hide, sections);
+  const view = { branchId: params.branchId, from: params.from, to: params.to, hide };
+  // Drill-down: the month's statements or commission lines, only where the caller may open that list.
+  const hrefOf: DrillHref = (kind, month, branchId) => {
+    const query = payCommissionQuery({ branchId }).replace(/^\?/, "");
+    const q = `?month=${month}${query ? `&${query}` : ""}`;
+    if (kind === "commission-statements") return canStatements ? `/staff/commission/statements${q}` : null;
+    return canCommission ? `/staff/commission${q}` : null;
+  };
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
@@ -83,8 +100,9 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
           </a>
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">{t("intro")}</p>
+      <p className="text-sm text-muted-foreground">{commission !== null ? t("intro") : t("introPayOnly")}</p>
       <form method="get" action="/staff/reports/pay-commission" role="search" aria-label={t("filters.label")} className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="pc-filters">
+        {hide.length > 0 ? <input type="hidden" name="hide" value={hide.join(",")} /> : null}
         {showBranch ? (
           <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
             <Label htmlFor="pc-branch">{t("filters.branch")}</Label>
@@ -141,9 +159,9 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
           {t("unpricedWarning")}
         </p>
       ) : null}
-      {hasData ? null : <EmptyState title={t("empty.title")} description={t("empty.description")} />}
-      <PayCharts report={report} showBranch={showBranch} />
-      {commission !== null ? <CommissionCharts report={report} showBranch={showBranch} /> : null}
+      {hasPay || hasCommission ? null : <EmptyState title={t("empty.title")} description={commission !== null ? t("empty.description") : t("empty.descriptionPayOnly")} />}
+      {hasPay ? <PayCharts report={report} previous={previous} showBranch={showBranch} scope={view} hrefOf={hrefOf} currentMonth={currentMonth} /> : null}
+      {hasCommission ? <CommissionCharts report={report} previous={previous} showBranch={showBranch} scope={view} hrefOf={hrefOf} currentMonth={currentMonth} /> : null}
     </div>
   );
 }
