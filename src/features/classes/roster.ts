@@ -316,7 +316,8 @@ export async function addStudentsToClass(deps: RosterDeps, ctx: PermissionContex
     });
   }
 
-  let inserted: { id: string; enrolmentId: string; studentId: string }[];
+  // enrolment_id is NULL only on trial places (0086); the regular places added here always have one.
+  let inserted: { id: string; enrolmentId: string | null; studentId: string }[];
   try {
     inserted = await tx.transaction((sp) =>
       sp

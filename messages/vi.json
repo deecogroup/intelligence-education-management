@@ -616,6 +616,9 @@
       "branch_in_use": "Giáo viên còn lớp hoặc buổi học sắp tới tại chi nhánh này. Vui lòng đổi giáo viên của các lớp đó trước khi bỏ chi nhánh.",
       "link_needs_all_branches": "Chỉ chủ trung tâm hoặc người quản lý tất cả chi nhánh dạy của giáo viên này mới đổi được người dùng liên kết."
     },
+    "class": {
+      "room_double_booked": "Phòng học này đã có lớp hoặc lượt đặt phòng khác trong khung giờ này. Vui lòng chọn phòng khác hoặc đổi giờ học."
+    },
     "classes": {
       "code_taken": "Chi nhánh đã có lớp học với mã lớp này. Vui lòng nhập mã khác.",
       "slot_end_before_start": "Giờ kết thúc phải sau giờ bắt đầu. Vui lòng sửa lại giờ.",

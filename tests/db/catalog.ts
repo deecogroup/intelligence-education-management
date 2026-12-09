@@ -277,6 +277,28 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
       "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
   },
+  "leave_request_part.leave_request_part_reader": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(current_setting('app.leave_request_reader'::text, true) = 'on'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "leave (0086, #76; spec 04: HR of the home branch sees the whole request and every decision): every " +
+      "part of one request, read only by the definers app_leave_request_parts (for the teacher, the owner " +
+      "and HR of the home branch) and leave_request_busy_sync (a withdrawal by one of them), which turn " +
+      "app.leave_request_reader on around that one query and put it back; applies only to iem_owner, never " +
+      "to iem_app (the role is the boundary: the setting can be set by any session)",
+  },
+  "leave_request_part.leave_request_part_submit_insert": {
+    roles: ["iem_owner"],
+    cmd: "INSERT",
+    qualIncludes: null,
+    withCheckIncludes: ["(tenant_id = app_current_tenant_id())"],
+    reason:
+      "leave (0086, #76): the parts written by the definer app_leave_request_submit(), which creates one " +
+      "part per branch where the teacher has sessions, also at branches the caller (the teacher or HR of " +
+      "the home branch) does not hold; applies only to iem_owner, and the app role has no INSERT grant",
+  },
   "transfer_amount.transfer_amount_portal_read": {
     roles: ["iem_owner"],
     cmd: "SELECT",

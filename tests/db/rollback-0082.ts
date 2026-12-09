@@ -6,8 +6,9 @@
  * and adds makeup_credit_withheld, so it is rolled back first, as `pnpm db:rollback` would (newest
  * first). Journal idx 68, after 0079_promotions; 0083 (commission new/renewal tie-break, #290;
  * tests/db/rollback-0083.ts, idx 69) and 0084 (price decisions with promotions, #111;
- * tests/db/rollback-0084.ts, idx 70) are newer, so ROLLBACK_0082 runs ROLLBACK_0083 first (which
- * rolls 0084 back before 0083) and REAPPLY_0082 re-applies REAPPLY_0083 (0083, then 0084) after
+ * tests/db/rollback-0084.ts, idx 70), and after them 0085 (#133, idx 71) and 0086 (#76, idx 72), are
+ * newer, so ROLLBACK_0082 runs ROLLBACK_0083 first (which rolls 0086, 0085 and 0084 back before
+ * 0083) and REAPPLY_0082 re-applies REAPPLY_0083 (0083, 0084, 0085, then 0086) after
  * UP_0082 (neither touches 0082's objects, so a test may still run DOWN_0082 / UP_0082 on their own). Its down script
  * restores 0079's list and function and 0063's functions verbatim: ROLLBACK_0079
  * (tests/db/rollback-0079.ts) runs ROLLBACK_0082 first and REAPPLY_0079 re-applies REAPPLY_0082 after
@@ -37,7 +38,7 @@ export const CLEAR_0082 = [
 ].join("\n");
 export const DOWN_0082 = readFileSync(path.join(DIR, "down", "0082_makeup_credits.sql"), "utf8");
 export const UP_0082 = readFileSync(path.join(DIR, "0082_makeup_credits.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0084 and 0083 (ROLLBACK_0083), then 0082 (make-up entries, cancelled credits and withheld rows cleared, then its down script). */
+/** Newest first: 0086 to 0083 (ROLLBACK_0083), then 0082 (make-up entries, cancelled credits and withheld rows cleared, then its down script). */
 export const ROLLBACK_0082 = `${ROLLBACK_0083}\n${CLEAR_0082}\n${DOWN_0082}`;
-/** Back after ROLLBACK_0082: 0082, then 0083 and 0084 (REAPPLY_0083). */
+/** Back after ROLLBACK_0082: 0082, then 0083 to 0086 (REAPPLY_0083). */
 export const REAPPLY_0082 = `${UP_0082}\n${REAPPLY_0083}`;
