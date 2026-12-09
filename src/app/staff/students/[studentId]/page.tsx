@@ -224,7 +224,7 @@ function Profile({
         </p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Section title={t("profile.details")} testId="profile-details">
           <dl className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-[auto_1fr]">
             <Field label={t("profile.fields.dateOfBirth")} value={formatDate(p.dateOfBirth)} t={t} />
