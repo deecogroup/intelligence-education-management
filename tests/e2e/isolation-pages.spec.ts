@@ -53,6 +53,9 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/tuition/pause-returns": { action: "read", resource: "pauses" },
   // Center rules (issue #78): the owner edits, branch managers read; everyone else is refused.
   "/staff/settings/rules": { action: "read", resource: "center_rules" },
+  // Commission rules (issue #151): owner, branch managers and accountants; sales only when the center allows it
+  // (off in the seed, so they are refused here too: see SALES_REFUSED below); HR and teachers are refused.
+  "/staff/settings/commission-rules": { action: "read", resource: "commission_rules" },
   "/staff/courses/[courseId]/syllabus": { action: "read", resource: "courses" },
   // Teacher shell (issue #40): the timetable screens are for teachers, the owner and branch
   // managers (who get a pointer to the teacher list); sales, accountant and HR are refused.
@@ -160,6 +163,9 @@ test.beforeAll(async () => {
 const TEACHER = discoverPages("teacher");
 const desktopOnly = (info: TestInfo) => test.skip(info.project.name !== "desktop", "runs once (desktop project)");
 
+/** Pages the map lets sales open but a tenant setting closes (off in the seed): sales are refused and it is audited. */
+const SALES_REFUSED = new Set(["/staff/settings/commission-rules"]);
+
 const ctxOf = (role: string): PermissionContext => {
   const u = seedUser(SEED.A, role);
   return {
@@ -221,7 +227,7 @@ for (const role of STAFF_ROLES) {
         // The import page also opens for tuition writers (payment history import, #87).
         const allowed =
           p.permission === null ||
-          can(ctx, p.permission.action, p.permission.resource) ||
+          (can(ctx, p.permission.action, p.permission.resource) && !(role === "sales" && SALES_REFUSED.has(p.path))) ||
           (p.path === "/staff/students/import" && can(ctx, "write", "tuition"));
         await page.goto(centerUrl(baseURL, CENTER_A.label, p.path));
         await settled(page);

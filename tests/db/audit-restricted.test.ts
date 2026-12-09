@@ -93,7 +93,8 @@ async function seenBy(viewer: RequestContext): Promise<Seen> {
   });
 }
 
-const N = Object.keys(AUDIT_RESTRICTED_ACTIONS).length;
+/** Tuition actions only (commission entries are written too but counted in commission-rules.test.ts). */
+const N = Object.values(AUDIT_RESTRICTED_ACTIONS).filter((c) => c === "tuition").length;
 
 describe("app_audit_action_category()", () => {
   it("equals AUDIT_RESTRICTED_ACTIONS for every action (the list is defined once per side)", async () => {

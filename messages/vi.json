@@ -76,6 +76,7 @@
         "settings": "Cài đặt",
         "tuitionLedger": "Sổ học phí",
         "centerRules": "Quy định của trung tâm",
+        "commissionRules": "Cách tính hoa hồng",
         "tuitionOverdue": "Danh sách quá hạn",
         "tuitionTasks": "Việc cần làm",
         "tuitionPauseReturns": "Sắp hết bảo lưu"
@@ -771,6 +772,14 @@
       "reason_required": "Vui lòng nhập lý do bảo lưu.",
       "nothing_to_change": "Không có gì để thay đổi: ngày kết thúc bảo lưu vẫn như cũ hoặc đợt bảo lưu đã kết thúc.",
       "past_end": "Ngày kết thúc bảo lưu không được trước ngày hôm qua. Vui lòng chọn ngày từ hôm qua trở đi."
+    },
+    "commission_rule": {
+      "month_in_past": "Tháng áp dụng không được trước tháng hiện tại. Hoa hồng của các tháng đã qua không thay đổi.",
+      "end_before_start": "Tháng ngừng áp dụng phải sau tháng bắt đầu của cách tính này.",
+      "course_not_at_branch": "Khóa học này không mở tại một trong các chi nhánh đã chọn.",
+      "duplicate": "Chi nhánh đã có cách tính cùng phạm vi bắt đầu từ tháng này. Vui lòng chọn tháng khác hoặc kết thúc cách tính cũ.",
+      "in_use": "Cách tính này đã bắt đầu áp dụng hoặc đã được dùng để tính hoa hồng nên không xóa được. Vui lòng chọn ngừng áp dụng thay vì xóa.",
+      "immutable": "Cách tính hoa hồng đã lưu không sửa được. Vui lòng thêm cách tính mới từ tháng muốn áp dụng."
     }
   },
   "messageTemplates": {
@@ -3141,6 +3150,136 @@
     "empty": {
       "title": "Không có đợt bảo lưu nào sắp hết",
       "description": "Không có đợt bảo lưu nào kết thúc trong khoảng thời gian này."
+    }
+  },
+  "commissionRules": {
+    "title": "Cách tính hoa hồng",
+    "intro": "Quy định cách tính hoa hồng cho từng chi nhánh: phần trăm trên khoản thu, số tiền cố định cho mỗi ghi danh và thưởng theo bậc doanh thu tháng. Mỗi thay đổi áp dụng từ tháng bạn chọn.",
+    "introReadOnly": "Các cách tính hoa hồng đang áp dụng tại chi nhánh của bạn. Chỉ chủ trung tâm được thay đổi.",
+    "keepsPastNote": "Hoa hồng đã tính cho các khoản thu trước đó và các bảng hoa hồng đã duyệt không thay đổi. Cách tính mới chỉ áp dụng từ tháng được chọn.",
+    "month": "Tháng {month}/{year}",
+    "monthInline": "tháng {month}/{year}",
+    "fromMonth": "Từ {month}",
+    "toMonth": "đến hết {month}",
+    "showEnded": "Hiện cả cách tính đã kết thúc",
+    "noBranches": "Bạn chưa được giao chi nhánh nào.",
+    "allCourses": "Tất cả khóa học",
+    "paysPercent": "{percent}% khoản thu",
+    "paysAmount": "{amount}",
+    "bonusPercent": "{percent}% doanh thu tháng",
+    "tierFrom": "Doanh thu từ {threshold}",
+    "add": "Thêm cách tính",
+    "addTitle": "Thêm cách tính hoa hồng",
+    "addIntro": "Chọn loại, phạm vi và tháng bắt đầu áp dụng. Cách tính đã lưu không sửa được, muốn đổi hãy thêm cách tính mới.",
+    "added": "Đã thêm cách tính hoa hồng.",
+    "save": "Lưu",
+    "saving": "Đang lưu...",
+    "cancel": "Hủy",
+    "delete": "Xóa",
+    "end": "Ngừng áp dụng",
+    "ended": "Đã ngừng áp dụng.",
+    "deleted": "Đã xóa cách tính.",
+    "endTitle": "Ngừng áp dụng cách tính",
+    "endIntro": "Cách tính bắt đầu từ {from}. Chọn tháng đầu tiên cách tính không còn được áp dụng.",
+    "endFrom": "Ngừng áp dụng từ",
+    "endHelp": "Hoa hồng của các tháng trước tháng này không thay đổi.",
+    "endConfirm": "Ngừng áp dụng",
+    "deleteTitle": "Xóa cách tính",
+    "deleteIntro": "Chỉ xóa được cách tính chưa bắt đầu và chưa được dùng để tính hoa hồng. Hành động này không hoàn tác được.",
+    "deleteConfirm": "Xóa",
+    "kinds": {
+      "percent": "Phần trăm trên khoản thu",
+      "fixed_per_enrolment": "Số tiền cố định cho mỗi ghi danh",
+      "tier_bonus": "Thưởng theo bậc doanh thu tháng"
+    },
+    "kindHelp": {
+      "percent": "Tính theo phần trăm của mỗi khoản thu thực nhận.",
+      "fixed_per_enrolment": "Trả một lần cho mỗi ghi danh, cùng với khoản thu đầu tiên của ghi danh đó.",
+      "tier_bonus": "Mỗi bậc có mức doanh thu tháng và phần thưởng. Tư vấn viên chỉ nhận một bậc: bậc cao nhất đã đạt trong tháng."
+    },
+    "enrolmentKinds": {
+      "any": "Mọi ghi danh",
+      "new": "Ghi danh mới",
+      "renewal": "Gia hạn"
+    },
+    "phases": {
+      "current": "Đang áp dụng",
+      "upcoming": "Sắp áp dụng",
+      "ended": "Đã kết thúc"
+    },
+    "empty": {
+      "title": "Chưa có cách tính hoa hồng nào",
+      "description": "Chọn Thêm cách tính để bắt đầu."
+    },
+    "columns": {
+      "course": "Khóa học",
+      "enrolmentKind": "Áp dụng cho",
+      "pays": "Hoa hồng",
+      "period": "Thời gian",
+      "status": "Trạng thái",
+      "actions": "Thao tác",
+      "threshold": "Mức doanh thu tháng",
+      "bonus": "Thưởng"
+    },
+    "form": {
+      "kind": "Loại cách tính",
+      "branches": "Chi nhánh",
+      "course": "Khóa học",
+      "enrolmentKind": "Áp dụng cho",
+      "enrolmentKindPending": "Cách phân biệt ghi danh mới và gia hạn chưa được chốt. Nếu chưa cần phân biệt, hãy chọn Mọi ghi danh.",
+      "percent": "Tỷ lệ (%)",
+      "percentHelp": "Nhập tối đa 2 chữ số thập phân, ví dụ 5 hoặc 7,5.",
+      "amount": "Số tiền mỗi ghi danh (₫)",
+      "amountHelp": "Số tiền nguyên, ví dụ 500000.",
+      "tiers": "Các bậc",
+      "tiersHelp": "Thưởng theo phần trăm được tính trên toàn bộ doanh thu tháng, không chỉ phần vượt mức. Bảng bậc mới thay thế toàn bộ bảng bậc cũ từ tháng bắt đầu.",
+      "tierThreshold": "Doanh thu từ (₫), bậc {n}",
+      "tierMode": "Loại thưởng",
+      "tierPercent": "Phần trăm",
+      "tierAmount": "Số tiền",
+      "tierPercentValue": "Thưởng (%)",
+      "tierAmountValue": "Thưởng (₫)",
+      "addTier": "Thêm bậc",
+      "removeTier": "Xóa bậc {n}",
+      "fromMonth": "Từ tháng",
+      "fromMonthHelp": "Mặc định là tháng sau. Nếu chọn tháng hiện tại, các khoản thu trong tháng này chưa tính hoa hồng sẽ được tính theo cách mới.",
+      "replace": "Thay thế {count} cách tính hiện có cùng phạm vi (ngừng áp dụng từ tháng này)",
+      "previewDraft": "Xem thử trước khi lưu",
+      "previewResult": "Kết quả xem thử với cách tính mới",
+      "previewNeedsSample": "Hãy nhập khoản thanh toán mẫu ở phần Xem thử hoa hồng bên dưới rồi thử lại."
+    },
+    "preview": {
+      "title": "Xem thử hoa hồng",
+      "intro": "Nhập một khoản thanh toán mẫu để xem từng cách tính cho ra bao nhiêu hoa hồng.",
+      "branch": "Chi nhánh",
+      "amount": "Số tiền khoản thu mẫu (₫)",
+      "course": "Khóa học",
+      "otherCourse": "Khóa học khác",
+      "enrolmentKind": "Loại ghi danh",
+      "month": "Tháng",
+      "revenue": "Doanh thu tháng của tư vấn viên (₫)",
+      "revenueHelp": "Đã gồm khoản thu này. Để trống nếu đây là khoản thu duy nhất trong tháng.",
+      "firstPayment": "Đây là khoản thu đầu tiên của ghi danh",
+      "run": "Xem thử",
+      "running": "Đang tính...",
+      "rule": "Cách tính",
+      "outcome": "Kết quả",
+      "commission": "Hoa hồng",
+      "noRules": "Chi nhánh này chưa có cách tính nào áp dụng trong tháng đã chọn.",
+      "tier": "Doanh thu từ {threshold}: thưởng {pays}",
+      "draft": "Chưa lưu",
+      "note": "Số tiền do hệ thống tính theo đúng cách tính khi tính hoa hồng chính thức."
+    },
+    "outcomes": {
+      "applies": "Được áp dụng",
+      "overridden": "Có cách tính khác được ưu tiên",
+      "other_course": "Khác khóa học",
+      "other_enrolment_kind": "Khác loại ghi danh",
+      "not_first_payment": "Chỉ tính cho khoản thu đầu tiên",
+      "older_tier_set": "Đã có bảng bậc mới hơn thay thế",
+      "no_revenue": "Tháng này chưa có doanh thu",
+      "below_threshold": "Doanh thu chưa đạt mức này",
+      "lower_tier": "Đã đạt bậc cao hơn"
     }
   }
 }

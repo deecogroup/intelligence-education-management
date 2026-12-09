@@ -18,6 +18,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { accrueCommissionTenant } from "@/jobs/commission-accrual";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { ROLLBACK_0057 } from "./rollback-0057";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -1130,6 +1131,7 @@ describe("rollback of 0055 (drizzle/down/0055_commission_referrals.sql)", () => 
 
   it("runs down and up again once the rows are gone", async () => {
     const out = await ownerRolledBack(async (tx) => {
+      await tx.unsafe(ROLLBACK_0057); // 0057 builds on 0055: newest first, as `pnpm db:rollback` would
       for (const t of ["commission_line", "commission_statement", "commission_rule", "sales_target", "discount_request", "enrolment_gift", "voucher", "referral"]) {
         await tx.unsafe(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY; DELETE FROM ${t};`);
       }

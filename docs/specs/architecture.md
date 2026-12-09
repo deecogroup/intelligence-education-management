@@ -3913,8 +3913,8 @@ people) rather than serialising every payment on a lock.
 Journal idx 53, tag `0056_overdue_enrolment_block` (`when` 1796749000000, after
 `0055_commission_referrals`; snapshot `0056_snapshot.json` chained after `0055_snapshot.json`).
 Independent of 0055 (no shared function or constraint): 0055 adds no audit action and does not
-replace `app_audit_action_category`. Tests that roll back 0055 or older roll 0056 back first
-(`ROLLBACK_0056_0055` in `tests/db/rollback-0055.ts`, after `dropAuditRowsOutside`).
+replace `app_audit_action_category`. Tests that roll back 0055 or older roll 0057 and 0056 back
+first (`ROLLBACK_0055` in `tests/db/rollback-0055.ts`, after `dropAuditRowsOutside`).
 Drizzle-visible: the audit action `enrolment.overdue_override` only. No table or column. Rollback:
 `drizzle/down/0056_overdue_enrolment_block.sql` (refuses while override entries exist; restores
 the 0050 `app_audit_action_category` verbatim and the 0050 action list). Defaults rows 4 and 143.
@@ -4029,6 +4029,80 @@ has overdue instalments) and are not about the block turn the setting off in the
 or import as the owner (`tests/db/enrolment-import.test.ts`, `tests/db/import-undo.test.ts`: the
 seed's left branch-2 student is overdue).
 
+### Migrated: commission rule preview (issue #151, `drizzle/0057_commission_rule_preview.sql`)
+
+Journal idx 54, tag `0057_commission_rule_preview` (`when` 1796750000000, after
+`0056_overdue_enrolment_block`; snapshot `0057_snapshot.json` chained after `0056_snapshot.json`). Drizzle-visible: the audit action list (three new actions) and two
+unique indexes on `commission_rule`. Everything else is hand-written. Rollback
+`drizzle/down/0057_commission_rule_preview.sql` refuses while `audit_log` holds a
+`commission_rule.*` entry, restores 0055's `app_commission_accrue_job` and 0056's audit list and
+`app_audit_action_category` verbatim (0057's are 0056's plus the `commission_rule` family), and drops
+the functions and indexes below. Rolling back 0056 or older in a test rolls 0057 back first
+(`ROLLBACK_0057` in `tests/db/rollback-0057.ts`; `ROLLBACK_0055` runs 0057, 0056, then 0055). Tested in `tests/db/commission-rules.test.ts`; `tests/db/commission.test.ts`
+(accrual) runs unchanged against the new job body.
+
+**Decision: branch managers read the commission rules of their branches, read-only** (defaults row
+36; #151 lists the branch manager among the denied roles for editing). This is what
+`app_can_read_commission_rule` (0055) already does: owner, branch managers and accountants of the
+branch and the `system` actor read; sales only when `commission.sales_see_rules` is on; HR,
+teachers, the portal and anonymous contexts never. Only the owner writes rules.
+
+**One definition of "which rule" and "how much"** (defaults row 140), used by the accrual job, the
+preview and the statement build (#153); a rule change is made in these functions only.
+
+| Function | Returns | Notes |
+|---|---|---|
+| `app_commission_rule_pick(p_branch_id uuid, p_kind text, p_course_id uuid, p_enrolment_kind text, p_month date)` | `commission_rule` (all NULL when nothing matches) | `p_kind` `percent` or `fixed_per_enrolment`, else 22023 `commission_rule_pick_kind`. Valid in the month, course rule over all-course rule, new/renewal over `any`, latest `from_month`, then `created_at` desc, id. INVOKER (the caller's policies decide which rules exist), STABLE, pinned `search_path`, EXECUTE to the app. plpgsql because an SQL function cannot raise. |
+| `app_commission_percent_vnd(p_amount_vnd bigint, p_percent_bp integer)` | `bigint` | Half up to the đồng (`numeric(20, 0)`), the 0055 job's expression. IMMUTABLE. |
+| `app_commission_tier_bonus(p_branch_id uuid, p_month date, p_revenue_vnd bigint)` | `TABLE(rule_id uuid, threshold_vnd bigint, bonus_vnd bigint)`, 0 or 1 row | Active tier set = the branch's `tier_bonus` rules valid in the month with the latest `from_month` among them (a newer set replaces the whole older one). The tier with the highest `threshold_vnd` at or below the revenue; bonus = `amount_vnd`, or `percent_bp` of the **whole** month revenue. One tier only. No row when revenue <= 0 or below every threshold (defaults row 145). INVOKER, STABLE. |
+| `app_commission_preview(p_branch_id uuid, p_month date, p_course_id uuid, p_enrolment_kind text, p_amount_vnd bigint, p_first_payment boolean, p_month_revenue_vnd bigint)` | `TABLE(rule_id uuid, kind text, course_id uuid, enrolment_kind text, from_month date, to_month date, outcome text, commission_vnd bigint)` | #151 AC2. One row per rule of the branch valid in `p_month`. See below. INVOKER, STABLE, EXECUTE to the app. |
+
+`app_commission_accrue_job` keeps 0055's body except the marked lines: its two rule queries call
+`app_commission_rule_pick` and its rounding `app_commission_percent_vnd`.
+
+**Preview.** Readers: `app_can_read_commission_rule(p_branch_id)`, else 42501
+`commission_rule_read_role`. Validation, 22023 with constraint names `commission_preview_month`
+(NULL or not a first day), `commission_preview_enrolment_kind` (not `new` / `renewal`),
+`commission_preview_amount` (not 1..999 999 999 999), `commission_preview_first_payment` (NULL),
+`commission_preview_revenue` (not NULL and not 0..999 999 999 999). `p_course_id` NULL = a course
+no course rule names. `p_first_payment` = the enrolment has earned no fixed amount yet (the job's
+test). `outcome`:
+
+- `percent` / `fixed_per_enrolment`: `other_course`, `other_enrolment_kind` (the filters), else
+  `applies` (the rule `app_commission_rule_pick` returns; a fixed winner on a later payment is
+  `not_first_payment`) or `overridden`;
+- `tier_bonus`: `older_tier_set`, `no_revenue` (NULL or 0), `below_threshold`, `applies` (the
+  tier of `app_commission_tier_bonus`), `lower_tier`.
+
+`commission_vnd` is set for `applies` and `overridden` (what that rule would pay on the sample) and
+NULL otherwise; the `applies` rows are exactly the line the job would write for such a payment
+(tested). Rows are ordered by kind (percent, fixed, tier), specificity, `from_month` newest first,
+threshold highest first.
+
+**Uniqueness.** `commission_rule_scope_month_key` UNIQUE `(tenant_id, branch_id, kind,
+coalesce(course_id, '00000000-0000-0000-0000-000000000000'), enrolment_kind, from_month)` where
+kind is `percent` or `fixed_per_enrolment`; `commission_rule_tier_month_key` UNIQUE `(tenant_id,
+branch_id, from_month, threshold_vnd)` where kind is `tier_bonus`. 23505 with those names: the
+service maps them to "a rule for this scope already starts that month". Two rules that tie on every
+ordering key can no longer exist, so the pick never falls back to `created_at` between them.
+
+**Audit.** `commission_rule.created`, `commission_rule.ended` (end month set or changed),
+`commission_rule.deleted`; entity `commission_rule`, `branch_id` = the rule's branch; category
+`commission` (owner, branch managers and accountants of the branch read them; sales, HR, teachers,
+the portal and jobs never). Metadata allowlists in `src/lib/audit/metadata.ts`.
+
+**Contract for the #151 service** (slice D module, built next). Permission resource to add to
+`src/lib/permissions/map.ts` and `roles.md`: `commission_rules`, read owner `all`, accountant and
+branch manager `branch`, sales `branch` only when `commission.sales_see_rules` is on (the database
+checks the setting again); write owner only.
+Center-wide rules are stored once per branch (ADR 0006 §2): "all branches" writes one row per
+branch in one transaction with one audit entry per row. A change is a new rule from a chosen month
+plus `to_month` on the old one (#151 AC3; `commission_rule_guard` refuses any other update). The
+month a rule may start: defaults row 144 (checked in the service, not the database). Deleting is
+for unused rules only (foreign keys from lines and statements answer 23503: "in use, end it
+instead"). Approved statements never change: lines keep their rule ids and rates.
+
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
@@ -4068,7 +4142,8 @@ seed's left branch-2 student is overdue).
   (one salesperson per enrolment). Sales see their running lines at once but their statements
   only once approved (row 140 asks whether that is right). Sales do not read the branch target
   (it is not their own row): #150's service shows it through a definer or the setting decides.
-  Whether branch managers read commission rules is assumed yes (row 36). Commission on transfers
+  Branch managers read the commission rules of their branches, read-only (decided with `0057`, #151;
+  defaults row 36). Commission on transfers
   (row 120) is still not queued. A referral reward by the job (#149) and the statement build and
   tier bonus (#153) are services on the published tables.
 - **New sign-in tables use the `anonymous` actor**, never `app_current_user_id() IS NULL` or

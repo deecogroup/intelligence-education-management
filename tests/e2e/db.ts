@@ -1489,3 +1489,40 @@ export async function deletePausesOf(t: SeedCenter, enrolmentId: string | undefi
     await q`delete from pause where tenant_id = ${t.id} and enrolment_id = ${enrolmentId}`;
   });
 }
+
+// ---- Commission rules (issue #151) ----
+
+/** Removes the unused commission rules an end-to-end test created, by branch and exact percent (basis points). */
+export async function deleteCommissionRulesWithPercent(t: SeedCenter, percentBps: number[]): Promise<void> {
+  if (percentBps.length === 0) return;
+  await asOwner(t, async (tx) => {
+    for (const bp of percentBps) await tx.execute(sql`delete from commission_rule where tenant_id = ${t.id} and kind = 'percent' and percent_bp = ${bp}`);
+  });
+}
+
+/** Commission rules with this exact percent (basis points), as stored. */
+export async function commissionRulesWithPercent(
+  t: SeedCenter,
+  bp: number,
+): Promise<{ id: string; branch_id: string; course_id: string | null; enrolment_kind: string; from_month: string; to_month: string | null }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select id, branch_id, course_id, enrolment_kind, from_month::text, to_month::text from commission_rule
+      where tenant_id = ${t.id} and kind = 'percent' and percent_bp = ${bp} order by branch_id`)) as unknown as {
+      id: string;
+      branch_id: string;
+      course_id: string | null;
+      enrolment_kind: string;
+      from_month: string;
+      to_month: string | null;
+    }[],
+  );
+}
+
+/** A percent rule at one branch (fixture for the end and delete flows). Returns its id. */
+export async function insertCommissionRuleFixture(t: SeedCenter, v: { branchId: string; enrolmentKind: string; percentBp: number; fromMonth: string }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(sql`insert into commission_rule (tenant_id, branch_id, kind, enrolment_kind, percent_bp, from_month)
+      values (${t.id}, ${v.branchId}, 'percent', ${v.enrolmentKind}, ${v.percentBp}, ${v.fromMonth}) returning id`)) as unknown as { id: string }[];
+    return row.id;
+  });
+}

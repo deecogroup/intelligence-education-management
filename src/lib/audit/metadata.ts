@@ -3,6 +3,8 @@ import {
   ABSENCE_REPORT_SOURCES,
   ATTENDANCE_STATUSES,
   CLASS_STATUSES,
+  COMMISSION_ENROLMENT_KINDS,
+  COMMISSION_RULE_KINDS,
   EMPLOYMENT_TYPES,
   CONSENT_DECISIONS,
   CONSENT_SCOPES,
@@ -654,6 +656,35 @@ export const AUDIT_METADATA_SCHEMAS = {
     overdueCount: COUNT,
     /** Required: the database guard (0056) refuses an override entry without it. */
     reasonCode: z.enum(OVERDUE_OVERRIDE_REASON_CODES),
+  },
+  // Commission rules (#151, migration 0057): restricted as commission. A month is its first day.
+  "commission_rule.created": {
+    kind: z.enum(COMMISSION_RULE_KINDS),
+    courseId: z.uuid().nullable(),
+    enrolmentKind: z.enum(COMMISSION_ENROLMENT_KINDS),
+    /** Basis points (1250 = 12.5 %). */
+    percentBp: z.number().int().min(1).max(10000).nullable(),
+    amountVnd: VND.nullable(),
+    thresholdVnd: VND.nullable(),
+    fromMonth: DATE,
+    toMonth: DATE.nullable(),
+  },
+  "commission_rule.ended": {
+    kind: z.enum(COMMISSION_RULE_KINDS),
+    fromMonth: DATE,
+    /** The end month before and after the change (null = open-ended). */
+    previousToMonth: DATE.nullable(),
+    toMonth: DATE.nullable(),
+  },
+  "commission_rule.deleted": {
+    kind: z.enum(COMMISSION_RULE_KINDS),
+    courseId: z.uuid().nullable(),
+    enrolmentKind: z.enum(COMMISSION_ENROLMENT_KINDS),
+    percentBp: z.number().int().min(1).max(10000).nullable(),
+    amountVnd: VND.nullable(),
+    thresholdVnd: VND.nullable(),
+    fromMonth: DATE,
+    toMonth: DATE.nullable(),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

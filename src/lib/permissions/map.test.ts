@@ -228,6 +228,21 @@ describe("other resources", () => {
     for (const role of ["sales", "hr", "teacher"] as const) expect(can(ctx(role, [X]), "read", "pauses", X)).toBe(false);
   });
 
+  it("commission rules (issue #151, defaults row 36): the owner edits, accountants and branch managers read, sales may be allowed by a setting, HR and teachers 403", () => {
+    expect(allowed("commission_rules", "write")).toEqual(["owner"]);
+    // Sales are in the map's read list; authorizeCommissionRules() then needs `commission.sales_see_rules`.
+    expect(allowed("commission_rules", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    for (const role of ["hr", "teacher"] as const) {
+      expect(can(ctx(role), "read", "commission_rules", X)).toBe(false);
+      expect(() => authorize(ctx(role), "read", "commission_rules", X)).toThrow(ForbiddenError);
+    }
+    for (const role of ["branch_manager", "accountant", "sales"] as const) expect(can(ctx(role), "write", "commission_rules", X)).toBe(false);
+    for (const role of ["branch_manager", "accountant", "sales"] as const) expect(can(ctx(role), "read", "commission_rules", Y)).toBe(false);
+    expect(can(ctx("owner"), "write", "commission_rules", Y)).toBe(true);
+    // The section follows the read permission.
+    expect(STAFF_SECTION_PERMISSIONS["settings/commission-rules"]).toEqual({ action: "read", resource: "commission_rules" });
+  });
+
   it("branches: every role in its own branches only", () => {
     expect(allowed("branches", "read")).toEqual([...STAFF_ROLES]);
     for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {

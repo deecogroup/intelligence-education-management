@@ -27,6 +27,7 @@ import { AUDIT_RESTRICTED_ACTIONS } from "@/lib/audit/actions";
 import { todayIn } from "@/lib/format/date";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
+import { ROLLBACK_0057 } from "./rollback-0057";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -452,6 +453,7 @@ describe("rollback of 0056 (owner role, rolled back)", () => {
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await tx`insert into audit_log (tenant_id, actor_type, action, entity_type, entity_id, branch_id, data)
                values (${A.id}, 'system', 'enrolment.overdue_override', 'student', ${E1.studentId}, ${B1}, '{}'::jsonb)`;
+      await tx.unsafe(ROLLBACK_0057);
       await tx.unsafe(downSql);
       return "ran";
     });
@@ -462,6 +464,7 @@ describe("rollback of 0056 (owner role, rolled back)", () => {
   it("runs down and up again", async () => {
     const r = await rolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, downSql);
+      await tx.unsafe(ROLLBACK_0057); // newest first, as `pnpm db:rollback` would: 0057, then 0056
       const before = await state(tx);
       await tx.unsafe(downSql);
       const down = await state(tx);
