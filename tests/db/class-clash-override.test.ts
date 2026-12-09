@@ -18,6 +18,7 @@ import { REAPPLY_0086, ROLLBACK_0086 } from "./rollback-0086";
 import { REAPPLY_0089, ROLLBACK_0089 } from "./rollback-0089";
 import { CLEAR_0090, DOWN_0090, REAPPLY_0090, ROLLBACK_0090, UP_0090 } from "./rollback-0090";
 import { CLEAR_0092, DOWN_0092, REAPPLY_0092, ROLLBACK_0092, UP_0092 } from "./rollback-0092";
+import { REAPPLY_0093, ROLLBACK_0093 } from "./rollback-0093";
 
 const [A] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -168,10 +169,13 @@ describe("rollback of 0092 (drizzle/down/0092_class_clash_override.sql)", () => 
   it("restores 0090's action list; the up file adds the action again", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
+      // 0093 (#154) is newer: rolled back first, re-applied last.
+      await tx.unsafe(ROLLBACK_0093);
       await tx.unsafe(CLEAR_0092);
       await tx.unsafe(DOWN_0092);
       const down = await state(tx);
       await tx.unsafe(UP_0092);
+      await tx.unsafe(REAPPLY_0093);
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -210,6 +214,8 @@ describe("rollback of 0092 (drizzle/down/0092_class_clash_override.sql)", () => 
   });
 
   it("is chained newest first: ROLLBACK_0090 starts with ROLLBACK_0092 and REAPPLY_0090 ends with REAPPLY_0092", () => {
+    expect(ROLLBACK_0092).toBe(`${ROLLBACK_0093}\n${CLEAR_0092}\n${DOWN_0092}`);
+    expect(REAPPLY_0092).toBe(`${UP_0092}\n${REAPPLY_0093}`);
     expect(ROLLBACK_0090).toBe(`${ROLLBACK_0092}\n${CLEAR_0090}\n${DOWN_0090}`);
     expect(REAPPLY_0090).toBe(`${UP_0090}\n${REAPPLY_0092}`);
     expect(ROLLBACK_0089.startsWith(`${ROLLBACK_0092}\n`)).toBe(true);

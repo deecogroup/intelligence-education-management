@@ -534,6 +534,16 @@ export const AUDIT_ACTIONS = [
   // restricted: no figure of a restricted family.
   /** A planner saved a class although its sessions clash for a teacher or a student (#100 AC4). */
   "class.clash_overridden",
+  // Trial lessons (#154, migration 0093). Entity = the trial place (`class_enrolment`, tag
+  // `trial`), branch = the class's. Metadata: ids, the local day, the session's UTC start, the
+  // stage move and the confirmation outcome; never a name, a phone or free text. Keys avoid
+  // "lead", "note", "session" and "message" (the sanitiser drops them). Not restricted. The
+  // trial's completion is not an entry of its own: attendance.recorded and the automatic
+  // lead.moved (metadata.trialPlaceId) record it.
+  /** Owner, branch manager or sales booked a lead into a real session as a trial (#154 AC1). */
+  "trial.booked",
+  /** A trial place without attendance was cancelled (the row is deleted; this entry keeps it). */
+  "trial.cancelled",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -718,7 +728,17 @@ export type ClashOverrideReasonCode = (typeof CLASH_OVERRIDE_REASON_CODES)[numbe
 export const OVERRIDABLE_CLASH_KINDS = ["teacher", "student"] as const;
 
 /** What the override was given with (`class.clash_overridden` metadata.via; TypeScript only, later stories add values). */
-export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated"] as const;
+export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked"] as const;
+
+/**
+ * What happened to the family's confirmation when a trial was booked (`trial.booked`
+ * metadata.confirmation, #154 AC3): `queued` (a trial_confirmation request was filed; the worker
+ * still applies the message settings and quiet hours), `no_consent` (no recorded `messages`
+ * consent for the student: nothing filed), `not_sent` (staff chose not to send). TypeScript only.
+ */
+export const TRIAL_CONFIRMATION_OUTCOMES = ["queued", "no_consent", "not_sent"] as const;
+
+export type TrialConfirmationOutcome = (typeof TRIAL_CONFIRMATION_OUTCOMES)[number];
 
 /**
  * Why an agreed price differs from the course fee (`enrolment.created` metadata.reasonCode,

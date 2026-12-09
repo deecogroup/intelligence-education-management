@@ -116,6 +116,7 @@ function renderValuesFor(type: MessageType): RenderValues {
       return { ...none, ...student, courseName: "Tiếng Anh thiếu nhi A1 (Mẫu)", sessionsLeft: 3 };
     case "makeup_confirmation":
     case "makeup_reminder":
+    case "trial_confirmation":
       return { ...none, ...student, ...session, branchName: "Quận 1 (Mẫu)" };
     case "schedule_change":
       return { ...none, ...student, ...session };
