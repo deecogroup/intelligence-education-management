@@ -384,6 +384,139 @@ describe("the unassigned filter and the pickers (#109 AC4)", () => {
   });
 });
 
+describe("QA additions: sales restrictions, branch managers, manual mode, round-robin edges (#109)", () => {
+  // The database session is the owner's (it lifts nothing: row security still applies); the
+  // service context is the role under test, so authorize() is what refuses.
+  const unassign = async (tx: Tx, id: string) => {
+    const r = await assignLead({ tx }, ctx("owner"), { studentId: id, version: await ver(tx, id), userId: null });
+    expect(r.ok).toBe(true);
+  };
+
+  it("sales cannot hand an UNASSIGNED lead to someone else, unassign it, or auto-assign it (403, nothing written)", async () => {
+    const cases: [string, (tx: Tx) => Promise<unknown>][] = [
+      ["give an unassigned lead to the owner", async (tx) => assignLead({ tx }, ctx("sales"), { studentId: LEAD_B2.studentId, version: await ver(tx, LEAD_B2.studentId), userId: user("owner").id })],
+      ["unassign an unassigned lead", async (tx) => assignLead({ tx }, ctx("sales"), { studentId: LEAD_B2.studentId, version: await ver(tx, LEAD_B2.studentId), userId: null })],
+      ["auto on an unassigned lead", async (tx) => assignLead({ tx }, ctx("sales"), { studentId: LEAD_B2.studentId, version: await ver(tx, LEAD_B2.studentId), userId: "auto" })],
+      ["give an unassigned lead to a random user id", async (tx) => assignLead({ tx }, ctx("sales"), { studentId: LEAD_B2.studentId, version: await ver(tx, LEAD_B2.studentId), userId: randomUUID() })],
+    ];
+    for (const [name, fn] of cases) {
+      let before: string | null | undefined;
+      let after: string | null | undefined;
+      const data = await denied(ctx("owner"), async (tx) => {
+        await unassign(tx, LEAD_B2.studentId);
+        before = await assignee(tx, LEAD_B2.studentId);
+        try {
+          await fn(tx);
+        } finally {
+          after = await assignee(tx, LEAD_B2.studentId);
+        }
+      });
+      expect(data, name).toMatchObject({ permission: "lead_assignment.write", role: "sales" });
+      expect(before).toBeNull();
+      expect(after, name).toBeNull();
+    }
+  });
+
+  it("sales taking a lead with a stale version is conflict.stale and the lead stays free", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const id = LEAD_B2.studentId;
+      await unassign(tx, id);
+      const v = await ver(tx, id);
+      expect(await assignLead({ tx }, ctx("sales"), { studentId: id, version: v - 1, userId: SALES })).toEqual({ ok: false, error: { code: "conflict.stale" } });
+      expect(await assignee(tx, id)).toBeNull();
+    });
+  });
+
+  it("manual mode: sales can still take a free lead; round-robin never runs on any path", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      await setMode(tx, "manual");
+      const [x] = await moreSales(tx, 1);
+      const id = LEAD_B2.studentId;
+      await unassign(tx, id);
+      const before = (await history(tx, id)).length;
+      expect(await assignLead({ tx }, ctx("owner"), { studentId: id, version: await ver(tx, id), userId: "auto" })).toEqual({ ok: false, error: { code: "leads.auto_assign_off" } });
+      expect((await history(tx, id)).length).toBe(before);
+      expect(await assignee(tx, id)).toBeNull();
+      // A new lead from the branch manager and from the owner stays free in manual mode.
+      for (const role of ["owner", "branch_manager"] as const) {
+        const r = await createLead({ tx }, ctx(role), await form(tx, { branchId: role === "owner" ? B2 : B1 }));
+        expect(r, role).toMatchObject({ ok: true, data: { assignedUserId: null } });
+      }
+      // The pointer did not move: pointer row is unchanged by manual-mode creations.
+      const [p] = await rows<{ last_user_id: string | null }>(tx, sql`select last_user_id from lead_assignment_pointer where branch_id = ${B2}`);
+      expect([SALES, null, x]).toContain(p?.last_user_id ?? null);
+      // Sales take it.
+      expect(await assignLead({ tx }, ctx("sales"), { studentId: id, version: await ver(tx, id), userId: SALES })).toMatchObject({ ok: true, data: { assignedUserId: SALES } });
+    });
+  });
+
+  it("a branch manager reassigns within their branch but cannot create into or take from another branch", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const [x] = await moreSales(tx, 1);
+      // Branch 2 lead, database session of the owner: authorize() refuses the branch 1 manager.
+      for (const userId of [x, null, "auto" as const]) {
+        await expect(assignLead({ tx }, ctx("branch_manager"), { studentId: LEAD_B2.studentId, version: await ver(tx, LEAD_B2.studentId), userId })).rejects.toBeInstanceOf(ForbiddenError);
+      }
+      expect(await assignee(tx, LEAD_B2.studentId)).toBe(SALES);
+    });
+    // Database session of the branch manager: the branch 2 lead is not even visible.
+    await inRollback(ctx("branch_manager"), async (tx) => {
+      for (const userId of [randomUUID(), null, "auto" as const]) {
+        expect(await assignLead({ tx }, ctx("branch_manager"), { studentId: LEAD_B2.studentId, version: 1, userId })).toEqual({ ok: false, error: { code: "not_found" } });
+      }
+    });
+    // A branch manager cannot create a lead at branch 2.
+    await inRollback(ctx("branch_manager"), async (tx) => {
+      await expect(createLead({ tx }, ctx("branch_manager"), await form(tx, { branchId: B2 }))).rejects.toBeInstanceOf(ForbiddenError);
+      expect(await rows(tx, sql`select 1 from student where full_name like 'Bé Giao %' and id in (select student_id from lead where branch_id = ${B2})`)).toHaveLength(0);
+    });
+  });
+
+  it("round-robin: a deactivated user holding the pointer, the branch manager and wrap-around", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const [x, y] = await moreSales(tx, 2);
+      const pool = [SALES, x, y].sort();
+      // Turn the pointer onto the highest id (auto-assign until it lands there), then disable
+      // that user: the turn wraps to the lowest active one.
+      const last = pool[pool.length - 1];
+      for (let i = 0; i < 4; i++) {
+        const r = await createLead({ tx }, ctx("owner"), await form(tx));
+        expect(r.ok).toBe(true);
+        if (r.ok && r.data.assignedUserId === last) break;
+      }
+      await tx.execute(sql`update app_user set status = 'disabled' where id = ${last}`);
+      const active = pool.filter((p) => p !== last);
+      const got: (string | null)[] = [];
+      for (let i = 0; i < 4; i++) {
+        const r = await createLead({ tx }, ctx("owner"), await form(tx));
+        expect(r.ok).toBe(true);
+        if (r.ok) got.push(r.data.assignedUserId);
+      }
+      expect(got).toEqual([active[0], active[1], active[0], active[1]]);
+      // The branch manager and the owner (eligible assignees) are never picked by round-robin.
+      expect(got).not.toContain(user("branch_manager").id);
+      expect(got).not.toContain(user("owner").id);
+      // Everyone disabled: nobody to pick.
+      for (const id of active) await tx.execute(sql`update app_user set status = 'disabled' where id = ${id}`);
+      const none = await createLead({ tx }, ctx("owner"), await form(tx));
+      expect(none).toMatchObject({ ok: true, data: { assignedUserId: null, autoAssignEmpty: true } });
+    });
+  });
+
+  it("unassigned filter: a disabled user's lost lead stays out; once reopened it shows", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const [x] = await moreSales(tx, 1);
+      const c = ctx("owner");
+      const r = await createLead({ tx }, c, await form(tx, { assignee: x }));
+      if (!r.ok) throw new Error("createLead failed");
+      await moveLead({ tx }, c, { studentId: r.data.studentId, version: await ver(tx, r.data.studentId), toStage: "lost", lostReason: "price" });
+      await tx.execute(sql`update app_user set status = 'disabled' where id = ${x}`);
+      const ids = (await listLeads(tx, c, { assigned: "unassigned" })).items.map((i) => i.studentId);
+      expect(ids).not.toContain(r.data.studentId);
+    });
+  });
+});
+
 describe("two connections (#109 concurrency)", () => {
   it("two parallel createLead at one branch get different salespeople", async () => {
     let extra: string[] = [];

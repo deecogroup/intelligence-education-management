@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { CENTER_A, centerUrl } from "./center-url";
+import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import {
   auditEntriesOf,
   clearSettings,
@@ -201,29 +201,38 @@ test("a lead of a salesperson who left shows under unassigned with a badge, and 
 });
 
 test("the auto option is offered only while the center shares leads out in turn", async ({ page, baseURL }, info) => {
-  // The center setting is global: run once (desktop) so the two widths do not flip it under each other.
+  // The mode is a center-wide setting, and specs run in parallel workers (phone and desktop
+  // projects, other files). Center A's mode must stay "round_robin" for them, so this test flips
+  // center B's mode, which no other spec reads, and runs once (desktop) so the two widths do not
+  // flip it under each other.
   test.skip(isPhone(info), "flips a center-wide setting: desktop run only");
-  const sales = page;
+  const B = SEED.B;
   try {
-    await signIn(sales, baseURL, CENTER_A.label, "sales");
-    await sales.goto(centerUrl(baseURL, CENTER_A.label, "/staff/leads/new"));
-    const select = sales.getByTestId("lead-assignee");
+    await clearSettings(B, ["leads.assignment_mode"]);
+    await signIn(page, baseURL, CENTER_B.label, "sales");
+    await page.goto(centerUrl(baseURL, CENTER_B.label, "/staff/leads/new"));
+    const select = page.getByTestId("lead-assignee");
     await expect(select).toHaveValue("me");
     await expect(select.locator("option")).toHaveText(["Tôi", "Tự động chia lượt"]);
-    await putSetting(A, "leads.assignment_mode", "manual");
-    await sales.reload();
+    await putSetting(B, "leads.assignment_mode", "manual");
+    await page.reload();
     await expect(select.locator("option")).toHaveText(["Tôi"]);
-    await expect(sales.getByTestId("lead-form")).toContainText("Trung tâm đang để quản lý chọn người phụ trách");
+    await expect(page.getByTestId("lead-form")).toContainText("Trung tâm đang để quản lý chọn người phụ trách");
     // The owner's picker starts at "not chosen" and has no auto entry.
-    await sales.context().clearCookies();
-    await signIn(sales, baseURL, CENTER_A.label, "owner");
-    await sales.goto(centerUrl(baseURL, CENTER_A.label, "/staff/leads/new"));
-    const ownerSelect = sales.getByTestId("lead-assignee");
+    await page.context().clearCookies();
+    await signIn(page, baseURL, CENTER_B.label, "owner");
+    await page.goto(centerUrl(baseURL, CENTER_B.label, "/staff/leads/new"));
+    const ownerSelect = page.getByTestId("lead-assignee");
     await expect(ownerSelect).toHaveValue("");
     await expect(ownerSelect.locator("option", { hasText: "Tự động chia lượt" })).toHaveCount(0);
     await expect(ownerSelect.locator("option").first()).toHaveText("Chưa chọn người phụ trách");
+    // Center A is untouched by center B's setting.
+    await page.context().clearCookies();
+    await signIn(page, baseURL, CENTER_A.label, "owner");
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/leads/new"));
+    await expect(page.getByTestId("lead-assignee").locator("option", { hasText: "Tự động chia lượt" })).toHaveCount(1);
   } finally {
-    await clearSettings(A, ["leads.assignment_mode"]);
+    await clearSettings(B, ["leads.assignment_mode"]);
   }
 });
 
