@@ -475,6 +475,20 @@ export const AUDIT_ACTIONS = [
   "student_report.list_viewed",
   /** Staff downloaded the students report as Excel (#169 AC3): figures and the student lists. One entry per branch. */
   "student_report.exported",
+  // Promotions (#110, migration 0079). Entity = the `promotion`, no branch (a promotion spans
+  // branches). Metadata: the type and value, dates, flags, ids and counts; never the name (free
+  // text). Restricted as `promotion`: read by the owner only (drafts' values stay away from sales,
+  // and a promotion's branches are not the entry's branch).
+  /** The owner created a promotion (draft or active), or a branch manager a draft (#110 AC1, AC4). */
+  "promotion.created",
+  /** A promotion's terms, branches or courses changed (metadata: the changed field names, the value after). */
+  "promotion.updated",
+  /** The owner activated a draft or a withdrawn promotion (#110 AC4). */
+  "promotion.activated",
+  /** The owner withdrew an active promotion (it stays for history; it is no longer applied). */
+  "promotion.withdrawn",
+  /** A promotion no discount line uses was deleted (the owner, or a branch manager their own draft). */
+  "promotion.deleted",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -488,10 +502,11 @@ export type MessageSendResolvedOutcome = (typeof MESSAGE_SEND_RESOLVED_OUTCOMES)
 
 /**
  * Restricted families of ADR 0006 §2 (roles.md): tuition (prices, fees, payments), teacher pay
- * and sales commission. An audit entry whose metadata carries a figure of a family is readable
- * only by the roles that read that family (issue #227).
+ * and sales commission; and promotions (migration 0079: owner only, because a promotion's entry
+ * has no branch and a draft's value is not for sales). An audit entry whose metadata carries a
+ * figure of a family is readable only by the roles that read that family (issue #227).
  */
-export const AUDIT_RESTRICTED_CATEGORIES = ["tuition", "pay", "commission"] as const;
+export const AUDIT_RESTRICTED_CATEGORIES = ["tuition", "pay", "commission", "promotion"] as const;
 
 export type AuditRestrictedCategory = (typeof AUDIT_RESTRICTED_CATEGORIES)[number];
 
@@ -505,6 +520,7 @@ export type AuditRestrictedCategory = (typeof AUDIT_RESTRICTED_CATEGORIES)[numbe
  * src/lib/audit/actions.test.ts fails when an action's metadata has a money key (`...Vnd`)
  * but the action is not listed here. Adding an action here needs a migration (architect).
  * Commission (migration 0057): owner, branch manager and accountant of the entry's branch.
+ * Promotion (migration 0079): the owner only (entries carry a promotion's value and have no branch).
  */
 export const AUDIT_RESTRICTED_ACTIONS = {
   "course.fee_changed": "tuition",
@@ -548,6 +564,12 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   // Students report (migration 0077): the same readers as renewals.
   "student_report.list_viewed": "tuition",
   "student_report.exported": "tuition",
+  // Promotions (migration 0079): the owner only.
+  "promotion.created": "promotion",
+  "promotion.updated": "promotion",
+  "promotion.activated": "promotion",
+  "promotion.withdrawn": "promotion",
+  "promotion.deleted": "promotion",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -594,6 +616,7 @@ export const AUDIT_ENTITY_TYPES = [
   "renewal_rule",
   "commission_statement",
   "sales_target",
+  "promotion",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -642,6 +665,27 @@ export type PriceOverrideReasonCode = (typeof PRICE_OVERRIDE_REASON_CODES)[numbe
 export const OVERDUE_OVERRIDE_REASON_CODES = ["payment_promised", "paid_not_recorded", "manager_decision", "other"] as const;
 
 export type OverdueOverrideReasonCode = (typeof OVERDUE_OVERRIDE_REASON_CODES)[number];
+
+/**
+ * Promotion fields a `promotion.updated` entry may name (#110, migration 0079): which terms
+ * changed, never the name's text. `value` = the percent or the amount; `courses` and `branches` =
+ * the promotion's course and branch rows (or "all courses").
+ */
+export const PROMOTION_AUDIT_FIELDS = [
+  "name",
+  "kind",
+  "discountType",
+  "value",
+  "courses",
+  "branches",
+  "validFrom",
+  "validTo",
+  "combinable",
+  "usageLimit",
+  "renewalWindowDays",
+] as const;
+
+export type PromotionAuditField = (typeof PROMOTION_AUDIT_FIELDS)[number];
 
 /**
  * Course fields named in `course.updated` metadata.fields (issue #29). `branches` = the set of

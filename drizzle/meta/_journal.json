@@ -470,6 +470,13 @@
       "when": 1796776000000,
       "tag": "0077_student_leaving",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796779000000,
+      "tag": "0079_promotions",
+      "breakpoints": true
     }
   ]
 }

@@ -2164,3 +2164,48 @@ export async function deleteStudentReportFixture(t: SeedCenter, f: StudentReport
     }
   });
 }
+
+// --- Promotions (#110) -------------------------------------------------------------------------
+
+/** Removes promotions an end-to-end test made (exact names; unused ones), with their branch and course rows, as the owner. */
+export async function deletePromotionsNamed(t: SeedCenter, names: string[]): Promise<void> {
+  if (names.length === 0) return;
+  await asOwner(t, async (tx) => {
+    for (const name of names) await tx.execute(sql`delete from promotion where tenant_id = ${t.id} and name = ${name} and times_used = 0`);
+  });
+}
+
+/** A fake percent promotion at the given branches, written as the owner (the app role, row security applies). Dates are inclusive days. */
+export async function insertPromotionFixture(
+  t: SeedCenter,
+  input: { name: string; status: "draft" | "active"; branchIds: string[]; validFrom: string; validTo?: string | null; percentBp?: number },
+): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(sql`insert into promotion (tenant_id, name, discount_type, percent_bp, all_courses, valid_from, valid_to, status)
+      values (${t.id}, ${input.name}, 'percent', ${input.percentBp ?? 500}, true, ${input.validFrom}::date, ${input.validTo ?? null}::date, ${input.status}) returning id`)) as unknown as { id: string }[];
+    for (const b of input.branchIds) await tx.execute(sql`insert into promotion_branch (tenant_id, promotion_id, branch_id) values (${t.id}, ${row.id}, ${b})`);
+    return row.id;
+  });
+}
+
+/** The stored row of a promotion by exact name (status, percent, amount, dates, limit), as the owner; null when none. */
+export async function promotionNamed(
+  t: SeedCenter,
+  name: string,
+): Promise<{ id: string; status: string; percent_bp: number | null; amount_vnd: string | null; valid_to: string | null; usage_limit: number | null; branch_ids: string[] } | null> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(sql`select p.id, p.status, p.percent_bp, p.amount_vnd, p.valid_to::text as valid_to, p.usage_limit,
+        coalesce((select json_agg(pb.branch_id order by pb.branch_id) from promotion_branch pb where pb.promotion_id = p.id), '[]'::json) as branch_ids
+      from promotion p where p.tenant_id = ${t.id} and p.name = ${name}`)) as unknown as {
+      id: string; status: string; percent_bp: number | null; amount_vnd: string | null; valid_to: string | null; usage_limit: number | null; branch_ids: string[];
+    }[];
+    return rows[0] ?? null;
+  });
+}
+
+/** Another session saved the promotion first: bumps its version (and nothing else), as the owner. */
+export async function bumpPromotionVersion(t: SeedCenter, id: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update promotion set version = version + 1 where id = ${id}`);
+  });
+}

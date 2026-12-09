@@ -10,6 +10,9 @@ import {
   CONSENT_SCOPES,
   CONSENT_SOURCES,
   ENROLMENT_STATUSES,
+  PROMOTION_DISCOUNT_TYPES,
+  PROMOTION_KINDS,
+  PROMOTION_STATUSES,
   FOLLOW_UP_TASK_KINDS,
   FOLLOW_UP_TASK_STATUSES,
   GUARDIAN_RELATIONSHIPS,
@@ -41,6 +44,7 @@ import {
   OVERRIDE_REASON_CODES,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   PRICE_OVERRIDE_REASON_CODES,
+  PROMOTION_AUDIT_FIELDS,
   OVERDUE_OVERRIDE_REASON_CODES,
   SIGN_IN_FAILURE_REASONS,
   SIGN_IN_METHODS,
@@ -97,6 +101,24 @@ const fieldList = <T extends readonly [string, ...string[]]>(fields: T) =>
     .refine((xs) => new Set(xs).size === xs.length, "duplicate field");
 /** Whether a closure applies to the whole center or to one branch (the branch is the entry's branch_id). */
 const HOLIDAY_SCOPE = z.enum(["center", "branch"]);
+
+/** A percentage in basis points (1250 = 12.5 %; ADR 0005). */
+const PERCENT_BP = z.number().int().min(0).max(10_000);
+/** A promotion's terms as saved (#110, migration 0079): `promotion.created` and `promotion.updated`. */
+const PROMOTION_TERMS = {
+  status: z.enum(PROMOTION_STATUSES),
+  kind: z.enum(PROMOTION_KINDS),
+  discountType: z.enum(PROMOTION_DISCOUNT_TYPES),
+  percentBp: PERCENT_BP.nullable(),
+  amountVnd: VND.nullable(),
+  allCourses: z.boolean(),
+  courseCount: COUNT,
+  branchIds: z.array(z.uuid()).max(50),
+  validFrom: DATE,
+  validTo: DATE.nullable(),
+  combinable: z.boolean(),
+  usageLimit: COUNT.nullable(),
+};
 
 export const AUDIT_METADATA_SCHEMAS = {
   "auth.sign_in": { method: z.enum(SIGN_IN_METHODS) },
@@ -786,6 +808,28 @@ export const AUDIT_METADATA_SCHEMAS = {
     salesUserId: z.uuid().nullable(),
     previousRevenueTargetVnd: VND.nullable(),
     previousEnrolmentTarget: COUNT.nullable(),
+  },
+  // Promotions (#110, migration 0079): restricted as `promotion` (owner only). The terms after the
+  // change; never the name's text. percentBp: basis points (1250 = 12.5 %).
+  "promotion.created": PROMOTION_TERMS,
+  "promotion.updated": {
+    ...PROMOTION_TERMS,
+    fields: fieldList(PROMOTION_AUDIT_FIELDS),
+    /** The row's version after the write. */
+    version: COUNT,
+  },
+  "promotion.activated": {
+    previousStatus: z.enum(PROMOTION_STATUSES),
+    timesUsed: COUNT,
+    version: COUNT,
+  },
+  "promotion.withdrawn": { timesUsed: COUNT, version: COUNT },
+  "promotion.deleted": {
+    status: z.enum(PROMOTION_STATUSES),
+    discountType: z.enum(PROMOTION_DISCOUNT_TYPES),
+    percentBp: PERCENT_BP.nullable(),
+    amountVnd: VND.nullable(),
+    timesUsed: COUNT,
   },
   // Lead pipeline (#108, migration 0059). Key names avoid "lead" and "note": the generic sanitiser
   // drops keys naming a person (unless they end in Id) or free text.

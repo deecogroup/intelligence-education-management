@@ -43,7 +43,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "sales_dashboard" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -85,7 +85,7 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "commission/statements", labelKey: "commissionStatements", icon: FileSpreadsheetIcon, requires: { action: "read", resource: "commission_statements" } },
     { segment: "commission/approvals", labelKey: "commissionApprovals", icon: BadgeCheckIcon, requires: { action: "read", resource: "commission_statement_approval" } },
     { segment: "commission/targets", labelKey: "salesTargets", icon: TargetIcon, requires: { action: "read", resource: "sales_targets" } },
-    { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon },
+    { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon, requires: { action: "read", resource: "promotions" } },
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
     // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
     { segment: "reports/earned-outstanding", labelKey: "reportsEarnedOutstanding", icon: LandmarkIcon, requires: { action: "read", resource: "finance_reports" } },

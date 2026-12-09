@@ -102,6 +102,12 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         // 0077 (#169): the students report's lists and file, read by the same readers as renewals.
         "student_report.list_viewed",
         "student_report.exported",
+        // 0079 (#110): promotion entries carry a promotion's value; the owner reads them.
+        "promotion.created",
+        "promotion.updated",
+        "promotion.activated",
+        "promotion.withdrawn",
+        "promotion.deleted",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();
@@ -118,5 +124,11 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     const renewal = AUDIT_ACTIONS.filter((a) => a.startsWith("renewal.") || a.startsWith("renewal_rule."));
     expect(renewal).toHaveLength(10);
     for (const action of renewal) expect(auditActionCategory(action), action).toBe("tuition");
+  });
+
+  it("restricts every promotion action of #110 to the `promotion` family (owner only; 0079)", () => {
+    const promotion = AUDIT_ACTIONS.filter((a) => a.startsWith("promotion."));
+    expect(promotion).toHaveLength(5);
+    for (const action of promotion) expect(auditActionCategory(action), action).toBe("promotion");
   });
 });
