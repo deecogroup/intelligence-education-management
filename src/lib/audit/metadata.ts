@@ -986,7 +986,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Branches the export covered; one entry per branch, the branch is the entry's entity. */
     branchCount: COUNT,
   },
-  // Make-up credits (#125, migration 0080). Entity = the credit (`withheld`: the attendance mark).
+  // Make-up credits (#125, migration 0082). Entity = the credit (`withheld`: the attendance mark).
   // Keys avoid "session" and "note" (sanitiser): the missed lesson is `classId` + `missedOn`.
   "makeup_credit.created": {
     enrolmentId: z.uuid(),

@@ -407,7 +407,7 @@ describe("rollback of 0075 (drizzle/down/0075_sales_targets.sql)", () => {
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       await tx.unsafe(UP_0075);
-      await tx.unsafe(REAPPLY_0077); // 0077, then 0079 (promotion setup, #110) and 0080 (make-up credits, #125)
+      await tx.unsafe(REAPPLY_0077); // 0077, then 0079 (promotion setup, #110) and 0082 (make-up credits, #125)
       return { before, at0075, down, refused, targets, targetsAfter, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

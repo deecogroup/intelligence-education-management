@@ -1,25 +1,25 @@
 /**
- * Rolling back an older migration inside a test: 0080 (make-up credits from attendance, #125)
+ * Rolling back an older migration inside a test: 0082 (make-up credits from attendance, #125)
  * sets the audit action list (0079's plus makeup_credit.*) and app_audit_action_category (0079's
  * plus makeup_credit.* in `tuition`), adds `cancelled` to the make-up credit lifecycle, replaces
  * 0063's makeup_credit_guard, app_makeup_credit_transition_ok and attendance_makeup_credit_guard,
  * and adds makeup_credit_withheld, so it is rolled back first, as `pnpm db:rollback` would (newest
  * first). It is the newest migration (journal idx 68, after 0079_promotions) and its down script
  * restores 0079's list and function and 0063's functions verbatim: ROLLBACK_0079
- * (tests/db/rollback-0079.ts) runs ROLLBACK_0080 first and REAPPLY_0079 re-applies UP_0080 after
+ * (tests/db/rollback-0079.ts) runs ROLLBACK_0082 first and REAPPLY_0079 re-applies UP_0082 after
  * UP_0079; ROLLBACK_0077 / REAPPLY_0077 use those, so every older chain (ROLLBACK_0075,
  * ROLLBACK_0073, ..., ROLLBACK_0063 and older) rolls it back too. Its down script refuses while
  * make-up credit audit entries or cancelled credits exist, so they are cleared first (owner role,
  * inside the test's rolled-back transaction; the attendance mark of a cancelled credit is not
  * touched, the credit row goes). Withheld decisions do not block (the down script drops them with
- * the table); CLEAR_0080 removes them too.
+ * the table); CLEAR_0082 removes them too.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
-export const CLEAR_0080 = [
+export const CLEAR_0082 = [
   `ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY;`,
   `DELETE FROM audit_log WHERE action LIKE 'makeup\\_credit.%';`,
   `ALTER TABLE audit_log FORCE ROW LEVEL SECURITY;`,
@@ -30,7 +30,7 @@ export const CLEAR_0080 = [
   `DELETE FROM makeup_credit_withheld;`,
   `ALTER TABLE makeup_credit_withheld FORCE ROW LEVEL SECURITY;`,
 ].join("\n");
-export const DOWN_0080 = readFileSync(path.join(DIR, "down", "0080_makeup_credits.sql"), "utf8");
-export const UP_0080 = readFileSync(path.join(DIR, "0080_makeup_credits.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** 0080 is the newest migration (make-up entries, cancelled credits and withheld rows cleared, then its down script). */
-export const ROLLBACK_0080 = `${CLEAR_0080}\n${DOWN_0080}`;
+export const DOWN_0082 = readFileSync(path.join(DIR, "down", "0082_makeup_credits.sql"), "utf8");
+export const UP_0082 = readFileSync(path.join(DIR, "0082_makeup_credits.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
+/** 0082 is the newest migration (make-up entries, cancelled credits and withheld rows cleared, then its down script). */
+export const ROLLBACK_0082 = `${CLEAR_0082}\n${DOWN_0082}`;

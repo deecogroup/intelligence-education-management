@@ -489,7 +489,7 @@ export const AUDIT_ACTIONS = [
   "promotion.withdrawn",
   /** A promotion no discount line uses was deleted (the owner, or a branch manager their own draft). */
   "promotion.deleted",
-  // Make-up credits (#125, migration 0080). Entity = the `makeup_credit` (`withheld`: the
+  // Make-up credits (#125, migration 0082). Entity = the `makeup_credit` (`withheld`: the
   // `attendance` mark), branch = the credit's branch (the enrolment's). Metadata: ids, dates,
   // codes and counts; never the exception's reason text (`reasonSet` only). Restricted as
   // `tuition`, like the renewal entries: its readers (owner, branch manager, accountant and sales of
@@ -585,7 +585,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "promotion.activated": "promotion",
   "promotion.withdrawn": "promotion",
   "promotion.deleted": "promotion",
-  // Make-up credits (migration 0080): the tuition readers are exactly the credit readers.
+  // Make-up credits (migration 0082): the tuition readers are exactly the credit readers.
   "makeup_credit.created": "tuition",
   "makeup_credit.withheld": "tuition",
   "makeup_credit.granted": "tuition",

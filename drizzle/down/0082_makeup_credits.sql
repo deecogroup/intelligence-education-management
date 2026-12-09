@@ -1,4 +1,4 @@
--- Rollback of 0080_makeup_credits (#125). Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0082_makeup_credits (#125). Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while audit_log holds a make-up credit entry (makeup_credit.*) or a credit is
 -- `cancelled` (0063's status check cannot hold it): student-care and audit history is never
 -- deleted or rewritten by a rollback (export and remove them by hand, an owner decision, first).
@@ -10,7 +10,7 @@
 -- restores verbatim from 0063 app_makeup_credit_transition_ok, makeup_credit_guard,
 -- attendance_makeup_credit_guard, the status check and the unique key on (tenant, enrolment,
 -- missed session); drops makeup_credit.cancelled_at, its check and the expiry index; and restores
--- 0079's app_audit_action_category and audit action list verbatim. Credits created by 0080's
+-- 0079's app_audit_action_category and audit action list verbatim. Credits created by 0082's
 -- definer stay (they are valid 0063 rows). Deploy the previous app first: saveAttendance calls
 -- app_makeup_credit_sync_marks.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
@@ -19,10 +19,10 @@ ALTER TABLE "makeup_credit" NO FORCE ROW LEVEL SECURITY;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "audit_log" WHERE "action" LIKE 'makeup\_credit.%') THEN
-    RAISE EXCEPTION 'audit_log has make-up credit entries; remove them by hand before rolling back 0080';
+    RAISE EXCEPTION 'audit_log has make-up credit entries; remove them by hand before rolling back 0082';
   END IF;
   IF EXISTS (SELECT 1 FROM "makeup_credit" WHERE "status" = 'cancelled') THEN
-    RAISE EXCEPTION 'cancelled make-up credits exist; export and remove them by hand before rolling back 0080';
+    RAISE EXCEPTION 'cancelled make-up credits exist; export and remove them by hand before rolling back 0082';
   END IF;
 END $$;
 ALTER TABLE "makeup_credit" FORCE ROW LEVEL SECURITY;

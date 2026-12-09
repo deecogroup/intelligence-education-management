@@ -2242,7 +2242,7 @@ export async function insertMakeupException(t: SeedCenter, sessionId: string, st
 
 /**
  * Removes the make-up rows of a roster fixture's students: credits (they block deleting marks), the
- * withheld decisions and the makeup_credit.* audit entries (committed entries would block the 0080
+ * withheld decisions and the makeup_credit.* audit entries (committed entries would block the 0082
  * rollback test). Owner with FORCE RLS lifted, like the other clean-ups; does nothing when there are none.
  */
 async function deleteMakeupRowsOf(t: SeedCenter, classId: string, studentIds: string[]): Promise<void> {

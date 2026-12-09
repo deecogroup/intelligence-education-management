@@ -450,11 +450,11 @@ export type RenewalDueReason = (typeof RENEWAL_DUE_REASONS)[number];
 export const RENEWAL_LOST_REASONS = ["finished", "moved", "unhappy", "price", "schedule", "other"] as const;
 export type RenewalLostReason = (typeof RENEWAL_LOST_REASONS)[number];
 /**
- * Make-up credit lifecycle (spec 01, migrations 0063, 0080): `available` -> `scheduled` -> `used`,
+ * Make-up credit lifecycle (spec 01, migrations 0063, 0082): `available` -> `scheduled` -> `used`,
  * or `expired` (from available or scheduled; counts as a used session while its missed session is
  * still marked excused and not cancelled). A scheduled credit may go
  * back to `available` (slot cancelled, or the student was absent at the make-up). `cancelled`
- * (0080, #125): an available credit whose attendance mark was corrected (no longer excused, or no
+ * (0082, #125): an available credit whose attendance mark was corrected (no longer excused, or no
  * longer absent for an exception); set only by attendance_makeup_credit_guard, never counted.
  * `used`, `expired` and `cancelled` are final. Allowed moves: app_makeup_credit_transition_ok.
  */
@@ -464,7 +464,7 @@ export type MakeupCreditStatus = (typeof MAKEUP_CREDIT_STATUSES)[number];
 export const MAKEUP_CREDIT_KINDS = ["excused", "exception"] as const;
 export type MakeupCreditKind = (typeof MAKEUP_CREDIT_KINDS)[number];
 /**
- * Why an excused absence earned no make-up credit (migration 0080, #125 AC2): `disabled` (setting
+ * Why an excused absence earned no make-up credit (migration 0082, #125 AC2): `disabled` (setting
  * makeup.credit_for_excused off when the mark was saved) or `limit_reached` (the enrolment already
  * held makeup.max_credits_held unused credits).
  */
@@ -5638,10 +5638,10 @@ export const commissionLine = pgTable(
  * sales) and the `system` actor; inserted by the owner, branch managers and the `system` actor;
  * scheduled by them and sales. Status moves only along the lifecycle (makeup_credit_guard with
  * app_makeup_credit_transition_ok). HR and teachers read nothing (teachers see the roster tag).
- * Excused credits are created by app_makeup_credit_sync_marks when attendance is saved (0080,
+ * Excused credits are created by app_makeup_credit_sync_marks when attendance is saved (0082,
  * #125). While a credit is scheduled or used, the attendance mark it stands on does not change or
  * go; a status change of the mark cancels an available credit instead (attendance_makeup_credit_guard,
- * 0080); a mark with any live credit is never deleted.
+ * 0082); a mark with any live credit is never deleted.
  */
 export const makeupCredit = pgTable(
   "makeup_credit",
@@ -5669,7 +5669,7 @@ export const makeupCredit = pgTable(
     scheduledBy: uuid("scheduled_by"),
     usedAt: timestamp("used_at", { withTimezone: true }),
     expiredAt: timestamp("expired_at", { withTimezone: true }),
-    /** When the mark it stood on was corrected (0080); stamped by the database. */
+    /** When the mark it stood on was corrected (0082); stamped by the database. */
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     /** Stamped from the context; NULL when created by the system. */
     createdBy: uuid("created_by"),
@@ -5679,7 +5679,7 @@ export const makeupCredit = pgTable(
   },
   (t) => [
     unique("makeup_credit_tenant_id_id_key").on(t.tenantId, t.id),
-    // One live credit per enrolment and missed session; cancelled ones stay as history (0080).
+    // One live credit per enrolment and missed session; cancelled ones stay as history (0082).
     uniqueIndex("makeup_credit_tenant_enrolment_session_live_key")
       .on(t.tenantId, t.enrolmentId, t.missedClassSessionId)
       .where(sql`${t.status} <> 'cancelled'`),
@@ -5716,7 +5716,7 @@ export const makeupCredit = pgTable(
     index("makeup_credit_tenant_student_idx").on(t.tenantId, t.studentId),
     index("makeup_credit_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status, t.expiresAt),
     index("makeup_credit_tenant_missed_session_idx").on(t.tenantId, t.missedClassSessionId),
-    // The daily expiry's scan (app_makeup_credit_expire_due, 0080): available credits with an expiry.
+    // The daily expiry's scan (app_makeup_credit_expire_due, 0082): available credits with an expiry.
     index("makeup_credit_tenant_available_expires_idx")
       .on(t.tenantId, t.expiresAt)
       .where(sql`${t.status} = 'available' and ${t.expiresAt} is not null`),
@@ -5753,7 +5753,7 @@ export const makeupCredit = pgTable(
 );
 
 /**
- * Why an excused absence earned no make-up credit (migration 0080, issue #125 AC2; defaults row
+ * Why an excused absence earned no make-up credit (migration 0082, issue #125 AC2; defaults row
  * 5): one row per enrolment and missed session, the latest decision of app_makeup_credit_sync_marks
  * when the mark became excused. Written only by that definer (as the `system` actor); read by the
  * student-records roles. Shown on the profile only while the mark is still excused and no live

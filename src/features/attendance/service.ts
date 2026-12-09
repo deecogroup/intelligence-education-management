@@ -342,7 +342,7 @@ const pgError = (e: unknown): PgError => {
 /** The database's refusals of an attendance write, as this module's codes (others rethrow). */
 function writeFailure(e: unknown): Result<never> | null {
   const c = pgError(e);
-  // attendance_makeup_credit_guard (0080): a booked or used make-up stands on the mark. Before the
+  // attendance_makeup_credit_guard (0082): a booked or used make-up stands on the mark. Before the
   // generic 23514 mapping below.
   if (c.code === "23514" && c.constraint_name === "attendance_makeup_credit") return fail("attendance.makeup_booked");
   // A teacher's window closed between the check and the write (policy or class_session_guard).

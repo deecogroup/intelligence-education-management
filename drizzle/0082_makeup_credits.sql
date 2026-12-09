@@ -44,8 +44,8 @@ ALTER TABLE "makeup_credit" ADD CONSTRAINT "makeup_credit_status_check" CHECK ("
 -- unique index over live credits, so a credit cancelled when its mark was corrected stays as
 -- history and the mark can earn a new one; the audit action list = 0079's plus the five
 -- makeup_credit.* actions). Below: hand-written. Journal idx 68 (`when` 1796780000000), tag
--- 0080_makeup_credits, after 0079_promotions (snapshot chained after 0079's; written as 0078
--- before 0079 merged, renumbered). A migration that lands after this one and changes the audit
+-- 0082_makeup_credits, after 0079_promotions (snapshot chained after 0079's; written as 0078
+-- before 0079 merged, renumbered; 0080 and 0081 are held by other branches). A migration that lands after this one and changes the audit
 -- action list or app_audit_action_category rechains after it, as a union of both.
 -- app_can_read_audit_category is 0079's, unchanged here.
 --
@@ -69,7 +69,7 @@ ALTER TABLE "makeup_credit" ADD CONSTRAINT "makeup_credit_status_check" CHECK ("
 -- No backfill: excused marks saved before this migration earn no credit (they keep counting as
 -- not used, defaults row 29); credits start with the first save after deployment.
 --
--- Rollback: drizzle/down/0080_makeup_credits.sql. It refuses while audit_log holds a
+-- Rollback: drizzle/down/0082_makeup_credits.sql. It refuses while audit_log holds a
 -- makeup_credit.* entry or a credit is `cancelled` (student-care history is never deleted by a
 -- rollback; withheld decisions are also audit entries, so the table's rows alone do not block),
 -- then restores 0063's functions and key and 0079's audit list and category function verbatim.
@@ -401,7 +401,7 @@ $$;
 -- transaction cancelled (cancelled_at = now(), the transaction's start: the save's own
 -- corrections, attendance_makeup_credit_guard) is returned as `cancelled`.
 -- The decision is taken only when a mark is inserted or changed: re-saving an unchanged excused
--- mark (or a mark saved before 0080) never creates a credit. The limit is counted under an
+-- mark (or a mark saved before 0082) never creates a credit. The limit is counted under an
 -- advisory lock per enrolment ('makeup_enrolment:' || tenant || ':' || enrolment), so two saves
 -- of different sessions cannot both pass it. Exception grants do not take it: they ignore the
 -- limit (defaults row 197).

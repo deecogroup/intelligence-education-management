@@ -108,7 +108,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "promotion.activated",
         "promotion.withdrawn",
         "promotion.deleted",
-        // 0080 (#125): make-up credits are read by the student-records roles, the tuition readers.
+        // 0082 (#125): make-up credits are read by the student-records roles, the tuition readers.
         "makeup_credit.created",
         "makeup_credit.withheld",
         "makeup_credit.granted",

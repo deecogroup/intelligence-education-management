@@ -58,11 +58,11 @@ export const PERMISSION_RESOURCES = [
    */
   "renewal_management",
   /**
-   * Make-up credits (issue #125, migration 0080): the credits earned by excused absences, the
+   * Make-up credits (issue #125, migration 0082): the credits earned by excused absences, the
    * "why no credit" rows and the managers' exceptions. Read by the owner, branch managers,
    * accountants and sales of the branch (the exception reason only by the owner and branch
    * managers); written (grant an exception) by the owner and branch managers. HR and teachers:
-   * none (403, audited). Same as makeup_credit_select / makeup_credit_insert (0063, 0080).
+   * none (403, audited). Same as makeup_credit_select / makeup_credit_insert (0063, 0082).
    */
   "makeup_credits",
   /** Enrolments without prices (who studies which course, at which branch). */

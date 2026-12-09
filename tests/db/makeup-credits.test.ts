@@ -1,4 +1,4 @@
-// Make-up credits from attendance (issue #125, drizzle/0080_makeup_credits.sql; architecture.md §4
+// Make-up credits from attendance (issue #125, drizzle/0082_makeup_credits.sql; architecture.md §4
 // "Migrated: make-up credits from attendance (#125)"). Runs as the APP role (iem_app) against the
 // seed (scripts/db/seed-data.mts: tenant A, the branch manager works at branch 1, sales at branch
 // 2, accountant, HR and teacher at both; makeup.credit_valid_days = 90). Every case rolls back.
@@ -6,7 +6,7 @@
 // the expiry), a corrected mark cancelling its available credit and earning a new one, exceptions
 // with the expiry helper, app_makeup_credit_expire_due (system only, available only, idempotent,
 // counted as used), makeup_credit_withheld row security, the cancelled status, the audit
-// category, and the rollback of 0080.
+// category, and the rollback of 0082.
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -19,7 +19,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { DOWN_0077, REAPPLY_0077, ROLLBACK_0077 } from "./rollback-0077";
 import { DOWN_0079, REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
-import { CLEAR_0080, DOWN_0080, UP_0080 } from "./rollback-0080";
+import { CLEAR_0082, DOWN_0082, UP_0082 } from "./rollback-0082";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -469,7 +469,7 @@ describe("app_makeup_credit_expire_due: the daily job (#125 AC3)", () => {
 });
 
 // ===== Audit =========================================================================================
-describe("makeup_credit.* audit actions (0080)", () => {
+describe("makeup_credit.* audit actions (0082)", () => {
   const ACTIONS = ["makeup_credit.created", "makeup_credit.withheld", "makeup_credit.granted", "makeup_credit.expired", "makeup_credit.cancelled"];
   it("are in the tuition family in TypeScript and the database; HR and teachers read none, sales of another branch neither", async () => {
     expect(ACTIONS.map((a) => (AUDIT_RESTRICTED_ACTIONS as Record<string, string>)[a])).toEqual(ACTIONS.map(() => "tuition"));
@@ -491,7 +491,7 @@ describe("makeup_credit.* audit actions (0080)", () => {
 });
 
 // ===== Rollback ======================================================================================
-describe("rollback of 0080 (drizzle/down/0080_makeup_credits.sql)", () => {
+describe("rollback of 0082 (drizzle/down/0082_makeup_credits.sql)", () => {
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     let out: T | Error = new Error("not run");
     try {
@@ -529,15 +529,15 @@ describe("rollback of 0080 (drizzle/down/0080_makeup_credits.sql)", () => {
       await tx`alter table audit_log no force row level security`;
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', 'makeup_credit.expired', 'makeup_credit', gen_random_uuid()::text)`;
-      await tx.unsafe(DOWN_0080);
+      await tx.unsafe(DOWN_0082);
       return "ran";
     });
-    expect((err as Error).message).toMatch(/audit_log has make-up credit entries; remove them by hand before rolling back 0080/);
+    expect((err as Error).message).toMatch(/audit_log has make-up credit entries; remove them by hand before rolling back 0082/);
   });
 
   it("refuses while a cancelled credit exists; withheld decisions alone do not block", async () => {
     const out = await ownerRolledBack(async (tx) => {
-      await dropAuditRowsOutside(tx, DOWN_0080);
+      await dropAuditRowsOutside(tx, DOWN_0082);
       await tx.unsafe(`ALTER TABLE makeup_credit_withheld NO FORCE ROW LEVEL SECURITY`);
       const [{ n: withheld }] = await tx<{ n: number }[]>`select count(*)::int as n from makeup_credit_withheld`;
       await tx.unsafe(`ALTER TABLE makeup_credit_withheld FORCE ROW LEVEL SECURITY`);
@@ -545,33 +545,33 @@ describe("rollback of 0080 (drizzle/down/0080_makeup_credits.sql)", () => {
       const [{ id }] = await tx<{ id: string }[]>`select id from makeup_credit where tenant_id = ${A.id} and status = 'available' limit 1`;
       await tx`update makeup_credit set status = 'cancelled', cancelled_at = now() where id = ${id}`;
       await tx.unsafe(`ALTER TABLE makeup_credit ENABLE TRIGGER makeup_credit_guard; ALTER TABLE makeup_credit FORCE ROW LEVEL SECURITY`);
-      const refused = await tx.savepoint((sp) => sp.unsafe(DOWN_0080)).then(() => "ran", (e: Error) => e.message);
+      const refused = await tx.savepoint((sp) => sp.unsafe(DOWN_0082)).then(() => "ran", (e: Error) => e.message);
       await tx.unsafe(`ALTER TABLE makeup_credit NO FORCE ROW LEVEL SECURITY`);
       await tx`delete from makeup_credit where id = ${id}`;
       await tx.unsafe(`ALTER TABLE makeup_credit FORCE ROW LEVEL SECURITY`);
-      await tx.unsafe(DOWN_0080);
+      await tx.unsafe(DOWN_0082);
       return { withheld, refused };
     });
     if (out instanceof Error) throw out;
     expect(out.withheld).toBeGreaterThan(0); // the seed's
-    expect(out.refused).toMatch(/cancelled make-up credits exist; export and remove them by hand before rolling back 0080/);
+    expect(out.refused).toMatch(/cancelled make-up credits exist; export and remove them by hand before rolling back 0082/);
   });
 
-  it("restores 0063's functions and key and 0079's lists; the up file restores 0080; ROLLBACK_0079 and ROLLBACK_0077 roll 0080 back first and REAPPLY_0079 / REAPPLY_0077 re-apply it", async () => {
+  it("restores 0063's functions and key and 0079's lists; the up file restores 0082; ROLLBACK_0079 and ROLLBACK_0077 roll 0082 back first and REAPPLY_0079 / REAPPLY_0077 re-apply it", async () => {
     const out = await ownerRolledBack(async (tx) => {
-      await dropAuditRowsOutside(tx, DOWN_0080);
+      await dropAuditRowsOutside(tx, DOWN_0082);
       const before = await state(tx);
-      await tx.unsafe(CLEAR_0080);
-      await tx.unsafe(DOWN_0080);
+      await tx.unsafe(CLEAR_0082);
+      await tx.unsafe(DOWN_0082);
       const down = await state(tx);
-      await tx.unsafe(UP_0080);
+      await tx.unsafe(UP_0082);
       const up = await state(tx);
-      await dropAuditRowsOutside(tx, [DOWN_0080, DOWN_0079]);
+      await dropAuditRowsOutside(tx, [DOWN_0082, DOWN_0079]);
       await tx.unsafe(ROLLBACK_0079);
       const at0077 = await state(tx);
       await tx.unsafe(REAPPLY_0079);
       const again0079 = await state(tx);
-      await dropAuditRowsOutside(tx, [DOWN_0080, DOWN_0079, DOWN_0077]);
+      await dropAuditRowsOutside(tx, [DOWN_0082, DOWN_0079, DOWN_0077]);
       await tx.unsafe(ROLLBACK_0077);
       const at0075 = await state(tx);
       await tx.unsafe(REAPPLY_0077);
