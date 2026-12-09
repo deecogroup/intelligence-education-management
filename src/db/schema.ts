@@ -1765,6 +1765,11 @@ export const commissionAccrualJob = pgTable(
     index("commission_accrual_job_tenant_pending_idx")
       .on(t.tenantId, t.createdAt)
       .where(sql`${t.status} = 'pending'`),
+    // The unassigned-payments list (#152 AC4, migration 0064): a branch's payments that earned
+    // nothing because their enrolment has no salesperson.
+    index("commission_accrual_job_tenant_branch_unassigned_idx")
+      .on(t.tenantId, t.branchId, t.createdAt)
+      .where(sql`${t.outcome} = 'no_salesperson'`),
     check("commission_accrual_job_event_check", sql`${t.event} in (${inList(COMMISSION_ACCRUAL_EVENTS)})`),
     check(
       "commission_accrual_job_status_check",
@@ -1785,10 +1790,12 @@ export const commissionAccrualJob = pgTable(
       sql`(${t.outcome} is null or ${t.outcome} in (${inList(COMMISSION_ACCRUAL_OUTCOMES)}))
           and (${t.status} = 'done' or ${t.outcome} is null)`,
     ),
+    // Lower bound only (0064, #264 item 2): an enrolment's paid total is not capped, so neither is
+    // the money paid before a refund (bigint is the limit).
     check(
       "commission_accrual_job_paid_before_check",
       sql`${t.paidBeforeVnd} is null
-          or (${t.event} = 'refund_recorded' and ${t.paidBeforeVnd} between 1 and 999999999999)`,
+          or (${t.event} = 'refund_recorded' and ${t.paidBeforeVnd} >= 1)`,
     ),
   ],
 );

@@ -1,10 +1,10 @@
 /**
- * Rolling back 0061 or an older migration inside a test: 0065 (renewal audit actions, #127) sets
- * the audit action list (0063's plus ten renewal actions) and app_audit_action_category, and its
- * down script restores 0063's list (= 0061's) and 0057's category function, so it is rolled back
- * first, as `pnpm db:rollback` would (newest first; 0063 does not touch audit_log, so it may stay).
- * ROLLBACK_0061 (tests/db/rollback-0061.ts) runs ROLLBACK_0065 first, so every older chain does
- * too. Its down script refuses while renewal audit entries exist, so they are cleared first (owner
+ * Rolling back an older migration inside a test: 0065 (renewal audit actions, #127) sets the audit
+ * action list (0063's plus ten renewal actions) and app_audit_action_category, and its down script
+ * restores 0063's list (= 0061's) and 0057's category function, so it is rolled back first, as
+ * `pnpm db:rollback` would (newest first). It is the newest migration: ROLLBACK_0064
+ * (tests/db/rollback-0064.ts) runs ROLLBACK_0065 first, ROLLBACK_0063 runs ROLLBACK_0064 and
+ * ROLLBACK_0061 runs ROLLBACK_0063, so every older chain rolls it back too. Its down script refuses while renewal audit entries exist, so they are cleared first (owner
  * role, inside the test's rolled-back transaction). A test that re-applies UP_0061 re-applies
  * UP_0065 after it.
  */

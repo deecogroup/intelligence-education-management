@@ -5,8 +5,8 @@
  * script refuses while commission_rule.* audit entries exist, so they are cleared first (owner
  * role, inside the test's rolled-back transaction). 0059 (lead pipeline, #108) comes after it and
  * is rolled back before it: ROLLBACK_0057 runs ROLLBACK_0059 (tests/db/rollback-0059.ts, which rolls
- * 0061 and 0060 back first) first. A test that re-applies UP_0057 to get back to the state before
- * re-applies UP_0059, UP_0060, UP_0061 and UP_0065 after it.
+ * 0065, 0064, 0063, 0061 and 0060 back first) first. A test that re-applies UP_0057 to get back to
+ * the state before re-applies UP_0059, UP_0060, UP_0061, UP_0063, UP_0064 and UP_0065 after it.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

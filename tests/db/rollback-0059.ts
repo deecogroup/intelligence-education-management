@@ -4,10 +4,10 @@
  * rolled back first, as `pnpm db:rollback` would (newest first). Its down script refuses while
  * lead.* audit entries exist or a lead has a note, so they are cleared first (owner role, inside
  * the test's rolled-back transaction). Two later migrations are rolled back before it, newest
- * first: 0061 (lead assignment, #109; ROLLBACK_0061 in tests/db/rollback-0061.ts) and 0060
- * (students who left a branch, #167 QA; DOWN_0060 in tests/db/rollback-0060.ts). A test that
- * re-applies UP_0059 to get back to the state before re-applies UP_0060, UP_0061 and UP_0065 after it
- * (ROLLBACK_0061 rolls 0065 back first).
+ * first: 0061 (lead assignment, #109; ROLLBACK_0061 in tests/db/rollback-0061.ts, which rolls 0065,
+ * 0064 and 0063 back first) and 0060 (students who left a branch, #167 QA; DOWN_0060 in
+ * tests/db/rollback-0060.ts). A test that re-applies UP_0059 to get back to the state before
+ * re-applies UP_0060, UP_0061, UP_0063, UP_0064 and UP_0065 after it.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

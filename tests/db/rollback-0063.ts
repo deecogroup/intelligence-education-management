@@ -4,11 +4,15 @@
  * class_session, guardian and other older objects, so it is rolled back first, as
  * `pnpm db:rollback` would (newest first). Its down script refuses while rows of its six tables
  * exist, so they are cleared first with the renewal tasks that name them (owner role, inside the
- * test's rolled-back transaction). A test that re-applies an older migration re-applies UP_0063
- * last.
+ * test's rolled-back transaction). 0064 (commission reversal fix, #264; tests/db/rollback-0064.ts)
+ * and 0065 (renewal audit actions, #127) come after it and are rolled back before it: ROLLBACK_0063
+ * runs ROLLBACK_0064, which runs ROLLBACK_0065 first. ROLLBACK_0061 runs ROLLBACK_0063, so every
+ * older chain rolls back 0065, 0064, then 0063. A test that re-applies an older migration
+ * re-applies UP_0063, UP_0064, then UP_0065, last.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { ROLLBACK_0064 } from "./rollback-0064";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -26,5 +30,5 @@ export const CLEAR_0063 = [
 ].join("\n");
 export const DOWN_0063 = readFileSync(path.join(DIR, "down", "0063_student_care_renewals.sql"), "utf8");
 export const UP_0063 = readFileSync(path.join(DIR, "0063_student_care_renewals.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Rows cleared, then 0063 rolled back. */
-export const ROLLBACK_0063 = `${CLEAR_0063}\n${DOWN_0063}`;
+/** Newest first: 0065, 0064, then 0063 (rows cleared). */
+export const ROLLBACK_0063 = `${ROLLBACK_0064}\n${CLEAR_0063}\n${DOWN_0063}`;

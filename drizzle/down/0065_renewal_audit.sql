@@ -1,9 +1,10 @@
 -- Rollback of 0065_renewal_audit (#127). Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while audit_log holds a renewal entry (renewal.* or renewal_rule.*; audit history is
 -- never deleted or rewritten: remove them by hand, an owner decision, first). Then restores 0057's
--- app_audit_action_category verbatim (0063 and 0061 did not change it) and 0063's audit action list
--- verbatim (= 0061's: 0063 does not touch audit_log). Independent of 0063: rolling back 0063 does
--- not need 0065 rolled back first, and this script runs with or without 0063 applied.
+-- app_audit_action_category verbatim (0064, 0063 and 0061 did not change it) and 0064's audit action
+-- list verbatim (= 0061's: 0063 and 0064 do not touch audit_log). Independent of 0063 and 0064: this
+-- script runs with or without them applied (the test chains still roll 0065 back first, newest
+-- first, as `pnpm db:rollback` would).
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
 ALTER TABLE "audit_log" NO FORCE ROW LEVEL SECURITY;
 DO $$

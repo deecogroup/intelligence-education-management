@@ -316,6 +316,19 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["settings/commission-rules"]).toEqual({ action: "read", resource: "commission_rules" });
   });
 
+  it("unassigned commission payments (issue #152, defaults rows 165, 168): owner, branch managers and accountants of the branch read; nobody writes; sales, HR and teachers 403", () => {
+    expect(allowed("commission_unassigned", "read")).toEqual(["owner", "branch_manager", "accountant"]);
+    expect(allowed("commission_unassigned", "write")).toEqual([]);
+    for (const role of ["sales", "hr", "teacher"] as const) {
+      expect(can(ctx(role), "read", "commission_unassigned", X)).toBe(false);
+      expect(() => authorize(ctx(role), "read", "commission_unassigned", X)).toThrow(ForbiddenError);
+    }
+    for (const role of ["branch_manager", "accountant"] as const) expect(can(ctx(role), "read", "commission_unassigned", Y)).toBe(false);
+    expect(can(ctx("owner"), "read", "commission_unassigned", Y)).toBe(true);
+    expect(STAFF_SECTION_PERMISSIONS.commission).toEqual({ action: "read", resource: "commission" });
+    expect(STAFF_SECTION_PERMISSIONS["commission/unassigned"]).toEqual({ action: "read", resource: "commission_unassigned" });
+  });
+
   it("branches: every role in its own branches only", () => {
     expect(allowed("branches", "read")).toEqual([...STAFF_ROLES]);
     for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {

@@ -500,7 +500,7 @@ export type PortalFamilyFixture = {
  * full name never shown to families), room and open class at branch 1 with 12 daily sessions
  * from tomorrow (the 2nd cancelled); a parent with two children in the class, a classmate of
  * another family, an adult student with their own portal phone, and a parent of one child in no
- * class. Phones are fresh fake numbers (0100 9xx xxx). Remove with deletePortalFamilyFixture.
+ * class. Phones are fresh fake numbers (0100 1-9xx xxx). Remove with deletePortalFamilyFixture.
  */
 export async function insertPortalFamilyFixture(
   t: SeedCenter,
@@ -743,7 +743,7 @@ export type ScheduleFixture = { studentId: string; enrolmentId: string; priceVnd
  */
 export async function insertScheduleFixture(
   t: SeedCenter,
-  input: { code: string; fullName: string; branchId: string; courseId: string; startDate: string; priceVnd: number; instalments?: { dueDate: string; amountVnd: number }[] },
+  input: { code: string; fullName: string; branchId: string; courseId: string; startDate: string; priceVnd: number; instalments?: { dueDate: string; amountVnd: number }[]; salespersonUserId?: string | null },
 ): Promise<ScheduleFixture> {
   return asOwner(t, async (tx) => {
     const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
@@ -751,8 +751,8 @@ export async function insertScheduleFixture(
       sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${input.code}, ${input.fullName}) returning id`,
     );
     const e = await one<{ id: string }>(
-      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source)
-          values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, ${input.startDate}, 'manual') returning id`,
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source, salesperson_user_id)
+          values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, ${input.startDate}, 'manual', ${input.salespersonUserId ?? null}) returning id`,
     );
     await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
       values (${t.id}, ${input.branchId}, ${e.id}, 1,
@@ -1693,4 +1693,24 @@ export async function leadPointerOf(t: SeedCenter, branchId: string): Promise<st
     const [r] = (await tx.execute(sql`select last_user_id as id from lead_assignment_pointer where tenant_id = ${t.id} and branch_id = ${branchId}`)) as unknown as { id: string | null }[];
     return r?.id ?? null;
   });
+}
+
+// ----- Commission read side (issue #152) ----------------------------------------------------------
+
+/**
+ * Runs the commission accrual job for a seed center as the `system` actor (what
+ * src/jobs/commission-accrual.ts does), so lines exist without waiting for the schedule. The app role
+ * cannot run the job's function as a user. Returns how many requests it handled.
+ */
+export async function runCommissionAccrual(t: SeedCenter): Promise<number> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const rows = await withTenant({ actorType: "system", tenantId: t.id, userId: null, role: null, branchIds: t.branches.map((b) => b.id) }, async (tx) =>
+      (await tx.execute(sql`select outcome from app_commission_accrue_pending(200::integer)`)) as unknown as { outcome: string }[], db);
+    return rows.length;
+  } finally {
+    await close();
+  }
 }

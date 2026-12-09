@@ -63,6 +63,10 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // Commission rules (issue #151): owner, branch managers and accountants; sales only when the center allows it
   // (off in the seed, so they are refused here too: see SALES_REFUSED below); HR and teachers are refused.
   "/staff/settings/commission-rules": { action: "read", resource: "commission_rules" },
+  // Commission (issue #152): owner, branch managers, accountants and sales (own lines); HR and teachers are refused.
+  "/staff/commission": { action: "read", resource: "commission" },
+  // Unassigned payments (issue #152 AC4): owner, branch managers and accountants; sales, HR and teachers are refused.
+  "/staff/commission/unassigned": { action: "read", resource: "commission_unassigned" },
   "/staff/courses/[courseId]/syllabus": { action: "read", resource: "courses" },
   // Renewal list and a course's renewal rule (issue #127): owner, branch managers, sales and the accountant
   // (read; only owner and branch managers set rules); HR and teachers are refused (AC5).

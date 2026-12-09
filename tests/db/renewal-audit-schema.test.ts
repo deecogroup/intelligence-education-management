@@ -17,6 +17,8 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0059, UP_0059 } from "./rollback-0059";
 import { UP_0060 } from "./rollback-0060";
 import { UP_0061 } from "./rollback-0061";
+import { UP_0063 } from "./rollback-0063";
+import { UP_0064 } from "./rollback-0064";
 import { DOWN_0065, ROLLBACK_0065, UP_0065 } from "./rollback-0065";
 
 const [A] = SEED_TENANTS;
@@ -235,7 +237,7 @@ describe("rollback of 0065 (drizzle/down/0065_renewal_audit.sql)", () => {
     expect(out.up).toEqual(out.before);
   });
 
-  it("rolling back 0059 rolls 0065 back first (ROLLBACK_0059 via ROLLBACK_0061), and re-applying restores the state", async () => {
+  it("rolling back 0059 rolls 0065 back first (ROLLBACK_0059 via ROLLBACK_0061, ROLLBACK_0063 and ROLLBACK_0064), and re-applying restores the state", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx`alter table audit_log no force row level security`;
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
@@ -246,6 +248,8 @@ describe("rollback of 0065 (drizzle/down/0065_renewal_audit.sql)", () => {
       await tx.unsafe(UP_0059);
       await tx.unsafe(UP_0060);
       await tx.unsafe(UP_0061);
+      await tx.unsafe(UP_0063);
+      await tx.unsafe(UP_0064);
       await tx.unsafe(UP_0065);
       return { before, down, up: await state(tx) };
     });

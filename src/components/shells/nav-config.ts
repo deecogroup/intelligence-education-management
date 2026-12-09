@@ -10,6 +10,7 @@ import {
   ClipboardListIcon,
   DoorOpenIcon,
   GraduationCapIcon,
+  HandCoinsIcon,
   HouseIcon,
   BanknoteIcon,
   LandmarkIcon,
@@ -37,7 +38,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "commission_rules" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "commission_rules" | "commission" | "commission_unassigned" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -71,6 +72,9 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "tuition/tasks", labelKey: "tuitionTasks", icon: ListChecksIcon, requires: { action: "read", resource: "tuition" } },
     // Students returning from a pause (issue #123): owner, branch managers and accountants.
     { segment: "tuition/pause-returns", labelKey: "tuitionPauseReturns", icon: CirclePauseIcon, requires: { action: "read", resource: "pauses" } },
+    // Commission (issue #152): owner, branch managers, accountants and sales; HR and teachers never see it.
+    { segment: "commission", labelKey: "commission", icon: HandCoinsIcon, requires: { action: "read", resource: "commission" } },
+    { segment: "commission/unassigned", labelKey: "commissionUnassigned", icon: UserRoundXIcon, requires: { action: "read", resource: "commission_unassigned" } },
     { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon },
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
     // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.

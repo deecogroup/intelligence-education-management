@@ -21,7 +21,7 @@ End-to-end fixtures clean up after themselves where foreign keys allow. The port
 
 ## Tenant-isolation and permission suite (issue #7)
 
-Runs in CI on every pull request (`.github/workflows/ci.yml`, jobs "Migrations and tenant-isolation tests" and "Playwright end-to-end"). To block merging, mark both as required status checks on `main` (repository settings).
+Runs in CI on every pull request (`.github/workflows/ci.yml`, jobs "Migrations and tenant-isolation tests" and "Playwright end-to-end (shard 1/3 to 3/3)"; the e2e suite is split into three shards, each with its own database). To block merging, mark the migrations job and all three shard jobs as required status checks on `main` (repository settings).
 
 Tables, routes and pages are **discovered**, not listed by hand, so new ones are covered automatically:
 
