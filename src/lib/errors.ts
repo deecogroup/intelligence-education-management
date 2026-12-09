@@ -94,6 +94,11 @@ export const ERROR_CODES = [
   "attendance.roster_changed",
   "attendance.reason_required",
   "attendance.session_cancelled",
+  "attendance.makeup_booked",
+  // Make-up credits (#125)
+  "makeup.not_absent",
+  "makeup.already_granted",
+  "makeup.reason_required",
   // Lesson report (#92)
   "lesson_report.attendance_first",
   "lesson_report.closed",
@@ -364,6 +369,10 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "attendance.roster_changed": 409,
   "attendance.reason_required": 422,
   "attendance.session_cancelled": 409,
+  "attendance.makeup_booked": 409,
+  "makeup.not_absent": 422,
+  "makeup.already_granted": 409,
+  "makeup.reason_required": 422,
   "lesson_report.attendance_first": 409,
   "lesson_report.closed": 409,
   "lesson_report.reason_required": 422,

@@ -259,7 +259,11 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `late` | Đi trễ ⚠️ | Đi muộn (Q7) |
 | `excused` | Vắng có phép | Nghỉ có phép |
 
-**Make-up credit status** (`makeUpCreditStatus`): `available` Chưa dùng · `scheduled` Đã xếp lịch · `used` Đã học bù · `expired` Hết hạn
+**Make-up credit status** (`makeUpCreditStatus`): `available` Chưa dùng · `scheduled` Đã xếp lịch · `used` Đã học bù · `expired` Hết hạn · `cancelled` Đã hủy
+
+**Make-up credit kind** (`makeUpCreditKind`): `excused` Vắng có phép · `exception` Ngoại lệ (granted by a manager, with a reason)
+
+**Why no credit** (`makeUpWithheldReason`): `disabled` Trung tâm không cấp lượt học bù cho buổi vắng có phép · `limit_reached` Đã giữ tối đa {max} lượt học bù
 
 ## 6. Lesson reports, homework and assessments
 

@@ -301,6 +301,17 @@ describe("other resources", () => {
     expect(() => authorize(ctx("sales"), "write", "renewal_management", X)).toThrow(ForbiddenError);
   });
 
+  it("make-up credits (issue #125): office roles read, the owner and branch managers grant, HR and teachers nothing", () => {
+    expect(allowed("makeup_credits", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("makeup_credits", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of STAFF_ROLES) {
+      expect(can(ctx(role), "read", "makeup_credits", Y), `${role} read Y`).toBe(role === "owner");
+      expect(can(ctx(role), "write", "makeup_credits", Y), `${role} write Y`).toBe(role === "owner");
+    }
+    for (const role of ["hr", "teacher"] as const) expect(() => authorize(ctx(role), "read", "makeup_credits", X), role).toThrow(ForbiddenError);
+    for (const role of ["accountant", "sales"] as const) expect(() => authorize(ctx(role), "write", "makeup_credits", X), role).toThrow(ForbiddenError);
+  });
+
   it("commission rules (issue #151, defaults row 36): the owner edits, accountants and branch managers read, sales may be allowed by a setting, HR and teachers 403", () => {
     expect(allowed("commission_rules", "write")).toEqual(["owner"]);
     // Sales are in the map's read list; authorizeCommissionRules() then needs `commission.sales_see_rules`.

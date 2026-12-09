@@ -6,6 +6,8 @@
 //     theirs, and `failed` / send_unknown for rows stuck in `sending` (sweep.ts, ADR 0011 §8a);
 //   - tuition.overdue_sync: daily, per active tenant, opens and closes overdue follow-up tasks
 //     (overdue-sync.ts, issue #118);
+//   - makeup.expire: daily at 00:40, per active tenant, expires available make-up credits past
+//     their date (makeup-expiry.ts, issue #125);
 //   - renewal.sync: daily, per active tenant, creates due renewals and their follow-up tasks and
 //     closes, reopens and renews them (renewal-sync.ts, issue #127);
 //   - commission.accrue: every five minutes, per active tenant, turns pending commission accrual
@@ -21,6 +23,9 @@ import {
   COMMISSION_ACCRUAL_CRON,
   COMMISSION_ACCRUAL_QUEUE,
   DELIVER_QUEUE,
+  MAKEUP_EXPIRE_CRON,
+  MAKEUP_EXPIRE_QUEUE,
+  MAKEUP_EXPIRE_TZ,
   OVERDUE_SYNC_CRON,
   OVERDUE_SYNC_QUEUE,
   OVERDUE_SYNC_TZ,
@@ -32,6 +37,7 @@ import {
   parseDeliverPayload,
 } from "@/lib/messaging/queue/queues";
 import { accrueCommissionTenants } from "./commission-accrual";
+import { expireMakeupTenants } from "./makeup-expiry";
 import { syncOverdueTenants } from "./overdue-sync";
 import { syncRenewalTenants } from "./renewal-sync";
 import { markSendUnknown, sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
@@ -98,6 +104,15 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     log(`tuition.overdue_sync: ${total.created} task(s) opened, ${total.closed} closed`);
   });
   await boss.schedule(OVERDUE_SYNC_QUEUE, OVERDUE_SYNC_CRON, null, { tz: OVERDUE_SYNC_TZ });
+
+  // Daily make-up credit expiry (issue #125): before the renewal sync, so sessions left are current.
+  await boss.work(MAKEUP_EXPIRE_QUEUE, async () => {
+    const total = await expireMakeupTenants(await listActiveTenantIds(), (tenantId, name) =>
+      log(`makeup.expire: tenant ${tenantId} failed (${name}), next tenant`),
+    );
+    log(`makeup.expire: ${total} credit(s) expired`);
+  });
+  await boss.schedule(MAKEUP_EXPIRE_QUEUE, MAKEUP_EXPIRE_CRON, null, { tz: MAKEUP_EXPIRE_TZ });
 
   // Daily renewal sync (issue #127): due renewals and their follow-up tasks, as the system actor.
   await boss.work(RENEWAL_SYNC_QUEUE, async () => {

@@ -28,6 +28,9 @@ import { getLeadAssignment, getLeadFormOptions, getLeadHistory, getLeadNote, lea
 import { salespeopleAt, type LeadAssignment, type LeadHistoryEvent } from "@/features/leads/types";
 import { AssignLeadControl, type LeadAssignView } from "@/app/staff/leads/assign-lead-dialog";
 import { LeadHistory } from "./lead-history";
+import { listMakeupCredits } from "@/features/makeup-credits/service";
+import type { MakeupCreditsView } from "@/features/makeup-credits/types";
+import { MakeupCreditsSection } from "./makeup-credits-section";
 import { getStudentProfile, type StudentProfile } from "@/modules/records/students";
 import { STATUS_BADGE } from "../status-badge";
 import { PaymentList } from "../payment-list";
@@ -92,13 +95,16 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       const options = await getLeadFormOptions(tx, session);
       assignView = { kind, mode: options.assignmentMode, userId: session.userId, people: salespeopleAt(options.salespeople, leadAssignment.branchId) };
     }
-    return { p, timeZone, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView };
+    // Make-up credits (issue #125): the student-records readers; the exception reason and form only for managers.
+    const makeup = can(session, "read", "makeup_credits", p.branchId) ? await listMakeupCredits(tx, session, p.id) : null;
+    return { p, timeZone, makeup, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView };
   });
   if (!profile) notFound();
   return (
     <Profile
       profile={profile.p}
       timeZone={profile.timeZone}
+      makeup={profile.makeup}
       schedules={profile.schedules}
       payments={profile.payments}
       paymentItems={profile.paymentItems}
@@ -114,6 +120,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       ts={await getTranslations("paymentSchedule")}
       tp={await getTranslations("payments.list")}
       tl={await getTranslations("leads")}
+      tm={await getTranslations("makeupCredits")}
     />
   );
 }
@@ -139,6 +146,7 @@ type TS = Awaited<ReturnType<typeof getTranslations<"paymentSchedule">>>;
 function Profile({
   profile: p,
   timeZone,
+  makeup,
   schedules,
   payments,
   paymentItems,
@@ -154,9 +162,12 @@ function Profile({
   ts,
   tp,
   tl,
+  tm,
 }: {
   profile: StudentProfile;
   timeZone: string;
+  /** Make-up credits (issue #125); null for roles that read none. */
+  makeup: MakeupCreditsView | null;
   schedules: Map<string, PaymentSchedule>;
   /** Payment recording settings (issue #84); null when no schedule section is shown. */
   payments: PaymentSettings | null;
@@ -180,6 +191,7 @@ function Profile({
   ts: TS;
   tp: TP;
   tl: Awaited<ReturnType<typeof getTranslations<"leads">>>;
+  tm: Awaited<ReturnType<typeof getTranslations<"makeupCredits">>>;
 }) {
   const showPrice = p.enrolments.some((e) => "agreedPriceVnd" in e);
   const today = todayIn(timeZone);
@@ -440,6 +452,11 @@ function Profile({
             <p className="text-sm text-muted-foreground">{t("profile.comingSoon")}</p>
           )}
         </Section>
+        {makeup ? (
+          <Section title={tm("title")} testId="profile-makeup-credits" className="lg:col-span-2">
+            <MakeupCreditsSection view={makeup} />
+          </Section>
+        ) : null}
         <Section title={t("profile.messages")} testId="profile-messages">
           <p className="text-sm text-muted-foreground">{t("profile.comingSoon")}</p>
         </Section>

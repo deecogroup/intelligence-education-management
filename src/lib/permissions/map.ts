@@ -57,6 +57,14 @@ export const PERMISSION_RESOURCES = [
    * cannot. Same as renewal_guard's renewal_reopen_role / renewal_salesperson_role (migration 0063).
    */
   "renewal_management",
+  /**
+   * Make-up credits (issue #125, migration 0078): the credits earned by excused absences, the
+   * "why no credit" rows and the managers' exceptions. Read by the owner, branch managers,
+   * accountants and sales of the branch (the exception reason only by the owner and branch
+   * managers); written (grant an exception) by the owner and branch managers. HR and teachers:
+   * none (403, audited). Same as makeup_credit_select / makeup_credit_insert (0063, 0078).
+   */
+  "makeup_credits",
   /** Enrolments without prices (who studies which course, at which branch). */
   "enrolments",
   /**
@@ -237,6 +245,9 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { owner: "all", branch_manager: "branch" },
     write: { owner: "all", branch_manager: "branch" },
   },
+  // Issue #125: tests/db/makeup-credits.test.ts keeps this entry and makeup_credit_select /
+  // makeup_credit_insert (makeup_credit_exception_role) in agreement for all six roles.
+  makeup_credits: { read: OFFICE, write: { owner: "all", branch_manager: "branch" } },
   // Enrolments carry no money (0006 §2): every staff role may list them in its branches.
   // Creating one (issue #34 AC7): owner, branch manager, sales; the database checks it again
   // (enrolment_records_insert, 0021). The accountant reads enrolments and prices only.
