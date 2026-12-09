@@ -96,6 +96,9 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "commission_statement.discarded",
         "commission_statement.approved",
         "commission_statement.exported",
+        // 0075 (#150): targets are sales figures (commission family).
+        "sales_target.set",
+        "sales_target.cleared",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();

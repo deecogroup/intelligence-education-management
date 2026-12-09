@@ -374,7 +374,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -5227,9 +5227,10 @@ it references and the column `enrolment.created_xact`. No audit action changes.
   policies (0050, 0063). The state is derived: nothing is lost; tasks changed stay as they are.
   Roll the app back first (it calls the new functions). Verified: the catalog (functions, grants,
   policies, constraints, triggers, relations) after down equals main's before 0073, and up again
-  equals 0073's. In tests, `tests/db/rollback-0073.ts` is the head of every chain:
-  `ROLLBACK_0070` runs `ROLLBACK_0073` first and `REAPPLY_0070` re-applies `UP_0073` last
-  (`tests/db/rollback-0070.ts`); `REAPPLY_0068` uses `REAPPLY_0070`.
+  equals 0073's. In tests, `tests/db/rollback-0073.ts`: `ROLLBACK_0073` runs `ROLLBACK_0075` (sales targets,
+  #150, newer) first and `REAPPLY_0073` re-applies `UP_0075` last; `ROLLBACK_0072` runs
+  `ROLLBACK_0073` first and `REAPPLY_0072` re-applies `REAPPLY_0073` last; `ROLLBACK_0070` /
+  `REAPPLY_0070` and `REAPPLY_0068` use those.
 - **Tests.** `tests/db/overdue-state.test.ts` (as `iem_app` per role, branch and tenant B, and
   the owner role): the state equals the rule for every enrolment of both tenants as seeded and
   after a battery of writes (schedules, payments by owner, sales and accountant, voids,
@@ -5243,6 +5244,46 @@ it references and the column `enrolment.created_xact`. No audit action changes.
   enrolment, a payment holds one money lock per enrolment, the backfill takes none). Unit tests:
   `src/app/staff/students/actions.test.ts` (which actions sync which enrolments).
   `tests/db/tuition-definers.test.ts` lists the two new definers that may run as `system`.
+
+### Migrated: sales targets (issue #150, `drizzle/0075_sales_targets.sql`)
+
+Journal idx 65, tag `0075_sales_targets` (`when` 1796773000000, after `0073_overdue_state`;
+snapshot `0075_snapshot.json` chained after `0073_snapshot.json`). 0074 is not used here. A
+migration that merges after this one takes a `when` above 1796773000000, the next idx and a
+snapshot chained after `0075_snapshot.json`. No table or column
+changes: 0055 already created `sales_target` (a NULL `sales_user_id` is the branch target; one row
+per branch, month and person, `UNIQUE NULLS NOT DISTINCT`; `month` is the first day; revenue
+0..999 999 999 999 VND and enrolments 0..100 000, either may be NULL but not both), its policies
+and the setting `sales.targets_branch_manager_edit`. Drizzle-visible: the audit action list (0072's
+plus `sales_target.set`, `sales_target.cleared`). Hand-written: `app_audit_action_category`
+(0072's plus the two actions in `commission`) and `sales_target_guard` (0055's, but a target's
+person must be the owner or a `sales` / `branch_manager` user assigned to the branch, as for lead
+assignment; 0055 accepted any role; checked on insert only, 23514 `sales_target_user`). Rollback
+`drizzle/down/0075_sales_targets.sql` refuses while a `sales_target.*` audit entry exists, restores
+0055's guard, 0072's category and 0072's action list verbatim; targets stay. `ROLLBACK_0075`
+(`tests/db/rollback-0075.ts`) is the head of every chain: `ROLLBACK_0073` runs it first and
+`REAPPLY_0073` re-applies `UP_0075` after `UP_0073`; `ROLLBACK_0072` / `REAPPLY_0072` use those
+(0075, 0073, then 0072), and `ROLLBACK_0070` / `REAPPLY_0070` use those. 0073 changes no audit
+action, so 0075's list and category stay 0072's plus the two actions, and its down script
+restores 0072's (= 0073's) definitions.
+Tested in `tests/db/sales-targets.test.ts`. Defaults rows 34, 67, 141, 186-188.
+
+- **Read** (0055, unchanged; `app_can_read_commission`): owner all, branch managers and accountants
+  their branches (the accountant per `roles.md`, row 186, though the issue listed it as denied),
+  sales only their own rows (never the branch target or a colleague's), HR, teachers, the portal and
+  jobs nothing.
+- **Write** (0055, unchanged; `app_can_set_sales_target`): the owner; a branch manager of the
+  branch only while `sales.targets_branch_manager_edit` is on (a non-boolean value reads as off).
+  Not the accountant, sales or the system actor. Insert, update of the two figures plus `version`,
+  delete; branch, month and person never change. `updated_by` is stamped by the guard.
+- **Branch total** (row 67): the branch row when set, per figure; otherwise the sum of the
+  people's targets at the branch for that figure (computed by the service, never stored).
+- **Targets feed nothing**: no database function reads `sales_target` (tested); commission, tier
+  bonus (0057) and statements (0072) use revenue only.
+- **Actual so far** (row 188): revenue from `getCommissionSummary` (sum of `base_vnd` per salesperson
+  and branch for the month, read as the caller); enrolments not shown yet.
+- **Audit**: `sales_target.set` / `sales_target.cleared`, restricted as commission (owner, branch
+  managers and accountants of the target's branch). Metadata allowlists in `src/lib/audit/metadata.ts`.
 
 ## 5. Open items
 

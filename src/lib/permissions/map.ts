@@ -165,6 +165,14 @@ export const PERMISSION_RESOURCES = [
   "commission_statements",
   /** Approving a statement (issue #153 AC2): the owner only (commission_statement_guard). Read = the approvals list. */
   "commission_statement_approval",
+  /**
+   * Monthly sales targets (issue #150, defaults rows 34, 67, 141, 186-188). Read: owner all, branch
+   * managers and accountants their branches (row 186), sales only their own (pass `subjectUserId`).
+   * Write = set, change, clear: the owner; branch managers of the branch only when
+   * `sales.targets_branch_manager_edit` is on, which a pure map cannot know: their entry says "may be
+   * allowed" and authorizeSalesTargetWrite() reads the setting. HR and teachers: none.
+   */
+  "sales_targets",
   /** Staff accounts, roles and branch assignments. */
   "users",
 ] as const;
@@ -368,6 +376,10 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     write: { owner: "all", accountant: "branch" },
   },
   commission_statement_approval: { read: OWNER_ONLY, write: OWNER_ONLY },
+  sales_targets: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
+    write: { owner: "all", branch_manager: "branch" },
+  },
   users: { read: OWNER_ONLY, write: OWNER_ONLY },
 };
 
@@ -380,7 +392,7 @@ export type PermissionContext = {
 };
 
 /** Resources where `ownRows` cannot stand in for the row's owner: pay and commission. */
-const OWN_ROWS_FORBIDDEN: ReadonlySet<PermissionResource> = new Set<PermissionResource>(["teacher_pay", "commission", "commission_statements"]);
+const OWN_ROWS_FORBIDDEN: ReadonlySet<PermissionResource> = new Set<PermissionResource>(["teacher_pay", "commission", "commission_statements", "sales_targets"]);
 
 export type PermissionTarget = {
   /**
