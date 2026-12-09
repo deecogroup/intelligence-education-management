@@ -1967,11 +1967,14 @@
       "note": "{count} buổi học tiếp theo, giờ theo giờ của trung tâm.",
       "date": "{weekday}, {date}",
       "cancelled": "Đã hủy",
+      "moved": "Đổi lịch",
+      "makeup": "Học bù",
       "teacher": "Giáo viên: {name}",
       "emptyTitle": "Chưa có buổi học sắp tới",
       "emptyChild": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
       "emptySelf": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
     },
+    "attendanceLink": "Điểm danh và lượt học bù",
     "noRoom": "Chưa có phòng",
     "noChildren": {
       "title": "Chưa xem được thông tin học viên",
@@ -2139,6 +2142,7 @@
   },
   "portalLessons": {
     "metaTitle": "Học tập",
+    "attendanceLink": "Điểm danh và lượt học bù",
     "tabs": {
       "label": "Học tập",
       "lessons": "Bài học",
@@ -2191,6 +2195,44 @@
         "child": "Chương trình học sẽ hiện ở đây khi lớp của học viên có chương trình học.",
         "self": "Chương trình học sẽ hiện ở đây khi lớp của bạn có chương trình học."
       }
+    }
+  },
+  "portalAttendance": {
+    "metaTitle": "Điểm danh",
+    "titleChild": "Điểm danh của {name}",
+    "titleSelf": "Điểm danh của bạn",
+    "titleMany": "Điểm danh",
+    "notMarked": "Chưa điểm danh",
+    "marks": {
+      "cancelled": "Đã hủy",
+      "moved": "Đổi lịch",
+      "makeup": "Học bù"
+    },
+    "history": {
+      "title": "Các buổi đã học"
+    },
+    "empty": {
+      "title": "Chưa có buổi học nào",
+      "child": "Các buổi học đã diễn ra sẽ hiện ở đây. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
+      "self": "Các buổi học đã diễn ra sẽ hiện ở đây. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
+    },
+    "teacherNote": "Nhận xét của giáo viên",
+    "viewLesson": "Xem bài học",
+    "older": "Xem thêm",
+    "credits": {
+      "title": "Lượt học bù",
+      "empty": "Chưa có lượt học bù nào",
+      "status": {
+        "available": "Chưa dùng",
+        "scheduled": "Đã xếp lịch",
+        "used": "Đã học bù",
+        "expired": "Hết hạn"
+      },
+      "missed": "Vắng ngày {date} · {className}",
+      "scheduledAt": "Học bù lúc {time} ngày {date}",
+      "usedAt": "Đã học bù lúc {time} ngày {date}",
+      "validUntil": "Dùng đến hết ngày {date}",
+      "noExpiry": "Không giới hạn thời gian"
     }
   },
   "portalAbsence": {

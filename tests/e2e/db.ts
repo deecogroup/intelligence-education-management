@@ -659,6 +659,66 @@ export async function insertPortalLessonFixture(
   });
 }
 
+export type PortalAttendanceFixture = {
+  /** Taught two days ago: the child was excused (with a staff note families never see). */
+  excusedSessionId: string;
+  /** Taught three days ago, and later cancelled by the center: no mark. */
+  cancelledSessionId: string;
+  /** The exception reason families never see. */
+  reason: string;
+  /** The staff note on the late mark. */
+  staffNote: string;
+};
+
+/**
+ * Attendance history for a portal family fixture (#133), on top of the #95 lesson fixture: a late
+ * mark two days ago, a cancelled session three days ago, an available make-up credit for the
+ * absent session of the lesson fixture (expires in 30 days, with a private reason), and a
+ * scheduled make-up credit for the excused session booked into the fixture's next regular session.
+ */
+export async function insertPortalAttendanceFixture(
+  t: SeedCenter,
+  f: PortalFamilyFixture,
+  lessonSessionId: string,
+  childId: string,
+  tag: string,
+): Promise<PortalAttendanceFixture & { makeupSessionId: string }> {
+  const reason = `Lý do riêng ${tag} (mẫu)`;
+  const staffNote = `Ghi chú nhân viên ${tag} (mẫu)`;
+  return asOwner(t, async (tx) => {
+    const mk = async (seq: number, daysAgo: number, status: string) => {
+      const [s] = (await tx.execute(
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status)
+            select c.tenant_id, c.branch_id, c.id, ${seq}, now() - make_interval(days => ${daysAgo}),
+                   now() - make_interval(days => ${daysAgo}) + interval '90 minutes', ${f.roomId}, ${f.teacherId}, ${status}
+              from class c where c.id = ${f.classId} returning id`,
+      )) as unknown as { id: string }[];
+      return s.id;
+    };
+    const excusedSessionId = await mk(101, 2, "taught");
+    const cancelledSessionId = await mk(102, 3, "cancelled");
+    await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status, note)
+      select ce.tenant_id, ce.branch_id, ${excusedSessionId}, ce.class_id, ce.id, ce.student_id, 'excused', ${staffNote}
+        from class_enrolment ce where ce.class_id = ${f.classId} and ce.student_id = ${childId}`);
+    const enrolment = (await tx.execute(
+      sql`select enrolment_id as id from class_enrolment where class_id = ${f.classId} and student_id = ${childId}`,
+    )) as unknown as { id: string }[];
+    // Available: the absent lesson session. An exception credit needs an absent mark.
+    await tx.execute(sql`insert into makeup_credit (tenant_id, branch_id, enrolment_id, student_id, missed_class_session_id, kind, exception_reason, expires_at)
+      select c.tenant_id, c.branch_id, ${enrolment[0].id}, ${childId}, ${lessonSessionId}, 'exception', ${reason}, now() + interval '30 days'
+        from class c where c.id = ${f.classId}`);
+    // Scheduled: an excused credit for the excused session, booked into the next regular session.
+    const makeupSessionId = f.sessions.find((_, i) => i !== f.cancelledIndex)!.id;
+    const [credit] = (await tx.execute(
+      sql`insert into makeup_credit (tenant_id, branch_id, enrolment_id, student_id, missed_class_session_id, kind, expires_at)
+          select c.tenant_id, c.branch_id, ${enrolment[0].id}, ${childId}, ${excusedSessionId}, 'excused', now() + interval '30 days'
+            from class c where c.id = ${f.classId} returning id`,
+    )) as unknown as { id: string }[];
+    await tx.execute(sql`update makeup_credit set status = 'scheduled', scheduled_class_session_id = ${makeupSessionId} where id = ${credit.id}`);
+    return { excusedSessionId, cancelledSessionId, reason, staffNote, makeupSessionId };
+  });
+}
+
 /**
  * Removes the schedule part of a portal family fixture (sessions, roster, class, room, teacher),
  * the enrolments, the parent-student links and the portal accounts that recorded nothing, and
@@ -669,6 +729,8 @@ export async function insertPortalLessonFixture(
  */
 export async function deletePortalFamilyFixture(t: SeedCenter, f: PortalFamilyFixture | undefined): Promise<void> {
   if (!f) return;
+  // Make-up credits written for the portal attendance test (#133) block deleting the marks.
+  await deleteMakeupRowsOf(t, f.classId, f.studentIds);
   await asOwner(t, async (tx) => {
     // Lessons written for the portal lessons test (#95) block deleting the sessions.
     await tx.execute(sql`delete from exercise where class_session_id in (select id from class_session where class_id = ${f.classId})`);
