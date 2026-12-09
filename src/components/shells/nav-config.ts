@@ -11,6 +11,7 @@ import {
   DoorOpenIcon,
   GraduationCapIcon,
   HouseIcon,
+  LandmarkIcon,
   LayoutDashboardIcon,
   LibraryIcon,
   ListChecksIcon,
@@ -34,7 +35,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "settings" | "center_rules" | "pauses" | "commission_rules" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "settings" | "center_rules" | "pauses" | "finance_reports" | "commission_rules" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -68,6 +69,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "tuition/pause-returns", labelKey: "tuitionPauseReturns", icon: CirclePauseIcon, requires: { action: "read", resource: "pauses" } },
     { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon },
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
+    // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
+    { segment: "reports/earned-outstanding", labelKey: "reportsEarnedOutstanding", icon: LandmarkIcon, requires: { action: "read", resource: "finance_reports" } },
     // Settings (owner only) and, under it, Center rules (issue #78): the owner edits, branch managers
     // read, so a branch manager sees only the second entry. Other roles see neither.
     { segment: "settings", labelKey: "settings", icon: SettingsIcon, requires: { action: "read", resource: "settings" } },

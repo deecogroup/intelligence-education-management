@@ -12,6 +12,7 @@ import {
   type TaskCursor,
   type TaskFilter,
 } from "./overdue-params";
+import type { OverdueFigure } from "./earned-outstanding-model";
 export { syncOverdueFollowUps, type SyncChange, type SyncedTask } from "./overdue-sync";
 
 // Slice A overdue contract (issue #118, migration 0050; architecture.md §4 "Migrated: refunds,
@@ -196,6 +197,35 @@ export async function listOverdue(
     })),
     nextCursor: more && last ? encodeOverdueCursor({ overdueSince: last.overdue_since, enrolmentId: last.enrolment_id }) : null,
   };
+}
+
+/**
+ * Every overdue enrolment of the branches (the same rule and filter as listOverdue, no paging, no
+ * names): the input of the finance report "overdue by age" (issue #168). Callers authorise the
+ * finance report first; the database still limits rows to branches where the role reads tuition.
+ */
+export async function listOverdueFigures(tx: Tx, branchIds: readonly string[]): Promise<OverdueFigure[]> {
+  if (branchIds.length === 0) return [];
+  const rows = (await tx.execute(sql`
+    with ids as (
+      select coalesce(array_agg(e.id), '{}'::uuid[]) as a
+        from enrolment e
+       where e.tenant_id = app_current_tenant_id() and e.status = 'active'
+         and e.branch_id = any (${uuidArray(branchIds)})
+         and app_can_read_tuition(e.branch_id)
+    )
+    select od.enrolment_id, e.student_id, e.branch_id, od.overdue_vnd, od.days_overdue
+      from ids
+     cross join lateral app_tuition_overdue_rows(ids.a, null::date) od
+      join enrolment e on e.tenant_id = app_current_tenant_id() and e.id = od.enrolment_id
+     order by od.enrolment_id`)) as unknown as { enrolment_id: string; student_id: string; branch_id: string; overdue_vnd: string; days_overdue: number }[];
+  return rows.map((r) => ({
+    enrolmentId: r.enrolment_id,
+    studentId: r.student_id,
+    branchId: r.branch_id,
+    overdueVnd: Number(r.overdue_vnd),
+    daysOverdue: r.days_overdue,
+  }));
 }
 
 export type FollowUpTaskRow = {

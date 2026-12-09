@@ -51,6 +51,8 @@
 
 Cash collected per month per branch and combined, by method; tuition received but not yet earned; outstanding and overdue by age (0–7, 8–30, 30+ days); refunds, transfers and pauses per month; enrolments, renewals and leavers with reasons; discounts given per month; teacher pay per month per branch (restricted); commission per month (restricted).
 
+**Earned and outstanding (issue #168, Reports > Finance).** For a chosen month end, per branch and course: *earned* (Doanh thu đã ghi nhận: in the month and to the month end, the #124 rule), *received-not-earned* (Học phí thu trước: paid to the month end minus earned to the month end, per enrolment, never below 0) and *outstanding* (Công nợ: earned to the month end minus paid to the month end, per enrolment, never below 0). Overdue by age is always as of today (the overdue rule is live, #118): buckets 0-7, 8-30 and more than 30 days counted from the oldest unpaid due date (the grace period decides whether an instalment is overdue, not the age), with amount and number of students (a student with enrolments in two buckets counts once in each, once in the total); each bucket opens the overdue list filtered to it. Excel export of both; the download is audited as `ledger.exported` with `report: earned_outstanding`. Owner, branch managers and accountants of their branches; sales, HR and teachers get 403.
+
 ## Excel import (built first)
 
 1. Upload the file, choosing the branch.

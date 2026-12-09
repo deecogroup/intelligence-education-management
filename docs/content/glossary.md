@@ -294,6 +294,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `tuitionLedger` | Sổ học phí | Bảng công nợ, Sổ nợ | Screen name of the list of every enrolment with price, paid, balance and status (issue #89). Export file: `so-hoc-phi-YYYYMMDD.xlsx`. |
 | `cashCollected` | Tiền đã thu | | |
 | `earnedRevenue` | Doanh thu đã ghi nhận ⚠️ | | Q9. Always labelled, never just "Doanh thu". |
+| `cumulative` | lũy kế | cộng dồn | "Đã thu lũy kế", "Doanh thu đã ghi nhận lũy kế": from the start up to the month end (issue #168). "Trong tháng" is the chosen month only. |
 | `unearnedTuition` | Học phí thu trước ⚠️ | | Received but not yet earned. Q9. |
 | `teachingMargin` | Lãi gộp giảng dạy ⚠️ | Lợi nhuận | Must not read as profit. Q9. |
 
