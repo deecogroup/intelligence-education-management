@@ -442,7 +442,22 @@ export const AUDIT_ACTIONS = [
   "renewal.contacted",
   /** Staff changed a renewal's next course, or the owner or a branch manager its credited salesperson. */
   "renewal.updated",
-  // Students report (#169, migration 0071): new enrolments, renewals and leavers per month and
+  // Commission statements (#153, migration 0072). Entity = the `commission_statement` (export of a
+  // month: the `branch`), branch = the statement's branch. Metadata: ids, the month, counts and VND
+  // only (totals may be negative). Commission: read by the owner, branch managers and accountants of
+  // the branch, never by sales, HR, teachers, the portal or background jobs.
+  /**
+   * The owner or an accountant built or rebuilt a draft statement (app_commission_build_statements):
+   * unfiled lines joined it and its tier bonus was worked out again. One entry per statement.
+   */
+  "commission_statement.built",
+  /** The owner or an accountant discarded a draft statement; its lines are released (unfiled again). */
+  "commission_statement.discarded",
+  /** The owner approved a statement: it and its lines are locked, and the salesperson sees it. */
+  "commission_statement.approved",
+  /** A statement (or a month's statements of one branch) was exported to Excel or PDF. */
+  "commission_statement.exported",
+  // Students report (#169, migration 0074): new enrolments, renewals and leavers per month and
   // branch. Entity = the branch listed, or the tenant for several branches. Metadata: codes,
   // months and counts; never names, codes of students or note text. Restricted as `tuition`, like
   // the renewal entries: its readers (owner, branch manager, accountant and sales of the branch)
@@ -514,7 +529,11 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "renewal.closed": "tuition",
   "renewal.contacted": "tuition",
   "renewal.updated": "tuition",
-  // Students report (migration 0071): the same readers as renewals.
+  "commission_statement.built": "commission",
+  "commission_statement.discarded": "commission",
+  "commission_statement.approved": "commission",
+  "commission_statement.exported": "commission",
+  // Students report (migration 0074): the same readers as renewals.
   "student_report.list_viewed": "tuition",
   "student_report.exported": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
@@ -561,6 +580,7 @@ export const AUDIT_ENTITY_TYPES = [
   "commission_rule",
   "renewal",
   "renewal_rule",
+  "commission_statement",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

@@ -1187,7 +1187,7 @@ describe("rollback of 0050 (owner role, rolled back)", () => {
   it("runs down (0049 shape back) and up again", async () => {
     const r = await rolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, [down56, downSql]);
-      await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would: 0071, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055
+      await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would: 0074, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055
       await tx.unsafe(CLEAR);
       const before = await state(tx); // 0050 is the newest applied here
       await tx.unsafe(downSql);
@@ -1244,7 +1244,7 @@ describe("rollback of 0053 (owner role, rolled back)", () => {
     let out: { before: Awaited<ReturnType<typeof state>>; down: Awaited<ReturnType<typeof state>>; up: Awaited<ReturnType<typeof state>> } | undefined;
     await pg
       .begin(async (tx) => {
-        await tx.unsafe(ROLLBACK_0067); // newest first (0071, 0070, 0068, then 0067): 0067 replaces app_transfer_enrolment again
+        await tx.unsafe(ROLLBACK_0067); // newest first (0074, 0072, 0070, 0068, then 0067): 0067 replaces app_transfer_enrolment again
         const before = await state(tx);
         await tx.unsafe(downSql);
         const down = await state(tx);

@@ -371,7 +371,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0071`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`; renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0074`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`; renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
@@ -4299,9 +4299,11 @@ Journal idx 60, tag `0067_student_branch_move` (`when` 1796763000000, after
 number 0062 is retired: this migration first carried it and was renumbered to 0067 so its tag sorts
 above every snapshot on main, with 0065 and 0066 claimed by other work (0065 became 0068, #127); 0061, 0063 and 0064 replace none of the functions, triggers or policies 0067 replaces, so its
 down script restores the 0044/0053/0060 bodies that are still current on main). Follow-ups of the
-#167 review. Rolled back before 0064 and after 0068 (renewal audit actions, #127, idx 61):
-`ROLLBACK_0067` in `tests/db/rollback-0067.ts` runs `ROLLBACK_0068`, then `DOWN_0067`, and
-`REAPPLY_0067` re-applies `UP_0067`, then `UP_0068`; `ROLLBACK_0064` in `tests/db/rollback-0064.ts`
+#167 review. Rolled back before 0064 and after 0068 (renewal audit actions, #127, idx 61), 0070
+(finance report audit action, #270, idx 62), 0072 (commission statements, #153, idx 63) and 0074
+(students report, #169, idx 64):
+`ROLLBACK_0067` in `tests/db/rollback-0067.ts` runs `ROLLBACK_0068` (0074, 0072, 0070, then 0068), then
+`DOWN_0067`, and `REAPPLY_0067` re-applies `UP_0067`, then `REAPPLY_0068` (0068, 0070, 0072, then 0074); `ROLLBACK_0064` in `tests/db/rollback-0064.ts`
 runs `ROLLBACK_0067` before 0064's down and `REAPPLY_0064` re-applies `REAPPLY_0067` after
 `UP_0064`; `ROLLBACK_0063` / `REAPPLY_0063`, `ROLLBACK_0061` / `REAPPLY_0061`,
 `DOWN_0060` / `UP_0060` (`tests/db/rollback-0060.ts`) and so `ROLLBACK_0059` and every older
@@ -5015,7 +5017,7 @@ the course page; HR gets 403.
 ### Migrated: finance report exports get their own audit action (issue #270, `drizzle/0070_finance_report_audit.sql`)
 
 Journal idx 62, tag `0070_finance_report_audit` (`when` 1796766000000, after
-`0068_renewal_audit`; snapshot `0070_snapshot.json` chained after `0068_snapshot.json`; 0069 is
+`0068_renewal_audit`; snapshot `0070_snapshot.json` chained after `0068_snapshot.json`; 0069 was
 claimed by other work). Follow-up of the #168 review (issue #270 item 1). Drizzle-visible: the
 audit action list (0068's plus `finance_report.exported`). Hand-written: `app_audit_action_category`
 (0068's body plus `finance_report.exported` → `'tuition'`; same signature, IMMUTABLE, grants kept,
@@ -5036,33 +5038,105 @@ no index uses it).
 - **Rollback.** `drizzle/down/0070_finance_report_audit.sql` refuses while `audit_log` holds a
   `finance_report.exported` entry, then restores 0068's `app_audit_action_category` and 0068's
   action list verbatim. No data changes. In tests, `tests/db/rollback-0070.ts` (`ROLLBACK_0070`
-  clears the entries first, after rolling back 0071 below) heads every older chain: `ROLLBACK_0068` runs it before 0068's down
-  script and `REAPPLY_0068` re-applies `REAPPLY_0070` (`UP_0070`, then `UP_0071`) after `UP_0068` (`tests/db/rollback-0068.ts`);
+  rolls 0074 and 0072 back first, then clears 0070's entries and runs its down script; `REAPPLY_0070`
+  re-applies `UP_0070`, then `REAPPLY_0072` (`UP_0072`, then `UP_0074`)): `ROLLBACK_0068` runs it before 0068's down script and
+  `REAPPLY_0068` re-applies `REAPPLY_0070` after `UP_0068` (`tests/db/rollback-0068.ts`);
   `ROLLBACK_0067` / `REAPPLY_0067` wrap those, `ROLLBACK_0064` / `REAPPLY_0064` use those, and so
-  every older chain rolls back 0070 first and re-applies it last. Tested in
+  every older chain rolls back 0074, 0072 and 0070 first and re-applies them last. Tested in
   `tests/db/finance-report-audit.test.ts`.
-- **Concurrent migration.** Open PR #281 (`0069_commission_statements`) also rewrites the audit
-  action list and `app_audit_action_category`. Whichever of #281 and this one merges second
-  rebuilds its migration from the other: rechain its snapshot and journal entry after the merged
-  one, take the merged list and function body verbatim and add only its own actions, and make its
-  down script restore the merged one's list and function.
+- **Concurrent migration (resolved).** PR #281 (commission statements) also rewrites the audit
+  action list and `app_audit_action_category`. This one merged first, so #281's migration was
+  renumbered `0072_commission_statements` (idx 63), rechained after `0070_snapshot.json`, takes
+  this list and function body verbatim plus its own actions, and its down script restores this
+  migration's list and function (see the next section). The comment in `0070_finance_report_audit.sql`
+  that calls it "0069" predates the renumbering; merged migration files are not edited.
 
-### Migrated: students report and student_leaving (issue #169, `drizzle/0071_student_leaving.sql`)
+### Migrated: commission statements (issue #153, `drizzle/0072_commission_statements.sql`)
 
-Journal idx 63, tag `0071_student_leaving` (`when` 1796768000000, after
-`0070_finance_report_audit`; snapshot `0071_snapshot.json` chained after `0070_snapshot.json`).
-0069 is claimed by open PR #281. A migration that lands after this one and changes the audit
-action list or `app_audit_action_category` rechains after it, as a union of both. Drizzle-visible:
-the table `student_leaving`, the index `enrolment_tenant_branch_start_idx` (tenant, branch,
-start_date) and the audit action list (0070's plus the two actions below). Hand-written: row
-security, the trigger, the category function (0070's plus the two actions) and the backfill.
-Rollback `drizzle/down/0071_student_leaving.sql` refuses while `audit_log` holds a
-`student_report.*` entry, then restores 0070's category function and action list verbatim and
-drops the triggers, the function, the table and the index (the leaving dates are lost). Rolling
-back 0070 or older in a test rolls 0071 back first (`ROLLBACK_0071` in
-`tests/db/rollback-0071.ts`; `ROLLBACK_0070` runs it before 0070's down script and
-`REAPPLY_0070` re-applies `UP_0071` after `UP_0070`; `ROLLBACK_0068` / `REAPPLY_0068` use those,
-so every older chain does too). Tested in `tests/db/student-leaving.test.ts`.
+Journal idx 63, tag `0072_commission_statements` (`when` 1796767000000, after
+`0070_finance_report_audit`; snapshot `0072_snapshot.json` chained after `0070_snapshot.json`).
+Numbers 0066 and 0069 are retired: this migration first carried 0066, was renumbered to 0069 when
+0067 merged first, rechained after 0068 (#127) when that merged first, and renumbered to 0072 when
+0070 (#270) merged first (0071 is reserved for the enrolment reports work). A migration that merges
+after this one takes a `when` above 1796767000000, the next idx and a snapshot chained after
+`0072_snapshot.json`. 0070 replaced the audit action list and `app_audit_action_category` (0068's
+plus `finance_report.exported`), so 0072 rebuilds both as the union (0070's plus the statement
+family) and its down script restores 0070's definitions verbatim; 0067, 0068 and 0070 replace none
+of the guards 0072 replaces, so the down script still restores 0055's guards. Drizzle-visible: the
+audit action list (0070's plus
+`commission_statement.built`, `.discarded`, `.approved`, `.exported`) and three indexes
+(`commission_line_tenant_unfiled_idx` on `(tenant_id, branch_id, sales_user_id, earned_on) WHERE
+statement_id IS NULL`, `commission_statement_tenant_branch_month_idx`,
+`commission_statement_tenant_draft_month_idx` on `(tenant_id, period_month) WHERE status =
+'draft'`). Hand-written: `app_audit_action_category` (0070's, plus the four actions in `commission`),
+`commission_statement_guard` (0055's plus the stale-tier check), `commission_line_guard` (0055's
+plus row locks on the statements) and `app_commission_build_statements`. No table or column changes: 0055 already had the statement, the
+lock and the policies. Rollback `drizzle/down/0072_commission_statements.sql` refuses while a
+`commission_statement.*` audit entry exists (tested), restores 0055's two guards, 0070's category and
+0070's action list verbatim, and drops the function and indexes; statements and filed lines stay.
+Rolling back an older migration in a test rolls 0072 back first (after 0074, the students report,
+#169, which is newer): `ROLLBACK_0072` (`tests/db/rollback-0072.ts`: `ROLLBACK_0074`, then
+`CLEAR_0072` and `DOWN_0072`; `REAPPLY_0072` = `UP_0072`, then `UP_0074`) heads every older chain:
+`ROLLBACK_0070` (`tests/db/rollback-0070.ts`) runs it before 0070's own rollback and
+`REAPPLY_0070` re-applies `REAPPLY_0072` after `UP_0070`; `ROLLBACK_0068` / `REAPPLY_0068` use those,
+and `ROLLBACK_0067` / `REAPPLY_0067` and `ROLLBACK_0064` / `REAPPLY_0064` wrap them, so every
+older chain does too. Tested in `tests/db/commission-statements.test.ts`.
+Defaults rows 145, 166 and 177-180.
+
+- **Lifecycle.** `draft` (built, rebuilt any number of times, or discarded = deleted, which
+  releases its lines) → `approved` (owner only; final). There is no "reopen" (row 178).
+- **Build** `app_commission_build_statements(p_branch_id, p_month)` (INVOKER; owner or accountant
+  holding the branch, else 42501 `commission_statement_build_role`; month NULL 22004; a month after
+  the tenant's current month 22023 `commission_statement_month_future`; an earlier draft at the
+  branch 55000 `commission_statement_earlier_draft`; an unfiled line of the branch from an earlier
+  month whose salesperson has no statement of that month 55000
+  `commission_statement_earlier_month_unbuilt`, DETAIL the earliest such month `YYYY-MM-01`, the
+  service answers `commission_statement.earlier_month_unbuilt` with `meta { month, year }`: months
+  are built in order, row 178). Creates a draft for each salesperson with lines to file at the
+  branch (unfiled, earned in the month, or in an earlier month the salesperson has a statement of:
+  late lines of an approved month), locks the month's drafts, files those lines, recomputes the tier from the statement's revenue
+  (sum of `base_vnd` on it, row 177) with `app_commission_tier_bonus`, bumps `version`, and returns
+  one row per draft with its counts and totals. A salesperson whose month is approved gets nothing:
+  late lines of an approved month join the next month's build (rows 166, 178).
+- **Total** = sum of the lines' `amount_vnd` + `tier_bonus_vnd`, computed on read (never stored;
+  it cannot change after approval because neither part can). May be negative.
+- **Approval** is the 0055 update (`status = 'approved'`, owner only, stamped by the guard). 0072 adds
+  23514 `commission_statement_tier_stale` when the stored tier is not what the current lines and
+  rules give (a line filed by hand or a tier rule changed since the build): rebuild, then approve.
+  0072 also redefines `commission_line_guard` (0055's plus `FOR SHARE` on the old and new
+  statement rows): a line moving onto or off a statement waits for a concurrent approval of it
+  (and the approval for the move), so an approval and a move can no longer both commit. Writers
+  lock the statement before its lines (build `FOR UPDATE`, discard `DELETE`).
+  "Only after the month has ended" (row 179) is checked by the service, not the database.
+- **Access** (0055, unchanged): owner, branch managers and accountants of the branch read
+  statements, drafts included; sales their own approved ones; owner and accountant write; HR,
+  teachers, the portal and jobs nothing. Permission resources `commission_statements` and
+  `commission_statement_approval` (map entries come with the service).
+- **Contract** for the service, pages, exports and audit metadata: published with the issue
+  (service `src/features/commission-statements/`, pages `/staff/commission/statements`,
+  `/staff/commission/statements/[statementId]`, `/staff/commission/approvals`, export routes
+  `/api/commission/statements/[statementId]/export?format=xlsx|pdf` and
+  `/api/commission/statements/export?month=&branchId=`). Audit metadata allowlists are in
+  `src/lib/audit/metadata.ts`.
+
+### Migrated: students report and student_leaving (issue #169, `drizzle/0074_student_leaving.sql`)
+
+Journal idx 64, tag `0074_student_leaving` (`when` 1796768000000, after
+`0072_commission_statements`; snapshot `0074_snapshot.json` chained after `0072_snapshot.json`).
+First numbered 0071 (chained after 0070); renumbered 0074 when 0072 (#153) merged first, so its
+tag sorts above every snapshot on main (0071 is a retired number). A migration that lands
+after this one and changes the audit action list or `app_audit_action_category` rechains after
+it, as a union of both. Drizzle-visible: the table `student_leaving`, the index
+`enrolment_tenant_branch_start_idx` (tenant, branch, start_date) and the audit action list (0072's
+plus the two actions below). Hand-written: row security, the trigger, the category function
+(0072's plus the two actions) and the backfill. Rollback `drizzle/down/0074_student_leaving.sql`
+refuses while `audit_log` holds a `student_report.*` entry, then restores 0072's category function
+and action list verbatim and drops the triggers, the function, the table and the index (the
+leaving dates are lost). Rolling back 0072 or older in a test rolls 0074 back first
+(`ROLLBACK_0074` in `tests/db/rollback-0074.ts`; `ROLLBACK_0072` runs it before 0072's own
+rollback and `REAPPLY_0072` re-applies `UP_0074` after `UP_0072`; `ROLLBACK_0070` /
+`REAPPLY_0070` and `ROLLBACK_0068` / `REAPPLY_0068` use those, so every older chain does too).
+Tested in `tests/db/student-leaving.test.ts`.
 
 **Why a table.** `student` says whether a student has left and why, not when, and coming back
 clears the reason. A monthly leavers figure needs the date and must not change when somebody
@@ -5076,7 +5150,9 @@ left), `returned_xact`. At most one open row per student (`student_leaving_tenan
 Written only by `app_student_leaving_track()` (SECURITY DEFINER, triggers
 `student_leaving_track_insert` / `student_leaving_track_update` on `student`), in the writer's
 context (tenant and branch policy): a move to `left` opens a row; a reason change while left
-updates the open row; leaving `left` closes it (`returned_at`, `returned_xact`); a student
+updates the open row; leaving `left` closes it (`returned_at`, `returned_xact`). Times are
+`clock_timestamp()`, not `now()`, so leaving, coming back and leaving again in one transaction
+gives ordered rows and "the last leaving of the month" is never a tie; a student
 INSERTed with `import_job_id` set and status `left` gets no row (defaults row 44: the day is
 unknown); an enrolment import's undo (the job's `undone_xact` is the current transaction and the
 student is on one of its rows) reopens the row the commit closed and writes no new one. The app
@@ -5102,7 +5178,7 @@ The summary page itself (counts only) is not audited.
 No other schema change and no definer: every query runs as the caller inside `withTenant`, under
 row security. Nothing in the report is money (no price, payment, discount or commission), so
 "sales without amounts" (AC4) is met by the report as a whole: sales get the same page, lists and
-file for their branches (defaults row 180). Do not add any amount, even in the file.
+file for their branches (defaults row 184). Do not add any amount, even in the file.
 
 **Permission.** New resource `student_reports` in `src/lib/permissions/map.ts`:
 `read: OFFICE` (owner all; branch manager, accountant, sales their branches), `write: {}`; section
@@ -5179,8 +5255,8 @@ export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: Stude
   month = `to_char(left_at at time zone $tz, 'YYYY-MM')`. Per branch and month a student counts
   once, with the reason of their last leaving that month (`distinct on (branch_id, month,
   student_id) ... order by left_at desc`). A student who came back still counts in the month they
-  left (defaults row 178); the list shows the return date. Reason NULL is the column "none"
-  (Chưa ghi lý do). Imported leavers have no row and never count (defaults row 179).
+  left (defaults row 182); the list shows the return date. Reason NULL is the column "none"
+  (Chưa ghi lý do). Imported leavers have no row and never count (defaults row 183).
 - *Branch*: the enrolment's `branch_id`; the leaving row's `branch_id` (the student's branch on the
   day they left). Combined = sum of the branch rows (a student can only be in one branch's leavers
   for one leaving).
@@ -5201,9 +5277,9 @@ Ngày quay lại. Lists capped at `STUDENT_REPORT_EXPORT_MAX` each (`truncated` 
 name `hoc-vien-<from>[-<to>]-<yyyymmdd>.xlsx`. One `student_report.exported` per branch exported,
 in the transaction that reads the data; response `private, no-store`.
 
-**Indexes used**: `enrolment_tenant_branch_start_idx` (0071), `enrolment_tenant_student_idx`,
+**Indexes used**: `enrolment_tenant_branch_start_idx` (0074), `enrolment_tenant_student_idx`,
 `renewal_tenant_renewed_enrolment_idx`, `transfer_amount_tenant_enrolment_idx`,
-`student_leaving_tenant_branch_left_at_idx` (0071).
+`student_leaving_tenant_branch_left_at_idx` (0074).
 
 **Tests the builder adds**: unit (params, figures model, export sheets, labels); DB (definitions:
 new / renewal / returning / cancelled / transfer-in excluded, month boundaries in the tenant time
@@ -5262,8 +5338,8 @@ branch; tenant isolation; Playwright at 375 and 1280 px (summary, drill-down, do
   (it is not their own row): #150's service shows it through a definer or the setting decides.
   Branch managers read the commission rules of their branches, read-only (decided with `0057`, #151;
   defaults row 36). Commission on transfers
-  (row 120) is still not queued. A referral reward by the job (#149) and the statement build and
-  tier bonus (#153) are services on the published tables.
+  (row 120) is still not queued. A referral reward by the job (#149) is a service on the published tables;
+  the statement build and tier bonus (#153) are `app_commission_build_statements` (0072).
 - **New sign-in tables use the `anonymous` actor**, never `app_current_user_id() IS NULL` or
   `app_current_role() IS NULL`, for their pre-sign-in clause (a system job has no user
   either). `login_attempt` (staff sign-in, #5) landed with tenant-only policies in

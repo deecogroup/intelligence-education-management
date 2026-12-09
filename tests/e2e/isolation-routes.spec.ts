@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type TestInfo } from "@playwright/test";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { auditMarker, deniedEntriesTagged, newEntries, receiptOfEnrolment, SEED, seedUser, type SeedCenter } from "./db";
+import { auditMarker, deniedEntriesTagged, ensureStatementFixture, newEntries, receiptOfEnrolment, SEED, seedUser, type SeedCenter } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
 import { studentsAfterMoves } from "../../scripts/db/seed-data.mts";
 
@@ -47,7 +47,7 @@ function discoverApiRoutes(dir = API_DIR, segments: string[] = ["api"]): ApiRout
 }
 
 /** Ids a request is aimed at: another center's, or another branch's, or the caller's own. */
-type Target = { branchId: string; jobId: string; rowNumber: number; receiptId: string };
+type Target = { branchId: string; jobId: string; rowNumber: number; receiptId: string; statementId: string };
 
 /**
  * How each dynamic segment is filled from a target. A new route with a new segment fails the
@@ -58,6 +58,8 @@ const PARAMS: Record<string, (t: Target) => string> = {
   rowNumber: (t) => String(t.rowNumber),
   // Receipts (issue #85): the seeded receipt of the target branch (see seedReceiptId).
   receiptId: (t) => t.receiptId,
+  // Commission statements (issue #153): an approved statement of the target branch (ensureStatementFixture).
+  statementId: (t) => t.statementId,
 };
 
 type RequestBody = { data?: unknown; multipart?: Record<string, string | { name: string; mimeType: string; buffer: Buffer }> };
@@ -84,6 +86,7 @@ const LISTING_ROUTES: Record<string, string> = {
   "/api/tuition/ledger/export": "tuition ledger Excel export (issue #89): rows of the session's tenant and branches",
   "/api/reports/earned-outstanding/export": "earned and outstanding Excel export (issue #168): figures of the session's tenant and branches",
   "/api/reports/cash-collected/export": "cash collected, refunds, transfers and pauses Excel export (issue #167): figures of the session's tenant and branches",
+  "/api/commission/statements/export": "commission statements of a month, Excel export (issue #153): statements of the session's tenant and branches",
   "/api/reports/students/export": "students report Excel export (issue #169): enrolments and leavers of the session's tenant and branches, no amounts",
 };
 
@@ -143,7 +146,7 @@ async function call(c: Pick<Caller, "api" | "host" | "cookie">, route: ApiRoute,
 /** Uploads, maps and checks a fresh job in `branchId` as the caller; returns it as a target. */
 async function preparedJob(c: Caller, branchId: string): Promise<Target> {
   const headers = { host: c.host, cookie: c.cookie };
-  const up = await c.api.post("/api/import/files", { headers, multipart: BODIES["POST /api/import/files"]({ branchId, jobId: "", rowNumber: 0, receiptId: "" }).multipart });
+  const up = await c.api.post("/api/import/files", { headers, multipart: BODIES["POST /api/import/files"]({ branchId, jobId: "", rowNumber: 0, receiptId: "", statementId: "" }).multipart });
   expect(up.status(), await up.text()).toBe(201);
   const { jobId } = (await up.json()) as { jobId: string };
   const map = await c.api.put(`/api/import/jobs/${jobId}/mapping`, {
@@ -157,13 +160,13 @@ async function preparedJob(c: Caller, branchId: string): Promise<Target> {
   expect(rows.status(), await rows.text()).toBe(200);
   const { items } = (await rows.json()) as { items: { rowNumber: number }[] };
   expect(items.length).toBeGreaterThan(0);
-  return { branchId, jobId, rowNumber: items[0].rowNumber, receiptId: await seedReceiptId(branchId) };
+  return { branchId, jobId, rowNumber: items[0].rowNumber, receiptId: await seedReceiptId(branchId), statementId: await ensureStatementFixture(statementCenter(branchId), branchId) };
 }
 
 /** Whether the request names a branch itself (a body field), found by tracing a sentinel id. */
 function namesBranch(route: ApiRoute, method: Method): boolean {
   const sentinel = "00000000-0000-4000-8000-5e9714e10000";
-  const body = BODIES[`${method} ${route.pattern}`]?.({ branchId: sentinel, jobId: "", rowNumber: 0, receiptId: "" });
+  const body = BODIES[`${method} ${route.pattern}`]?.({ branchId: sentinel, jobId: "", rowNumber: 0, receiptId: "", statementId: "" });
   return body !== undefined && JSON.stringify(body).includes(sentinel);
 }
 
@@ -211,6 +214,9 @@ async function expectRefused(
 // The API checks do not depend on the viewport: run them once, in the desktop project.
 const apiOnly = (info: TestInfo) => test.skip(info.project.name !== "desktop", "API checks run once (desktop project)");
 
+/** The seed center that owns `branchId`. */
+const statementCenter = (branchId: string): SeedCenter => (SEED.A.branches.some((b) => b.id === branchId) ? SEED.A : SEED.B);
+
 /**
  * The receipt the seed made for the payment of `branchId` (each seed center has one payment per
  * branch, recorded through app_record_payment(), so its id is only known from the database).
@@ -228,10 +234,12 @@ const B_SEEDED: Target = {
   jobId: SEED.B.records.importJob.job.id,
   rowNumber: SEED.B.records.importJob.rows[0].rowNumber,
   receiptId: "00000000-0000-4000-8000-000000000000",
+  statementId: "00000000-0000-4000-8000-000000000000",
 };
 // Receipt ids come from the database: resolved once per worker before the tests run.
 test.beforeAll(async () => {
   B_SEEDED.receiptId = await seedReceiptId(SEED.B.branches[0].id);
+  B_SEEDED.statementId = await ensureStatementFixture(SEED.B, SEED.B.branches[0].id);
 });
 
 test.describe("API route discovery", () => {
@@ -492,6 +500,49 @@ test.describe("cash collected export: own tenant and branches only", () => {
         const ua = auditMarker();
         const before = await deniedEntriesTagged(SEED.A, user.id, ua);
         const res = await get(caller, "", ua);
+        expect(res.status()).toBe(403);
+        expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
+        expect(newEntries(before, await deniedEntriesTagged(SEED.A, user.id, ua))).toHaveLength(1);
+      } finally {
+        await caller.close();
+      }
+    });
+  }
+});
+
+// Commission statements month export (issue #153): own tenant and branches only; sales, HR and teachers 403.
+test.describe("commission statements month export: own tenant and branches only", () => {
+  const EXPORT = "/api/commission/statements/export";
+  const get = (c: Caller, query = "", ua = auditMarker()) =>
+    c.api.fetch(`${EXPORT}${query}`, { method: "GET", headers: { host: c.host, cookie: c.cookie, "user-agent": ua }, maxRedirects: 0 });
+
+  test("a foreign branch is 403, a missing branch is 422, and the owner's file holds none of center B's names", async ({ browser, baseURL }, info) => {
+    apiOnly(info);
+    const owner = await callerFor(browser, baseURL, CENTER_A.label, "owner");
+    try {
+      const res = await get(owner, `?month=2020-01&branchId=${CENTER_A.branch1}`);
+      expect(res.status()).toBe(200);
+      expect(res.headers()["cache-control"]).toBe("private, no-store");
+      const { unzipSync, strFromU8 } = await import("fflate");
+      const text = strFromU8(unzipSync(new Uint8Array(await res.body()))["xl/sharedStrings.xml"]);
+      expect(text).not.toContain(SEED.B.name);
+      for (const b of SEED.B.branches) expect(text).not.toContain(b.name);
+      expect((await get(owner, `?month=2020-01&branchId=${SEED.B.branches[0].id}`)).status()).toBe(403);
+      expect((await get(owner, "?month=2020-01")).status()).toBe(422);
+    } finally {
+      await owner.close();
+    }
+  });
+
+  for (const role of ["sales", "hr", "teacher"] as const) {
+    test(`${role} gets 403 (audited)`, async ({ browser, baseURL }, info) => {
+      apiOnly(info);
+      const caller = await callerFor(browser, baseURL, CENTER_A.label, role);
+      const user = seedUser(SEED.A, role);
+      try {
+        const ua = auditMarker();
+        const before = await deniedEntriesTagged(SEED.A, user.id, ua);
+        const res = await get(caller, `?month=2020-01&branchId=${CENTER_A.branch2}`, ua);
         expect(res.status()).toBe(403);
         expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
         expect(newEntries(before, await deniedEntriesTagged(SEED.A, user.id, ua))).toHaveLength(1);

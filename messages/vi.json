@@ -79,6 +79,8 @@
         "commissionRules": "Cách tính hoa hồng",
         "commission": "Hoa hồng",
         "commissionUnassigned": "Khoản thu chưa có tư vấn viên",
+        "commissionStatements": "Bảng hoa hồng",
+        "commissionApprovals": "Duyệt bảng hoa hồng",
         "tuitionOverdue": "Danh sách quá hạn",
         "tuitionTasks": "Việc cần làm",
         "tuitionPauseReturns": "Sắp hết bảo lưu",
@@ -808,6 +810,18 @@
       "assignee_not_eligible": "Người này không thể phụ trách học viên ở chi nhánh này. Vui lòng chọn người khác.",
       "assignee_unchanged": "Học viên đã có người phụ trách này. Vui lòng tải lại trang để xem thông tin mới nhất.",
       "no_active_sales": "Chi nhánh này chưa có tư vấn viên đang làm việc để chia lượt. Vui lòng chọn người phụ trách."
+    },
+    "commission_statement": {
+      "not_found": "Không tìm thấy bảng hoa hồng này.",
+      "month_future": "Tháng này chưa bắt đầu nên chưa có bảng hoa hồng.",
+      "earlier_draft": "Chi nhánh còn bảng nháp của tháng trước. Vui lòng duyệt hoặc hủy bản nháp đó trước.",
+      "earlier_month_unbuilt": "Chi nhánh còn hoa hồng tháng {month}/{year} chưa có trong bảng hoa hồng nào. Vui lòng tạo và duyệt bảng hoa hồng tháng {month}/{year} trước.",
+      "month_open": "Chỉ duyệt được bảng hoa hồng sau khi hết tháng.",
+      "tier_stale": "Thưởng bậc đã thay đổi kể từ lần tạo bảng. Vui lòng tạo lại bảng rồi duyệt.",
+      "locked": "Bảng hoa hồng này đã được duyệt và bị khóa.",
+      "stale": "Bảng hoa hồng vừa được thay đổi. Vui lòng tải lại trang.",
+      "format_invalid": "Định dạng file không hợp lệ. Vui lòng chọn Excel hoặc PDF.",
+      "export_too_large": "Tháng này có quá nhiều dòng để xuất vào một file. Vui lòng xuất từng bảng."
     },
     "renewals": {
       "not_open": "Gia hạn này không còn ở trạng thái cần theo dõi. Vui lòng tải lại trang để xem tình trạng mới nhất.",
@@ -3296,6 +3310,203 @@
       "description": "Không có đợt bảo lưu nào kết thúc trong khoảng thời gian này."
     }
   },
+  "commissionStatements": {
+    "title": "Bảng hoa hồng",
+    "titleMine": "Bảng hoa hồng của tôi",
+    "intro": "Bảng hoa hồng theo tháng của từng tư vấn viên: các dòng hoa hồng, khoản trừ do hủy thanh toán hoặc hoàn học phí, thưởng theo bậc và tổng cộng. Kế toán tạo bảng sau khi hết tháng, chủ trung tâm duyệt.",
+    "introMine": "Các bảng hoa hồng tháng của bạn đã được chủ trung tâm duyệt.",
+    "monthLabel": "tháng {month}/{year}",
+    "monthOption": "Tháng {month}/{year}",
+    "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng trước.",
+    "status": {
+      "draft": "Bản nháp",
+      "approved": "Đã duyệt"
+    },
+    "list": {
+      "filtersLabel": "Bộ lọc bảng hoa hồng",
+      "month": "Tháng",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "apply": "Xem",
+      "count": "{count} bảng hoa hồng",
+      "view": "Xem bảng",
+      "approvalsLink": "Bảng chờ duyệt",
+      "totalsRow": "Tổng cộng",
+      "columns": {
+        "salesperson": "Tư vấn viên",
+        "branch": "Chi nhánh",
+        "status": "Trạng thái",
+        "lines": "Số dòng",
+        "revenue": "Số tiền tính hoa hồng",
+        "linesTotal": "Hoa hồng các dòng",
+        "tierBonus": "Thưởng bậc",
+        "total": "Tổng cộng"
+      },
+      "empty": {
+        "title": "Chưa có bảng hoa hồng trong tháng này",
+        "description": "Kế toán hoặc chủ trung tâm tạo bảng sau khi hết tháng.",
+        "descriptionBuild": "Chọn “Tạo bảng hoa hồng” để tạo bảng cho chi nhánh này.",
+        "mineTitle": "Chưa có bảng hoa hồng nào được duyệt trong tháng này",
+        "mineDescription": "Bảng hiện ở đây sau khi chủ trung tâm duyệt."
+      },
+      "exportMonth": "Xuất Excel cả tháng"
+    },
+    "build": {
+      "button": "Tạo bảng hoa hồng",
+      "title": "Tạo bảng hoa hồng {month}",
+      "intro": "Tạo hoặc cập nhật bảng hoa hồng của chi nhánh {branch} cho {month}. Các dòng hoa hồng phát sinh đến hết tháng, kể cả dòng đến muộn của tháng trước, sẽ được đưa vào bảng nháp.",
+      "branch": "Chi nhánh",
+      "confirm": "Tạo bảng",
+      "cancel": "Hủy",
+      "working": "Đang tạo bảng…",
+      "done": "Đã tạo {created} bảng mới và cập nhật {rebuilt} bảng. Có {added} dòng mới được đưa vào bảng.",
+      "nothing": "Không có dòng hoa hồng nào cần đưa vào bảng trong tháng này."
+    },
+    "detail": {
+      "back": "Tất cả bảng hoa hồng",
+      "heading": "Bảng hoa hồng {month}",
+      "fields": {
+        "month": "Tháng",
+        "branch": "Chi nhánh",
+        "salesperson": "Tư vấn viên",
+        "status": "Trạng thái",
+        "builtAt": "Cập nhật lúc",
+        "approvedBy": "Người duyệt",
+        "approvedAt": "Duyệt lúc"
+      },
+      "totals": {
+        "label": "Tổng hợp",
+        "lines": "Số dòng",
+        "revenue": "Số tiền tính hoa hồng",
+        "linesTotal": "Hoa hồng các dòng",
+        "tierBonus": "Thưởng bậc",
+        "total": "Tổng cộng"
+      },
+      "tier": {
+        "none": "Chưa đạt bậc nào",
+        "percent": "Bậc từ {threshold}: {percent}% trên toàn bộ số tiền tính hoa hồng",
+        "fixed": "Bậc từ {threshold}: thưởng {amount}",
+        "hidden": "Đã đạt một bậc thưởng"
+      },
+      "lines": {
+        "title": "Các dòng hoa hồng",
+        "empty": "Bảng này chưa có dòng hoa hồng nào."
+      },
+      "carriedOver": "Chuyển từ tháng trước",
+      "moved": "Học viên đã chuyển chi nhánh",
+      "newLines": "Có {count} dòng hoa hồng mới kể từ lần tạo gần nhất. Tạo lại bảng để đưa các dòng này vào.",
+      "draftNote": "Đây là bản nháp, chưa được chủ trung tâm duyệt.",
+      "lockedNote": "Bảng đã duyệt và bị khóa, không thể thay đổi.",
+      "columns": {
+        "date": "Ngày",
+        "kind": "Loại",
+        "student": "Học viên",
+        "course": "Khóa học",
+        "receipt": "Phiếu thu",
+        "enrolmentKind": "Mới/Gia hạn",
+        "base": "Số tiền tính",
+        "rate": "Tỷ lệ",
+        "fixed": "Số tiền cố định",
+        "amount": "Hoa hồng",
+        "carriedOver": "Chuyển từ tháng trước"
+      },
+      "rate": "{percent}%",
+      "none": "–"
+    },
+    "kinds": {
+      "payment": "Thu tiền",
+      "payment_void": "Hủy thanh toán",
+      "refund": "Hoàn học phí"
+    },
+    "enrolmentKinds": {
+      "new": "Mới",
+      "renewal": "Gia hạn"
+    },
+    "rebuild": {
+      "button": "Tạo lại bảng",
+      "title": "Tạo lại bảng hoa hồng",
+      "intro": "Đưa các dòng hoa hồng mới vào bảng nháp này và tính lại thưởng bậc.",
+      "confirm": "Tạo lại",
+      "done": "Đã tạo lại bảng. Có {added} dòng mới được đưa vào."
+    },
+    "discard": {
+      "button": "Hủy bản nháp",
+      "title": "Hủy bản nháp này?",
+      "intro": "{count} dòng hoa hồng sẽ được trả về trạng thái chưa vào bảng. Bạn có thể tạo bảng mới sau.",
+      "confirm": "Hủy bản nháp",
+      "cancel": "Giữ lại",
+      "done": "Đã hủy bản nháp. {count} dòng hoa hồng đã được trả lại."
+    },
+    "approve": {
+      "button": "Duyệt bảng",
+      "title": "Duyệt bảng hoa hồng này?",
+      "intro": "Sau khi duyệt, bảng bị khóa và tư vấn viên xem được bảng của mình. Tổng cộng: {total}.",
+      "confirm": "Duyệt bảng",
+      "cancel": "Chưa duyệt",
+      "monthOpen": "Chỉ duyệt được sau khi hết {month}.",
+      "done": "Đã duyệt bảng hoa hồng.",
+      "working": "Đang xử lý…"
+    },
+    "approvals": {
+      "title": "Duyệt bảng hoa hồng",
+      "intro": "Các bảng nháp của những tháng đã kết thúc, tháng cũ nhất ở trên. Mở từng bảng để xem các dòng trước khi duyệt.",
+      "count": "{count} bảng chờ duyệt",
+      "view": "Xem và duyệt",
+      "empty": {
+        "title": "Không có bảng nào chờ duyệt",
+        "description": "Các bảng nháp của tháng đã kết thúc sẽ hiện ở đây."
+      }
+    },
+    "export": {
+      "excel": "Xuất Excel",
+      "pdf": "Xuất PDF",
+      "title": "Bảng hoa hồng tháng {month}",
+      "draftMark": "Bản nháp",
+      "sheets": {
+        "summary": "Tổng hợp",
+        "detail": "Chi tiết"
+      },
+      "fields": {
+        "center": "Trung tâm",
+        "branch": "Chi nhánh",
+        "salesperson": "Tư vấn viên",
+        "month": "Tháng",
+        "status": "Trạng thái",
+        "approvedBy": "Người duyệt",
+        "approvedAt": "Duyệt lúc",
+        "lineCount": "Số dòng",
+        "revenue": "Số tiền tính hoa hồng",
+        "linesTotal": "Hoa hồng các dòng",
+        "tierBonus": "Thưởng bậc",
+        "total": "Tổng cộng"
+      },
+      "columns": {
+        "date": "Ngày",
+        "kind": "Loại",
+        "student": "Học viên",
+        "course": "Khóa học",
+        "receipt": "Số phiếu thu",
+        "enrolmentKind": "Mới/Gia hạn",
+        "base": "Số tiền tính",
+        "rate": "Tỷ lệ",
+        "fixed": "Số tiền cố định",
+        "amount": "Hoa hồng",
+        "carriedOver": "Chuyển từ tháng trước",
+        "salesperson": "Tư vấn viên",
+        "status": "Trạng thái",
+        "lineCount": "Số dòng",
+        "revenue": "Số tiền tính hoa hồng",
+        "linesTotal": "Hoa hồng các dòng",
+        "tierBonus": "Thưởng bậc",
+        "total": "Tổng cộng"
+      },
+      "carriedOverMark": "Có",
+      "totalsRow": "Tổng cộng",
+      "tierPercent": "từ {threshold}: {percent}% trên toàn bộ",
+      "tierFixed": "từ {threshold}: thưởng {amount}",
+      "tierHidden": "Đã đạt một bậc"
+    }
+  },
   "commissionRules": {
     "title": "Cách tính hoa hồng",
     "intro": "Quy định cách tính hoa hồng cho từng chi nhánh: phần trăm trên khoản thu, số tiền cố định cho mỗi ghi danh và thưởng theo bậc doanh thu tháng. Mỗi thay đổi áp dụng từ tháng bạn chọn.",
@@ -4001,7 +4212,7 @@
     "introMine": "Hoa hồng từ các khoản thu trên ghi danh bạn phụ trách. Hủy thanh toán hoặc hoàn học phí sẽ trừ lại hoa hồng trong tháng xảy ra việc đó.",
     "introTeam": "Hoa hồng của từng tư vấn viên trong tháng, gồm cả các khoản đã trừ do hủy thanh toán hoặc hoàn học phí.",
     "monthLabel": "tháng {month}/{year}",
- "monthOption": "Tháng {month}/{year}",
+    "monthOption": "Tháng {month}/{year}",
     "filters": {
       "label": "Bộ lọc hoa hồng",
       "month": "Tháng",
@@ -4017,7 +4228,7 @@
       "base": "Số tiền tính hoa hồng",
       "lines": "Số dòng"
     },
-    "pending": "Có {count} khoản thu hoặc hoàn tiền đang được tính hoa hồng. Số liệu sẽ cập nhật trong khoảng 5 phút.",
+    "pending": "Có {count} khoản thu hoặc hoàn học phí đang được tính hoa hồng. Số liệu sẽ cập nhật trong khoảng 5 phút.",
     "kinds": {
       "payment": "Thu tiền",
       "payment_void": "Hủy thanh toán",
@@ -4025,7 +4236,7 @@
     },
     "enrolmentKinds": {
       "new": "Ghi danh mới",
-      "renewal": "Tái ghi danh"
+      "renewal": "Gia hạn"
     },
     "columns": {
       "date": "Ngày",

@@ -163,6 +163,15 @@ export const PERMISSION_RESOURCES = [
    * branches, branch managers and accountants. Sales, HR and teachers: none. Never written.
    */
   "commission_unassigned",
+  /**
+   * Monthly commission statements (issue #153, defaults rows 34, 179, 180). Read: owner all, branch managers
+   * and accountants their branches (drafts included), sales `own` (the database shows them approved ones
+   * only; pass `subjectUserId`). Write = build and discard: owner and accountant (app_commission_build_statements,
+   * commission_statement policies). HR and teachers: none.
+   */
+  "commission_statements",
+  /** Approving a statement (issue #153 AC2): the owner only (commission_statement_guard). Read = the approvals list. */
+  "commission_statement_approval",
   /** Staff accounts, roles and branch assignments. */
   "users",
 ] as const;
@@ -363,6 +372,12 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   commission_rules: { read: OFFICE, write: OWNER_ONLY },
   // Issue #152 AC4, defaults rows 165 and 168: informational, read-only; sales, HR and teachers: 403.
   commission_unassigned: { read: { owner: "all", branch_manager: "branch", accountant: "branch" }, write: {} },
+  // Issue #153 AC1-AC4, defaults rows 34, 179, 180. See the resource's comment.
+  commission_statements: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
+    write: { owner: "all", accountant: "branch" },
+  },
+  commission_statement_approval: { read: OWNER_ONLY, write: OWNER_ONLY },
   users: { read: OWNER_ONLY, write: OWNER_ONLY },
 };
 
@@ -375,7 +390,7 @@ export type PermissionContext = {
 };
 
 /** Resources where `ownRows` cannot stand in for the row's owner: pay and commission. */
-const OWN_ROWS_FORBIDDEN: ReadonlySet<PermissionResource> = new Set<PermissionResource>(["teacher_pay", "commission"]);
+const OWN_ROWS_FORBIDDEN: ReadonlySet<PermissionResource> = new Set<PermissionResource>(["teacher_pay", "commission", "commission_statements"]);
 
 export type PermissionTarget = {
   /**

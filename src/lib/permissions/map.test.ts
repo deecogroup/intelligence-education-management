@@ -316,6 +316,31 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["settings/commission-rules"]).toEqual({ action: "read", resource: "commission_rules" });
   });
 
+  it("commission statements (issue #153, rows 34, 179, 180): read by the commission readers, build and discard by owner and accountant, approval by the owner only", () => {
+    expect(allowed("commission_statements", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("commission_statements", "write")).toEqual(["owner", "accountant"]);
+    expect(allowed("commission_statement_approval", "read")).toEqual(["owner"]);
+    expect(allowed("commission_statement_approval", "write")).toEqual(["owner"]);
+    for (const role of ["hr", "teacher"] as const) {
+      expect(() => authorize(ctx(role), "read", "commission_statements", X)).toThrow(ForbiddenError);
+    }
+    // Sales: own rows only, and only with the statement's salesperson named (ownRows never stands in).
+    expect(() => authorize(ctx("sales"), "read", "commission_statements", X)).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("sales"), "read", "commission_statements", X, { ownRows: true })).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("sales"), "read", "commission_statements", X, { subjectUserId: ctx("sales").userId })).not.toThrow();
+    expect(() => authorize(ctx("sales"), "read", "commission_statements", X, { subjectUserId: "00000000-0000-4000-8000-0000000000ff" })).toThrow(ForbiddenError);
+    for (const role of ["branch_manager", "sales", "hr", "teacher"] as const) {
+      expect(can(ctx(role), "write", "commission_statements", X)).toBe(false);
+    }
+    for (const role of ["branch_manager", "accountant", "sales", "hr", "teacher"] as const) {
+      expect(can(ctx(role), "write", "commission_statement_approval", X)).toBe(false);
+      expect(can(ctx(role), "read", "commission_statement_approval", X)).toBe(false);
+    }
+    expect(can(ctx("accountant"), "write", "commission_statements", Y)).toBe(false);
+    expect(STAFF_SECTION_PERMISSIONS["commission/statements"]).toEqual({ action: "read", resource: "commission_statements" });
+    expect(STAFF_SECTION_PERMISSIONS["commission/approvals"]).toEqual({ action: "read", resource: "commission_statement_approval" });
+  });
+
   it("unassigned commission payments (issue #152, defaults rows 165, 168): owner, branch managers and accountants of the branch read; nobody writes; sales, HR and teachers 403", () => {
     expect(allowed("commission_unassigned", "read")).toEqual(["owner", "branch_manager", "accountant"]);
     expect(allowed("commission_unassigned", "write")).toEqual([]);

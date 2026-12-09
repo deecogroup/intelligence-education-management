@@ -91,7 +91,12 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "renewal.closed",
         "renewal.contacted",
         "renewal.updated",
-        // 0071 (#169): the students report's lists and file, read by the same readers as renewals.
+        // 0072 (#153): statements carry commission totals (commission family).
+        "commission_statement.built",
+        "commission_statement.discarded",
+        "commission_statement.approved",
+        "commission_statement.exported",
+        // 0074 (#169): the students report's lists and file, read by the same readers as renewals.
         "student_report.list_viewed",
         "student_report.exported",
       ].sort(),

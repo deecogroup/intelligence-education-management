@@ -648,7 +648,10 @@ describe("commission_statement (AC3, #153)", () => {
       const accountantApproves = await fails(tx, sql`update commission_statement set status = 'approved' where id = ${s.id}`);
       // A line joins the draft of its month (or later); not an earlier month's statement.
       const [line] = await rows<{ id: string; earned_on: string }>(tx, sql`select id, earned_on::text from commission_line where branch_id = ${B2}`);
-      const early = await fails(tx, sql`update commission_line set statement_id = (select id from commission_statement where branch_id = ${B2} and period_month = '2026-11-01') where id = ${line.id}`);
+      // An open (draft) statement of an earlier month than the line's: the line cannot join it. (The seed has only
+      // approved statements, which would refuse with the lock instead.)
+      await tx.execute(sql`insert into commission_statement (tenant_id, branch_id, sales_user_id, period_month) values (${A.id}, ${B2}, ${SALES}, '2026-11-01')`);
+      const early = await fails(tx, sql`update commission_line set statement_id = (select id from commission_statement where branch_id = ${B2} and sales_user_id = ${SALES} and period_month = '2026-11-01') where id = ${line.id}`);
       await tx.execute(sql`update commission_line set statement_id = ${s.id} where id = ${line.id}`);
       await as(tx, ctx("sales"));
       const salesDraft = await count(tx, "commission_statement");
@@ -1357,7 +1360,7 @@ describe("rollback of 0064 (drizzle/down/0064_commission_reversal_fix.sql)", () 
                        ALTER TABLE commission_accrual_job DISABLE TRIGGER commission_accrual_job_guard;`);
       await tx`insert into commission_accrual_job (tenant_id, branch_id, refund_id, event, paid_before_vnd)
                values (${A.id}, ${refund.branch_id}, ${refund.id}, 'refund_recorded', 1000000000000)`;
-      await tx.unsafe(ROLLBACK_0064); // newest first: 0071, 0070, 0068, 0067, then 0064
+      await tx.unsafe(ROLLBACK_0064); // newest first: 0074, 0072, 0070, 0068, 0067, then 0064
       return "ran";
     });
     expect((err as Error).message).toMatch(/resolve by hand before rolling back 0064/);
@@ -1366,9 +1369,9 @@ describe("rollback of 0064 (drizzle/down/0064_commission_reversal_fix.sql)", () 
   it("restores 0057's accrual job verbatim, the old check and no index; the up file restores them", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await tx.unsafe(ROLLBACK_0064); // newest first: 0071, 0070, 0068, 0067, then 0064
+      await tx.unsafe(ROLLBACK_0064); // newest first: 0074, 0072, 0070, 0068, 0067, then 0064
       const down = await state(tx);
-      await tx.unsafe(REAPPLY_0064); // 0064, 0067, 0068, 0070, then 0071
+      await tx.unsafe(REAPPLY_0064); // 0064, 0067, 0068, 0070, 0072, then 0074
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

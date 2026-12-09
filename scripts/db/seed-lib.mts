@@ -375,6 +375,15 @@ async function seedGrowth(tx: Tx, t: SeedTenant): Promise<void> {
   await tx.insert(salesTarget).values(g.salesTargets.map((x) => ({ ...x, tenantId })));
   await tx.insert(commissionRule).values(g.commissionRules.map((r) => ({ ...r, tenantId })));
   await tx.insert(commissionStatement).values(g.commissionStatements.map((x) => ({ ...x, tenantId })));
+  // Approved by the owner (the guard stamps who and when): final, so no seeded draft blocks building a month (#153).
+  await tx.execute(sql`update commission_statement set status = 'approved', version = version + 1 where tenant_id = ${tenantId} and status = 'draft'`);
+}
+
+/** The instant the current month starts in Asia/Ho_Chi_Minh (UTC+7, no daylight saving). */
+function startOfMonthInVietnam(nowMs: number): number {
+  const offset = 7 * 3600 * 1000;
+  const local = new Date(nowMs + offset);
+  return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - offset;
 }
 
 /**
@@ -395,7 +404,11 @@ async function seedPayments(tx: Tx, t: SeedTenant): Promise<void> {
     );
     // Payments name no instalment (#84): the allocation applies this one to instalment 1.
     const first = ordered[0];
-    const paidAt = new Date(Date.now() - 24 * 3600 * 1000);
+    // Yesterday, but never before the 1st of the current month in the center's time zone
+    // (Asia/Ho_Chi_Minh, UTC+7 all year): the commission lines then belong to the current month,
+    // for which no seeded salesperson has a statement, so building it is never refused as
+    // "an earlier month was skipped" (0072 commission_statement_earlier_month_unbuilt, #153).
+    const paidAt = new Date(Math.max(Date.now() - 24 * 3600 * 1000, startOfMonthInVietnam(Date.now())));
     await tx.execute(
       sql`select * from app_record_payment(${p.enrolmentId}::uuid, ${first.amountVnd}::bigint, ${p.method},
                                            ${paidAt.toISOString()}::timestamptz, null::text, false, ${p.idempotencyKey}::uuid)`,
@@ -486,7 +499,7 @@ async function seedWeek4(tx: Tx, t: SeedTenant): Promise<void> {
             ${x.effectiveOn}::date, ${x.reason}, null::text, null::timestamptz, ${x.idempotencyKey}::uuid)`,
     );
   }
-  // Students report (#169, 0071): the seeded leaver (status `left`) is at branch 2, so the last
+  // Students report (#169, 0074): the seeded leaver (status `left`) is at branch 2, so the last
   // branch-1 student enrolled by hand leaves (reason `schedule`) and comes back. The trigger keeps
   // a closed student_leaving row at branch 1, so every branch has one; the status stays `enrolled`.
   const b1 = t.branches[0].id;

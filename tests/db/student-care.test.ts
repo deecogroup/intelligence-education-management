@@ -710,7 +710,7 @@ describe("rollback of 0022", () => {
         seen.linksBefore = (await tx`select count(*)::int as n from class_session where syllabus_lesson_id is not null`)[0].n;
         await tx`alter table class_session force row level security`;
         seen.before = await state();
-        await tx.unsafe(ROLLBACK_0063); // newest first (0071, 0070, 0068, 0067, 0064, then 0063): 0063's absence_conversation references absence_report
+        await tx.unsafe(ROLLBACK_0063); // newest first (0074, 0072, 0070, 0068, 0067, 0064, then 0063): 0063's absence_conversation references absence_report
         await tx.unsafe(down37);
         await tx.unsafe(down25);
         await tx.unsafe(downSql);
@@ -722,7 +722,7 @@ describe("rollback of 0022", () => {
         seen.up = await state();
         await tx.unsafe(up25);
         await tx.unsafe(up37);
-        await tx.unsafe(REAPPLY_0063); // 0063, 0064, 0067, 0068, 0070, then 0071
+        await tx.unsafe(REAPPLY_0063); // 0063, 0064, 0067, 0068, 0070, 0072, then 0074
         throw new Rollback();
       });
     } catch (e) {

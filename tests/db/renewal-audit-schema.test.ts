@@ -204,7 +204,7 @@ describe("rollback of 0068 (drizzle/down/0068_renewal_audit.sql)", () => {
       await tx.unsafe(CLEAR);
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', ${action}, 'renewal', ${crypto.randomUUID()})`;
-      await tx.unsafe(ROLLBACK_0070); // newest first: 0071 (#169), 0070 (finance report audit action, #270), then 0068
+      await tx.unsafe(ROLLBACK_0070); // newest first: 0074 (students report, #169), 0072 (commission statements, #153), 0070 (finance report audit action, #270), then 0068
       await tx.unsafe(DOWN_0068);
       return "ran";
     });
@@ -215,7 +215,8 @@ describe("rollback of 0068 (drizzle/down/0068_renewal_audit.sql)", () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(CLEAR);
       const before = await state(tx);
-      await tx.unsafe(ROLLBACK_0070); // newest first: 0071, then 0070 (restores 0068's list and function), then 0068
+      await tx.unsafe(ROLLBACK_0070); // newest first, as `pnpm db:rollback` would: 0074, 0072, 0070 (restores 0068's list and function), then 0068
+      const at0068 = await state(tx);
       await tx.unsafe(DOWN_0068);
       const down = await state(tx);
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`); // reach the CHECK, not the tenant policy
@@ -226,12 +227,16 @@ describe("rollback of 0068 (drizzle/down/0068_renewal_audit.sql)", () => {
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       await tx.unsafe(UP_0068);
-      await tx.unsafe(REAPPLY_0070); // 0070, then 0071
-      return { before, down, refused, up: await state(tx) };
+      await tx.unsafe(REAPPLY_0070); // 0070, 0072, then 0074
+      return { before, at0068, down, refused, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
     expect(out.before.actions).toContain("'renewal.contacted'");
     expect(out.before).toMatchObject({ cat: "tuition", fee: "tuition", rule: "commission" });
+    expect(out.at0068.actions).toContain("'renewal.contacted'");
+    expect(out.at0068.actions).not.toContain("commission_statement");
+    expect(out.at0068.actions).not.toContain("finance_report");
+    expect(out.at0068).toMatchObject({ cat: "tuition", fee: "tuition", rule: "commission" });
     expect(out.down.actions).not.toContain("renewal");
     expect(out.down.actions).toContain("'lead.assigned'");
     expect(out.down).toMatchObject({ cat: null, fee: "tuition", rule: "commission" });
@@ -248,7 +253,7 @@ describe("rollback of 0068 (drizzle/down/0068_renewal_audit.sql)", () => {
       await tx.unsafe(ROLLBACK_0059);
       const down = await state(tx);
       await tx.unsafe(UP_0059);
-      await tx.unsafe(UP_0060); // 0060, 0061, 0063, 0064, 0067, 0068, 0070, then 0071
+      await tx.unsafe(UP_0060); // 0060, 0061, 0063, 0064, 0067, 0068, 0070, 0072, then 0074
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -257,7 +262,7 @@ describe("rollback of 0068 (drizzle/down/0068_renewal_audit.sql)", () => {
     expect(out.up).toEqual(out.before);
   });
 
-  it("ROLLBACK_0068 clears the renewal entries and leaves 0067's list (= 0061's)", async () => {
+  it("ROLLBACK_0068 (0074, 0072 and 0070 first) clears the renewal entries and leaves 0067's list (= 0061's)", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx`alter table audit_log no force row level security`;
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)

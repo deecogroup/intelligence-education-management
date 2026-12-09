@@ -52,6 +52,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `commission` | Hoa hồng | | |
 | `commissionRule` | Cách tính hoa hồng | Công thức | |
 | `commissionStatement` | Bảng hoa hồng | | Monthly, per salesperson. |
+| `statementDraft` / `statementApproved` | Bản nháp / Đã duyệt | Chưa duyệt, Chốt | Status of a commission statement. A draft is shown with the words "Bản nháp" on screen and on the PDF; an approved statement is locked. Verb: Duyệt (see `approval`); "Tạo bảng" builds a month, "Tạo lại bảng" rebuilds a draft, "Hủy bản nháp" discards it. |
 | `tier` | Bậc | | Commission tiers. A set of tiers that start in the same month is a "bảng bậc" (never "bộ bậc"). |
 | `leaderboard` | Bảng xếp hạng | | |
 | `conversionRate` | Tỷ lệ chuyển đổi | | |
