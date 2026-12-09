@@ -77,6 +77,36 @@ async function shot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`, fullPage: true });
 }
 
+/**
+ * At 375 px every table is stacked cards: no table container scrolls sideways, and every cell (the line amounts and the
+ * "Chưa có đơn giá" badge among them) lies inside the viewport. The desktop keeps the plain table.
+ */
+async function expectFitsPhone(page: Page, info: TestInfo) {
+  if (isDesktop(info)) return;
+  await expect(page.locator('[data-slot="table-container"]').first()).toBeVisible();
+  const r = await page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const containers = [...document.querySelectorAll<HTMLElement>('[data-slot="table-container"]')];
+    const cells = [...document.querySelectorAll<HTMLElement>('[data-slot="table"] td')];
+    return {
+      overflowing: containers.filter((c) => c.scrollWidth > c.clientWidth).length,
+      pageOverflow: document.documentElement.scrollWidth > vw,
+      offscreen: cells.filter((c) => c.getBoundingClientRect().right > vw + 0.5 || c.getBoundingClientRect().left < -0.5).length,
+      headVisible: [...document.querySelectorAll<HTMLElement>('[data-slot="table"] thead')].filter((h) => getComputedStyle(h).position !== "absolute").length,
+      cells: cells.length,
+    };
+  });
+  expect(r.cells).toBeGreaterThan(0);
+  expect(r).toMatchObject({ overflowing: 0, pageOverflow: false, offscreen: 0, headVisible: 0 });
+  for (const id of ["payroll-line-amount", "payroll-line-unpriced"]) {
+    for (const el of await page.getByTestId(id).all()) {
+      const box = (await el.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(375);
+    }
+  }
+}
+
 const periodUrl = (baseURL: string | undefined, periodId: string) => centerUrl(baseURL, CENTER_A.label, `/staff/payroll/${periodId}`);
 const statementUrl = (baseURL: string | undefined, periodId: string, teacherId: string) => centerUrl(baseURL, CENTER_A.label, `/staff/payroll/${periodId}/teachers/${teacherId}`);
 const teacherRow = (page: Page, name: string) => page.getByTestId("payroll-teacher-row").filter({ hasText: name });
@@ -107,6 +137,7 @@ test("the owner opens a period, calculates and fixes an unpriced line with a rat
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/payroll"));
   await expect(page.getByRole("heading", { level: 1, name: "Bảng lương" })).toBeVisible();
+  await expectFitsPhone(page, info);
   await shot(page, info, "periods");
 
   // Open the period (the dialog proposes dates; the owner types the test's month).
@@ -146,6 +177,7 @@ test("the owner opens a period, calculates and fixes an unpriced line with a rat
   await expect(rowS.getByTestId("payroll-unpriced-flag")).toHaveCount(0);
   await expect(page.getByTestId("payroll-grand-total")).toContainText(/^650\.000/);
   await expect(page.getByTestId("payroll-unpriced-warning")).toContainText("1 dòng chưa có đơn giá");
+  await expectFitsPhone(page, info);
   await shot(page, info, "period");
 
   // Stored lines agree: cancelled and untaught sessions are not paid; the covered session is on S only.
@@ -174,6 +206,7 @@ test("the owner opens a period, calculates and fixes an unpriced line with a rat
   await expect(lineS.getByTestId("payroll-line-amount")).toContainText(/^450\.000/);
   await expect(page.getByTestId("payroll-total")).toContainText(/^450\.000/);
   await expect(page.getByTestId("payroll-unpriced-warning")).toHaveCount(0);
+  await expectFitsPhone(page, info);
   await shot(page, info, "teacher-substitute");
 
   // The class teacher's statement: no covered session, the branch 2 line has no rate and is flagged.
@@ -191,6 +224,7 @@ test("the owner opens a period, calculates and fixes an unpriced line with a rat
   await expect(b2.getByTestId("payroll-part-total")).toContainText(/^0/);
   await expect(page.getByTestId("payroll-unpriced-warning")).toContainText("1 buổi chưa có đơn giá");
   await expect(page.getByTestId("payroll-total")).toContainText(/^200\.000/);
+  await expectFitsPhone(page, info);
   await shot(page, info, "teacher-unpriced");
   // The warning links to the teacher's pay rates.
   await expect(page.getByTestId("payroll-pay-rates-link")).toHaveAttribute("href", `/staff/teachers/${p.teacherId}/pay-rates`);
@@ -293,6 +327,7 @@ test("a branch manager reads only their own branch's parts, read-only", async ({
   await expect(page.getByText(B2.name)).toHaveCount(0);
   await expect(page.getByText(/330\.000/)).toHaveCount(0);
   await expect(page.getByTestId("payroll-total")).toContainText(/^210\.000/);
+  await expectFitsPhone(page, info);
   await shot(page, info, "branch-manager");
 });
 
