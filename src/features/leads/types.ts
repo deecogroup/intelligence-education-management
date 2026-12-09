@@ -46,6 +46,11 @@ export type LeadRow = {
   /** Label: `name ?? t("leads.sources." + systemKey)`. */
   source: LeadSourceRef | null;
   assignedUser: { id: string; fullName: string } | null;
+  /**
+   * The lead is open and its salesperson can no longer take it (disabled, or no longer at the
+   * branch): it shows under "unassigned" with a "has left" badge (#109 AC4, defaults row 153).
+   */
+  assigneeInactive: boolean;
   nextFollowUpDate: string | null;
   /** The lead's current note (the last one saved), or null. */
   note: string | null;
@@ -76,8 +81,30 @@ export type LeadFormOptions = {
   sources: LeadSourceRef[];
   /** Enabled stages, in pipeline order. */
   stages: LeadStage[];
-  /** For the salesperson filter. */
-  salespeople: { id: string; fullName: string }[];
+  /**
+   * Users who may be a lead's salesperson (active sales and branch managers of the branch, the
+   * owner), with the visible branches where each is eligible (#109): pickers offer only those at
+   * the lead's branch.
+   */
+  salespeople: { id: string; fullName: string; branchIds: string[] }[];
+  /** `leads.assignment_mode` (defaults row 7). */
+  assignmentMode: "round_robin" | "manual";
+};
+
+/** The salespeople a lead of `branchId` may be given to. */
+export function salespeopleAt(
+  salespeople: LeadFormOptions["salespeople"],
+  branchId: string,
+) {
+  return salespeople.filter((p) => p.branchIds.includes(branchId));
+}
+
+/** A lead's salesperson on the student profile. */
+export type LeadAssignment = {
+  branchId: string;
+  version: number;
+  assignedUser: { id: string; fullName: string } | null;
+  assigneeInactive: boolean;
 };
 
 export type LeadHistoryUser = { id: string; fullName: string };

@@ -75,6 +75,15 @@ async function refused(fn: () => Promise<unknown>): Promise<unknown> {
   return null;
 }
 
+/** A fake sales user of center A at the given branches (inside the test's rolled-back transaction). */
+async function salesAt(tx: Tx, branchIds: string[]): Promise<string> {
+  const id = `00000000-0000-4000-8000-0000000f277${branchIds.length}`;
+  await tx.execute(sql`insert into app_user (id, tenant_id, email, full_name, role, status)
+                       values (${id}, ${A.id}, ${`sales.transfer${branchIds.length}@mau-a.example`}, ${"Tư vấn chuyển cơ sở (Mẫu)"}, 'sales', 'active')`);
+  for (const b of branchIds) await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${A.id}, ${id}, ${b})`);
+  return id;
+}
+
 /** A complete request that carries nothing and releases nothing (always valid for an active enrolment with a fee at the target). */
 const body = (enrolmentId: string, over: Record<string, unknown> = {}) => ({
   enrolmentId,
@@ -350,6 +359,61 @@ describe("a branch transfer (AC2, AC3)", () => {
       expect(ev.n).toBe(1);
       const aud = await rows<{ data: Record<string, unknown> }>(tx, sql`select data from audit_log where action = 'enrolment.transferred' and data->>'fromEnrolmentId' = ${E1.id}`);
       expect(aud[0].data).toMatchObject({ enquiryMoved: true, enquiryUnassigned: true });
+    });
+  });
+
+  it("a salesperson only at the old branch: the lead is unassigned at the new one, with its history row and a lead.assigned entry (defaults row 157, #277)", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const sales = { id: await salesAt(tx, [B1]) };
+      await tx.execute(sql`insert into lead (tenant_id, student_id, branch_id, stage, assigned_user_id) values (${A.id}, ${E1.studentId}, ${B1}, 'enquiry', ${sales.id})`);
+      const { request } = await proposed(tx, ctx("owner"), E1.id, { toBranchId: B2 });
+      const done = await transfer(tx, ctx("owner"), request);
+      if (!done.ok) throw new Error(JSON.stringify(done.error));
+      const [l] = await rows<{ branch_id: string; assigned_user_id: string | null }>(tx, sql`select branch_id, assigned_user_id from lead where student_id = ${E1.studentId}`);
+      expect(l).toEqual({ branch_id: B2, assigned_user_id: null });
+      const ev = await rows<{ id: string; from_user_id: string | null; to_user_id: string | null; by_user_id: string }>(
+        tx,
+        sql`select id, from_user_id, to_user_id, by_user_id from lead_stage_event where student_id = ${E1.studentId} and kind = 'assignment'`,
+      );
+      expect(ev).toEqual([{ id: expect.any(String), from_user_id: sales.id, to_user_id: null, by_user_id: user("owner").id }]);
+      const aud = await rows<{ branch_id: string; entity_type: string; data: Record<string, unknown> }>(
+        tx,
+        sql`select branch_id, entity_type, data from audit_log where action = 'lead.assigned' and entity_id = ${E1.studentId}`,
+      );
+      expect(aud).toEqual([
+        { branch_id: B2, entity_type: "student", data: { eventId: ev[0].id, fromUserId: sales.id, toUserId: null, mode: "transfer", memoSet: false } },
+      ]);
+    });
+  });
+
+  it("a salesperson who works at both branches keeps the lead: no history row, no lead.assigned entry", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const sales = { id: await salesAt(tx, [B1, B2]) };
+      await tx.execute(sql`insert into lead (tenant_id, student_id, branch_id, stage, assigned_user_id) values (${A.id}, ${E1.studentId}, ${B1}, 'enquiry', ${sales.id})`);
+      const { request } = await proposed(tx, ctx("owner"), E1.id, { toBranchId: B2 });
+      const done = await transfer(tx, ctx("owner"), request);
+      if (!done.ok) throw new Error(JSON.stringify(done.error));
+      const [l] = await rows<{ branch_id: string; assigned_user_id: string | null }>(tx, sql`select branch_id, assigned_user_id from lead where student_id = ${E1.studentId}`);
+      expect(l).toEqual({ branch_id: B2, assigned_user_id: sales.id });
+      const [ev] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from lead_stage_event where student_id = ${E1.studentId} and kind = 'assignment'`);
+      expect(ev.n).toBe(0);
+      const [assigned] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from audit_log where action = 'lead.assigned' and entity_id = ${E1.studentId}`);
+      expect(assigned.n).toBe(0);
+      const aud = await rows<{ data: Record<string, unknown> }>(tx, sql`select data from audit_log where action = 'enrolment.transferred' and data->>'fromEnrolmentId' = ${E1.id}`);
+      expect(aud).toHaveLength(2);
+      expect(aud.every((a) => a.data.enquiryMoved === true && a.data.enquiryUnassigned === false)).toBe(true);
+    });
+  });
+
+  it("the database alone refuses the lead's move while its salesperson does not work at the new branch (lead_assignee): the service unassigns first", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const sales = { id: await salesAt(tx, [B1]) };
+      await tx.execute(sql`insert into lead (tenant_id, student_id, branch_id, stage, assigned_user_id) values (${A.id}, ${E1.studentId}, ${B1}, 'enquiry', ${sales.id})`);
+      await tx.execute(sql`select * from app_transfer_enrolment(${E1.id}::uuid, ${SHARED.id}::uuid, ${B2}::uuid, ${TODAY}::date, ${TODAY}::date, null::integer, null::bigint, null::uuid, 0::bigint, 0::bigint, 0::integer, null::text, ${randomUUID()}::uuid)`);
+      await tx.execute(sql`savepoint s`);
+      const err = (await refused(() => tx.execute(sql`update lead set branch_id = ${B2}::uuid where student_id = ${E1.studentId}`))) as { cause?: { code?: string; constraint_name?: string } } | null;
+      await tx.execute(sql`rollback to savepoint s`);
+      expect(err?.cause).toMatchObject({ code: "23514", constraint_name: "lead_assignee" });
     });
   });
 

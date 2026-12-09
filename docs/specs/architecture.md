@@ -4134,7 +4134,7 @@ branch; never names, phones or note text; keys avoid "lead" and "note", which th
 
 | Action | Metadata |
 |---|---|
-| `lead.created` | `stage` (`enquiry`), `sourceId` \| null, `assignedUserId` \| null, `followUpSet`, `memoSet` (a note was given) |
+| `lead.created` | `stage` (`enquiry`), `sourceId` \| null, `assignedUserId` \| null (the final value), `followUpSet`, `memoSet` (a note was given), `assignment` (`self` \| `chosen` \| `round_robin` \| `none`, #109) |
 | `lead.moved` | `eventId` (the `lead_stage_event` row), `fromStage`, `toStage`, `lostReason` \| null, `automatic` (markLeadEnrolled), `memoSet`, `followUpChanged` |
 | `lead.list_viewed` | `rows` (count shown), `view` `board` \| `list`, `filtered`; entity and branch as `student.list_viewed` (the branch listed, or the tenant for several) |
 
@@ -4161,8 +4161,9 @@ error aborts the transaction: catch it, map it, return the failure.
   `student.created` and `student.guardian_linked` are still written, `student.status` stays the
   default `lead`, `student.lead_source` stays NULL, no consent is recorded. Then `INSERT INTO lead
   (tenant_id, student_id, branch_id, assigned_user_id, lead_source_id, next_follow_up_date, note)`
-  with `assigned_user_id = ctx.userId` for sales and NULL otherwise (defaults row 151; #109 adds
-  assignment), stage left to the default `enquiry`. Audit `lead.created`.
+  with the salesperson chosen as in "Migrated: lead assignment (#109)" below (before #109: the
+  caller for sales and NULL otherwise, defaults row 151), stage left to the default `enquiry`.
+  Audit `lead.created`.
 - Errors: `validation.invalid`, `auth.forbidden`, `leads.possible_duplicate` (status per ADR 0007),
   `leads.source_retired` (23514 `lead_source_retired`), `leads.follow_up_in_past`,
   `leads.follow_up_too_far`, `conflict.stale` (23505 `guardian_tenant_phone_key` /
@@ -4250,8 +4251,8 @@ each with an own-branch control).
 ### Migrated: students who left a branch (issue #167 QA, `drizzle/0060_student_former_branch.sql`)
 
 Journal idx 56, tag `0060_student_former_branch` (`when` 1796753000000, after `0059_lead_pipeline`;
-snapshot `0060_snapshot.json` chained after `0059_snapshot.json`). Rolled back before 0059: test
-helpers run `DOWN_0060` first (`tests/db/rollback-0059.ts`).
+snapshot `0060_snapshot.json` chained after `0059_snapshot.json`). Rolled back before 0059 and
+after 0061: `ROLLBACK_0059` (`tests/db/rollback-0059.ts`) runs `ROLLBACK_0061`, then `DOWN_0060`.
 
 **Problem.** A branch transfer moves `student.branch_id` to the new branch; the old enrolment, its
 refunds, pauses and its `out` `transfer_amount` row stay at the old branch. `student` is visible
@@ -4292,11 +4293,14 @@ The tuition ledger reads the copy the same way since `0062` (`app_tuition_ledger
 
 ### Migrated: a student changes branch only by a transfer (issue #273, `drizzle/0062_student_branch_move.sql`)
 
-Journal idx 57, tag `0062_student_branch_move` (`when` 1796755000000, after
-`0060_student_former_branch`; snapshot `0062_snapshot.json` chained after `0060_snapshot.json`;
-0061 unused here). Follow-ups of the #167 review. Rolled back before 0060: `DOWN_0060` in
-`tests/db/rollback-0060.ts` runs `DOWN_0062` (`tests/db/rollback-0062.ts`) first and `UP_0060`
-re-applies `UP_0062` after it (`UP_0060_ALONE` for a test that skips 0052/0053 on the way back).
+Journal idx 58, tag `0062_student_branch_move` (`when` 1796757000000, after
+`0061_lead_assigned_audit`; snapshot `0062_snapshot.json` chained after `0061_snapshot.json`;
+0061 changes only the audit action list, which 0062 does not touch). Follow-ups of the #167
+review. Rolled back first, as the newest: `ROLLBACK_0061` in `tests/db/rollback-0061.ts` runs
+`DOWN_0062` (`tests/db/rollback-0062.ts`) before 0061's down and `REAPPLY_0061` re-applies
+`UP_0062` after `UP_0061`; `DOWN_0060` / `UP_0060` (`tests/db/rollback-0060.ts`) and so
+`ROLLBACK_0059` and every older chain include them (`UP_0060_ALONE` for a test that skips
+0052/0053 on the way back).
 
 **Problem.** `iem_app` could `UPDATE student.branch_id` wherever `app_can_write_student_records`
 held (owner, branch manager, sales, at both branches through the row policy), moving the student
@@ -4347,6 +4351,128 @@ bodies). `tests/db/branch-isolation.test.ts` counts the guard's refusal as the `
 index and restores the bodies of `app_transfer_enrolment` (`0053`), `app_student_former_branch_track`
 (`0060`) and `app_tuition_ledger_rows` (`0044`). No data changes.
 
+### Migrated: lead assignment (issue #109, `drizzle/0061_lead_assigned_audit.sql`)
+
+Journal idx 57, tag `0061_lead_assigned_audit` (`when` 1796756000000, after
+`0060_student_former_branch`; snapshot `0061_snapshot.json` chained after `0060_snapshot.json`;
+0058 is unused). Drizzle-visible: the audit action list (0059's plus `lead.assigned`; 0060 does
+not touch `audit_log`). Hand-written: header comment only. `app_audit_action_category` is
+unchanged (`lead.assigned` carries ids, a mode and a flag: not restricted). Rollback
+`drizzle/down/0061_lead_assigned_audit.sql` refuses while `audit_log` holds a `lead.assigned`
+entry, then restores 0060's action list (= 0059's) verbatim. Rolling back 0060 or older in a test
+rolls 0062 and then 0061 back first (`ROLLBACK_0061` in `tests/db/rollback-0061.ts`, run by
+`DOWN_0060`; `ROLLBACK_0059` runs `DOWN_0060`, then 0059's down, so every older chain does too;
+a test that re-applies `UP_0059` re-applies `UP_0060`, which is 0060, 0061, then 0062).
+Tested in `tests/db/lead-assignment-schema.test.ts` (audit action, can() against `app_lead_assign` for all six roles, rollback).
+
+**The database layer is 0051's** (see "Migrated: leads, lead sources and promotions"):
+`lead_assignment_pointer`; `app_lead_assign(student, user | NULL, note)` (owner and branch
+manager: anyone `app_lead_assignee_ok` accepts at the lead's branch; sales: only themselves and
+only while the lead has nobody; writes a `lead_stage_event` of kind `assignment` with from/to
+user; returns its id); `app_lead_assign_round_robin(student)` (SECURITY DEFINER, sales only while
+the lead is unassigned; the next active **sales** user of the lead's branch after the pointer, by
+user id, wrapping; returns that user or NULL when the branch has none; writes the history row only
+when the user changes); `app_lead_assignee_ok(user, branch)`; `lead_guard`
+(`lead_assignee`, `lead_assign_self_only` on insert). The tenant setting `leads.assignment_mode`
+(`round_robin` | `manual`, default `round_robin`, defaults row 7) is read by the service; the
+database does not read it.
+
+**Concurrency.** Both functions lock the lead row, then the round-robin locks the branch's pointer
+row `FOR UPDATE`, held until commit. So in `createLead` the round-robin call is the **last data
+write** (only the audit insert after it): the pointer lock is held as briefly as possible and two
+parallel creations at one branch get different users.
+
+**Permission resource `lead_assignment`** (`src/lib/permissions/map.ts`, roles.md): read owner
+`all`, branch manager, accountant, sales `branch`; write owner `all`, branch manager `branch`,
+sales `own` (only themselves: pass `subjectUserId` = the new salesperson; `null` (unassign) and
+no subject (round-robin) are refused for sales by `authorize()`); accountant, HR and teachers
+none. The "only while unassigned" half of the sales rule is not expressible in the map: the
+service checks it before calling the database (which checks it again).
+
+**Audit** (entity type `student`, entity id = the lead's student id, `branchId` = the lead's
+branch; keys avoid "lead" and "note"):
+
+| Action | Metadata |
+|---|---|
+| `lead.assigned` | `eventId` (the `lead_stage_event` row of kind `assignment`), `fromUserId` \| null, `toUserId` \| null, `mode` `manual` \| `round_robin` \| `take` \| `transfer` (a branch transfer cleared a salesperson who does not work at the new branch, #277), `memoSet` |
+
+`lead.created` gains `assignment` (`self` \| `chosen` \| `round_robin` \| `none`), and its
+`assignedUserId` is the final value (after the round-robin). Both are in the allowlist
+(`src/lib/audit/metadata.ts`).
+
+**Contract for the #109 service** (`src/features/leads/service.ts`, slice D, built next):
+
+`createLead` (changed): new input `assignee?: "auto" | <uuid>` (omitted = the role's default).
+- Sales: default themselves (`assignment: "self"`); `"auto"` only when `leads.assignment_mode =
+  round_robin`, else 422 `leads.auto_assign_off`; any uuid other than their own →
+  `ForbiddenError` (403, `permission.denied` audited, reason `own`).
+- Owner and branch manager: default `"auto"` in `round_robin` mode, unassigned in `manual` mode;
+  a uuid must pass `app_lead_assignee_ok(uuid, branchId)`, else 422 field error on `assignee`:
+  `leads.assignee_not_eligible`.
+- Run **all** of these checks before inserting the student (a `Result` failure after the inserts
+  would not roll them back).
+- Insert the lead with the chosen user, or NULL for `"auto"`; for `"auto"`, `select
+  app_lead_assign_round_robin(studentId)` as the last data write.
+- Result `{ studentId, assignedUserId: uuid | null, autoAssignEmpty: boolean }`; `autoAssignEmpty`
+  is true when the round-robin returned NULL (no active sales user at the branch: the lead stays
+  unassigned and the form shows a notice).
+- An auto-assigned lead has two history rows (`created`, then `assignment` null → user). Expected.
+- Audit `lead.created` with `assignedUserId` = final value and `assignment` = `self` (sales, own),
+  `chosen` (a manager named someone), `round_robin` (the function returned a user) or `none`
+  (manual mode default, or the round-robin found nobody).
+
+`assignLead(deps, ctx, raw): Result<{ eventId: uuid | null, version, assignedUserId: uuid | null }>`
+- Input (zod, strict): `studentId` uuid; `version` int >= 1; `userId` uuid \| null \| `"auto"`;
+  `note` optional, trimmed, <= 1000 (goes on the history row).
+- Steps: `authorize(write, leads, null)`; lock and read the lead (`FOR UPDATE`, under row
+  security; missing → `not_found`; version mismatch → `conflict.stale`); `authorize(write,
+  lead_assignment, lead.branchId, { subjectUserId: userId === "auto" ? undefined : userId })`;
+  for sales, if the lead already has a salesperson or the target is not themselves →
+  `ForbiddenError` (reason `own`) before any database call; `"auto"` (owner and branch manager
+  only; `manual` mode → 422 `leads.auto_assign_off`) → `app_lead_assign_round_robin`, NULL → 422
+  `leads.no_active_sales`; otherwise `app_lead_assign(studentId, userId, note)`.
+- `eventId` is null only when the round-robin picked the user the lead already had (the function
+  then moves the pointer but writes no history row); no `lead.assigned` entry then. Re-read
+  `version` after the call.
+- Database errors: 42501 `lead_assign_self_only` → `auth.forbidden`; 23514 `lead_assignee` →
+  field error `leads.assignee_not_eligible`; 23514 `lead_assignee_unchanged` →
+  `leads.assignee_unchanged` (409); P0002 → `not_found`.
+- Audit `lead.assigned` with `mode` `manual` (owner or branch manager chose a user or cleared it),
+  `round_robin`, or `take` (sales took an unassigned lead).
+- Server action `assignLeadAction` in `src/app/staff/leads/actions.ts` (the `run()` pattern).
+
+**Unassigned includes leads of staff who left (AC4, read time, no data change).** The
+`assigned=unassigned` filter is `assigned_user_id IS NULL OR (stage NOT IN ('enrolled', 'lost') AND
+NOT app_lead_assignee_ok(assigned_user_id, branch_id))`. `LeadRow` gains `assigneeInactive:
+boolean` (the second half of that expression), so the card shows the name with a "has left"
+badge. `getLeadFormOptions().salespeople` becomes `[{ id, fullName, branchIds[] }]` so pickers
+offer only users eligible at the lead's branch.
+
+**Error codes** (`src/lib/errors.ts` + `messages/vi.json`): `leads.auto_assign_off` (422),
+`leads.assignee_not_eligible` (422), `leads.assignee_unchanged` (409), `leads.no_active_sales`
+(422). Settings registry: `usedBy` of `leads.assignment_mode` gains 109.
+
+**UI.** No lead detail page (the card opens the student profile). `assign-lead-dialog.tsx` next to
+the move dialog, on the card, the list row and the lead section of the student profile: users
+eligible at the lead's branch, "Auto (round-robin)" in `round_robin` mode, "Unassign"; optional
+note. Sales get only a "Take" button on unassigned leads. New-lead form: owner and branch manager
+pick a salesperson (default Auto in `round_robin` mode, Unassigned in `manual`); sales choose "Me"
+(default) or "Auto-assign" (hidden in `manual` mode). A toast when `autoAssignEmpty`. The
+"Unassigned" filter label hints that it includes leads of staff who have left.
+
+**Tests** (real database, like `tests/db/lead-service.test.ts`): `createLead` by role and mode
+(sales default themselves; sales auto; sales naming someone else → 403 and no student written;
+manager auto rotates over three sales users with one disabled; a branch with no sales user →
+unassigned and `autoAssignEmpty`; manual → unassigned; an ineligible uuid → 422). `assignLead`:
+reassign → history from/to and audit; unassign; stale; unchanged 409; sales take an unassigned lead;
+sales reassign someone else's or give away their own → 403 and `permission.denied`; accountant, HR,
+teacher 403; another branch's or tenant's lead → `not_found`; auto in manual mode → 422. The
+unassigned filter includes open leads of a disabled user or a user moved off the branch and
+excludes their closed leads. Two parallel `createLead` at one branch (two connections) get
+different users. Playwright at 375 and 1280 px: a manager reassigns from a card; sales have no
+reassign control on others' leads; the unassigned filter shows a deactivated user's lead; the auto
+option is hidden in manual mode.
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
@@ -4367,7 +4493,13 @@ index and restores the bodies of `app_transfer_enrolment` (`0053`), `app_student
   branch). Unassign first (`app_lead_assign(student, null)`) when the salesperson does not work
   at the new branch (`lead_assignee` is re-checked on a branch change). History rows have no
   branch and follow the lead. Nothing forces the lead to move with the student: the transfer
-  contract must include this step and its test.
+  contract must include this step and its test. Implemented in `transferEnrolment`
+  (`src/modules/records/transfers.ts`, #122; #277): a salesperson who passes
+  `app_lead_assignee_ok` at the new branch keeps the lead; otherwise the lead becomes unassigned
+  at the new branch, not shared out in turn (defaults row 157), with its history row, a
+  `lead.assigned` entry (`mode` `transfer`, at the new branch) and `enquiryUnassigned: true` on
+  both `enrolment.transferred` entries. A direct call of `app_transfer_enrolment()` (the seed)
+  does not move a lead: the seed moves only students without one.
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
   the old class's branch do not see the excused pre-fill (the `system` actor does). Revisit with the

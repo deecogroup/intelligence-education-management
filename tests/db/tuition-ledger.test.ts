@@ -402,11 +402,13 @@ describe("refactored readers (0032 and 0038 rules unchanged)", () => {
       const seed = E_ALL.find((e) => e.branchId === B1 && e.source === "manual")!;
       await tx.execute(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
                            values (${A.id}, ${B1}, ${seed.studentId}, ${seed.courseId}, current_date)`);
-      // 0032 knew no transfers (0050): enrolments with a transfer amount are left out.
-      const status = await rows(
-        tx,
-        sql`select * from app_tuition_status(array(select e.id from enrolment e where not exists (select 1 from transfer_amount ta where ta.enrolment_id = e.id)))`,
-      );
+      // 0032 knew no transfers (0050): the enrolments of the seed's branch transfers (#273,
+      // week4.moves: the one left behind with its price released, and the one each created) are
+      // left out; every other enrolment is compared.
+      const moved = `{${A.records.week4.moves.map((m) => m.fromEnrolmentId).join(",")}}`;
+      const notMoved = sql`e.id <> all(${moved}::uuid[])
+                           and e.id not in (select t.to_enrolment_id from transfer t where t.from_enrolment_id = any(${moved}::uuid[]))`;
+      const status = await rows(tx, sql`select * from app_tuition_status(array(select e.id from enrolment e where ${notMoved}))`);
       const status0032 = await rows(
         tx,
         sql`select e.id as enrolment_id, e.branch_id, pr.agreed_price_vnd, pd.paid as paid_vnd, pr.agreed_price_vnd - pd.paid as balance_vnd,
@@ -415,7 +417,7 @@ describe("refactored readers (0032 and 0038 rules unchanged)", () => {
               from enrolment e
               left join lateral (select ep.agreed_price_vnd from enrolment_price ep where ep.enrolment_id = e.id order by ep.revision desc limit 1) pr on true
               cross join lateral (select coalesce(sum(p.amount_vnd), 0)::bigint as paid from payment p where p.enrolment_id = e.id and p.voided_at is null) pd
-             where not exists (select 1 from transfer_amount ta where ta.enrolment_id = e.id)
+             where ${notMoved}
              order by e.id`,
       );
       expect(status).toEqual(status0032);

@@ -3,9 +3,10 @@
  * audit actions and lead.note, and its down script restores 0057's audit action list, so it is
  * rolled back first, as `pnpm db:rollback` would (newest first). Its down script refuses while
  * lead.* audit entries exist or a lead has a note, so they are cleared first (owner role, inside
- * the test's rolled-back transaction). 0060 (students who left a branch, #167 QA) comes after it
- * and is rolled back before it: ROLLBACK_0059 runs DOWN_0060 (tests/db/rollback-0060.ts) first.
- * A test that re-applies UP_0059 to get back to the state before re-applies UP_0060 after it.
+ * the test's rolled-back transaction). Three later migrations are rolled back before it, newest
+ * first: 0062 (#273), 0061 (lead assignment, #109) and 0060 (students who left a branch, #167 QA),
+ * all through DOWN_0060 in tests/db/rollback-0060.ts. A test that re-applies UP_0059 to get back
+ * to the state before re-applies UP_0060 (0060, 0061, then 0062) after it.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -23,5 +24,5 @@ export const CLEAR_0059 = [
 ].join("\n");
 export const DOWN_0059 = readFileSync(path.join(DIR, "down", "0059_lead_pipeline.sql"), "utf8");
 export const UP_0059 = readFileSync(path.join(DIR, "0059_lead_pipeline.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0060, then 0059 (entries and notes cleared). */
+/** Newest first: 0062, 0061 (entries cleared), 0060, then 0059 (entries and notes cleared). */
 export const ROLLBACK_0059 = `${DOWN_0060}\n${CLEAR_0059}\n${DOWN_0059}`;

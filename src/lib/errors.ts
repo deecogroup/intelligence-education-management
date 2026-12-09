@@ -239,6 +239,10 @@ export const ERROR_CODES = [
   "leads.stage_unchanged",
   "leads.lost_reason_required",
   "leads.has_active_enrolment",
+  "leads.auto_assign_off",
+  "leads.assignee_not_eligible",
+  "leads.assignee_unchanged",
+  "leads.no_active_sales",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -459,6 +463,10 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "leads.stage_unchanged": 409,
   "leads.lost_reason_required": 422,
   "leads.has_active_enrolment": 409,
+  "leads.auto_assign_off": 422,
+  "leads.assignee_not_eligible": 422,
+  "leads.assignee_unchanged": 409,
+  "leads.no_active_sales": 422,
 };
 
 export type AppError = {

@@ -2,10 +2,11 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import type { LeadStage } from "@/db/schema";
-import { CLOSED_LEAD_STAGES, type LeadRow, type LeadSourceRef } from "@/features/leads/types";
+import { CLOSED_LEAD_STAGES, salespeopleAt, type LeadFormOptions, type LeadRow, type LeadSourceRef } from "@/features/leads/types";
 import { formatDate } from "@/lib/format/date";
 import { formatVnPhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
+import { AssignLeadControl, type LeadAssignView } from "./assign-lead-dialog";
 import { MoveLeadDialog } from "./move-lead-dialog";
 
 // A lead as a card (board columns and the list on phones). The card opens the student's profile;
@@ -21,7 +22,21 @@ export type LeadViewContext = {
   today: string;
   /** Branch names, shown when the user works at several branches. */
   branchNames?: Record<string, string> | null;
+  /** Who may change a lead's salesperson (#109): managers assign, sales only take; null = neither. */
+  assign?: {
+    kind: "manage" | "take";
+    mode: LeadFormOptions["assignmentMode"];
+    salespeople: LeadFormOptions["salespeople"];
+    userId: string;
+  } | null;
 };
+
+/** The salesperson control of one lead, or null when the viewer has none. */
+export function assignViewFor(view: LeadViewContext, branchId: string): LeadAssignView | null {
+  if (!view.assign) return null;
+  const { kind, mode, salespeople, userId } = view.assign;
+  return { kind, mode, userId, people: salespeopleAt(salespeople, branchId) };
+}
 
 export function useSourceLabel() {
   const t = useTranslations("leads");
@@ -64,6 +79,11 @@ export function LeadCard({ row, view, showStage = false }: { row: LeadRow; view:
         ) : null}
         <span className="text-sm text-muted-foreground">
           {[sourceLabel(row.source), row.assignedUser?.fullName ?? t("card.unassigned"), view.branchNames?.[row.branchId]].filter(Boolean).join(" · ")}
+          {row.assigneeInactive ? (
+            <Badge variant="warning" className="ml-1" data-testid="assignee-left">
+              {t("card.assigneeLeft")}
+            </Badge>
+          ) : null}
         </span>
         {row.stage === "lost" && row.lostReason ? (
           <span className="text-sm text-muted-foreground">{t("card.lostReason", { reason: t(`lostReasons.${row.lostReason}`) })}</span>
@@ -79,7 +99,7 @@ export function LeadCard({ row, view, showStage = false }: { row: LeadRow; view:
         </span>
       </Link>
       {view.canWrite ? (
-        <div>
+        <div className="flex flex-wrap gap-2">
           <MoveLeadDialog
             studentId={row.studentId}
             studentName={row.studentFullName}
@@ -89,8 +109,25 @@ export function LeadCard({ row, view, showStage = false }: { row: LeadRow; view:
             nextFollowUpDate={row.nextFollowUpDate}
             today={view.today}
           />
+          <AssignControl row={row} view={view} />
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** The salesperson button or dialog of a lead (cards, list rows). */
+export function AssignControl({ row, view }: { row: LeadRow; view: LeadViewContext }) {
+  const assign = assignViewFor(view, row.branchId);
+  if (!assign) return null;
+  return (
+    <AssignLeadControl
+      view={assign}
+      studentId={row.studentId}
+      studentName={row.studentFullName}
+      version={row.version}
+      assignedUser={row.assignedUser}
+      assigneeInactive={row.assigneeInactive}
+    />
   );
 }

@@ -453,6 +453,50 @@ describe("a user restricted to one branch cannot write into another branch, in a
   }
 });
 
+// The trigger above refuses every move by the app role before row-level security, so the loop
+// never reaches the student row policy's WITH CHECK. Here the trigger is satisfied (the table owner
+// with the marker app_transfer_enrolment sets), and the policy alone must still refuse a branch the
+// caller does not hold (PR 276 review).
+describe("student: the row policy still refuses a move into another branch once the trigger lets it through", () => {
+  for (const t of [A, B]) {
+    it(`${t.subdomain}: owner role with the marker, caller holding one branch -> refused by row-level security; holding both -> moved`, async () => {
+      const [own, other] = t.branches;
+      type Outcome = { ok: boolean; rows?: number; code?: string; message: string };
+      class Undo extends Error {
+        constructor(readonly outcome: Outcome) {
+          super("undo");
+        }
+      }
+      // Run in a transaction that is always rolled back (the move is never kept).
+      const tryMove = (branchIds: string[]): Promise<Outcome> =>
+        withTenant(
+          { ...userCtx(t, "owner"), branchIds },
+          async (tx) => {
+            const [s] = await rows<{ id: string }>(tx, sql`select id from student where branch_id = ${own.id}::uuid order by id limit 1`);
+            await tx.execute(sql`select set_config('app.student_branch_move', ${s.id}, true)`);
+            const out: Outcome = await tx
+              .transaction(async (sp) => rows<{ branch_id: string }>(sp, sql`update student set branch_id = ${other.id}::uuid where id = ${s.id}::uuid returning branch_id`))
+              .then((r) => ({ ok: true, rows: r.length, message: "" }))
+              .catch((e: { cause?: { code?: string; message?: string } }) => ({ ok: false, code: e.cause?.code, message: e.cause?.message ?? "" }));
+            throw new Undo(out);
+          },
+          owner.db,
+        ).then(
+          () => ({ ok: false, message: "not run" }),
+          (e: unknown) => {
+            if (e instanceof Undo) return e.outcome;
+            throw e;
+          },
+        );
+      const refused = await tryMove([own.id]);
+      expect(refused).toMatchObject({ ok: false, code: "42501" });
+      expect(refused.message).toMatch(RLS_ERROR);
+      const control = await tryMove([own.id, other.id]);
+      expect(control).toEqual({ ok: true, rows: 1, message: "" });
+    });
+  }
+});
+
 // The structural check behind carriesBranch (issue #70), on expressions as pg_policies prints them.
 describe("carriesBranch: tenant and branch must be operands of the top-level AND", () => {
   const T = "(tenant_id = app_current_tenant_id())";

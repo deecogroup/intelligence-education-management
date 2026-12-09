@@ -195,7 +195,7 @@ export async function transferEnrolment(tx: Tx, input: TransferEnrolmentInput, r
   if (out.replayed) return out;
 
   // A branch transfer moves the student's lead first so the audit entries can say so.
-  const lead = out.kind === "branch" ? await moveLead(tx, input.fromEnrolmentId, out.toBranchId) : { moved: false, unassigned: false };
+  const lead: MovedLead = out.kind === "branch" ? await moveLead(tx, input.fromEnrolmentId, out.toBranchId) : { moved: false, unassigned: false };
   const metadata = {
     fromEnrolmentId: input.fromEnrolmentId,
     toEnrolmentId: out.toEnrolmentId,
@@ -212,15 +212,34 @@ export async function transferEnrolment(tx: Tx, input: TransferEnrolmentInput, r
   if (out.kind === "branch") {
     await writeAudit(tx, { action: "enrolment.transferred", entityType: "enrolment", entityId: out.toEnrolmentId, branchId: out.toBranchId, metadata, request });
   }
+  if (lead.unassigned) {
+    // As an assignment from the lead screens (#109): the history row and who had it; at the
+    // lead's branch, which is now the new one.
+    await writeAudit(tx, {
+      action: "lead.assigned",
+      entityType: "student",
+      entityId: lead.studentId,
+      branchId: out.toBranchId,
+      metadata: { eventId: lead.eventId, fromUserId: lead.fromUserId, toUserId: null, mode: "transfer", memoSet: false },
+      request,
+    });
+  }
   return out;
 }
 
+type MovedLead =
+  | { moved: boolean; unassigned: false }
+  | { moved: true; unassigned: true; studentId: string; eventId: string; fromUserId: string };
+
 /**
  * A lead follows a transferred student (0051: lead_student_branch). The student has been moved by
- * the transfer; here the lead's branch follows. A salesperson who does not work at the new branch
- * is removed first (app_lead_assign), as lead_assignee is checked again on a branch change.
+ * the transfer; here the lead's branch follows, in the same transaction. A salesperson who does
+ * not work at the new branch (app_lead_assignee_ok: an active owner, or an active sales user or
+ * branch manager of that branch) is removed first (app_lead_assign, which writes the history
+ * row), as lead_guard checks lead_assignee again on a branch change. The lead is then unassigned
+ * at the new branch, not shared out in turn (defaults row 157); one who works at both keeps it.
  */
-async function moveLead(tx: Tx, fromEnrolmentId: string, toBranchId: string): Promise<{ moved: boolean; unassigned: boolean }> {
+async function moveLead(tx: Tx, fromEnrolmentId: string, toBranchId: string): Promise<MovedLead> {
   const rows = (await tx.execute(
     sql`select l.student_id, l.assigned_user_id, l.branch_id
           from lead l join enrolment e on e.tenant_id = l.tenant_id and e.student_id = l.student_id
@@ -228,16 +247,16 @@ async function moveLead(tx: Tx, fromEnrolmentId: string, toBranchId: string): Pr
   )) as unknown as { student_id: string; assigned_user_id: string | null; branch_id: string }[];
   const lead = rows[0];
   if (!lead || lead.branch_id === toBranchId) return { moved: false, unassigned: false };
-  let unassigned = false;
+  let cleared: { eventId: string; fromUserId: string } | null = null;
   if (lead.assigned_user_id) {
     const [ok] = (await tx.execute(sql`select app_lead_assignee_ok(${lead.assigned_user_id}::uuid, ${toBranchId}::uuid) as ok`)) as unknown as { ok: boolean }[];
     if (!ok?.ok) {
-      await tx.execute(sql`select app_lead_assign(${lead.student_id}::uuid, null::uuid, null::text)`);
-      unassigned = true;
+      const [ev] = (await tx.execute(sql`select app_lead_assign(${lead.student_id}::uuid, null::uuid, null::text) as id`)) as unknown as { id: string }[];
+      cleared = { eventId: ev.id, fromUserId: lead.assigned_user_id };
     }
   }
   await tx.execute(sql`update lead set branch_id = ${toBranchId}::uuid, version = version + 1 where student_id = ${lead.student_id}::uuid`);
-  return { moved: true, unassigned };
+  return cleared ? { moved: true, unassigned: true, studentId: lead.student_id, ...cleared } : { moved: true, unassigned: false };
 }
 
 export type TransferLinks = {

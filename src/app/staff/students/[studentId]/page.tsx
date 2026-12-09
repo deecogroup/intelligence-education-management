@@ -24,8 +24,9 @@ import { toPaymentItems, type PaymentItem } from "@/features/payments/list";
 import { canRecordPayment, readPaymentSettings, type PaymentSettings } from "@/features/payments/service";
 import { listEnrolmentPayments, type PaymentSchedule } from "@/modules/records";
 import { TuitionSummary } from "@/components/payments/tuition-summary";
-import { getLeadHistory, getLeadNote } from "@/features/leads/service";
-import type { LeadHistoryEvent } from "@/features/leads/types";
+import { getLeadAssignment, getLeadFormOptions, getLeadHistory, getLeadNote, leadAssignKind } from "@/features/leads/service";
+import { salespeopleAt, type LeadAssignment, type LeadHistoryEvent } from "@/features/leads/types";
+import { AssignLeadControl, type LeadAssignView } from "@/app/staff/leads/assign-lead-dialog";
 import { LeadHistory } from "./lead-history";
 import { getStudentProfile, type StudentProfile } from "@/modules/records/students";
 import { STATUS_BADGE } from "../status-badge";
@@ -83,7 +84,15 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     // Pipeline history of a lead (issue #108 AC4): empty for a student who was never a lead.
     const leadHistory = await getLeadHistory(tx, p.id);
     const leadNote = leadHistory.length > 0 ? await getLeadNote(tx, p.id) : null;
-    return { p, timeZone, schedules, payments, paymentItems, leadHistory, leadNote };
+    // The lead's salesperson and who may change it (issue #109).
+    const leadAssignment = leadHistory.length > 0 ? await getLeadAssignment(tx, p.id) : null;
+    const kind = leadAssignKind(session);
+    let assignView: LeadAssignView | null = null;
+    if (leadAssignment && kind) {
+      const options = await getLeadFormOptions(tx, session);
+      assignView = { kind, mode: options.assignmentMode, userId: session.userId, people: salespeopleAt(options.salespeople, leadAssignment.branchId) };
+    }
+    return { p, timeZone, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView };
   });
   if (!profile) notFound();
   return (
@@ -95,6 +104,8 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       paymentItems={profile.paymentItems}
       leadHistory={profile.leadHistory}
       leadNote={profile.leadNote}
+      leadAssignment={profile.leadAssignment}
+      assignView={profile.assignView}
       canRecord={(branchId) => profile.payments !== null && canRecordPayment(session, branchId, profile.payments)}
       showSchedules={can(session, "read", "tuition", profile.p.branchId)}
       canEdit={can(session, "write", "students", profile.p.branchId)}
@@ -133,6 +144,8 @@ function Profile({
   paymentItems,
   leadHistory,
   leadNote,
+  leadAssignment,
+  assignView,
   canRecord,
   showSchedules,
   canEdit,
@@ -153,6 +166,10 @@ function Profile({
   leadHistory: LeadHistoryEvent[];
   /** The lead's current note; null for roles that read no leads. */
   leadNote: string | null;
+  /** The lead's salesperson (issue #109); null without a lead. */
+  leadAssignment: LeadAssignment | null;
+  /** The salesperson control for this viewer; null = none. */
+  assignView: LeadAssignView | null;
   /** Whether the user may record payments at an enrolment's branch (issue #84). */
   canRecord: (branchId: string) => boolean;
   /** Tuition readers only (issue #83 AC6): HR and teachers get no schedule section at all. */
@@ -333,6 +350,26 @@ function Profile({
 
         {leadHistory.length > 0 ? (
           <Section title={tl("history.title")} testId="profile-lead-history" className="lg:col-span-2">
+            {leadAssignment ? (
+              <div className="mb-3 flex flex-wrap items-center gap-2" data-testid="profile-lead-assignee">
+                <span className="text-sm">
+                  {leadAssignment.assignedUser
+                    ? tl(leadAssignment.assigneeInactive ? "history.assigneeLeft" : "history.assignee", { name: leadAssignment.assignedUser.fullName })
+                    : tl("history.assigneeNone")}
+                </span>
+                {leadAssignment.assigneeInactive ? <Badge variant="warning">{tl("card.assigneeLeft")}</Badge> : null}
+                {assignView ? (
+                  <AssignLeadControl
+                    view={assignView}
+                    studentId={p.id}
+                    studentName={p.fullName}
+                    version={leadAssignment.version}
+                    assignedUser={leadAssignment.assignedUser}
+                    assigneeInactive={leadAssignment.assigneeInactive}
+                  />
+                ) : null}
+              </div>
+            ) : null}
             <LeadHistory events={leadHistory} note={leadNote} timeZone={timeZone} />
           </Section>
         ) : null}
