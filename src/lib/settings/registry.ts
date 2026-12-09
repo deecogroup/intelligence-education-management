@@ -490,7 +490,7 @@ export const TENANT_SETTINGS = {
     defaultsRow: 12,
     scope: "center",
     managerVisible: true,
-    usedBy: [],
+    usedBy: [100],
     db: null,
     min: 0,
     max: 240,
@@ -505,6 +505,21 @@ export const TENANT_SETTINGS = {
     scope: "center",
     managerVisible: true,
     usedBy: [],
+    db: null,
+    options: ["owner", "branch_manager"],
+    default: ["owner", "branch_manager"],
+  },
+  /**
+   * Defaults row 222 (#100 AC4): roles that may save a class despite a teacher or student clash,
+   * with a reason. Sales plan classes and see every clash but a manager saves it.
+   */
+  "schedule.clash_override_roles": {
+    kind: "role_list",
+    group: "schedule",
+    defaultsRow: 222,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [100],
     db: null,
     options: ["owner", "branch_manager"],
     default: ["owner", "branch_manager"],

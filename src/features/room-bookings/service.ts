@@ -102,6 +102,64 @@ export async function findRoomUse(
   return items.sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id));
 }
 
+/**
+ * `findRoomUse` for many (room, time) pairs in one statement (issue #100): for each item's `key`,
+ * the sessions (not cancelled) and booked bookings in its room overlapping its times, oldest
+ * first, with the same rules. `exclude` drops a class's own sessions, given sessions or a booking.
+ */
+export async function findRoomUseMany(
+  tx: Tx,
+  ctx: PermissionContext,
+  items: readonly { key: string; roomId: string; startsAt: Date; endsAt: Date }[],
+  exclude: { classId?: string | null; sessionIds?: readonly string[]; bookingId?: string } = {},
+): Promise<Map<string, RoomClashItem[]>> {
+  const out = new Map<string, RoomClashItem[]>();
+  if (items.length === 0) return out;
+  const wanted = sql.join(
+    items.map((i) => sql`(${i.key}::text, ${i.roomId}::uuid, ${i.startsAt.toISOString()}::timestamptz, ${i.endsAt.toISOString()}::timestamptz)`),
+    sql`, `,
+  );
+  const dropSessions = exclude.sessionIds?.length
+    ? sql` and s.id not in (${sql.join(exclude.sessionIds.map((id) => sql`${id}::uuid`), sql`, `)})`
+    : sql``;
+  const rows = (await tx.execute(sql`
+    with p(key, room_id, starts_at, ends_at) as (values ${wanted})
+    select p.key, 'session' as kind, s.id::text as id, s.class_id::text as class_id, c.name as class_name, c.code as class_code,
+           null::text as purpose, s.starts_at, s.ends_at
+      from p
+      join class_session s on s.tenant_id = ${ctx.tenantId} and s.room_id = p.room_id and s.status <> 'cancelled'
+                          and s.starts_at < p.ends_at and s.ends_at > p.starts_at
+      join class c on c.tenant_id = s.tenant_id and c.id = s.class_id
+     where true ${exclude.classId ? sql` and s.class_id <> ${exclude.classId}::uuid` : sql``}${dropSessions}
+    union all
+    select p.key, 'booking', b.id::text, null, null, null, b.purpose, b.starts_at, b.ends_at
+      from p
+      join room_booking b on b.tenant_id = ${ctx.tenantId} and b.room_id = p.room_id and b.status = 'booked'
+                         and b.starts_at < p.ends_at and b.ends_at > p.starts_at
+     where true ${exclude.bookingId ? sql` and b.id <> ${exclude.bookingId}::uuid` : sql``}
+  `)) as unknown as {
+    key: string;
+    kind: "session" | "booking";
+    id: string;
+    class_id: string | null;
+    class_name: string | null;
+    class_code: string | null;
+    purpose: RoomClashItem extends { purpose: infer P } ? P : never;
+    starts_at: Date | string;
+    ends_at: Date | string;
+  }[];
+  const iso = (v: Date | string) => new Date(v).toISOString();
+  for (const r of rows) {
+    const item: RoomClashItem =
+      r.kind === "session"
+        ? { kind: "session", id: r.id, classId: r.class_id!, className: r.class_name!, classCode: r.class_code!, startsAt: iso(r.starts_at), endsAt: iso(r.ends_at) }
+        : { kind: "booking", id: r.id, purpose: r.purpose, startsAt: iso(r.starts_at), endsAt: iso(r.ends_at) };
+    out.set(r.key, [...(out.get(r.key) ?? []), item]);
+  }
+  for (const list of out.values()) list.sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id));
+  return out;
+}
+
 /** Local dates in [start, end] covered by a closure of the center or of `branchId`. */
 async function closedDaysOf(tx: Tx, ctx: PermissionContext, branchId: string, days: readonly string[]): Promise<string[]> {
   const rows = await tx

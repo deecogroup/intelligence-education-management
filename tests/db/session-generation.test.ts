@@ -117,6 +117,8 @@ const newClass = (over: Record<string, unknown> = {}) => ({
   roomId: roomB1.id,
   maxStudents: 10,
   minStudents: null,
+  // The seeded classes of teacher 1 meet at the same times: these tests are about something else (#100 has its own).
+  clashOverride: { reasonCode: "other" },
   ...over,
 });
 async function create(tx: Tx, c: StaffContext, over: Record<string, unknown> = {}): Promise<string> {
@@ -290,7 +292,7 @@ describe("regeneration", () => {
         },
       };
       const c = await find(tx, owner, id);
-      const r = await updateClass({ tx, sessions: racing }, owner, asUpdate(c, { startDate: "2026-10-12", name: "Lớp Đổi Tên" }));
+      const r = await updateClass({ tx, sessions: racing }, owner, asUpdate(c, { startDate: "2026-10-12", name: "Lớp Đổi Tên", clashOverride: { reasonCode: "other" } }));
       return { r, before, after: await sessionsOf(tx, id), cls: await find(tx, owner, id), audits: await generatedAudits(tx, id) };
     });
     expect(seen.r).toEqual({ ok: false, error: { code: "classes.schedule_locked", fields: { startDate: "classes.schedule_locked" } } });

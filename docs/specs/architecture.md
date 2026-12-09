@@ -375,7 +375,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`) |
-| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only) |
+| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
@@ -695,7 +695,7 @@ app_teacher_timetable(p_teacher_id uuid, p_from timestamptz, p_to timestamptz)
 // src/modules/schedule (slice C, #38)
 listSessions(tx, { branchId, from, to }): Promise<SessionDto[]>
 getTeacherTimetable(tx, teacherId, from, to): Promise<TimetableEntry[]>  // app_teacher_timetable
-checkClashes(tx, draft): Promise<Clash[]>  // teacher_busy_slot (center-wide), rooms and rosters per branch
+checkClashes(tx, ctx, draft): Promise<ClashReport>  // #100: src/features/clashes; teacher time via app_teacher_timetable (center-wide), rooms and rosters per branch; contract in "Migrated: clash checks"
 getSessionRoster(tx, classSessionId): Promise<RosterEntry[]>  // app_session_roster
 // src/modules/care (slice B)
 getAttendanceForSessions(tx, sessionIds): Promise<AttendanceDto[]>
@@ -6926,7 +6926,7 @@ advisory lock per room, READ COMMITTED only).
   policies do not apply to them). If the re-read finds nothing (the other writer's row is not yet
   visible or was cancelled meanwhile) the error has an empty list and the dialog says "the room was
   just taken, try again".
-- **Class sessions report a room clash the same way (future work, #100; not part of #107).** Class create/edit, session moves and
+- **Class sessions report a room clash the same way (#100; contract in "Migrated: clash checks").** Class create/edit, session moves and
   `carryTeacherAndRoom` keep mapping 23P01 `room_double_booking` to `class.room_double_booked` on
   `roomId` (`guardFailure` in `src/features/classes/service.ts`) and may attach `findRoomUse(...)`
   items for the session's time (excluding its own `class_session` id) in `details.clashes`; #100
@@ -7001,6 +7001,246 @@ note text):
 | `room_booking.created` | `roomId`, `startsAt`, `endsAt`, `purpose`, `peopleCount`, `teacherId` |
 | `room_booking.updated` | `fields` (subset of `roomId`, `startsAt`, `endsAt`, `purpose`, `peopleCount`, `teacherId`, `note`), `moved` (room or a time changed), `roomId`, `startsAt`, `endsAt`, `peopleCount`, `teacherId`, `previousRoomId`, `previousStartsAt`, `previousEndsAt` |
 | `room_booking.cancelled` | `roomId`, `startsAt`, `endsAt`, `purpose` |
+
+### Migrated: clash checks (issue #100, `drizzle/0092_class_clash_override.sql`)
+
+Journal idx 76, tag `0092_class_clash_override` (`when` 1796792000000, after `0090_room_bookings`,
+idx 75; snapshot `0092_snapshot.json` chained after `0090_snapshot.json`; 0088 and 0091 are held
+by other branches: whichever lands later rechains after the newest snapshot on main and, if it
+changes the audit action list, writes the union). **The only schema change is one audit action**,
+`class.clash_overridden`; everything else is a TypeScript service over existing tables and the
+existing definer `app_teacher_timetable` (0086). `app_audit_action_category` stays 0089's (no
+restricted figure: a general entry). Rollback `drizzle/down/0092_class_clash_override.sql` refuses
+while a `class.clash_overridden` entry exists, then restores 0090's audit action list verbatim.
+`ROLLBACK_0092` (`tests/db/rollback-0092.ts`) clears those entries first; `ROLLBACK_0090` runs it
+first and `REAPPLY_0090` (= `UP_0090` + `REAPPLY_0092`) re-applies it last, so every older chain
+inherits it. Tests: `tests/db/class-clash-override.test.ts` (entry, allowlist, rollback, chain).
+
+**Decisions.**
+
+- **One check, three severities.** `checkClashes` returns every clash with a severity: `block`
+  (never saved: room double booking, more students than the room holds), `override` (blocks unless
+  an allowed role overrides with a reason code: teacher clash, student clash) and `warning` (shown,
+  never blocks: teacher unavailable (#103 availability), closed day, more students than the class
+  maximum but within the room). Defaults rows 24, 219, 222-225.
+- **Teacher time is read through `app_teacher_timetable`, never `teacher_busy_slot` directly.** The
+  definer (0086, signed-in staff only) returns the teacher's sessions the caller may see with their
+  class (`teacher` / `substitute` / `replaced`) and every other slot (another branch's session, a
+  booking, an approved leave) as `busy` with branch and times only. That is what lets the check
+  drop the class's own sessions (`class_id`), sessions handed to a substitute (`replaced`) and
+  cancelled ones, which the busy slots alone cannot tell (no source columns, defaults row 35). The
+  app still has no read of `source_type` / `source_id`.
+- **Another branch shows only "busy" (AC2, defaults row 35).** A teacher clash whose other item is
+  at a branch other than the proposal's is `with: { kind: "busy" }`: no class, room, booking
+  purpose, times, branch or source, **even when the caller could read it** (an owner holds every
+  branch), so the panel never names another branch's class. `otherBranch: true` and `travel` say
+  why. At the proposal's own branch a visible session is named (class code and name), a booked
+  booking with that teacher and the same times is named by its purpose, and anything else (an
+  approved leave, a day off) stays `busy`.
+- **Travel buffer (defaults row 12).** Tenant setting `schedule.travel_buffer_minutes` (registry,
+  0-240, default 30; read once per check with `getTenantSettings`). Two items of one teacher
+  clash when they overlap (`[starts, ends)`; back to back at the same branch is fine), or when they
+  are at **different branches** and the gap between them is **less than** the buffer: a gap of
+  exactly 30 minutes is allowed, 29 is a clash (`travel: true`). The buffer applies to sessions,
+  bookings and every other busy slot alike. One center-wide value (no per branch pair; ADR 0013
+  reserves `scope: "branch"`).
+- **Student clashes are for students the save puts in the class** (defaults row 224). A new class
+  has no roster, so creating a class never has student clashes. Editing a class checks the
+  students whose place (any tag) covers each proposed session's local date; a roster add (#39, a
+  follow-up) passes the new `studentIds`. A student clashes when another place of theirs (another
+  class, any tag, covering that date) has a session that is not cancelled and overlaps (no travel
+  buffer for students). Read under the caller's row security: planners read rosters of their
+  branches, so a place at a branch the caller does not hold (rare: after a transfer) is not seen
+  (known limit, no definer). Pauses are not considered.
+- **Capacity** counts, per proposed session, the class's places covering its local date (all
+  tags, as the roster rules do) plus `studentIds` not already on that day's roster. More than the
+  session room's capacity: `block` (row 24: nobody exceeds the room). More than the class maximum
+  but within the room: `warning` (the overfill was an owner or branch manager decision with a
+  reason when students were added, row 24). A class maximum above the room capacity with nobody
+  enrolled stays #37's `overRoomCapacity` warning, not a clash.
+- **Closed days are a warning** (defaults row 223, a guess). The generator already skips closed
+  days (rows 20, 28), so a class proposal never has one; the kind exists for one-off moves. A
+  holiday of the whole center or of the proposal's branch covering the session's local date.
+- **Teacher unavailable is a warning (AC3).** From `teacher_availability` at the proposal's branch
+  (row security: staff of the branch read it), rows valid on the session's local date
+  (`valid_from <= date <= coalesce(valid_to, date)`): a `day_off` on that weekday (whole day, or
+  its times overlapping the session) is `day_off`; otherwise, when the teacher has **any** valid
+  `available` row at that branch, a session that does not fit entirely inside one `available`
+  range of that weekday is `outside_hours`. A teacher with no availability recorded at the branch
+  gets no warning (defaults row 225).
+- **Who may override** (AC4, defaults row 222): roles in the tenant setting
+  `schedule.clash_override_roles` (`role_list`, options and default owner and branch manager,
+  group `schedule`, `db: null`; registered by #100 like `classes.max_override_roles`). Sales plan
+  classes (row 41) and see every clash, but a teacher or student clash stops them (the panel says
+  a manager must save it). Override is per save, for every `override` clash of that save, with a
+  reason code (`CLASH_OVERRIDE_REASON_CODES`: `teacher_agreed`, `family_agreed`,
+  `temporary_arrangement`, `manager_decision`, `other`; TypeScript only, never free text).
+- **Enforcement on save is in the service, the room also in the database.** The class service
+  runs `checkClashes` inside its transaction **before** writing, on the sessions the save will
+  create or change (below). Room double booking keeps its database backstop (0086's
+  `app_room_clash_check`, 23P01 `room_double_booking`, advisory lock per room); a concurrent writer
+  that takes the room between the check and the write is mapped as below. Teacher and student
+  clashes have **no database backstop**: two planners saving at the same moment at two branches
+  can both pass. Accepted: both rules are overridable, the next edit or preview shows the clash,
+  and a cross-branch lock per teacher would serialise all planning of a center.
+- **No N+1, no new index.** For a proposal of n sessions the check runs a fixed number of
+  statements whatever n is: settings (1), teacher (1 per distinct teacher, `unnest` of the
+  proposed instants `CROSS JOIN LATERAL app_teacher_timetable(...)`, plus 1 for same-branch
+  bookings), room (1, `unnest` joined to `class_session` and `room_booking`), holidays (1),
+  availability (1), roster and other places (1-2), room capacities (1). Indexes used, all existing:
+  `class_session_tenant_teacher_starts_idx`, `class_session_tenant_substitute_starts_idx`,
+  `teacher_busy_slot_tenant_teacher_starts_idx`, `class_session_tenant_room_starts_idx`,
+  `room_booking_tenant_room_starts_idx`, `class_session_tenant_class_starts_key`,
+  `class_enrolment_tenant_student_idx`, `holiday_tenant_start_idx`,
+  `teacher_availability_tenant_teacher_idx`. AC5's budget: 30 sessions under 1 second.
+
+**Module and contract** (`src/features/clashes/`, slice C: `types.ts`, `rules.ts` (pure, no I/O,
+unit-tested), `service.ts`; callers: the classes service and its preview action now, one-off
+session moves and roster adds later; other slices do not call it):
+
+```ts
+// types.ts
+export const MAX_PROPOSED_SESSIONS = 400;     // a class plan; more is validation.invalid
+export type ClashKind = "teacher" | "teacher_unavailable" | "room" | "student" | "closed_day" | "capacity";
+export type ClashSeverity = "block" | "override" | "warning";
+
+export type ProposedSession = {
+  key: string;                 // the caller's handle, echoed in each clash (e.g. String(sequenceNo) or a session id)
+  startsAt: Date; endsAt: Date; // UTC instants, end after start, at most 24 h
+  teacherId: string | null;    // the effective teacher (the substitute when there is one)
+  roomId: string | null;
+};
+export type ClashDraft = {
+  branchId: string;            // every proposed session is at this branch (the class's)
+  sessions: ProposedSession[]; // 1 .. MAX_PROPOSED_SESSIONS
+  classId?: string | null;     // an existing class: its own sessions are never clashes; its roster is read
+  excludeSessionIds?: string[];// sessions being replaced or moved (one-off moves; not used by #100)
+  maxStudents?: number | null; // the class maximum for the capacity check (null: none)
+  studentIds?: string[];       // students the save adds (roster add), at most 50
+  kinds?: ClashKind[];         // limit the check (default: every kind)
+};
+
+type ClashBase = {
+  key: string;
+  date: string;                // local date (tenant zone) of the proposed session, YYYY-MM-DD
+  startsAt: string; endsAt: string; // the proposed session, ISO UTC
+};
+export type TeacherClashWith =
+  | { kind: "session"; classSessionId: string; classId: string; className: string; classCode: string;
+      startsAt: string; endsAt: string; role: "teacher" | "substitute" }       // proposal's branch only
+  | { kind: "booking"; roomBookingId: string; purpose: RoomBookingPurpose; startsAt: string; endsAt: string } // proposal's branch only
+  | { kind: "busy" };                                                          // anything else: no detail at all
+export type Clash = ClashBase & (
+  | { kind: "teacher"; severity: "override"; teacherId: string; otherBranch: boolean;
+      travel: boolean;          // true: no overlap, less than the travel buffer at another branch
+      with: TeacherClashWith }
+  | { kind: "teacher_unavailable"; severity: "warning"; teacherId: string; reason: "day_off" | "outside_hours" }
+  | { kind: "room"; severity: "block"; roomId: string; with: RoomClashItem }   // room-bookings/types.ts
+  | { kind: "student"; severity: "override"; studentId: string; studentCode: string; fullName: string;
+      with: { classSessionId: string; classId: string; className: string; classCode: string; startsAt: string; endsAt: string } }
+  | { kind: "closed_day"; severity: "warning"; holidayName: string; scope: "center" | "branch" }
+  | { kind: "capacity"; severity: "block" | "warning"; count: number; maxStudents: number | null; roomCapacity: number | null }
+);
+export type ClashReport = {
+  clashes: Clash[];            // by startsAt, then kind (block, override, warning), then key
+  blocked: boolean;            // some clash is `block`
+  needsOverride: boolean;      // some clash is `override`
+  canOverride: boolean;        // ctx.role is in schedule.clash_override_roles
+  travelBufferMinutes: number;
+};
+
+// rules.ts (pure; the unit tests of AC6 live next to it)
+teacherConflict(p: { startsAt: Date; endsAt: Date; branchId: string },
+                other: { startsAt: Date; endsAt: Date; branchId: string },
+                bufferMinutes: number): null | { travel: boolean }   // exactly bufferMinutes apart: null
+availabilityProblem(rows: AvailabilityRow[], s: { date: string; weekday: number; startTime: string; endTime: string })
+  : null | "day_off" | "outside_hours"
+capacityClash(count: number, maxStudents: number | null, roomCapacity: number | null)
+  : null | { severity: "block" | "warning" }
+summarize(clashes: Clash[], canOverride: boolean): Pick<ClashReport, "blocked" | "needsOverride" | "canOverride">
+
+// service.ts
+checkClashes(tx: Tx, ctx: PermissionContext, draft: ClashDraft): Promise<ClashReport>
+  // authorize(ctx, "write", "classes", draft.branchId): owner, branch manager, sales of the branch
+  // (row 41); HR, accountant, teacher: ForbiddenError. Signed-in staff only (the definer answers
+  // nothing for other actors). Reads only; writes nothing, no audit.
+
+// src/features/room-bookings/service.ts (batched sibling of findRoomUse; findRoomUse may delegate to it)
+findRoomUseMany(tx, ctx, items: { key: string; roomId: string; startsAt: Date; endsAt: Date }[],
+                exclude?: { classId?: string; sessionIds?: string[]; bookingId?: string })
+  : Promise<Map<string, RoomClashItem[]>>   // same rules as findRoomUse; one statement
+```
+
+**Class service changes (#100, `src/features/classes/`).**
+
+```ts
+// sessions.ts: the plan regenerate() writes, without writing (regenerate calls it, so they never differ)
+planClassSessions(tx, ctx, input: { classId?: string; branchId: string; courseId: string; startDate: string;
+  slots: Slot[]; teacherId: string; roomId: string }): Promise<{ sessions: ProposedSession[]; plannedEndDate: string | null }>
+// service.ts
+classInputSchema / classUpdateSchema gain
+  clashOverride: z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish()
+ClassSaved gains  clashWarnings: Clash[]          // the `warning` clashes of the save
+previewClassClashes(tx, ctx, raw): Promise<Result<ClashReport & { sessionCount: number; plannedEndDate: string | null }>>
+  // raw: the create fields (branchId, courseId, startDate, slots, teacherId, roomId, maxStudents) or the edit
+  // fields with `id`; validation as the save; read only, one withTenant; the form calls it (debounced) when
+  // the pattern, dates, teacher or room change (AC2)
+```
+
+Which sessions a save proposes (and with which kinds):
+
+| Save | Proposed sessions | Kinds |
+|---|---|---|
+| create | every planned session (`planClassSessions`), class teacher and room | all |
+| edit, start date or pattern changed | the sessions regeneration would create (after the kept ones), new teacher and room, `classId` set | all |
+| edit, teacher and/or room changed only | future scheduled sessions `carryTeacherAndRoom` would change, with the new values | teacher change: `teacher`, `teacher_unavailable`; room change: `room`, `capacity` |
+| edit, maximum changed only | future sessions not cancelled | `capacity` |
+| anything else (name, code, minimum, status) | none | none |
+
+Order in the save (one `withTenant`, before the savepoint that writes): validate, references,
+`checkClashes`; then:
+
+| Report | Override in the input | Answer |
+|---|---|---|
+| `blocked` | any | `classes.clashes` (409), `details: { clashes, canOverride }`; nothing written |
+| `needsOverride`, not blocked | none | `classes.clashes` (409), same details; the form shows the reason picker when `canOverride` |
+| `needsOverride`, not blocked | given, role not allowed | `classes.clash_override_not_allowed` (403, field `clashOverride`) |
+| `needsOverride`, not blocked | given, role allowed | saved; `class.clash_overridden` written in the same savepoint after `class.created` / `class.updated` |
+| neither | ignored (no entry) | saved, `clashWarnings` = the warnings |
+
+A 23P01 `room_double_booking` from the write (a concurrent writer took the room) keeps the code
+`class.room_double_booked` on `roomId` and now carries `details.clashes` (`checkClashes` with
+`kinds: ["room"]`, run after the savepoint rolled back; may be empty: "the room was just taken").
+`carryTeacherAndRoom` and regeneration need no change beyond `planClassSessions`.
+
+**Audit metadata** (`src/lib/audit/metadata.ts`; codes, counts, ids and UTC instants):
+
+| Action | Metadata |
+|---|---|
+| `class.clash_overridden` (entity `class`, branch = the class's) | `reasonCode` (`CLASH_OVERRIDE_REASON_CODES`), `via` (`class_created` / `class_updated`; TypeScript list, later stories add values), `kinds` (subset of `teacher`, `student`), `clashCount`, `teacherIds` (≤ 50), `studentIds` (≤ 500), `firstStartsAt`, `lastStartsAt` |
+
+Never a class name, the other branch's class or session, a student name or free text.
+
+| Error code | HTTP | When |
+|---|---|---|
+| `validation.invalid` | 400 | bad draft (more than `MAX_PROPOSED_SESSIONS`, end not after start, more than 50 `studentIds`) |
+| `forbidden` | 403 | not a planner of the branch (HR, accountant, teacher, other branch) |
+| `classes.clashes` | 409 | blocked, or override needed and not given; `details: { clashes: Clash[]; canOverride: boolean }` |
+| `classes.clash_override_not_allowed` | 403 | override given by a role outside `schedule.clash_override_roles` (sales by default) |
+| `class.room_double_booked` | 409 | 23P01 from the write (concurrent writer); `details.clashes` |
+
+**Builder checklist (#100).** Registry: `schedule.clash_override_roles` (defaults row 222) and
+`usedBy: [100]` on it and on `schedule.travel_buffer_minutes`; i18n for both settings' labels, the
+clash panel, the two error codes and the reason codes (ux-content, glossary); errors in
+`src/lib/errors.ts`. Tests: `src/features/clashes/rules.test.ts` (every kind; buffer at 29, 30 and
+31 minutes and at the same branch back to back; availability day off, outside hours, none
+recorded; capacity block versus warning), `tests/db/class-clashes.test.ts` as the app role (a
+branch-1 manager sees a teacher's branch-2 session only as `busy` with no class name, also the
+owner; an approved leave is `busy`; a `replaced` or cancelled session and the class's own sessions
+are not clashes; room session and booking; student; closed day; capacity; availability; sales
+cannot override and gets `classes.clash_override_not_allowed`; owner and branch manager override
+writes one entry; HR, accountant and teacher get `forbidden`; 30 sessions under 1 second), and a
+Playwright test of the clash panel at 375 and 1280 px.
 
 ## 5. Open items
 
@@ -7104,8 +7344,9 @@ note text):
     roster or attendance: #126 either creates a one-off `class_session` for it or records the
     make-up another way. `transferEnrolment` reads places of an enrolment covering the transfer day:
     it should ignore `makeup` places.
-  - **Clash mapping (#100)**: class create and edit, session moves and room changes surface `23P01
-    room_double_booking` as a server error until the services map it to a field error.
+  - **Clash mapping (#100)**: class create and edit map `23P01 room_double_booking` to
+    `class.room_double_booked` with `details.clashes` and check every clash before writing
+    (§4 "Migrated: clash checks"); one-off session moves adopt the same contract when they ship.
   - **Teacher branches vs `user_branch`** (below) now also decide which leave parts a teacher sees
     in the table (`app_leave_request_parts` returns all of them regardless).
 - **Own statements from former branches** (`0006` §2): decided for pay by `0087` (#116, defaults row

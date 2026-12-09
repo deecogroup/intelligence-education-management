@@ -618,9 +618,11 @@
       "link_needs_all_branches": "Chỉ chủ trung tâm hoặc người quản lý tất cả chi nhánh dạy của giáo viên này mới đổi được người dùng liên kết."
     },
     "class": {
-      "room_double_booked": "Phòng học này đã có lớp hoặc lượt đặt phòng khác trong khung giờ này. Vui lòng chọn phòng khác hoặc đổi giờ học."
+      "room_double_booked": "Phòng học này vừa được dùng cho lớp hoặc lượt đặt phòng khác trong khung giờ này. Vui lòng chọn phòng khác hoặc đổi giờ học."
     },
     "classes": {
+      "clashes": "Lớp bị trùng lịch. Vui lòng xem danh sách trùng lịch bên dưới rồi đổi giáo viên, phòng học hoặc lịch học.",
+      "clash_override_not_allowed": "Chỉ quản lý chi nhánh hoặc chủ trung tâm được lưu lớp khi bị trùng lịch giáo viên hoặc học viên. Vui lòng nhờ quản lý chi nhánh lưu lớp này.",
       "code_taken": "Chi nhánh đã có lớp học với mã lớp này. Vui lòng nhập mã khác.",
       "slot_end_before_start": "Giờ kết thúc phải sau giờ bắt đầu. Vui lòng sửa lại giờ.",
       "slots_overlap": "Khung giờ này trùng với khung giờ {n} trong cùng ngày. Vui lòng đổi giờ hoặc xóa một khung giờ.",
@@ -1749,6 +1751,49 @@
       "cancel": "Hủy",
       "saved": "Đã lưu lớp học."
     },
+    "clash": {
+      "title": "Trùng lịch",
+      "checking": "Đang kiểm tra trùng lịch…",
+      "none": "Không trùng lịch ({count} buổi học).",
+      "unavailable": "Chưa kiểm tra được trùng lịch. Lớp vẫn được kiểm tra lại khi bạn lưu.",
+      "blockedIntro": "Chưa lưu được lớp. Vui lòng đổi phòng học, giáo viên hoặc lịch học.",
+      "overrideIntro": "Giáo viên hoặc học viên bị trùng lịch. Quản lý chi nhánh hoặc chủ trung tâm chọn lý do để vẫn lưu lớp.",
+      "managerOnly": "Giáo viên hoặc học viên bị trùng lịch. Vui lòng nhờ quản lý chi nhánh hoặc chủ trung tâm lưu lớp này.",
+      "warningIntro": "Lớp vẫn lưu được. Vui lòng lưu ý các điểm sau.",
+      "groups": {
+        "block": "Không lưu được",
+        "override": "Cần quản lý xác nhận",
+        "warning": "Cần lưu ý"
+      },
+      "date": "{weekday} {date} · {time}",
+      "showAll": "Xem tất cả {count} mục",
+      "showLess": "Thu gọn",
+      "teacherSession": "Giáo viên đang dạy lớp {code} – {name} ({time}).",
+      "teacherSubstitute": "Giáo viên đang dạy thay lớp {code} – {name} ({time}).",
+      "teacherBooking": "Giáo viên có lượt đặt phòng {purpose} ({time}).",
+      "teacherBusy": "Giáo viên bận vào giờ này.",
+      "teacherBusyOther": "Giáo viên bận ở chi nhánh khác vào giờ này.",
+      "teacherTravel": "Giáo viên bận ở chi nhánh khác và chưa đủ {minutes} phút để di chuyển.",
+      "dayOff": "Giáo viên đã đăng ký nghỉ vào ngày này.",
+      "outsideHours": "Buổi học nằm ngoài giờ giáo viên có thể dạy ở chi nhánh này.",
+      "roomSession": "Phòng học đã có lớp {code} – {name} ({time}).",
+      "roomBooking": "Phòng học đã có lượt đặt phòng {purpose} ({time}).",
+      "student": "Học viên {name} ({code}) đang học lớp {classCode} – {className} ({time}).",
+      "closedCenter": "Ngày nghỉ của trung tâm: {name}.",
+      "closedBranch": "Ngày nghỉ của chi nhánh: {name}.",
+      "capacityRoom": "Có {count} học viên, nhiều hơn sức chứa phòng ({room} chỗ).",
+      "capacityMax": "Có {count} học viên, nhiều hơn sĩ số tối đa của lớp ({max}).",
+      "reason": "Lý do vẫn lưu lớp",
+      "reasonPlaceholder": "Chọn lý do",
+      "reasonRequired": "Vui lòng chọn lý do để lưu lớp.",
+      "reasons": {
+        "teacher_agreed": "Giáo viên đồng ý",
+        "family_agreed": "Phụ huynh đồng ý",
+        "temporary_arrangement": "Sắp xếp tạm thời",
+        "manager_decision": "Quyết định của quản lý",
+        "other": "Lý do khác"
+      }
+    },
     "sessionStatus": {
       "scheduled": "Đã lên lịch",
       "moved": "Đã dời",
@@ -2828,6 +2873,10 @@
       "travel_buffer_minutes": {
         "label": "Thời gian di chuyển giữa các chi nhánh",
         "help": "Giáo viên dạy ở hai chi nhánh cần cách nhau ít nhất số phút này."
+      },
+      "clash_override_roles": {
+        "label": "Vai trò được lưu lớp dù trùng lịch giáo viên hoặc học viên",
+        "help": "Những vai trò được lưu lớp khi giáo viên hoặc học viên bị trùng lịch, kèm lý do. Trùng phòng học hoặc vượt sức chứa phòng thì không ai được lưu."
       }
     },
     "classes": {

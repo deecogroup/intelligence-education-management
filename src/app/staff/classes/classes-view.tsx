@@ -4,7 +4,7 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -19,7 +19,10 @@ import type { ClassFormOptions, ClassSaved, ClassView } from "@/features/classes
 import type { ClassStatus } from "@/db/schema";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
-import { createClassAction, updateClassAction } from "./actions";
+import { summarize } from "@/features/clashes/rules";
+import type { ClassClashesDetails, ClashOverrideReasonCode } from "@/features/clashes/types";
+import { ClashPanel, type ClashPanelReport } from "./clash-panel";
+import { createClassAction, previewClassClashesAction, updateClassAction } from "./actions";
 
 type BranchOption = { id: string; name: string };
 
@@ -236,6 +239,10 @@ function ClassForm({
     cls?.slots.length ? cls.slots.map((s, i) => ({ ...s, key: -1 - i })) : [{ weekday: 1, startTime: "", endTime: "", key: 0 }],
   );
   const [error, setError] = useState<AppError | null>(null);
+  // Issue #100: the clash panel (checked while the user edits, and again by the save).
+  const [startDate, setStartDate] = useState(cls?.startDate ?? "");
+  const [reason, setReason] = useState<ClashOverrideReasonCode | "">("");
+  const [reasonError, setReasonError] = useState(false);
   // The slots as last submitted: the server's slot errors index into these.
   const [submittedSlots, setSubmittedSlots] = useState<Slot[]>([]);
   const locked = cls?.hasTaughtSessions ?? false;
@@ -248,6 +255,39 @@ function ClassForm({
   const room = rooms.find((r) => r.id === roomId);
   const max = /^\s*\d+\s*$/.test(maxStudents) ? Number(maxStudents) : null;
   const overRoom = room && max !== null && max > room.capacity;
+
+  // AC2: when the pattern, dates, teacher or room change, ask the server what saving would find
+  // (debounced). The answer is kept with the question it answers, so an answer to an older
+  // question is never shown as current and "checking" is simply "no answer to this question yet".
+  const complete =
+    /^\d{4}-\d{2}-\d{2}$/.test(startDate) && !!teacherId && !!roomId && (!!cls || (!!branchId && !!courseId)) && slots.every((x) => x.startTime && x.endTime);
+  const requestKey = complete ? JSON.stringify([cls?.id ?? null, branchId, courseId, startDate, teacherId, roomId, maxStudents, slots.map((x) => [x.weekday, x.startTime, x.endTime])]) : null;
+  const [answer, setAnswer] = useState<{ key: string; report: ClashPanelReport | null } | null>(null);
+  useEffect(() => {
+    if (requestKey === null) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      const slotsInput = slots.map(({ weekday, startTime, endTime }) => ({ weekday, startTime, endTime }));
+      const common = { startDate, slots: slotsInput, teacherId, roomId, maxStudents };
+      let report: ClashPanelReport | null = null;
+      try {
+        const result = await previewClassClashesAction(cls ? { id: cls.id, ...common } : { branchId, courseId, ...common });
+        if (result.ok) report = result.data;
+      } catch {
+        report = null;
+      }
+      if (current) setAnswer({ key: requestKey, report });
+    }, 400);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+    // The request key stands for every input of the question.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey]);
+  const checking = requestKey !== null && answer?.key !== requestKey;
+  const clashReport = requestKey === null ? null : (answer?.report ?? null);
+  const clashSummary = clashReport ? summarize(clashReport.clashes, clashReport.canOverride) : null;
 
   const fieldError = (field: string) => error?.fields?.[field];
   // "Overlaps slot {n}": the earlier slot (1-based) the refused slot overlaps.
@@ -286,25 +326,42 @@ function ClassForm({
     const input = {
       code: String(form.get("code") ?? ""),
       name: String(form.get("name") ?? ""),
-      startDate: String(form.get("startDate") ?? cls?.startDate ?? ""),
+      startDate: startDate || (cls?.startDate ?? ""),
       slots: slots.map(({ weekday, startTime, endTime }) => ({ weekday, startTime, endTime })),
       teacherId,
       roomId,
       maxStudents,
       minStudents: String(form.get("minStudents") ?? ""),
     };
+    const needsReason = !!clashSummary?.needsOverride && !clashSummary.blocked && clashSummary.canOverride;
+    if (needsReason && !reason) {
+      setReasonError(true);
+      return;
+    }
+    setReasonError(false);
+    const clashOverride = needsReason && reason ? { reasonCode: reason } : undefined;
     setError(null);
     setSubmittedSlots(input.slots);
     startTransition(async () => {
       let result: Result<ClassSaved>;
       try {
         result = cls
-          ? await updateClassAction({ ...input, id: cls.id, version: cls.version, status })
-          : await createClassAction({ ...input, branchId, courseId });
+          ? await updateClassAction({ ...input, id: cls.id, version: cls.version, status, clashOverride })
+          : await createClassAction({ ...input, branchId, courseId, clashOverride });
       } catch {
         result = { ok: false, error: { code: "internal" } };
       }
-      if (!result.ok) return setError(result.error);
+      if (!result.ok) {
+        // A refusal for clashes (another planner got there first, or the preview was stale): show them.
+        const details = result.error.code === "classes.clashes" ? (result.error.details as ClassClashesDetails | undefined) : undefined;
+        if (details && requestKey !== null) {
+          setAnswer({
+            key: requestKey,
+            report: { clashes: details.clashes, canOverride: details.canOverride, timeZone: details.timeZone ?? clashReport?.timeZone ?? "Asia/Ho_Chi_Minh", travelBufferMinutes: clashReport?.travelBufferMinutes, sessionCount: clashReport?.sessionCount },
+          });
+        }
+        return setError(result.error);
+      }
       toast.success(t("form.saved"));
       onDone();
       router.refresh();
@@ -377,7 +434,7 @@ function ClassForm({
           {field(
             "startDate",
             t("form.startDate"),
-            <Input id={`${ids}-startDate`} name="startDate" type="date" required disabled={locked} defaultValue={cls?.startDate} {...invalid("startDate")} />,
+            <Input id={`${ids}-startDate`} name="startDate" type="date" required disabled={locked} value={startDate} onChange={(e) => setStartDate(e.target.value)} {...invalid("startDate")} />,
           )}
         </div>
 
@@ -527,6 +584,7 @@ function ClassForm({
             {t("form.overRoom", { count: room.capacity })}
           </p>
         )}
+        <ClashPanel report={clashReport} checking={checking} reason={reason} onReason={(r) => { setReason(r); setReasonError(false); }} reasonError={reasonError} />
         {cls && (
           <div className="grid gap-4 md:grid-cols-2">
             {cls.status === "planned" || cls.status === "open"
@@ -564,7 +622,7 @@ function ClassForm({
           <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
             {t("form.cancel")}
           </Button>
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" disabled={pending || !!clashSummary?.blocked || (!!clashSummary?.needsOverride && !clashSummary.canOverride)}>
             {pending ? t("form.saving") : t("form.save")}
           </Button>
         </DialogFooter>

@@ -3,7 +3,8 @@ import { ERROR_CODES, ERROR_STATUS, type ErrorCode } from "@/lib/errors";
 import { checkErrorText, commitErrorView } from "./step-errors";
 
 const body = (code: string, meta?: Record<string, string>) => ({ error: { code, ...(meta ? { meta } : {}) } });
-const knownBelow500 = ERROR_CODES.filter((c) => ERROR_STATUS[c] < 500 && c !== "auth.forbidden");
+// A 403 is always the import refusal (see the 403 case below), whatever its code.
+const knownBelow500 = ERROR_CODES.filter((c) => ERROR_STATUS[c] < 500 && ERROR_STATUS[c] !== 403);
 
 describe("commit step errors (#70)", () => {
   it.each(knownBelow500)("%s shows its own text, not import.commit_failed", (code) => {

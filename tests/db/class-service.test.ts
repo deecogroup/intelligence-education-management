@@ -83,7 +83,7 @@ const newClass = (over: Record<string, unknown> = {}) => ({
   courseId: starters.id,
   code: "KT-01",
   name: "Lớp Kiểm Thử",
-  startDate: "2027-01-04",
+  startDate: "2027-02-01",
   slots: [
     { weekday: 1, startTime: "18:00", endTime: "19:30" },
     { weekday: 3, startTime: "18:00", endTime: "19:30" },
@@ -128,7 +128,7 @@ describe("create", () => {
         audits: await audits(tx, id),
       };
     });
-    expect(seen.created).toEqual({ ok: true, data: { id: expect.any(String), overRoomCapacity: false } });
+    expect(seen.created).toEqual({ ok: true, data: { id: expect.any(String), overRoomCapacity: false, clashWarnings: expect.any(Array) } });
     expect(seen.listed).toMatchObject({
       branchId: B1,
       courseId: starters.id,
@@ -140,7 +140,7 @@ describe("create", () => {
       roomId: roomB1.id,
       roomName: roomB1.name,
       roomCapacity: 12,
-      startDate: "2027-01-04",
+      startDate: "2027-02-01",
       plannedEndDate: null, // AC4: until sessions are generated (#38)
       maxStudents: 10,
       minStudents: 4,
@@ -162,7 +162,7 @@ describe("create", () => {
       {
         action: "class.created",
         branch_id: B1,
-        data: { courseId: starters.id, teacherId: T1.id, roomId: roomB1.id, startDate: "2027-01-04", maxSize: 10, minToOpen: 4, slots: 2 },
+        data: { courseId: starters.id, teacherId: T1.id, roomId: roomB1.id, startDate: "2027-02-01", maxSize: 10, minToOpen: 4, slots: 2 },
       },
     ]);
   });
@@ -175,7 +175,7 @@ describe("create", () => {
       equal: await createClass({ tx }, owner, newClass({ code: "KT-03", maxStudents: 12, slots: [{ weekday: 4, startTime: "18:00", endTime: "19:30" }] })),
     }));
     expect(seen.over).toMatchObject({ ok: true, data: { overRoomCapacity: true } });
-    expect(seen.equal).toMatchObject({ ok: true, data: { overRoomCapacity: false } });
+    expect(seen.equal).toMatchObject({ ok: true, data: { overRoomCapacity: false, clashWarnings: expect.any(Array) } });
   });
 
   it("AC3: an end not after the start, or overlapping slots, block saving with per-slot errors; nothing is written", async () => {
@@ -225,12 +225,13 @@ describe("create", () => {
     expect(seen.inactiveRoom).toEqual({ ok: false, error: { code: "classes.room_inactive", fields: { roomId: "classes.room_inactive" } } });
   });
 
-  it("0086: a class whose sessions would overlap another class in the same room is refused as class.room_double_booked on roomId, and nothing is written", async () => {
+  it("#100: a class whose sessions would overlap another class in the same room is refused as classes.clashes (409, a room clash), and nothing is written", async () => {
     const owner = ctx("owner");
-    const slots = [{ weekday: 5, startTime: "18:00", endTime: "19:30" }];
+    const slots = [{ weekday: 6, startTime: "18:00", endTime: "19:30" }];
     const seen = await rolledBack(owner, async (tx) => {
       const first = await createClass({ tx }, owner, newClass({ code: "KT-07", slots }));
-      const second = await createClass({ tx }, owner, newClass({ code: "KT-08", slots: [{ weekday: 5, startTime: "19:00", endTime: "20:00" }] }));
+      // Another teacher, so the room is the only clash; an override does not help a room clash.
+      const second = await createClass({ tx }, owner, newClass({ code: "KT-08", teacherId: T2.id, slots: [{ weekday: 6, startTime: "19:00", endTime: "20:00" }] }));
       return {
         first,
         second,
@@ -239,9 +240,34 @@ describe("create", () => {
       };
     });
     expect(seen.first).toMatchObject({ ok: true });
-    expect(seen.second).toEqual({ ok: false, error: { code: "class.room_double_booked", fields: { roomId: "class.room_double_booked" } } });
+    expect(seen.second).toMatchObject({ ok: false, error: { code: "classes.clashes", details: { canOverride: true } } });
+    const clashes = (seen.second as unknown as { error: { details: { clashes: { kind: string; severity: string; with: { kind: string; classCode: string } }[] } } }).error.details.clashes;
+    expect(clashes.length).toBeGreaterThan(0);
+    expect(clashes.filter((c) => c.kind === "room").every((c) => c.severity === "block" && c.with.kind === "session" && c.with.classCode === "KT-07")).toBe(true);
+    expect(clashes.some((c) => c.kind === "room")).toBe(true);
     expect(seen.written).toBe(0);
     expect(seen.sessions).toBe(0);
+  });
+
+  it("0086 backstop: a writer that takes the room after the check (23P01) is still class.room_double_booked on roomId, with details.clashes, and nothing is written", async () => {
+    const owner = ctx("owner");
+    const seen = await rolledBack(owner, async (tx) => {
+      // Takes the room between the check and the write: the hook runs inside the save's savepoint.
+      const hooks: ClassSessionHooks = {
+        ...classSessionHooks,
+        regenerate: async (sp, c, input) => {
+          // A session of another class (the writer that won the race), in the room at the first planned time.
+          await sp.execute(sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id)
+            select tenant_id, branch_id, id, 98, '2027-02-01T11:00:00Z', '2027-02-01T12:30:00Z', ${roomB1.id}, null from class where id = ${taughtClass.id}`);
+          return classSessionHooks.regenerate(sp, c, input);
+        },
+      };
+      const r = await createClass({ tx, sessions: hooks }, owner, newClass({ code: "KT-09" }));
+      return { r, written: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class where code = 'KT-09'`)).n };
+    });
+    // The savepoint rolled the competing row back too, so the clash list may be empty ("just taken").
+    expect(seen.r).toEqual({ ok: false, error: { code: "class.room_double_booked", fields: { roomId: "class.room_double_booked" }, details: { clashes: expect.any(Array) } } });
+    expect(seen.written).toBe(0);
   });
 
   it("sales create classes at their branch (2) only; another branch is 403", async () => {
@@ -304,7 +330,7 @@ describe("edit", () => {
       return { before, saved, after, sessions, audits: await audits(tx, taughtClass.id) };
     });
     expect(seen.before.hasTaughtSessions).toBe(true);
-    expect(seen.saved).toEqual({ ok: true, data: { id: taughtClass.id, overRoomCapacity: true } });
+    expect(seen.saved).toEqual({ ok: true, data: { id: taughtClass.id, overRoomCapacity: true, clashWarnings: expect.any(Array) } });
     expect(seen.after).toMatchObject({ name: "Lớp Đổi Tên", maxStudents: 18, minStudents: null, teacherId: T2.id, roomId: roomB1Big.id, version: seen.before.version + 1 });
     const future = seen.sessions.filter((s) => s.future && s.status === "scheduled");
     const taught = seen.sessions.filter((s) => s.status === "taught");
@@ -381,7 +407,7 @@ describe("edit", () => {
     const bm = ctx("branch_manager");
     const sales = ctx("sales");
     const b2Class = seedClasses.find((c) => c.branchId === B2)!;
-    const base = { code: "X", name: "X", startDate: "2027-01-04", slots: [{ weekday: 1, startTime: "18:00", endTime: "19:00" }], teacherId: T1.id, roomId: roomB1.id, maxStudents: 5, minStudents: "", status: "planned" };
+    const base = { code: "X", name: "X", startDate: "2027-02-01", slots: [{ weekday: 1, startTime: "18:00", endTime: "19:00" }], teacherId: T1.id, roomId: roomB1.id, maxStudents: 5, minStudents: "", status: "planned" };
     const seen = {
       bm: await rolledBack(bm, async (tx) => ({
         listed: (await listClasses(tx, bm, [B1, B2])).map((c) => c.branchId),

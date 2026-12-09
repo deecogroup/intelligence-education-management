@@ -591,11 +591,12 @@ describe("listCenterRules (AC2, AC6)", () => {
     expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].sort());
     const byKey = new Map(all.map((r) => [r.key, r]));
     // Seeded: the travel buffer equals its default (stored row), make-up credits changed.
+    // The clash check (#100) uses the travel buffer.
     expect(byKey.get("schedule.travel_buffer_minutes")).toMatchObject({
       value: 30,
       isDefault: true,
       version: 1,
-      inUse: false,
+      inUse: true,
     });
     expect(byKey.get("makeup.credit_valid_days")).toMatchObject({
       value: 90,
