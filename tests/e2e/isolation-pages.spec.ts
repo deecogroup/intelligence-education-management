@@ -39,6 +39,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // own (the page opened here is the teacher login's own profile); sales are refused.
   "/staff/teachers/[teacherId]/pay-rates": { action: "read", resource: "teacher_pay" },
   // Payroll (issue #142): owner, accountants, HR and branch managers (their branches); teachers and sales are refused.
+  // Teacher pay rates list (issue #306): the pay readers; teachers and sales are refused.
+  "/staff/payroll/rates": { action: "read", resource: "teacher_pay" },
   "/staff/payroll": { action: "read", resource: "teacher_pay" },
   "/staff/payroll/[periodId]": { action: "read", resource: "teacher_pay" },
   "/staff/payroll/[periodId]/teachers/[teacherId]": { action: "read", resource: "teacher_pay" },

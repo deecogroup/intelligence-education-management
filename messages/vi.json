@@ -71,6 +71,7 @@
         "holidays": "Lịch nghỉ",
         "teachers": "Giáo viên",
         "payroll": "Bảng lương",
+        "payrollRates": "Đơn giá dạy",
         "tuition": "Học phí",
         "promotions": "Ưu đãi",
         "reports": "Báo cáo",
@@ -4092,12 +4093,26 @@
       }
     }
   },
+  "payRatesList": {
+    "title": "Đơn giá dạy của giáo viên",
+    "intro": "Chọn giáo viên để xem hoặc thay đổi đơn giá dạy tại các chi nhánh bạn được xem lương.",
+    "caption": "Danh sách giáo viên và chi nhánh",
+    "name": "Giáo viên",
+    "branches": "Chi nhánh",
+    "open": "Đơn giá dạy",
+    "openLabel": "Xem đơn giá dạy của {name}",
+    "notSet": "—",
+    "card": { "branches": "Chi nhánh: {branches}" },
+    "empty": {
+      "title": "Chưa có giáo viên",
+      "body": "Chưa có giáo viên nào dạy tại các chi nhánh bạn được xem lương."
+    }
+  },
   "payRates": {
     "title": "Đơn giá dạy",
     "teacher": "Giáo viên: {name}",
     "back": "Quay lại danh sách giáo viên",
-    "link": "Đơn giá dạy",
-    "linkLabel": "Đơn giá dạy của {name}",
+    "backToPayList": "Quay lại danh sách đơn giá dạy",
     "myTitle": "Đơn giá dạy của tôi",
     "myLink": "Đơn giá dạy của tôi",
     "intro": "Đơn giá dạy của giáo viên theo buổi hoặc theo giờ, theo từng chi nhánh. Khi nhiều đơn giá cùng phù hợp, đơn giá cụ thể nhất được dùng: khóa học, rồi cấp độ, rồi đơn giá chung. Mỗi thay đổi là một đơn giá mới áp dụng từ ngày bạn chọn.",
@@ -4168,8 +4183,7 @@
       "amount": "Đơn giá (đồng)",
       "amountHelp": "Số tiền một buổi hoặc một giờ, ví dụ 250.000.",
       "effectiveFrom": "Áp dụng từ",
-      "effectiveFromHelp": "Có thể chọn ngày đã qua. Phiếu lương đã duyệt vẫn giữ nguyên.",
-      "needBranch": "Vui lòng chọn ít nhất một chi nhánh."
+      "effectiveFromHelp": "Có thể chọn ngày đã qua. Phiếu lương đã duyệt vẫn giữ nguyên."
     },
     "backdated": "Ngày này nằm trong kỳ lương đã duyệt (đến hết {date}). Phiếu lương đã duyệt không thay đổi; phiếu nháp và các kỳ sau dùng đơn giá mới khi tính lại.",
     "preview": {

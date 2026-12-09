@@ -15,12 +15,12 @@
 //   approved statements are never recalculated. A start day in the past is allowed; the screen warns.
 // - AC5: pay_rate.created / .changed / .deleted, one entry per row, with the metadata allowlisted in
 //   src/lib/audit/metadata.ts.
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { branch, course, courseBranch, payRate, teacher, teacherBranch, type PayRateUnit, type Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
-import { allowedBranchIdsFor, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
-import { tenantToday } from "@/features/students/service";
+import { allowedBranchIdsFor, can, ForbiddenError, permissionScope, type PermissionContext } from "@/lib/permissions/map";
+import { tenantToday } from "@/lib/tenancy/today";
 import { authorizePayRates } from "./access";
 import { createRatesSchema, deleteRateSchema, listRatesSchema, previewRateSchema, scopeOf, updateRateSchema, type RateScope } from "./form";
 
@@ -537,4 +537,46 @@ export async function getOwnTeacherId(tx: Tx, ctx: PermissionContext): Promise<s
   if (ctx.role !== "teacher") return null;
   const [row] = await tx.select({ id: teacher.id }).from(teacher).where(and(eq(teacher.tenantId, ctx.tenantId), sql`${teacher.id} = app_current_teacher_id()`));
   return row?.id ?? null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pay-focused teacher list (issue #306)
+// ---------------------------------------------------------------------------------------------
+
+export type PayTeacherItem = {
+  id: string;
+  fullName: string;
+  /** Names of the branches the caller reads pay at that the teacher teaches at. Others are not named. */
+  branchNames: string[];
+};
+
+/**
+ * The teachers whose pay rates the caller may open, by name: teachers who teach at (or have their home in) one of
+ * `branchIds` (the switcher's scope) where the caller reads pay. Only the name and those branches' names are returned;
+ * nothing else of the profile (that stays behind the `teachers` permission) and no pay figures. A teacher login
+ * (`own` scope) is refused: they open their own rates elsewhere.
+ */
+export async function listPayTeachers(deps: Pick<PayRateDeps, "tx">, ctx: PermissionContext, branchIds: readonly string[]): Promise<PayTeacherItem[]> {
+  const { tx } = deps;
+  authorizePayRates(ctx, "read", null);
+  if (permissionScope(ctx, "read", "teacher_pay") === "own") throw refuser(ctx, "read", null)();
+  const scope = [...new Set(branchIds.filter((b) => can(ctx, "read", "teacher_pay", b)))];
+  if (scope.length === 0) return [];
+  const links = await tx
+    .select({ teacherId: teacherBranch.teacherId, branchId: teacherBranch.branchId })
+    .from(teacherBranch)
+    .where(and(eq(teacherBranch.tenantId, ctx.tenantId), inArray(teacherBranch.branchId, scope)));
+  const rows = await tx
+    .select({ id: teacher.id, fullName: teacher.fullName, homeBranchId: teacher.homeBranchId })
+    .from(teacher)
+    .where(and(eq(teacher.tenantId, ctx.tenantId), or(inArray(teacher.homeBranchId, scope), inArray(teacher.id, [...new Set(links.map((l) => l.teacherId))]))))
+    .orderBy(asc(sql`lower(${teacher.fullName})`), asc(teacher.id));
+  if (rows.length === 0) return [];
+  const branches = await tx.select({ id: branch.id, name: branch.name }).from(branch).where(and(eq(branch.tenantId, ctx.tenantId), inArray(branch.id, scope)));
+  const nameOf = new Map(branches.map((b) => [b.id, b.name]));
+  return rows.map((r) => {
+    const ids = new Set([r.homeBranchId, ...links.filter((l) => l.teacherId === r.id).map((l) => l.branchId)]);
+    const names = scope.filter((b) => ids.has(b)).flatMap((b) => (nameOf.has(b) ? [nameOf.get(b)!] : []));
+    return { id: r.id, fullName: r.fullName, branchNames: names };
+  });
 }

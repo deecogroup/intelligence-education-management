@@ -9,7 +9,7 @@ import { withTenant } from "@/db";
 import { hasRenewalFilters, parseRenewalListParams, renewalListQuery } from "@/features/renewals/params";
 import { listRenewalCourses, listRenewalSalespeople, listRenewals } from "@/features/renewals/service";
 import { RENEWAL_STATUS_FILTERS } from "@/features/renewals/types";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { can, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";

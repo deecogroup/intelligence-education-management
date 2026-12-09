@@ -20,7 +20,7 @@ import { branch, commissionRule, course, courseBranch, type CommissionEnrolmentK
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { allowedBranchIdsFor, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { authorizeCommissionRules } from "./access";
 import {
   addMonths,

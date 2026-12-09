@@ -32,7 +32,6 @@ export function TeachersView({
   linkableUsers,
   canCreate,
   canViewTimetable = false,
-  canViewPayRates = false,
 }: {
   teachers: TeacherView[];
   branches: BranchOption[];
@@ -40,8 +39,6 @@ export function TeachersView({
   canCreate: boolean;
   /** Owner and branch managers open a teacher's timetable (issue #40); HR does not. */
   canViewTimetable?: boolean;
-  /** Owner, HR and branch managers open a teacher's pay rates (issue #141); the figures are on that page, not here. */
-  canViewPayRates?: boolean;
 }) {
   const t = useTranslations("teachers");
   const [editing, setEditing] = useState<TeacherView | "new" | null>(null);
@@ -66,7 +63,7 @@ export function TeachersView({
       </Button>
     ) : null;
   const payRatesLink = (x: TeacherView, className?: string) =>
-    canViewPayRates ? (
+    x.canViewPayRates ? (
       <Button asChild variant="outline" size="sm" className={className}>
         <Link href={`/staff/teachers/${x.id}/pay-rates`} aria-label={t("payRatesLabel", { name: x.fullName })}>
           {t("payRates")}

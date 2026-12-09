@@ -5,7 +5,8 @@
 // write → audit, all in the caller's withTenant transaction.
 import { and, asc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { absenceReport, student, type Tx } from "@/db";
-import { tenantToday, type StudentDeps } from "@/features/students/service";
+import { type StudentDeps } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { fieldErrors } from "@/features/students/schemas";
 import { writeAudit } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";

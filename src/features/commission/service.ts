@@ -15,7 +15,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db";
 import { fail, ok, type Result } from "@/lib/errors";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { commissionScope, salesMaySeeRuleColumns, unassignedBranchIds } from "./access";
 import { linesSchema, monthDateBounds, monthOfDate, monthUtcBounds, parseMonth, summarySchema, unassignedSchema } from "./form";
 

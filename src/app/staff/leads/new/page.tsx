@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { branch, withTenant } from "@/db";
 import { getLeadFormOptions } from "@/features/leads/service";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess, getBranchScope } from "@/lib/permissions";
 import { LeadForm } from "../lead-form";

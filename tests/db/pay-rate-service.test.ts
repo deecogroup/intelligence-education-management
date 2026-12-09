@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
-import { createPayRates, deletePayRate, getOwnTeacherId, listPayRates, mapPayRateError, previewPayRate, updatePayRate } from "@/features/pay-rates/service";
+import { createPayRates, deletePayRate, getOwnTeacherId, listPayRates, listPayTeachers, mapPayRateError, previewPayRate, updatePayRate } from "@/features/pay-rates/service";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -445,5 +445,47 @@ describe("error mapping (architecture.md, contract for the builder)", () => {
     expect(code({ cause: { code: "23505" } })).toBe("pay_rate.duplicate");
     expect(code({ code: "XX000" })).toBeNull();
     expect(() => mapPayRateError({ code: "42501" }, refuse)).toThrow(ForbiddenError);
+  });
+});
+
+describe("listPayTeachers (issue #306)", () => {
+  const scopeOf = (c: Ctx) => c.branchIds;
+  const list = (c: Ctx, branchIds = scopeOf(c)) => inRollback(c, (tx) => listPayTeachers({ tx }, c, branchIds));
+  const ids = (r: { id: string }[]) => r.map((x) => x.id);
+
+  it("gives the accountant the teachers of their branches, with names only", async () => {
+    const acc = ctx("accountant");
+    const r = await list(acc);
+    expect(ids(r)).toEqual(expect.arrayContaining(A.records.schedule.teachers.filter((t) => t.id !== T3 || acc.branchIds.includes(B2)).map((t) => t.id)));
+    for (const row of r) expect(Object.keys(row).sort()).toEqual(["branchNames", "fullName", "id"]);
+  });
+
+  it("limits a branch manager to teachers at their own branches", async () => {
+    const bm = ctx("branch_manager");
+    const r = await list(bm);
+    // Teacher 3 teaches only at branch 2: hidden from the branch-1 manager.
+    expect(bm.branchIds).toEqual([B1]);
+    expect(ids(r)).toContain(T1);
+    expect(ids(r)).toContain(T2);
+    expect(ids(r)).not.toContain(T3);
+  });
+
+  it("names only the branches the caller reads pay at", async () => {
+    const bm = ctx("branch_manager");
+    const r = await list(bm);
+    const t1 = r.find((x) => x.id === T1)!;
+    expect(t1.branchNames).toHaveLength(1);
+  });
+
+  it("refuses sales and teachers before looking anything up", async () => {
+    await expect(list(ctx("sales"))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(list(ctx("teacher"))).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("returns nothing for branches outside the caller's pay branches and never crosses tenants", async () => {
+    const bm = ctx("branch_manager");
+    expect(await list(bm, [B2])).toEqual([]);
+    const ownerB = await inRollback(OWNER_B, (tx) => listPayTeachers({ tx }, OWNER_B, OWNER_B.branchIds));
+    expect(ids(ownerB)).not.toContain(T1);
   });
 });

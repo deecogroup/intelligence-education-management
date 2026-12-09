@@ -57,7 +57,6 @@ async function TeachersPageContent() {
         linkableUsers={users}
         canCreate={canWrite && branches.some((b) => writable.has(b.id) && b.status === "active")}
         canViewTimetable={can(session, "read", "teacher_timetable")}
-        canViewPayRates={can(session, "read", "teacher_pay")}
       />
     </div>
   );

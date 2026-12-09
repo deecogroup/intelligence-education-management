@@ -5,6 +5,7 @@
 //   login (an active user with role `teacher`, linked to one profile only).
 // - The owner, HR and branch managers see the teachers who teach at one of their branches
 //   (owner: all). Anyone else with the role but none of the teacher's branches gets
+import { canOpenPayRates } from "@/features/pay-rates/access";
 //   `not_found`: teachers are tenant-level rows, so this is app code (0007 step 4).
 // - Only the owner, HR or a manager of the HOME branch edit a profile (teacher_manage_update).
 //   They add or remove only branches they hold themselves (teacher_branch policies, 0015):
@@ -59,6 +60,8 @@ export type TeacherView = {
   linkedUser: LinkedUser | null;
   /** Whether this user may edit the profile (owner, or HR / branch manager of the home branch). */
   canEdit: boolean;
+  /** Whether this user reads the teacher's pay at one of the teacher's branches (the pay-rates button; issue #306). */
+  canViewPayRates: boolean;
 };
 
 const text = (max: number) =>
@@ -187,6 +190,8 @@ function toView(ctx: PermissionContext, t: typeof teacher.$inferSelect, branchId
     version: t.version,
     linkedUser: user?.id ? user : null,
     canEdit: mayEdit(ctx, t.homeBranchId),
+    // Decided on all of the teacher's branches, also those the `teachers` permission hides from this user.
+    canViewPayRates: canOpenPayRates(ctx, all),
   };
 }
 

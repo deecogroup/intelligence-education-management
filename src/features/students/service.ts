@@ -12,13 +12,14 @@
 // - Every change is audited with field names and masked phones, never names or dates (AC6 and
 //   the audit rules of issue #12).
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { appUser, consentRecord, guardian, student, studentGuardian, tenant, type Tx } from "@/db";
+import { appUser, consentRecord, guardian, student, studentGuardian, type Tx } from "@/db";
 import type { ConsentScope, GuardianRelationship } from "@/db/schema";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import type { GuardianAuditField, StudentAuditField } from "@/lib/audit/actions";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { maskPhone } from "@/lib/phone";
+import { tenantToday } from "@/lib/tenancy/today";
 import { compareNames, normalizeName } from "@/features/import/check";
 import {
   addGuardianSchema,
@@ -37,15 +38,6 @@ export type StudentDeps = { tx: Tx; request?: AuditRequest; now?: () => Date };
 
 const invalid = (fields: Record<string, string>) =>
   fail("validation.invalid", { fields: fields as Record<string, ErrorCode> });
-
-/** Today's date in the tenant's time zone (`YYYY-MM-DD`). */
-export async function tenantToday(deps: StudentDeps, tenantId: string): Promise<{ today: string; timeZone: string }> {
-  const [row] = await deps.tx.select({ tz: tenant.timeZone }).from(tenant).where(eq(tenant.id, tenantId));
-  const timeZone = row?.tz ?? "Asia/Ho_Chi_Minh";
-  const now = deps.now?.() ?? new Date();
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  return { today, timeZone };
-}
 
 /** Runs `fn`; a clash on the one-primary-contact index (a concurrent change) is `conflict.stale`. */
 async function primaryClashIsStale<R>(fn: () => Promise<Result<R>>): Promise<Result<R>> {
