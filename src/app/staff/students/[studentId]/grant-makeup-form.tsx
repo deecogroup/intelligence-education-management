@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -19,7 +18,6 @@ export function GrantMakeupForm({ marks }: { marks: GrantableMark[] }) {
   const t = useTranslations("makeupCredits.grant");
   const te = useTranslations("errors");
   const ids = useId();
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
   const [attendanceId, setAttendanceId] = useState("");
@@ -51,7 +49,6 @@ export function GrantMakeupForm({ marks }: { marks: GrantableMark[] }) {
         setDone(true);
         setAttendanceId("");
         setReason("");
-        router.refresh();
         return;
       }
       if (result.error.code === "makeup.reason_required") setReasonError(te("makeup.reason_required"));

@@ -364,10 +364,8 @@ test("each load of the renewal list writes exactly one renewal.list_viewed entry
   }
 });
 
-// KNOWN BUG, reported on issue #314: the renewal dialogs call router.refresh() after the write, and
-// that refresh is a plain GET of the list (no next-action header), so marking lost writes a second
-// renewal.list_viewed. test.fail() turns red when it is fixed: then drop it.
-test.fail("marking a renewal lost refreshes the list without a new renewal.list_viewed entry (issue #314)", async ({ browser, baseURL }, info) => {
+// Issue #314: the action revalidates the list; no client refresh, so no new renewal.list_viewed.
+test("marking a renewal lost refreshes the list without a new renewal.list_viewed entry (issue #314)", async ({ browser, baseURL }, info) => {
   test.setTimeout(120_000);
   const f = await fixture(info, B1.id, seedUser(A, "owner").id);
   const ua = auditMarker();

@@ -5,6 +5,7 @@
 // A refusal is `auth.forbidden` with a permission.denied audit entry (handleStaffAction).
 // Deadlock rule: none of these actions saves an enrolment; "enrol in the next course" opens the
 // normal enrolment form, which commits on its own.
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
 import { linkRenewal, markRenewalLost, recordRenewalContact, reopenRenewal, updateRenewal, type RenewalDeps } from "@/features/renewals/service";
@@ -15,12 +16,18 @@ import { handleStaffAction, type PermissionContext } from "@/lib/permissions";
 
 type Command = (deps: RenewalDeps, ctx: PermissionContext, raw: unknown) => Promise<Result<{ version: number }>>;
 
+/**
+ * A successful write revalidates the list: Next renders it again inside this Server Action response,
+ * which page-view.ts does not count as a view (issue #314). The client must not call router.refresh().
+ */
 async function run(command: Command, input: unknown): Promise<Result<{ version: number }>> {
-  return handleStaffAction(async () => {
+  const result = await handleStaffAction(async () => {
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => command({ tx, request }, session, input));
   });
+  if (result.ok) revalidatePath("/staff/renewals", "layout");
+  return result;
 }
 
 /** Records a contact with the family (and optionally marks the renewal's task done). */

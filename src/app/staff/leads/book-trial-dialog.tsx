@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -55,7 +54,6 @@ export function BookTrialDialog({
   const tw = useTranslations("classes.weekdayShort");
   const tr = useTranslations("classes.roster.reason");
   const ids = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
@@ -162,7 +160,6 @@ export function BookTrialDialog({
       if (result.ok) {
         toast.success(t(`booked.${result.data.confirmation}`));
         setOpen(false);
-        router.refresh();
         return;
       }
       if (result.error.code === "trials.clashes") {

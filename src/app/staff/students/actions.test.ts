@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { m, command } = vi.hoisted(() => {
-  const m = { synced: [] as string[][], calls: [] as string[], results: {} as Record<string, unknown> };
+  const m = { revalidated: [] as string[], synced: [] as string[][], calls: [] as string[], results: {} as Record<string, unknown> };
   const command = (name: string) => async () => {
     m.calls.push(name);
     return m.results[name] ?? { ok: true, data: {} };
@@ -13,6 +13,7 @@ const { m, command } = vi.hoisted(() => {
   return { m, command };
 });
 
+vi.mock("next/cache", () => ({ revalidatePath: (path: string) => m.revalidated.push(path) }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/audit", () => ({ auditRequestFromHeaders: () => ({ ip: null, userAgent: null }) }));
 vi.mock("@/lib/auth", () => ({ requireStaff: async () => ({ ctx: { tenantId: "t1" }, tenantId: "t1", role: "owner" }) }));
@@ -58,6 +59,7 @@ import {
   changePauseEndAction,
   endPauseTodayAction,
   markStudentLeftAction,
+  refreshStudentPagesAction,
   pauseEnrolmentAction,
   savePaymentScheduleAction,
 } from "./actions";
@@ -67,6 +69,7 @@ const E2 = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
 
 beforeEach(() => {
   m.synced = [];
+  m.revalidated = [];
   m.calls = [];
   m.results = {};
 });
@@ -107,5 +110,24 @@ describe("student actions and the overdue sync (#257 review N2)", () => {
     await markStudentLeftAction({ studentId: "s1" });
     expect(m.calls).toEqual(["markStudentLeft"]);
     expect(m.synced).toEqual([]);
+  });
+
+  // Issue #314: a write revalidates the student pages (no client router.refresh(), which would count as a view).
+  it("a saved schedule revalidates the student pages; a refusal does not", async () => {
+    m.results.savePaymentSchedule = { ok: true, data: { stamp: "1", changed: true } };
+    await savePaymentScheduleAction({ enrolmentId: E, stamp: "1", instalments: [] });
+    expect(m.revalidated).toEqual(["/staff/students"]);
+    m.revalidated = [];
+    m.results.savePaymentSchedule = { ok: false, error: { code: "conflict.stale" } };
+    await savePaymentScheduleAction({ enrolmentId: E });
+    expect(m.revalidated).toEqual([]);
+  });
+
+  it("a pause keeps the dialog's success message: the write does not revalidate, the close does", async () => {
+    m.results.pauseEnrolment = { ok: true, data: { pauseId: "p1", enrolmentId: E2, version: 2, cancelled: false } };
+    await pauseEnrolmentAction({ enrolmentId: E2 });
+    expect(m.revalidated).toEqual([]);
+    await refreshStudentPagesAction();
+    expect(m.revalidated).toEqual(["/staff/students"]);
   });
 });

@@ -2,7 +2,6 @@
 
 import { CheckCircle2Icon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -29,7 +28,7 @@ import { formatVnd, parseVnd } from "@/lib/format/money";
 import { transferBalances } from "@/modules/records/transfer-balances";
 import type { TransferSuggestion } from "@/modules/records/transfers";
 import { addStudentsToClassAction } from "../../../../classes/[classId]/actions";
-import { placementClassesAction, transferEnrolmentAction, transferProposalAction } from "../../../actions";
+import { placementClassesAction, refreshStudentPagesAction, transferEnrolmentAction, transferProposalAction } from "../../../actions";
 import { messageValues } from "../../../payment-fields";
 
 // Transfer an enrolment to another course (`kind` course) or another branch (`branch`), issue #122
@@ -62,7 +61,6 @@ export function TransferDialog(p: Props) {
   const tf = useTranslations("transfers.form");
   const te = useTranslations("errors");
   const ids = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
@@ -113,7 +111,9 @@ export function TransferDialog(p: Props) {
       setDone(null);
     } else if (done) {
       // The page shows the old enrolment as "Đã chuyển" once the dialog is closed (the card, and with it this dialog, goes away).
-      router.refresh();
+      startTransition(async () => {
+        await refreshStudentPagesAction();
+      });
     }
     setOpen(next);
   }

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -34,7 +33,6 @@ type Guardian = {
 /** Runs an action, toasts success, refreshes the page; returns the error for the form. */
 function useCommand() {
   const t = useTranslations("students");
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<AppError | null>(null);
   const run = (action: () => Promise<Result<unknown>>, onOk?: () => void) => {
@@ -49,7 +47,6 @@ function useCommand() {
       if (!result.ok) return setError(result.error);
       toast.success(t("form.saved"));
       onOk?.();
-      router.refresh();
     });
   };
   return { pending, error, setError, run };

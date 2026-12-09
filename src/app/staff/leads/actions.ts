@@ -3,6 +3,7 @@
 // Lead pipeline (issue #108): Server Actions. 0007 order: requireStaff, then the service (zod,
 // authorize on the re-read row, one withTenant transaction, audit). A refusal is `auth.forbidden`
 // with a permission.denied audit entry (handleStaffAction).
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
 import { listTrialSessions, type TrialSessionOption } from "@/features/classes/trial-places";
@@ -16,12 +17,24 @@ import { handleStaffAction, type PermissionContext } from "@/lib/permissions";
 
 type Command<T> = (deps: LeadDeps, ctx: PermissionContext, raw: unknown) => Promise<Result<T>>;
 
+/**
+ * A successful write revalidates the lead list and the student pages (the trial list of the profile),
+ * so Next renders the open screen again inside this Server Action response. That render is not a view
+ * (page-view.ts), which is why the dialogs do not call router.refresh(): a client refresh is a plain
+ * GET and writes a second view audit entry (issue #314).
+ */
 async function run<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
-  return handleStaffAction(async () => {
+  const result = await handleStaffAction(async () => {
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => command({ tx, request }, session, input));
   });
+  // A stale-version refusal also revalidates: the screen shows an old row, and the take button refreshed on any outcome.
+  if (result.ok || result.error.code === "conflict.stale") {
+    revalidatePath("/staff/leads", "layout");
+    revalidatePath("/staff/students", "layout");
+  }
+  return result;
 }
 
 /** AC1: add a lead (student, parent and the first pipeline row). */

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -44,7 +43,6 @@ export function MoveLeadDialog({
   const t = useTranslations("leads");
   const te = useTranslations("errors");
   const ids = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
@@ -93,7 +91,6 @@ export function MoveLeadDialog({
       if (result.ok) {
         toast.success(t("move.saved"));
         setOpen(false);
-        router.refresh();
         return;
       }
       setError(result.error);

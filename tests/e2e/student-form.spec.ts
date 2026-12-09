@@ -185,10 +185,8 @@ test("opening the edit page writes exactly one student.viewed entry per load (is
   }
 });
 
-// KNOWN BUG, reported on issue #314: student-form.tsx calls router.refresh() right after
-// router.push(profile), and the refresh is a second GET of the profile (no next-action header), so
-// a save writes two student.viewed entries. test.fail() turns red when it is fixed: then drop it.
-test.fail("saving a new student lands on the profile with exactly one student.viewed entry (issue #314)", async ({ browser, baseURL }) => {
+// Issue #314: a save writes one student.viewed entry (no router.refresh() after the push).
+test("saving a new student lands on the profile with exactly one student.viewed entry (issue #314)", async ({ browser, baseURL }) => {
   const info = test.info();
   const ua = auditMarker();
   const since = new Date(Date.now() - 2000);

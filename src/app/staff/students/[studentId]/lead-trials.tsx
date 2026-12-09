@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -26,7 +25,6 @@ const STATE_BADGE: Record<TrialState, "secondary" | "success" | "warning" | "des
 export function LeadTrials({ trials, timeZone }: { trials: LeadTrial[]; timeZone: string }) {
   const t = useTranslations("trials");
   const te = useTranslations("errors");
-  const router = useRouter();
   const [cancelling, setCancelling] = useState<LeadTrial | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [pending, startTransition] = useTransition();
@@ -54,7 +52,6 @@ export function LeadTrials({ trials, timeZone }: { trials: LeadTrial[]; timeZone
       if (result.ok) {
         toast.success(t("cancel.done"));
         setCancelling(null);
-        router.refresh();
         return;
       }
       setError(result.error);

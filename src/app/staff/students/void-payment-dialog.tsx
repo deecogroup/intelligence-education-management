@@ -1,7 +1,6 @@
 "use client";
 
 import { CheckCircle2Icon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,7 +11,7 @@ import type { PaymentVoidedResult } from "@/features/payments/service";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
-import { voidPaymentAction } from "./actions";
+import { refreshStudentPagesAction, voidPaymentAction } from "./actions";
 
 // Void a payment dialog (issue #86 AC1): a required reason (at most 500 characters) and a
 // confirmation. The payment stays in the list, struck through. A sales user's refusal (not their
@@ -51,7 +50,6 @@ export function VoidPaymentDialog({ paymentId, amountVnd, paidOn, paidAfterVoidV
   const t = useTranslations("payments.voidDialog");
   const te = useTranslations("errors");
   const ids = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
@@ -64,7 +62,9 @@ export function VoidPaymentDialog({ paymentId, amountVnd, paidOn, paidAfterVoidV
     if (!next && inFlight.current) return;
     // The list is refreshed when the success message is closed: the payment's buttons (and this
     // dialog with them) leave the list once it is voided, so refreshing earlier would remove the message.
-    if (!next && done) router.refresh();
+    if (!next && done) startTransition(async () => {
+      await refreshStudentPagesAction();
+    });
     if (next) {
       setReason("");
       setReasonError(null);

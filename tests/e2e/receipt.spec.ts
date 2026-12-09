@@ -280,3 +280,37 @@ test("opening a receipt writes exactly one student.viewed entry per load (issue 
     await context.close();
   }
 });
+
+test("recording a payment refreshes the enrolment page without a new student.viewed entry (issue #314)", async ({ browser, baseURL }, info) => {
+  const tag = `V${isDesktop(info) ? "D" : "P"}${Date.now().toString(36)}`;
+  const f = await insertScheduleFixture(A, {
+    code: `E2E-RC-${tag}`.slice(0, 40),
+    fullName: `Học Viên Phiếu Thu ${tag} (mẫu)`,
+    branchId: B1.id,
+    courseId: courseAt(B1.id).id,
+    startDate: "2027-01-04",
+    priceVnd: 3_000_000,
+  });
+  fixtures.push(f);
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "accountant", ua, info.project.use.viewport ?? null);
+  const count = async () => (await auditEntriesTagged(A, "student.viewed", ua, since)).filter((e) => e.entity_id === f.studentId).length;
+  try {
+    await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${f.studentId}/enrolments/${f.enrolmentId}`));
+    await expect(page.getByTestId("enrolment-tuition")).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(1);
+    await page.getByTestId("enrolment-tuition").getByTestId("record-payment").click();
+    const dialog = page.getByTestId("record-payment-dialog");
+    await dialog.getByLabel("Số tiền (đồng)").fill("1000000");
+    await dialog.getByLabel("Hình thức thanh toán").click();
+    await page.getByRole("option", { name: "Tiền mặt" }).click();
+    await dialog.getByRole("button", { name: "Ghi nhận", exact: true }).click();
+    await expect(dialog.getByTestId("receipt-number")).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(await count()).toBe(1);
+  } finally {
+    await context.close();
+  }
+});

@@ -2,7 +2,6 @@
 
 import { CheckCircle2Icon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -24,7 +23,7 @@ import type { PaymentCorrected } from "@/features/payments/service";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
-import { correctPaymentAction } from "./actions";
+import { correctPaymentAction, refreshStudentPagesAction } from "./actions";
 import { messageValues, PaymentFields } from "./payment-fields";
 import { ReasonField } from "./void-payment-dialog";
 
@@ -41,7 +40,6 @@ export function CorrectPaymentDialog({ payment, today, backdateNoteDays }: { pay
   const tc = useTranslations("payments.correctDialog");
   const te = useTranslations("errors");
   const ids = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
@@ -60,7 +58,9 @@ export function CorrectPaymentDialog({ payment, today, backdateNoteDays }: { pay
     if (!next && inFlight.current) return;
     // The list is refreshed when the success message is closed: the payment's buttons (and this
     // dialog with them) leave the list once it is voided, so refreshing earlier would remove the message.
-    if (!next && done) router.refresh();
+    if (!next && done) startTransition(async () => {
+      await refreshStudentPagesAction();
+    });
     if (next) {
       setKey(newIdempotencyKey());
       setDraft(initial());
