@@ -2570,6 +2570,29 @@ export async function insertPayrollPeriod(t: SeedCenter, startsOn: string, endsO
   });
 }
 
+/**
+ * Opens a payroll period of `days` days at a random free place between `from` and `to` (ISO dates) and returns it
+ * (issue #143). Approved periods can never be deleted, so tests that approve cannot reuse a fixed month: a rerun on the
+ * same database picks another free place (an overlapping place is refused by the database and tried again).
+ */
+export async function insertFreePayrollPeriod(t: SeedCenter, from: string, to: string, days = 7): Promise<{ id: string; startsOn: string; endsOn: string }> {
+  const day = 86_400_000;
+  const span = Math.floor((Date.parse(to) - Date.parse(from)) / day) - days;
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const startsOn = iso(Date.parse(from) + Math.floor(Math.random() * span) * day);
+    const endsOn = iso(Date.parse(startsOn) + (days - 1) * day);
+    const taken = await asOwner(t, async (tx) => ((await tx.execute(sql`select 1 from payroll_period where tenant_id = ${t.id} and starts_on <= ${endsOn} and ends_on >= ${startsOn}`)) as unknown as unknown[]).length > 0);
+    if (taken) continue;
+    try {
+      return { id: await insertPayrollPeriod(t, startsOn, endsOn), startsOn, endsOn };
+    } catch {
+      // Another worker took the place meanwhile: try another.
+    }
+  }
+  throw new Error("no free payroll period place left in the test range");
+}
+
 export async function payrollPeriodIdStarting(t: SeedCenter, startsOn: string): Promise<string | null> {
   return asOwner(t, async (tx) => {
     const rows = (await tx.execute(sql`select id from payroll_period where tenant_id = ${t.id} and starts_on = ${startsOn}`)) as unknown as { id: string }[];

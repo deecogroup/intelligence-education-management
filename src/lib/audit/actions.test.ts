@@ -125,6 +125,11 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "pay_statement.built",
         "pay_statement.rebuilt",
         "pay_statement.discarded",
+        // 0097 (#143): approval, adjustments and exports carry statement totals and amounts.
+        "pay_statement.approved",
+        "pay_statement.adjustment_added",
+        "pay_statement.adjustment_removed",
+        "pay_statement.exported",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();
@@ -149,7 +154,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     for (const action of pay) expect(auditActionCategory(action), action).toBe("pay");
   });
 
-  it("restricts every payroll period and pay statement action of #142 to the `pay` family (0093)", () => {
+  it("restricts every payroll period and pay statement action of #142 and #143 to the `pay` family (0093, 0097)", () => {
     const pay = AUDIT_ACTIONS.filter((a) => a.startsWith("payroll_period.") || a.startsWith("pay_statement."));
     expect(pay).toEqual([
       "payroll_period.created",
@@ -158,6 +163,10 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
       "pay_statement.built",
       "pay_statement.rebuilt",
       "pay_statement.discarded",
+      "pay_statement.approved",
+      "pay_statement.adjustment_added",
+      "pay_statement.adjustment_removed",
+      "pay_statement.exported",
     ]);
     for (const action of pay) expect(auditActionCategory(action), action).toBe("pay");
   });

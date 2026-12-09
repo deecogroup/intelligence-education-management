@@ -18,7 +18,8 @@
  * rolled-back transaction); the built-in trial_confirmation templates are deleted by the down
  * script itself (the template sync writes them again). A test that runs DOWN_0094 on its own calls
  * dropAuditRowsOutside(tx, DOWN_0094) (tests/db/audit-rollback.ts) instead of CLEAR_0094's audit
- * delete.
+ * delete (and, while 0096 and 0097 are applied, removes their entries the same way: DOWN_0094
+ * restores 0093's audit action list, which lacks them).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

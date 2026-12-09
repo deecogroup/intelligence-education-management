@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, calculatePeriodSchema, createPeriodSchema, daysBetween, endOfMonth, parsePeriodDraft, periodDatesValid, proposePeriod, setPeriodStatusSchema, startOfMonth } from "./form";
+import { addAdjustmentSchema, addDays, adjustmentKindOf, approveStatementsSchema, calculatePeriodSchema, parseAdjustmentDraft, payrollFileName, removeAdjustmentSchema, createPeriodSchema, daysBetween, endOfMonth, parsePeriodDraft, periodDatesValid, proposePeriod, setPeriodStatusSchema, startOfMonth } from "./form";
 
 const U = "00000000-0000-4000-8000-000000000001";
 
@@ -45,14 +45,62 @@ describe("schemas", () => {
     expect(createPeriodSchema.safeParse({ startsOn: "2026-11-01", endsOn: "2026-11-30", x: 1 }).success).toBe(false);
   });
 
-  it("status changes are open or in_review only (approval is #143)", () => {
+  it("status changes are open, in_review or approved (#143), nothing else", () => {
     expect(setPeriodStatusSchema.safeParse({ periodId: U, version: 1, status: "in_review" }).success).toBe(true);
-    expect(setPeriodStatusSchema.safeParse({ periodId: U, version: 1, status: "approved" }).success).toBe(false);
+    expect(setPeriodStatusSchema.safeParse({ periodId: U, version: 1, status: "approved" }).success).toBe(true);
+    expect(setPeriodStatusSchema.safeParse({ periodId: U, version: 1, status: "locked" }).success).toBe(false);
   });
 
   it("calculatePeriodSchema takes an optional teacher", () => {
     expect(calculatePeriodSchema.safeParse({ periodId: U }).success).toBe(true);
     expect(calculatePeriodSchema.safeParse({ periodId: U, teacherId: U }).success).toBe(true);
     expect(calculatePeriodSchema.safeParse({ periodId: U, teacherId: "x" }).success).toBe(false);
+  });
+});
+
+describe("adjustments (#143, defaults row 64)", () => {
+  const base = { periodId: U, teacherId: U, branchId: U, statementVersion: 3, kind: "bonus" as const, amountVnd: 500_000, note: "  Thưởng chuyên cần  " };
+
+  it("takes a positive whole amount and a trimmed note, a version or null", () => {
+    const ok = addAdjustmentSchema.safeParse(base);
+    expect(ok.success).toBe(true);
+    if (ok.success) expect(ok.data.note).toBe("Thưởng chuyên cần");
+    expect(addAdjustmentSchema.safeParse({ ...base, statementVersion: null }).success).toBe(true);
+    expect(addAdjustmentSchema.safeParse({ ...base, amountVnd: 999_999_999_999 }).success).toBe(true);
+  });
+
+  it("refuses a missing note, a zero, negative, fractional or huge amount, an unknown kind and extra keys", () => {
+    for (const bad of [{ note: "   " }, { note: "" }, { note: "x".repeat(1001) }, { amountVnd: 0 }, { amountVnd: -5 }, { amountVnd: 1.5 }, { amountVnd: 1_000_000_000_000 }, { kind: "fine" }, { extra: 1 }]) {
+      expect(addAdjustmentSchema.safeParse({ ...base, ...bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it("reports the note and amount on their own fields in the form", () => {
+    expect(parseAdjustmentDraft({ kind: "deduction", amount: "1.200.000", note: " đi muộn ", branchId: "b" })).toEqual({
+      ok: true,
+      adjustment: { kind: "deduction", amountVnd: 1_200_000, note: "đi muộn", branchId: "b" },
+    });
+    expect(parseAdjustmentDraft({ kind: "bonus", amount: "", note: "", branchId: "" })).toEqual({
+      ok: false,
+      errors: { amount: "validation.required", note: "validation.required", branchId: "validation.required" },
+    });
+    expect(parseAdjustmentDraft({ kind: "bonus", amount: "0", note: "x", branchId: "b" })).toEqual({ ok: false, errors: { amount: "validation.invalid" } });
+    expect(parseAdjustmentDraft({ kind: "bonus", amount: "12,5", note: "x", branchId: "b" })).toEqual({ ok: false, errors: { amount: "validation.invalid" } });
+  });
+
+  it("tells a deduction from a bonus by the sign", () => {
+    expect(adjustmentKindOf(-1)).toBe("deduction");
+    expect(adjustmentKindOf(1)).toBe("bonus");
+    expect(adjustmentKindOf(null)).toBe("bonus");
+  });
+
+  it("validates removal, approval and the file names (days only, never a name)", () => {
+    expect(removeAdjustmentSchema.safeParse({ lineId: U, statementVersion: 2 }).success).toBe(true);
+    expect(removeAdjustmentSchema.safeParse({ lineId: "x", statementVersion: 2 }).success).toBe(false);
+    expect(approveStatementsSchema.safeParse({ parts: [{ statementId: U, version: 1 }] }).success).toBe(true);
+    expect(approveStatementsSchema.safeParse({ parts: [] }).success).toBe(false);
+    expect(approveStatementsSchema.safeParse({ parts: [{ statementId: U }] }).success).toBe(false);
+    expect(payrollFileName("phieu-luong", "2026-11-01", "2026-11-30", "pdf")).toBe("phieu-luong-2026-11-01_2026-11-30.pdf");
+    expect(payrollFileName("bang-luong", "2026-11-01", "2026-11-30", "xlsx")).toBe("bang-luong-2026-11-01_2026-11-30.xlsx");
   });
 });

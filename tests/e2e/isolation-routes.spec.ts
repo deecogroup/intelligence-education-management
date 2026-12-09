@@ -47,7 +47,7 @@ function discoverApiRoutes(dir = API_DIR, segments: string[] = ["api"]): ApiRout
 }
 
 /** Ids a request is aimed at: another center's, or another branch's, or the caller's own. */
-type Target = { branchId: string; jobId: string; rowNumber: number; receiptId: string; statementId: string };
+type Target = { branchId: string; jobId: string; rowNumber: number; receiptId: string; statementId: string; periodId: string; teacherId: string };
 
 /**
  * How each dynamic segment is filled from a target. A new route with a new segment fails the
@@ -60,6 +60,9 @@ const PARAMS: Record<string, (t: Target) => string> = {
   receiptId: (t) => t.receiptId,
   // Commission statements (issue #153): an approved statement of the target branch (ensureStatementFixture).
   statementId: (t) => t.statementId,
+  // Pay statements (issue #143): the seeded open period with draft statements of the target center, and its first teacher.
+  periodId: (t) => t.periodId,
+  teacherId: (t) => t.teacherId,
 };
 
 type RequestBody = { data?: unknown; multipart?: Record<string, string | { name: string; mimeType: string; buffer: Buffer }> };
@@ -99,6 +102,12 @@ const CALLS = SCOPED.flatMap((r) => r.methods.map((method) => ({ route: r, metho
 
 /** The id-based calls: everything except the listing routes. */
 const ID_CALLS = CALLS.filter((c) => !Object.hasOwn(LISTING_ROUTES, c.route.pattern));
+
+/**
+ * Routes aimed at a period every branch has rows in: a user of one branch gets the period's file trimmed to their
+ * branch (checked by its own test below), never a 404 for the period, so the branch-restriction loop skips them.
+ */
+const BRANCH_TRIMMED_ROUTES = new Set(["/api/payroll/periods/[periodId]/export"]);
 
 const hostOf = (baseURL: string | undefined, label: string) => new URL(centerUrl(baseURL, label)).host;
 
@@ -146,7 +155,7 @@ async function call(c: Pick<Caller, "api" | "host" | "cookie">, route: ApiRoute,
 /** Uploads, maps and checks a fresh job in `branchId` as the caller; returns it as a target. */
 async function preparedJob(c: Caller, branchId: string): Promise<Target> {
   const headers = { host: c.host, cookie: c.cookie };
-  const up = await c.api.post("/api/import/files", { headers, multipart: BODIES["POST /api/import/files"]({ branchId, jobId: "", rowNumber: 0, receiptId: "", statementId: "" }).multipart });
+  const up = await c.api.post("/api/import/files", { headers, multipart: BODIES["POST /api/import/files"]({ branchId, jobId: "", rowNumber: 0, receiptId: "", statementId: "", periodId: "", teacherId: "" }).multipart });
   expect(up.status(), await up.text()).toBe(201);
   const { jobId } = (await up.json()) as { jobId: string };
   const map = await c.api.put(`/api/import/jobs/${jobId}/mapping`, {
@@ -160,13 +169,13 @@ async function preparedJob(c: Caller, branchId: string): Promise<Target> {
   expect(rows.status(), await rows.text()).toBe(200);
   const { items } = (await rows.json()) as { items: { rowNumber: number }[] };
   expect(items.length).toBeGreaterThan(0);
-  return { branchId, jobId, rowNumber: items[0].rowNumber, receiptId: await seedReceiptId(branchId), statementId: await ensureStatementFixture(statementCenter(branchId), branchId) };
+  return { branchId, jobId, rowNumber: items[0].rowNumber, receiptId: await seedReceiptId(branchId), statementId: await ensureStatementFixture(statementCenter(branchId), branchId), ...payTarget(statementCenter(branchId), branchId) };
 }
 
 /** Whether the request names a branch itself (a body field), found by tracing a sentinel id. */
 function namesBranch(route: ApiRoute, method: Method): boolean {
   const sentinel = "00000000-0000-4000-8000-5e9714e10000";
-  const body = BODIES[`${method} ${route.pattern}`]?.({ branchId: sentinel, jobId: "", rowNumber: 0, receiptId: "", statementId: "" });
+  const body = BODIES[`${method} ${route.pattern}`]?.({ branchId: sentinel, jobId: "", rowNumber: 0, receiptId: "", statementId: "", periodId: "", teacherId: "" });
   return body !== undefined && JSON.stringify(body).includes(sentinel);
 }
 
@@ -229,12 +238,22 @@ async function seedReceiptId(branchId: string): Promise<string> {
   throw new Error(`no seeded payment in branch ${branchId}`);
 }
 
+/**
+ * The center's seeded open pay period (draft statements at both branches) and the teacher who has a draft part at
+ * `branchId` in it (issue #143): a branch-1 manager reads the branch-1 teacher's statement, and the branch-2 teacher's is hidden.
+ */
+const payTarget = (center: SeedCenter, branchId: string) => ({
+  periodId: center.records.pay.periods[1].id,
+  teacherId: center.records.pay.statements.find((st) => st.periodId === center.records.pay.periods[1].id && st.branchId === branchId)!.teacherId,
+});
+
 const B_SEEDED: Target = {
   branchId: SEED.B.branches[0].id,
   jobId: SEED.B.records.importJob.job.id,
   rowNumber: SEED.B.records.importJob.rows[0].rowNumber,
   receiptId: "00000000-0000-4000-8000-000000000000",
   statementId: "00000000-0000-4000-8000-000000000000",
+  ...payTarget(SEED.B, SEED.B.branches[0].id),
 };
 // Receipt ids come from the database: resolved once per worker before the tests run.
 test.beforeAll(async () => {
@@ -352,10 +371,35 @@ test.describe("branch restriction: a user of branch 1 against branch 2", () => {
         const res = await call(bm, route, method, inBranch1);
         expect(ownTargetRefused(res.status), `${method} ${route.pattern} in branch 1: ${res.status} ${res.text}`).toBe(false);
       }
-      for (const { route, method } of ID_CALLS) {
+      for (const { route, method } of ID_CALLS.filter((c) => !BRANCH_TRIMMED_ROUTES.has(c.route.pattern))) {
         await expectRefused(bm, SEED.A, BM, route, method, inBranch2, CENTER_A.branch2);
       }
     } finally {
+      await bm.close();
+    }
+  });
+
+  test("the pay period's Excel for a branch-1 manager holds branch 1 only; the owner's holds both (issue #143 AC4)", async ({ browser, baseURL }, info) => {
+    apiOnly(info);
+    const url = `/api/payroll/periods/${payTarget(SEED.A, CENTER_A.branch1).periodId}/export`;
+    const textOf = async (bytes: Buffer) => {
+      const { unzipSync, strFromU8 } = await import("fflate");
+      return strFromU8(unzipSync(new Uint8Array(bytes))["xl/sharedStrings.xml"]);
+    };
+    const owner = await callerFor(browser, baseURL, CENTER_A.label, "owner");
+    const bm = await callerFor(browser, baseURL, CENTER_A.label, "branch_manager");
+    try {
+      const get = (c: Caller) => c.api.fetch(url, { method: "GET", headers: { host: c.host, cookie: c.cookie }, maxRedirects: 0 });
+      const all = await get(owner);
+      expect(all.status()).toBe(200);
+      expect(await textOf(await all.body())).toContain(SEED.A.branches[1].name);
+      const mine = await get(bm);
+      expect(mine.status()).toBe(200);
+      const text = await textOf(await mine.body());
+      expect(text).toContain(SEED.A.branches[0].name);
+      expect(text).not.toContain(SEED.A.branches[1].name);
+    } finally {
+      await owner.close();
       await bm.close();
     }
   });

@@ -7427,7 +7427,9 @@ writes them again), then restores everything below verbatim (0093's audit action
 message type CHECKs, `app_message_rules` and `app_message_type_allowed`, 0043's
 `app_message_render_values` and `app_message_obsolete`, 0054's `app_message_related_holds` and
 `app_class_roster`, 0051's lead policies for every role). Trial places and the stages they moved
-stay. `ROLLBACK_0094` (`tests/db/rollback-0094.ts`) clears those rows first; `ROLLBACK_0093`
+stay. `ROLLBACK_0094` (`tests/db/rollback-0094.ts`) runs `ROLLBACK_0096` (#131, newer, which runs
+`ROLLBACK_0097`, #143, first) first and `REAPPLY_0094` (= `UP_0094` + `REAPPLY_0096`) re-applies it
+last; it clears those rows first; `ROLLBACK_0093`
 (`tests/db/rollback-0093.ts`, #142) runs it first and `REAPPLY_0093` (= `UP_0093` +
 `REAPPLY_0094`) re-applies it last, so every older chain (`ROLLBACK_0092`, `ROLLBACK_0090`, ...)
 inherits it. Tests: `tests/db/trial-booking.test.ts`
@@ -7683,8 +7685,8 @@ The owner and branch managers see every message (sent, held, skipped, failed wit
 with its cost, open one to read its text and related record, and retry a failed one once.
 Journal idx 79, tag `0096_message_log` (`when` 1796796000000, after `0094_trial_booking`, idx
 78; snapshot `0096_snapshot.json` chained after 0094's; first written as 0088 at idx 72 after
-0085, renumbered 0096 when 0086-0094 merged first; 0095 is held by another branch, #143, and
-whichever of the two merges second rechains after the other). A migration that merges after this
+0085, renumbered 0096 when 0086-0094 merged first; 0095 was held by another branch, #143, which
+landed as 0097 and rechained after this one). A migration that merges after this
 one takes a `when` above 1796796000000, the next idx and a snapshot chained after
 `0096_snapshot.json`; one that changes the audit action list, `app_audit_action_category`,
 `message_guard` or `message_update` starts from 0096's versions. 0096 restates the audit action
@@ -7696,7 +7698,8 @@ the retry (no migration from 0086 to 0094 touched them, nor the log indexes). Ro
 except that `recipient_phone_masked` values go with the column (display only). `ROLLBACK_0096`
 (`tests/db/rollback-0096.ts`) = `CLEAR_0096` (those entries and retried rows) + the down script;
 `ROLLBACK_0094` now runs it first and `REAPPLY_0094` (= `UP_0094` + `REAPPLY_0096`) re-applies it
-last, so `ROLLBACK_0093` / `REAPPLY_0093` and every older chain inherit it. Older tests that run a
+last (and `ROLLBACK_0096` runs `ROLLBACK_0097`, #143, first; `REAPPLY_0096` = `UP_0096` +
+`REAPPLY_0097`), so `ROLLBACK_0093` / `REAPPLY_0093` and every older chain inherit it. Older tests that run a
 down script restoring `message_guard`, the message CHECKs or the audit list on their own (0033,
 0037 and 0082 rollback tests) go through those chains (`ROLLBACK_0094` / `ROLLBACK_0089`) and call
 `dropAuditRowsOutside` with the down scripts they run. Tests: `tests/db/message-log.test.ts`.
@@ -7807,6 +7810,198 @@ and 404s for another branch or tenant, `retryMessage` once then `already_retried
 `recipient_phone_masked`. Playwright at 375 and 1280 px: owner filters by status and sees totals,
 opens a message (text and related link), retries a failed one; a sales user gets 403 on
 `/staff/messages` and no Messages section on the profile.
+
+### Migrated: pay statement review and approval (issue #143, `drizzle/0097_pay_statement_approve.sql`)
+
+Journal idx 80, tag `0097_pay_statement_approve` (`when` 1796797000000, after
+`0096_message_log` (#131), idx 79, `when` 1796796000000; snapshot `0097_snapshot.json` chained
+after `0096_snapshot.json`). First numbered 0095 (chained after `0093_pay_statement_build`, idx 77,
+then rechained after `0094_trial_booking`, #154, when that landed first); renumbered 0097 and
+rechained after 0096 (#131) when that landed first, so its tag sorts above every snapshot on main
+(drizzle-kit diffs against the highest-numbered snapshot file). 0095 is a retired number.
+Drizzle-visible: the audit action list (0096's, i.e. 0094's plus `message.viewed` /
+`message.retried`, plus the four actions below). Hand-written: `app_audit_action_category`
+(0093's, which neither 0094 nor 0096 changes, plus the four), `pay_statement_guard` (0087's plus
+one approval check) and `app_pay_approve_statements`. Neither 0094 nor 0096 touches any other
+object 0097 changes. No table, column, index, policy or grant changes: adjustments, approval and the
+teacher's view use 0087's rows, row security and guards. Defaults rows 13, 33, 64, 210, 211, 212,
+226 and 239 (new, a guess: a negative total).
+
+**What it adds.**
+- Audit actions in the `pay` family (`app_audit_action_category`, `AUDIT_RESTRICTED_ACTIONS`;
+  `tests/db/audit-restricted.test.ts` keeps them equal): `pay_statement.approved`,
+  `pay_statement.adjustment_added`, `pay_statement.adjustment_removed` (entity `pay_statement` =
+  the part, branch = the part's branch) and `pay_statement.exported` (period Excel: entity
+  `payroll_period`, one entry per branch in the file, like `ledger.exported`; statement PDF:
+  entity `pay_statement`, one entry per part in the file). Read by the owner, branch managers,
+  accountants and HR of the entry's branch; never sales, teachers, the portal or jobs.
+- **Approval refuses a line another rate now applies to** (the open item of #141/#142, closed
+  here): `pay_statement_guard` on draft → approved also requires, for each priced session line,
+  `pay_rate_id = app_pay_rate_pick(statement teacher, line branch, class.course_id, session's local
+  day).id` (a more specific or backdated rate added after the draft was calculated) and, for each
+  hourly line, `amount_vnd = app_round_vnd(quantity × rate, 60, current rounding unit and mode)` (a
+  rounding rule changed since). Otherwise 23514 `pay_statement_rate_stale` (the same constraint as a
+  changed rate: the answer is "calculate again"). In the guard, not only in the service, so a plain
+  `UPDATE` cannot skip it. A rate committed by another transaction while the approval runs is not
+  seen (it counts as added after the approval; corrections go on a later period, row 212).
+- `app_pay_approve_statements(p_statement_ids uuid[], p_versions integer[])` (plpgsql, `SECURITY
+  INVOKER`, pinned `search_path`, `EXECUTE` to `iem_app` only): approves several draft parts at
+  once. **Locks every part `FOR UPDATE` in id order** (the order `app_pay_build_statements` locks
+  drafts: the #142 review follow-up, so a multi-part approval and a build cannot deadlock), then
+  checks status and versions, then approves each part in id order through the guard. All or
+  nothing.
+
+```sql
+app_pay_approve_statements(p_statement_ids uuid[], p_versions integer[])
+  RETURNS TABLE (statement_id uuid, period_id uuid, branch_id uuid, teacher_id uuid,
+                 line_count integer, session_line_count integer, adjustment_line_count integer,
+                 total_vnd bigint,            -- sum of amount_vnd (may be negative, row 239)
+                 version integer,             -- after approval (the version given + 1)
+                 approved_at timestamptz)
+-- one row per approved part, ordered by statement id
+```
+
+Refusals (SQLSTATE, constraint; DETAIL = the refused part's id where marked): not a signed-in
+owner, accountant or HR → 42501 `pay_statement_approve_role`; NULL arrays → 22004; empty, over 1000,
+lengths differ, a NULL or a duplicate id → 22023 `pay_statement_approve_args`; a part missing, of
+another center or at a branch the caller does not write pay for (the update policy) → P0002
+`pay_statement_not_found` (which one is not said); an approved part → 23514 `pay_statement_locked`
+(DETAIL); a version other than the one given → 40001 `pay_statement_version_stale` (DETAIL); then
+the guard's own refusals, re-raised with their SQLSTATE, constraint and message plus DETAIL:
+23514 `pay_statement_unpriced`, 23514 `pay_statement_rate_stale`, 23514
+`pay_statement_session_stale`, 55000 `pay_statement_period_locked`.
+
+**Who approves (#143 AC2 vs defaults row 211).** AC2 says "the teacher's home-branch HR or the
+accountant approves". The per-branch design of 0087 (row 211) is kept, being the more reversible:
+each branch's part is approved by the owner, an accountant or HR **of that branch**; "Duyệt" on a
+teacher's statement approves every draft part the approver holds, and a part at a branch they do
+not hold waits for someone who does (the screen says so). If the owner answers row 211 with "one
+person approves the whole statement", a later migration adds a home-branch rule (e.g. HR of
+`teacher.home_branch_id` approves all parts through a definer) without changing the rows; nothing
+here has to be undone. The business question stays open in row 211.
+
+**Locks.** `app_pay_approve_statements`: parts `FOR UPDATE` in id order → per part the guard's period
+`FOR SHARE`, rates `FOR SHARE` (id order), sessions `FOR SHARE` (id order). Build: advisory lock →
+period `FOR SHARE` → drafts `FOR UPDATE` in id order. Adjustments: the part `FOR UPDATE` (the version
+bump) → the line guard's part and period `FOR SHARE`. Period approval: `UPDATE payroll_period`
+(row lock) → reads the parts without locking. No cycle: the only shared row both sides want is the
+period, always `FOR SHARE` except in a period status change, which takes no part lock. **A service
+that approves parts and then the period in one transaction locks the period `FOR UPDATE` first**
+(0087), and never approves parts one by one with separate `UPDATE`s in an order other than id order.
+
+**Contract for the builder (#143, slice C, `src/features/payroll/`).**
+- Permission resource **`teacher_pay`** (no new resource; exports included): read = owner all,
+  branch manager / accountant / HR their branches, teacher `own` (OWN_ROWS_FORBIDDEN: teachers never
+  reach the staff pages or export routes; their view is `/teacher/pay`, authorized with
+  `subjectUserId: ctx.userId` like `/teacher/pay-rates`); write = owner all, accountant / HR their
+  branches; sales nothing (403, `permission.denied` audited). Adjust and approve: `write
+  teacher_pay` at the part's branch. Export: `read teacher_pay` on at least one branch; the rows
+  come from row security, so a branch manager's file has only their branches' parts and lines
+  (AC4).
+- `addPayAdjustment(deps, ctx, { periodId, teacherId, branchId, statementVersion: number | null,
+  kind: "bonus" | "deduction", amountVnd, note })`: `amountVnd` a whole number 1 to
+  999 999 999 999 (stored signed: a deduction is negative; `PAY_ADJUSTMENT_KINDS`), `note` trimmed,
+  1 to 1000 characters, required (row 64). One transaction: (1) the teacher's part at the branch in
+  the period `SELECT ... FOR UPDATE`; (2) none: `statementVersion` must be null (else
+  `conflict.stale`), `INSERT pay_statement (draft) ... ON CONFLICT ON CONSTRAINT
+  pay_statement_tenant_period_teacher_branch_key DO NOTHING RETURNING` (no row: `conflict.stale`);
+  (3) found: approved → `pay_statement.locked`; version ≠ `statementVersion` → `conflict.stale`;
+  `UPDATE pay_statement SET version = version + 1` (so an approver holding the old version is
+  refused); (4) `INSERT pay_statement_line (kind 'adjustment', amount_vnd, note)`; (5) audit
+  `pay_statement.adjustment_added`. The branch picker offers the caller's write branches; the
+  teacher must be a teacher of the center (`teacher.not_found` 404 otherwise). `corrects_line_id`
+  (a correction of an earlier approved line, #116 AC5) is not on the #143 form.
+- `removePayAdjustment(deps, ctx, { lineId, statementVersion })`: read the line (must be `kind =
+  'adjustment'`, else `pay_statement.not_found`), lock its part `FOR UPDATE`, approved →
+  `pay_statement.locked`, version check, `DELETE` the line (0 rows → `pay_statement.locked`); if the
+  part has no line left, `DELETE` the part and also write `pay_statement.discarded` (`reason:
+  "empty"`, `lineCount: 0`, `totalVnd: 0`), else bump its version. Audit
+  `pay_statement.adjustment_removed`.
+- `approvePayStatements(deps, ctx, { parts: { statementId, version }[] })`: read the parts as the
+  caller to authorize `write teacher_pay` at each branch, then `select * from
+  app_pay_approve_statements($ids::uuid[], $versions::integer[])`, then one `pay_statement.approved`
+  per returned row, all in one transaction. The statement page sends the teacher's draft parts the
+  caller can write; the period page may offer "Duyệt tất cả" with every such part of the period (a
+  refusal names the part; nothing is approved).
+- `setPayrollPeriodStatus` gains `approved` (from `in_review` only): `SELECT ... FOR UPDATE` on the
+  period first, then the update (0087 `payroll_period_guard`); audit `payroll_period.status_changed`.
+- `listMyPayStatements(deps, ctx)` / `getMyPayStatement(deps, ctx, { periodId })`: the teacher's
+  own approved parts through `app_my_pay_statements()` and `app_my_pay_statement_lines(periodId)`
+  (0087 definers, unchanged: own and approved only, every branch including former ones, row 210).
+  Grouped by period (newest first), parts by branch with the branch name (`branch`, tenant-wide
+  readable), the part totals and the period total = their sum (no stored total; no rounding at
+  summing). Session lines get their day, time and class name from one query `select cs.id,
+  cs.starts_at, cs.ends_at, c.name from class_session cs join class c ... where cs.id = any($1)` as
+  the teacher: row security returns their own sessions at their current branches; a line of a
+  former branch has no row and is shown as "Buổi dạy" with its amount only. Adjustments last, with
+  their note (the teacher sees why). A period with no approved part of theirs (another teacher's,
+  or a draft) → `pay_statement.not_found` (404, the same answer either way). Not a teacher (42501
+  `pay_own_teacher_only`) → the "not a teacher" state as `/teacher/pay-rates`. Not audited (own
+  data).
+- `exportPayrollPeriodXlsx(deps, ctx, { periodId })` (route `GET
+  /api/payroll/periods/[periodId]/export`) with `src/lib/xlsx/write.ts`: sheet "Tổng hợp" (one row
+  per part: teacher, branch, status, taught lines, adjustments total, total; per teacher a total
+  row) and "Chi tiết" (one row per line: teacher, branch, day and time in the tenant's time zone,
+  class, unit, quantity, rate, amount; adjustments with kind and note). VND as integer cells
+  (`#,##0`), never floats. Two set-based queries (parts with sums; lines joined to session and
+  class), read as the caller; drafts included and marked "Nháp". Nothing readable → 404
+  `pay_statement.not_found`, no audit. Audit `pay_statement.exported` one entry per branch in the
+  file (entity `payroll_period`, branch = that branch): `format: "xlsx"`, `scope: "period"`,
+  `periodId`, `teacherId: null`, `statementCount`, `lineCount` (that branch's), `includesDraft`,
+  `branchCount`.
+- `exportPayStatementPdf(deps, ctx, { periodId, teacherId })` (route `GET
+  /api/payroll/periods/[periodId]/teachers/[teacherId]/pdf`): PDFKit with Be Vietnam Pro (ADR 0012;
+  the pattern of `src/features/receipts/pdf.ts` and `src/features/commission-statements/pdf.ts`):
+  the teacher's parts the caller reads, lines per branch, part totals and the total of the parts in
+  the file (a branch manager's PDF lists only their branches and says so). Drafts printed with a
+  "Nháp" mark. Audit one `pay_statement.exported` per part in the file (entity = the part, branch =
+  its branch): `format: "pdf"`, `scope: "statement"`, `teacherId`, `statementCount: 1`,
+  `lineCount`, `includesDraft` (that part is a draft), `branchCount`. File names carry the period's
+  days, never a name (`phieu-luong-2026-11-01_2026-11-30.pdf`, `bang-luong-...xlsx`).
+- Audit metadata allowlists (`src/lib/audit/metadata.ts`, done in this migration's PR): approved =
+  `periodId`, `teacherId`, `lineCount`, `taughtLineCount`, `adjustmentLineCount`, `totalVnd`,
+  `version`; adjustment_added / _removed = `periodId`, `teacherId`, `lineId`, `kind`, `amountVnd`
+  (signed), `correctsLineId` (null), `statementCreated`, `statementDiscarded`, `version` (absent when
+  discarded); exported as above. Never the note text ("note" is a forbidden key token), names or
+  line contents.
+- Error codes (`src/lib/errors.ts` + `messages/vi.json`, builder with ux-content; messages never
+  carry figures or names): 42501 `pay_statement_approve_role` or row security → `ForbiddenError`;
+  P0002 `pay_statement_not_found` → `pay_statement.not_found` (404); 23514 `pay_statement_locked` /
+  `pay_statement_line_locked` → **`pay_statement.locked`** (409, "Bảng lương đã duyệt; điều chỉnh
+  vào kỳ sau"); 40001 `pay_statement_version_stale` → `conflict.stale`; 23514
+  `pay_statement_unpriced` → **`pay_statement.unpriced`** (409, meta `branchId` of the DETAIL
+  part); 23514 `pay_statement_rate_stale` / `pay_statement_session_stale` →
+  **`pay_statement.needs_recalculation`** (409, meta `branchId`; the screen offers "Tính lại"); 55000
+  `pay_statement_period_locked` → `payroll.period_locked`; 23514 `pay_statement_line_shape_check` /
+  `pay_statement_line_note_check` → **`pay_statement.adjustment_invalid`** (422; also validated in
+  the form); period approval: 55000 `payroll_period_not_in_review` →
+  **`payroll.period_not_in_review`** (409), 42501 `payroll_period_approve_scope` →
+  **`payroll.period_approve_scope`** (403, "cần người phụ trách tất cả chi nhánh"), 55000
+  `payroll_period_draft_statements` → **`payroll.period_has_drafts`** (409).
+- Pages: **Statement** `/staff/payroll/[periodId]/teachers/[teacherId]` gains, per draft part,
+  "Thêm thưởng / khấu trừ" (dialog: kind, amount, branch, note) and a remove action on adjustment
+  lines; "Duyệt" for the teacher (confirm dialog with each part, its branch and total; disabled with
+  the reason while a part is unpriced); "Tính lại" when approval is refused as stale; "Tải PDF".
+  **Period** `/staff/payroll/[periodId]` gains "Tải Excel" and "Duyệt kỳ lương" (in review, approver
+  holding every active branch). **Teacher** `/teacher/pay` ("Lương của tôi", periods with totals)
+  and `/teacher/pay/[periodId]` (parts by branch, lines, totals), phone-first, linked from
+  `/teacher/me` (the teacher bottom navigation stays at four items). Add the routes to the
+  isolation page spec. Desktop-first staff pages usable at 375 px.
+- Tests: `tests/db/pay-approve.test.ts` (this migration: adjustments, approval, the stale-pick and
+  rounding checks, the teacher's view, audit families, rollback). The service tests cover the
+  audit entries and their metadata, the error mapping (DETAIL → branch), the branch manager's export
+  (only their lines), and sales / another teacher getting 403 / 404; Playwright covers the statement
+  actions, both exports and the teacher's phone view at 375 px and 1280 px.
+
+Rollback `drizzle/down/0097_pay_statement_approve.sql` refuses while `audit_log` holds an entry of the
+four actions, then drops `app_pay_approve_statements` and restores 0087's `pay_statement_guard`,
+0096's audit action list and 0093's `app_audit_action_category` (unchanged by 0094 and 0096)
+verbatim (statements, lines and approvals stay). In tests `ROLLBACK_0097` (`CLEAR_0097`, then the
+down script) and `REAPPLY_0097` (`tests/db/rollback-0097.ts`); `ROLLBACK_0096` now runs
+`ROLLBACK_0097` first and `REAPPLY_0096` (= `UP_0096` + `REAPPLY_0097`) re-applies it last, so every
+older chain (`ROLLBACK_0094`, which runs `ROLLBACK_0096` first, then `ROLLBACK_0093`, and so on)
+does too. A test that runs `DOWN_0096` or `DOWN_0094` on its own calls `dropAuditRowsOutside()`
+with it, which removes 0097's entries too.
 
 ## 5. Open items
 
@@ -7921,14 +8116,19 @@ opens a message (text and related link), retries a failed one; a sales user gets
   policies stay branch-scoped). Sales still see their own commission statements only for branches
   in their list; the same pattern applies if the owner wants it for commission.
 - **Follow-ups of `0087`** (#116):
-  - **Audit actions for pay** (#143 AC2): rates done by `0089` (#141, `pay_rate.*`); statement and
-    period actions not added yet (category `pay`).
-  - **A rate added after a draft was built** (#142, #143): approval checks that each line's rate
-    is unchanged and started by the session's day (`pay_statement_rate_stale`), not that it is
-    still the one `app_pay_rate_pick` would choose. A more specific or backdated rate added after
-    the draft was calculated is therefore not caught at approval: #143's approve service
-    recalculates (or compares each line with the pick) before approving, or the guard gains that
-    check in a later migration.
+  - **Audit actions for pay** (#143 AC2): done: rates by `0089` (#141, `pay_rate.*`), periods and
+    builds by `0093` (#142), approval, adjustments and exports by `0097` (#143; first numbered 0095).
+  - **A rate added after a draft was built** (#142, #143): done by `0097`: approval also refuses a
+    line whose rate is no longer the one `app_pay_rate_pick` chooses, or an hourly amount the
+    current rounding rule would not give (`pay_statement_rate_stale`: calculate again). A rate
+    committed while the approval runs is not seen.
+  - **Approval by home-branch HR** (#143 AC2, defaults row 211, open business question): built per
+    branch part (see the 0097 contract); a home-branch rule can be added without undoing anything.
+  - **A teacher's session details from a former branch** (#143, row 210): `app_my_pay_statement_lines`
+    returns the session id only, and the teacher reads sessions at their current branches only, so a
+    line from a former branch shows without day and class. If the owner wants them, extend the
+    definer to return `starts_at` and the class name (an owner-role read of exactly those sessions)
+    in a later migration.
   - **Who relinks a teacher profile sees its pay**: `app_current_teacher_id()` follows
     `teacher.app_user_id`, which the owner, HR and the home branch's managers may change (`0005`).
     Relinking a profile to another teacher login gives that login the profile's own approved pay,

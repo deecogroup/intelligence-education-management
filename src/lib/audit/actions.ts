@@ -577,6 +577,19 @@ export const AUDIT_ACTIONS = [
   "trial.booked",
   /** A trial place without attendance was cancelled (the row is deleted; this entry keeps it). */
   "trial.cancelled",
+  // Reviewing, approving and exporting pay statements (#143, migration 0097). Entity = the
+  // `pay_statement` (a period export: the `payroll_period`), branch = the statement's branch (a
+  // period export writes one entry per branch in the file, like ledger.exported). Metadata: ids,
+  // the adjustment's kind and amount, counts and VND; never the note text, names or the lines
+  // themselves. Restricted as `pay`.
+  /** HR, an accountant or the owner approved a teacher's statement part at a branch (#143 AC2): it is locked and the teacher sees it. */
+  "pay_statement.approved",
+  /** A bonus or deduction (free amount with a note, defaults row 64) was added to a draft (#143 AC1). */
+  "pay_statement.adjustment_added",
+  /** A bonus or deduction was removed from a draft (its draft is discarded too when no line is left). */
+  "pay_statement.adjustment_removed",
+  /** A period's statements (Excel) or one teacher's statement (PDF) were downloaded (#143 AC4). One entry per branch in the file. */
+  "pay_statement.exported",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -680,6 +693,12 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "pay_statement.built": "pay",
   "pay_statement.rebuilt": "pay",
   "pay_statement.discarded": "pay",
+  // Pay statement review, approval and export (migration 0097): the pay readers of the
+  // statement's branch.
+  "pay_statement.approved": "pay",
+  "pay_statement.adjustment_added": "pay",
+  "pay_statement.adjustment_removed": "pay",
+  "pay_statement.exported": "pay",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */

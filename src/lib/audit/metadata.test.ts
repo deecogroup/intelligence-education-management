@@ -520,3 +520,29 @@ describe("payroll_period.* and pay_statement.* metadata (#142, migration 0093)",
     expect(validateAuditMetadata("pay_statement.discarded", { reason: "stale" }).dropped).toEqual(["reason"]);
   });
 });
+
+describe("pay_statement approval, adjustment and export metadata (#143, migration 0097)", () => {
+  const periodId = "00000000-0000-4000-8000-000000000001";
+  const teacherId = "00000000-0000-4000-8000-000000000002";
+  const lineId = "00000000-0000-4000-8000-000000000003";
+
+  it("keeps ids, kinds, counts and signed VND", () => {
+    for (const [action, input] of [
+      ["pay_statement.approved", { periodId, teacherId, lineCount: 9, taughtLineCount: 8, adjustmentLineCount: 1, totalVnd: -20000, version: 3 }],
+      ["pay_statement.adjustment_added", { periodId, teacherId, lineId, kind: "deduction", amountVnd: -50000, correctsLineId: null, statementCreated: true, statementDiscarded: false, version: 1 }],
+      ["pay_statement.adjustment_removed", { periodId, teacherId, lineId, kind: "bonus", amountVnd: 100000, correctsLineId: null, statementCreated: false, statementDiscarded: true }],
+      ["pay_statement.exported", { format: "xlsx", scope: "period", periodId, teacherId: null, statementCount: 4, lineCount: 30, includesDraft: true, branchCount: 2 }],
+      ["pay_statement.exported", { format: "pdf", scope: "statement", periodId, teacherId, statementCount: 1, lineCount: 8, includesDraft: false, branchCount: 2 }],
+    ] as const) {
+      const r = validateAuditMetadata(action, input);
+      expect(r.dropped, action).toEqual([]);
+      expect(r.data, action).toEqual(input);
+    }
+  });
+
+  it("drops the note, names and unknown kinds", () => {
+    const r = validateAuditMetadata("pay_statement.adjustment_added", { periodId, teacherId, lineId, kind: "gift", note: "Thưởng (mẫu)", teacherName: "x", amountVnd: 1.5 });
+    expect(r.dropped.sort()).toEqual(["amountVnd", "kind", "note", "teacherName"].sort());
+    expect(r.data).toEqual({ periodId, teacherId, lineId });
+  });
+});

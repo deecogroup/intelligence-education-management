@@ -16,7 +16,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { sentMessageSeedId } from "../../scripts/db/seed-lib.mts";
 import { actionsRestoredBy } from "./audit-rollback";
 import { UP_0094 } from "./rollback-0094";
-import { CLEAR_0096, DOWN_0096, ROLLBACK_0096, UP_0096 } from "./rollback-0096";
+import { CLEAR_0096, DOWN_0096, REAPPLY_0096, ROLLBACK_0096, UP_0096 } from "./rollback-0096";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -423,9 +423,10 @@ describe("rollback of 0096 (drizzle/down/0096_message_log.sql)", () => {
     try {
       await pg.begin(async (tx) => {
         seen.push(await state(tx));
+        // ROLLBACK_0096 runs ROLLBACK_0097 (#143, newer) first; REAPPLY_0096 = UP_0096 + REAPPLY_0097.
         await tx.unsafe(ROLLBACK_0096);
         seen.push(await state(tx));
-        await tx.unsafe(UP_0096);
+        await tx.unsafe(REAPPLY_0096);
         seen.push(await state(tx));
         throw new Rollback();
       });

@@ -28,17 +28,17 @@ export type PayrollDeps = { tx: Tx; request?: AuditRequest; now?: () => Date };
 // Errors
 // ---------------------------------------------------------------------------------------------
 
-type PgError = { code?: string; constraint_name?: string; constraint?: string };
-const pgError = (e: unknown): PgError => {
+export type PgError = { code?: string; constraint_name?: string; constraint?: string; detail?: string };
+export const pgError = (e: unknown): PgError => {
   const err = e as PgError & { cause?: PgError };
   return err.cause ?? err;
 };
 
-function invalid(error: { issues: { path: PropertyKey[]; message: string }[] }) {
+export function invalid(error: { issues: { path: PropertyKey[]; message: string }[] }) {
   const fields: Record<string, ErrorCode> = {};
   for (const i of error.issues) {
     const key = i.path.map(String).join(".");
-    if (key && !fields[key] && /^(payroll\.[a-z_]+|validation\.[a-z_]+)$/.test(i.message)) fields[key] = i.message as ErrorCode;
+    if (key && !fields[key] && /^(payroll\.[a-z_]+|pay_statement\.[a-z_]+|validation\.[a-z_]+)$/.test(i.message)) fields[key] = i.message as ErrorCode;
   }
   const dates = fields.endsOn === "payroll.period_dates_invalid";
   return dates ? fail("payroll.period_dates_invalid", { fields }) : fail("validation.invalid", { fields });
@@ -52,8 +52,18 @@ export function mapPayrollError(err: unknown, refuse: () => ForbiddenError): Res
   if (c.code === "23514") {
     if (name === "payroll_period_dates_check") return fail("payroll.period_dates_invalid");
     if (name === "payroll_period_locked") return fail("payroll.period_locked");
+    // Review and approval (#143).
+    if (name === "pay_statement_locked" || name === "pay_statement_line_locked") return fail("pay_statement.locked");
+    if (name === "pay_statement_line_shape_check" || name === "pay_statement_line_note_check") return fail("pay_statement.adjustment_invalid");
+    if (name === "pay_statement_unpriced") return fail("pay_statement.unpriced");
+    if (name === "pay_statement_rate_stale" || name === "pay_statement_session_stale") return fail("pay_statement.needs_recalculation");
     return fail("validation.invalid");
   }
+  if (c.code === "55000" && name === "payroll_period_not_in_review") return fail("payroll.period_not_in_review");
+  if (c.code === "55000" && name === "payroll_period_draft_statements") return fail("payroll.period_has_drafts");
+  if (c.code === "42501" && name === "payroll_period_approve_scope") return fail("payroll.period_approve_scope");
+  if (c.code === "40001" && name === "pay_statement_version_stale") return fail("conflict.stale");
+  if (c.code === "P0002" && name === "pay_statement_not_found") return fail("pay_statement.not_found");
   if (c.code === "P0002" && name === "pay_statement_build_period_not_found") return fail("payroll.period_not_found");
   if (c.code === "55000" && name === "pay_statement_period_locked") return fail("payroll.period_locked");
   if (c.code === "23503" && name === "pay_statement_period_fk") return fail("payroll.period_in_use");
@@ -62,16 +72,16 @@ export function mapPayrollError(err: unknown, refuse: () => ForbiddenError): Res
   return null;
 }
 
-const refuser = (ctx: PermissionContext, action: "read" | "write", branchId: string | null) => () =>
+export const refuser = (ctx: PermissionContext, action: "read" | "write", branchId: string | null) => () =>
   new ForbiddenError({ ctx, action, resource: "teacher_pay", branchId, reason: "role" });
 
 // ---------------------------------------------------------------------------------------------
 // Shared lookups
 // ---------------------------------------------------------------------------------------------
 
-type PeriodRow = { id: string; startsOn: string; endsOn: string; status: PayrollPeriodStatus; version: number };
+export type PeriodRow = { id: string; startsOn: string; endsOn: string; status: PayrollPeriodStatus; version: number };
 
-async function loadPeriod(tx: Tx, periodId: string, lock = false): Promise<PeriodRow | null> {
+export async function loadPeriod(tx: Tx, periodId: string, lock = false): Promise<PeriodRow | null> {
   const q = tx
     .select({ id: payrollPeriod.id, startsOn: payrollPeriod.startsOn, endsOn: payrollPeriod.endsOn, status: payrollPeriod.status, version: payrollPeriod.version })
     .from(payrollPeriod)
@@ -80,9 +90,9 @@ async function loadPeriod(tx: Tx, periodId: string, lock = false): Promise<Perio
   return row ?? null;
 }
 
-const inUuids = (ids: string[]) => sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
+export const inUuids = (ids: string[]) => sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
 
-async function activeBranchCount(tx: Tx): Promise<number> {
+export async function activeBranchCount(tx: Tx): Promise<number> {
   const [row] = await tx.execute<{ n: number }>(sql`select count(*)::int as n from branch where status = 'active'`);
   return row?.n ?? 0;
 }
@@ -170,7 +180,11 @@ export async function createPayrollPeriod(deps: PayrollDeps, ctx: PermissionCont
   }
 }
 
-/** open <-> in_review (approval is #143). The period is locked FOR UPDATE first (0087 lock rule); optimistic `version`. */
+/**
+ * open <-> in_review, and in_review -> approved (#143 AC2: "Duyệt kỳ lương": every statement of the period approved, the
+ * approver holding every active branch; both checked again by payroll_period_guard). The period is locked FOR UPDATE
+ * first (0087 lock rule); optimistic `version`.
+ */
 export async function setPayrollPeriodStatus(deps: PayrollDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ periodId: string; version: number; status: PayrollPeriodStatus }>> {
   const { tx } = deps;
   authorizePayroll(ctx, "write");
@@ -185,6 +199,7 @@ export async function setPayrollPeriodStatus(deps: PayrollDeps, ctx: PermissionC
       if (p.status === "approved") return fail("payroll.period_locked");
       if (p.version !== input.version) return fail("conflict.stale");
       if (p.status === input.status) return ok({ periodId: p.id, version: p.version, status: p.status });
+      if (input.status === "approved" && p.status !== "in_review") return fail("payroll.period_not_in_review");
       const [row] = await sp
         .update(payrollPeriod)
         .set({ status: input.status, version: sql`${payrollPeriod.version} + 1` })
@@ -375,7 +390,7 @@ export async function calculatePayrollPeriod(deps: PayrollDeps, ctx: PermissionC
   }
 }
 
-async function namesOf(tx: Tx, teacherIds: string[], branchIds: string[]): Promise<{ teachers: Map<string, string>; branches: Map<string, string> }> {
+export async function namesOf(tx: Tx, teacherIds: string[], branchIds: string[]): Promise<{ teachers: Map<string, string>; branches: Map<string, string> }> {
   const tIds = [...new Set(teacherIds)];
   const bIds = [...new Set(branchIds)];
   const teachers = new Map<string, string>();
@@ -429,6 +444,10 @@ export type PayStatementsScreen = {
   canEdit: boolean;
   unpricedLineCount: number;
   grandTotalVnd: number;
+  /** Draft parts the caller reads (the approval of the period waits until none is left). */
+  draftPartCount: number;
+  /** "Duyệt kỳ lương" (#143): in review, the caller may write pay and holds every active branch. */
+  canApprovePeriod: boolean;
 };
 
 type StatementAggRow = {
@@ -496,10 +515,13 @@ export async function listPayStatements(deps: PayrollDeps, ctx: PermissionContex
     byTeacher.set(r.teacher_id, row);
   }
   const teachers = [...byTeacher.values()];
+  const limitedToOwnBranches = allReadable.length < (await activeBranchCount(tx));
   return ok({
     period,
     teachers,
-    limitedToOwnBranches: allReadable.length < (await activeBranchCount(tx)),
+    limitedToOwnBranches,
+    draftPartCount: teachers.reduce((n, t) => n + t.parts.filter((p) => p.status === "draft").length, 0),
+    canApprovePeriod: canEdit && period.status === "in_review" && !limitedToOwnBranches,
     canCalculate: canEdit && period.status !== "approved",
     canEdit,
     unpricedLineCount: teachers.reduce((n, t) => n + t.unpricedLineCount, 0),
@@ -527,7 +549,11 @@ export type StatementLine = {
   note: string | null;
 };
 
-export type StatementPartDetail = StatementPart & { lines: StatementLine[] };
+/** `canWrite`: the caller adds, removes and approves at this part's branch (owner, accountant or HR of the branch). */
+export type StatementPartDetail = StatementPart & { lines: StatementLine[]; canWrite: boolean };
+
+/** A branch the caller may add an adjustment at: the version of the draft part there, or null when none exists yet (#143). */
+export type AdjustmentBranch = { id: string; name: string; statementVersion: number | null };
 
 export type PayStatementDetail = {
   period: { id: string; startsOn: string; endsOn: string; status: PayrollPeriodStatus; version: number };
@@ -537,6 +563,8 @@ export type PayStatementDetail = {
   unpricedLineCount: number;
   limitedToOwnBranches: boolean;
   canCalculate: boolean;
+  /** Branches the caller may add a bonus or deduction at (an approved part or an approved period closes it). */
+  adjustmentBranches: AdjustmentBranch[];
   timeZone: string;
 };
 
@@ -613,6 +641,7 @@ export async function getPayStatement(deps: PayrollDeps, ctx: PermissionContext,
   const parts: StatementPartDetail[] = statements.map((s) => {
     const lines = byStatement.get(s.id) ?? [];
     return {
+      canWrite: false,
       statementId: s.id,
       branchId: s.branch_id,
       branchName: s.branch_name,
@@ -625,11 +654,20 @@ export async function getPayStatement(deps: PayrollDeps, ctx: PermissionContext,
       lines,
     };
   });
-  const canEdit = allowedBranchIdsFor(ctx, "write", "teacher_pay").length > 0;
+  const writable = allowedBranchIdsFor(ctx, "write", "teacher_pay");
+  const canEdit = writable.length > 0;
+  let adjustmentBranches: AdjustmentBranch[] = [];
+  if (canEdit && period.status !== "approved") {
+    const open = await tx.execute<{ id: string; name: string }>(sql`select id, name from branch where status = 'active' and id in (${inUuids(writable)}) order by name, id`);
+    adjustmentBranches = open
+      .filter((b) => !parts.some((p) => p.branchId === b.id && p.status === "approved"))
+      .map((b) => ({ id: b.id, name: b.name, statementVersion: parts.find((p) => p.branchId === b.id)?.version ?? null }));
+  }
   return ok({
     period,
     teacher: t,
-    parts,
+    parts: parts.map((p) => ({ ...p, canWrite: writable.includes(p.branchId) })),
+    adjustmentBranches,
     totalVnd: parts.reduce((n, p) => n + p.totalVnd, 0),
     unpricedLineCount: parts.reduce((n, p) => n + p.unpricedLineCount, 0),
     limitedToOwnBranches: readable.length < (await activeBranchCount(tx)),

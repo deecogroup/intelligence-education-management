@@ -584,7 +584,9 @@ describe("rollback of 0093 (drizzle/down/0093_pay_statement_build.sql)", () => {
       await insertEntry(tx);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       const before = await state(tx);
-      // 0094 (#154) is newer: rolled back first, re-applied last.
+      // 0094 (#154), 0096 (#131) and 0097 (#143) are newer: rolled back first (ROLLBACK_0094 runs
+      // ROLLBACK_0096, which runs ROLLBACK_0097, first), re-applied last (REAPPLY_0094 ends with
+      // REAPPLY_0096, which ends with REAPPLY_0097).
       await tx.unsafe(ROLLBACK_0094);
       await tx.unsafe(CLEAR_0093);
       await tx.unsafe(DOWN_0093);
@@ -612,6 +614,8 @@ describe("rollback of 0093 (drizzle/down/0093_pay_statement_build.sql)", () => {
     if (out instanceof Error) throw out;
     expect(out.before).toMatchObject({ fns: 1, cat: "pay", rate: "pay", statements: 1 });
     expect(out.before.actions).toContain("'pay_statement.discarded'");
+    expect(out.before.actions).toContain("'pay_statement.approved'");
+    expect(out.before.actions).toContain("'trial.booked'");
     expect(out.down).toMatchObject({ fns: 0, cat: null, rate: "pay", statements: 1 });
     expect(out.down.actions).not.toContain("pay_statement.");
     expect(out.down.actions).not.toContain("payroll_period.");

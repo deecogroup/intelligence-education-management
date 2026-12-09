@@ -104,6 +104,12 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/teacher/timetable": { action: "read", resource: "teacher_timetable" },
   // A teacher's own pay rates, read-only (issue #141): same permission as the staff page; sales are refused.
   "/teacher/pay-rates": { action: "read", resource: "teacher_pay" },
+  // "Cá nhân" (issue #143) links to the teacher's own pay; the pay pages are the teacher's own approved statements
+  // (`own` pay, decided by the login's teacher profile). Owner, accountant, HR and branch managers are pointed to the staff
+  // screens; sales are refused.
+  "/teacher/me": { action: "read", resource: "teacher_timetable" },
+  "/teacher/pay": { action: "read", resource: "teacher_pay" },
+  "/teacher/pay/[periodId]": { action: "read", resource: "teacher_pay" },
   "/teacher/sessions/[sessionId]": { action: "read", resource: "teacher_timetable" },
   // Attendance (issue #41): the teacher's sheet sits with the session page; a session's
   // attendance from the class detail is read by every role with attendance (writes by role).
@@ -135,6 +141,8 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   // The seeded open period (2020-02, drafts of teachers 1 and 3) and teacher 1, who has a draft part in it (#142).
   "/staff/payroll/[periodId]": SEED.A.records.pay.periods[1].id,
   "/staff/payroll/[periodId]/teachers/[teacherId]": [SEED.A.records.pay.periods[1].id, SEED.A.records.schedule.teachers[0].id],
+  // The seeded approved period (2020-01): teacher 1, the teacher login, has approved statements in it (#143).
+  "/teacher/pay/[periodId]": SEED.A.records.pay.periods[0].id,
   // A session of TN1-A (teacher 1, branch 1).
   "/teacher/sessions/[sessionId]": TN1A_SESSION.id,
   "/teacher/sessions/[sessionId]/attendance": TN1A_SESSION.id,
