@@ -1,5 +1,5 @@
 // Promotion setup (issue #110, slice D; architecture.md "Migrated: promotion setup"; defaults rows 36,
-// 56, 126, 189-191): input schemas of the server actions and the pure rules the screen and the
+// 56, 126, 191-193): input schemas of the server actions and the pure rules the screen and the
 // service share. No I/O: imported by the client form and the service. The database (migrations 0051 and
 // 0079) is the real control; these checks give the field-level answers.
 //

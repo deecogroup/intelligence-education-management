@@ -5624,9 +5624,13 @@ role matrix stays in `tests/db/leads-promotions.test.ts`). Defaults rows 33, 36,
   used up between quote and save is refused there.
 
 **Fee check (#110 AC2).** `app_promotion_check_fees()` behind three constraint triggers named
-`promotion_amount_within_fees` (`DEFERRABLE INITIALLY DEFERRED`): AFTER INSERT or UPDATE OF
-`discount_type`, `amount_vnd`, `all_courses`, `status` on `promotion` (only when
-`discount_type = 'amount'`), AFTER INSERT on `promotion_branch` and on `promotion_course`. At
+`promotion_amount_within_fees` (`DEFERRABLE INITIALLY DEFERRED`): on `promotion` (only when
+`discount_type = 'amount'`) AFTER INSERT, and AFTER UPDATE only when `discount_type`,
+`amount_vnd` or `all_courses` really changes (OLD compared with NEW, because the services SET
+every column) or `status` moves into `active`; AFTER INSERT on `promotion_branch` and on
+`promotion_course`. Withdrawal and edits of other fields (name, dates, usage limit, combinable)
+of a promotion never run it, so a promotion whose course fee was cut below its amount can still
+be renamed, re-dated or withdrawn (defaults row 193). At
 commit it refuses (23514, `promotion_amount_over_fee`, DETAIL `course_id=<uuid> branch_id=<uuid>`,
 never the fee) when a `course_fee` row at one of the promotion's branches, for one of its courses
 (with `all_courses`: any `active` course), has `fee_vnd < amount_vnd`. A course without a fee at

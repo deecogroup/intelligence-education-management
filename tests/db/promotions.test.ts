@@ -429,6 +429,57 @@ describe("promotion_amount_within_fees (#110 AC2)", () => {
     expect(out.activated).toMatchObject(OVER_FEE);
   });
 
+  it("after a fee cut: withdrawal and edits of other fields pass; a new amount, type or 'all courses' and activation are refused", async () => {
+    const out = await inRollback(ctx("owner"), async (tx) => {
+      const r: Record<string, PgFailure | null> = {};
+      const c = await courseAt(tx, [B1], 800_000);
+      const active = await promo(tx, { value: 800_000, courses: [c], branches: [B1] });
+      const draft = await promo(tx, { status: "draft", value: 800_000, courses: [c], branches: [B1] });
+      r.saved = await checkNow(tx);
+      await tx.execute(sql`update course_fee set fee_vnd = 500000, version = version + 1 where course_id = ${c}`);
+      r.feeCut = await checkNow(tx);
+      // Every column SET to its own value (as the services do), with a new name and dates.
+      await tx.execute(sql`update promotion set name = 'Đổi tên (Mẫu)', discount_type = discount_type, amount_vnd = amount_vnd,
+                             all_courses = all_courses, status = status, valid_to = '2027-12-31', usage_limit = 9,
+                             version = version + 1 where id = ${active}`);
+      r.renamed = await checkNow(tx);
+      await tx.execute(sql`update promotion set status = 'withdrawn', version = version + 1 where id = ${active}`);
+      r.withdrawn = await checkNow(tx);
+      // Re-activating the withdrawn promotion is an activation: re-checked.
+      await tx.execute(sql`update promotion set status = 'active', version = version + 1 where id = ${active}`);
+      r.reactivated = await checkNow(tx);
+      await tx.execute(sql`delete from promotion where id = ${active}`); // a refused row stays pending until removed
+      // A draft: activation refused; a renamed draft passes; a new amount (even lower but still over) is refused.
+      await tx.execute(sql`update promotion set status = 'active', version = version + 1 where id = ${draft}`);
+      r.activated = await checkNow(tx);
+      await tx.execute(sql`delete from promotion where id = ${draft}`);
+      const d2 = await promo(tx, { status: "draft", value: 500_000, courses: [c], branches: [B1] });
+      await tx.execute(sql`update promotion set name = 'Bản nháp (Mẫu)' where id = ${d2}`);
+      r.draftRenamed = await checkNow(tx);
+      await tx.execute(sql`update promotion set amount_vnd = 600000 where id = ${d2}`);
+      r.draftRaised = await checkNow(tx);
+      await tx.execute(sql`delete from promotion where id = ${d2}`);
+      // Switching to "all courses" is a real change: re-checked (a cheaper active course joins).
+      const cheap = await courseAt(tx, [B1], 400_000);
+      const d3 = await promo(tx, { status: "draft", value: 500_000, courses: [c], branches: [B1] });
+      r.beforeAll = await checkNow(tx);
+      await tx.execute(sql`update promotion set all_courses = true where id = ${d3}`);
+      r.allCourses = await checkNow(tx);
+      await tx.execute(sql`delete from promotion where id = ${d3}`);
+      return { r, cheap };
+    });
+    expect(out.r.saved).toBeNull();
+    expect(out.r.feeCut).toBeNull();
+    expect(out.r.renamed).toBeNull();
+    expect(out.r.withdrawn).toBeNull();
+    expect(out.r.reactivated).toMatchObject(OVER_FEE);
+    expect(out.r.activated).toMatchObject(OVER_FEE);
+    expect(out.r.draftRenamed).toBeNull();
+    expect(out.r.draftRaised).toMatchObject(OVER_FEE);
+    expect(out.r.beforeAll).toBeNull();
+    expect(out.r.allCourses).toMatchObject(OVER_FEE);
+  });
+
   it("is deferred: refused at commit when nothing asked for it earlier (nothing is saved)", async () => {
     let id: string | null = null;
     const err = await withTenant(

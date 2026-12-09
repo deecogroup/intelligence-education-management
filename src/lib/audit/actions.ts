@@ -667,10 +667,6 @@ export const OVERDUE_OVERRIDE_REASON_CODES = ["payment_promised", "paid_not_reco
 export type OverdueOverrideReasonCode = (typeof OVERDUE_OVERRIDE_REASON_CODES)[number];
 
 /**
- * Course fields named in `course.updated` metadata.fields (issue #29). `branches` = the set of
- * branches where the course is offered changed; `status` covers deactivation. Names only.
- */
-/**
  * Promotion fields a `promotion.updated` entry may name (#110, migration 0079): which terms
  * changed, never the name's text. `value` = the percent or the amount; `courses` and `branches` =
  * the promotion's course and branch rows (or "all courses").
@@ -691,6 +687,10 @@ export const PROMOTION_AUDIT_FIELDS = [
 
 export type PromotionAuditField = (typeof PROMOTION_AUDIT_FIELDS)[number];
 
+/**
+ * Course fields named in `course.updated` metadata.fields (issue #29). `branches` = the set of
+ * branches where the course is offered changed; `status` covers deactivation. Names only.
+ */
 export const COURSE_AUDIT_FIELDS = [
   "name",
   "level",

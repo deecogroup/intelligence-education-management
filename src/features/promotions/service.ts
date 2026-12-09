@@ -1,5 +1,5 @@
 // Promotion setup (issue #110, slice D; architecture.md "Migrated: promotion setup"; defaults rows 36,
-// 56, 126, 189-191). Rules:
+// 56, 126, 191-193). Rules:
 // - Who: the owner reads, creates, edits, activates, withdraws and deletes; branch managers read and
 //   draft promotions for their own branches (create, edit, delete a draft; never activate); accountants
 //   read; sales read only the promotions that can be applied today (row 191); HR and teachers get 403
@@ -508,8 +508,10 @@ async function changeStatus(deps: PromotionDeps, ctx: PermissionContext, raw: un
         .where(and(eq(promotion.id, id), eq(promotion.version, row.version)))
         .returning();
       if (!saved) return abort("conflict.stale");
-      // Activation re-checks the amount against today's list prices (defaults row 193).
-      await checkFeesNow(sp);
+      // Activation re-checks the amount against today's list prices (defaults row 193). Withdrawal
+      // never does: the trigger ignores a status change that is not into 'active', so a promotion
+      // whose course fee was cut below its amount can still be withdrawn.
+      if (to === "active") await checkFeesNow(sp);
       await writeAudit(sp, {
         action: to === "active" ? "promotion.activated" : "promotion.withdrawn",
         entityType: "promotion",

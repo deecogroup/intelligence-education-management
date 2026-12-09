@@ -144,10 +144,17 @@ GRANT EXECUTE ON FUNCTION app_tenant_today(), app_promotion_state(text, date, da
 -- branch it is offered at: no course_fee row (course, branch) with fee_vnd < amount_vnd where the
 -- branch is one of the promotion's and the course is one of its courses (all_courses: every
 -- active course). A course without a fee at a branch is not checked there. Checked at commit
--- (the header, its branches and its courses are written by several statements), on insert of the
--- promotion or of a branch or course row, and when the type, amount, "all courses" or status
--- changes (so activation re-checks against today's fees); never when a fee changes later, because
--- the discount line is capped at the list price anyway (enrolment_discount_guard, 0051).
+-- (the header, its branches and its courses are written by several statements) on:
+--   - insert of the promotion, or of one of its branch or course rows;
+--   - an update of the promotion that really changes discount_type, amount_vnd or all_courses
+--     (OLD compared with NEW: the services SET every column, so `UPDATE OF` alone would also fire
+--     on an edit of the name, dates, usage limit or "combinable");
+--   - an update that moves the status INTO 'active' (activation re-checks today's fees).
+-- Never otherwise: not on withdrawal, not on an edit of other fields of an active promotion, and
+-- not when a fee changes later, because the discount line is capped at the list price anyway
+-- (enrolment_discount_guard, 0051). So a promotion whose course fee was cut below its amount can
+-- still be renamed, re-dated or withdrawn; only a new amount, type, course set or activation is
+-- held to today's fees (defaults row 193).
 -- SECURITY INVOKER: the fees are read under the caller's policies. The writers are the owner
 -- (every branch) and a branch manager on a draft whose branches are all theirs
 -- (app_can_manage_promotion), and both read course_fee at those branches (app_can_read_tuition),
@@ -168,6 +175,13 @@ DECLARE
   v_branch uuid;
 BEGIN
   IF TG_TABLE_NAME = 'promotion' THEN
+    IF TG_OP = 'UPDATE'
+       AND OLD.discount_type IS NOT DISTINCT FROM NEW.discount_type
+       AND OLD.amount_vnd IS NOT DISTINCT FROM NEW.amount_vnd
+       AND OLD.all_courses IS NOT DISTINCT FROM NEW.all_courses
+       AND NOT (NEW.status = 'active' AND OLD.status IS DISTINCT FROM 'active') THEN
+      RETURN NULL;
+    END IF;
     v_id := NEW.id;
   ELSE
     v_id := NEW.promotion_id;
@@ -204,6 +218,8 @@ $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION app_promotion_check_fees() FROM PUBLIC;
 --> statement-breakpoint
+-- `UPDATE OF` is only a prefilter; the function returns early unless the type, amount or "all
+-- courses" really changed or the status moved into 'active' (see the header of this section).
 CREATE CONSTRAINT TRIGGER promotion_amount_within_fees
   AFTER INSERT OR UPDATE OF discount_type, amount_vnd, all_courses, status ON promotion
   DEFERRABLE INITIALLY DEFERRED

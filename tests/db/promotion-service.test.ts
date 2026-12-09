@@ -151,6 +151,33 @@ describe("the form rules (AC1, AC2)", () => {
     });
   });
 
+  it("after a fee cut below the amount: renaming, re-dating and withdrawing an active promotion work; activating a draft is still refused", async () => {
+    await inRollback(OWNER, async (tx) => {
+      const amount = { discountType: "amount", percentBp: null, amountVnd: COURSE.feeVnd, allCourses: false, courseIds: [COURSE.id], branchIds: [B1] };
+      const active = ok(await create(tx, "active", amount));
+      const draft = ok(await create(tx, "draft", amount));
+      await tx.execute(sql`update course_fee set fee_vnd = ${COURSE.feeVnd - 1}, version = version + 1 where course_id = ${COURSE.id}::uuid and branch_id = ${B1}::uuid`);
+
+      // Editing the name of an active promotion after a fee cut works (the amount did not change).
+      const renamed = ok(await updatePromotion({ tx }, OWNER, { promotionId: active.promotionId, version: active.version, body: body({ ...amount, name: "Đổi tên (mẫu)" }) }));
+      // So do the end date and the usage limit.
+      const redated = ok(await updatePromotion({ tx }, OWNER, { promotionId: active.promotionId, version: renamed.version, body: body({ ...amount, name: "Đổi tên (mẫu)", validTo: shift(TODAY, 30), usageLimit: 5 }) }));
+      // A new amount is held to today's fee.
+      const raised = await updatePromotion({ tx }, OWNER, { promotionId: active.promotionId, version: redated.version, body: body({ ...amount, amountVnd: COURSE.feeVnd + 1, name: "Đổi tên (mẫu)", validTo: shift(TODAY, 30), usageLimit: 5 }) });
+      expect(raised).toMatchObject({ ok: false, error: { code: "promotion.amount_over_fee" } });
+
+      // Activation after a fee cut is still refused.
+      const activated = await activatePromotion({ tx }, OWNER, { promotionId: draft.promotionId, version: draft.version });
+      expect(activated).toMatchObject({ ok: false, error: { code: "promotion.amount_over_fee" } });
+
+      // Withdrawal after a fee cut works.
+      const withdrawn = ok(await withdrawPromotion({ tx }, OWNER, { promotionId: active.promotionId, version: redated.version }));
+      expect(withdrawn.version).toBe(redated.version + 1);
+      const [p] = await rows<{ status: string; name: string }>(tx, sql`select status, name from promotion where id = ${active.promotionId}::uuid`);
+      expect(p).toEqual({ status: "withdrawn", name: "Đổi tên (mẫu)" });
+    });
+  });
+
   it("saves 'all branches' as one row per open branch and 'all courses' as a flag", async () => {
     await inRollback(OWNER, async (tx) => {
       const saved = ok(await create(tx, "draft", { allBranches: true, branchIds: [] }));
