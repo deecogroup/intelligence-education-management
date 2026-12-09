@@ -25,18 +25,18 @@ export function LeadHistory({ events, note, timeZone }: { events: LeadHistoryEve
           {t("history.currentNote", { note })}
         </p>
       ) : null}
-    <ol className="flex flex-col gap-3" data-testid="lead-history">
-      {events.map((e) => (
-        <li key={e.id} className="flex flex-col gap-0.5 border-l-2 pl-3" data-testid="lead-history-event" data-kind={e.kind}>
-          <span className="text-sm font-medium">{summary(e)}</span>
-          {e.lostReason ? <span className="text-sm">{t("history.reason", { reason: t(`lostReasons.${e.lostReason}`) })}</span> : null}
-          {e.note ? <span className="text-sm whitespace-pre-line">{t("history.note", { note: e.note })}</span> : null}
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {formatDateTime(e.occurredAt, timeZone)} · {t("history.by", { name: e.byUser?.fullName ?? t("history.system") })}
-          </span>
-        </li>
-      ))}
-    </ol>
+      <ol className="flex flex-col gap-3" data-testid="lead-history">
+        {events.map((e) => (
+          <li key={e.id} className="flex flex-col gap-0.5 border-l-2 pl-3" data-testid="lead-history-event" data-kind={e.kind}>
+            <span className="text-sm font-medium">{summary(e)}</span>
+            {e.lostReason ? <span className="text-sm">{t("history.reason", { reason: t(`lostReasons.${e.lostReason}`) })}</span> : null}
+            {e.note ? <span className="text-sm whitespace-pre-line">{t("history.note", { note: e.note })}</span> : null}
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {formatDateTime(e.occurredAt, timeZone)} · {t("history.by", { name: e.byUser?.fullName ?? t("history.system") })}
+            </span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

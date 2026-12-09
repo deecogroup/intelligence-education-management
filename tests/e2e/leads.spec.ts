@@ -133,6 +133,9 @@ test("sales adds a lead, moves it through the stages, and lost needs a reason", 
   await expect(card).toHaveAttribute("data-own", "true");
   await expect(card).toContainText("Của tôi");
   await expect(card).toContainText("Facebook");
+  await expect(card.getByTestId("lead-card-note")).toContainText(
+    "Hỏi lớp buổi tối",
+  );
 
   // Move it to the placement test with a note.
   await card.getByTestId("move-lead").click();
@@ -186,6 +189,9 @@ test("sales adds a lead, moves it through the stages, and lost needs a reason", 
     history.getByRole("heading", { level: 2, name: "Lịch sử tư vấn" }),
   ).toBeVisible();
   await expect(history.getByTestId("lead-history-event")).toHaveCount(3);
+  await expect(page.getByTestId("lead-current-note")).toContainText(
+    "Hỏi lớp buổi tối",
+  );
   await expect(history).toContainText(
     "Chuyển từ Kiểm tra đầu vào sang Không ghi danh",
   );

@@ -1271,6 +1271,8 @@ describe("restrictions (AC5, AC6, AC7)", () => {
       expect(
         (await createLead({ tx }, bm, await form(tx, { branchId: B1 }))).ok,
       ).toBe(true);
+      // A lead at another branch shows the single-branch manager no note either.
+      expect(await getLeadNote(tx, LEAD_B2.studentId)).toBeNull();
     });
   });
 });

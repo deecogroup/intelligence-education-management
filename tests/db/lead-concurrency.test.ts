@@ -54,27 +54,29 @@ type LeadSnapshot = {
   lost_reason: string | null;
   stage_changed_at: Date;
   version: number;
+  updated_at: Date;
   student_status: string;
 };
-const TABLES = [
-  "lead",
-  "lead_stage_event",
-  "enrolment",
-  "audit_log",
-  "student",
-];
 
-/** Owner role, row security switched off for the statements (as tests/db/rollback-0059.ts does). */
-async function asOwner(fn: (tx: postgres.TransactionSql) => Promise<void>) {
+/**
+ * Owner role in tenant A's context, so row security applies to every statement. Only the tables
+ * whose policies deny DELETE (audit_log, lead_stage_event) are switched to NO FORCE for the
+ * transaction, as tests/db/rollback-0059.ts does; a failure rolls the switch back too.
+ */
+async function asOwner(
+  fn: (tx: postgres.TransactionSql) => Promise<void>,
+  opts: { noForce?: string[] } = {},
+) {
   await pg.begin(async (tx) => {
-    for (const t of TABLES)
+    await tx`select set_config('app.tenant_id', ${A.id}, true),
+                    set_config('app.actor_type', 'user', true),
+                    set_config('app.role', 'owner', true),
+                    set_config('app.user_id', ${owner.id}, true),
+                    set_config('app.branch_ids', ${ctx.branchIds.join(",")}, true)`;
+    for (const t of opts.noForce ?? [])
       await tx.unsafe(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`);
-    try {
-      await fn(tx);
-    } finally {
-      // Runs inside the transaction: a failure above rolls everything back, including this.
-    }
-    for (const t of TABLES)
+    await fn(tx);
+    for (const t of opts.noForce ?? [])
       await tx.unsafe(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`);
   });
 }
@@ -83,7 +85,7 @@ async function snapshot(): Promise<LeadSnapshot> {
   let s!: LeadSnapshot;
   await asOwner(async (tx) => {
     [s] = await tx.unsafe<LeadSnapshot[]>(
-      `select l.stage, l.lost_reason, l.stage_changed_at, l.version, st.status as student_status
+      `select l.stage, l.lost_reason, l.stage_changed_at, l.version, l.updated_at, st.status as student_status
          from lead l join student st on st.id = l.student_id and st.tenant_id = l.tenant_id
         where l.student_id = $1`,
       [LEAD.studentId],
@@ -93,28 +95,35 @@ async function snapshot(): Promise<LeadSnapshot> {
 }
 
 async function restore(s: LeadSnapshot, since: Date) {
-  await asOwner(async (tx) => {
-    await tx.unsafe(
-      `DELETE FROM enrolment WHERE student_id = $1 AND created_at >= $2`,
-      [LEAD.studentId, since],
-    );
-    await tx.unsafe(
-      `DELETE FROM lead_stage_event WHERE student_id = $1 AND kind = 'stage' AND occurred_at >= $2`,
-      [LEAD.studentId, since],
-    );
-    await tx.unsafe(
-      `DELETE FROM audit_log WHERE action IN ('lead.created', 'lead.moved', 'lead.list_viewed', 'enrolment.created') AND occurred_at >= $1`,
-      [since],
-    );
-    await tx.unsafe(`UPDATE student SET status = $2 WHERE id = $1`, [
-      LEAD.studentId,
-      s.student_status,
-    ]);
-    await tx.unsafe(
-      `UPDATE lead SET stage = $2, lost_reason = $3, stage_changed_at = $4, version = $5 WHERE student_id = $1`,
-      [LEAD.studentId, s.stage, s.lost_reason, s.stage_changed_at, s.version],
-    );
-  });
+  await asOwner(
+    async (tx) => {
+      await tx.unsafe(
+        `DELETE FROM enrolment WHERE student_id = $1 AND created_at >= $2`,
+        [LEAD.studentId, since],
+      );
+      await tx.unsafe(
+        `DELETE FROM lead_stage_event WHERE student_id = $1 AND kind = 'stage' AND occurred_at >= $2`,
+        [LEAD.studentId, since],
+      );
+      // Only what this test's acting user wrote in tenant A.
+      await tx.unsafe(
+        `DELETE FROM audit_log WHERE tenant_id = $1 AND actor_user_id = ANY($2::uuid[])
+            AND action IN ('lead.created', 'lead.moved', 'enrolment.created') AND occurred_at >= $3`,
+        [A.id, [owner.id], since],
+      );
+      await tx.unsafe(`UPDATE student SET status = $2 WHERE id = $1`, [
+        LEAD.studentId,
+        s.student_status,
+      ]);
+      await tx.unsafe(`ALTER TABLE lead DISABLE TRIGGER USER`);
+      await tx.unsafe(
+        `UPDATE lead SET stage = $2, lost_reason = $3, stage_changed_at = $4, version = $5, updated_at = $6 WHERE student_id = $1`,
+        [LEAD.studentId, s.stage, s.lost_reason, s.stage_changed_at, s.version, s.updated_at],
+      );
+      await tx.unsafe(`ALTER TABLE lead ENABLE TRIGGER USER`);
+    },
+    { noForce: ["audit_log", "lead_stage_event"] },
+  );
 }
 
 async function state() {
@@ -133,11 +142,13 @@ describe("concurrent changes of one lead (#108)", () => {
   it("two moves from the same version: the second gets conflict.stale after the first commits", async () => {
     const snap = await snapshot();
     const since = new Date(Date.now() - 1000);
+    const release = gate();
+    let first: Promise<void> | undefined;
+    let secondTx: Promise<void> | undefined;
     try {
       let second = "";
       const firstDone = gate();
-      const release = gate();
-      const first = withTenant(
+      first = withTenant(
         ctx,
         async (tx) => {
           const r = await moveLead({ tx }, ctx, {
@@ -152,8 +163,8 @@ describe("concurrent changes of one lead (#108)", () => {
         },
         app.db,
       );
-      await firstDone.opened;
-      const secondTx = withTenant(
+      await Promise.race([firstDone.opened, first]); // `first` rejects when an assertion fails
+      secondTx = withTenant(
         ctx,
         async (tx) => {
           const to = (await enabledStages(tx)).find(
@@ -176,6 +187,8 @@ describe("concurrent changes of one lead (#108)", () => {
       expect(second).toBe("conflict.stale");
       expect((await state()).stage).toBe("lost");
     } finally {
+      release.open();
+      await Promise.allSettled([first, secondTx]);
       await restore(snap, since);
     }
   });
@@ -183,6 +196,9 @@ describe("concurrent changes of one lead (#108)", () => {
   it("a move to lost racing an enrolment of an enrolled lead without active enrolment never ends enrolled-less", async () => {
     const snap = await snapshot();
     const since = new Date(Date.now() - 1000);
+    const release = gate();
+    let enrol: Promise<void> | undefined;
+    let move: Promise<void> | undefined;
     try {
       // Setup: the lead is "enrolled" although its student has no active enrolment (the enrolment
       // was cancelled earlier).
@@ -196,8 +212,7 @@ describe("concurrent changes of one lead (#108)", () => {
       });
       const version = (await snapshot()).version;
       const enrolled = gate();
-      const release = gate();
-      const enrol = withTenant(
+      enrol = withTenant(
         ctx,
         async (tx) => {
           const r = await createEnrolment({ tx }, ctx, {
@@ -213,9 +228,9 @@ describe("concurrent changes of one lead (#108)", () => {
         },
         app.db,
       );
-      await enrolled.opened;
+      await Promise.race([enrolled.opened, enrol]); // `enrol` rejects when an assertion fails
       let moved = "";
-      const move = withTenant(
+      move = withTenant(
         ctx,
         async (tx) => {
           const r = await moveLead({ tx }, ctx, {
@@ -236,6 +251,8 @@ describe("concurrent changes of one lead (#108)", () => {
       expect(moved).toBe("leads.has_active_enrolment");
       expect(end).toEqual({ stage: "enrolled", active: 1 });
     } finally {
+      release.open();
+      await Promise.allSettled([enrol, move]);
       await restore(snap, since);
     }
   });
