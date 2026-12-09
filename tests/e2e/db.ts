@@ -1986,3 +1986,81 @@ export async function insertSalesTargetFixture(
     );
   });
 }
+
+export type StudentReportFixture = {
+  /** Full names, by what the Students report (issue #169) must count them as. */
+  names: { new: string; returning: string; renewal: string; left: string };
+  studentIds: string[];
+  renewal: RenewalFixture;
+  branchId: string;
+};
+
+/** The current month (YYYY-MM) and day (YYYY-MM-DD) in the tenant's time zone, from the database clock. */
+export async function tenantToday(t: SeedCenter): Promise<{ month: string; date: string }> {
+  return asOwner(t, async (tx) => {
+    const r = (await tx.execute(sql`select to_char(now() at time zone time_zone, 'YYYY-MM-DD') as d from tenant where id = ${t.id}`)) as unknown as { d: string }[];
+    return { month: r[0].d.slice(0, 7), date: r[0].d };
+  });
+}
+
+/**
+ * Students report fixture (issue #169) at one branch, all dated today in the tenant's calendar:
+ * a new student, a returning student (an older enrolment 400 days ago, a second today), a student
+ * whose renewal is renewed by a second enrolment today (counts as one "new" and one "renewal"),
+ * and a leaver with reason `price` (the database writes the student_leaving row). `courseId` must
+ * be offered at the branch; `otherCourseId` is the course of the later enrolments. Fake names only.
+ * Remove with deleteStudentReportFixture.
+ */
+export async function insertStudentReportFixture(
+  t: SeedCenter,
+  input: { tag: string; branchId: string; courseId: string; otherCourseId: string; salespersonUserId: string },
+): Promise<StudentReportFixture> {
+  const names = {
+    new: `Học Viên Ghi Danh Mới ${input.tag} (mẫu)`,
+    returning: `Học Viên Quay Lại ${input.tag} (mẫu)`,
+    renewal: `Học Viên Gia Hạn ${input.tag} (mẫu)`,
+    left: `Học Viên Nghỉ Học ${input.tag} (mẫu)`,
+  };
+  const today = sql`(now() at time zone (select time_zone from tenant where id = ${t.id}))::date`;
+  const studentIds: string[] = [];
+  await asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const student = async (code: string, fullName: string) => {
+      const s = await one<{ id: string }>(sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${code}, ${fullName}) returning id`);
+      studentIds.push(s.id);
+      return s.id;
+    };
+    const enrol = async (studentId: string, courseId: string, start: ReturnType<typeof sql>) => {
+      const e = await one<{ id: string }>(
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, salesperson_user_id, source)
+            values (${t.id}, ${input.branchId}, ${studentId}, ${courseId}, ${start}, ${input.salespersonUserId}, 'manual') returning id`,
+      );
+      return e.id;
+    };
+    await enrol(await student(`E2E-SR-${input.tag}-N`.slice(0, 40), names.new), input.courseId, today);
+    const r = await student(`E2E-SR-${input.tag}-R`.slice(0, 40), names.returning);
+    await enrol(r, input.courseId, sql`${today} - 400`);
+    await enrol(r, input.otherCourseId, today);
+    const l = await student(`E2E-SR-${input.tag}-L`.slice(0, 40), names.left);
+    await tx.execute(sql`update student set status = 'left', leaving_reason = 'price' where id = ${l}`);
+  });
+  // The renewal student: the renewal fixture's enrolment is due (today), a second enrolment renews it.
+  const renewal = await insertRenewalFixture(t, { code: `E2E-SR-${input.tag}-W`.slice(0, 40), fullName: names.renewal, branchId: input.branchId, courseId: input.courseId, salespersonUserId: input.salespersonUserId, nextCourseId: input.otherCourseId });
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, salesperson_user_id, source)
+      values (${t.id}, ${input.branchId}, ${renewal.studentId}, ${input.otherCourseId}, ${today}, ${input.salespersonUserId}, 'manual')`);
+  });
+  return { names, studentIds, renewal, branchId: input.branchId };
+}
+
+/** Removes a Students report fixture: the renewal student first (renewal, task, audit), then the others and their leaving rows. */
+export async function deleteStudentReportFixture(t: SeedCenter, f: StudentReportFixture | undefined): Promise<void> {
+  if (!f) return;
+  await deleteRenewalFixture(t, f.renewal);
+  await asOwner(t, async (tx) => {
+    for (const id of f.studentIds) {
+      await tx.execute(sql`delete from enrolment where student_id = ${id}`);
+      await tx.execute(sql`delete from student where id = ${id}`);
+    }
+  });
+}

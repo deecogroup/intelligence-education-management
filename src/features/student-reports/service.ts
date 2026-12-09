@@ -1,0 +1,240 @@
+import "server-only";
+import { inArray, sql, type SQL } from "drizzle-orm";
+import { branch, type LeavingReason, type StudentReportKind, type Tx } from "@/db";
+import { writeAudit, type AuditRequest } from "@/lib/audit";
+import type { StaffContext } from "@/lib/auth/session";
+import { todayIn } from "@/lib/format/date";
+import { allowedBranchIdsFor, authorize, type PermissionContext } from "@/lib/permissions/map";
+import { tenantTimeZone } from "@/features/teachers/timetable";
+import { writeXlsx } from "@/lib/xlsx/write";
+import { studentReportFileName, studentReportSheets, type StudentReportExportLabels } from "./export";
+import { buildStudentReport, type EnrolmentGroup, type LeaverGroup, type StudentReport } from "./model";
+import { monthBounds, monthsBetween, type LeavingReasonKey } from "./params";
+
+export type { StudentReport, StudentReportFigures, StudentReportRow } from "./model";
+
+// Reports > Students (issue #169): new enrolments, renewals, returning students and leavers with
+// reasons per month and branch. Reads `enrolment`, `renewal`, `transfer_amount` (only whether an
+// `in` row exists, never an amount), `student`, `student_leaving`, `course`, `app_user` directly as
+// the caller, under row security. authorize(read, student_reports) comes first: enrolment is
+// readable by HR and teachers at the database, so this check is the only guard for them.
+// Nothing here is money. Definitions: docs/specs/architecture.md section 4 (#169).
+
+export const STUDENT_REPORT_LIST_PAGE_MAX = 200;
+export const STUDENT_REPORT_EXPORT_MAX = 5000;
+
+export type StudentReportQuery = { branchIds: string[]; from: string; to: string };
+export type StudentReportListQuery = StudentReportQuery & {
+  kind: StudentReportKind;
+  month?: string;
+  leavingReason?: LeavingReasonKey;
+};
+export type StudentReportEnrolmentItem = {
+  kind: "new" | "renewal" | "returning";
+  month: string;
+  branchId: string;
+  branchName: string;
+  studentId: string;
+  /** null: the student is not visible to the caller (now at a branch they do not hold). */
+  studentCode: string | null;
+  studentName: string | null;
+  enrolmentId: string;
+  courseName: string;
+  startDate: string;
+  salespersonName: string | null;
+};
+export type StudentReportLeaverItem = {
+  kind: "left";
+  month: string;
+  branchId: string;
+  branchName: string;
+  studentId: string;
+  /** null: the student is not visible to the caller (now at a branch they do not hold). */
+  studentCode: string | null;
+  studentName: string | null;
+  leftOn: string;
+  leavingReason: LeavingReason | null;
+  returnedOn: string | null;
+};
+export type StudentReportItem = StudentReportEnrolmentItem | StudentReportLeaverItem;
+
+/** The branches a request covers: the branch named (already authorised) or the switcher's scope, limited to the report's branches. */
+export function studentReportBranchIds(ctx: PermissionContext, branchParam: string | null, scopeBranchIds: readonly string[]): string[] {
+  const allowed = new Set(allowedBranchIdsFor(ctx, "read", "student_reports"));
+  return (branchParam ? [branchParam] : [...scopeBranchIds]).filter((id) => allowed.has(id));
+}
+
+function authorizeReport(ctx: StaffContext, branchIds: readonly string[]): void {
+  // The role first, so an empty branch list never turns a refusal into an empty report.
+  authorize(ctx, "read", "student_reports");
+  for (const id of branchIds) authorize(ctx, "read", "student_reports", id);
+}
+
+const uuidArray = (ids: readonly string[]): SQL =>
+  sql`array[${sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  )}]::uuid[]`;
+
+const run = async <T>(tx: Tx, query: SQL) => (await tx.execute(query)) as unknown as T[];
+
+async function loadBranches(tx: Tx, ids: string[]) {
+  const rows = ids.length ? await tx.select({ id: branch.id, name: branch.name }).from(branch).where(inArray(branch.id, ids)) : [];
+  return rows.sort((a, b) => a.name.localeCompare(b.name, "vi") || (a.id < b.id ? -1 : 1));
+}
+
+/** The enrolments counted, with their kind, in `[startDate, endExclusiveDate)` at the branches `ids`. */
+function enrolmentKinds(tenantId: string, ids: SQL, startDate: string, endExclusiveDate: string): SQL {
+  return sql`select e.id, e.tenant_id, e.branch_id, e.student_id, e.course_id, e.start_date, e.salesperson_user_id,
+                    to_char(e.start_date, 'YYYY-MM') as month,
+                    case
+                      when exists (select 1 from renewal r where r.tenant_id = e.tenant_id and r.renewed_enrolment_id = e.id and r.status = 'renewed') then 'renewal'
+                      when exists (select 1 from enrolment o where o.tenant_id = e.tenant_id and o.student_id = e.student_id and o.id <> e.id and o.status <> 'cancelled'
+                                      and (o.start_date, o.created_at, o.id) < (e.start_date, e.created_at, e.id)) then 'returning'
+                      else 'new'
+                    end as kind
+               from enrolment e
+              where e.tenant_id = ${tenantId}::uuid and e.branch_id = any(${ids}) and e.status <> 'cancelled'
+                and e.start_date >= ${startDate}::date and e.start_date < ${endExclusiveDate}::date
+                and not exists (select 1 from transfer_amount ta where ta.tenant_id = e.tenant_id and ta.enrolment_id = e.id and ta.direction = 'in')`;
+}
+
+/** One row per student, branch and month: the last leaving of that month. */
+function leaversOfRange(tenantId: string, ids: SQL, zone: string, startDate: string, endExclusiveDate: string): SQL {
+  return sql`select distinct on (m.branch_id, m.month, m.student_id) m.id, m.seq, m.tenant_id, m.branch_id, m.student_id, m.leaving_reason, m.left_at, m.returned_at, m.month
+               from (select l.id, l.seq, l.tenant_id, l.branch_id, l.student_id, l.leaving_reason, l.left_at, l.returned_at,
+                            to_char(l.left_at at time zone ${zone}::text, 'YYYY-MM') as month
+                       from student_leaving l
+                      where l.tenant_id = ${tenantId}::uuid and l.branch_id = any(${ids})
+                        and l.left_at >= ((${startDate}::date)::timestamp at time zone ${zone}::text)
+                        and l.left_at < ((${endExclusiveDate}::date)::timestamp at time zone ${zone}::text)) m
+              order by m.branch_id, m.month, m.student_id, m.left_at desc, m.seq desc`;
+}
+
+export async function getStudentReport(tx: Tx, ctx: StaffContext, q: StudentReportQuery): Promise<StudentReport> {
+  authorizeReport(ctx, q.branchIds);
+  const zone = await tenantTimeZone(tx, ctx.tenantId);
+  const branches = await loadBranches(tx, q.branchIds);
+  if (branches.length === 0) return buildStudentReport({ ...q, branches, enrolments: [], leavers: [] });
+  const ids = uuidArray(branches.map((b) => b.id));
+  const { startDate, endExclusiveDate } = monthBounds(q.from, q.to);
+  const [enrolments, leavers] = await Promise.all([
+    run<{ branch_id: string; month: string; kind: EnrolmentGroup["kind"]; n: number }>(
+      tx,
+      sql`select k.branch_id, k.month, k.kind, count(*)::int as n from (${enrolmentKinds(ctx.tenantId, ids, startDate, endExclusiveDate)}) k group by 1, 2, 3`,
+    ),
+    run<{ branch_id: string; month: string; reason: LeavingReasonKey; n: number }>(
+      tx,
+      sql`select x.branch_id, x.month, coalesce(x.leaving_reason, 'none') as reason, count(*)::int as n from (${leaversOfRange(ctx.tenantId, ids, zone, startDate, endExclusiveDate)}) x group by 1, 2, 3`,
+    ),
+  ]);
+  return buildStudentReport({
+    ...q,
+    branches,
+    enrolments: enrolments.map((r) => ({ branchId: r.branch_id, month: r.month, kind: r.kind, count: r.n })),
+    leavers: leavers.map((r): LeaverGroup => ({ branchId: r.branch_id, month: r.month, reason: r.reason, count: r.n })),
+  });
+}
+
+/** The students behind a figure, at most `max` (the page: 200); `truncated` says there were more. */
+export async function listStudentReportItems(tx: Tx, ctx: StaffContext, q: StudentReportListQuery, max: number = STUDENT_REPORT_LIST_PAGE_MAX): Promise<{ items: StudentReportItem[]; truncated: boolean }> {
+  authorizeReport(ctx, q.branchIds);
+  const zone = await tenantTimeZone(tx, ctx.tenantId);
+  const branches = await loadBranches(tx, q.branchIds);
+  if (branches.length === 0) return { items: [], truncated: false };
+  const name = new Map(branches.map((b) => [b.id, b.name]));
+  const ids = uuidArray(branches.map((b) => b.id));
+  const from = q.month && monthsBetween(q.from, q.to).includes(q.month) ? q.month : q.from;
+  const to = q.month && monthsBetween(q.from, q.to).includes(q.month) ? q.month : q.to;
+  const { startDate, endExclusiveDate } = monthBounds(from, to);
+  if (q.kind === "left") {
+    const reasonFilter = q.leavingReason === undefined ? sql`` : q.leavingReason === "none" ? sql`and x.leaving_reason is null` : sql`and x.leaving_reason = ${q.leavingReason}`;
+    const rows = await run<{ branch_id: string; month: string; student_id: string; student_code: string | null; student_name: string | null; left_on: string; leaving_reason: LeavingReason | null; returned_on: string | null }>(
+      tx,
+      sql`select x.branch_id, x.month, x.student_id, s.student_code, s.full_name as student_name,
+                 to_char(x.left_at at time zone ${zone}::text, 'YYYY-MM-DD') as left_on, x.leaving_reason,
+                 to_char(x.returned_at at time zone ${zone}::text, 'YYYY-MM-DD') as returned_on
+            from (${leaversOfRange(ctx.tenantId, ids, zone, startDate, endExclusiveDate)}) x
+            left join student s on s.tenant_id = x.tenant_id and s.id = x.student_id
+           where true ${reasonFilter}
+           order by x.left_at, x.seq limit ${max + 1}`,
+    );
+    return {
+      items: rows.slice(0, max).map((r): StudentReportLeaverItem => ({ kind: "left", month: r.month, branchId: r.branch_id, branchName: name.get(r.branch_id) ?? "", studentId: r.student_id, studentCode: r.student_code, studentName: r.student_name, leftOn: r.left_on, leavingReason: r.leaving_reason, returnedOn: r.returned_on })),
+      truncated: rows.length > max,
+    };
+  }
+  const rows = await run<{ id: string; branch_id: string; month: string; student_id: string; student_code: string | null; student_name: string | null; course_name: string; start_date: string; salesperson_name: string | null }>(
+    tx,
+    sql`select k.id, k.branch_id, k.month, k.student_id, s.student_code, s.full_name as student_name, c.name as course_name, k.start_date::text as start_date, u.full_name as salesperson_name
+          from (${enrolmentKinds(ctx.tenantId, ids, startDate, endExclusiveDate)}) k
+          left join student s on s.tenant_id = k.tenant_id and s.id = k.student_id
+          join course c on c.tenant_id = k.tenant_id and c.id = k.course_id
+          left join app_user u on u.tenant_id = k.tenant_id and u.id = k.salesperson_user_id
+         where k.kind = ${q.kind}
+         order by k.start_date, (select b.name from branch b where b.id = k.branch_id), s.full_name, k.id
+         limit ${max + 1}`,
+  );
+  const kind = q.kind;
+  return {
+    items: rows.slice(0, max).map((r): StudentReportEnrolmentItem => ({ kind, month: r.month, branchId: r.branch_id, branchName: name.get(r.branch_id) ?? "", studentId: r.student_id, studentCode: r.student_code, studentName: r.student_name, enrolmentId: r.id, courseName: r.course_name, startDate: r.start_date, salespersonName: r.salesperson_name })),
+    truncated: rows.length > max,
+  };
+}
+
+/** `student_report.list_viewed` per load of a drill-down: one entry per branch in scope, with that branch's rows. Never names. */
+export async function recordStudentReportListView(tx: Tx, ctx: StaffContext, q: StudentReportListQuery, items: { branchId: string }[], request?: AuditRequest): Promise<void> {
+  const branchIds = [...new Set(q.branchIds)];
+  if (branchIds.length === 0) return;
+  for (const branchId of branchIds) {
+    await writeAudit(tx, {
+      action: "student_report.list_viewed",
+      entityType: "branch",
+      entityId: branchId,
+      branchId,
+      metadata: { kind: q.kind, ...(q.month ? { month: q.month } : {}), ...(q.kind === "left" && q.leavingReason ? { leavingReason: q.leavingReason } : {}), rows: items.filter((x) => x.branchId === branchId).length, branchCount: branchIds.length },
+      request,
+    });
+  }
+}
+
+export type StudentReportFile = { bytes: Uint8Array; fileName: string };
+
+/** Builds the Excel file and writes one `student_report.exported` per branch in the same transaction: no file without its entry. */
+export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: StudentReportQuery, labels: StudentReportExportLabels, request?: AuditRequest, now: Date = new Date()): Promise<StudentReportFile> {
+  const report = await getStudentReport(tx, ctx, q);
+  const zone = await tenantTimeZone(tx, ctx.tenantId);
+  const cap = STUDENT_REPORT_EXPORT_MAX;
+  const [enrolRes, leaverRes] = await Promise.all([
+    Promise.all((["new", "renewal", "returning"] as const).map((kind) => listStudentReportItems(tx, ctx, { ...q, kind }, cap))),
+    listStudentReportItems(tx, ctx, { ...q, kind: "left" }, cap),
+  ]);
+  // The three kinds are listed apart (each capped); merged by start date for one sheet, then capped again.
+  const merged = (enrolRes.flatMap((r) => r.items) as StudentReportEnrolmentItem[]).sort((a, b) => a.startDate.localeCompare(b.startDate) || a.branchName.localeCompare(b.branchName, "vi") || (a.studentName ?? "").localeCompare(b.studentName ?? "", "vi"));
+  const enrolments = merged.slice(0, cap);
+  const leavers = leaverRes.items as StudentReportLeaverItem[];
+  const enrolTruncated = merged.length > cap || enrolRes.some((r) => r.truncated);
+  const truncated = enrolTruncated || leaverRes.truncated;
+  const branchIds = [...new Set(q.branchIds)];
+  for (const branchId of branchIds) {
+    await writeAudit(tx, {
+      action: "student_report.exported",
+      entityType: "branch",
+      entityId: branchId,
+      branchId,
+      metadata: {
+        month: q.from,
+        toMonth: q.to,
+        rows: enrolments.filter((x) => x.branchId === branchId).length + leavers.filter((x) => x.branchId === branchId).length,
+        truncated,
+        branchCount: branchIds.length,
+      },
+      request,
+    });
+  }
+  const today = todayIn(zone, now);
+  return {
+    bytes: writeXlsx(studentReportSheets({ ...report, from: q.from, to: q.to }, enrolments, leavers, labels)),
+    fileName: studentReportFileName(q.from, q.to, today),
+  };
+}

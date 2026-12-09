@@ -371,7 +371,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
@@ -4345,9 +4345,10 @@ number 0062 is retired: this migration first carried it and was renumbered to 00
 above every snapshot on main, with 0065 and 0066 claimed by other work (0065 became 0068, #127); 0061, 0063 and 0064 replace none of the functions, triggers or policies 0067 replaces, so its
 down script restores the 0044/0053/0060 bodies that are still current on main). Follow-ups of the
 #167 review. Rolled back before 0064 and after 0068 (renewal audit actions, #127, idx 61), 0070
-(finance report audit action, #270, idx 62) and 0072 (commission statements, #153, idx 63):
-`ROLLBACK_0067` in `tests/db/rollback-0067.ts` runs `ROLLBACK_0068` (0072, 0070, then 0068), then
-`DOWN_0067`, and `REAPPLY_0067` re-applies `UP_0067`, then `REAPPLY_0068` (0068, 0070, then 0072); `ROLLBACK_0064` in `tests/db/rollback-0064.ts`
+(finance report audit action, #270, idx 62), 0072 (commission statements, #153, idx 63), 0073
+(stored overdue state, #257, idx 64), 0075 (sales targets, #150, idx 65) and 0077 (students report, #169, idx 66):
+`ROLLBACK_0067` in `tests/db/rollback-0067.ts` runs `ROLLBACK_0068` (0077, 0075, 0073, 0072, 0070, then 0068), then
+`DOWN_0067`, and `REAPPLY_0067` re-applies `UP_0067`, then `REAPPLY_0068` (0068, 0070, 0072, 0073, 0075, then 0077); `ROLLBACK_0064` in `tests/db/rollback-0064.ts`
 runs `ROLLBACK_0067` before 0064's down and `REAPPLY_0064` re-applies `REAPPLY_0067` after
 `UP_0064`; `ROLLBACK_0063` / `REAPPLY_0063`, `ROLLBACK_0061` / `REAPPLY_0061`,
 `DOWN_0060` / `UP_0060` (`tests/db/rollback-0060.ts`) and so `ROLLBACK_0059` and every older
@@ -5082,11 +5083,11 @@ no index uses it).
 - **Rollback.** `drizzle/down/0070_finance_report_audit.sql` refuses while `audit_log` holds a
   `finance_report.exported` entry, then restores 0068's `app_audit_action_category` and 0068's
   action list verbatim. No data changes. In tests, `tests/db/rollback-0070.ts` (`ROLLBACK_0070`
-  rolls 0072 back first, then clears 0070's entries and runs its down script; `REAPPLY_0070`
-  re-applies `UP_0070`, then `UP_0072`): `ROLLBACK_0068` runs it before 0068's down script and
+  rolls 0077, 0075, 0073 and 0072 back first, then clears 0070's entries and runs its down script; `REAPPLY_0070`
+  re-applies `UP_0070`, then `REAPPLY_0072` (`UP_0072`, `UP_0073`, `UP_0075`, then `UP_0077`)): `ROLLBACK_0068` runs it before 0068's down script and
   `REAPPLY_0068` re-applies `REAPPLY_0070` after `UP_0068` (`tests/db/rollback-0068.ts`);
   `ROLLBACK_0067` / `REAPPLY_0067` wrap those, `ROLLBACK_0064` / `REAPPLY_0064` use those, and so
-  every older chain rolls back 0072 and 0070 first and re-applies them last. Tested in
+  every older chain rolls back 0077, 0075, 0073, 0072 and 0070 first and re-applies them last. Tested in
   `tests/db/finance-report-audit.test.ts`.
 - **Concurrent migration (resolved).** PR #281 (commission statements) also rewrites the audit
   action list and `app_audit_action_category`. This one merged first, so #281's migration was
@@ -5118,10 +5119,13 @@ plus row locks on the statements) and `app_commission_build_statements`. No tabl
 lock and the policies. Rollback `drizzle/down/0072_commission_statements.sql` refuses while a
 `commission_statement.*` audit entry exists (tested), restores 0055's two guards, 0070's category and
 0070's action list verbatim, and drops the function and indexes; statements and filed lines stay.
-Rolling back an older migration in a test rolls 0072 back first: `ROLLBACK_0072`
-(`tests/db/rollback-0072.ts`, `CLEAR_0072` then `DOWN_0072`) is the head of every chain:
+Rolling back an older migration in a test rolls 0072 back first (after 0077, the students report,
+#169, 0075, sales targets, #150, and 0073, the stored overdue state, #257, which are newer): `ROLLBACK_0072`
+(`tests/db/rollback-0072.ts`: `ROLLBACK_0073` (`ROLLBACK_0075` (`ROLLBACK_0077`, then 0075's), then `DOWN_0073`), then
+`CLEAR_0072` and `DOWN_0072`; `REAPPLY_0072` = `UP_0072`, then `REAPPLY_0073` (`UP_0073`, then
+`REAPPLY_0075`: `UP_0075`, then `UP_0077`)) heads every older chain:
 `ROLLBACK_0070` (`tests/db/rollback-0070.ts`) runs it before 0070's own rollback and
-`REAPPLY_0070` re-applies `UP_0072` after `UP_0070`; `ROLLBACK_0068` / `REAPPLY_0068` use those,
+`REAPPLY_0070` re-applies `REAPPLY_0072` after `UP_0070`; `ROLLBACK_0068` / `REAPPLY_0068` use those,
 and `ROLLBACK_0067` / `REAPPLY_0067` and `ROLLBACK_0064` / `REAPPLY_0064` wrap them, so every
 older chain does too. Tested in `tests/db/commission-statements.test.ts`.
 Defaults rows 145, 166 and 177-180.
@@ -5272,9 +5276,10 @@ it references and the column `enrolment.created_xact`. No audit action changes.
   Roll the app back first (it calls the new functions). Verified: the catalog (functions, grants,
   policies, constraints, triggers, relations) after down equals main's before 0073, and up again
   equals 0073's. In tests, `tests/db/rollback-0073.ts`: `ROLLBACK_0073` runs `ROLLBACK_0075` (sales targets,
-  #150, newer) first and `REAPPLY_0073` re-applies `UP_0075` last; `ROLLBACK_0072` runs
-  `ROLLBACK_0073` first and `REAPPLY_0072` re-applies `REAPPLY_0073` last; `ROLLBACK_0070` /
-  `REAPPLY_0070` and `REAPPLY_0068` use those.
+  #150, newer; it runs `ROLLBACK_0077`, students report, #169, first) before `DOWN_0073`, and
+  `REAPPLY_0073` re-applies `UP_0073`, then `REAPPLY_0075` (`UP_0075`, then `UP_0077`);
+  `ROLLBACK_0072` runs `ROLLBACK_0073` first and `REAPPLY_0072` re-applies `REAPPLY_0073` last;
+  `ROLLBACK_0070` / `REAPPLY_0070` and `REAPPLY_0068` use those.
 - **Tests.** `tests/db/overdue-state.test.ts` (as `iem_app` per role, branch and tenant B, and
   the owner role): the state equals the rule for every enrolment of both tenants as seeded and
   after a battery of writes (schedules, payments by owner, sales and accountant, voids,
@@ -5292,7 +5297,8 @@ it references and the column `enrolment.created_xact`. No audit action changes.
 ### Migrated: sales targets (issue #150, `drizzle/0075_sales_targets.sql`)
 
 Journal idx 65, tag `0075_sales_targets` (`when` 1796773000000, after `0073_overdue_state`;
-snapshot `0075_snapshot.json` chained after `0073_snapshot.json`). 0074 is not used here. A
+snapshot `0075_snapshot.json` chained after `0073_snapshot.json`). 0074 is not used here (it was
+#169's number then; that migration is now 0077, chained after this one). A
 migration that merges after this one takes a `when` above 1796773000000, the next idx and a
 snapshot chained after `0075_snapshot.json`. No table or column
 changes: 0055 already created `sales_target` (a NULL `sales_user_id` is the branch target; one row
@@ -5305,9 +5311,11 @@ person must be the owner or a `sales` / `branch_manager` user assigned to the br
 assignment; 0055 accepted any role; checked on insert only, 23514 `sales_target_user`). Rollback
 `drizzle/down/0075_sales_targets.sql` refuses while a `sales_target.*` audit entry exists, restores
 0055's guard, 0072's category and 0072's action list verbatim; targets stay. `ROLLBACK_0075`
-(`tests/db/rollback-0075.ts`) is the head of every chain: `ROLLBACK_0073` runs it first and
-`REAPPLY_0073` re-applies `UP_0075` after `UP_0073`; `ROLLBACK_0072` / `REAPPLY_0072` use those
-(0075, 0073, then 0072), and `ROLLBACK_0070` / `REAPPLY_0070` use those. 0073 changes no audit
+(`tests/db/rollback-0075.ts`) runs `ROLLBACK_0077` (students report, #169, the newer migration
+that rebuilds the list and function on top of 0075's) first, and `REAPPLY_0075` re-applies
+`UP_0075`, then `UP_0077`: `ROLLBACK_0073` runs `ROLLBACK_0075` first and `REAPPLY_0073`
+re-applies `REAPPLY_0075` after `UP_0073`; `ROLLBACK_0072` / `REAPPLY_0072` use those (0077,
+0075, 0073, then 0072), and `ROLLBACK_0070` / `REAPPLY_0070` use those. 0073 changes no audit
 action, so 0075's list and category stay 0072's plus the two actions, and its down script
 restores 0072's (= 0073's) definitions.
 Tested in `tests/db/sales-targets.test.ts`. Defaults rows 34, 67, 141, 186-188.
@@ -5328,6 +5336,207 @@ Tested in `tests/db/sales-targets.test.ts`. Defaults rows 34, 67, 141, 186-188.
   and branch for the month, read as the caller); enrolments not shown yet.
 - **Audit**: `sales_target.set` / `sales_target.cleared`, restricted as commission (owner, branch
   managers and accountants of the target's branch). Metadata allowlists in `src/lib/audit/metadata.ts`.
+
+### Migrated: students report and student_leaving (issue #169, `drizzle/0077_student_leaving.sql`)
+
+Journal idx 66, tag `0077_student_leaving` (`when` 1796776000000, after
+`0075_sales_targets`; snapshot `0077_snapshot.json` chained after `0075_snapshot.json`).
+First numbered 0071 (chained after 0070); renumbered 0074 when 0072 (#153) merged first, and
+rechained after 0073 (#257), which changes neither the audit action list nor
+`app_audit_action_category`; renumbered 0077 (0071 and 0074 are retired numbers) and rechained
+after 0075 (sales targets, #150), which merged first and adds the `sales_target` family to
+both. So 0077 builds on 0075's list and function (the union of both) and its down script
+restores 0075's verbatim. A migration that lands
+after this one and changes the audit action list or `app_audit_action_category` rechains after
+it, as a union of both. Drizzle-visible: the table `student_leaving`, the index
+`enrolment_tenant_branch_start_idx` (tenant, branch, start_date) and the audit action list (0075's
+plus the two actions below). Hand-written: row security, the trigger, the category function
+(0075's plus the two actions) and the backfill. Rollback `drizzle/down/0077_student_leaving.sql`
+refuses while `audit_log` holds a `student_report.*` entry, then restores 0075's category function
+and action list verbatim and drops the triggers, the function, the table and the index (the
+leaving dates are lost). Rolling back 0075 or older in a test rolls 0077 back first
+(`ROLLBACK_0077` in `tests/db/rollback-0077.ts`; `ROLLBACK_0075` runs it before 0075's own
+rollback and `REAPPLY_0075` re-applies `UP_0077` after `UP_0075`; `ROLLBACK_0073` /
+`REAPPLY_0073` wrap those, `ROLLBACK_0072` / `REAPPLY_0072` wrap those, and `ROLLBACK_0070` /
+`REAPPLY_0070` and `ROLLBACK_0068` / `REAPPLY_0068` use those, so every older chain does too).
+Tested in `tests/db/student-leaving.test.ts`.
+
+**Why a table.** `student` says whether a student has left and why, not when, and coming back
+clears the reason. A monthly leavers figure needs the date and must not change when somebody
+returns, so every leaving is a row, written by the database whichever screen changed the status
+(profile edit, the leave question after a refund, an enrolment that brings a student back, an
+enrolment import and its undo).
+
+**`student_leaving`** (slice A; branch-scoped): `branch_id` (the student's branch when they left),
+`student_id`, `leaving_reason` (NULL = none recorded), `left_at`, `returned_at` (NULL = still
+left), `returned_xact`, `seq` (bigint identity: write order). At most one open row per student
+(`student_leaving_tenant_student_open_key`). Written only by `app_student_leaving_track()`
+(SECURITY DEFINER as `iem_owner`, triggers `student_leaving_track_insert` /
+`student_leaving_track_update` on `student`), in the writer's context: a move to `left` opens a row
+at the student's branch now (INSERT bound by the tenant and branch policy); a reason change while
+left updates the open row; leaving `left` closes it (`returned_at`, `returned_xact`). A row never
+changes branch, but the student can (a branch transfer of an active enrolment while `left`,
+`app_transfer_enrolment`, does not look at the status), so the UPDATEs must reach the open row at
+any branch of the tenant: two permissive policies `TO iem_owner`, `student_leaving_writer_read`
+(SELECT) and `student_leaving_writer_update` (UPDATE), are tenant-only and apply only inside a
+trigger (`pg_trigger_depth() > 0`) while `current_setting('app.student_leaving_writer', true) =
+'on'`, which the function turns on around each of its UPDATEs and puts back right after
+(allowlisted in `BRANCHLESS_PERMISSIVE_POLICIES`, `tests/db/catalog.ts`). The setting is not a
+security boundary (any session can set it); the role is: the policies never apply to `iem_app`
+(which has no UPDATE grant either), the only owner-role code that writes `student_leaving` is
+this trigger, which only touches rows of the student the caller just updated under `student`'s
+own row security, and the tenant predicate always holds. The setting and the trigger depth only
+keep another owner-role definer outside a trigger at the caller's branches (review B1 and S1 on
+PR #284; regression tests in `tests/db/student-leaving.test.ts`, including an import undo by a
+user of the new branch). Times are `clock_timestamp()`; "the last leaving" is ordered
+by `left_at`, then `seq`, never by the random `id`; a student
+INSERTed with `import_job_id` set and status `left` gets no row (defaults row 44: the day is
+unknown); an enrolment import's undo (the job's `undone_xact` is the current transaction and the
+student is on one of its rows) reopens the row the commit closed and writes no new one. The app
+has SELECT only. Read by `app_can_see_student_records()` roles of the row's branch (owner, branch
+manager, accountant, sales); HR, teachers, the portal and jobs read nothing. A deleted student
+takes their rows along. Backfill: students `left` now whose move to `left` is in the audit log
+(latest `student.updated` with `statusTo = left`) get one open row at that time; the others (left
+by import, or before the audit log) get none. Seed: the seeded leaver is at branch 2; a branch-1
+student leaves and comes back during the seed, so each branch has a row.
+
+**Audit** (`tuition`-restricted, like `renewal.*`: the readers are the report's readers, and
+leaving reasons are about a family; entity = the branch, always: one entry per branch of the
+query, never a tenant-level entry, see the Excel paragraph below).
+
+| Action | Written by | Metadata |
+|---|---|---|
+| `student_report.list_viewed` | each load of a drill-down list, one entry per branch of the query | `kind` (`new` \| `renewal` \| `returning` \| `left`), `month` (absent = whole range), `leavingReason` (leavers only; `none` = no reason), `rows` (this branch's rows), `branchCount` |
+| `student_report.exported` | each Excel download, one entry per branch exported | `month` (first), `toMonth` (last), `rows` (list rows of this branch), `truncated`, `branchCount` |
+
+The summary page itself (counts only) is not audited.
+
+#### Contract for the builder (Reports > Students)
+
+No other schema change and no definer: every query runs as the caller inside `withTenant`, under
+row security. Nothing in the report is money (no price, payment, discount or commission), so
+"sales without amounts" (AC4) is met by the report as a whole: sales get the same page, lists and
+file for their branches (defaults row 184). Do not add any amount, even in the file.
+
+**Permission.** New resource `student_reports` in `src/lib/permissions/map.ts`:
+`read: OFFICE` (owner all; branch manager, accountant, sales their branches), `write: {}`; section
+`"reports/students": { action: "read", resource: "student_reports" }` in `sections.ts`; a line in
+`roles.md`. HR and teachers: audited 403 on the page, the lists and the export (AC4). Branch scope
+as the cash report: `?branch=` must be one of the user's branches (403 otherwise; malformed = 422
+on the export), "all" = the user's branches (`branchScopeFromSelection`). Row security backs it
+(`student`, `student_leaving`, `renewal`, `transfer_amount` are not readable by HR or teachers);
+`enrolment` is readable by HR and teachers, so the 403 is the check for them, tested.
+
+**Files** (slice A, `src/features/student-reports/`): `params.ts` (reuse `parseCashParams`,
+`monthsBetween`, `monthBounds`, `reportMonths`: range of months, default the current month and
+the five before, at most 24 months back), `service.ts`, `export.ts`, `labels.ts`; page
+`src/app/staff/reports/students/page.tsx` (summary) and `.../students/list/page.tsx` (drill-down);
+route `GET /api/reports/students/export?from=YYYY-MM&to=YYYY-MM[&branch=<uuid>]`.
+
+```ts
+export type StudentReportQuery = { branchIds: string[]; from: string; to: string }; // YYYY-MM
+export type LeavingReasonKey = LeavingReason | "none";
+export type StudentReportFigures = {
+  newCount: number; renewalCount: number; returningCount: number;
+  leftCount: number; leftByReason: Record<LeavingReasonKey, number>;
+};
+export type StudentReportRow = StudentReportFigures & { branchId: string; branchName: string; month: string };
+export type StudentReport = {
+  months: string[];
+  rows: StudentReportRow[];                       // every branch x month, zero-filled
+  combined: (StudentReportFigures & { month: string })[]; // per month, all branches in the query
+  total: StudentReportFigures;                    // the whole range, all branches
+};
+export async function getStudentReport(tx: Tx, ctx: StaffContext, q: StudentReportQuery): Promise<StudentReport>;
+
+export type StudentReportListQuery = StudentReportQuery & {
+  kind: StudentReportKind;          // "new" | "renewal" | "returning" | "left" (src/db/schema.ts)
+  month?: string;                   // one month of the range; absent = whole range
+  leavingReason?: LeavingReasonKey; // kind "left" only
+};
+export type StudentReportEnrolmentItem = {
+  kind: "new" | "renewal" | "returning"; month: string; branchId: string; branchName: string;
+  studentId: string; studentCode: string | null; studentName: string | null; // null: not visible (moved branch)
+  enrolmentId: string; courseName: string; startDate: string; salespersonName: string | null;
+};
+export type StudentReportLeaverItem = {
+  kind: "left"; month: string; branchId: string; branchName: string;
+  studentId: string; studentCode: string | null; studentName: string | null; // null: not visible (moved branch)
+  leftOn: string; leavingReason: LeavingReason | null; returnedOn: string | null;
+};
+export const STUDENT_REPORT_LIST_PAGE_MAX = 200;
+export const STUDENT_REPORT_EXPORT_MAX = 5000;
+export async function listStudentReportItems(tx: Tx, ctx: StaffContext, q: StudentReportListQuery, max?: number):
+  Promise<{ items: (StudentReportEnrolmentItem | StudentReportLeaverItem)[]; truncated: boolean }>;
+export async function recordStudentReportListView(tx: Tx, ctx: StaffContext, q: StudentReportListQuery, rows: number, request?: AuditRequest): Promise<void>;
+export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: StudentReportQuery, labels: StudentReportExportLabels, request?: AuditRequest, now?: Date): Promise<{ bytes: Uint8Array; fileName: string }>;
+```
+
+**Definitions** (tenant calendar; `$start` / `$end` = first day of `from` / first day after `to`;
+`$tz` = `tenant.time_zone`):
+
+- *Enrolments counted*: `enrolment` at a branch of the query, `status <> 'cancelled'`,
+  `start_date >= $start and start_date < $end` (month = `to_char(start_date, 'YYYY-MM')`), and not
+  the new side of a transfer: `not exists (transfer_amount ta where ta.enrolment_id = e.id and
+  ta.direction = 'in')` (the `in` row is at the new branch and readable by every report role; the
+  `transfer` row is only at the old branch, so do not use it). Count enrolments, not students.
+- *Renewal* (Gia hạn): a counted enrolment that is `renewed_enrolment_id` of a `renewal` with
+  `status = 'renewed'` (the #127 list's meaning, defaults row 158; month = the new enrolment's start
+  month, not `renewed_at`).
+- *Returning* (other re-enrolment): not a renewal, and the student has another enrolment that is
+  not cancelled and started earlier, `(o.start_date, o.created_at, o.id) < (e.start_date,
+  e.created_at, e.id)` (the "renewal" test of `app_commission_enrolment_kind`, 0055 / defaults row
+  140, which commission uses).
+- *New* (Ghi danh mới): every other counted enrolment. New + renewal + returning = enrolments counted.
+- *Leavers* (Nghỉ học): `student_leaving` rows of the query's branches with
+  `left_at >= ($start::timestamp at time zone $tz) and left_at < ($end::timestamp at time zone $tz)`;
+  month = `to_char(left_at at time zone $tz, 'YYYY-MM')`. Per branch and month a student counts
+  once, with the reason of their last leaving that month (`distinct on (branch_id, month,
+  student_id) ... order by left_at desc, seq desc`). A student who came back still counts in the month they
+  left (defaults row 182); the list shows the return date. Reason NULL is the column "none"
+  (Chưa ghi lý do). Imported leavers have no row and never count (defaults row 183).
+- *Branch*: the enrolment's `branch_id`; the leaving row's `branch_id` (the student's branch on the
+  day they left). Combined = sum of the branch rows (a student can only be in one branch's leavers
+  for one leaving).
+- *Drill-down*: same filters; enrolments ordered by start date, branch, student name; leavers by
+  `left_at`, `seq`. Names come from `student` by a left join, for leavers **and enrolments**
+  (amended after review of PR #284: an enrolment stays at the branch where it was sold, while a
+  branch transfer moves the student, so a counted enrolment's student can be at a branch the user
+  does not hold). `studentCode` / `studentName` are then null: the screen shows
+  `studentReport...notVisible` ("Hồ sơ ở chi nhánh khác"), the Excel file leaves both cells empty
+  (as for leavers); the row still counts.
+  No fallback to `student_former_branch`, which only finance roles read. The leaving note is not shown (the profile has it). Course name from `course`,
+  salesperson from `app_user.full_name` (enrolment's `salesperson_user_id`). Each list load writes
+  `student_report.list_viewed`.
+
+**Excel** (`buildStudentReportFile`, `xlsx` helper as the cash report; texts from the i18n file):
+sheet 1 *Tổng hợp*: Tháng, Chi nhánh, Ghi danh mới, Gia hạn, Quay lại học (returning), Nghỉ học
+(total), then one column per reason in `LEAVING_REASONS` order and Chưa ghi lý do; rows per month
+and branch, a combined row per month when more than one branch, a range total. Sheet 2 *Ghi danh*
+(glossary `studentReportSheets`, `newEnrolments`, `returningStudents`; enrolment = Ghi danh, Q5):
+Tháng, Chi nhánh, Loại (new/renewal/returning), Mã học viên, Họ tên, Khóa học, Ngày bắt đầu,
+Nhân viên tư vấn. Sheet 3 *Nghỉ học*: Tháng, Chi nhánh, Mã học viên, Họ tên, Ngày nghỉ, Lý do,
+Ngày quay lại. Lists capped at `STUDENT_REPORT_EXPORT_MAX` each (`truncated` in the audit). File
+name `hoc-vien-<from>[-<to>]-<yyyymmdd>.xlsx`. One `student_report.exported` per branch exported,
+in the transaction that reads the data; response `private, no-store`. An export over an empty
+branch scope (nothing read, an empty file) writes **no** entry, as the tuition ledger export (§4
+"ledger"): these actions are `tuition`-restricted, and under `0034` an entry without a branch is
+readable by the tuition readers of every branch, so the report never writes one (decided on the
+review of PR #284, which suggested a tenant-level entry). For the same reason
+`student_report.list_viewed` over several branches is written **once per branch of the query**
+(entity = that branch, `rows` = that branch's rows, plus `branchCount`), not as one tenant entry
+(amended; the builder implements both).
+
+**Indexes used**: `enrolment_tenant_branch_start_idx` (0077), `enrolment_tenant_student_idx`,
+`renewal_tenant_renewed_enrolment_idx`, `transfer_amount_tenant_enrolment_idx`,
+`student_leaving_tenant_branch_left_at_idx` (0077).
+
+**Tests the builder adds**: unit (params, figures model, export sheets, labels); DB (definitions:
+new / renewal / returning / cancelled / transfer-in excluded, month boundaries in the tenant time
+zone for leavers, a returned leaver still counted, distinct per student, reason `none`); role
+matrix (owner, branch manager, accountant, sales of the branch: 200; HR, teacher: 403 audited;
+another branch: 403); sales and the accountant see the same numbers as the owner for the same
+branch; tenant isolation; Playwright at 375 and 1280 px (summary, drill-down, download).
 
 ## 5. Open items
 

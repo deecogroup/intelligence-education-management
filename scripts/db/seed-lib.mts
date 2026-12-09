@@ -499,6 +499,17 @@ async function seedWeek4(tx: Tx, t: SeedTenant): Promise<void> {
             ${x.effectiveOn}::date, ${x.reason}, null::text, null::timestamptz, ${x.idempotencyKey}::uuid)`,
     );
   }
+  // Students report (#169, 0077): the seeded leaver (status `left`) is at branch 2, so the last
+  // branch-1 student enrolled by hand leaves (reason `schedule`) and comes back. The trigger keeps
+  // a closed student_leaving row at branch 1, so every branch has one; the status stays `enrolled`.
+  const b1 = t.branches[0].id;
+  const moved = new Set(t.records.week4.moves.map((x) => x.studentId));
+  const returning = t.records.students.findLast(
+    (s) => s.branchId === b1 && s.status === "enrolled" && s.importJobId === null && !moved.has(s.id),
+  );
+  if (!returning) throw new Error(`seed: no branch-1 student to leave and come back in ${t.subdomain}`);
+  await tx.update(student).set({ status: "left", leavingReason: "schedule" }).where(eq(student.id, returning.id));
+  await tx.update(student).set({ status: "enrolled", leavingReason: null }).where(eq(student.id, returning.id));
 }
 
 /**

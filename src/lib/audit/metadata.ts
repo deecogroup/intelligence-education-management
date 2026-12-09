@@ -23,6 +23,8 @@ import {
   PAYMENT_METHODS,
   RENEWAL_DUE_REASONS,
   RENEWAL_LOST_REASONS,
+  LEAVING_REASONS,
+  STUDENT_REPORT_KINDS,
   STAFF_ROLES,
   STUDENT_STATUSES,
   TRANSFER_KINDS,
@@ -914,6 +916,29 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** The values after the change (ids only). */
     nextCourseId: z.uuid().nullable(),
     salespersonUserId: z.uuid().nullable(),
+  },
+  "student_report.list_viewed": {
+    /** Which figure was opened: new enrolments, renewals, other re-enrolments or leavers. */
+    kind: z.enum(STUDENT_REPORT_KINDS),
+    /** The month of the figure (tenant calendar), `YYYY-MM`; absent = the whole range. */
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    /** Leavers only: the reason filtered on (`none` = no reason recorded); absent = every reason. */
+    leavingReason: z.enum([...LEAVING_REASONS, "none"]),
+    /** Students shown on the page for this entry's branch. */
+    rows: COUNT,
+    /** Branches in the query (one entry is written per branch). */
+    branchCount: COUNT,
+  },
+  "student_report.exported": {
+    /** First and last month of the range, `YYYY-MM` (tenant calendar). */
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    toMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    /** List rows of this entry's branch written to the file. */
+    rows: COUNT,
+    /** The lists had more rows than the export cap; the file holds the first ones. */
+    truncated: z.boolean(),
+    /** Branches the export covered; one entry per branch, the branch is the entry's entity. */
+    branchCount: COUNT,
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

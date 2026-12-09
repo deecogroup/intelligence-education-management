@@ -464,7 +464,7 @@ describe("rollback of 0056 (owner role, rolled back)", () => {
   it("runs down and up again", async () => {
     const r = await rolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, downSql);
-      await tx.unsafe(ROLLBACK_0057); // newest first, as `pnpm db:rollback` would: 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, 0057, then 0056
+      await tx.unsafe(ROLLBACK_0057); // newest first, as `pnpm db:rollback` would: 0077, 0075, 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, 0057, then 0056
       const before = await state(tx);
       await tx.unsafe(downSql);
       const down = await state(tx);

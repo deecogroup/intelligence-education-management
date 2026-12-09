@@ -54,6 +54,26 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
     reason: string;
   }
 > = {
+  "student_leaving.student_leaving_writer_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(pg_trigger_depth() > 0)", "current_setting('app.student_leaving_writer'::text, true) = 'on'::text"],
+    withCheckIncludes: null,
+    reason:
+      "students report (0077, #169): the definer trigger app_student_leaving_track closes or re-reasons a " +
+      "student's open leaving at the branch they left from, after a branch transfer; applies only to " +
+      "iem_owner, never to iem_app (the role is the boundary: the setting can be set by any session), and only " +
+      "inside a trigger (pg_trigger_depth() > 0) while that function runs its UPDATEs (it turns the setting on around them)",
+  },
+  "student_leaving.student_leaving_writer_update": {
+    roles: ["iem_owner"],
+    cmd: "UPDATE",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(pg_trigger_depth() > 0)", "current_setting('app.student_leaving_writer'::text, true) = 'on'::text"],
+    withCheckIncludes: ["(tenant_id = app_current_tenant_id())", "(pg_trigger_depth() > 0)", "current_setting('app.student_leaving_writer'::text, true) = 'on'::text"],
+    reason:
+      "students report (0077, #169): same as student_leaving_writer_read; the app role has no UPDATE grant " +
+      "and the trigger only updates rows of the student the caller has just updated",
+  },
   "student.student_portal_sign_in": {
     roles: ["iem_owner"],
     cmd: "SELECT",

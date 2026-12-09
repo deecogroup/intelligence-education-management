@@ -22,7 +22,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0073, UP_0073 } from "./rollback-0073";
-import { ROLLBACK_0075, UP_0075 } from "./rollback-0075";
+import { REAPPLY_0075, ROLLBACK_0075 } from "./rollback-0075";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -802,7 +802,7 @@ describe("rollback of 0073 (drizzle/down/0073_overdue_state.sql)", () => {
 
   it("removes the state, its triggers and functions, restores the 0050/0044/0067 bodies, and the up file restores 0073 exactly", async () => {
     const out = await ownerRolledBack(async (tx) => {
-      await tx.unsafe(ROLLBACK_0075); // newest first: 0075 (sales targets, #150), re-applied last
+      await tx.unsafe(ROLLBACK_0075); // newest first: 0077 (students report, #169) and 0075 (sales targets, #150), re-applied last
       const before = await catalog(tx);
       await tx.unsafe(DOWN_0073);
       const down = await catalog(tx);
@@ -813,7 +813,7 @@ describe("rollback of 0073 (drizzle/down/0073_overdue_state.sql)", () => {
       await tx`select set_config('app.tenant_id', ${A.id}, true), set_config('app.actor_type', 'system', true),
                       set_config('app.branch_ids', ${[B1, B2].join(",")}, true)`;
       const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from enrolment_overdue_state`;
-      await tx.unsafe(UP_0075);
+      await tx.unsafe(REAPPLY_0075); // 0075, then 0077
       return { before, down, sync: sync.src, up, n };
     });
     if (out instanceof Error) throw out;

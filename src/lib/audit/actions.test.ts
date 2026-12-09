@@ -99,6 +99,9 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         // 0075 (#150): targets are sales figures (commission family).
         "sales_target.set",
         "sales_target.cleared",
+        // 0077 (#169): the students report's lists and file, read by the same readers as renewals.
+        "student_report.list_viewed",
+        "student_report.exported",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();

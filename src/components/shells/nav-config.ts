@@ -30,6 +30,7 @@ import {
   UserIcon,
   UserPlusIcon,
   UsersIcon,
+  UsersRoundIcon,
   WalletIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -41,7 +42,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -87,6 +88,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
     { segment: "reports/earned-outstanding", labelKey: "reportsEarnedOutstanding", icon: LandmarkIcon, requires: { action: "read", resource: "finance_reports" } },
     { segment: "reports/cash-collected", labelKey: "reportsCash", icon: BanknoteIcon, requires: { action: "read", resource: "finance_reports" } },
+    // Reports > Students (issue #169): owner, branch managers, accountants and sales; HR and teachers never see it.
+    { segment: "reports/students", labelKey: "reportsStudents", icon: UsersRoundIcon, requires: { action: "read", resource: "student_reports" } },
     // Settings (owner only) and, under it, Center rules (issue #78): the owner edits, branch managers
     // read, so a branch manager sees only the second entry. Other roles see neither.
     { segment: "settings", labelKey: "settings", icon: SettingsIcon, requires: { action: "read", resource: "settings" } },

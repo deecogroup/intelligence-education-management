@@ -466,6 +466,15 @@ export const AUDIT_ACTIONS = [
   "sales_target.set",
   /** A monthly target was removed (a branch target removed falls back to the team total). */
   "sales_target.cleared",
+  // Students report (#169, migration 0077): new enrolments, renewals and leavers per month and
+  // branch. Entity = the branch listed, or the tenant for several branches. Metadata: codes,
+  // months and counts; never names, codes of students or note text. Restricted as `tuition`, like
+  // the renewal entries: its readers (owner, branch manager, accountant and sales of the branch)
+  // are exactly the report's readers, and leaving reasons (unhappy, price) are about a family.
+  /** Staff opened a drill-down list of the students report (#169 AC2): names of minors. One entry per load. */
+  "student_report.list_viewed",
+  /** Staff downloaded the students report as Excel (#169 AC3): figures and the student lists. One entry per branch. */
+  "student_report.exported",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -536,6 +545,9 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   // Sales targets (migration 0075): the commission readers of the branch.
   "sales_target.set": "commission",
   "sales_target.cleared": "commission",
+  // Students report (migration 0077): the same readers as renewals.
+  "student_report.list_viewed": "tuition",
+  "student_report.exported": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
