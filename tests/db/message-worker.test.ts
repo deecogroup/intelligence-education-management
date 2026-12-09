@@ -206,13 +206,14 @@ type MessageRow = {
   default_template_id: string | null;
   recipient_kind: string;
   guardian_id: string | null;
+  recipient_phone_masked: string | null;
 };
 async function readMessage(tx: Tx, id: string, t: SeedTenant = A): Promise<MessageRow> {
   await setRequestContext(tx, system(t));
   const [r] = await rows<MessageRow>(
     tx,
     sql`select status, channel, attempts, last_error_code, rendered_text, cost_vnd::text, provider_message_id,
-               send_after, template_id, default_template_id, recipient_kind, guardian_id
+               send_after, template_id, default_template_id, recipient_kind, guardian_id, recipient_phone_masked
           from message where id = ${id}`,
   );
   return r;
@@ -232,6 +233,8 @@ describe("delivery (#80 AC1, AC7)", () => {
     expect(r.outcome).toBe("sent");
     expect(r.row).toMatchObject({ status: "sent", channel: "fake", attempts: 1, cost_vnd: "0", last_error_code: null });
     expect(r.row.provider_message_id).toMatch(/^fake-zalo-/);
+    // #131: the worker records the number of the call, masked (never the full phone).
+    expect(r.row.recipient_phone_masked).toMatch(/^\*{7}\d{3}$/);
     // The built-in Zalo text (the seed overrides only the SMS text of this type).
     expect(r.row.default_template_id).not.toBeNull();
     expect(r.row.rendered_text).toMatch(/^Kính gửi Quý phụ huynh,\nTrung tâm xin thông báo học viên .+ vắng mặt tại buổi học lớp .+ lúc \d\d:\d\d ngày \d\d\/\d\d\/\d{4}\./);

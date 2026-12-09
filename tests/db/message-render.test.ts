@@ -14,6 +14,8 @@ import { anonymousContext, contextSettings, type RequestContext } from "@/db/con
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { sentMessageSeedId } from "../../scripts/db/seed-lib.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
+import { DOWN_0094, REAPPLY_0094, ROLLBACK_0094 } from "./rollback-0094";
+import { DOWN_0096 } from "./rollback-0096";
 
 const [A, B] = SEED_TENANTS;
 
@@ -690,7 +692,11 @@ describe("rollback of 0033", () => {
     try {
       await owner.begin(async (tx) => {
         seen.push(await state(tx));
-        await dropAuditRowsOutside(tx, [down45, down37, downSql]);
+        // 0094 (#154) redefines app_message_render_values and the message CHECKs, and 0096 (#131)
+        // message_guard and the message CHECKs: ROLLBACK_0094 rolls back 0096 then 0094 first, and
+        // REAPPLY_0094 re-applies both last.
+        await dropAuditRowsOutside(tx, [DOWN_0096, DOWN_0094, down45, down37, downSql]);
+        await tx.unsafe(ROLLBACK_0094);
         await tx.unsafe(down45);
         await tx.unsafe(down37);
         await tx.unsafe(downSql);
@@ -698,6 +704,7 @@ describe("rollback of 0033", () => {
         await tx.unsafe(upSql);
         await tx.unsafe(up37);
         await tx.unsafe(up45);
+        await tx.unsafe(REAPPLY_0094);
         seen.push(await state(tx));
         throw new Done();
       });

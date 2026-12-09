@@ -22,6 +22,7 @@ import { dropAuditRowsOutside } from "./audit-rollback";
 import { CLEAR_0092, DOWN_0092, REAPPLY_0092, ROLLBACK_0092, UP_0092 } from "./rollback-0092";
 import { CLEAR_0093, DOWN_0093, REAPPLY_0093, ROLLBACK_0093, UP_0093 } from "./rollback-0093";
 import { CLEAR_0094, DOWN_0094, REAPPLY_0094, ROLLBACK_0094, UP_0094 } from "./rollback-0094";
+import { DOWN_0096, REAPPLY_0096, ROLLBACK_0096 } from "./rollback-0096";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -556,13 +557,16 @@ describe("rollback of 0094 (drizzle/down/0094_trial_booking.sql)", () => {
   it("restores 0093's state (0093_pay_statement_build's action list, message types, lead policies for every role, no trial functions) and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await dropAuditRowsOutside(tx, DOWN_0094);
+      // 0096 (#131) restates the audit action list after 0094: rolled back first, re-applied last.
+      await dropAuditRowsOutside(tx, [DOWN_0096, DOWN_0094]);
+      await tx.unsafe(ROLLBACK_0096);
       await tx.unsafe(CLEAR_0094);
       await tx.unsafe(DOWN_0094);
       const down = await state(tx);
       const templates = (await tx<{ n: number }[]>`
         select count(*)::int as n from message_template_default where message_type = 'trial_confirmation'`)[0].n;
       await tx.unsafe(UP_0094);
+      await tx.unsafe(REAPPLY_0096);
       return { before, down, templates, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -573,14 +577,15 @@ describe("rollback of 0094 (drizzle/down/0094_trial_booking.sql)", () => {
   });
 
   it("is chained newest first: ROLLBACK_0093 runs ROLLBACK_0094 first and REAPPLY_0093 re-applies it last; older chains inherit it", async () => {
-    expect(ROLLBACK_0094).toBe(`${CLEAR_0094}\n${DOWN_0094}`);
-    expect(REAPPLY_0094).toBe(UP_0094);
+    // 0096 (message log, #131, idx 79) is newer: ROLLBACK_0094 runs it first, REAPPLY_0094 re-applies it last.
+    expect(ROLLBACK_0094).toBe(`${ROLLBACK_0096}\n${CLEAR_0094}\n${DOWN_0094}`);
+    expect(REAPPLY_0094).toBe(`${UP_0094}\n${REAPPLY_0096}`);
     expect(ROLLBACK_0093).toBe(`${ROLLBACK_0094}\n${CLEAR_0093}\n${DOWN_0093}`);
     expect(REAPPLY_0093).toBe(`${UP_0093}\n${REAPPLY_0094}`);
     expect(ROLLBACK_0092).toBe(`${ROLLBACK_0093}\n${CLEAR_0092}\n${DOWN_0092}`);
     expect(REAPPLY_0092).toBe(`${UP_0092}\n${REAPPLY_0093}`);
     const out = await ownerRolledBack(async (tx) => {
-      await dropAuditRowsOutside(tx, [DOWN_0094, DOWN_0093, DOWN_0092]);
+      await dropAuditRowsOutside(tx, [DOWN_0096, DOWN_0094, DOWN_0093, DOWN_0092]);
       await tx.unsafe(ROLLBACK_0093);
       const at0092 = await state(tx);
       await tx.unsafe(REAPPLY_0093);

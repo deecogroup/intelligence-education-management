@@ -22,6 +22,7 @@ import {
   LEAD_STAGES,
   LESSON_COVERAGES,
   MESSAGE_CHANNELS,
+  MESSAGE_RETRYABLE_ERRORS,
   SYLLABUS_IMPORT_MODES,
   MESSAGE_RECIPIENTS,
   PAYMENT_METHODS,
@@ -49,6 +50,7 @@ import {
   IMPORT_FILLABLE_FIELDS,
   LESSON_REPORT_AUDIT_FIELDS,
   MESSAGE_SEND_RESOLVED_OUTCOMES,
+  MESSAGE_VIEW_SOURCES,
   OVERRIDE_REASON_CODES,
   CLASH_OVERRIDE_REASON_CODES,
   CLASH_OVERRIDE_VIA,
@@ -635,6 +637,15 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** The cap (messaging.max_per_recipient) and the window (messaging.recipient_window_hours). */
     maxCount: COUNT,
     windowHours: z.number().int().min(1).max(168),
+  },
+  // Message log (0096, #131): no recipient, phone, text or message type.
+  "message.viewed": {
+    /** Where the message was opened: the message log, or the student profile's Messages section. */
+    source: z.enum(MESSAGE_VIEW_SOURCES),
+  },
+  "message.retried": {
+    /** The error the message had when it was retried (message.retry_error_code). */
+    errorCode: z.enum(MESSAGE_RETRYABLE_ERRORS),
   },
   "setting.changed": {
     setting: z.enum(SETTING_KEYS),

@@ -310,6 +310,20 @@ export const AUDIT_ACTIONS = [
    * the count found, the cap and the window in hours.
    */
   "message.rate_limited",
+  // Message log (#131, migration 0096, ADR 0011 §3e). Actor = the owner or a branch manager;
+  // entity = the `message`, branch = its branch. Metadata: no recipient, phone, text or message
+  // type (as above), so not restricted; opening the message needs `message` read rights.
+  /**
+   * Staff opened one message in the log or on the student profile: its rendered text names a
+   * minor (#131 AC3). One entry per opening. Metadata: where it was opened.
+   */
+  "message.viewed",
+  /**
+   * The owner or a branch manager retried a `failed` message (#131 AC4): the row went back to
+   * `queued` once (retried_at/retried_by/retry_error_code) and the worker runs it again through
+   * every check. Metadata: the error code it had.
+   */
+  "message.retried",
   /**
    * The owner changed a center rule on Settings → Center rules (issue #78, ADR 0013). One entry
    * per changed setting. Entity = `tenant_setting`, id = the setting key; no branch (center-wide).
@@ -573,6 +587,10 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
  */
 export const MESSAGE_SEND_RESOLVED_OUTCOMES = ["sent", "invalid_phone", "fake_phone_refused", "send_failed", "rejected"] as const;
 export type MessageSendResolvedOutcome = (typeof MESSAGE_SEND_RESOLVED_OUTCOMES)[number];
+
+/** `message.viewed` sources (#131): the message log, or the student profile's Messages section. */
+export const MESSAGE_VIEW_SOURCES = ["log", "student_profile"] as const;
+export type MessageViewSource = (typeof MESSAGE_VIEW_SOURCES)[number];
 
 /**
  * Restricted families of ADR 0006 §2 (roles.md): tuition (prices, fees, payments), teacher pay

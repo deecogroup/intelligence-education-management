@@ -91,6 +91,7 @@
         "reportsCash": "Thu tiền và hoàn học phí",
         "reportsStudents": "Học viên theo tháng",
         "renewals": "Gia hạn",
+        "messages": "Tin nhắn",
         "roomCalendar": "Lịch phòng học"
       }
     },
@@ -5098,6 +5099,166 @@
       "done": "Đã cấp lượt học bù.",
       "markRequired": "Vui lòng chọn buổi vắng.",
       "forbidden": "Bạn không có quyền cấp lượt học bù."
+    }
+  },
+  "messageLog": {
+    "title": "Lịch sử gửi tin",
+    "intro": "Mọi tin nhắn đã gửi, đang chờ, bị bỏ qua hoặc gửi lỗi, kèm chi phí. Nội dung tin chỉ hiện khi bạn mở từng tin.",
+    "filters": {
+      "label": "Bộ lọc lịch sử gửi tin",
+      "from": "Từ ngày",
+      "to": "Đến ngày",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "type": "Loại tin",
+      "status": "Trạng thái",
+      "student": "Học viên",
+      "studentChip": "Chỉ tin của một học viên",
+      "apply": "Lọc",
+      "clear": "Xóa bộ lọc",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên bộ lọc chi nhánh không được áp dụng.",
+      "statusHint": "Không chọn: tất cả trạng thái, trừ tin đã chuyển cho phụ huynh."
+    },
+    "totals": "{count} tin nhắn · {cost}",
+    "totalsLabel": "Tổng số tin nhắn và chi phí",
+    "columns": {
+      "date": "Ngày",
+      "branch": "Chi nhánh",
+      "student": "Học viên",
+      "recipient": "Người nhận",
+      "type": "Loại tin",
+      "channel": "Kênh",
+      "status": "Trạng thái",
+      "cost": "Chi phí"
+    },
+    "recipientLine": "{name} ({relationship})",
+    "recipientStudent": "{name} (học viên)",
+    "noPhone": "Chưa có số điện thoại",
+    "noChannel": "Chưa gửi",
+    "open": "Xem",
+    "openLabel": "Xem tin nhắn gửi {student}",
+    "empty": {
+      "title": "Chưa có tin nhắn nào",
+      "description": "Trong khoảng thời gian này chưa có tin nhắn nào được tạo."
+    },
+    "noResults": {
+      "title": "Không có tin nhắn phù hợp",
+      "description": "Thử mở rộng khoảng ngày hoặc bỏ bớt bộ lọc."
+    },
+    "page": {
+      "first": "Về đầu danh sách",
+      "next": "Xem thêm"
+    },
+    "status": {
+      "queued": "Đang chờ gửi",
+      "waiting_approval": "Chờ duyệt",
+      "held_quiet_hours": "Tạm hoãn (giờ không gửi tin)",
+      "sending": "Đang gửi",
+      "sent": "Đã gửi",
+      "failed": "Gửi lỗi",
+      "skipped_no_consent": "Bỏ qua (chưa có đồng ý)",
+      "skipped_disabled": "Bỏ qua (loại tin đã tắt)",
+      "forwarded": "Đã chuyển cho phụ huynh",
+      "cancelled": "Đã hủy"
+    },
+    "error": {
+      "invalid_phone": "Số điện thoại không hợp lệ",
+      "fake_phone_refused": "Số điện thoại thử nghiệm không được gửi",
+      "send_failed": "Kênh gửi báo lỗi",
+      "rejected": "Nhà cung cấp từ chối tin nhắn",
+      "channel_not_configured": "Chưa cấu hình kênh gửi tin",
+      "no_address": "Chưa có số điện thoại để gửi",
+      "not_linked": "Người nhận không còn liên kết với học viên",
+      "recipient_not_allowed": "Học viên không nhận tin qua người này",
+      "template_missing": "Chưa có mẫu tin nhắn",
+      "related_mismatch": "Buổi học hoặc khoản liên quan đã thay đổi hoặc không còn",
+      "value_missing": "Thiếu thông tin để điền vào mẫu tin",
+      "internal_error": "Lỗi hệ thống khi gửi",
+      "send_unknown": "Chưa rõ tin đã đến người nhận hay chưa",
+      "rate_limited": "Quá số tin cho phép với một số điện thoại"
+    },
+    "type": {
+      "absent_notice": "Báo vắng mặt",
+      "absence_confirmation": "Xác nhận đơn xin nghỉ",
+      "lesson_report_ready": "Nhận xét buổi học",
+      "homework_reminder": "Nhắc bài tập",
+      "payment_reminder": "Nhắc đóng học phí",
+      "overdue_reminder": "Nhắc học phí quá hạn",
+      "renewal_reminder": "Nhắc gia hạn",
+      "makeup_confirmation": "Xác nhận học bù",
+      "makeup_reminder": "Nhắc học bù",
+      "schedule_change": "Thay đổi lịch học",
+      "consent_request": "Xin đồng ý nhận tin",
+      "trial_confirmation": "Xác nhận buổi học thử"
+    },
+    "channel": {
+      "fake": "Thử nghiệm",
+      "sms": "SMS",
+      "zalo": "Zalo"
+    },
+    "relationship": {
+      "mother": "Mẹ",
+      "father": "Bố",
+      "grandmother": "Bà",
+      "grandfather": "Ông",
+      "guardian": "Người giám hộ",
+      "other": "Khác"
+    },
+    "retried": "Đã gửi lại",
+    "detail": {
+      "title": "Tin nhắn",
+      "back": "Lịch sử gửi tin",
+      "backToStudent": "Hồ sơ học viên",
+      "text": "Nội dung tin nhắn",
+      "textNone": "Tin nhắn chưa được soạn nên chưa có nội dung.",
+      "textNote": "Nội dung có thể chứa thông tin của học viên. Mỗi lần mở tin được ghi vào nhật ký thao tác.",
+      "info": "Thông tin",
+      "createdAt": "Tạo lúc",
+      "sentAt": "Gửi lúc",
+      "sendAfter": "Gửi sau",
+      "lastAttemptAt": "Lần gửi gần nhất",
+      "attempts": "Số lần gửi",
+      "requestedBy": "Người yêu cầu",
+      "requestedBySystem": "Hệ thống tự động",
+      "related": "Liên quan đến",
+      "relatedOpen": "Mở {label}",
+      "relatedMissing": "Không còn tồn tại hoặc bạn không xem được",
+      "relatedKind": {
+        "class_session": "Buổi học",
+        "lesson_report": "Nhận xét buổi học",
+        "exercise": "Bài tập",
+        "enrolment": "Ghi danh",
+        "absence_report": "Đơn xin nghỉ",
+        "student": "Học viên"
+      },
+      "reason": "Lý do gửi lỗi",
+      "notFound": "Không tìm thấy tin nhắn này."
+    },
+    "retry": {
+      "button": "Gửi lại",
+      "sending": "Đang gửi lại…",
+      "confirm": "Gửi lại tin nhắn này? Mỗi tin chỉ được gửi lại một lần.",
+      "confirmYes": "Gửi lại",
+      "confirmNo": "Không gửi",
+      "once": "Mỗi tin chỉ được gửi lại một lần.",
+      "done": "Đã đưa tin vào hàng chờ gửi lại.",
+      "retriedAt": "Đã gửi lại lúc {time} bởi {name}",
+      "retriedAtNoName": "Đã gửi lại lúc {time}",
+      "earlierReason": "Lý do lần gửi lỗi trước: {reason}",
+      "result": {
+        "already_retried": "Tin này đã được gửi lại rồi, không thể gửi lại lần nữa.",
+        "send_unknown": "Chưa rõ tin đã đến người nhận hay chưa nên không gửi lại, để tránh gửi trùng.",
+        "not_failed": "Chỉ tin gửi lỗi mới gửi lại được.",
+        "not_found": "Không tìm thấy tin nhắn này.",
+        "error": "Không gửi lại được. Vui lòng thử lại."
+      },
+      "unavailableSendUnknown": "Chưa rõ tin đã đến người nhận hay chưa nên không thể gửi lại."
+    },
+    "student": {
+      "title": "Tin nhắn",
+      "empty": "Chưa có tin nhắn nào gửi cho học viên này.",
+      "viewAll": "Xem trong lịch sử gửi tin",
+      "more": "Xem thêm"
     }
   },
   "roomCalendar": {

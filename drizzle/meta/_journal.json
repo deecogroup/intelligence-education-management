@@ -554,6 +554,13 @@
       "when": 1796794000000,
       "tag": "0094_trial_booking",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796796000000,
+      "tag": "0096_message_log",
+      "breakpoints": true
     }
   ]
 }

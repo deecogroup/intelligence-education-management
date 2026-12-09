@@ -414,7 +414,9 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `zaloOa` | Zalo OA | | Brand name, keep as is. |
 | `message` | Tin nhắn | | |
 | `messageTemplate` | Mẫu tin nhắn | Template | |
-| `messageLog` | Lịch sử gửi tin | | |
+| `messageLog` | Lịch sử gửi tin | | The log of messages sent (issue #131); the menu item is "Tin nhắn". Owner and branch managers only. |
+| `messageStatus` | Đang chờ gửi · Chờ duyệt · Tạm hoãn (giờ không gửi tin) · Đang gửi · Đã gửi · Gửi lỗi · Bỏ qua (chưa có đồng ý) · Bỏ qua (loại tin đã tắt) · Đã chuyển cho phụ huynh · Đã hủy | Thất bại, Lỗi | Statuses in the message log (`messageLog.status`). |
+| `messageRetry` | Gửi lại | Thử lại | The one retry by hand of a failed message (`messageLog.retry`); not offered when it is unknown whether the message went out. |
 | `quietHours` | Giờ không gửi tin | | |
 | `sendingMode` | Cách gửi | | `automatic` Tự động · `needs_approval` Cần duyệt |
 | `notification` | Thông báo | | |
