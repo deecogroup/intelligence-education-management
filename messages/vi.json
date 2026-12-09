@@ -672,7 +672,7 @@
       "roster_changed": "Danh sách học viên của buổi học vừa thay đổi. Vui lòng tải lại trang rồi điểm danh lại.",
       "reason_required": "Vui lòng chọn lý do sửa điểm danh rồi lưu lại.",
       "session_cancelled": "Buổi học này đã hủy nên không điểm danh được.",
-      "makeup_booked": "Buổi vắng này đã có lượt học bù được xếp lịch hoặc đã dùng nên chưa đổi được điểm danh. Vui lòng hủy lịch học bù trước."
+      "makeup_booked": "Buổi vắng này đã có lượt học bù được xếp lịch hoặc đã học bù nên chưa đổi được điểm danh. Vui lòng nhờ nhân viên văn phòng hủy lịch học bù trước."
     },
     "makeup": {
       "not_absent": "Chỉ cấp ngoại lệ cho buổi vắng không phép chưa có lượt học bù.",
@@ -4366,7 +4366,7 @@
     },
     "missedOn": "Vắng ngày {date} · {className}",
     "validUntil": "Dùng đến hết {date}",
-    "noExpiry": "Không giới hạn",
+    "noExpiry": "Không giới hạn thời gian dùng",
     "status": {
       "available": "Chưa dùng",
       "scheduled": "Đã xếp lịch",
@@ -4388,7 +4388,7 @@
     "withheldTitle": "Vắng có phép nhưng chưa có lượt học bù",
     "withheldRow": "{course} · ngày {date} · {className}",
     "withheld": {
-      "disabled": "Trung tâm không cấp lượt học bù cho nghỉ có phép",
+      "disabled": "Trung tâm không cấp lượt học bù cho buổi vắng có phép",
       "limit_reached": "Đã giữ tối đa {max} lượt học bù"
     },
     "held": "{course}: đang giữ {unused} lượt chưa dùng",

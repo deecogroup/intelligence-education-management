@@ -29,7 +29,6 @@ export async function MakeupCreditsSection({ view }: { view: MakeupCreditsView }
     }
     return lines;
   };
-  const expiry = (c: MakeupCreditRow) => (c.validUntil ? formatDate(c.validUntil) : t("noExpiry"));
   return (
     <div className="flex flex-col gap-4" data-testid="makeup-credits">
       {view.held.length > 0 ? (
@@ -66,11 +65,11 @@ export async function MakeupCreditsSection({ view }: { view: MakeupCreditsView }
                 <span className="text-sm text-muted-foreground tabular-nums">{t("missedOn", { date: formatDate(c.missedOn), className: c.className })}</span>
                 {c.status === "available" || c.status === "scheduled" ? (
                   <span className="text-sm tabular-nums" data-testid="makeup-expiry">
-                    {c.validUntil ? t("validUntil", { date: formatDate(c.validUntil) }) : `${t("columns.validUntil")}: ${t("noExpiry")}`}
+                    {c.validUntil ? t("validUntil", { date: formatDate(c.validUntil) }) : t("noExpiry")}
                   </span>
                 ) : c.status === "expired" ? (
                   <span className="text-sm tabular-nums" data-testid="makeup-expiry">
-                    {t("validUntil", { date: expiry(c) })}
+                    {c.validUntil ? t("expiredOn", { date: formatDate(c.validUntil) }) : t("status.expired")}
                   </span>
                 ) : null}
                 {c.status === "expired" ? <span className="text-xs text-muted-foreground">{t("expiredCounts")}</span> : null}
