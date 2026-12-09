@@ -256,9 +256,10 @@ CREATE INDEX "follow_up_task_tenant_renewal_idx" ON "follow_up_task" USING btree
 -- the inbound messages and absence conversations of automatic absence reports. Above: generated
 -- by drizzle-kit from src/db/schema.ts (the six tables, follow_up_task.renewal_id, keys, indexes;
 -- the four optional references narrowed to ON DELETE SET NULL (<column>) by hand). Below:
--- hand-written. Journal idx 57 (`when` 1796755000000), tag 0063_student_care_renewals, after
--- 0060_student_former_branch (snapshot chained after 0060's; 0061 and 0062 are claimed by other
--- branches). Design and contracts: architecture.md §4 "Migrated: make-up credits, renewals,
+-- hand-written. Journal idx 58 (`when` 1796757000000), tag 0063_student_care_renewals, after
+-- 0061_lead_assigned_audit (snapshot chained after 0061's; 0061 only changes the audit action
+-- list, which 0063 does not touch, so nothing here overlaps it; 0062 is claimed by another
+-- branch). Design and contracts: architecture.md §4 "Migrated: make-up credits, renewals,
 -- assessments and inbound absence conversations". Defaults rows 5, 23, 42 and 61 apply.
 --
 -- Rollback: drizzle/down/0063_student_care_renewals.sql. It refuses while any row of the six new
@@ -1291,7 +1292,7 @@ CREATE TRIGGER makeup_credit_guard BEFORE INSERT OR UPDATE ON makeup_credit
 -- makeup_credit_missed (AFTER INSERT, so row security refuses another branch first): the student
 -- was on the missed session's roster through this enrolment, the session is not cancelled, and
 -- the mark is 'excused' for an excused credit or 'absent' for an exception (an excused absence
--- earns an excused credit, never an exception: row 157); else 23514 makeup_credit_not_missed. The
+-- earns an excused credit, never an exception: row 162); else 23514 makeup_credit_not_missed. The
 -- attendance is read with the writer's rights: the owner and branch managers read it; the system
 -- actor only inside a definer (attendance_owner_select admits it, 0033), so a job creates credits
 -- through #125's definer, not by a direct insert. It first takes the advisory lock
@@ -1460,7 +1461,7 @@ BEGIN
        AND (ev.end_on IS NULL OR s.local_day < ev.end_on)
      GROUP BY ce.enrolment_id
   ),
-  -- Expired make-up credits (defaults rows 5, 29, 157): counted only while the missed session is
+  -- Expired make-up credits (defaults rows 5, 29, 162): counted only while the missed session is
   -- still marked 'excused' through a place of the same enrolment and is not cancelled, whatever
   -- the credit's kind, so a missed session is in att or here, never both and never neither
   -- (same rule as app_enrolment_sessions_left). Dated by expired_at, the moment it was marked

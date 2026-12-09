@@ -251,6 +251,33 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS.leads).toEqual({ action: "read", resource: "leads" });
   });
 
+  it("lead assignment (issue #109): owner and branch managers assign anyone, sales only themselves, accountant, HR and teachers never", () => {
+    expect(allowed("lead_assignment", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("lead_assignment", "write")).toEqual(["owner", "branch_manager", "sales"]);
+    const expected: Record<StaffRole, { self: boolean; other: boolean }> = {
+      owner: { self: true, other: true },
+      branch_manager: { self: true, other: true },
+      accountant: { self: false, other: false },
+      sales: { self: true, other: false },
+      hr: { self: false, other: false },
+      teacher: { self: false, other: false },
+    };
+    for (const role of STAFF_ROLES) {
+      const c = ctx(role);
+      expect(can(c, "write", "lead_assignment", X, { subjectUserId: ME }), `${role} self`).toBe(expected[role].self);
+      expect(can(c, "write", "lead_assignment", X, { subjectUserId: SOMEONE_ELSE }), `${role} other`).toBe(expected[role].other);
+      // Another branch: only the owner, who holds every branch.
+      expect(can(c, "write", "lead_assignment", Y, { subjectUserId: ME }), `${role} Y`).toBe(role === "owner");
+      if (!expected[role].other) {
+        expect(() => authorize(c, "write", "lead_assignment", X, { subjectUserId: SOMEONE_ELSE }), role).toThrow(ForbiddenError);
+      }
+    }
+    // Round-robin or unassign (no subject): sales are refused, managers allowed.
+    expect(() => authorize(ctx("sales"), "write", "lead_assignment", X)).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("branch_manager"), "write", "lead_assignment", X)).not.toThrow();
+    expect(permissionScope(ctx("sales"), "write", "lead_assignment")).toBe("own");
+  });
+
   it("commission rules (issue #151, defaults row 36): the owner edits, accountants and branch managers read, sales may be allowed by a setting, HR and teachers 403", () => {
     expect(allowed("commission_rules", "write")).toEqual(["owner"]);
     // Sales are in the map's read list; authorizeCommissionRules() then needs `commission.sales_see_rules`.

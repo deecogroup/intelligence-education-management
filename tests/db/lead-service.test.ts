@@ -233,6 +233,7 @@ describe("createLead (AC1)", () => {
         assignedUserId: user("sales").id,
         followUpSet: true,
         memoSet: true,
+        assignment: "self",
       });
       expect(a.branch_id).toBe(B2);
       expect(JSON.stringify(a.data)).not.toContain("Hỏi lớp");
@@ -241,7 +242,7 @@ describe("createLead (AC1)", () => {
     });
   });
 
-  it("a branch manager's lead starts unassigned (defaults row 151); optional fields may be left empty", async () => {
+  it("a branch manager's lead at a branch without sales stays unassigned (round-robin finds nobody); optional fields may be left empty", async () => {
     await inRollback(ctx("branch_manager"), async (tx) => {
       const r = await createLead(
         { tx },

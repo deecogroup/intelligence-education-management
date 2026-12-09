@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { withTenant } from "@/db";
 import { FOLLOW_UP_FILTERS, LEAD_LIST_PAGE_SIZE } from "@/features/leads/types";
 import { hasLeadFilters, leadListQuery, parseLeadListParams, type LeadListParams } from "@/features/leads/form";
-import { getLeadBoard, getLeadFormOptions, listLeads } from "@/features/leads/service";
+import { getLeadBoard, getLeadFormOptions, leadAssignKind, listLeads } from "@/features/leads/service";
 import { tenantToday } from "@/features/students/service";
 import { LEAD_STAGES } from "@/db/schema";
 import { requireStaff } from "@/lib/auth";
@@ -20,7 +20,7 @@ import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
 import { formatDate } from "@/lib/format/date";
 import { can, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { formatVnPhone } from "@/lib/phone";
-import { isOverdue, LeadCard, useSourceLabel, type LeadViewContext } from "./lead-card";
+import { AssignControl, isOverdue, LeadCard, useSourceLabel, type LeadViewContext } from "./lead-card";
 import { LeadBoardView } from "./lead-board";
 import { MoveLeadDialog } from "./move-lead-dialog";
 
@@ -86,6 +86,9 @@ async function LeadsPageContent({ searchParams }: Pick<PageProps<"/staff/leads">
     stages: data.options.stages,
     today: data.today,
     branchNames: showBranch ? Object.fromEntries(branches.map((b) => [b.id, b.name])) : null,
+    assign: leadAssignKind(session)
+      ? { kind: leadAssignKind(session)!, mode: data.options.assignmentMode, salespeople: data.options.salespeople, userId: session.userId }
+      : null,
   };
   const isEmpty = data.board ? data.board.columns.every((c) => c.count === 0) : (data.list?.items.length ?? 0) === 0;
   const filtered = hasLeadFilters(params);
@@ -113,7 +116,7 @@ async function LeadsPageContent({ searchParams }: Pick<PageProps<"/staff/leads">
         ))}
       </nav>
 
-      <form method="get" action="/staff/leads" role="search" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] lg:items-end" data-testid="lead-filters">
+      <form method="get" action="/staff/leads" role="search" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] lg:items-end" data-testid="lead-filters">
         {params.view === "list" ? <input type="hidden" name="view" value="list" /> : null}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="lead-assigned">{t("filters.assigned")}</Label>
@@ -129,6 +132,7 @@ async function LeadsPageContent({ searchParams }: Pick<PageProps<"/staff/leads">
                 </option>
               ))}
           </select>
+          <p className="text-xs text-muted-foreground">{t("filters.assignedUnassignedHint")}</p>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="lead-source">{t("filters.source")}</Label>
@@ -283,7 +287,14 @@ function LeadTable({ items, view }: { items: Awaited<ReturnType<typeof listLeads
                 {row.stage === "lost" && row.lostReason ? <span className="block text-xs text-muted-foreground">{t(`lostReasons.${row.lostReason}`)}</span> : null}
               </TableCell>
               <TableCell>{sourceLabel(row.source)}</TableCell>
-              <TableCell>{row.assignedUser?.fullName ?? <span className="text-muted-foreground">{t("card.unassigned")}</span>}</TableCell>
+              <TableCell>
+                {row.assignedUser?.fullName ?? <span className="text-muted-foreground">{t("card.unassigned")}</span>}
+                {row.assigneeInactive ? (
+                  <Badge variant="warning" className="ml-1" data-testid="assignee-left">
+                    {t("card.assigneeLeft")}
+                  </Badge>
+                ) : null}
+              </TableCell>
               <TableCell className="tabular-nums whitespace-nowrap">
                 {row.nextFollowUpDate ? formatDate(row.nextFollowUpDate) : ""}
                 {isOverdue(row, view.today) ? <Badge variant="destructive" className="ml-1">{t("card.overdue")}</Badge> : null}
@@ -293,7 +304,7 @@ function LeadTable({ items, view }: { items: Awaited<ReturnType<typeof listLeads
               </TableCell>
               {view.branchNames ? <TableCell>{view.branchNames[row.branchId]}</TableCell> : null}
               {view.canWrite ? (
-                <TableCell>
+                <TableCell className="flex gap-2">
                   <MoveLeadDialog
                     studentId={row.studentId}
                     studentName={row.studentFullName}
@@ -303,6 +314,7 @@ function LeadTable({ items, view }: { items: Awaited<ReturnType<typeof listLeads
                     nextFollowUpDate={row.nextFollowUpDate}
                     today={view.today}
                   />
+                  <AssignControl row={row} view={view} />
                 </TableCell>
               ) : null}
             </TableRow>

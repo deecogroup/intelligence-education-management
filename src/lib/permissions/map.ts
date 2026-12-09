@@ -26,6 +26,16 @@ export const PERMISSION_RESOURCES = [
    * the lead policies (lead_read / lead_insert / lead_update, migration 0051) and app_lead_move.
    */
   "leads",
+  /**
+   * Who works a lead (issue #109): setting, changing or clearing a lead's salesperson, by hand or
+   * by round-robin. Read by the lead readers (the salesperson shows on the board). Written by the
+   * owner and branch managers of the lead's branch for anyone eligible there; sales `own`: only
+   * themselves as the new salesperson (pass `subjectUserId` = the target user) and only while
+   * the lead is unassigned ("take"), which the service checks before the database does. HR,
+   * accountants and teachers: none. Same as app_lead_assign() / app_lead_assign_round_robin()
+   * and the lead_assign_self_only rule (migration 0051).
+   */
+  "lead_assignment",
   /** Enrolments without prices (who studies which course, at which branch). */
   "enrolments",
   /**
@@ -161,6 +171,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // app_can_write_student_records, 0051). The accountant views the board without controls.
   // tests/db/lead-pipeline.test.ts keeps this entry and the policies in agreement.
   leads: { read: OFFICE, write: { owner: "all", branch_manager: "branch", sales: "branch" } },
+  // Issue #109: assigning a lead. Sales `own`: only themselves (subjectUserId = the new
+  // salesperson; "auto" and "unassign" have no subject and are refused for `own` by authorize()),
+  // the database refuses the rest (lead_assign_self_only, 0051: sales only while unassigned).
+  // tests/db/lead-assignment-schema.test.ts keeps this entry and app_lead_assign in agreement.
+  lead_assignment: { read: OFFICE, write: { owner: "all", branch_manager: "branch", sales: "own" } },
   // Enrolments carry no money (0006 §2): every staff role may list them in its branches.
   // Creating one (issue #34 AC7): owner, branch manager, sales; the database checks it again
   // (enrolment_records_insert, 0021). The accountant reads enrolments and prices only.

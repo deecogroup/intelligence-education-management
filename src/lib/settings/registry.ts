@@ -683,7 +683,7 @@ export const TENANT_SETTINGS = {
     defaultsRow: 7,
     scope: "center",
     managerVisible: true,
-    usedBy: [],
+    usedBy: [109],
     db: null,
     options: ["round_robin", "manual"],
     default: "round_robin",

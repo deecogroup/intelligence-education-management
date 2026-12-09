@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { GUARDIAN_RELATIONSHIPS, LEAD_NOTE_MAX } from "@/db/schema";
-import type { LeadSourceRef } from "@/features/leads/types";
+import { salespeopleAt, type LeadFormOptions, type LeadSourceRef } from "@/features/leads/types";
 import type { AppError, Result } from "@/lib/errors";
 import { normalizeVnPhone } from "@/lib/phone";
 import { useFieldErrors, nativeSelect } from "../students/student-form";
@@ -31,6 +31,9 @@ export function LeadForm({
   defaultBranchId,
   branchNames,
   today,
+  salespeople,
+  assignmentMode,
+  isSales,
 }: {
   branches: { id: string; name: string }[];
   sources: LeadSourceRef[];
@@ -38,6 +41,11 @@ export function LeadForm({
   /** Names of every branch of the center, to name another branch's sibling or duplicate. */
   branchNames: Record<string, string>;
   today: string;
+  /** Users eligible as the salesperson, with the branches where each is (issue #109). */
+  salespeople: LeadFormOptions["salespeople"];
+  assignmentMode: LeadFormOptions["assignmentMode"];
+  /** Sales choose "me" or auto-assign; the owner and branch managers pick a salesperson. */
+  isSales: boolean;
 }) {
   const t = useTranslations("leads");
   const ts = useTranslations("students");
@@ -47,6 +55,8 @@ export function LeadForm({
   const [overrideDuplicate, setOverrideDuplicate] = useState(false);
   const [parentPhone, setParentPhone] = useState("");
   const [lookup, setLookup] = useState<Lookup | null>(null);
+  const [branchId, setBranchId] = useState(defaultBranchId ?? branches[0]?.id ?? "");
+  const roundRobin = assignmentMode === "round_robin";
   const { ids, field, invalid, message } = useFieldErrors(error);
   const sourceLabel = (s: LeadSourceRef) => s.name ?? (s.systemKey ? t(`sources.${s.systemKey}`) : "");
 
@@ -71,7 +81,7 @@ export function LeadForm({
     const text = (k: string) => String(form.get(k) ?? "");
     setError(null);
     startTransition(async () => {
-      let result: Result<{ studentId: string }>;
+      let result: Result<{ studentId: string; autoAssignEmpty: boolean }>;
       try {
         result = await createLeadAction({
           studentFullName: text("studentFullName"),
@@ -82,6 +92,8 @@ export function LeadForm({
           note: text("note"),
           nextFollowUpDate: text("nextFollowUpDate"),
           overrideDuplicate,
+          // Omitted = the role's default: sales themselves, managers "auto" (or nobody in manual mode).
+          ...(text("assignee") && text("assignee") !== "me" ? { assignee: text("assignee") } : {}),
         });
       } catch {
         result = { ok: false, error: { code: "internal" } };
@@ -90,7 +102,8 @@ export function LeadForm({
         setError(result.error);
         return;
       }
-      toast.success(t("form.saved"));
+      if (result.data.autoAssignEmpty) toast.warning(t("form.autoAssignEmpty"));
+      else toast.success(t("form.saved"));
       router.push("/staff/leads");
       router.refresh();
     });
@@ -106,7 +119,7 @@ export function LeadForm({
         {field(
           "branchId",
           t("form.branch"),
-          <select id={`${ids}-branchId`} name="branchId" defaultValue={defaultBranchId ?? branches[0]?.id} className={nativeSelect} {...invalid("branchId")}>
+          <select id={`${ids}-branchId`} name="branchId" value={branchId} onChange={(e) => setBranchId(e.target.value)} className={nativeSelect} {...invalid("branchId")}>
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -125,6 +138,29 @@ export function LeadForm({
               </option>
             ))}
           </select>,
+        )}
+        {field(
+          "assignee",
+          t("form.assignee"),
+          // key: the choices depend on the branch, so a branch change resets the pick.
+          <select key={branchId} id={`${ids}-assignee`} name="assignee" defaultValue={isSales ? "me" : roundRobin ? "auto" : ""} className={nativeSelect} data-testid="lead-assignee" {...invalid("assignee")}>
+            {isSales ? (
+              <>
+                <option value="me">{t("form.assigneeMe")}</option>
+                {roundRobin ? <option value="auto">{t("form.assigneeAuto")}</option> : null}
+              </>
+            ) : (
+              <>
+                {roundRobin ? <option value="auto">{t("form.assigneeAuto")}</option> : <option value="">{t("form.assigneeNone")}</option>}
+                {salespeopleAt(salespeople, branchId).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName}
+                  </option>
+                ))}
+              </>
+            )}
+          </select>,
+          roundRobin ? t("form.assigneeHintAuto") : t("form.assigneeHintManual"),
         )}
         {field("nextFollowUpDate", t("form.nextFollowUp"), <Input id={`${ids}-nextFollowUpDate`} name="nextFollowUpDate" type="date" min={today} {...invalid("nextFollowUpDate")} />, t("form.nextFollowUpHint"))}
         <div className="lg:col-span-2">
