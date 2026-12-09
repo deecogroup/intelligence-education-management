@@ -98,7 +98,7 @@ with both fonts subset.
   fonts. Rendering is in-process and fast (milliseconds for one page).
 - The PDF layout is written twice (React for the screen and print page, PDFKit for the PDF).
   Accepted: receipts are simple and their content is one `ReceiptView`; a visual change is made
-  in both places (the UX review checks both).
+  in both places (the architect review checks both).
 - Complex scripts beyond Vietnamese are not a concern for this product.
 - If a later document needs rich HTML (long reports with tables), revisit with a Chromium
   worker image separate from the web image; this record does not block that.

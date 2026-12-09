@@ -91,8 +91,8 @@ Before creating resources:
 - Captured in infrastructure code and reproducible from a clean account.
 - Deployed through CI, not by hand.
 - Documented in `infra/README.md` or a runbook.
-- Tenant-isolation and permission tests from QA pass on staging.
-- Reviewed by the Reviewer/Security agent.
+- Tenant-isolation and permission tests pass on staging.
+- Reviewed by the architect agent.
 - Any new cost or provider-specific dependency is noted in `docs/decisions/0001-hosting.md`.
 
 ## When to stop and ask the owner

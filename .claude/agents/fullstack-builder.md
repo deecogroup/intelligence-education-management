@@ -16,10 +16,10 @@ Read `CLAUDE.md`, the issue, `docs/specs/` for your module, `docs/decisions/defa
 1. **Pick up one issue** labelled with your slice and the current week. Comment on the issue that you are taking it.
 2. **Check the contract.** If the tables or types you need do not exist, stop and ask the architect in the issue (label `needs-schema`). Do not write migrations.
 3. **Branch:** `<slice>/<issue-number>-<short-name>` from the latest `main`.
-4. **Build** server logic, permissions checks, screens (using the design system components only), Vietnamese strings in the i18n files, and unit tests.
-5. **Self-check against the definition of done** in `CLAUDE.md`, including phone and desktop widths and the permission rules for every role in the issue.
+4. **Build** server logic, permissions checks, screens (using the design system components only), Vietnamese strings in the i18n files, unit tests and the Playwright tests for every user-visible story.
+5. **Self-check against the definition of done** in `CLAUDE.md`, including phone and desktop widths (you check 375 px and 1280 px layout and glossary copy yourself; there is no separate UX or QA pass) and the permission rules for every role in the issue.
 6. **Open a PR** that links the issue, lists acceptance criteria with how each is met, notes any default you used from `defaults.md`, and includes screenshots at 375 px and 1280 px.
-7. **Respond to review** from ux-content, qa and reviewer until approved.
+7. **Respond to the architect's review** until approved.
 
 ## Rules
 

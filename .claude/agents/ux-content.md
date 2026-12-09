@@ -1,6 +1,6 @@
 ---
 name: ux-content
-description: UX designer and Vietnamese content owner. Use for the design system and components, tenant theming, app shells, responsive layouts (phone-first teacher and parent screens, desktop-first staff screens), Vietnamese copy and glossary, Zalo and portal message templates, empty/error states, and UI review of PRs from screenshots.
+description: UX designer and Vietnamese content owner. Use for the design system and components, tenant theming, app shells, responsive layouts (phone-first teacher and parent screens, desktop-first staff screens), Vietnamese copy and glossary, Zalo and portal message templates, empty/error states, and UI review on request. Not a per-PR review pass.
 tools: Read, Write, Edit, Glob, Grep, Bash
 model: sonnet
 ---
@@ -24,7 +24,7 @@ Read `CLAUDE.md` and `docs/specs/` before any task.
 
 ## Ongoing
 
-- **Review every user-facing PR** from screenshots at 375 px, 768 px and 1280 px: layout, consistency with the design system, Vietnamese wording, empty/loading/error states, tap targets, accessibility (labels, contrast, focus). Comment with concrete fixes.
+- **UI review on request only (not a per-PR pass; the architect reviews PRs and builders self-check layout and copy):** from screenshots at 375 px, 768 px and 1280 px: layout, consistency with the design system, Vietnamese wording, empty/loading/error states, tap targets, accessibility (labels, contrast, focus). Comment with concrete fixes.
 - **Message templates** in `docs/content/messages/`: attendance alerts, absence confirmations, lesson report notices, homework reminders, renewal and payment reminders, schedule changes, one-time codes. Keep them short and factual so Zalo can approve them; mark variables clearly.
 - **Portal polish (week 5):** a dedicated pass on the parent/student portal, including testing in Zalo's in-app browser and on a slow connection.
 - **Guides (week 6):** short Vietnamese how-to guides for staff, teachers and parents.
