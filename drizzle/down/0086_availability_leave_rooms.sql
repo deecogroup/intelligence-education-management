@@ -6,7 +6,8 @@
 -- THEIR ROWS (export leave requests and bookings first if they matter), the busy slots of
 -- bookings and leave parts, and every 0086 function and trigger; restores verbatim 0005's
 -- app_teacher_timetable (SECURITY INVOKER) and the app's table-level SELECT on teacher_busy_slot,
--- 0015's class_enrolment_course_guard and its trigger, and the 0084 class_enrolment shape
+-- 0015's class_enrolment_course_guard and its trigger, 0082's app_makeup_credit_sync_marks, and
+-- the 0084 class_enrolment shape
 -- (enrolment_id NOT NULL, tag `regular` only, the unique key on (tenant, class, enrolment)).
 -- Deploy the previous app first. No audit actions to check: 0086 adds none.
 -- FORCE RLS applies to the owner too; lifted for the check and the deletes only (same transaction).
@@ -18,6 +19,138 @@ BEGIN
   END IF;
 END $$;
 ALTER TABLE "class_enrolment" FORCE ROW LEVEL SECURITY;
+
+-- Make-up credits: 0082's app_makeup_credit_sync_marks, verbatim (CREATE OR REPLACE keeps the grants).
+CREATE OR REPLACE FUNCTION app_makeup_credit_sync_marks(p_class_session_id uuid, p_student_ids uuid[])
+  RETURNS TABLE (student_id uuid, enrolment_id uuid, attendance_id uuid, credit_id uuid, outcome text,
+                 kind text, valid_until date, withheld_reason text)
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+#variable_conflict use_column
+DECLARE
+  v_tenant uuid := public.app_current_tenant_id();
+  v_role text := public.app_current_role();
+  v_actor text := current_setting('app.actor_type', true);
+  v_user text := current_setting('app.user_id', true);
+  v_branches text := current_setting('app.branch_ids', true);
+  v_branch uuid;
+  v_status text;
+  v_on boolean;
+  v_max integer;
+  v_expires timestamptz;
+  v_valid_until date;
+  v_held integer;
+  v_id uuid;
+  r record;
+BEGIN
+  IF public.app_current_actor_type() IS DISTINCT FROM 'user' OR v_role IS NULL
+     OR v_role NOT IN ('owner', 'branch_manager', 'teacher') THEN
+    RAISE EXCEPTION 'make-up credits follow attendance saved by the session''s teacher, the owner or a branch manager'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'makeup_credit_sync_role';
+  END IF;
+  -- The caller's own right to write this session's marks (their context, as the attendance policies).
+  SELECT s.branch_id, s.status INTO v_branch, v_status
+    FROM public.class_session s
+   WHERE s.tenant_id = v_tenant AND s.id = p_class_session_id
+     AND public.app_branch_allowed(s.branch_id)
+     AND (v_role IN ('owner', 'branch_manager') OR public.app_attendance_teacher_may_write(s.id));
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'make-up credits follow attendance saved by the session''s teacher, the owner or a branch manager'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'makeup_credit_sync_role';
+  END IF;
+  IF v_status = 'cancelled' OR p_student_ids IS NULL OR cardinality(p_student_ids) = 0 THEN
+    RETURN;
+  END IF;
+  v_on := public.app_makeup_credit_for_excused();
+  v_max := public.app_makeup_max_credits_held();
+  v_expires := public.app_makeup_credit_expires_at(p_class_session_id);
+  SELECT (v_expires AT TIME ZONE t.time_zone)::date - 1 INTO v_valid_until FROM public.tenant t WHERE t.id = v_tenant;
+
+  PERFORM pg_catalog.set_config('app.actor_type', 'system', true),
+          pg_catalog.set_config('app.user_id', '', true),
+          pg_catalog.set_config('app.role', '', true),
+          pg_catalog.set_config('app.branch_ids', v_branch::text, true);
+
+  -- Credits this transaction's corrections cancelled (attendance_makeup_credit_guard).
+  FOR r IN SELECT m.student_id AS sid, m.enrolment_id AS eid, a.id AS aid, m.id AS mid, m.kind AS mkind,
+                  (m.expires_at AT TIME ZONE t.time_zone)::date - 1 AS until
+             FROM public.makeup_credit m
+             JOIN public.tenant t ON t.id = m.tenant_id
+             LEFT JOIN public.attendance a ON a.tenant_id = m.tenant_id AND a.class_session_id = m.missed_class_session_id
+                                          AND a.student_id = m.student_id
+            WHERE m.tenant_id = v_tenant AND m.missed_class_session_id = p_class_session_id
+              AND m.student_id = ANY (p_student_ids) AND m.status = 'cancelled'
+              AND m.cancelled_at = pg_catalog.now()
+            ORDER BY m.student_id, m.id LOOP
+    student_id := r.sid; enrolment_id := r.eid; attendance_id := r.aid; credit_id := r.mid; outcome := 'cancelled';
+    kind := r.mkind; valid_until := r.until; withheld_reason := NULL;
+    RETURN NEXT;
+  END LOOP;
+
+  FOR r IN SELECT a.id AS aid, a.student_id AS sid, ce.enrolment_id AS eid, e.branch_id AS ebranch
+             FROM public.attendance a
+             JOIN public.class_enrolment ce ON ce.tenant_id = a.tenant_id AND ce.id = a.class_enrolment_id
+             LEFT JOIN public.enrolment e ON e.tenant_id = ce.tenant_id AND e.id = ce.enrolment_id
+            WHERE a.tenant_id = v_tenant AND a.class_session_id = p_class_session_id
+              AND a.student_id = ANY (p_student_ids) AND a.status = 'excused'
+            ORDER BY a.student_id LOOP
+    student_id := r.sid; enrolment_id := r.eid; attendance_id := r.aid; credit_id := NULL;
+    kind := NULL; valid_until := NULL; withheld_reason := NULL;
+    IF r.eid IS NULL OR r.ebranch IS DISTINCT FROM v_branch THEN
+      outcome := 'not_eligible';
+      RETURN NEXT;
+      CONTINUE;
+    END IF;
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+      'makeup_enrolment:' || v_tenant::text || ':' || r.eid::text, 0));
+    SELECT m.id, m.kind, (m.expires_at AT TIME ZONE t.time_zone)::date - 1 INTO v_id, kind, valid_until
+      FROM public.makeup_credit m JOIN public.tenant t ON t.id = m.tenant_id
+     WHERE m.tenant_id = v_tenant AND m.enrolment_id = r.eid AND m.missed_class_session_id = p_class_session_id
+       AND m.status <> 'cancelled';
+    IF FOUND THEN
+      credit_id := v_id;
+      outcome := 'existing';
+      RETURN NEXT;
+      CONTINUE;
+    END IF;
+    v_held := NULL;
+    IF v_on AND v_max IS NOT NULL THEN
+      SELECT count(*)::integer INTO v_held FROM public.makeup_credit m
+       WHERE m.tenant_id = v_tenant AND m.enrolment_id = r.eid AND m.status IN ('available', 'scheduled');
+    END IF;
+    IF NOT v_on OR (v_max IS NOT NULL AND v_held >= v_max) THEN
+      INSERT INTO public.makeup_credit_withheld AS w
+             (tenant_id, branch_id, enrolment_id, student_id, missed_class_session_id, reason, held_count, max_held)
+      VALUES (v_tenant, v_branch, r.eid, r.sid, p_class_session_id,
+              CASE WHEN v_on THEN 'limit_reached' ELSE 'disabled' END,
+              CASE WHEN v_on THEN v_held END, CASE WHEN v_on THEN v_max END)
+      ON CONFLICT ON CONSTRAINT makeup_credit_withheld_tenant_enrolment_session_key DO UPDATE
+        SET reason = EXCLUDED.reason, held_count = EXCLUDED.held_count, max_held = EXCLUDED.max_held,
+            decided_at = pg_catalog.now(), version = w.version + 1;
+      outcome := 'withheld';
+      withheld_reason := CASE WHEN v_on THEN 'limit_reached' ELSE 'disabled' END;
+      RETURN NEXT;
+      CONTINUE;
+    END IF;
+    INSERT INTO public.makeup_credit
+           (tenant_id, branch_id, enrolment_id, student_id, missed_class_session_id, kind, status, expires_at)
+    VALUES (v_tenant, v_branch, r.eid, r.sid, p_class_session_id, 'excused', 'available', v_expires)
+    RETURNING id INTO v_id;
+    credit_id := v_id;
+    outcome := 'created';
+    kind := 'excused';
+    valid_until := v_valid_until;
+    RETURN NEXT;
+  END LOOP;
+
+  PERFORM pg_catalog.set_config('app.actor_type', coalesce(v_actor, ''), true),
+          pg_catalog.set_config('app.user_id', coalesce(v_user, ''), true),
+          pg_catalog.set_config('app.role', coalesce(v_role, ''), true),
+          pg_catalog.set_config('app.branch_ids', coalesce(v_branches, ''), true);
+END
+$$;
 
 -- Rosters: 0015's guard and trigger, verbatim.
 DROP TRIGGER class_enrolment_course_guard ON class_enrolment;

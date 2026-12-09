@@ -52,7 +52,8 @@ payment reaches a task assigned to someone else; the app-role policies are uncha
 on `teacher_busy_slot` is column-level and excludes `source_type` and `source_id`, so "busy,
 nothing more" (defaults row 35) is enforced by grants, not only by `checkClashes`; readers that need
 the source (`app_teacher_timetable`, the sync triggers, `app_leave_request_submit`) are `SECURITY
-DEFINER`. Slots now also come from booked room bookings with a teacher and approved leave parts
+DEFINER`; `app_teacher_timetable` answers the `user` actor only, since the owner role also passes
+the anonymous-actor portal policy on `class_session` (0015). Slots now also come from booked room bookings with a teacher and approved leave parts
 (whole local days, branch of the part). Leave parts follow the 0077 owner-role marker pattern for the
 one branchless read (`app_leave_request_parts`: the whole request for the teacher, the owner and HR of
 the home branch).

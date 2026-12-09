@@ -1375,6 +1375,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_teacher_teaches_student(p_student_id uuid)",
       // 0005, a definer since 0086 (#76): reads teacher_busy_slot.source_type/source_id, which the
       // app no longer may (defaults row 35); the class_session policies still decide the details.
+      // Signed-in staff (`user` actor) only: the owner role passes class_session_portal_read.
       "app_teacher_timetable(p_teacher_id uuid, p_from timestamp with time zone, p_to timestamp with time zone)",
       // 0040_portal_links (#230 item 3): the tenant's subdomain for the portal address (system actor only).
       "app_tenant_subdomain()",

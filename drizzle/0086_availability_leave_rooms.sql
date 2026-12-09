@@ -165,17 +165,21 @@ ALTER TABLE "teacher_busy_slot" ADD CONSTRAINT "teacher_busy_slot_source_type_ch
 --    are refused by AFTER ROW triggers that take a transaction advisory lock per room and look
 --    for an overlap (23P01, constraint name room_double_booking), as 0015 does for rosters; no
 --    exclusion constraint, which would need btree_gist (ADR 0005). Writes must run at READ
---    COMMITTED (the app's level).
+--    COMMITTED (the app's level); other levels are refused (55000 room_clash_isolation).
 -- 2. teacher_busy_slot: the app reads every column but source_type and source_id (column
 --    grants), so no role learns that a slot is leave (defaults row 35); app_teacher_timetable
 --    becomes SECURITY DEFINER to keep using source_id. New sources: booked room bookings with a
 --    teacher, approved parts of active leave requests (whole local days, branch of the part).
+--    app_teacher_timetable answers signed-in staff only (the `user` actor).
 -- 3. Leave: requests and parts are written only by app_leave_request_submit(); parts are decided
 --    by the owner or a branch manager of the part's branch; requests are withdrawn by the
---    teacher, HR of the home branch or the owner.
+--    teacher, HR of the home branch or the owner. A decision and a withdrawal of one request
+--    take the same advisory lock (READ COMMITTED only, 55000 leave_request_isolation).
 -- 4. Substitutions: a log written by a trigger whenever class_session.substitute_teacher_id is
 --    set, changed or cleared; the column stays the single source (#56).
 -- 5. Rosters: make-up and trial places (one day), trial without an enrolment.
+-- 6. Make-up credits: an excused mark on a make-up or trial place earns none
+--    (app_makeup_credit_sync_marks, 0082's function with that one change: `not_eligible`).
 
 -- ===== updated_at triggers (ADR 0005) =========================================================
 CREATE TRIGGER teacher_availability_touch_updated_at BEFORE UPDATE ON teacher_availability
@@ -336,6 +340,19 @@ GRANT SELECT ON leave_request TO iem_app;
 --> statement-breakpoint
 GRANT UPDATE (status, version, updated_at) ON leave_request TO iem_app;
 --> statement-breakpoint
+-- One request at a time (withdrawal against a part's decision). Both paths take the same
+-- transaction-level advisory lock, 'leave_request:' || tenant || ':' || request, in their BEFORE
+-- ROW trigger and hold it to commit: leave_request_guard when the status changes (a withdrawal),
+-- leave_request_part_guard on every update of a part. It is the only lock the two paths share
+-- (the decision never locks the request row, the withdrawal never locks a part row), so there is
+-- no lock-order cycle. Once it holds the lock, the part guard re-reads the request's status
+-- (a new statement, so at READ COMMITTED it sees a withdrawal committed meanwhile) and the
+-- withdrawal's AFTER trigger deletes the slots of every part (seeing a decision committed
+-- meanwhile). Either the decision lands first and the withdrawal removes its slot, or the
+-- withdrawal lands first and the decision is refused (leave_request_part_withdrawn). At
+-- REPEATABLE READ or SERIALIZABLE the re-read would use the transaction's snapshot, so both
+-- guards refuse those levels (55000 leave_request_isolation); the app runs at READ COMMITTED.
+--
 -- leave_request_guard (BEFORE UPDATE): the only change is active -> withdrawn, which stamps
 -- withdrawn_at (23514 leave_request_withdraw_only otherwise).
 CREATE FUNCTION leave_request_guard() RETURNS trigger
@@ -344,6 +361,12 @@ CREATE FUNCTION leave_request_guard() RETURNS trigger
   AS $$
 BEGIN
   IF NEW.status IS DISTINCT FROM OLD.status THEN
+    IF pg_catalog.current_setting('transaction_isolation') <> 'read committed' THEN
+      RAISE EXCEPTION 'leave requests are changed at READ COMMITTED only'
+        USING ERRCODE = 'object_not_in_prerequisite_state', CONSTRAINT = 'leave_request_isolation';
+    END IF;
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended('leave_request:' || OLD.tenant_id::text || ':' || OLD.id::text, 0));
     IF NOT (OLD.status = 'active' AND NEW.status = 'withdrawn') THEN
       RAISE EXCEPTION 'a leave request can only be withdrawn'
         USING ERRCODE = 'check_violation', CONSTRAINT = 'leave_request_withdraw_only';
@@ -363,7 +386,8 @@ CREATE TRIGGER leave_request_guard BEFORE UPDATE ON leave_request
 --> statement-breakpoint
 -- leave_request_part_guard (BEFORE INSERT OR UPDATE):
 -- * insert: a new part is pending (status and decision forced);
--- * update: the request must be active (23514 leave_request_part_withdrawn); a decided part does
+-- * update: takes the request's lock (above), then the request must be active (23514
+--   leave_request_part_withdrawn, re-read after the lock); a decided part does
 --   not go back to pending (23514 leave_request_part_decided); a status change stamps
 --   decided_by and decided_at, otherwise they keep their values (never set by the app).
 CREATE FUNCTION leave_request_part_guard() RETURNS trigger
@@ -377,6 +401,12 @@ BEGIN
     NEW.decided_at := NULL;
     RETURN NEW;
   END IF;
+  IF pg_catalog.current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'leave requests are changed at READ COMMITTED only'
+      USING ERRCODE = 'object_not_in_prerequisite_state', CONSTRAINT = 'leave_request_isolation';
+  END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('leave_request:' || NEW.tenant_id::text || ':' || NEW.leave_request_id::text, 0));
   IF NOT EXISTS (SELECT 1 FROM public.leave_request r
                   WHERE r.tenant_id = NEW.tenant_id AND r.id = NEW.leave_request_id AND r.status = 'active') THEN
     RAISE EXCEPTION 'the leave request was withdrawn'
@@ -412,9 +442,14 @@ REVOKE SELECT ON teacher_busy_slot FROM iem_app;
 GRANT SELECT (id, tenant_id, teacher_id, branch_id, starts_at, ends_at, created_at) ON teacher_busy_slot TO iem_app;
 --> statement-breakpoint
 -- 0005's function, now SECURITY DEFINER (pinned search_path) so it may read source_type and
--- source_id. Same rows as before: the class_session policies bind the owner role too (none is
--- declared TO iem_app), and the context settings are the caller's. Every slot that is not a
--- session the caller may see stays 'busy' with its branch and times only (leave included).
+-- source_id. Signed-in staff only (app_current_actor_type() = 'user'; no rows for any other
+-- actor): the owner role also passes class_session_portal_read (0015, TO iem_owner, anonymous
+-- actor), so without this check an anonymous or portal context would get every session of any
+-- teacher; no job reads a timetable, so the system actor gets nothing either. For a user, the
+-- rows are those of 0005: the other class_session policies (tenant and branch, the teacher
+-- restriction) apply to every role, none is declared TO iem_app, and the context settings are
+-- the caller's. Every slot that is not a session the caller may see stays 'busy' with its branch
+-- and times only (leave included).
 CREATE OR REPLACE FUNCTION app_teacher_timetable(p_teacher_id uuid, p_from timestamptz, p_to timestamptz)
   RETURNS TABLE (kind text, starts_at timestamptz, ends_at timestamptz, branch_id uuid,
                  class_session_id uuid, class_id uuid, room_id uuid, status text)
@@ -426,12 +461,14 @@ CREATE OR REPLACE FUNCTION app_teacher_timetable(p_teacher_id uuid, p_from times
                s.starts_at, s.ends_at, s.branch_id, s.id, s.class_id, s.room_id, s.status
         FROM public.class_session s
         WHERE s.tenant_id = public.app_current_tenant_id()
+          AND public.app_current_actor_type() = 'user'
           AND p_teacher_id IN (s.teacher_id, s.substitute_teacher_id)
           AND s.starts_at < p_to AND s.ends_at > p_from
         UNION ALL
         SELECT 'busy', b.starts_at, b.ends_at, b.branch_id, NULL, NULL, NULL, NULL
         FROM public.teacher_busy_slot b
         WHERE b.tenant_id = public.app_current_tenant_id() AND b.teacher_id = p_teacher_id
+          AND public.app_current_actor_type() = 'user'
           AND b.starts_at < p_to AND b.ends_at > p_from
           AND NOT (b.source_type = 'class_session' AND EXISTS (
                 SELECT 1 FROM public.class_session s
@@ -593,8 +630,10 @@ GRANT EXECUTE ON FUNCTION app_leave_request_submit(uuid, date, date, text) TO ie
 --   branch (spec 04: HR sees the whole request and every decision; a teacher's own request);
 --   anyone else (a branch manager, HR of an affected branch only) gets only what the branch
 --   policy shows, i.e. the parts of their branches. SECURITY DEFINER: the first group reads
---   through leave_request_part_reader; the setting is put back before returning (VOLATILE for
---   that reason).
+--   through leave_request_part_reader. The function sets app.leave_request_reader itself for
+--   every caller ('' first, so a value the caller set beforehand never widens what it reads,
+--   then 'on' only for that group) and puts the caller's value back before returning (VOLATILE
+--   for that reason).
 CREATE FUNCTION app_leave_request_parts(p_leave_request_id uuid)
   RETURNS TABLE (leave_request_part_id uuid, branch_id uuid, status text, decided_by uuid,
                  decided_at timestamptz, note text, version integer)
@@ -612,18 +651,19 @@ BEGIN
   IF public.app_current_actor_type() IS DISTINCT FROM 'user' THEN
     RETURN;
   END IF;
+  -- Never trust a caller-set marker: off for the request lookup and for everyone but v_all.
+  PERFORM pg_catalog.set_config('app.leave_request_reader', '', true);
   SELECT r.teacher_id, r.home_branch_id INTO v_teacher, v_home
     FROM public.leave_request r
    WHERE r.tenant_id = public.app_current_tenant_id() AND r.id = p_leave_request_id;
   IF NOT FOUND THEN
+    PERFORM pg_catalog.set_config('app.leave_request_reader', coalesce(v_reader, ''), true);
     RETURN;
   END IF;
   v_all := coalesce(v_teacher = public.app_current_teacher_id()
                     OR public.app_current_role() = 'owner'
                     OR (public.app_current_role() = 'hr' AND public.app_branch_allowed(v_home)), false);
-  IF v_all THEN
-    PERFORM pg_catalog.set_config('app.leave_request_reader', 'on', true);
-  END IF;
+  PERFORM pg_catalog.set_config('app.leave_request_reader', CASE WHEN v_all THEN 'on' ELSE '' END, true);
   RETURN QUERY
   SELECT p.id, p.branch_id, p.status, p.decided_by, p.decided_at, p.note, p.version
     FROM public.leave_request_part p
@@ -751,7 +791,9 @@ CREATE TRIGGER room_booking_stamp BEFORE INSERT OR UPDATE ON room_booking
 -- slot (the other NULL). It first takes a transaction-level advisory lock on the room, so
 -- concurrent writers of the same room run the check one after the other; under READ COMMITTED
 -- (the app's isolation level) each statement of this function sees rows committed before the
--- lock was granted, so the second writer sees the first one's row. Not an exclusion constraint:
+-- lock was granted, so the second writer sees the first one's row. At REPEATABLE READ or
+-- SERIALIZABLE the check would read the transaction's snapshot and miss it, so it refuses those
+-- levels (55000 room_clash_isolation; nothing in the app, seed or tests uses them). Not an exclusion constraint:
 -- that would need btree_gist for the uuid column (ADR 0005); the 0015 roster overlap check is
 -- the precedent. SECURITY INVOKER: the writer sees every session and booking of the room's branch
 -- (planners; a teacher's own write never changes a room or a time). It is the last line of
@@ -764,6 +806,10 @@ CREATE FUNCTION app_room_clash_check(p_tenant_id uuid, p_room_id uuid, p_starts_
   SET search_path = pg_catalog, public, pg_temp
   AS $$
 BEGIN
+  IF pg_catalog.current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'rooms are booked at READ COMMITTED only'
+      USING ERRCODE = 'object_not_in_prerequisite_state', CONSTRAINT = 'room_clash_isolation';
+  END IF;
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('room:' || p_tenant_id::text || ':' || p_room_id::text, 0));
   IF EXISTS (SELECT 1 FROM public.class_session s
@@ -960,3 +1006,141 @@ DROP TRIGGER class_enrolment_course_guard ON class_enrolment;
 CREATE TRIGGER class_enrolment_course_guard
   AFTER INSERT OR UPDATE OF joined_on, left_on, tag ON class_enrolment
   FOR EACH ROW EXECUTE FUNCTION class_enrolment_course_guard();
+--> statement-breakpoint
+
+-- ===== Make-up credits: only a regular place earns one (#76 review; 0082, #125) ==================
+-- 0082's app_makeup_credit_sync_marks, unchanged but for one rule: an excused mark on a make-up
+-- or trial place (class_enrolment.tag <> 'regular') is `not_eligible`, like a place without an
+-- enrolment. A make-up place already uses a credit (or a session of the enrolment); excusing it
+-- must not mint a new one, and a trial has no enrolment. CREATE OR REPLACE keeps 0082's grants.
+-- The down script restores 0082's text verbatim.
+CREATE OR REPLACE FUNCTION app_makeup_credit_sync_marks(p_class_session_id uuid, p_student_ids uuid[])
+  RETURNS TABLE (student_id uuid, enrolment_id uuid, attendance_id uuid, credit_id uuid, outcome text,
+                 kind text, valid_until date, withheld_reason text)
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+#variable_conflict use_column
+DECLARE
+  v_tenant uuid := public.app_current_tenant_id();
+  v_role text := public.app_current_role();
+  v_actor text := current_setting('app.actor_type', true);
+  v_user text := current_setting('app.user_id', true);
+  v_branches text := current_setting('app.branch_ids', true);
+  v_branch uuid;
+  v_status text;
+  v_on boolean;
+  v_max integer;
+  v_expires timestamptz;
+  v_valid_until date;
+  v_held integer;
+  v_id uuid;
+  r record;
+BEGIN
+  IF public.app_current_actor_type() IS DISTINCT FROM 'user' OR v_role IS NULL
+     OR v_role NOT IN ('owner', 'branch_manager', 'teacher') THEN
+    RAISE EXCEPTION 'make-up credits follow attendance saved by the session''s teacher, the owner or a branch manager'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'makeup_credit_sync_role';
+  END IF;
+  -- The caller's own right to write this session's marks (their context, as the attendance policies).
+  SELECT s.branch_id, s.status INTO v_branch, v_status
+    FROM public.class_session s
+   WHERE s.tenant_id = v_tenant AND s.id = p_class_session_id
+     AND public.app_branch_allowed(s.branch_id)
+     AND (v_role IN ('owner', 'branch_manager') OR public.app_attendance_teacher_may_write(s.id));
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'make-up credits follow attendance saved by the session''s teacher, the owner or a branch manager'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'makeup_credit_sync_role';
+  END IF;
+  IF v_status = 'cancelled' OR p_student_ids IS NULL OR cardinality(p_student_ids) = 0 THEN
+    RETURN;
+  END IF;
+  v_on := public.app_makeup_credit_for_excused();
+  v_max := public.app_makeup_max_credits_held();
+  v_expires := public.app_makeup_credit_expires_at(p_class_session_id);
+  SELECT (v_expires AT TIME ZONE t.time_zone)::date - 1 INTO v_valid_until FROM public.tenant t WHERE t.id = v_tenant;
+
+  PERFORM pg_catalog.set_config('app.actor_type', 'system', true),
+          pg_catalog.set_config('app.user_id', '', true),
+          pg_catalog.set_config('app.role', '', true),
+          pg_catalog.set_config('app.branch_ids', v_branch::text, true);
+
+  -- Credits this transaction's corrections cancelled (attendance_makeup_credit_guard).
+  FOR r IN SELECT m.student_id AS sid, m.enrolment_id AS eid, a.id AS aid, m.id AS mid, m.kind AS mkind,
+                  (m.expires_at AT TIME ZONE t.time_zone)::date - 1 AS until
+             FROM public.makeup_credit m
+             JOIN public.tenant t ON t.id = m.tenant_id
+             LEFT JOIN public.attendance a ON a.tenant_id = m.tenant_id AND a.class_session_id = m.missed_class_session_id
+                                          AND a.student_id = m.student_id
+            WHERE m.tenant_id = v_tenant AND m.missed_class_session_id = p_class_session_id
+              AND m.student_id = ANY (p_student_ids) AND m.status = 'cancelled'
+              AND m.cancelled_at = pg_catalog.now()
+            ORDER BY m.student_id, m.id LOOP
+    student_id := r.sid; enrolment_id := r.eid; attendance_id := r.aid; credit_id := r.mid; outcome := 'cancelled';
+    kind := r.mkind; valid_until := r.until; withheld_reason := NULL;
+    RETURN NEXT;
+  END LOOP;
+
+  FOR r IN SELECT a.id AS aid, a.student_id AS sid, ce.enrolment_id AS eid, e.branch_id AS ebranch, ce.tag AS tag
+             FROM public.attendance a
+             JOIN public.class_enrolment ce ON ce.tenant_id = a.tenant_id AND ce.id = a.class_enrolment_id
+             LEFT JOIN public.enrolment e ON e.tenant_id = ce.tenant_id AND e.id = ce.enrolment_id
+            WHERE a.tenant_id = v_tenant AND a.class_session_id = p_class_session_id
+              AND a.student_id = ANY (p_student_ids) AND a.status = 'excused'
+            ORDER BY a.student_id LOOP
+    student_id := r.sid; enrolment_id := r.eid; attendance_id := r.aid; credit_id := NULL;
+    kind := NULL; valid_until := NULL; withheld_reason := NULL;
+    IF r.eid IS NULL OR r.tag <> 'regular' OR r.ebranch IS DISTINCT FROM v_branch THEN
+      outcome := 'not_eligible';
+      RETURN NEXT;
+      CONTINUE;
+    END IF;
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+      'makeup_enrolment:' || v_tenant::text || ':' || r.eid::text, 0));
+    SELECT m.id, m.kind, (m.expires_at AT TIME ZONE t.time_zone)::date - 1 INTO v_id, kind, valid_until
+      FROM public.makeup_credit m JOIN public.tenant t ON t.id = m.tenant_id
+     WHERE m.tenant_id = v_tenant AND m.enrolment_id = r.eid AND m.missed_class_session_id = p_class_session_id
+       AND m.status <> 'cancelled';
+    IF FOUND THEN
+      credit_id := v_id;
+      outcome := 'existing';
+      RETURN NEXT;
+      CONTINUE;
+    END IF;
+    v_held := NULL;
+    IF v_on AND v_max IS NOT NULL THEN
+      SELECT count(*)::integer INTO v_held FROM public.makeup_credit m
+       WHERE m.tenant_id = v_tenant AND m.enrolment_id = r.eid AND m.status IN ('available', 'scheduled');
+    END IF;
+    IF NOT v_on OR (v_max IS NOT NULL AND v_held >= v_max) THEN
+      INSERT INTO public.makeup_credit_withheld AS w
+             (tenant_id, branch_id, enrolment_id, student_id, missed_class_session_id, reason, held_count, max_held)
+      VALUES (v_tenant, v_branch, r.eid, r.sid, p_class_session_id,
+              CASE WHEN v_on THEN 'limit_reached' ELSE 'disabled' END,
+              CASE WHEN v_on THEN v_held END, CASE WHEN v_on THEN v_max END)
+      ON CONFLICT ON CONSTRAINT makeup_credit_withheld_tenant_enrolment_session_key DO UPDATE
+        SET reason = EXCLUDED.reason, held_count = EXCLUDED.held_count, max_held = EXCLUDED.max_held,
+            decided_at = pg_catalog.now(), version = w.version + 1;
+      outcome := 'withheld';
+      withheld_reason := CASE WHEN v_on THEN 'limit_reached' ELSE 'disabled' END;
+      RETURN NEXT;
+      CONTINUE;
+    END IF;
+    INSERT INTO public.makeup_credit
+           (tenant_id, branch_id, enrolment_id, student_id, missed_class_session_id, kind, status, expires_at)
+    VALUES (v_tenant, v_branch, r.eid, r.sid, p_class_session_id, 'excused', 'available', v_expires)
+    RETURNING id INTO v_id;
+    credit_id := v_id;
+    outcome := 'created';
+    kind := 'excused';
+    valid_until := v_valid_until;
+    RETURN NEXT;
+  END LOOP;
+
+  PERFORM pg_catalog.set_config('app.actor_type', coalesce(v_actor, ''), true),
+          pg_catalog.set_config('app.user_id', coalesce(v_user, ''), true),
+          pg_catalog.set_config('app.role', coalesce(v_role, ''), true),
+          pg_catalog.set_config('app.branch_ids', coalesce(v_branches, ''), true);
+END
+$$;

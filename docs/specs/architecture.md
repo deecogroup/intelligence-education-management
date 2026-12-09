@@ -686,8 +686,9 @@ app_session_roster(p_class_session_id uuid)
 app_teacher_timetable(p_teacher_id uuid, p_from timestamptz, p_to timestamptz)
   RETURNS TABLE (kind text, starts_at timestamptz, ends_at timestamptz, branch_id uuid,
                  class_session_id uuid, class_id uuid, room_id uuid, status text)
-  -- SECURITY INVOKER; kind: 'teacher' | 'substitute' | 'replaced' (details, sessions the caller
-  -- may see) or 'busy' (branch and times only, from teacher_busy_slot)
+  -- SECURITY INVOKER until 0086, then SECURITY DEFINER for the `user` actor only (§4 "Migrated:
+  -- availability, ..."); kind: 'teacher' | 'substitute' | 'replaced' (details, sessions the
+  -- caller may see) or 'busy' (branch and times only, from teacher_busy_slot)
 ```
 
 ```ts
@@ -6240,7 +6241,10 @@ columns in `tests/db/schema-v2-schedule.test.ts`.
   || room, 0))` and then looks for an overlap (`[starts, ends)`, back to back is fine) among
   sessions that are not cancelled and booked bookings, so concurrent writers of a room run one after
   the other and, at READ COMMITTED (the app's level), the second sees the first's committed row (the
-  0015 roster pattern; the test commits two real transactions). Refusal: SQLSTATE `23P01`,
+  0015 roster pattern; the test commits two real transactions). At REPEATABLE READ or SERIALIZABLE
+  the check would read the transaction's snapshot and miss that row, so it refuses those levels
+  (SQLSTATE `55000`, constraint `room_clash_isolation`); nothing in the app, seed or tests uses
+  them. Refusal: SQLSTATE `23P01`,
   constraint name `room_double_booking`. AFTER ROW triggers fire at the end of the statement, so
   moving all sessions of a class in one UPDATE is checked on the final state. Sessions that already
   overlapped before 0086 are left alone (the migration does not refuse, so a deploy cannot be
@@ -6252,13 +6256,36 @@ columns in `tests/db/schema-v2-schedule.test.ts`.
 - **Busy, nothing more (defaults row 35).** The app's `SELECT` on `teacher_busy_slot` is now
   column-level, without `source_type`/`source_id`, so no role can tell a leave slot from a session
   (a `select *` fails: name the columns). `app_teacher_timetable` became `SECURITY DEFINER` (pinned
-  `search_path`) to keep reading `source_id`; the class_session policies bind the owner role too,
-  so it returns the same rows as before, and every slot that is not a session the caller may see is
-  `busy` with branch and times only. New sources, each with a `SECURITY DEFINER` sync trigger:
+  `search_path`) to keep reading `source_id`, and answers **signed-in staff only**
+  (`app_current_actor_type() = 'user'`; no rows for the anonymous/portal or system actor). The
+  check is needed because the owner role also passes `class_session_portal_read` (0015, `TO
+  iem_owner`, anonymous actor): without it a portal context would get every session of any
+  teacher. No job reads a timetable, so the system actor is not admitted. For a user the other
+  class_session policies apply to every role (none is `TO iem_app`), so the rows are those of
+  0005, and every slot that is not a session the caller may see is `busy` with branch and times
+  only. The other definers of 0086 were checked for the same leak: `app_leave_request_submit` and
+  `app_leave_request_parts` refuse or return nothing for any actor but `user`; the busy-slot sync
+  triggers and `class_session_substitution_log` return nothing and run only on writes the caller's
+  own policies admitted (the anonymous actor has no branches); `app_room_clash_check` is `SECURITY
+  INVOKER`. New sources, each with a `SECURITY DEFINER` sync trigger:
   `room_booking` (a booked booking with a teacher, its branch and times) and `leave_request_part`
   (an **approved** part of an **active** request: the whole local days `[starts_on 00:00,
   ends_on + 1 00:00)` in the tenant's zone, `app_leave_bounds`, at the part's branch; defaults row
-  204). A declined part, a withdrawal or a deleted part removes the slot.
+  204). A declined part, a withdrawal or a deleted part removes the slot. **Known limit:** a leave
+  slot spans whole local days (00:00 to 00:00), while session and booking slots are a few hours, so
+  a planner at another branch who sees a full-day `busy` slot can guess it is leave (or a day off);
+  the reason and the request stay hidden. Accepted for now; defaults row 204 asks the owner.
+- **A decision and a withdrawal of one request are serialised.** Both take
+  `pg_advisory_xact_lock(hashtextextended('leave_request:' || tenant || ':' || request, 0))` in
+  their BEFORE ROW trigger (`leave_request_part_guard` on every part update, `leave_request_guard`
+  when the status changes) and hold it to commit; it is the only lock the two share (a decision
+  never locks the request row, a withdrawal never locks a part row), so there is no lock-order
+  cycle. After the lock the part guard re-reads the request's status and the withdrawal's AFTER
+  trigger deletes the slots of every part, each as a new statement, so at READ COMMITTED each sees
+  what the other committed: either the approval lands first and the withdrawal removes its slot,
+  or the withdrawal lands first and the decision is refused (`leave_request_part_withdrawn`). No
+  approved slot outlives its request. Other isolation levels are refused (`55000
+  leave_request_isolation`). The test commits two real transactions in both orders.
 - **Leave: one request, one part per affected branch** (spec 04, defaults rows 54 and 205).
   `app_leave_request_submit` finds the branches from the teacher's `class_session` busy slots on
   those days (sessions they teach or cover; one already handed to a substitute is not theirs) and
@@ -6269,6 +6296,9 @@ columns in `tests/db/schema-v2-schedule.test.ts`.
   carry no branchless permissive policy for the app role (branch-isolation suite), so "HR of the
   home branch sees every decision" goes through `app_leave_request_parts`, which turns the owner-role
   read policy on only for the teacher, the owner and HR of the home branch (0077 marker precedent).
+  It sets the marker itself for every caller (`''` before it reads anything, `'on'` only for that
+  group) and puts the caller's own value back, so a caller who sets `app.leave_request_reader`
+  beforehand gains nothing (the policy is `TO iem_owner`, so the app role's own reads ignore it).
   Dates and reason never change (withdraw and submit again). No overlap check between a teacher's
   requests (the service warns). Approved sessions "needing a substitute" are derived (sessions of
   the teacher at the part's branch on those days without a substitute), not stored.
@@ -6291,6 +6321,12 @@ columns in `tests/db/schema-v2-schedule.test.ts`.
   excused, so the student uses one session), and trial places drop out of every per-enrolment count
   (inner joins on `enrolment_id`). A student's clash between their own class and a make-up or trial
   at the same time is for `checkClashes`; capacity stays in slice code (all tags count).
+  `app_makeup_credit_sync_marks` (0082) is redefined so that an excused mark on a make-up or trial
+  place (`tag <> 'regular'`) is `not_eligible` and earns no credit (a make-up already spends one);
+  the down script restores 0082's text. **Known limit:** a trial lead with portal access sees the
+  class's syllabus in the portal like a student of the class (portal reads follow
+  `class_enrolment`, whatever the tag). Accepted:
+  the syllabus is not personal data. Slice B narrows it if the owner asks.
 
 **Database contract.**
 
@@ -6307,7 +6343,8 @@ app_leave_request_parts(p_leave_request_id uuid)
 app_can_write_availability(p_teacher_id uuid, p_branch_id uuid) -> boolean
 app_can_decide_leave(p_branch_id uuid) -> boolean
 app_leave_bounds(p_starts_on date, p_ends_on date) -> (starts_at, ends_at)   -- whole local days
-app_room_clash_check(...)   -- trigger helper; raises 23P01 room_double_booking
+app_room_clash_check(...)   -- trigger helper; raises 23P01 room_double_booking (55000 room_clash_isolation)
+app_teacher_timetable(...)  -- unchanged signature; SECURITY DEFINER, `user` actor only (no rows otherwise)
 ```
 
 Writes the services make directly (one `withTenant`, optimistic locking on `version`): availability
@@ -6316,8 +6353,9 @@ rows; `UPDATE leave_request_part SET status, note, version = version + 1` (decis
 bookings; `class_enrolment` rows with `tag` `makeup` / `trial` and `left_on = joined_on`. Error
 names: `room_double_booking` (23P01), `room_booking_room_inactive`, `room_booking_teacher_inactive`,
 `leave_request_withdraw_only`, `leave_request_part_decided`, `leave_request_part_withdrawn`,
-`class_enrolment_tag_fixed`, `class_enrolment_trial_student` (23514), and the CHECK and key names
-above.
+`class_enrolment_tag_fixed`, `class_enrolment_trial_student` (23514), `room_clash_isolation` and
+`leave_request_isolation` (55000, a transaction outside READ COMMITTED), and the CHECK and key
+names above.
 
 **Planned audit actions** (added by the stories, with their migration; metadata ids, dates and
 enums only, **never the leave reason or a note**): `availability.created|updated|deleted`

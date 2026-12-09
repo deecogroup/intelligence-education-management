@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
-import type { RequestContext, UserContext } from "@/db/context";
+import { anonymousContext, type RequestContext, type UserContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0086, REAPPLY_0086, ROLLBACK_0086 } from "./rollback-0086";
 
@@ -106,6 +106,23 @@ const submit = (teacherId: string, from: string, to: string, reason: string | nu
   sql`select leave_request_id::text, leave_request_part_id::text, branch_id::text
       from app_leave_request_submit(${teacherId}::uuid, ${from}::date, ${to}::date, ${reason})`;
 type Part = { leave_request_id: string; leave_request_part_id: string; branch_id: string };
+const system = (): RequestContext => ({ actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
+/** Runs `fn` in a committed transaction at another isolation level, in the context `c`. */
+const atIsolation = <T>(c: RequestContext, level: "repeatable read" | "serializable", fn: (tx: Tx) => Promise<T>) =>
+  app.db.transaction(
+    async (tx) => {
+      await setRequestContext(tx, c);
+      return fn(tx);
+    },
+    { isolationLevel: level },
+  );
+/** A promise and the function that resolves it (two-connection tests). */
+const gate = () => {
+  let open!: () => void;
+  const opened = new Promise<void>((res) => (open = res));
+  return { open, opened };
+};
+const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 /** The seeded leave of teacher 1 (11-15 January 2027): one pending part at each branch. */
 const seededLeave = () =>
   withTenant(
@@ -386,6 +403,147 @@ describe("leave requests and their parts (#76 AC2, AC3; defaults rows 35 and 54)
 });
 
 // ---------------------------------------------------------------------------------------------
+describe("definers answer signed-in staff only (PR #298 review B1)", () => {
+  // class_session_portal_read (0015) is TO iem_owner for the anonymous actor, so a definer that
+  // reads class_session without an actor check would hand portal pages every session.
+  const wide = sql`select count(*)::int as n from app_teacher_timetable(${T1.id}::uuid, '2026-01-01T00:00Z', '2028-01-01T00:00Z')`;
+  const sessionRows = sql`select count(*)::int as n from app_teacher_timetable(${T1.id}::uuid, '2026-01-01T00:00Z', '2028-01-01T00:00Z')
+                          where class_session_id is not null`;
+
+  it("attack: the anonymous (portal) actor and the system actor get no timetable rows; staff still do", async () => {
+    const leave = await seededLeave();
+    const probe = (c: RequestContext) =>
+      inRolledBack(c, async (tx) => ({
+        timetable: await n(tx, wide),
+        sessions: await n(tx, sessionRows),
+        parts: await n(tx, sql`select count(*)::int as n from app_leave_request_parts(${leave.id}::uuid)`),
+      }));
+    for (const c of [anonymousContext(A.id), system()]) {
+      expect(await probe(c), c.actorType).toEqual({ timetable: 0, sessions: 0, parts: 0 });
+      expect((await failsIn(c, submit(T1.id, "2027-01-24", "2027-01-24"))).constraint, c.actorType).toBe("leave_submit_role");
+    }
+    const staff = await probe(owner());
+    expect(staff.sessions).toBeGreaterThan(0);
+    expect(staff.parts).toBe(2);
+  });
+
+  it("the anonymous actor cannot widen it with the reader marker either", async () => {
+    const leave = await seededLeave();
+    const r = await inRolledBack(anonymousContext(A.id), async (tx) => {
+      await tx.execute(sql`select set_config('app.leave_request_reader', 'on', true)`);
+      return {
+        timetable: await n(tx, wide),
+        parts: await n(tx, sql`select count(*)::int as n from app_leave_request_parts(${leave.id}::uuid)`),
+      };
+    });
+    expect(r).toEqual({ timetable: 0, parts: 0 });
+  });
+});
+
+describe("leave: the reader marker and concurrency (PR #298 review N1, B2)", () => {
+  it("attack (N1): a branch-2 manager who sets app.leave_request_reader = 'on' still reads only branch 2's part", async () => {
+    const leave = await seededLeave();
+    const r = await inRolledBack(bmB2(), async (tx) => {
+      await tx.execute(sql`select set_config('app.leave_request_reader', 'on', true)`);
+      const fn = (await rows<{ b: string }>(tx, sql`select branch_id::text as b from app_leave_request_parts(${leave.id}::uuid)`)).map((x) => x.b);
+      const table = (await rows<{ b: string }>(tx, sql`select branch_id::text as b from leave_request_part where leave_request_id = ${leave.id}`)).map((x) => x.b);
+      const after = (await rows<{ v: string }>(tx, sql`select current_setting('app.leave_request_reader', true) as v`))[0].v;
+      return { fn, table, after };
+    });
+    expect(r).toEqual({ fn: [B2], table: [B2], after: "on" }); // the caller's own value is put back
+  });
+
+  it("refused outside READ COMMITTED: a decision or a withdrawal at REPEATABLE READ or SERIALIZABLE", async () => {
+    const leave = await seededLeave();
+    for (const level of ["repeatable read", "serializable"] as const) {
+      const decide = await pgError(atIsolation(bmB1(), level, (tx) => tx.execute(sql`update leave_request_part set status = 'approved' where id = ${leave.part_b1}`)));
+      const withdraw = await pgError(atIsolation(teacherCtx(), level, (tx) => tx.execute(sql`update leave_request set status = 'withdrawn' where id = ${leave.id}`)));
+      expect([decide.code, decide.constraint, withdraw.code, withdraw.constraint], level).toEqual(["55000", "leave_request_isolation", "55000", "leave_request_isolation"]);
+    }
+  });
+
+  it("concurrency (B2): a decision and a withdrawal of one request wait for each other, in both orders; no slot outlives the request", async () => {
+    // Sundays with no session of teacher 1: one part, at the home branch (defaults row 54).
+    const rounds = [
+      { first: "decide", day: "2027-03-07", utcStart: "2027-03-06T17:00Z" },
+      { first: "withdraw", day: "2027-03-14", utcStart: "2027-03-13T17:00Z" },
+    ] as const;
+    const made: string[] = [];
+    const approve = (id: string) => sql`update leave_request_part set status = 'approved', version = version + 1 where id = ${id}`;
+    const withdraw = (id: string) => sql`update leave_request set status = 'withdrawn', version = version + 1 where id = ${id}`;
+    const settle = (p: Promise<unknown>) =>
+      p.then(
+        () => ({ ok: true as const, at: Date.now(), code: undefined as string | undefined, constraint: undefined as string | undefined }),
+        (e: unknown) => {
+          const c = (e as { cause?: { code?: string; constraint_name?: string } }).cause;
+          return { ok: false as const, at: Date.now(), code: c?.code, constraint: c?.constraint_name };
+        },
+      );
+    try {
+      for (const round of rounds) {
+        const [part] = await withTenant(teacherCtx(), (tx) => rows<Part>(tx, submit(T1.id, round.day, round.day, null)), app.db);
+        made.push(part.leave_request_id);
+        expect(part.branch_id, round.day).toBe(B1);
+        const g = gate();
+        let firstDone = 0;
+        const firstTx = withTenant(
+          round.first === "decide" ? bmB1() : teacherCtx(),
+          async (tx) => {
+            await tx.execute(round.first === "decide" ? approve(part.leave_request_part_id) : withdraw(part.leave_request_id));
+            g.open();
+            await sleep(400);
+            firstDone = Date.now();
+          },
+          app.db,
+        );
+        await g.opened;
+        const second = settle(
+          withTenant(
+            round.first === "decide" ? teacherCtx() : bmB1(),
+            (tx) => tx.execute(round.first === "decide" ? withdraw(part.leave_request_id) : approve(part.leave_request_part_id)),
+            app.db,
+          ),
+        );
+        await firstTx;
+        const res = await second;
+        expect(res.at, round.first).toBeGreaterThanOrEqual(firstDone); // it waited for the first to commit
+        const state = await withTenant(
+          owner(),
+          async (tx) => ({
+            request: (await rows<{ s: string }>(tx, sql`select status as s from leave_request where id = ${part.leave_request_id}`))[0].s,
+            part: (await rows<{ s: string }>(tx, sql`select status as s from leave_request_part where id = ${part.leave_request_part_id}`))[0].s,
+            slots: await n(
+              tx,
+              sql`select count(*)::int as n from teacher_busy_slot where teacher_id = ${T1.id}
+                   and starts_at = ${round.utcStart}::timestamptz and ends_at = ${round.utcStart}::timestamptz + interval '24 hours'`,
+            ),
+          }),
+          app.db,
+        );
+        if (round.first === "decide") {
+          // Approved, then withdrawn: the withdrawal saw the committed approval and freed the day.
+          expect(res).toMatchObject({ ok: true });
+          expect(state).toEqual({ request: "withdrawn", part: "approved", slots: 0 });
+        } else {
+          // Withdrawn first: the decision re-read the request after the lock and was refused.
+          expect(res).toMatchObject({ ok: false, code: "23514", constraint: "leave_request_part_withdrawn" });
+          expect(state).toEqual({ request: "withdrawn", part: "pending", slots: 0 });
+        }
+      }
+    } finally {
+      // The app cannot delete leave; the owner role removes the requests (parts and slots follow).
+      await withTenant(
+        owner(),
+        async (tx) => {
+          for (const id of made) await tx.execute(sql`delete from leave_request where id = ${id}`);
+        },
+        ownerDb.db,
+      );
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
 describe("substitutions (#76 AC4)", () => {
   const S = S1;
   it("every set, change and removal of a session's substitute is logged; the session column stays the source", async () => {
@@ -552,6 +710,14 @@ describe("room bookings and double bookings (#76 AC5)", () => {
     expect(sessions).toEqual([]);
   });
 
+  it("refused outside READ COMMITTED (N2): a booking or a session at REPEATABLE READ or SERIALIZABLE", async () => {
+    for (const level of ["repeatable read", "serializable"] as const) {
+      const booking = await pgError(atIsolation(owner(), level, (tx) => tx.execute(book(R201.id, B2, "2026-12-13T02:00Z", "2026-12-13T03:00Z"))));
+      const moved = await pgError(atIsolation(owner(), level, (tx) => tx.execute(sql`update class_session set starts_at = starts_at + interval '5 minutes', ends_at = ends_at + interval '5 minutes' where id = ${S1.id}`)));
+      expect([booking.code, booking.constraint, moved.code, moved.constraint], level).toEqual(["55000", "room_clash_isolation", "55000", "room_clash_isolation"]);
+    }
+  });
+
   it("planners book (owner, branch managers, sales) in their branches; HR, accountants and teachers do not", async () => {
     const free = (b: string, r: string) => book(r, b, "2026-12-13T02:00Z", "2026-12-13T03:00Z");
     expect(await inRolledBack(ctx("sales"), (tx) => rows(tx, free(B2, R201.id)))).toHaveLength(1);
@@ -662,6 +828,38 @@ describe("make-up and trial roster places (#76 AC6)", () => {
       open: "class_enrolment_one_day_check",
       regularOverlap: "23P01",
     });
+  });
+
+  it("an excused mark on a make-up place earns no make-up credit (N3): `not_eligible`, no credit", async () => {
+    const r = await inRolledBack(owner(), async (tx) => {
+      const [c] = await rows<{ id: string }>(
+        tx,
+        sql`insert into class (tenant_id, branch_id, course_id, code, name, teacher_id, start_date, max_students)
+            values (${A.id}, ${B1}, ${C1.courseId}, 'MU-02', 'Lớp học bù (mẫu)', ${T1.id}, '2026-11-01', 10) returning id::text`,
+      );
+      // A Sunday afternoon, so the session clashes with nothing of teacher 1 or the room-less class.
+      const [s] = await rows<{ id: string; day: string }>(
+        tx,
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, teacher_id)
+            values (${A.id}, ${B1}, ${c.id}, 1, '2026-11-29T08:00Z', '2026-11-29T09:30Z', ${T1.id})
+            returning id::text, ((starts_at at time zone 'Asia/Ho_Chi_Minh')::date)::text as day`,
+      );
+      const [place] = await rows<{ id: string }>(
+        tx,
+        sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, left_on, tag)
+            values (${A.id}, ${B1}, ${c.id}, ${regular.enrolmentId}, ${regular.studentId}, ${s.day}, ${s.day}, 'makeup') returning id::text`,
+      );
+      await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status)
+          values (${A.id}, ${B1}, ${s.id}, ${c.id}, ${place.id}, ${regular.studentId}, 'excused')`);
+      const out = await rows<{ outcome: string; credit_id: string | null; enrolment_id: string | null }>(
+        tx,
+        sql`select outcome, credit_id::text, enrolment_id::text from app_makeup_credit_sync_marks(${s.id}::uuid, ${`{${regular.studentId}}`}::uuid[])`,
+      );
+      const credits = await n(tx, sql`select count(*)::int as n from makeup_credit where missed_class_session_id = ${s.id}`);
+      return { out, credits };
+    });
+    expect(r.out).toEqual([{ outcome: "not_eligible", credit_id: null, enrolment_id: regular.enrolmentId }]);
+    expect(r.credits).toBe(0);
   });
 });
 
