@@ -61,6 +61,8 @@ export const PERMISSION_KEY = /^[a-z][a-z_]{0,31}(\.[a-z][a-z_]{0,31}){1,3}$/;
 const COUNT = z.number().int().nonnegative().max(1_000_000);
 /** An amount in VND: a non-negative integer (money is never a float). */
 const VND = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+/** A signed amount in VND (a total that voids and refunds can bring below zero). */
+const SIGNED_VND = z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
 /** A phone masked by maskPhone() (src/lib/messaging): seven `*` and the last three digits. */
 export const MASKED_PHONE = /^[*]{7}[0-9]{3}$/;
 
@@ -696,6 +698,55 @@ export const AUDIT_METADATA_SCHEMAS = {
     thresholdVnd: VND.nullable(),
     fromMonth: DATE,
     toMonth: DATE.nullable(),
+  },
+  // Commission statements (#153, migration 0066): restricted as commission. A month is its first
+  // day. Line totals and the statement total may be negative (voids and refunds); revenue too.
+  "commission_statement.built": {
+    periodMonth: DATE,
+    salesUserId: z.uuid(),
+    /** The build created the statement (false: an existing draft was rebuilt). */
+    created: z.boolean(),
+    /** Lines that joined on this build, and on the statement after it. */
+    addedLineCount: COUNT,
+    lineCount: COUNT,
+    /** Money credited on the statement (sum of base_vnd): the tier bonus is worked out from it. */
+    revenueVnd: SIGNED_VND,
+    linesTotalVnd: SIGNED_VND,
+    tierRuleId: z.uuid().nullable(),
+    tierBonusVnd: VND,
+    totalVnd: SIGNED_VND,
+    /** The statement's version after the build. */
+    version: COUNT,
+  },
+  "commission_statement.discarded": {
+    periodMonth: DATE,
+    salesUserId: z.uuid(),
+    /** Lines released (unfiled again) by the discard. */
+    lineCount: COUNT,
+    totalVnd: SIGNED_VND,
+  },
+  "commission_statement.approved": {
+    periodMonth: DATE,
+    salesUserId: z.uuid(),
+    lineCount: COUNT,
+    revenueVnd: SIGNED_VND,
+    linesTotalVnd: SIGNED_VND,
+    tierRuleId: z.uuid().nullable(),
+    tierBonusVnd: VND,
+    totalVnd: SIGNED_VND,
+    /** The version the owner saw and approved (the statement's version after approval is this + 1). */
+    version: COUNT,
+  },
+  "commission_statement.exported": {
+    format: z.enum(["xlsx", "pdf"]),
+    /** `statement`: one statement (entity = the statement); `month`: a month's statements of one branch (entity = the branch). */
+    scope: z.enum(["statement", "month"]),
+    periodMonth: DATE,
+    statementCount: COUNT,
+    /** The statement's salesperson (scope `statement`); null for a month export. */
+    salesUserId: z.uuid().nullable(),
+    /** A draft (not yet approved) statement was in the file. */
+    includesDraft: z.boolean(),
   },
   // Lead pipeline (#108, migration 0059). Key names avoid "lead" and "note": the generic sanitiser
   // drops keys naming a person (unless they end in Id) or free text.

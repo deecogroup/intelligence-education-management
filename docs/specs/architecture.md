@@ -4714,6 +4714,55 @@ raw input parsed with zod, returns `Result<T>`. Reads run in the user's own tran
   once the job ran (helper calling `accrueCommissionTenant`); the owner sees an unassigned payment;
   teacher and HR get the 403 page and no nav entry; 375 and 1280 px.
 
+### Migrated: commission statements (issue #153, `drizzle/0066_commission_statements.sql`)
+
+Journal idx 60, tag `0066_commission_statements` (`when` 1796764000000, after
+`0064_commission_reversal_fix`; snapshot `0066_snapshot.json` chained after `0064_snapshot.json`).
+Numbers 0062 and 0065 were claimed by work not on `main` when this was written: a migration that
+merges after this one takes a `when` above 1796764000000, the next idx and a snapshot chained after
+`0066_snapshot.json`. Drizzle-visible: the audit action list (0061's plus
+`commission_statement.built`, `.discarded`, `.approved`, `.exported`) and three indexes
+(`commission_line_tenant_unfiled_idx` on `(tenant_id, branch_id, sales_user_id, earned_on) WHERE
+statement_id IS NULL`, `commission_statement_tenant_branch_month_idx`,
+`commission_statement_tenant_draft_month_idx` on `(tenant_id, period_month) WHERE status =
+'draft'`). Hand-written: `app_audit_action_category` (the four actions are `commission`),
+`commission_statement_guard` (0055's plus the stale-tier check) and
+`app_commission_build_statements`. No table or column changes: 0055 already had the statement, the
+lock and the policies. Rollback `drizzle/down/0066_commission_statements.sql` refuses while a
+`commission_statement.*` audit entry exists (tested), restores 0055's guard, 0057's category and
+0061's action list verbatim, and drops the function and indexes; statements and filed lines stay.
+Rolling back an older migration in a test rolls 0066 back first (`ROLLBACK_0064` runs `CLEAR_0066`
+and `ROLLBACK_0066`, `tests/db/rollback-0066.ts`). Tested in `tests/db/commission-statements.test.ts`.
+Defaults rows 145, 166 and 169-172.
+
+- **Lifecycle.** `draft` (built, rebuilt any number of times, or discarded = deleted, which
+  releases its lines) → `approved` (owner only; final). There is no "reopen" (row 170).
+- **Build** `app_commission_build_statements(p_branch_id, p_month)` (INVOKER; owner or accountant
+  holding the branch, else 42501 `commission_statement_build_role`; month NULL 22004; a month after
+  the tenant's current month 22023 `commission_statement_month_future`; an earlier draft at the
+  branch 55000 `commission_statement_earlier_draft`). Creates a draft for each salesperson with
+  unfiled lines at the branch earned before the month's end, locks the month's drafts, files those
+  lines (earlier months' late lines included), recomputes the tier from the statement's revenue
+  (sum of `base_vnd` on it, row 169) with `app_commission_tier_bonus`, bumps `version`, and returns
+  one row per draft with its counts and totals. A salesperson whose month is approved gets nothing:
+  late lines of an approved month join the next month's build (rows 166, 170).
+- **Total** = sum of the lines' `amount_vnd` + `tier_bonus_vnd`, computed on read (never stored;
+  it cannot change after approval because neither part can). May be negative.
+- **Approval** is the 0055 update (`status = 'approved'`, owner only, stamped by the guard). 0066 adds
+  23514 `commission_statement_tier_stale` when the stored tier is not what the current lines and
+  rules give (a line filed by hand or a tier rule changed since the build): rebuild, then approve.
+  "Only after the month has ended" (row 171) is checked by the service, not the database.
+- **Access** (0055, unchanged): owner, branch managers and accountants of the branch read
+  statements, drafts included; sales their own approved ones; owner and accountant write; HR,
+  teachers, the portal and jobs nothing. Permission resources `commission_statements` and
+  `commission_statement_approval` (map entries come with the service).
+- **Contract** for the service, pages, exports and audit metadata: published with the issue
+  (service `src/features/commission-statements/`, pages `/staff/commission/statements`,
+  `/staff/commission/statements/[statementId]`, `/staff/commission/approvals`, export routes
+  `/api/commission/statements/[statementId]/export?format=xlsx|pdf` and
+  `/api/commission/statements/export?month=&branchId=`). Audit metadata allowlists are in
+  `src/lib/audit/metadata.ts`.
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
@@ -4755,8 +4804,8 @@ raw input parsed with zod, returns `Result<T>`. Reads run in the user's own tran
   (it is not their own row): #150's service shows it through a definer or the setting decides.
   Branch managers read the commission rules of their branches, read-only (decided with `0057`, #151;
   defaults row 36). Commission on transfers
-  (row 120) is still not queued. A referral reward by the job (#149) and the statement build and
-  tier bonus (#153) are services on the published tables.
+  (row 120) is still not queued. A referral reward by the job (#149) is a service on the published tables;
+  the statement build and tier bonus (#153) are `app_commission_build_statements` (0066).
 - **New sign-in tables use the `anonymous` actor**, never `app_current_user_id() IS NULL` or
   `app_current_role() IS NULL`, for their pre-sign-in clause (a system job has no user
   either). `login_attempt` (staff sign-in, #5) landed with tenant-only policies in

@@ -5245,7 +5245,10 @@ export const commissionRule = pgTable(
  * (computed when the statement is built). Commission family: read with app_can_read_commission,
  * and by sales only once approved (#153 AC2); built and edited by the owner and accountants
  * (and the system actor) while `draft`; approved by the owner only, after which the statement and
- * its lines never change. A draft may be deleted (rebuilt); its lines are released.
+ * its lines never change. A draft may be deleted (discarded); its lines are released.
+ * Built by app_commission_build_statements (0066): unfiled lines of the branch earned up to the
+ * month's end join the draft of their salesperson, and the tier bonus is worked out from the
+ * statement's revenue (sum of base_vnd); approval refuses a stale tier (0066).
  */
 export const commissionStatement = pgTable(
   "commission_statement",
@@ -5306,6 +5309,11 @@ export const commissionStatement = pgTable(
       foreignColumns: [appUser.tenantId, appUser.id],
     }),
     index("commission_statement_tenant_sales_user_month_idx").on(t.tenantId, t.salesUserId, t.periodMonth),
+    // #153 (0066): the build and the month list per branch; the owner's approvals list (drafts).
+    index("commission_statement_tenant_branch_month_idx").on(t.tenantId, t.branchId, t.periodMonth),
+    index("commission_statement_tenant_draft_month_idx")
+      .on(t.tenantId, t.periodMonth)
+      .where(sql`${t.status} = 'draft'`),
     index("commission_statement_tenant_tier_rule_idx")
       .on(t.tenantId, t.tierRuleId)
       .where(sql`${t.tierRuleId} is not null`),
@@ -5427,6 +5435,10 @@ export const commissionLine = pgTable(
     index("commission_line_tenant_statement_idx")
       .on(t.tenantId, t.statementId)
       .where(sql`${t.statementId} is not null`),
+    // #153 (0066): unfiled lines the statement build picks up, per branch and salesperson.
+    index("commission_line_tenant_unfiled_idx")
+      .on(t.tenantId, t.branchId, t.salesUserId, t.earnedOn)
+      .where(sql`${t.statementId} is null`),
     index("commission_line_tenant_percent_rule_idx")
       .on(t.tenantId, t.percentRuleId)
       .where(sql`${t.percentRuleId} is not null`),

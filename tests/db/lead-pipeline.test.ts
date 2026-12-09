@@ -18,6 +18,7 @@ import { ROLLBACK_0057 } from "./rollback-0057";
 import { DOWN_0059, UP_0059 } from "./rollback-0059";
 import { DOWN_0060, UP_0060 } from "./rollback-0060";
 import { DOWN_0061, UP_0061 } from "./rollback-0061";
+import { CLEAR_0066, DOWN_0066 } from "./rollback-0066";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -269,8 +270,10 @@ describe("rollback of 0059 (drizzle/down/0059_lead_pipeline.sql)", () => {
   it("drops the column, check and grant, restores 0057's action list, and the up file restores them", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(CLEAR); // lead.% includes 0061's lead.assigned
+      await tx.unsafe(CLEAR_0066); // newest first, as `pnpm db:rollback` would: 0066 (a later action list), 0061, 0060, then 0059
+      await tx.unsafe(DOWN_0066);
       const before = await state(tx);
-      await tx.unsafe(DOWN_0061); // newest first, as `pnpm db:rollback` would: 0061, 0060, then 0059
+      await tx.unsafe(DOWN_0061);
       await tx.unsafe(DOWN_0060);
       await tx.unsafe(DOWN_0059);
       const down = await state(tx);

@@ -29,5 +29,5 @@ export const CLEAR_0063 = [
 ].join("\n");
 export const DOWN_0063 = readFileSync(path.join(DIR, "down", "0063_student_care_renewals.sql"), "utf8");
 export const UP_0063 = readFileSync(path.join(DIR, "0063_student_care_renewals.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0064, then 0063 (rows cleared). */
+/** Newest first: 0066, 0064, then 0063 (rows cleared). */
 export const ROLLBACK_0063 = `${ROLLBACK_0064}\n${CLEAR_0063}\n${DOWN_0063}`;
