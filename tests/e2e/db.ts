@@ -872,11 +872,13 @@ export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | u
   await deleteAttendedClassOf(t, f);
   for (const id of extraEnrolments.get(f.enrolmentId) ?? []) await asOwner(t, (tx) => tx.execute(sql`delete from enrolment where id = ${id}`));
   extraEnrolments.delete(f.enrolmentId);
-  const tables = ["commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log", "refund"];
+  const tables = ["commission_line", "commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log", "refund"];
   await withRlsLifted(ownerUrl, tables, async (q) => {
       // Refunds of the enrolment (issue #121): their commission requests and audit entries go first.
       const refundIds = ((await q`select id from refund where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`) as unknown as { id: string }[]).map((r) => r.id);
       if (refundIds.length > 0) {
+        // Commission lines the accrual job (#117) may have written reference the refund and its request.
+        await q`delete from commission_line where tenant_id = ${t.id} and refund_id in ${q(refundIds)}`;
         await q`delete from commission_accrual_job where tenant_id = ${t.id} and refund_id in ${q(refundIds)}`;
         await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(refundIds)}`;
         await q`delete from refund where tenant_id = ${t.id} and id in ${q(refundIds)}`;
@@ -884,6 +886,7 @@ export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | u
       const ids = (await q`select id, branch_id from payment where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`) as unknown as { id: string; branch_id: string }[];
       const paymentIds = ids.map((r) => r.id);
       if (paymentIds.length > 0) {
+        await q`delete from commission_line where tenant_id = ${t.id} and payment_id in ${q(paymentIds)}`;
         await q`delete from commission_accrual_job where tenant_id = ${t.id} and payment_id in ${q(paymentIds)}`;
         await q`delete from receipt where tenant_id = ${t.id} and payment_id in ${q(paymentIds)}`;
         await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(paymentIds)}`;

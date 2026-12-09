@@ -1252,6 +1252,10 @@ describe("SECURITY DEFINER inventory", () => {
       "app_active_tenant_ids()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",
       "app_class_roster(p_class_id uuid, p_on date)",
+      // 0055_commission_referrals (#117): the accrual job's entry point (system actor only); reads
+      // payments, refunds and enrolment money through the tuition owner twins, writes commission
+      // lines, returns ids and outcomes only.
+      "app_commission_accrue_pending(p_limit integer)",
       // 0041_payment_correct (#86): void + corrected payment in one call; calls app_void_payment.
       "app_correct_payment(p_payment_id uuid, p_reason text, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_allow_overpayment boolean, p_idempotency_key uuid)",
       "app_course_has_class_outside(p_course_id uuid)",
@@ -1324,6 +1328,9 @@ describe("SECURITY DEFINER inventory", () => {
       "app_replace_payment_schedule(p_enrolment_id uuid, p_expected_stamp text, p_instalments jsonb)",
       // 0050 (#121): the only INSERT path of refund (approves at once when no approval is required).
       "app_request_refund(p_enrolment_id uuid, p_amount_vnd bigint, p_price_released_vnd bigint, p_sessions_returned integer, p_ends_enrolment boolean, p_effective_on date, p_reason text, p_method text, p_paid_at timestamp with time zone, p_idempotency_key uuid)",
+      // 0055 (#117 AC5, #164): ranks per branch for a month; revenue for those who read commission,
+      // ranks only (no amounts) for sales, through commission_line's owner-role twin.
+      "app_sales_leaderboard(p_month date, p_branch_ids uuid[])",
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
       "app_student_codes_taken(p_codes text[])",
@@ -1425,6 +1432,12 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_follow_up_overdue_sync", pinned, true, "v"],
       ["app_request_refund", pinned, true, "v"],
       ["app_transfer_enrolment", pinned, true, "v"],
+    ]);
+    // Added by 0055_commission_referrals: pinned, callable by the app; the accrual writes, the
+    // leaderboard reads.
+    expect(r.filter((x) => /^app_(commission_accrue_pending|sales_leaderboard)\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      ["app_commission_accrue_pending", pinned, true, "v"],
+      ["app_sales_leaderboard", pinned, true, "s"],
     ]);
     // Trigger functions are not callable by the app.
     for (const f of r.filter((x) => x.name.endsWith("_guard()") || x.name.endsWith("_sync()"))) {

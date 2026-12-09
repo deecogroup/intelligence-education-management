@@ -297,7 +297,7 @@ describe("enrolment_overdue_guard (#120 AC1, AC2, AC4)", () => {
     expect(r.on).toMatchObject({ code: "23514", constraint: "enrolment_overdue_block" });
   });
 
-  it("imports and transfers are not checked (defaults row 140)", async () => {
+  it("imports and transfers are not checked (defaults row 143)", async () => {
     const r = await inRollback(seeded("owner"), async (tx) => {
       await makeOverdue(tx);
       await as(tx, "sales");

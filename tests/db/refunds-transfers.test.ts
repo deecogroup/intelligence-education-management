@@ -23,6 +23,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
+import { ROLLBACK_0055 } from "./rollback-0055";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -1171,15 +1172,17 @@ describe("rollback of 0050 (owner role, rolled back)", () => {
 
   it("runs down (0049 shape back) and up again", async () => {
     const r = await rolledBack(async (tx) => {
-      await tx.unsafe(CLEAR);
       await dropAuditRowsOutside(tx, [down56, downSql]);
-      const before = await state(tx);
-      await tx.unsafe(down56);
+      await tx.unsafe(down56); // newest first, as `pnpm db:rollback` would: 0056, then 0055
+      await tx.unsafe(ROLLBACK_0055);
+      await tx.unsafe(CLEAR);
+      const before = await state(tx); // 0050 is the newest applied here
       await tx.unsafe(downSql);
       const down = await state(tx);
       await tx.unsafe(upSql);
-      await tx.unsafe(up56);
-      return { before, down, up: await state(tx) };
+      const up = await state(tx);
+      await tx.unsafe(up56); // 0056 does not depend on 0055 and applies again on top of 0050
+      return { before, down, up };
     });
     if (r instanceof Error) throw r;
     expect(r.before).toMatchObject({ tables: 5, fns: 7, alloc: "1:9", payment_not_null: false });

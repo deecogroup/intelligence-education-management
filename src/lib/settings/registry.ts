@@ -262,7 +262,7 @@ export const TENANT_SETTINGS = {
     default: 7,
   },
   /**
-   * Defaults row 140 (#120 AC4): a student with overdue tuition (the payments.overdue_* rule) cannot
+   * Defaults row 143 (#120 AC4): a student with overdue tuition (the payments.overdue_* rule) cannot
    * be enrolled or renewed by hand unless the owner or a branch manager overrides with a reason.
    * Read by the database guard enrolment_overdue_guard (app_overdue_blocks_enrolment, 0056).
    */
@@ -687,6 +687,50 @@ export const TENANT_SETTINGS = {
     db: null,
     options: ["round_robin", "manual"],
     default: "round_robin",
+  },
+  /**
+   * Defaults row 141 (#150 AC3): branch managers set the monthly targets of their branches'
+   * salespeople (app_can_set_sales_target, 0055). Off: only the owner sets targets.
+   */
+  "sales.targets_branch_manager_edit": {
+    kind: "boolean",
+    group: "sales",
+    defaultsRow: 141,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [117],
+    db: "sql",
+    default: false,
+  },
+  /**
+   * Defaults row 36 (#151 AC4): salespeople may read the commission rules of their branches
+   * (app_can_read_commission_rule, 0055). Off: owner, branch managers and accountants only.
+   */
+  "commission.sales_see_rules": {
+    kind: "boolean",
+    group: "sales",
+    defaultsRow: 36,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [117],
+    db: "sql",
+    default: false,
+  },
+  /**
+   * Defaults rows 9 and 120 (#152 AC2): what an approved refund does to commission already
+   * earned on the enrolment: `proportional` takes back the refunded share, `none` keeps it
+   * (app_commission_refund_reversal, read by the accrual job, 0055).
+   */
+  "commission.refund_reversal": {
+    kind: "enum",
+    group: "sales",
+    defaultsRow: 120,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [117],
+    db: "sql",
+    options: ["proportional", "none"],
+    default: "proportional",
   },
 
   // ----- Portal ---------------------------------------------------------------------------------

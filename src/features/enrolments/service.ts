@@ -355,7 +355,7 @@ export async function createEnrolment(
     return fail("enrolments.already_enrolled", { meta: { courseId: c.id } });
   }
 
-  // Overdue tuition blocks a new enrolment (issue #120, defaults row 140). The database checks it
+  // Overdue tuition blocks a new enrolment (issue #120, defaults row 143). The database checks it
   // again (enrolment_overdue_guard, 0056): it wants the override entry written here.
   let overdueOverridden = false;
   if (await getTenantSetting(tx, "payments.overdue_blocks_enrolment")) {

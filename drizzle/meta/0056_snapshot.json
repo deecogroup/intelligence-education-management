@@ -1,6 +1,6 @@
 {
-  "id": "50bd6d4a-9a54-4078-ae76-0ef72438d3ba",
-  "prevId": "60308216-7d35-4708-aeef-14fa74519f0b",
+  "id": "b175d1c2-9fc0-4be7-94cf-fd9dd7d27d53",
+  "prevId": "06b5aaf8-e7d6-44ed-bcfa-8e84a065c702",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2377,6 +2377,23 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
+        "seq": {
+          "name": "seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "commission_accrual_job_seq_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
         "tenant_id": {
           "name": "tenant_id",
           "type": "uuid",
@@ -2417,6 +2434,18 @@
         "processed_at": {
           "name": "processed_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid_before_vnd": {
+          "name": "paid_before_vnd",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
@@ -2527,6 +2556,15 @@
             "refund_id",
             "event"
           ]
+        },
+        "commission_accrual_job_tenant_id_id_branch_id_key": {
+          "name": "commission_accrual_job_tenant_id_id_branch_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ]
         }
       },
       "policies": {},
@@ -2546,6 +2584,1110 @@
         "commission_accrual_job_processed_check": {
           "name": "commission_accrual_job_processed_check",
           "value": "(\"commission_accrual_job\".\"status\" = 'done') = (\"commission_accrual_job\".\"processed_at\" is not null)"
+        },
+        "commission_accrual_job_outcome_check": {
+          "name": "commission_accrual_job_outcome_check",
+          "value": "(\"commission_accrual_job\".\"outcome\" is null or \"commission_accrual_job\".\"outcome\" in ('accrued', 'no_salesperson', 'nothing_to_reverse', 'reversal_off'))\n          and (\"commission_accrual_job\".\"status\" = 'done' or \"commission_accrual_job\".\"outcome\" is null)"
+        },
+        "commission_accrual_job_paid_before_check": {
+          "name": "commission_accrual_job_paid_before_check",
+          "value": "\"commission_accrual_job\".\"paid_before_vnd\" is null\n          or (\"commission_accrual_job\".\"event\" = 'refund_recorded' and \"commission_accrual_job\".\"paid_before_vnd\" between 1 and 999999999999)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.commission_line": {
+      "name": "commission_line",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sales_user_id": {
+          "name": "sales_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_id": {
+          "name": "enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refund_id": {
+          "name": "refund_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accrual_job_id": {
+          "name": "accrual_job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "statement_id": {
+          "name": "statement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "earned_on": {
+          "name": "earned_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_vnd": {
+          "name": "base_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_vnd": {
+          "name": "amount_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_kind": {
+          "name": "enrolment_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "percent_rule_id": {
+          "name": "percent_rule_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "percent_bp": {
+          "name": "percent_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fixed_rule_id": {
+          "name": "fixed_rule_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fixed_vnd": {
+          "name": "fixed_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "commission_line_tenant_branch_earned_idx": {
+          "name": "commission_line_tenant_branch_earned_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "earned_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_line_tenant_sales_user_earned_idx": {
+          "name": "commission_line_tenant_sales_user_earned_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sales_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "earned_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_line_tenant_enrolment_idx": {
+          "name": "commission_line_tenant_enrolment_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_line_tenant_accrual_job_idx": {
+          "name": "commission_line_tenant_accrual_job_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "accrual_job_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_line_tenant_statement_idx": {
+          "name": "commission_line_tenant_statement_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "statement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"commission_line\".\"statement_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_line_tenant_percent_rule_idx": {
+          "name": "commission_line_tenant_percent_rule_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "percent_rule_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"commission_line\".\"percent_rule_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_line_tenant_fixed_rule_idx": {
+          "name": "commission_line_tenant_fixed_rule_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "fixed_rule_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"commission_line\".\"fixed_rule_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "commission_line_tenant_id_tenant_id_fk": {
+          "name": "commission_line_tenant_id_tenant_id_fk",
+          "tableFrom": "commission_line",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "commission_line_enrolment_fk": {
+          "name": "commission_line_enrolment_fk",
+          "tableFrom": "commission_line",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "enrolment_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_line_sales_user_fk": {
+          "name": "commission_line_sales_user_fk",
+          "tableFrom": "commission_line",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "sales_user_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_line_payment_fk": {
+          "name": "commission_line_payment_fk",
+          "tableFrom": "commission_line",
+          "tableTo": "payment",
+          "columnsFrom": [
+            "tenant_id",
+            "payment_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_line_refund_fk": {
+          "name": "commission_line_refund_fk",
+          "tableFrom": "commission_line",
+          "tableTo": "refund",
+          "columnsFrom": [
+            "tenant_id",
+            "refund_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_line_accrual_job_fk": {
+          "name": "commission_line_accrual_job_fk",
+          "tableFrom": "commission_line",
+          "tableTo": "commission_accrual_job",
+          "columnsFrom": [
+            "tenant_id",
+            "accrual_job_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_line_statement_fk": {
+          "name": "commission_line_statement_fk",
+          "tableFrom": "commission_line",
+          "tableTo": "commission_statement",
+          "columnsFrom": [
+            "tenant_id",
+            "statement_id",
+            "branch_id",
+            "sales_user_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "sales_user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "commission_line_percent_rule_fk": {
+          "name": "commission_line_percent_rule_fk",
+          "tableFrom": "commission_line",
+          "tableTo": "commission_rule",
+          "columnsFrom": [
+            "tenant_id",
+            "percent_rule_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_line_fixed_rule_fk": {
+          "name": "commission_line_fixed_rule_fk",
+          "tableFrom": "commission_line",
+          "tableTo": "commission_rule",
+          "columnsFrom": [
+            "tenant_id",
+            "fixed_rule_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "commission_line_tenant_payment_kind_key": {
+          "name": "commission_line_tenant_payment_kind_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "payment_id",
+            "kind"
+          ]
+        },
+        "commission_line_tenant_refund_user_key": {
+          "name": "commission_line_tenant_refund_user_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "refund_id",
+            "sales_user_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "commission_line_kind_check": {
+          "name": "commission_line_kind_check",
+          "value": "\"commission_line\".\"kind\" in ('payment', 'payment_void', 'refund')"
+        },
+        "commission_line_subject_check": {
+          "name": "commission_line_subject_check",
+          "value": "(\"commission_line\".\"kind\" in ('payment', 'payment_void') and \"commission_line\".\"payment_id\" is not null and \"commission_line\".\"refund_id\" is null)\n          or (\"commission_line\".\"kind\" = 'refund' and \"commission_line\".\"refund_id\" is not null and \"commission_line\".\"payment_id\" is null)"
+        },
+        "commission_line_sign_check": {
+          "name": "commission_line_sign_check",
+          "value": "\"commission_line\".\"base_vnd\" between -999999999999 and 999999999999 and \"commission_line\".\"amount_vnd\" between -999999999999 and 999999999999\n          and ((\"commission_line\".\"kind\" = 'payment' and \"commission_line\".\"base_vnd\" > 0 and \"commission_line\".\"amount_vnd\" >= 0)\n               or (\"commission_line\".\"kind\" <> 'payment' and \"commission_line\".\"base_vnd\" <= 0 and \"commission_line\".\"amount_vnd\" <= 0))"
+        },
+        "commission_line_enrolment_kind_check": {
+          "name": "commission_line_enrolment_kind_check",
+          "value": "\"commission_line\".\"enrolment_kind\" in ('new', 'renewal')"
+        },
+        "commission_line_rules_check": {
+          "name": "commission_line_rules_check",
+          "value": "(\"commission_line\".\"percent_rule_id\" is null) = (\"commission_line\".\"percent_bp\" is null)\n          and (\"commission_line\".\"percent_bp\" is null or \"commission_line\".\"percent_bp\" between 1 and 10000)\n          and (\"commission_line\".\"fixed_rule_id\" is null) = (\"commission_line\".\"fixed_vnd\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.commission_rule": {
+      "name": "commission_rule",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "course_id": {
+          "name": "course_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "enrolment_kind": {
+          "name": "enrolment_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'any'"
+        },
+        "percent_bp": {
+          "name": "percent_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount_vnd": {
+          "name": "amount_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "threshold_vnd": {
+          "name": "threshold_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "from_month": {
+          "name": "from_month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_month": {
+          "name": "to_month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "commission_rule_tenant_branch_kind_idx": {
+          "name": "commission_rule_tenant_branch_kind_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "from_month",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_rule_tenant_course_idx": {
+          "name": "commission_rule_tenant_course_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "course_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"commission_rule\".\"course_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_rule_tenant_created_by_idx": {
+          "name": "commission_rule_tenant_created_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"commission_rule\".\"created_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "commission_rule_tenant_id_tenant_id_fk": {
+          "name": "commission_rule_tenant_id_tenant_id_fk",
+          "tableFrom": "commission_rule",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "commission_rule_branch_fk": {
+          "name": "commission_rule_branch_fk",
+          "tableFrom": "commission_rule",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_rule_course_fk": {
+          "name": "commission_rule_course_fk",
+          "tableFrom": "commission_rule",
+          "tableTo": "course",
+          "columnsFrom": [
+            "tenant_id",
+            "course_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_rule_created_by_fk": {
+          "name": "commission_rule_created_by_fk",
+          "tableFrom": "commission_rule",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "commission_rule_tenant_id_id_key": {
+          "name": "commission_rule_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "commission_rule_tenant_id_id_branch_id_key": {
+          "name": "commission_rule_tenant_id_id_branch_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "commission_rule_kind_check": {
+          "name": "commission_rule_kind_check",
+          "value": "\"commission_rule\".\"kind\" in ('percent', 'fixed_per_enrolment', 'tier_bonus')"
+        },
+        "commission_rule_enrolment_kind_check": {
+          "name": "commission_rule_enrolment_kind_check",
+          "value": "\"commission_rule\".\"enrolment_kind\" in ('any', 'new', 'renewal')"
+        },
+        "commission_rule_months_check": {
+          "name": "commission_rule_months_check",
+          "value": "extract(day from \"commission_rule\".\"from_month\") = 1\n          and (\"commission_rule\".\"to_month\" is null or (extract(day from \"commission_rule\".\"to_month\") = 1 and \"commission_rule\".\"to_month\" >= \"commission_rule\".\"from_month\"))"
+        },
+        "commission_rule_shape_check": {
+          "name": "commission_rule_shape_check",
+          "value": "(\"commission_rule\".\"kind\" = 'percent' and \"commission_rule\".\"percent_bp\" between 1 and 10000 and \"commission_rule\".\"amount_vnd\" is null and \"commission_rule\".\"threshold_vnd\" is null)\n          or (\"commission_rule\".\"kind\" = 'fixed_per_enrolment' and \"commission_rule\".\"percent_bp\" is null and \"commission_rule\".\"amount_vnd\" between 1 and 999999999999\n              and \"commission_rule\".\"threshold_vnd\" is null)\n          or (\"commission_rule\".\"kind\" = 'tier_bonus' and \"commission_rule\".\"course_id\" is null and \"commission_rule\".\"enrolment_kind\" = 'any'\n              and \"commission_rule\".\"threshold_vnd\" between 0 and 999999999999\n              and ((\"commission_rule\".\"percent_bp\" between 1 and 10000 and \"commission_rule\".\"amount_vnd\" is null)\n                   or (\"commission_rule\".\"percent_bp\" is null and \"commission_rule\".\"amount_vnd\" between 1 and 999999999999)))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.commission_statement": {
+      "name": "commission_statement",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sales_user_id": {
+          "name": "sales_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "period_month": {
+          "name": "period_month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "tier_bonus_vnd": {
+          "name": "tier_bonus_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "tier_rule_id": {
+          "name": "tier_rule_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_by": {
+          "name": "approved_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_at": {
+          "name": "approved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "commission_statement_tenant_sales_user_month_idx": {
+          "name": "commission_statement_tenant_sales_user_month_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sales_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "period_month",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_statement_tenant_tier_rule_idx": {
+          "name": "commission_statement_tenant_tier_rule_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "tier_rule_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"commission_statement\".\"tier_rule_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_statement_tenant_approved_by_idx": {
+          "name": "commission_statement_tenant_approved_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "approved_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"commission_statement\".\"approved_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_statement_tenant_created_by_idx": {
+          "name": "commission_statement_tenant_created_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"commission_statement\".\"created_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "commission_statement_tenant_id_tenant_id_fk": {
+          "name": "commission_statement_tenant_id_tenant_id_fk",
+          "tableFrom": "commission_statement",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "commission_statement_branch_fk": {
+          "name": "commission_statement_branch_fk",
+          "tableFrom": "commission_statement",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_statement_sales_user_fk": {
+          "name": "commission_statement_sales_user_fk",
+          "tableFrom": "commission_statement",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "sales_user_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_statement_tier_rule_fk": {
+          "name": "commission_statement_tier_rule_fk",
+          "tableFrom": "commission_statement",
+          "tableTo": "commission_rule",
+          "columnsFrom": [
+            "tenant_id",
+            "tier_rule_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_statement_approved_by_fk": {
+          "name": "commission_statement_approved_by_fk",
+          "tableFrom": "commission_statement",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "approved_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commission_statement_created_by_fk": {
+          "name": "commission_statement_created_by_fk",
+          "tableFrom": "commission_statement",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "commission_statement_tenant_id_id_key": {
+          "name": "commission_statement_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "commission_statement_tenant_id_id_branch_user_key": {
+          "name": "commission_statement_tenant_id_id_branch_user_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "sales_user_id"
+          ]
+        },
+        "commission_statement_tenant_branch_user_month_key": {
+          "name": "commission_statement_tenant_branch_user_month_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "branch_id",
+            "sales_user_id",
+            "period_month"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "commission_statement_month_check": {
+          "name": "commission_statement_month_check",
+          "value": "extract(day from \"commission_statement\".\"period_month\") = 1"
+        },
+        "commission_statement_status_check": {
+          "name": "commission_statement_status_check",
+          "value": "\"commission_statement\".\"status\" in ('draft', 'approved')"
+        },
+        "commission_statement_approved_check": {
+          "name": "commission_statement_approved_check",
+          "value": "(\"commission_statement\".\"status\" = 'approved') = (\"commission_statement\".\"approved_at\" is not null)\n          and (\"commission_statement\".\"status\" = 'approved') = (\"commission_statement\".\"approved_by\" is not null)"
+        },
+        "commission_statement_tier_bonus_check": {
+          "name": "commission_statement_tier_bonus_check",
+          "value": "\"commission_statement\".\"tier_bonus_vnd\" between 0 and 999999999999 and (\"commission_statement\".\"tier_bonus_vnd\" = 0 or \"commission_statement\".\"tier_rule_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -3279,6 +4421,335 @@
       },
       "isRLSEnabled": false
     },
+    "public.discount_request": {
+      "name": "discount_request",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_id": {
+          "name": "enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_amount_vnd": {
+          "name": "requested_amount_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposed_by": {
+          "name": "proposed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "decided_by": {
+          "name": "decided_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_amount_vnd": {
+          "name": "decided_amount_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decision_note": {
+          "name": "decision_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price_revision": {
+          "name": "price_revision",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "discount_request_tenant_enrolment_idx": {
+          "name": "discount_request_tenant_enrolment_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "discount_request_tenant_enrolment_pending_key": {
+          "name": "discount_request_tenant_enrolment_pending_key",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"discount_request\".\"status\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "discount_request_tenant_branch_status_idx": {
+          "name": "discount_request_tenant_branch_status_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "discount_request_tenant_proposed_by_idx": {
+          "name": "discount_request_tenant_proposed_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "proposed_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "discount_request_tenant_decided_by_idx": {
+          "name": "discount_request_tenant_decided_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "decided_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"discount_request\".\"decided_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "discount_request_tenant_id_tenant_id_fk": {
+          "name": "discount_request_tenant_id_tenant_id_fk",
+          "tableFrom": "discount_request",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "discount_request_enrolment_fk": {
+          "name": "discount_request_enrolment_fk",
+          "tableFrom": "discount_request",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "enrolment_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "discount_request_price_fk": {
+          "name": "discount_request_price_fk",
+          "tableFrom": "discount_request",
+          "tableTo": "enrolment_price",
+          "columnsFrom": [
+            "tenant_id",
+            "enrolment_id",
+            "price_revision"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "enrolment_id",
+            "revision"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "discount_request_proposed_by_fk": {
+          "name": "discount_request_proposed_by_fk",
+          "tableFrom": "discount_request",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "proposed_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "discount_request_decided_by_fk": {
+          "name": "discount_request_decided_by_fk",
+          "tableFrom": "discount_request",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "decided_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "discount_request_requested_amount_vnd_check": {
+          "name": "discount_request_requested_amount_vnd_check",
+          "value": "\"discount_request\".\"requested_amount_vnd\" between 1 and 999999999999"
+        },
+        "discount_request_reason_check": {
+          "name": "discount_request_reason_check",
+          "value": "char_length(btrim(\"discount_request\".\"reason\")) between 1 and 500"
+        },
+        "discount_request_status_check": {
+          "name": "discount_request_status_check",
+          "value": "\"discount_request\".\"status\" in ('pending', 'approved', 'declined', 'withdrawn')"
+        },
+        "discount_request_decision_check": {
+          "name": "discount_request_decision_check",
+          "value": "(\"discount_request\".\"status\" = 'pending') = (\"discount_request\".\"decided_at\" is null)\n          and (\"discount_request\".\"status\" = 'pending' or \"discount_request\".\"decided_by\" is not null)\n          and (\"discount_request\".\"status\" = 'approved') = (\"discount_request\".\"decided_amount_vnd\" is not null)\n          and (\"discount_request\".\"decided_amount_vnd\" is null or \"discount_request\".\"decided_amount_vnd\" between 1 and 999999999999)\n          and (\"discount_request\".\"decision_note\" is null or char_length(btrim(\"discount_request\".\"decision_note\")) between 1 and 500)\n          and (\"discount_request\".\"status\" <> 'declined' or \"discount_request\".\"decision_note\" is not null)\n          and (\"discount_request\".\"price_revision\" is null or \"discount_request\".\"status\" = 'approved')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.enrolment": {
       "name": "enrolment",
       "schema": "",
@@ -3876,6 +5347,303 @@
         "enrolment_discount_amount_vnd_check": {
           "name": "enrolment_discount_amount_vnd_check",
           "value": "\"enrolment_discount\".\"amount_vnd\" > 0 and \"enrolment_discount\".\"amount_vnd\" < 1000000000000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.enrolment_gift": {
+      "name": "enrolment_gift",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_id": {
+          "name": "enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value_vnd": {
+          "name": "value_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "promotion_id": {
+          "name": "promotion_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voucher_id": {
+          "name": "voucher_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "given_at": {
+          "name": "given_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "enrolment_gift_tenant_enrolment_idx": {
+          "name": "enrolment_gift_tenant_enrolment_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "enrolment_gift_tenant_branch_created_idx": {
+          "name": "enrolment_gift_tenant_branch_created_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "enrolment_gift_tenant_promotion_idx": {
+          "name": "enrolment_gift_tenant_promotion_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "promotion_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"enrolment_gift\".\"promotion_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "enrolment_gift_tenant_voucher_idx": {
+          "name": "enrolment_gift_tenant_voucher_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "voucher_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"enrolment_gift\".\"voucher_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "enrolment_gift_tenant_created_by_idx": {
+          "name": "enrolment_gift_tenant_created_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"enrolment_gift\".\"created_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "enrolment_gift_tenant_id_tenant_id_fk": {
+          "name": "enrolment_gift_tenant_id_tenant_id_fk",
+          "tableFrom": "enrolment_gift",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "enrolment_gift_enrolment_fk": {
+          "name": "enrolment_gift_enrolment_fk",
+          "tableFrom": "enrolment_gift",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "enrolment_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "enrolment_gift_promotion_fk": {
+          "name": "enrolment_gift_promotion_fk",
+          "tableFrom": "enrolment_gift",
+          "tableTo": "promotion",
+          "columnsFrom": [
+            "tenant_id",
+            "promotion_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "enrolment_gift_voucher_fk": {
+          "name": "enrolment_gift_voucher_fk",
+          "tableFrom": "enrolment_gift",
+          "tableTo": "voucher",
+          "columnsFrom": [
+            "tenant_id",
+            "voucher_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "enrolment_gift_created_by_fk": {
+          "name": "enrolment_gift_created_by_fk",
+          "tableFrom": "enrolment_gift",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "enrolment_gift_description_check": {
+          "name": "enrolment_gift_description_check",
+          "value": "char_length(btrim(\"enrolment_gift\".\"description\")) between 1 and 200"
+        },
+        "enrolment_gift_value_vnd_check": {
+          "name": "enrolment_gift_value_vnd_check",
+          "value": "\"enrolment_gift\".\"value_vnd\" is null or \"enrolment_gift\".\"value_vnd\" between 0 and 999999999999"
         }
       },
       "isRLSEnabled": false
@@ -11198,6 +12966,332 @@
       },
       "isRLSEnabled": false
     },
+    "public.referral": {
+      "name": "referral",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "referring_guardian_id": {
+          "name": "referring_guardian_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'recorded'"
+        },
+        "reward_kind": {
+          "name": "reward_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reward_value_vnd": {
+          "name": "reward_value_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reward_note": {
+          "name": "reward_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rewarded_at": {
+          "name": "rewarded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rewarded_by": {
+          "name": "rewarded_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "referral_tenant_branch_status_idx": {
+          "name": "referral_tenant_branch_status_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "referral_tenant_referring_guardian_idx": {
+          "name": "referral_tenant_referring_guardian_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "referring_guardian_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "referral_tenant_rewarded_by_idx": {
+          "name": "referral_tenant_rewarded_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "rewarded_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"referral\".\"rewarded_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "referral_tenant_created_by_idx": {
+          "name": "referral_tenant_created_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"referral\".\"created_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "referral_tenant_id_tenant_id_fk": {
+          "name": "referral_tenant_id_tenant_id_fk",
+          "tableFrom": "referral",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "referral_branch_fk": {
+          "name": "referral_branch_fk",
+          "tableFrom": "referral",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "referral_lead_fk": {
+          "name": "referral_lead_fk",
+          "tableFrom": "referral",
+          "tableTo": "lead",
+          "columnsFrom": [
+            "tenant_id",
+            "student_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "student_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "referral_referring_guardian_fk": {
+          "name": "referral_referring_guardian_fk",
+          "tableFrom": "referral",
+          "tableTo": "guardian",
+          "columnsFrom": [
+            "tenant_id",
+            "referring_guardian_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "referral_rewarded_by_fk": {
+          "name": "referral_rewarded_by_fk",
+          "tableFrom": "referral",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "rewarded_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "referral_created_by_fk": {
+          "name": "referral_created_by_fk",
+          "tableFrom": "referral",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "referral_tenant_id_id_key": {
+          "name": "referral_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "referral_tenant_student_key": {
+          "name": "referral_tenant_student_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "student_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "referral_status_check": {
+          "name": "referral_status_check",
+          "value": "\"referral\".\"status\" in ('recorded', 'rewarded')"
+        },
+        "referral_reward_check": {
+          "name": "referral_reward_check",
+          "value": "(\"referral\".\"reward_kind\" is null or \"referral\".\"reward_kind\" in ('discount', 'gift'))\n          and (\"referral\".\"reward_value_vnd\" is null or \"referral\".\"reward_value_vnd\" between 0 and 999999999999)\n          and (\"referral\".\"reward_note\" is null or char_length(\"referral\".\"reward_note\") between 1 and 500)\n          and (\"referral\".\"status\" = 'rewarded'\n               or (\"referral\".\"reward_kind\" is null and \"referral\".\"reward_value_vnd\" is null and \"referral\".\"reward_note\" is null))\n          and (\"referral\".\"status\" = 'recorded' or \"referral\".\"reward_kind\" is not null)\n          and (\"referral\".\"reward_kind\" is distinct from 'discount' or \"referral\".\"reward_value_vnd\" > 0)\n          and (\"referral\".\"reward_kind\" is distinct from 'gift' or \"referral\".\"reward_note\" is not null)"
+        },
+        "referral_rewarded_check": {
+          "name": "referral_rewarded_check",
+          "value": "(\"referral\".\"status\" = 'rewarded') = (\"referral\".\"rewarded_at\" is not null)\n          and (\"referral\".\"status\" = 'rewarded' or \"referral\".\"rewarded_by\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.refund": {
       "name": "refund",
       "schema": "",
@@ -11735,6 +13829,219 @@
         "room_name_check": {
           "name": "room_name_check",
           "value": "btrim(\"room\".\"name\") <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sales_target": {
+      "name": "sales_target",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sales_user_id": {
+          "name": "sales_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revenue_target_vnd": {
+          "name": "revenue_target_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "enrolment_target": {
+          "name": "enrolment_target",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "sales_target_tenant_sales_user_month_idx": {
+          "name": "sales_target_tenant_sales_user_month_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sales_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "month",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"sales_target\".\"sales_user_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sales_target_tenant_updated_by_idx": {
+          "name": "sales_target_tenant_updated_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"sales_target\".\"updated_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sales_target_tenant_id_tenant_id_fk": {
+          "name": "sales_target_tenant_id_tenant_id_fk",
+          "tableFrom": "sales_target",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sales_target_branch_fk": {
+          "name": "sales_target_branch_fk",
+          "tableFrom": "sales_target",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_target_sales_user_fk": {
+          "name": "sales_target_sales_user_fk",
+          "tableFrom": "sales_target",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "sales_user_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_target_updated_by_fk": {
+          "name": "sales_target_updated_by_fk",
+          "tableFrom": "sales_target",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "updated_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sales_target_tenant_branch_month_user_key": {
+          "name": "sales_target_tenant_branch_month_user_key",
+          "nullsNotDistinct": true,
+          "columns": [
+            "tenant_id",
+            "branch_id",
+            "month",
+            "sales_user_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "sales_target_month_check": {
+          "name": "sales_target_month_check",
+          "value": "extract(day from \"sales_target\".\"month\") = 1"
+        },
+        "sales_target_values_check": {
+          "name": "sales_target_values_check",
+          "value": "(\"sales_target\".\"revenue_target_vnd\" is not null or \"sales_target\".\"enrolment_target\" is not null)\n          and (\"sales_target\".\"revenue_target_vnd\" is null or \"sales_target\".\"revenue_target_vnd\" between 0 and 999999999999)\n          and (\"sales_target\".\"enrolment_target\" is null or \"sales_target\".\"enrolment_target\" between 0 and 100000)"
         }
       },
       "isRLSEnabled": false
@@ -14409,6 +16716,263 @@
         "user_credential_password_hash_check": {
           "name": "user_credential_password_hash_check",
           "value": "btrim(\"user_credential\".\"password_hash\") <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.voucher": {
+      "name": "voucher",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "discount_type": {
+          "name": "discount_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "percent_bp": {
+          "name": "percent_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount_vnd": {
+          "name": "amount_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_on": {
+          "name": "expires_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "usage_limit": {
+          "name": "usage_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "used_count": {
+          "name": "used_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "voucher_tenant_branch_status_idx": {
+          "name": "voucher_tenant_branch_status_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expires_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "voucher_tenant_created_by_idx": {
+          "name": "voucher_tenant_created_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"voucher\".\"created_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "voucher_tenant_id_tenant_id_fk": {
+          "name": "voucher_tenant_id_tenant_id_fk",
+          "tableFrom": "voucher",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "voucher_branch_fk": {
+          "name": "voucher_branch_fk",
+          "tableFrom": "voucher",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "voucher_created_by_fk": {
+          "name": "voucher_created_by_fk",
+          "tableFrom": "voucher",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "voucher_tenant_id_id_key": {
+          "name": "voucher_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "voucher_tenant_id_id_branch_id_key": {
+          "name": "voucher_tenant_id_id_branch_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ]
+        },
+        "voucher_tenant_code_key": {
+          "name": "voucher_tenant_code_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "code"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "voucher_code_check": {
+          "name": "voucher_code_check",
+          "value": "\"voucher\".\"code\" ~ '^[A-Z0-9][A-Z0-9-]{1,30}[A-Z0-9]$'"
+        },
+        "voucher_discount_type_check": {
+          "name": "voucher_discount_type_check",
+          "value": "\"voucher\".\"discount_type\" in ('percent', 'amount')"
+        },
+        "voucher_value_check": {
+          "name": "voucher_value_check",
+          "value": "(\"voucher\".\"discount_type\" = 'percent' and \"voucher\".\"amount_vnd\" is null and \"voucher\".\"percent_bp\" between 1 and 10000)\n          or (\"voucher\".\"discount_type\" = 'amount' and \"voucher\".\"percent_bp\" is null and \"voucher\".\"amount_vnd\" > 0 and \"voucher\".\"amount_vnd\" < 1000000000000)"
+        },
+        "voucher_usage_check": {
+          "name": "voucher_usage_check",
+          "value": "\"voucher\".\"usage_limit\" between 1 and 1000000 and \"voucher\".\"used_count\" >= 0 and \"voucher\".\"used_count\" <= \"voucher\".\"usage_limit\""
+        },
+        "voucher_status_check": {
+          "name": "voucher_status_check",
+          "value": "\"voucher\".\"status\" in ('active', 'withdrawn')"
         }
       },
       "isRLSEnabled": false

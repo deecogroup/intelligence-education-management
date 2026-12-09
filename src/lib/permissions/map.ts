@@ -23,7 +23,7 @@ export const PERMISSION_RESOURCES = [
   "enrolments",
   /**
    * Going ahead with a new enrolment of a student with overdue tuition (issue #120, defaults row
-   * 140). Owner and branch manager of the student's branch; same as enrolment_overdue_guard (0056).
+   * 143). Owner and branch manager of the student's branch; same as enrolment_overdue_guard (0056).
    */
   "overdue_override",
   /** Tuition and payments: prices, fees, payments, receipts, refunds. Restricted. */

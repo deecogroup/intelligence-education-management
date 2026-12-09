@@ -20,6 +20,16 @@ export const OVERDUE_SYNC_QUEUE = "tuition.overdue_sync";
 /** 00:30 in OVERDUE_SYNC_TZ, after the day has turned over for the center. */
 export const OVERDUE_SYNC_CRON = "30 0 * * *";
 export const OVERDUE_SYNC_TZ = "Asia/Ho_Chi_Minh";
+/**
+ * Scheduled every five minutes (issue #117, architecture.md §4 "Migrated: referrals, vouchers,
+ * discount requests, targets and commission"): per active tenant, as the system actor, turns
+ * pending commission accrual requests (written with payments, voids and refunds) into commission
+ * lines. No job data: the tenants and requests are read when the job runs.
+ */
+export const COMMISSION_ACCRUAL_QUEUE = "commission.accrue";
+export const COMMISSION_ACCRUAL_CRON = "*/5 * * * *";
+/** Requests handled per tenant per transaction; the rest wait for the next run. */
+export const COMMISSION_ACCRUAL_BATCH = 500;
 
 /**
  * Queue options. Retries of a channel failure (1, 5, 30 minutes, #80 AC5) are NOT pg-boss
@@ -53,6 +63,14 @@ export const QUEUES = {
     retryDelay: 300,
     expireInSeconds: 1800,
     deleteAfterSeconds: 7 * 24 * 3600,
+  },
+  [COMMISSION_ACCRUAL_QUEUE]: {
+    policy: "singleton",
+    // No pg-boss retry: the next run five minutes later picks up whatever is still pending, and
+    // the accrual is idempotent (a done request is never handled twice).
+    retryLimit: 0,
+    expireInSeconds: 600,
+    deleteAfterSeconds: 24 * 3600,
   },
 } as const satisfies Record<string, Omit<Queue, "name">>;
 

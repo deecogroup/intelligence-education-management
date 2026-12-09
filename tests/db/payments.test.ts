@@ -20,6 +20,7 @@ import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { getTuitionStatus, recordPayment, voidPayment as voidPaymentService } from "@/modules/records/payments";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
+import { DOWN_0056, ROLLBACK_0056_0055 } from "./rollback-0055";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -323,14 +324,14 @@ describe("app_record_payment (AC3, AC5, AC6)", () => {
       );
       const commissionTables = await rows<{ n: number }>(
         tx,
-        sql`select count(*)::int as n from information_schema.tables where table_name in ('commission_line', 'commission_statement')`,
+        sql`select count(*)::int as n from commission_line where payment_id = ${p.payment_id}`,
       );
       return { p, row, jobs, commissionTables };
     });
     expect(r.p).toMatchObject({ replayed: false, receipt_number: expect.stringMatching(new RegExp(`^${CODE[B1]}-${YEAR}-\\d{5}$`)) });
     expect(r.row).toEqual({ recorded_by: userId(role), amount_vnd: "300000", method: "card", branch_id: B1 });
     expect(r.jobs).toEqual([{ event: "payment_recorded", status: "pending", processed_at: null }]);
-    // Commission is not written in the user's transaction (there is no commission table yet).
+    // Commission is not written in the user's transaction: the accrual job (system actor) writes it later.
     expect(r.commissionTables).toEqual([{ n: 0 }]);
   });
 
@@ -752,11 +753,15 @@ describe("app_tuition_status (getTuitionStatus, AC5)", () => {
 
 describe("commission_accrual_job (AC6): completed by the system actor only", () => {
   it("the system job marks a request done (processed_at stamped); it cannot go back to pending", async () => {
-    const r = await asSystem(async (tx) => {
+    // The seed's own requests are already done (accrued by the seed, 0055): a new payment at
+    // branch 1 queues a pending one, then the same transaction switches to the system actor.
+    const r = await inRollback(ctx("accountant"), async (tx) => {
+      await tx.execute(record(PAY1.enrolmentId, 100_000));
+      await setRequestContext(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
       const done = await rows<{ status: string; stamped: boolean }>(
         tx,
         sql`update commission_accrual_job set status = 'done', processed_at = '2000-01-01'
-            where branch_id = ${B1} returning status, processed_at > now() - interval '1 minute' as stamped`,
+            where branch_id = ${B1} and status = 'pending' returning status, processed_at > now() - interval '1 minute' as stamped`,
       );
       const back = await fails(tx, sql`update commission_accrual_job set status = 'pending' where branch_id = ${B1}`);
       const moved = await fails(tx, sql`update commission_accrual_job set event = 'payment_voided' where branch_id = ${B2}`);
@@ -848,7 +853,6 @@ describe("rollback of 0032 (drizzle/down/0032_payments.sql)", () => {
   // 0048 (payment imports) references payment from import_row: roll it back first, as
   // `pnpm db:rollback` would (newest first).
   const down0048 = readFileSync(path.join(DIR, "down", "0048_payment_import.sql"), "utf8");
-
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     let out: T | Error = new Error("not run");
@@ -883,10 +887,11 @@ describe("rollback of 0032 (drizzle/down/0032_payments.sql)", () => {
       (await tx`select count(*)::int as n from pg_class where relname in
                 ('payment_schedule', 'payment', 'receipt', 'receipt_counter', 'commission_accrual_job') and relkind = 'r'`)[0].n;
     const r = await ownerRolledBack(async (tx) => {
+      await dropAuditRowsOutside(tx, [DOWN_0056, down0048, downSql]);
+      await tx.unsafe(ROLLBACK_0056_0055); // newest first: 0056, then 0055
       await tx.unsafe(`ALTER TABLE commission_accrual_job NO FORCE ROW LEVEL SECURITY; DELETE FROM commission_accrual_job;
                        ALTER TABLE receipt NO FORCE ROW LEVEL SECURITY; DELETE FROM receipt;
                        ALTER TABLE payment NO FORCE ROW LEVEL SECURITY; DELETE FROM payment;`);
-      await dropAuditRowsOutside(tx, [down0048, downSql]);
       await tx.unsafe(down0048);
       await tx.unsafe(downSql);
       const down = await tables(tx);

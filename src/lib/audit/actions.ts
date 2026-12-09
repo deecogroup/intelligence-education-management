@@ -495,7 +495,7 @@ export type PriceOverrideReasonCode = (typeof PRICE_OVERRIDE_REASON_CODES)[numbe
 
 /**
  * Why an owner or branch manager enrolled a student despite overdue tuition
- * (`enrolment.overdue_override` metadata.reasonCode, issue #120 AC2, defaults row 140). A code,
+ * (`enrolment.overdue_override` metadata.reasonCode, issue #120 AC2, defaults row 143). A code,
  * never free text (the audit sanitiser keeps no free text); TypeScript only. The database guard
  * requires a reasonCode key on the entry, not a particular value. Labels: glossary (ux-content).
  */

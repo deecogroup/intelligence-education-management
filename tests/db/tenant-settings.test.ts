@@ -327,6 +327,41 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
+  // These three (0055) never raise: two run inside row policies and one inside the accrual job,
+  // where an error would refuse every read or stall the tenant's accrual. A value the registry
+  // accepts reads as itself; any other value reads as the registry default.
+  it("sales.targets_branch_manager_edit, commission.sales_see_rules (JSON booleans) and commission.refund_reversal (0055): invalid reads as the default", async () => {
+    const booleans = [true, false, "true", 1, 0, null, [], {}];
+    const cases = [
+      { key: "sales.targets_branch_manager_edit", values: booleans, fn: "app_sales_targets_branch_manager_edit" },
+      { key: "commission.sales_see_rules", values: booleans, fn: "app_commission_sales_see_rules" },
+      {
+        key: "commission.refund_reversal",
+        values: ["proportional", "none", "full", "NONE", true, 1, null, ["none"]],
+        fn: "app_commission_refund_reversal",
+      },
+    ] as const;
+    // refund_reversal has no EXECUTE for the app role (definer-internal): read as the owner role.
+    const r = await rolledBack(
+      ownerCtx,
+      async (tx) => {
+        const out: { key: string; value: unknown; got: unknown; want: unknown }[] = [];
+        for (const c of cases) {
+          for (const value of c.values) {
+            await put(tx, A.id, c.key, value);
+            const [row] = await rows<{ v: unknown }>(tx, sql`select ${sql.identifier(c.fn)}() as v`);
+            const parsed = parseSettingValue(c.key, value);
+            out.push({ key: c.key, value, got: row.v, want: parsed.ok ? parsed.value : def(c.key).default });
+          }
+        }
+        return out;
+      },
+      owner.db,
+    );
+    expect(r.length).toBe(24);
+    for (const x of r) expect(x.got, `${x.key} ${JSON.stringify(x.value)}`).toEqual(x.want);
+  });
+
   it("payments.backdate_note_days", async () => {
     agree(
       await probe(
