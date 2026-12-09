@@ -250,6 +250,33 @@ describe("app_pay_build_statements: the first calculation (#142 AC1, AC2, AC4, A
     expect(r.built).toEqual([expect.objectContaining({ teacher_id: T2, branch_id: B1, outcome: "created", total_vnd: 7 * want })]);
   });
 
+  it("the month is the tenant's local month: 2026-11-30 17:30Z (1 Dec local) is left out, 2026-10-31 17:30Z (1 Nov local) is in", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const [late, early] = await novemberSessions(tx, "taught", sql`branch_id = ${B1} and teacher_id = ${T1} and substitute_teacher_id is null`);
+      // Keep each session's length; taught_at at the new end (class_session_taught_at_check).
+      const move = (id: string, startsAt: string) =>
+        tx.execute(sql`update class_session
+                          set ends_at = ${startsAt}::timestamptz + (ends_at - starts_at),
+                              taught_at = ${startsAt}::timestamptz + (ends_at - starts_at),
+                              starts_at = ${startsAt}::timestamptz
+                        where id = ${id}`);
+      await move(late.id, "2026-11-30T17:30:00Z");
+      await move(early.id, "2026-10-31T17:30:00Z");
+      const local = await rows<{ id: string; day: string }>(
+        tx,
+        sql`select id, to_char(starts_at at time zone ${TZ}, 'YYYY-MM-DD') as day from class_session where id in (${late.id}::uuid, ${early.id}::uuid)`,
+      );
+      await as(tx, ctx("hr"));
+      const period = await november(tx);
+      const built = byKey(await build(tx, period, T1));
+      return { late: late.id, early: early.id, local, built, lines: await linesOf(tx, period) };
+    });
+    expect(Object.fromEntries(r.local.map((x) => [x.id, x.day]))).toEqual({ [r.late]: "2026-12-01", [r.early]: "2026-11-01" });
+    expect(r.lines.some((l) => l.class_session_id === r.late)).toBe(false);
+    expect(r.lines.find((l) => l.class_session_id === r.early)).toMatchObject({ teacher_id: T1, branch_id: B1, kind: "session" });
+    expect(r.built["T1@B1"]).toMatchObject({ outcome: "created", session_line_count: 7, total_vnd: 7 * 250_000 });
+  });
+
   it("an unpriced statement cannot be approved; with a rate added and a recalculation it can (AC2)", async () => {
     const r = await inRollback(ctx("hr"), async (tx) => {
       const period = await november(tx);
@@ -468,7 +495,7 @@ describe("payroll_period.* and pay_statement.* audit entries are restricted as p
     const cats = await inRollback(ctx("owner"), (tx) =>
       rows<{ action: string; cat: string }>(
         tx,
-        sql`select a as action, app_audit_action_category(a) as cat from unnest(${sql.raw(`ARRAY[${ACTIONS_0091.map((a) => `'${a}'`).join(", ")}]`)}) a order by a`,
+        sql`select a as action, app_audit_action_category(a) as cat from unnest(${sql.raw(`ARRAY[${ACTIONS_0091.map((a) => `'${a}'`).join(", ")}]`)}) a order by a collate "C"`,
       ),
     );
     expect(cats).toEqual([...ACTIONS_0091].sort().map((action) => ({ action, cat: "pay" })));

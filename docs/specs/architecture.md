@@ -7129,7 +7129,7 @@ from `FOR SHARE` deadlocks two such transactions); moving a period to review is 
 - `getPayStatement(deps, ctx, { periodId, teacherId })`: the teacher's parts the caller reads, each
   with its lines by session start (session day and time, class name and branch from
   `class_session` / `class`, readable by the pay roles at their branches), adjustments last; an
-  unpriced line is flagged ("Chưa có mức lương") with a link to Teacher profile → Pay rates (#141).
+  unpriced line is flagged ("Chưa có đơn giá") with a link to Teacher profile → Pay rates (#141).
 - Pages: **Payroll** `/staff/payroll` (periods; "Mở kỳ lương" form), **Period**
   `/staff/payroll/[periodId]` (statements per teacher with flags, "Tính lương" for the period and per
   teacher, period status open / in review), **Statement** `/staff/payroll/[periodId]/teachers/[teacherId]`
