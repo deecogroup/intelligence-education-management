@@ -119,16 +119,17 @@ export function AssignLeadDialog({
     inFlight.current = true;
     setError(null);
     startTransition(async () => {
-      let result: Result<{ version: number }>;
+      let result: Result<{ version: number; unchanged?: boolean }>;
       try {
-        result = await assignLeadAction({ studentId, version, userId: choice === "none" ? null : choice, note });
+        result = await assignLeadAction({ studentId, version, userId: choice === "none" ? null : choice, note: choice === "auto" ? "" : note });
       } catch {
         result = { ok: false, error: { code: "internal" } };
       } finally {
         inFlight.current = false;
       }
       if (result.ok) {
-        toast.success(t("assign.saved"));
+        if (result.data.unchanged) toast.info(t("assign.unchanged"));
+        else toast.success(t("assign.saved"));
         setOpen(false);
         router.refresh();
         return;
@@ -173,6 +174,7 @@ export function AssignLeadDialog({
               </p>
             ) : null}
           </div>
+          {choice === "auto" ? null : (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${ids}-note`}>{t("assign.note")}</Label>
             <Textarea id={`${ids}-note`} rows={3} maxLength={LEAD_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} aria-describedby={`${ids}-note-hint`} data-testid="assign-note" />
@@ -180,6 +182,7 @@ export function AssignLeadDialog({
               {t("assign.noteHint")}
             </p>
           </div>
+          )}
           {generalError || fieldCode ? (
             <p className="text-sm text-destructive" role="alert" data-testid="assign-lead-error">
               {fieldCode ? te(fieldCode as never) : generalError!.code === "auth.forbidden" ? t("assign.forbidden") : te(generalError!.code as never)}

@@ -251,6 +251,8 @@ export async function createLead(
     const { code, constraint } = pgError(e);
     if (code === "23514" && constraint === "lead_source_retired")
       return invalid({ leadSourceId: "leads.source_retired" });
+    if (code === "23514" && constraint === "lead_assignee")
+      return invalid({ assignee: "leads.assignee_not_eligible" });
     if (isUnique(e, "lead_pkey")) return fail("conflict.stale");
     throw e;
   }
@@ -437,6 +439,8 @@ export async function assignLead(
     eventId: string | null;
     version: number;
     assignedUserId: string | null;
+    /** True when "auto" landed on the current salesperson: nothing changed, nothing was written. */
+    unchanged: boolean;
   }>
 > {
   authorize(ctx, "write", "leads", null, { entity: { type: "student" } });
@@ -475,6 +479,8 @@ export async function assignLead(
     });
   }
   if (input.userId === "auto") {
+    // The round-robin function takes no note: refuse one rather than drop it silently.
+    if (input.note !== null) return invalid({ note: "validation.invalid" });
     if ((await getTenantSetting(tx, "leads.assignment_mode")) !== "round_robin")
       return fail("leads.auto_assign_off");
   } else if (
@@ -554,6 +560,7 @@ export async function assignLead(
     eventId,
     version: after?.version ?? current.version + 1,
     assignedUserId: toUserId,
+    unchanged: input.userId === "auto" && toUserId === current.assignedUserId,
   });
 }
 

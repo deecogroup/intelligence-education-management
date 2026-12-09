@@ -3660,6 +3660,7 @@
       "take": "Nhận phụ trách",
       "cancel": "Hủy",
       "saved": "Đã đổi người phụ trách.",
+      "unchanged": "Người phụ trách hiện tại đã là người kế tiếp theo lượt; không có thay đổi.",
       "taken": "Bạn đã nhận phụ trách học viên này.",
       "forbidden": "Bạn không có quyền đổi người phụ trách của học viên này."
     },

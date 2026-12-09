@@ -279,7 +279,9 @@ describe("assignLead (#109 AC3, AC5, AC6)", () => {
       // Only one sales user at branch 2: the turn falls on the current assignee.
       const v = await ver(tx, id);
       const same = await assignLead({ tx }, ctx("owner"), { studentId: id, version: v, userId: "auto" });
-      expect(same).toMatchObject({ ok: true, data: { eventId: null, assignedUserId: SALES } });
+      expect(same).toMatchObject({ ok: true, data: { eventId: null, assignedUserId: SALES, unchanged: true } });
+      // A note cannot ride along with auto: refused, nothing written.
+      expect(await assignLead({ tx }, ctx("owner"), { studentId: id, version: await ver(tx, id), userId: "auto", note: "x" })).toEqual({ ok: false, error: { code: "validation.invalid", fields: { note: "validation.invalid" } } });
       expect(await auditOf(tx, "lead.assigned", id)).toHaveLength(0);
       // With a second one and the lead unassigned: an event and a round_robin audit entry.
       const [x] = await moreSales(tx, 1);
@@ -289,6 +291,7 @@ describe("assignLead (#109 AC3, AC5, AC6)", () => {
       if (!r.ok) return;
       expect([SALES, x]).toContain(r.data.assignedUserId);
       expect(r.data.eventId).not.toBeNull();
+      expect(r.data.unchanged).toBe(false);
       expect((await auditOf(tx, "lead.assigned", id)).slice(-1)[0].data).toMatchObject({ mode: "round_robin", eventId: r.data.eventId, fromUserId: null, toUserId: r.data.assignedUserId });
       // Branch 1 has no sales user.
       expect(await assignLead({ tx }, ctx("owner"), { studentId: LEAD_B1.studentId, version: await ver(tx, LEAD_B1.studentId), userId: "auto" })).toEqual({ ok: false, error: { code: "leads.no_active_sales" } });
