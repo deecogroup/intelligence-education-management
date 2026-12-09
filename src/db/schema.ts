@@ -2144,11 +2144,12 @@ export const renewal = pgTable(
     lostBy: uuid("lost_by"),
     closedAt: timestamp("closed_at", { withTimezone: true }),
     /**
-     * Last time staff (owner or branch manager) reopened it from renewed or lost; stamped by
-     * renewal_guard. The renewal sync then links it only to an enrolment saved after this moment,
-     * so an enrolment staff unlinked is not linked again.
+     * The enrolment staff (owner or branch manager) last unlinked by reopening it from renewed;
+     * stamped by renewal_guard (kept otherwise, also when reopened from lost). Automatic matching
+     * (trigger and sync) skips this one enrolment, so it is not linked again. Same student and
+     * branch (composite key); ON DELETE SET NULL (unlinked_enrolment_id) in the migration.
      */
-    reopenedAt: timestamp("reopened_at", { withTimezone: true }),
+    unlinkedEnrolmentId: uuid("unlinked_enrolment_id"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -2169,6 +2170,12 @@ export const renewal = pgTable(
       columns: [t.tenantId, t.renewedEnrolmentId, t.branchId, t.studentId],
       foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
     }),
+    // Migration: ON DELETE SET NULL (unlinked_enrolment_id).
+    foreignKey({
+      name: "renewal_unlinked_enrolment_fk",
+      columns: [t.tenantId, t.unlinkedEnrolmentId, t.branchId, t.studentId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
+    }).onDelete("set null"),
     foreignKey({
       name: "renewal_next_course_fk",
       columns: [t.tenantId, t.nextCourseId],
@@ -2194,6 +2201,9 @@ export const renewal = pgTable(
     index("renewal_tenant_renewed_enrolment_idx")
       .on(t.tenantId, t.renewedEnrolmentId)
       .where(sql`${t.renewedEnrolmentId} is not null`),
+    index("renewal_tenant_unlinked_enrolment_idx")
+      .on(t.tenantId, t.unlinkedEnrolmentId)
+      .where(sql`${t.unlinkedEnrolmentId} is not null`),
     index("renewal_tenant_next_course_idx")
       .on(t.tenantId, t.nextCourseId)
       .where(sql`${t.nextCourseId} is not null`),

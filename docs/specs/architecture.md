@@ -4464,16 +4464,29 @@ HR and teachers read no renewal, rule or credit (defaults rows 23, 42).
   `app_transfer_enrolment` inserts the new enrolment before its transfer row; transfer targets
   (`app_enrolment_is_transfer_target`) never renew. Rule: source `manual`, not cancelled; an open
   renewal of the same student at the same branch for an earlier enrolment, whose next course is
-  this course or NULL (next-course match first, then oldest), not reopened by staff after the
-  enrolment was created. A refusal by `renewal_guard` or row security (check or privilege error)
+  this course or NULL (next-course match first, then oldest), and this enrolment is not the one
+  staff unlinked from it (`unlinked_enrolment_id`). A refusal by `renewal_guard` or row security (check or privilege error)
   leaves the renewal open with a WARNING instead of undoing the enrolment; other errors still fail
   the commit. It takes the sync's per-tenant advisory lock (`'renewal_sync:' || tenant`) before
   it looks, so a sync running at the same time is either seen or sees the enrolment. Staff may
   also link a later enrolment by hand (`renewed_enrolment_id`). Tests that roll back run `SET
   CONSTRAINTS enrolment_renewal_match IMMEDIATE`.
-- `renewal.reopened_at`: stamped by `renewal_guard` when the owner or a branch manager reopens a
-  renewed or lost renewal. Automatic matching (trigger and sync) then only considers enrolments
-  created after it, so an enrolment staff unlinked is not linked again.
+- `renewal.unlinked_enrolment_id` (FK `(tenant_id, unlinked_enrolment_id, branch_id,
+  student_id)`, `ON DELETE SET NULL (unlinked_enrolment_id)`; not writable): stamped by
+  `renewal_guard` with `renewed_enrolment_id` when the owner or a branch manager reopens a
+  **renewed** renewal; kept when staff reopen a lost one or the sync reopens one (step 2). Automatic
+  matching (trigger and sync step 4) skips that one enrolment, so an enrolment staff unlinked is
+  not linked again, while an enrolment saved while the renewal was lost (or renewed by another
+  enrolment) is still linked after a reopening. Only the last unlinked enrolment is remembered:
+  if staff unlink a second one, the first may be linked again; the #127 screen then offers to name
+  the next course, link by hand or mark it lost.
+- **#127 UI: no renewal or task write and enrolment insert in one transaction.** Do not update a
+  `renewal` or its `follow_up_task` and insert an enrolment in the same transaction (e.g. "mark
+  contacted and enrol" in one action). The row lock on the renewal is held until commit, when the
+  deferred `enrolment_renewal_match` waits for the `renewal_sync` advisory lock, while a sync
+  holding that lock waits for the renewal row: Postgres aborts one of them as a deadlock. Commit
+  the renewal or task change first, then save the enrolment (or the other way round) in separate
+  transactions.
 - `app_renewal_sync(p_as_of date)` (SECURITY DEFINER, like `app_follow_up_overdue_sync`): the
   daily job as `system` (any date) or the owner / a branch manager (today only, their branches).
   Steps: close renewals of cancelled or transferred-away enrolments; reopen renewals whose
@@ -4523,7 +4536,9 @@ the missed session's start.
   the system counts only inside a definer such as `app_renewal_sync`.
 - **Marks with a credit are frozen** (`attendance_makeup_credit_guard`, BEFORE UPDATE OF status
   OR DELETE on `attendance`, SECURITY DEFINER so it sees credits when a teacher corrects a mark;
-  `makeup_credit_owner_select` admits teachers for the owner role only): the mark of a session
+  `makeup_credit_owner_select` admits, for the owner role only, a teacher for the credits of a
+  missed session they teach, substitute if set, else teacher; inlined rather than
+  `app_attendance_teacher_may_write` so 0015's down script stays independent of 0063): the mark of a session
   and student with an `available`, `scheduled` or `used` credit does not change status and is
   not deleted (23514 `attendance_makeup_credit`; defaults row 163). The fix path: a manager expires the credit,
   then corrects the mark (the rule above counts the session once). Expired credits never block.
@@ -4532,6 +4547,12 @@ the missed session's start.
   both pass. **#125 contract:** the service that corrects attendance maps 23514
   `attendance_makeup_credit` to "this absence has a make-up; expire it first"; the credits
   service never creates an exception for an excused mark.
+- **Definers reading `makeup_credit` check the caller's role themselves.** Inside any SECURITY
+  DEFINER function (current user `iem_owner`), `makeup_credit_owner_select` admits a teacher for
+  the credits of sessions they teach, which the app role never shows them. A definer that
+  reads `makeup_credit` for any other purpose must check `app_current_role()` (or the
+  student-records predicate) itself before it reads or returns anything about credits;
+  `attendance_makeup_credit_guard` is safe only because it answers by refusing or not.
 
 **Assessments (#173, #165; defaults row 23).** `kind` `placement`, `mid_course`,
 `end_of_course`; score / max score or a level. Class tests name the class; the class teacher (or a

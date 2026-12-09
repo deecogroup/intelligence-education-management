@@ -142,7 +142,7 @@ CREATE TABLE "renewal" (
 	"lost_at" timestamp with time zone,
 	"lost_by" uuid,
 	"closed_at" timestamp with time zone,
-	"reopened_at" timestamp with time zone,
+	"unlinked_enrolment_id" uuid,
 	"version" integer DEFAULT 1 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -214,6 +214,7 @@ ALTER TABLE "renewal" ADD CONSTRAINT "renewal_next_course_fk" FOREIGN KEY ("tena
 ALTER TABLE "renewal" ADD CONSTRAINT "renewal_salesperson_fk" FOREIGN KEY ("tenant_id","salesperson_user_id") REFERENCES "public"."app_user"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "renewal" ADD CONSTRAINT "renewal_last_contact_by_fk" FOREIGN KEY ("tenant_id","last_contact_by") REFERENCES "public"."app_user"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "renewal" ADD CONSTRAINT "renewal_lost_by_fk" FOREIGN KEY ("tenant_id","lost_by") REFERENCES "public"."app_user"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "renewal" ADD CONSTRAINT "renewal_unlinked_enrolment_fk" FOREIGN KEY ("tenant_id","unlinked_enrolment_id","branch_id","student_id") REFERENCES "public"."enrolment"("tenant_id","id","branch_id","student_id") ON DELETE SET NULL ("unlinked_enrolment_id") ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "renewal_rule" ADD CONSTRAINT "renewal_rule_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "renewal_rule" ADD CONSTRAINT "renewal_rule_course_branch_fk" FOREIGN KEY ("tenant_id","course_id","branch_id") REFERENCES "public"."course_branch"("tenant_id","course_id","branch_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "renewal_rule" ADD CONSTRAINT "renewal_rule_next_course_fk" FOREIGN KEY ("tenant_id","next_course_id") REFERENCES "public"."course"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -246,6 +247,7 @@ CREATE INDEX "renewal_tenant_next_course_idx" ON "renewal" USING btree ("tenant_
 CREATE INDEX "renewal_tenant_salesperson_status_idx" ON "renewal" USING btree ("tenant_id","salesperson_user_id","status") WHERE "renewal"."salesperson_user_id" is not null;--> statement-breakpoint
 CREATE INDEX "renewal_tenant_last_contact_by_idx" ON "renewal" USING btree ("tenant_id","last_contact_by") WHERE "renewal"."last_contact_by" is not null;--> statement-breakpoint
 CREATE INDEX "renewal_tenant_lost_by_idx" ON "renewal" USING btree ("tenant_id","lost_by") WHERE "renewal"."lost_by" is not null;--> statement-breakpoint
+CREATE INDEX "renewal_tenant_unlinked_enrolment_idx" ON "renewal" USING btree ("tenant_id","unlinked_enrolment_id") WHERE "renewal"."unlinked_enrolment_id" is not null;--> statement-breakpoint
 CREATE INDEX "renewal_rule_tenant_branch_idx" ON "renewal_rule" USING btree ("tenant_id","branch_id");--> statement-breakpoint
 CREATE INDEX "renewal_rule_tenant_next_course_idx" ON "renewal_rule" USING btree ("tenant_id","next_course_id") WHERE "renewal_rule"."next_course_id" is not null;--> statement-breakpoint
 CREATE INDEX "renewal_rule_tenant_updated_by_idx" ON "renewal_rule" USING btree ("tenant_id","updated_by") WHERE "renewal_rule"."updated_by" is not null;--> statement-breakpoint
@@ -255,7 +257,7 @@ CREATE INDEX "follow_up_task_tenant_renewal_idx" ON "follow_up_task" USING btree
 -- Schema v4 part 2 (issue #115): make-up credits, renewal rules and renewals, assessments, and
 -- the inbound messages and absence conversations of automatic absence reports. Above: generated
 -- by drizzle-kit from src/db/schema.ts (the six tables, follow_up_task.renewal_id, keys, indexes;
--- the four optional references narrowed to ON DELETE SET NULL (<column>) by hand). Below:
+-- the five optional references narrowed to ON DELETE SET NULL (<column>) by hand). Below:
 -- hand-written. Journal idx 58 (`when` 1796757000000), tag 0063_student_care_renewals, after
 -- 0061_lead_assigned_audit (snapshot chained after 0061's; 0061 only changes the audit action
 -- list, which 0063 does not touch, so nothing here overlaps it; 0062 is claimed by another
@@ -471,9 +473,13 @@ GRANT EXECUTE ON FUNCTION app_renewal_assignable(uuid, uuid) TO iem_app;
 --   renewal_close_role).
 -- * lost or renewed -> open again: the owner or a branch manager, or a definer (the sync reopens a
 --   renewal whose renewing enrolment was cancelled) (42501 renewal_reopen_role); the lost or
---   renewed fields are cleared. A reopening by staff stamps reopened_at (kept otherwise; NULL on
---   insert): the sync's re-match (app_renewal_sync step 4) then considers only enrolments created
---   after it, so an enrolment staff unlinked is not linked again.
+--   renewed fields are cleared. Staff reopening a renewed renewal stamps unlinked_enrolment_id
+--   with the enrolment they unlinked (kept otherwise, also when staff reopen from lost or the sync
+--   reopens; NULL on insert; not writable): automatic matching (the trigger below and
+--   app_renewal_sync step 4) skips that one enrolment, so it is not linked again, while an
+--   enrolment saved while the renewal was lost (or renewed by another) is still linked after the
+--   reopening. Only the last unlinked enrolment is remembered: staff who unlink a second one may
+--   see the first linked again, and then name the next course, link by hand or mark it lost.
 -- * next_course_id, when staff change it, is a course offered at the renewal's branch (23514
 --   renewal_next_course_branch). Not checked on insert: the sync copies the rule's next course,
 --   checked when the rule was saved (renewal_rule_stamp).
@@ -510,7 +516,7 @@ BEGIN
     NEW.lost_note := NULL;
     NEW.lost_at := NULL;
     NEW.lost_by := NULL;
-    NEW.reopened_at := NULL;
+    NEW.unlinked_enrolment_id := NULL;
     IF NEW.status = 'renewed' THEN
       NEW.renewed_at := pg_catalog.now();
     ELSIF NEW.status = 'closed' THEN
@@ -538,7 +544,7 @@ BEGIN
     RAISE EXCEPTION 'a closed renewal does not change'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'renewal_final';
   END IF;
-  NEW.reopened_at := OLD.reopened_at;
+  NEW.unlinked_enrolment_id := OLD.unlinked_enrolment_id;
   IF NEW.next_course_id IS NOT NULL AND NEW.next_course_id IS DISTINCT FROM OLD.next_course_id
      AND NOT EXISTS (SELECT 1 FROM public.course_branch cb
                       WHERE cb.tenant_id = NEW.tenant_id AND cb.course_id = NEW.next_course_id
@@ -613,8 +619,8 @@ BEGIN
       NEW.lost_note := NULL;
       NEW.lost_at := NULL;
       NEW.lost_by := NULL;
-      IF NOT v_definer THEN
-        NEW.reopened_at := pg_catalog.now();
+      IF OLD.status = 'renewed' AND NOT v_definer THEN
+        NEW.unlinked_enrolment_id := OLD.renewed_enrolment_id;
       END IF;
     ELSE
       RAISE EXCEPTION 'renewal status % cannot become %', OLD.status, NEW.status
@@ -814,8 +820,8 @@ $$;
 -- staff change. Rule: the enrolment is still there, not cancelled, saved by staff (source
 -- 'manual'; imports are history and may be undone), not a transfer target; the renewal is open,
 -- of the same student at the same branch, for an earlier enrolment, and names this course as its
--- next course or names none, and was not reopened by staff after this enrolment was created
--- (reopened_at). One renewal per new enrolment (next-course matches first, then the oldest). A
+-- next course or names none, and this enrolment is not the one staff unlinked from it
+-- (unlinked_enrolment_id). One renewal per new enrolment (next-course matches first, then the oldest). A
 -- refusal by renewal_guard or row security (check_violation or insufficient_privilege) only
 -- leaves the renewal open with a warning, so those refusals never undo the enrolment; the daily
 -- sync's re-match (app_renewal_sync step 4) or staff link it later. Other errors (e.g. a lock
@@ -843,7 +849,7 @@ BEGIN
    WHERE r.tenant_id = e.tenant_id AND r.branch_id = e.branch_id AND r.student_id = e.student_id
      AND r.enrolment_id <> e.id AND r.status IN ('due', 'reminded')
      AND (r.next_course_id IS NULL OR r.next_course_id = e.course_id)
-     AND (r.reopened_at IS NULL OR e.created_at > r.reopened_at)
+     AND r.unlinked_enrolment_id IS DISTINCT FROM e.id
      AND (o.start_date, o.created_at, o.id) < (e.start_date, e.created_at, e.id)
    ORDER BY (r.next_course_id IS NULL), r.due_on, r.id
    LIMIT 1;
@@ -875,7 +881,7 @@ CREATE CONSTRAINT TRIGGER enrolment_renewal_match AFTER INSERT ON enrolment
 -- credit counts as a used session). The count keys on that attendance mark, not on the credit's
 -- kind, so each missed session counts at most once whatever happened later: corrected to present
 -- (already in the first count), absent (idem; an 'exception' credit stands on an absent mark, row
--- 157) or the session cancelled (not used at all). An excused absence with a live credit is not
+-- 162) or the session cancelled (not used at all). An excused absence with a live credit is not
 -- used. Same rule as app_earned_tuition_inputs (below). Bought = the enrolment's sessions
 -- purchased, else the course's session count (an enrolment saved or imported without it, as
 -- app_earned_tuition_inputs does); NULL for courses sold by months. Left = greatest(0, bought -
@@ -941,7 +947,7 @@ GRANT EXECUTE ON FUNCTION app_enrolment_sessions_left(uuid[]) TO iem_app;
 --    ('renewed');
 -- 4. every open renewal for which such an enrolment exists becomes 'renewed' ('renewed'): the
 --    same match as step 3 and the trigger (one renewal per enrolment, next-course renewals first,
---    then by due date), limited to enrolments created after a reopening by staff (reopened_at).
+--    then by due date), skipping the enrolment staff unlinked from it (unlinked_enrolment_id).
 --    It catches an enrolment saved while this sync was creating the renewal (the trigger's
 --    advisory lock makes that rare), one whose trigger was refused, and a renewal reopened by the
 --    sync in step 2 when another later enrolment exists;
@@ -1063,7 +1069,7 @@ BEGIN
          WHERE o.tenant_id = v_tenant AND o.branch_id = r.branch_id AND o.student_id = r.student_id
            AND o.id <> r.enrolment_id AND o.status <> 'cancelled' AND o.source = 'manual'
            AND (r.next_course_id IS NULL OR o.course_id = r.next_course_id)
-           AND (r.reopened_at IS NULL OR o.created_at > r.reopened_at)
+           AND o.id IS DISTINCT FROM r.unlinked_enrolment_id
            AND (o.start_date, o.created_at, o.id) > (d.start_date, d.created_at, d.id)
            AND NOT public.app_enrolment_is_transfer_target(o.id)
            AND NOT EXISTS (SELECT 1 FROM public.renewal x
@@ -1120,8 +1126,12 @@ GRANT EXECUTE ON FUNCTION app_renewal_sync(date) TO iem_app;
 -- INSERT/UPDATE not TO iem_app: the definers #125/#126 add (credits from saved attendance, "used"
 -- when the make-up is attended) are bound by the same rules in their caller's context unless that
 -- story's migration adds owner-role twins, reviewed by the architect. SELECT is TO iem_app, with an
--- owner-role twin that also admits a teacher, so attendance_makeup_credit_guard (a definer run when
--- a teacher corrects a mark) sees the credits standing on the mark; it answers yes or no only.
+-- owner-role twin that also admits a teacher for the credits of a session they teach (its
+-- substitute if set, else its teacher: whose marks they write; inlined, not 0015's
+-- app_attendance_teacher_may_write, so 0015's down script does not depend on 0063), so
+-- attendance_makeup_credit_guard (a definer run when a teacher corrects a mark) sees the credits
+-- standing on the mark; it answers yes or no only. Any other definer that reads makeup_credit must check the caller's role itself: inside a
+-- definer this twin admits that teacher too.
 ALTER TABLE "makeup_credit" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 CREATE POLICY tenant_branch_isolation ON makeup_credit
@@ -1133,7 +1143,10 @@ CREATE POLICY makeup_credit_select ON makeup_credit AS RESTRICTIVE FOR SELECT TO
 --> statement-breakpoint
 CREATE POLICY makeup_credit_owner_select ON makeup_credit AS RESTRICTIVE FOR SELECT TO iem_owner
   USING (app_can_see_student_records() OR coalesce(app_current_actor_type() = 'system', false)
-         OR coalesce(app_current_role() = 'teacher', false));
+         OR (coalesce(app_current_role() = 'teacher', false)
+             AND EXISTS (SELECT 1 FROM class_session s
+                          WHERE s.tenant_id = makeup_credit.tenant_id AND s.id = makeup_credit.missed_class_session_id
+                            AND coalesce(s.substitute_teacher_id, s.teacher_id) = app_current_teacher_id())));
 --> statement-breakpoint
 CREATE POLICY makeup_credit_insert ON makeup_credit AS RESTRICTIVE FOR INSERT
   WITH CHECK (coalesce(app_current_actor_type() = 'system', false)
@@ -1334,9 +1347,10 @@ CREATE TRIGGER makeup_credit_touch_updated_at BEFORE UPDATE ON makeup_credit
 -- it. To correct such a mark, a manager first expires the credit (an expired credit counts as a
 -- used session only while its mark is still 'excused', so the correction is then counted once).
 -- Expired credits do not block. A delete cascading from another (attendance's only cascading
--- foreign key is the tenant's: offboarding, the seed) is not checked. SECURITY DEFINER: the teacher who corrects a mark cannot read
--- makeup_credit through the app role (makeup_credit_owner_select admits them; tenant and branch
--- policies still apply); it answers by refusing or not. Same advisory lock as
+-- foreign key is the tenant's: offboarding, the seed) is not checked. SECURITY DEFINER: the
+-- teacher who corrects a mark cannot read makeup_credit through the app role
+-- (makeup_credit_owner_select admits them for that session; tenant and branch policies still
+-- apply); it answers by refusing or not. Same advisory lock as
 -- makeup_credit_missed, so a credit created at the same time is seen.
 CREATE FUNCTION attendance_makeup_credit_guard() RETURNS trigger
   LANGUAGE plpgsql
@@ -1347,8 +1361,13 @@ BEGIN
   IF TG_OP = 'UPDATE' AND NEW.status IS NOT DISTINCT FROM OLD.status THEN
     RETURN NEW;
   END IF;
+  -- pg_trigger_depth() > 1 stands in for "a cascade from the tenant's deletion", today the only
+  -- way a nested statement deletes attendance (the cascading foreign keys onto attendance are the
+  -- tenant's). A future trigger that deletes attendance (itself or through a function it calls)
+  -- would also run at depth > 1 and bypass this check: such a change must test for the cascade
+  -- explicitly instead.
   IF TG_OP = 'DELETE' AND pg_catalog.pg_trigger_depth() > 1 THEN
-    RETURN OLD; -- a cascade: the only one onto attendance is the tenant's own deletion
+    RETURN OLD;
   END IF;
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
     'makeup_mark:' || OLD.tenant_id::text || ':' || OLD.class_session_id::text || ':' || OLD.student_id::text, 0));

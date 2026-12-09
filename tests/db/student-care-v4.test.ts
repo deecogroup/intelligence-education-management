@@ -469,12 +469,13 @@ describe("the sync re-matches open renewals (review of #275: deferred trigger an
       const linked = (await renewalOf(tx, s.enrolmentId)).renewed_enrolment_id === n1.enrolmentId;
       await as(tx, ctx("branch_manager"));
       await tx.execute(sql`update renewal set status = 'due' where id = ${s.renewalId}`);
-      const stamped = (await one<{ ok: boolean }>(tx, sql`select reopened_at is not null as ok from renewal where id = ${s.renewalId}`)).ok;
+      const stamped =
+        (await one<{ id: string | null }>(tx, sql`select unlinked_enrolment_id as id from renewal where id = ${s.renewalId}`)).id === n1.enrolmentId;
       await as(tx, SYSTEM);
       const first = (await sync(tx)).filter((c) => c.renewal_id === s.renewalId).map((c) => c.change);
       await as(tx, ctx("owner"));
-      // An enrolment saved after the reopening (a later transaction: created_at after reopened_at),
-      // whose deferred trigger has not run yet (matchNow above made it immediate; back to deferred).
+      // Another enrolment saved after the reopening, whose deferred trigger has not run yet
+      // (matchNow above made it immediate; back to deferred), so the sync links it.
       await tx.execute(sql`set constraints enrolment_renewal_match deferred`);
       const later = await one<{ id: string }>(
         tx,
@@ -488,6 +489,26 @@ describe("the sync re-matches open renewals (review of #275: deferred trigger an
     });
     expect(r).toMatchObject({ linked: true, stamped: true, first: ["task"], second: ["renewed"] });
     expect(r.r).toMatchObject({ status: "renewed", renewed_enrolment_id: r.later });
+  });
+
+  it("an enrolment saved while the renewal was lost is linked by the sync after staff reopen it (review of #275)", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const s = await dueAtB1(tx);
+      await tx.execute(sql`update renewal set status = 'lost', lost_reason = 'moved' where id = ${s.renewalId}`);
+      const n = await enrol(tx, B1, OTHER_COURSE.id, 10, s.studentId); // the family came back
+      await matchNow(tx);
+      const whileLost = (await renewalOf(tx, s.enrolmentId)).status;
+      await as(tx, ctx("branch_manager"));
+      await tx.execute(sql`update renewal set status = 'due' where id = ${s.renewalId}`);
+      const unlinked = (await one<{ id: string | null }>(tx, sql`select unlinked_enrolment_id as id from renewal where id = ${s.renewalId}`)).id;
+      await as(tx, SYSTEM);
+      const changes = (await sync(tx)).filter((c) => c.renewal_id === s.renewalId).map((c) => c.change);
+      await as(tx, ctx("owner"));
+      return { whileLost, unlinked, changes, r: await renewalOf(tx, s.enrolmentId), n: n.enrolmentId, tasks: (await tasksOf(tx, s.renewalId)).map((t) => t.status) };
+    });
+    expect(r).toMatchObject({ whileLost: "lost", unlinked: null, changes: ["renewed"] });
+    expect(r.r).toMatchObject({ status: "renewed", renewed_enrolment_id: r.n });
+    expect(r.tasks).not.toContain("open");
   });
 
   it("the next course is one offered at the branch (rule and renewal)", async () => {

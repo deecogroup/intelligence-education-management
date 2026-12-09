@@ -15440,9 +15440,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "reopened_at": {
-          "name": "reopened_at",
-          "type": "timestamp with time zone",
+        "unlinked_enrolment_id": {
+          "name": "unlinked_enrolment_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -15638,6 +15638,28 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "renewal_tenant_unlinked_enrolment_idx": {
+          "name": "renewal_tenant_unlinked_enrolment_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "unlinked_enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"renewal\".\"unlinked_enrolment_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -15750,6 +15772,25 @@
             "id"
           ],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "renewal_unlinked_enrolment_fk": {
+          "name": "renewal_unlinked_enrolment_fk",
+          "tableFrom": "renewal",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "unlinked_enrolment_id",
+            "branch_id",
+            "student_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "student_id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
