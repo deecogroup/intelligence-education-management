@@ -404,7 +404,11 @@ describe("metadata never holds secrets or personal data", () => {
     await audit(ownerCtx(A), "permission.denied", "app_user", entityId, BAD);
     const [r] = await entries(ownerCtx(A), "permission.denied", entityId);
     expect(r.data).toEqual({ permission: "branch.update", droppedCount: 9 });
-    const stored = JSON.stringify(r);
+    // Server-generated columns (uuids, timestamps) can contain digits like "0100" by chance,
+    // so scan only what can carry user-supplied text: the metadata and every other text column.
+    const { id, tenant_id, actor_user_id, entity_id, occurred_at, request_id, ...rest } = r as Record<string, unknown>;
+    void [id, tenant_id, actor_user_id, entity_id, occurred_at, request_id];
+    const stored = JSON.stringify(rest);
     for (const leak of [...LEAKS, "smsCode", "student", "nested"]) expect(stored).not.toContain(leak);
   });
 
