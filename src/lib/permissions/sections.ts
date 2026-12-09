@@ -22,6 +22,10 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   "tuition/overdue": { action: "read", resource: "tuition" },
   "tuition/tasks": { action: "read", resource: "tuition" },
   "tuition/pause-returns": { action: "read", resource: "pauses" },
+  // Commission (issue #152): owner, branch managers, accountants (their branches) and sales (own lines);
+  // HR and teachers are refused. The unassigned-payments list: owner, branch managers, accountants.
+  commission: { action: "read", resource: "commission" },
+  "commission/unassigned": { action: "read", resource: "commission_unassigned" },
   promotions: null,
   reports: null,
   // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
