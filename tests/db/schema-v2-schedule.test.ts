@@ -275,6 +275,11 @@ describe("branch-scoped tables (criterion 9): a branch-1 user and branch 2", () 
         ? sql` and teacher_id = ${T1.id} and (substitute_teacher_id is null or substitute_teacher_id = ${T1.id})`
         : sql``;
       const move = sql`update ${sql.identifier(t)} set branch_id = ${B2} where branch_id = ${B1}${rowFilter}`;
+      const [{ n }] = await read<{ n: number }>(
+        branchOneOnly(),
+        sql`select count(*)::int as n from ${sql.identifier(t)} where branch_id = ${B1}${rowFilter}`,
+      );
+      expect(n).toBeGreaterThan(0); // the update below must have a row to refuse
       expect(await failsIn(branchOneOnly(), move)).toMatch(/row-level security|permission denied/);
       const touched = await inRolledBack(branchOneOnly(), async (tx) => ({
         updated: (await rows(tx, sql`update ${sql.identifier(t)} set updated_at = updated_at where branch_id = ${B2} returning 1`))

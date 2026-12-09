@@ -8,30 +8,28 @@ import type postgres from "postgres";
 /** The actions a down script's audit_log_action_check allows (empty when it does not restore one). */
 export function actionsRestoredBy(downSql: string): string[] {
   const m = /ADD CONSTRAINT "audit_log_action_check" CHECK \([^)]*? in \(([^)]*)\)\)/i.exec(downSql);
-  return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : [];
+  if (!m) {
+    // A script that re-adds the constraint but whose list we cannot parse must not be read as "restores nothing".
+    if (/ADD CONSTRAINT "audit_log_action_check"/i.test(downSql)) {
+      throw new Error("down script adds audit_log_action_check but its action list could not be parsed");
+    }
+    return [];
+  }
+  return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
 }
 
 /**
  * Delete, inside the caller's (rolled-back) transaction, the audit_log rows the restored list does
  * not allow. Production protection is untouched: FORCE RLS is lifted and put back in the same
- * transaction, which is rolled back by the caller. Rows with actions in `keep` stay, so a test can
- * still prove that the down script refuses them.
+ * transaction, which is rolled back by the caller.
  */
-export async function dropAuditRowsOutside(
-  tx: postgres.TransactionSql,
-  downSql: string | string[],
-  { keep = [], alsoDrop = [] }: { keep?: string[]; alsoDrop?: string[] } = {},
-): Promise<void> {
-  // `alsoDrop`: actions the restored list still allows but that a LATER down script in the same chain
-  // refuses (e.g. 0045 refuses message.send_unknown, which 0033's list contains).
+export async function dropAuditRowsOutside(tx: postgres.TransactionSql, downSql: string | string[]): Promise<void> {
   // A chain of down scripts (newest first): a row must be allowed by every list the chain restores.
   const lists = (Array.isArray(downSql) ? downSql : [downSql]).map(actionsRestoredBy).filter((l) => l.length > 0);
-  const restored = lists.length === 0 ? [] : lists.reduce((a, l) => a.filter((x) => l.includes(x)));
-  if (lists.length > 0 && restored.length === 0) throw new Error("no action is allowed by every restored list");
-  const allowed = [...restored, ...keep].filter((a) => !alsoDrop.includes(a));
-  if (restored.length === 0 && alsoDrop.length === 0) return; // this down leaves the action list alone
+  if (lists.length === 0) return; // these downs leave the action list alone
+  const restored = lists.reduce((a, l) => a.filter((x) => l.includes(x)));
+  if (restored.length === 0) throw new Error("no action is allowed by every restored list");
   await tx`alter table audit_log no force row level security`;
-  if (restored.length === 0) await tx`delete from audit_log where action = any(${alsoDrop}::text[])`;
-  else await tx`delete from audit_log where action <> all(${allowed}::text[])`;
+  await tx`delete from audit_log where action <> all(${restored}::text[])`;
   await tx`alter table audit_log force row level security`;
 }

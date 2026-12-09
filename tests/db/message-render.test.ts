@@ -688,7 +688,7 @@ describe("rollback of 0033", () => {
     try {
       await owner.begin(async (tx) => {
         seen.push(await state(tx));
-        await dropAuditRowsOutside(tx, [down45, down37, downSql], { alsoDrop: ["message.send_unknown", "message.send_resolved", "message.rate_limited"] });
+        await dropAuditRowsOutside(tx, [down45, down37, downSql]);
         await tx.unsafe(down45);
         await tx.unsafe(down37);
         await tx.unsafe(downSql);
