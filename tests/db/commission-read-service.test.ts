@@ -164,7 +164,7 @@ describe("who reads what (AC5, defaults rows 34 and 161)", () => {
     expect(r.otherBranch).toMatchObject({ reason: "branch" });
   });
 
-  it("a branch manager reads their branch only; a salesperson who works elsewhere is refused as an invalid id", async () => {
+  it("a branch manager reads their branch only; an unknown id or a non-salesperson is refused as an invalid id", async () => {
     const bm = ctx("branch_manager");
     expect(bm.branchIds).toEqual([B1]);
     const r = await inRollback(OWNER, async (tx) => {
@@ -185,7 +185,6 @@ describe("who reads what (AC5, defaults rows 34 and 161)", () => {
         ownerForSales,
         notMyBranch: await refused(() => getCommissionSummary({ tx }, bm, { month: THIS, branchId: B2 })),
         notMyLines: await refused(() => listCommissionLines({ tx }, bm, { month: THIS, branchId: B2 })),
-        invalidId: await listCommissionLines({ tx }, bm, { month: THIS, salesUserId: SALES }),
         unknownId: await listCommissionLines({ tx }, bm, { month: THIS, salesUserId: crypto.randomUUID() }),
         notASalesperson: await listCommissionLines({ tx }, bm, { month: THIS, salesUserId: OWNER_ID }),
       };
@@ -198,8 +197,29 @@ describe("who reads what (AC5, defaults rows 34 and 161)", () => {
     expect(r.ownerForSales.length).toBeGreaterThan(0);
     expect(r.notMyBranch).toBeInstanceOf(ForbiddenError);
     expect(r.notMyLines).toBeInstanceOf(ForbiddenError);
-    for (const bad of [r.invalidId, r.unknownId, r.notASalesperson]) expect(bad).toMatchObject({ ok: false, error: { code: "commission.sales_user_invalid" } });
+    for (const bad of [r.unknownId, r.notASalesperson]) expect(bad).toMatchObject({ ok: false, error: { code: "commission.sales_user_invalid" } });
   });
+
+  // KNOWN BUG (QA, #152): the team table lists a salesperson by the lines at the viewer's branch, but the
+  // drill-down checks user_branch. The seeded salesperson works at branch 2 only, yet has a branch-1 line,
+  // so a branch manager (or branch-limited accountant) sees the row and gets 422 on "Xem chi tiết".
+  // Remove `.fails` when the builder fixes it (the check should follow the lines, not user_branch).
+  for (const role of ["branch_manager", "accountant"] as const) {
+    it.fails(`${role}: a salesperson listed in the team table can be drilled into even without a user_branch at the viewer's branch`, async () => {
+      const viewer = ctx(role, [B1]);
+      const r = await inRollback(OWNER, async (tx) => {
+        const [wb] = await rows<{ n: string }>(tx, sql`select count(*) as n from user_branch where tenant_id = ${A.id} and user_id = ${SALES} and branch_id = ${B1}`);
+        await pay(tx, await newEnrolment(tx, B1, SALES), 1_000_000);
+        await accrue(tx);
+        await as(tx, viewer);
+        const team = await summary(tx, viewer, { month: THIS });
+        return { worksAtB1: Number(wb.n), team, drill: await listCommissionLines({ tx }, viewer, { month: THIS, salesUserId: SALES }) };
+      });
+      expect(r.worksAtB1).toBe(0); // precondition: the seed salesperson has no user_branch at branch 1
+      expect(r.team.rows.some((x) => x.salesUserId === SALES && x.branchId === B1)).toBe(true);
+      expect(r.drill).toMatchObject({ ok: true });
+    });
+  }
 
   it("an accountant reads the branches they are assigned to; the owner reads all", async () => {
     const accountantB1 = ctx("accountant", [B1]);
@@ -429,6 +449,39 @@ describe("unassigned payments (AC4, defaults rows 158 and 161)", () => {
     expect(r.otherBranch).not.toContain(r.payment);
     expect(r.filtered).not.toContain(r.payment);
     expect(r.after).not.toContain(r.payment);
+  });
+});
+
+describe("unassigned list edge cases", () => {
+  // KNOWN BUG (QA, #152): a student moved out of the viewer's branches is hidden by row-level security and
+  // the left join gives a blank name (service maps null to ""). Remove `.fails` when the screen shows a
+  // fallback. The payment itself is still listed because the payment and enrolment stay at the branch.
+  it.fails("a student who left the viewer's branches still has a visible name in the unassigned list", async () => {
+    const bm = ctx("branch_manager");
+    const r = await inRollback(OWNER, async (tx) => {
+      const orphan = await newEnrolment(tx, B1, null);
+      const payment = await pay(tx, orphan, 900_000);
+      await accrue(tx);
+      await tx.execute(sql`update student set branch_id = ${B2} where id = (select student_id from enrolment where id = ${orphan})`);
+      await as(tx, bm);
+      return { payment, list: await unassigned(tx, bm, { month: THIS }) };
+    });
+    const row = r.list.find((p) => p.paymentId === r.payment);
+    expect(row, "payment still listed").toBeDefined();
+    expect(row!.studentName.trim()).not.toBe("");
+  });
+
+  it("a branch-limited accountant sees the unassigned payments of their branch only", async () => {
+    const acc = ctx("accountant", [B1]);
+    const r = await inRollback(OWNER, async (tx) => {
+      const p1 = await pay(tx, await newEnrolment(tx, B1, null), 500_000);
+      const p2 = await pay(tx, await newEnrolment(tx, B2, null), 500_000);
+      await accrue(tx);
+      await as(tx, acc);
+      return { p1, p2, list: (await unassigned(tx, acc, { month: THIS })).map((p) => p.paymentId) };
+    });
+    expect(r.list).toContain(r.p1);
+    expect(r.list).not.toContain(r.p2);
   });
 });
 

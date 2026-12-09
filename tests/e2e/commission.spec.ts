@@ -120,6 +120,25 @@ test("AC5: sales cannot open another salesperson's lines or the unassigned list"
   await expect(page.getByTestId("commission-totals")).toBeVisible();
 });
 
+test("AC2: a voided payment shows as a negative line with the void badge (minus sign, no overflow)", async ({ page, baseURL }, info) => {
+  const { name, receipt } = await paidFixture(info, "V", { branchId: A2.id, salesUserId: SALES.id, amountVnd: 4_000_000 });
+  await runCommissionAccrual(A);
+  await voidPaymentFixture(A, receipt.paymentId, "Nhập sai (mẫu)");
+  await runCommissionAccrual(A);
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  await page.goto(url(baseURL));
+  const lines = page.getByTestId(isDesktop(info) ? "commission-line" : "commission-line-card").filter({ hasText: name });
+  await expect(lines).toHaveCount(2);
+  const reversal = lines.filter({ hasText: "Hủy thanh toán" });
+  await expect(reversal).toHaveCount(1);
+  await expect(lines.filter({ hasText: "Thu tiền" })).toHaveCount(1);
+  const amount = isDesktop(info) ? reversal.getByTestId("commission-line-amount") : reversal.locator("dd").last();
+  await expect(amount).toHaveText(/^[-\u2212]\s?[\d.]+\s?₫$/);
+  expect(digits(await amount.textContent())).toBeLessThan(0);
+  await noOverflow(page);
+  await shot(page, info, "commission-void-line");
+});
+
 test("AC4: the owner sees a payment with no salesperson on the unassigned list, and it leaves once voided", async ({ page, baseURL }, info) => {
   const { f, name, receipt } = await paidFixture(info, "U", { branchId: A1.id, salesUserId: null, amountVnd: 2_500_000 });
   await runCommissionAccrual(A);
@@ -171,6 +190,8 @@ for (const role of ["owner", "branch_manager", "accountant"] as const) {
   });
 }
 
+// NOTE (QA): the first half pins the known drill-down bug (a salesperson with a line at the branch but no user_branch
+// there is refused); update it when the builder fixes it (see the it.fails tests in commission-read-service.test.ts).
 test("AC5: a branch manager is refused a salesperson who does not work at their branch", async ({ page, baseURL }, info) => {
   test.skip(!isDesktop(info), "runs once (desktop project)");
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
