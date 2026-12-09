@@ -22,7 +22,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import type { StaffContext } from "@/lib/auth/session";
 import { listTuitionLedger } from "@/modules/records/ledger";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { DOWN_0067, UP_0067 } from "./rollback-0067";
+import { REAPPLY_0067, ROLLBACK_0067 } from "./rollback-0067";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -256,9 +256,9 @@ describe("rollback of 0067 (drizzle/down/0067_student_branch_move.sql)", () => {
     try {
       await pg.begin(async (tx) => {
         const before = await state(tx);
-        await tx.unsafe(DOWN_0067);
+        await tx.unsafe(ROLLBACK_0067); // newest first: 0072, 0070, 0068, then 0067
         const down = await state(tx);
-        await tx.unsafe(UP_0067);
+        await tx.unsafe(REAPPLY_0067); // 0067, 0068, 0070, then 0072
         out = { before, down, up: await state(tx) };
         throw new Rollback();
       });

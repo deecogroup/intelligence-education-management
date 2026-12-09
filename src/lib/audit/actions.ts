@@ -274,6 +274,14 @@ export const AUDIT_ACTIONS = [
    * branch X") is a tuition fact HR and teachers do not learn.
    */
   "ledger.exported",
+  /**
+   * Office staff exported a finance report to Excel (issues #167, #168; migration 0070, #270):
+   * "Earned and outstanding" or "Cash collected". One entry per exported branch: entity = the
+   * branch, branch = it. Metadata: which report, the month (or month range), how many rows of the
+   * branch the file has, whether a detail sheet was cut short and how many branches. Never amounts,
+   * names or student ids. Restricted as tuition, like ledger.exported.
+   */
+  "finance_report.exported",
   // Message queue (#230, migration 0045, ADR 0011 §8a). Only the outcomes a person should look
   // at are audited: the message row is the delivery log, so sent, failed, skipped and cancelled
   // messages are not (one entry per message would double the writes and repeat what the row
@@ -434,7 +442,7 @@ export const AUDIT_ACTIONS = [
   "renewal.contacted",
   /** Staff changed a renewal's next course, or the owner or a branch manager its credited salesperson. */
   "renewal.updated",
-  // Commission statements (#153, migration 0069). Entity = the `commission_statement` (export of a
+  // Commission statements (#153, migration 0072). Entity = the `commission_statement` (export of a
   // month: the `branch`), branch = the statement's branch. Metadata: ids, the month, counts and VND
   // only (totals may be negative). Commission: read by the owner, branch managers and accountants of
   // the branch, never by sales, HR, teachers, the portal or background jobs.
@@ -488,6 +496,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "payment_schedule.changed": "tuition",
   "receipt.downloaded": "tuition",
   "ledger.exported": "tuition",
+  "finance_report.exported": "tuition",
   "registration_form.printed": "tuition",
   "refund.requested": "tuition",
   "refund.approved": "tuition",

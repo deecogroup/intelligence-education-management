@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
-import { withTenant } from "@/db/tenant";
+import { setRequestContext, withTenant } from "@/db/tenant";
 import { getStudentProfile, listStudents, type StudentListFilter } from "@/modules/records/students";
 import { decodeStudentCursor } from "@/modules/records/student-list-params";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
@@ -120,15 +120,24 @@ describe("listStudents", () => {
   });
 
   it("pages with an opaque cursor, without repeats or gaps", async () => {
-    const all = (await list(ctx(A, "owner"))).items.map((s) => s.id);
-    // Page through with a cursor built from the 5th row: the rest must follow in order.
-    const rows = (await withTenant(
-      ctx(A, "owner"),
-      (tx) => tx.execute(sql`select lower(full_name) as name, id from student order by lower(full_name), id`),
-      app.db,
-    )) as unknown as { name: string; id: string }[];
-    const cursor = { name: rows[4].name, id: rows[4].id };
-    const rest = await list(ctx(A, "owner"), { cursor });
+    // One REPEATABLE READ transaction, so rows other test files commit meanwhile (imports, class
+    // rosters, leads) cannot appear between the full list, the raw ordering and the paged read.
+    const c = ctx(A, "owner");
+    const { all, rows, rest } = await app.db.transaction(
+      async (tx) => {
+        await setRequestContext(tx, c);
+        const all = (await listStudents(tx, filter({ branchIds: c.branchIds }))).items.map((s) => s.id);
+        const rows = (await tx.execute(
+          sql`select lower(full_name) as name, id from student order by lower(full_name), id`,
+        )) as unknown as { name: string; id: string }[];
+        // Page through with a cursor built from the 5th row: the rest must follow in order.
+        const cursor = { name: rows[4].name, id: rows[4].id };
+        const rest = await listStudents(tx, filter({ branchIds: c.branchIds, cursor }));
+        return { all, rows, rest };
+      },
+      { isolationLevel: "repeatable read" },
+    );
+    expect(rows.slice(0, all.length).map((r) => r.id)).toEqual(all);
     expect(rest.items.map((s) => s.id)).toEqual(all.slice(5));
     expect(decodeStudentCursor("garbage")).toBeNull();
   });

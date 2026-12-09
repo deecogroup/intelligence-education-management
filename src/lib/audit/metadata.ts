@@ -529,15 +529,21 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Next instalment due date range, inclusive (tenant calendar dates). */
     dueFrom: DATE,
     dueTo: DATE,
-    /**
-     * Set when the entry records the "Earned and outstanding" finance report export (issue #168)
-     * instead of the ledger: no migration is needed, the action's database check is unchanged.
-     */
+  },
+  // Finance report exports (#167, #168; migration 0070, #270). Counts, codes and months only.
+  "finance_report.exported": {
+    /** Which report: "Earned and outstanding" (#168) or "Cash collected" (#167). */
     report: z.enum(["earned_outstanding", "cash_collected"]),
     /** The report's month (`cash_collected`: the first month of the range), `YYYY-MM` (tenant calendar). */
     month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
     /** `cash_collected` only (issue #167): the last month of the range, `YYYY-MM`. */
     toMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    /** Rows of this entry's branch in the file's main sheet (0 allowed). */
+    rows: COUNT,
+    /** A detail sheet (`cash_collected`: refunds, transfers or pauses) was cut at the export cap. */
+    truncated: z.boolean(),
+    /** Branches the export covered; one entry per branch, the branch is the entry's entity. */
+    branchCount: COUNT,
   },
   // Message queue (0045): codes and counts only, no recipient, phone, text or message type.
   "message.send_unknown": {
@@ -701,7 +707,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     fromMonth: DATE,
     toMonth: DATE.nullable(),
   },
-  // Commission statements (#153, migration 0069): restricted as commission. A month is its first
+  // Commission statements (#153, migration 0072): restricted as commission. A month is its first
   // day. Line totals and the statement total may be negative (voids and refunds); revenue too.
   "commission_statement.built": {
     periodMonth: DATE,

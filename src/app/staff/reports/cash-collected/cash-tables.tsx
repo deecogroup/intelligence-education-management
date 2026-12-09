@@ -110,7 +110,7 @@ export function CashTables({ rows, total }: { rows: CashRow[]; total: CashFigure
           <ul className="flex flex-col gap-3 lg:hidden" data-testid={`cash-cards-${set.id}`}>
             {[...rows, { ...total, month: "", branchId: null, branchName: "" } as CashRow].map((r) => (
               <li key={`${r.month}-${r.branchId ?? "all"}`} className="min-w-0 rounded-lg border p-3" data-testid={`cash-card-${set.id}`}>
-                <div className="font-medium break-words">{r.month === "" ? t("cashSection.totalRow") : `${monthText(r.month)} · ${rowName(r)}`}</div>
+                <div className="font-medium break-words">{r.month === "" ? t("cashSection.totalRow") : t("monthRowName", { month: monthText(r.month), name: rowName(r) })}</div>
                 <dl className="mt-2 grid grid-cols-1 gap-1 text-sm">
                   {set.cols.map((c) => (
                     <div key={c.key} className="flex justify-between gap-3">
@@ -168,8 +168,7 @@ function DetailList<R extends Detail>({ id, title, rows, truncated, columns, sho
                     <TableCell>
                       {student(r)}
                       <div className="text-xs text-muted-foreground">
-                        {r.studentCode}
-                        {showBranch ? ` · ${r.branchName}` : ""}
+                        {showBranch ? t("details.codeBranch", { code: r.studentCode, branch: r.branchName }) : r.studentCode}
                       </div>
                     </TableCell>
                     <TableCell>{r.courseName}</TableCell>
@@ -188,8 +187,9 @@ function DetailList<R extends Detail>({ id, title, rows, truncated, columns, sho
               <li key={r.id} className="min-w-0 rounded-lg border p-3" data-testid={`cash-detail-card-${id}`}>
                 <div className="break-words">{student(r)}</div>
                 <div className="text-xs text-muted-foreground break-words">
-                  {r.studentCode} · {r.courseName}
-                  {showBranch ? ` · ${r.branchName}` : ""}
+                  {showBranch
+                    ? t("details.codeCourseBranch", { code: r.studentCode, course: r.courseName, branch: r.branchName })
+                    : t("details.codeCourse", { code: r.studentCode, course: r.courseName })}
                 </div>
                 <dl className="mt-2 grid grid-cols-1 gap-1 text-sm">
                   {columns.map((c) => (
@@ -223,7 +223,7 @@ export function CashDetails({ refunds, transfers, pauses, truncated, showBranch 
           { key: "paidOn", label: t("columns.paidOn"), cell: (r) => formatDate(r.paidOn) },
           { key: "amount", label: t("columns.amount"), cell: (r) => formatVnd(r.amountVnd) },
           { key: "method", label: t("columns.method"), cell: (r) => (r.method ? t(`methods.${r.method}`) : "–") },
-          { key: "effectiveOn", label: t("columns.effectiveOn"), cell: (r) => formatDate(r.effectiveOn) + (r.endsEnrolment ? ` · ${t("details.endsEnrolment")}` : "") },
+          { key: "effectiveOn", label: t("columns.effectiveOn"), cell: (r) => r.endsEnrolment ? t("details.effectiveOnWithEnd", { date: formatDate(r.effectiveOn) }) : formatDate(r.effectiveOn) },
         ]}
       />
       <DetailList

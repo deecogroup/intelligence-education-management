@@ -1,5 +1,5 @@
-// Monthly commission statements (issue #153, drizzle/0069_commission_statements.sql; defaults rows
-// 9, 34, 145, 166, 174-177): app_commission_build_statements (build and rebuild, totals, tier
+// Monthly commission statements (issue #153, drizzle/0072_commission_statements.sql; defaults rows
+// 9, 34, 145, 166, 177-180): app_commission_build_statements (build and rebuild, totals, tier
 // bonus, late lines carried to the next month, refusals), the stale-tier check on approval, the
 // lock after approval, and who reads or writes statements, attacked as the APP role (iem_app).
 // Runs against the seed (scripts/db/seed-data.mts): tenant A, the branch manager works at branch 1,
@@ -17,7 +17,8 @@ import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { CLEAR_0069, DOWN_0069, ROLLBACK_0069, UP_0069 } from "./rollback-0069";
+import { REAPPLY_0070, ROLLBACK_0070 } from "./rollback-0070";
+import { CLEAR_0072, DOWN_0072, ROLLBACK_0072, UP_0072 } from "./rollback-0072";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -314,7 +315,7 @@ describe("app_commission_build_statements (AC1)", () => {
     expect(r.midMonthOk).toBe(true);
   });
 
-  it("refuses a month while an earlier month has commission on no statement of its salesperson (skipped month, row 175)", async () => {
+  it("refuses a month while an earlier month has commission on no statement of its salesperson (skipped month, row 178)", async () => {
     const r = await inRollback(ctx("accountant"), async (tx) => {
       await as(tx, ctx("owner"));
       await clearDrafts(tx);
@@ -655,7 +656,7 @@ describe("statement access (AC2-AC4)", () => {
 
 // ===== Rollback ====================================================================================
 
-describe("rollback of 0069 (drizzle/down/0069_commission_statements.sql)", () => {
+describe("rollback of 0072 (drizzle/down/0072_commission_statements.sql)", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
   const src0055 = readFileSync(path.join(DIR, "0055_commission_referrals.sql"), "utf8");
   const guard0055 = /CREATE FUNCTION commission_statement_guard\(\) RETURNS trigger[\s\S]*?AS \$\$([\s\S]*?)\$\$;/.exec(src0055)![1];
@@ -681,11 +682,12 @@ describe("rollback of 0069 (drizzle/down/0069_commission_statements.sql)", () =>
   }
   const state = async (tx: postgres.TransactionSql) =>
     (
-      await tx<{ fn: number; idx: number; cat: string | null; guard: string; lineGuard: string; actions: string }[]>`
+      await tx<{ fn: number; idx: number; cat: string | null; finCat: string | null; guard: string; lineGuard: string; actions: string }[]>`
         select (select count(*)::int from pg_proc where proname = 'app_commission_build_statements') as fn,
                (select count(*)::int from pg_indexes where indexname in ('commission_line_tenant_unfiled_idx',
                   'commission_statement_tenant_branch_month_idx', 'commission_statement_tenant_draft_month_idx')) as idx,
                app_audit_action_category('commission_statement.approved') as cat,
+               app_audit_action_category('finance_report.exported') as "finCat",
                (select prosrc from pg_proc where proname = 'commission_statement_guard') as guard,
                (select prosrc from pg_proc where proname = 'commission_line_guard') as "lineGuard",
                (select pg_get_constraintdef(oid) from pg_constraint where conname = 'audit_log_action_check') as actions`
@@ -696,17 +698,17 @@ describe("rollback of 0069 (drizzle/down/0069_commission_statements.sql)", () =>
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B2}, 'system', 'commission_statement.approved', 'commission_statement', ${crypto.randomUUID()})`;
-      await tx.unsafe(ROLLBACK_0069);
+      await tx.unsafe(DOWN_0072); // the down script alone (ROLLBACK_0072 clears the entries first)
       return "ran";
     });
-    expect((err as Error).message).toMatch(/remove them by hand before rolling back 0069/);
+    expect((err as Error).message).toMatch(/remove them by hand before rolling back 0072/);
   });
 
-  it("restores 0055's two guards and 0057's category verbatim and 0061's action list, drops the function and indexes; the up file restores them", async () => {
+  it("restores 0055's two guards and 0070's category and action list verbatim, drops the function and indexes; the up file restores them", async () => {
     const out = await ownerRolledBack(async (tx) => {
-      await tx.unsafe(CLEAR_0069);
+      await tx.unsafe(CLEAR_0072);
       const before = await state(tx);
-      await tx.unsafe(DOWN_0069);
+      await tx.unsafe(DOWN_0072);
       const down = await state(tx);
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`); // reach the CHECK, not the tenant policy
       const refused = await tx
@@ -715,20 +717,53 @@ describe("rollback of 0069 (drizzle/down/0069_commission_statements.sql)", () =>
         .then(() => "inserted")
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
-      await tx.unsafe(UP_0069);
+      await tx.unsafe(UP_0072);
       return { before, down, refused, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
-    expect(out.before).toMatchObject({ fn: 1, idx: 3, cat: "commission" });
+    expect(out.before).toMatchObject({ fn: 1, idx: 3, cat: "commission", finCat: "tuition" });
     expect(out.before.guard).toMatch(/commission_statement_tier_stale/);
     expect(out.before.lineGuard).toMatch(/FOR SHARE/);
     expect(out.before.actions).toContain("'commission_statement.exported'");
-    expect(out.down).toMatchObject({ fn: 0, idx: 0, cat: null });
+    expect(out.down).toMatchObject({ fn: 0, idx: 0, cat: null, finCat: "tuition" });
     expect(out.down.guard).toBe(guard0055);
     expect(out.down.lineGuard).toBe(lineGuard0055);
     expect(out.down.actions).not.toContain("commission_statement.");
     expect(out.down.actions).toContain("'lead.assigned'");
+    expect(out.down.actions).toContain("'finance_report.exported'"); // 0070's list
     expect(out.refused).toBe("audit_log_action_check");
+    expect(out.up).toEqual(out.before);
+  });
+
+  it("ROLLBACK_0072 clears the statement entries first; ROLLBACK_0070 rolls 0072 back before 0070 and REAPPLY_0070 re-applies it last", async () => {
+    const out = await ownerRolledBack(async (tx) => {
+      const insertEntry = async () => {
+        await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
+        await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
+                 values (${A.id}, ${B2}, 'system', 'commission_statement.built', 'commission_statement', ${crypto.randomUUID()})`;
+        await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
+      };
+      await tx.unsafe(CLEAR_0072);
+      await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
+      await tx`delete from audit_log where action = 'finance_report.exported'`;
+      await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
+      const before = await state(tx);
+      await insertEntry();
+      await tx.unsafe(ROLLBACK_0072);
+      const at0070 = await state(tx);
+      await tx.unsafe(UP_0072);
+      await insertEntry();
+      await tx.unsafe(ROLLBACK_0070); // newest first: 0072, then 0070
+      const at0068 = await state(tx);
+      await tx.unsafe(REAPPLY_0070); // 0070, then 0072
+      return { before, at0070, at0068, up: await state(tx) };
+    });
+    if (out instanceof Error) throw out;
+    expect(out.at0070).toMatchObject({ fn: 0, idx: 0, cat: null, finCat: "tuition" });
+    expect(out.at0070.actions).toContain("'finance_report.exported'");
+    expect(out.at0068).toMatchObject({ fn: 0, idx: 0, cat: null, finCat: null });
+    expect(out.at0068.actions).not.toContain("finance_report.exported");
+    expect(out.at0068.actions).toContain("'renewal.contacted'");
     expect(out.up).toEqual(out.before);
   });
 });

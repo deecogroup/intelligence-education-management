@@ -407,7 +407,7 @@ async function seedPayments(tx: Tx, t: SeedTenant): Promise<void> {
     // Yesterday, but never before the 1st of the current month in the center's time zone
     // (Asia/Ho_Chi_Minh, UTC+7 all year): the commission lines then belong to the current month,
     // for which no seeded salesperson has a statement, so building it is never refused as
-    // "an earlier month was skipped" (0069 commission_statement_earlier_month_unbuilt, #153).
+    // "an earlier month was skipped" (0072 commission_statement_earlier_month_unbuilt, #153).
     const paidAt = new Date(Math.max(Date.now() - 24 * 3600 * 1000, startOfMonthInVietnam(Date.now())));
     await tx.execute(
       sql`select * from app_record_payment(${p.enrolmentId}::uuid, ${first.amountVnd}::bigint, ${p.method},

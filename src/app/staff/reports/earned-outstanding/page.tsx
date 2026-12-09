@@ -14,7 +14,7 @@ import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, todayIn } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
-import { checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { EarnedOutstandingTable } from "./earned-outstanding-table";
 
 // Reports > Finance > Earned and outstanding (issue #168): earned, received-not-earned and
@@ -55,11 +55,15 @@ async function EarnedOutstandingContent({ searchParams }: Pick<PageProps<"/staff
   }
   const scope = await getBranchScope();
   const branchIds = financeBranchIds(session, params.branchId, scope.branchIds);
-  const [branches, report] = await Promise.all([
+  const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
+  const [allBranches, report] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, (tx) => getEarnedOutstandingReport(tx, session.ctx, { branchIds, month: params.month })),
   ]);
-  const showBranch = session.branchIds.length > 1;
+  const branches = allBranches.filter((b) => financeAllowed.has(b.id));
+  // The branch picker and branch column follow the branches this user may read finance reports
+  // for, not every branch they hold (a role with finance at one branch sees neither).
+  const showBranch = financeAllowed.size > 1;
   const exportHref = `/api/reports/earned-outstanding/export${financeQuery({ branchId: params.branchId, month: params.month })}`;
   const totalItems: { key: string; label: string; value: string }[] = [
     { key: "earnedInPeriod", label: t("totals.earnedInPeriod"), value: formatVnd(report.total.earnedInPeriodVnd) },
@@ -166,7 +170,7 @@ async function EarnedOutstandingContent({ searchParams }: Pick<PageProps<"/staff
                   {formatVnd(b.amountVnd)}
                 </span>
                 <span className="text-sm tabular-nums" data-testid={`earned-overdue-students-${b.bucket}`}>
-                  {t("overdue.studentCount", { count: b.studentCount })} · {t("overdue.enrolmentCount", { count: b.enrolmentCount })}
+                  {t("overdue.bucketCounts", { students: b.studentCount, enrolments: b.enrolmentCount })}
                 </span>
               </Link>
             </li>
@@ -175,7 +179,7 @@ async function EarnedOutstandingContent({ searchParams }: Pick<PageProps<"/staff
         <p className="text-sm font-medium tabular-nums" data-testid="earned-overdue-total">
           {report.overdue.total.enrolmentCount === 0
             ? t("overdue.none")
-            : `${t("overdue.total")}: ${formatVnd(report.overdue.total.amountVnd)} · ${t("overdue.studentCount", { count: report.overdue.total.studentCount })}`}
+            : t("overdue.totalLine", { amount: formatVnd(report.overdue.total.amountVnd), students: report.overdue.total.studentCount })}
         </p>
       </section>
     </div>

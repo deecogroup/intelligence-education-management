@@ -183,7 +183,7 @@ describe("build (AC1)", () => {
   });
 });
 
-describe("build: a skipped month (row 175)", () => {
+describe("build: a skipped month (row 178)", () => {
   it("answers earlier_month_unbuilt with the month to build first; the Vietnamese text names it", async () => {
     const r = await inRollback(OWNER, async (tx) => {
       const { PREV, THIS } = await lastMonthLine(tx);

@@ -316,7 +316,7 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["settings/commission-rules"]).toEqual({ action: "read", resource: "commission_rules" });
   });
 
-  it("commission statements (issue #153, rows 34, 176, 177): read by the commission readers, build and discard by owner and accountant, approval by the owner only", () => {
+  it("commission statements (issue #153, rows 34, 179, 180): read by the commission readers, build and discard by owner and accountant, approval by the owner only", () => {
     expect(allowed("commission_statements", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
     expect(allowed("commission_statements", "write")).toEqual(["owner", "accountant"]);
     expect(allowed("commission_statement_approval", "read")).toEqual(["owner"]);

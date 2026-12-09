@@ -159,7 +159,7 @@ export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: 
 type Row = { student_id: string; student_code: string; student_name: string; course_name: string; moved_away: boolean };
 
 /**
- * One `ledger.exported` entry per exported branch (entity = the branch, `branch_id` set) with
+ * One `finance_report.exported` entry per exported branch (entity = the branch, `branch_id` set) with
  * `report: cash_collected`, the first month (`month`) and the last (`toMonth`). Never amounts or names.
  */
 export async function recordCashExport(tx: Tx, report: CashReport, request?: AuditRequest): Promise<void> {
@@ -167,7 +167,7 @@ export async function recordCashExport(tx: Tx, report: CashReport, request?: Aud
   const truncated = report.details.truncated.refunds || report.details.truncated.transfers || report.details.truncated.pauses;
   for (const branchId of branchIds) {
     await writeAudit(tx, {
-      action: "ledger.exported",
+      action: "finance_report.exported",
       entityType: "branch",
       entityId: branchId,
       branchId,

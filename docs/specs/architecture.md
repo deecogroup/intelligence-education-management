@@ -4299,10 +4299,10 @@ Journal idx 60, tag `0067_student_branch_move` (`when` 1796763000000, after
 number 0062 is retired: this migration first carried it and was renumbered to 0067 so its tag sorts
 above every snapshot on main, with 0065 and 0066 claimed by other work (0065 became 0068, #127); 0061, 0063 and 0064 replace none of the functions, triggers or policies 0067 replaces, so its
 down script restores the 0044/0053/0060 bodies that are still current on main). Follow-ups of the
-#167 review. Rolled back before 0064 and after 0068 (renewal audit actions, #127, idx 61) and 0069
-(commission statements, #153, idx 62): `ROLLBACK_0067` in `tests/db/rollback-0067.ts` runs
-`ROLLBACK_0068` (0069, then 0068), then `DOWN_0067`, and `REAPPLY_0067` re-applies `UP_0067`, then
-`REAPPLY_0068` (0068, then 0069); `ROLLBACK_0064` in `tests/db/rollback-0064.ts`
+#167 review. Rolled back before 0064 and after 0068 (renewal audit actions, #127, idx 61), 0070
+(finance report audit action, #270, idx 62) and 0072 (commission statements, #153, idx 63):
+`ROLLBACK_0067` in `tests/db/rollback-0067.ts` runs `ROLLBACK_0068` (0072, 0070, then 0068), then
+`DOWN_0067`, and `REAPPLY_0067` re-applies `UP_0067`, then `REAPPLY_0068` (0068, 0070, then 0072); `ROLLBACK_0064` in `tests/db/rollback-0064.ts`
 runs `ROLLBACK_0067` before 0064's down and `REAPPLY_0064` re-applies `REAPPLY_0067` after
 `UP_0064`; `ROLLBACK_0063` / `REAPPLY_0063`, `ROLLBACK_0061` / `REAPPLY_0061`,
 `DOWN_0060` / `UP_0060` (`tests/db/rollback-0060.ts`) and so `ROLLBACK_0059` and every older
@@ -5013,35 +5013,76 @@ enrolment in the next course marks the renewal renewed (trigger; separate transa
 at 375 and 1280 px: sales record a contact and mark lost from the list; a manager edits the rule on
 the course page; HR gets 403.
 
-### Migrated: commission statements (issue #153, `drizzle/0069_commission_statements.sql`)
+### Migrated: finance report exports get their own audit action (issue #270, `drizzle/0070_finance_report_audit.sql`)
 
-Journal idx 62, tag `0069_commission_statements` (`when` 1796765000000, after
-`0068_renewal_audit`; snapshot `0069_snapshot.json` chained after `0068_snapshot.json`).
-Number 0066 is retired: this migration first carried it and was renumbered to 0069 when 0067 merged
-first, then rechained after 0068 (#127) when that merged first. A migration that merges after this
-one takes a `when` above 1796765000000, the next idx and a snapshot chained after
-`0069_snapshot.json`. 0068 replaced the audit action list and `app_audit_action_category`, so 0069
-rebuilds both as the union (0068's plus the statement family) and its down script restores 0068's
-definitions verbatim; 0067 and 0068 replace none of the guards 0069 replaces, so the down script
-still restores 0055's guards. Drizzle-visible: the audit action list (0068's plus
+Journal idx 62, tag `0070_finance_report_audit` (`when` 1796766000000, after
+`0068_renewal_audit`; snapshot `0070_snapshot.json` chained after `0068_snapshot.json`; 0069 was
+claimed by other work). Follow-up of the #168 review (issue #270 item 1). Drizzle-visible: the
+audit action list (0068's plus `finance_report.exported`). Hand-written: `app_audit_action_category`
+(0068's body plus `finance_report.exported` → `'tuition'`; same signature, IMMUTABLE, grants kept,
+no index uses it).
+
+- **Why.** The "Earned and outstanding" (#168) and "Cash collected" (#167) Excel exports wrote
+  `ledger.exported` and were told apart from the tuition ledger only by `metadata.report`.
+- **Now.** `recordFinanceReportExport` (`src/features/finance-reports/service.ts`) and
+  `recordCashExport` (`cash-service.ts`) write `finance_report.exported`: one entry per exported
+  branch, entity = the branch, `branch_id` set. Metadata allowlist (`src/lib/audit/metadata.ts`):
+  `report` (`earned_outstanding` | `cash_collected`), `month`, `toMonth` (cash only), `rows`,
+  `truncated`, `branchCount`. These keys moved off `ledger.exported`, which is the tuition ledger
+  only again. Entries written before 0070 keep `ledger.exported` with their `report` key (audit
+  history is never rewritten).
+- **Restriction.** Tuition, like `ledger.exported`: `AUDIT_RESTRICTED_ACTIONS` and the database
+  function agree (`tests/db/audit-restricted.test.ts`), so `audit_log_restricted_read` hides the
+  entries from teachers, HR, portal and system contexts.
+- **Rollback.** `drizzle/down/0070_finance_report_audit.sql` refuses while `audit_log` holds a
+  `finance_report.exported` entry, then restores 0068's `app_audit_action_category` and 0068's
+  action list verbatim. No data changes. In tests, `tests/db/rollback-0070.ts` (`ROLLBACK_0070`
+  rolls 0072 back first, then clears 0070's entries and runs its down script; `REAPPLY_0070`
+  re-applies `UP_0070`, then `UP_0072`): `ROLLBACK_0068` runs it before 0068's down script and
+  `REAPPLY_0068` re-applies `REAPPLY_0070` after `UP_0068` (`tests/db/rollback-0068.ts`);
+  `ROLLBACK_0067` / `REAPPLY_0067` wrap those, `ROLLBACK_0064` / `REAPPLY_0064` use those, and so
+  every older chain rolls back 0072 and 0070 first and re-applies them last. Tested in
+  `tests/db/finance-report-audit.test.ts`.
+- **Concurrent migration (resolved).** PR #281 (commission statements) also rewrites the audit
+  action list and `app_audit_action_category`. This one merged first, so #281's migration was
+  renumbered `0072_commission_statements` (idx 63), rechained after `0070_snapshot.json`, takes
+  this list and function body verbatim plus its own actions, and its down script restores this
+  migration's list and function (see the next section). The comment in `0070_finance_report_audit.sql`
+  that calls it "0069" predates the renumbering; merged migration files are not edited.
+
+### Migrated: commission statements (issue #153, `drizzle/0072_commission_statements.sql`)
+
+Journal idx 63, tag `0072_commission_statements` (`when` 1796767000000, after
+`0070_finance_report_audit`; snapshot `0072_snapshot.json` chained after `0070_snapshot.json`).
+Numbers 0066 and 0069 are retired: this migration first carried 0066, was renumbered to 0069 when
+0067 merged first, rechained after 0068 (#127) when that merged first, and renumbered to 0072 when
+0070 (#270) merged first (0071 is reserved for the enrolment reports work). A migration that merges
+after this one takes a `when` above 1796767000000, the next idx and a snapshot chained after
+`0072_snapshot.json`. 0070 replaced the audit action list and `app_audit_action_category` (0068's
+plus `finance_report.exported`), so 0072 rebuilds both as the union (0070's plus the statement
+family) and its down script restores 0070's definitions verbatim; 0067, 0068 and 0070 replace none
+of the guards 0072 replaces, so the down script still restores 0055's guards. Drizzle-visible: the
+audit action list (0070's plus
 `commission_statement.built`, `.discarded`, `.approved`, `.exported`) and three indexes
 (`commission_line_tenant_unfiled_idx` on `(tenant_id, branch_id, sales_user_id, earned_on) WHERE
 statement_id IS NULL`, `commission_statement_tenant_branch_month_idx`,
 `commission_statement_tenant_draft_month_idx` on `(tenant_id, period_month) WHERE status =
-'draft'`). Hand-written: `app_audit_action_category` (0068's, plus the four actions in `commission`),
+'draft'`). Hand-written: `app_audit_action_category` (0070's, plus the four actions in `commission`),
 `commission_statement_guard` (0055's plus the stale-tier check), `commission_line_guard` (0055's
 plus row locks on the statements) and `app_commission_build_statements`. No table or column changes: 0055 already had the statement, the
-lock and the policies. Rollback `drizzle/down/0069_commission_statements.sql` refuses while a
-`commission_statement.*` audit entry exists (tested), restores 0055's two guards, 0068's category and
-0068's action list verbatim, and drops the function and indexes; statements and filed lines stay.
-Rolling back an older migration in a test rolls 0069 back first: `ROLLBACK_0068`
-(`tests/db/rollback-0068.ts`) runs `CLEAR_0069` and `ROLLBACK_0069` (`tests/db/rollback-0069.ts`)
-before 0068's down, `REAPPLY_0068` re-applies `UP_0069` after `UP_0068`, and `ROLLBACK_0067` /
-`REAPPLY_0067` and `ROLLBACK_0064` / `REAPPLY_0064` use those, so every older chain does too. Tested in `tests/db/commission-statements.test.ts`.
-Defaults rows 145, 166 and 174-177.
+lock and the policies. Rollback `drizzle/down/0072_commission_statements.sql` refuses while a
+`commission_statement.*` audit entry exists (tested), restores 0055's two guards, 0070's category and
+0070's action list verbatim, and drops the function and indexes; statements and filed lines stay.
+Rolling back an older migration in a test rolls 0072 back first: `ROLLBACK_0072`
+(`tests/db/rollback-0072.ts`, `CLEAR_0072` then `DOWN_0072`) is the head of every chain:
+`ROLLBACK_0070` (`tests/db/rollback-0070.ts`) runs it before 0070's own rollback and
+`REAPPLY_0070` re-applies `UP_0072` after `UP_0070`; `ROLLBACK_0068` / `REAPPLY_0068` use those,
+and `ROLLBACK_0067` / `REAPPLY_0067` and `ROLLBACK_0064` / `REAPPLY_0064` wrap them, so every
+older chain does too. Tested in `tests/db/commission-statements.test.ts`.
+Defaults rows 145, 166 and 177-180.
 
 - **Lifecycle.** `draft` (built, rebuilt any number of times, or discarded = deleted, which
-  releases its lines) → `approved` (owner only; final). There is no "reopen" (row 175).
+  releases its lines) → `approved` (owner only; final). There is no "reopen" (row 178).
 - **Build** `app_commission_build_statements(p_branch_id, p_month)` (INVOKER; owner or accountant
   holding the branch, else 42501 `commission_statement_build_role`; month NULL 22004; a month after
   the tenant's current month 22023 `commission_statement_month_future`; an earlier draft at the
@@ -5049,22 +5090,22 @@ Defaults rows 145, 166 and 174-177.
   month whose salesperson has no statement of that month 55000
   `commission_statement_earlier_month_unbuilt`, DETAIL the earliest such month `YYYY-MM-01`, the
   service answers `commission_statement.earlier_month_unbuilt` with `meta { month, year }`: months
-  are built in order, row 175). Creates a draft for each salesperson with lines to file at the
+  are built in order, row 178). Creates a draft for each salesperson with lines to file at the
   branch (unfiled, earned in the month, or in an earlier month the salesperson has a statement of:
   late lines of an approved month), locks the month's drafts, files those lines, recomputes the tier from the statement's revenue
-  (sum of `base_vnd` on it, row 174) with `app_commission_tier_bonus`, bumps `version`, and returns
+  (sum of `base_vnd` on it, row 177) with `app_commission_tier_bonus`, bumps `version`, and returns
   one row per draft with its counts and totals. A salesperson whose month is approved gets nothing:
-  late lines of an approved month join the next month's build (rows 166, 175).
+  late lines of an approved month join the next month's build (rows 166, 178).
 - **Total** = sum of the lines' `amount_vnd` + `tier_bonus_vnd`, computed on read (never stored;
   it cannot change after approval because neither part can). May be negative.
-- **Approval** is the 0055 update (`status = 'approved'`, owner only, stamped by the guard). 0069 adds
+- **Approval** is the 0055 update (`status = 'approved'`, owner only, stamped by the guard). 0072 adds
   23514 `commission_statement_tier_stale` when the stored tier is not what the current lines and
   rules give (a line filed by hand or a tier rule changed since the build): rebuild, then approve.
-  0069 also redefines `commission_line_guard` (0055's plus `FOR SHARE` on the old and new
+  0072 also redefines `commission_line_guard` (0055's plus `FOR SHARE` on the old and new
   statement rows): a line moving onto or off a statement waits for a concurrent approval of it
   (and the approval for the move), so an approval and a move can no longer both commit. Writers
   lock the statement before its lines (build `FOR UPDATE`, discard `DELETE`).
-  "Only after the month has ended" (row 176) is checked by the service, not the database.
+  "Only after the month has ended" (row 179) is checked by the service, not the database.
 - **Access** (0055, unchanged): owner, branch managers and accountants of the branch read
   statements, drafts included; sales their own approved ones; owner and accountant write; HR,
   teachers, the portal and jobs nothing. Permission resources `commission_statements` and
@@ -5127,7 +5168,7 @@ Defaults rows 145, 166 and 174-177.
   Branch managers read the commission rules of their branches, read-only (decided with `0057`, #151;
   defaults row 36). Commission on transfers
   (row 120) is still not queued. A referral reward by the job (#149) is a service on the published tables;
-  the statement build and tier bonus (#153) are `app_commission_build_statements` (0069).
+  the statement build and tier bonus (#153) are `app_commission_build_statements` (0072).
 - **New sign-in tables use the `anonymous` actor**, never `app_current_user_id() IS NULL` or
   `app_current_role() IS NULL`, for their pre-sign-in clause (a system job has no user
   either). `login_attempt` (staff sign-in, #5) landed with tenant-only policies in

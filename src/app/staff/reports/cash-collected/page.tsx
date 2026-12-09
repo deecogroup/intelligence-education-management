@@ -14,7 +14,7 @@ import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
-import { checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { CashDetails, CashTables } from "./cash-tables";
 
 // Reports > Finance > Cash collected, refunds, transfers and pauses (issue #167): per month and
@@ -54,11 +54,15 @@ async function CashCollectedContent({ searchParams }: Pick<PageProps<"/staff/rep
   }
   const scope = await getBranchScope();
   const branchIds = financeBranchIds(session, params.branchId, scope.branchIds);
-  const [branches, report] = await Promise.all([
+  const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
+  const [allBranches, report] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, (tx) => getCashReport(tx, session.ctx, { branchIds, from: params.from, to: params.to })),
   ]);
-  const showBranch = session.branchIds.length > 1;
+  const branches = allBranches.filter((b) => financeAllowed.has(b.id));
+  // The branch picker and branch column follow the branches this user may read finance reports
+  // for, not every branch they hold (a role with finance at one branch sees neither).
+  const showBranch = financeAllowed.size > 1;
   const exportHref = `/api/reports/cash-collected/export${cashQuery({ branchId: params.branchId, from: params.from, to: params.to })}`;
   const monthLabel = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const shortMonth = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });

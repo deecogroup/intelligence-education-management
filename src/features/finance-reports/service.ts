@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { branch, course, type Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import type { StaffContext } from "@/lib/auth/session";
@@ -53,7 +53,7 @@ export async function getEarnedOutstandingReport(
   const { groups, total } = groupEarnedOutstanding(earned.lines);
   const [branches, courses, figures] = await Promise.all([
     groups.length ? tx.select({ id: branch.id, name: branch.name }).from(branch).where(inArray(branch.id, [...new Set(groups.map((g) => g.branchId))])) : [],
-    groups.length ? tx.select({ id: course.id, name: course.name }).from(course).where(inArray(course.id, [...new Set(groups.map((g) => g.courseId))])).orderBy(asc(course.name)) : [],
+    groups.length ? tx.select({ id: course.id, name: course.name }).from(course).where(inArray(course.id, [...new Set(groups.map((g) => g.courseId))])) : [],
     listOverdueFigures(tx, q.branchIds),
   ]);
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
@@ -65,15 +65,15 @@ export async function getEarnedOutstandingReport(
 }
 
 /**
- * Writes one `ledger.exported` entry per exported branch (entity = the branch, `branch_id` set, as
- * the ledger export does) with `report: earned_outstanding` and the month. Never amounts or names.
- * A dedicated action would need a migration (architect); the metadata key tells the two apart.
+ * Writes one `finance_report.exported` entry per exported branch (entity = the branch, `branch_id`
+ * set, as the ledger export does) with `report: earned_outstanding` and the month (migration 0070,
+ * issue #270). Never amounts or names.
  */
 export async function recordFinanceReportExport(tx: Tx, report: EarnedOutstandingReport, request?: AuditRequest): Promise<void> {
   const branchIds = [...new Set(report.branchIds)];
   for (const branchId of branchIds) {
     await writeAudit(tx, {
-      action: "ledger.exported",
+      action: "finance_report.exported",
       entityType: "branch",
       entityId: branchId,
       branchId,
