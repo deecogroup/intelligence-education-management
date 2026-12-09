@@ -374,7 +374,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
@@ -5906,6 +5906,151 @@ failing tenant does not stop the next); tenant isolation. Playwright at 375 and 
 (sales) sees the credits with status and expiry; a branch manager grants an exception with a
 reason; a teacher saves attendance and sees no credit information; HR gets 403.
 
+### Migrated: portal attendance and make-up credits (issue #133, `drizzle/0085_portal_attendance.sql`)
+
+Parents (own children) and students (self) see the child's attendance history and make-up credits
+in the portal, and the timetable marks make-up sessions. No table, column, index or audit action
+changes. Journal idx 69, tag `0085_portal_attendance` (`when` 1796785000000, after
+`0082_makeup_credits`; snapshot `0085_snapshot.json` = 0082's with its own id, `prevId` = 0082's,
+so `pnpm db:generate` reports no changes; 0083 and 0084 are held by other open branches: if they
+land first, the later of these rechains after the other). Rollback
+`drizzle/down/0085_portal_attendance.sql` (reversible, no data): drops the two new functions and
+`makeup_credit_portal_read`, restores 0063's `makeup_credit_owner_select` and 0054's
+`app_portal_student_sessions` verbatim. `ROLLBACK_0085` (`tests/db/rollback-0085.ts`) is that
+script; `ROLLBACK_0082` now runs it first and `REAPPLY_0082` (= `UP_0082` + `UP_0085`) re-applies
+it; `REAPPLY_0079` uses `REAPPLY_0082`, so every older chain inherits it. The 0054 rollback test
+runs `ROLLBACK_0085` before 0054's down and `UP_0085` after its up (0054's down re-creates the
+timetable function with the old result type). Tests: `tests/db/portal-attendance.test.ts`;
+definer inventory in `tests/db/portal-sign-in.test.ts`; `makeup_credit.makeup_credit_portal_read`
+in `BRANCHLESS_PERMISSIVE_POLICIES` (`tests/db/catalog.ts`). The new definers read no tuition table
+(not on the `tuition-definers` allowlist).
+
+**Decisions** (defaults rows 199-201):
+
+- **Policies, as 0031.** `makeup_credit` is branch-scoped and its owner-role SELECT twin admitted
+  staff, `system` and the session's teacher only. `makeup_credit_owner_select` (restrictive, `TO
+  iem_owner`) now also admits the anonymous actor; `makeup_credit_portal_read` (permissive, `TO
+  iem_owner`, SELECT, current tenant and anonymous actor) has the shape of
+  `attendance_portal_read`. The app role gains nothing (its anonymous context reads no credit,
+  tested). Checked: no other definer that reads `makeup_credit` can run as the anonymous actor
+  (`app_makeup_credit_sync_marks` refuses all but staff users; `attendance_makeup_credit_guard` is
+  a trigger on a table the portal cannot write; the invoker readers `app_enrolment_sessions_left`
+  and `app_earned_tuition_inputs` are called by no portal definer). A future portal definer that
+  calls them would now count credits too (correctly).
+- **Teacher note (AC1, row 199).** No per-mark "shown to parents" flag exists: `attendance.note` is
+  free text about a minor that may name a health reason and stays staff-only (row 92), so it is
+  never returned. The note shown is `lesson_report.teacher_note`, the note to the whole class that
+  the #92 form tells teachers the class's parents read (already shown on the lesson page, #95).
+  If the owner wants a per-child note for families, a later migration adds a flag on
+  `attendance` and the sheet a tick box.
+- **Which sessions (AC1, row 200).** Sessions that have started (`starts_at <= now()`) the child
+  was expected at: the roster rule of 0031 (a place in the session's class on its local date,
+  classes of any status) minus paused days (0054's rule: a paused child was not expected), plus
+  every session a credit of the child is booked into or was used in (`scheduled_class_session_id`,
+  status `scheduled` or `used`), even in a class the child is not on (#126 may also add a one-day
+  roster row: the same session, listed once). Cancelled and moved sessions are listed with their
+  `session_status`; a session without a mark has `attendance_status` NULL ("not marked yet").
+- **Which credits (AC2, row 200).** Every credit of the child except `cancelled` (a corrected mark,
+  0082: never a make-up the family had). The status is the effective one: an `available` credit
+  past `expires_at` is `expired` before the 00:40 job marks it. `valid_until` as #125 (last usable
+  local day; NULL = never expires). Never `exception_reason` (may name a health reason),
+  `granted_by`, `scheduled_by`, money. `kind` is returned (the UI may leave it out).
+- **Timetable marks (AC3, row 201).** `app_portal_student_sessions` gains `is_makeup` (DROP +
+  CREATE; same arguments, so the inventory entry is unchanged) and lists booked make-up sessions
+  too (any class status; no pause rule: the booking is explicit, #126 must refuse a paused day).
+  `status` already carries `cancelled` and `moved`. A moved session shows its new time only: the
+  previous time is not stored (slice C's schedule change log is not built), so the mark says
+  "time changed" without "from".
+- **Gap until #126.** Nothing writes `scheduled_class_session_id` yet (only staff by hand through
+  the update grant, which no screen offers), so in practice the portal shows no `scheduled` or
+  `used` credit and no make-up session until #126 lands; the functions and their tests already
+  cover them (fixtures book credits as the owner). No change is needed when #126 lands, provided
+  it keeps writing `scheduled_class_session_id` on the credit.
+- **No audit entry.** A family reading its own child's attendance status, the class's report note
+  and make-up dates reads no sensitive record (no note, no reason): same as the portal lessons
+  (0031) and timetable (0015). The minors'-data rule (log access to sensitive records) is met by
+  not returning the sensitive fields at all.
+
+**Database contract** (SECURITY DEFINER, STABLE, pinned `search_path`, EXECUTE for `iem_app` only;
+42501 outside the anonymous context of a tenant; no rows when the student is not one of the
+account's eligible students):
+
+```sql
+app_portal_student_attendance(p_portal_account_id uuid, p_student_id uuid,
+                              p_before_starts_at timestamptz, p_before_session_id uuid, p_limit integer)
+  RETURNS TABLE (class_session_id uuid, class_id uuid, class_code text, class_name text,
+                 starts_at timestamptz, ends_at timestamptz, session_day date, session_status text,
+                 attendance_status text, is_makeup boolean, has_report boolean, teacher_note text)
+  -- started sessions, starts_at DESC, id DESC; keyset as app_portal_student_lessons (pass the last
+  -- row's (starts_at, class_session_id); both NULL = first page; id NULL = strictly earlier);
+  -- p_limit 1-50 (NULL or < 1: none; > 50: 54000). session_status 'scheduled'|'moved'|'cancelled'|
+  -- 'taught'; attendance_status 'present'|'absent'|'late'|'excused'|NULL; teacher_note = the
+  -- lesson report's note to the class (NULL without one); has_report: link to /portal/learning/[sessionId]
+app_portal_student_makeup_credits(p_portal_account_id uuid, p_student_id uuid)
+  RETURNS TABLE (credit_id uuid, kind text, status text, course_name text,
+                 missed_class_session_id uuid, missed_class_name text, missed_starts_at timestamptz,
+                 missed_on date, valid_until date,
+                 scheduled_class_session_id uuid, scheduled_class_name text,
+                 scheduled_starts_at timestamptz, scheduled_ends_at timestamptz, scheduled_on date,
+                 scheduled_branch_name text, scheduled_room_name text)
+  -- status 'scheduled'|'available'|'used'|'expired' (effective); unpaged; ordered scheduled
+  -- (soonest make-up first), available (soonest expiry first, never-expiring last), used, expired
+  -- (newest missed first), then id. scheduled_* set for scheduled and used credits only.
+app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)  -- 1-50
+  RETURNS TABLE (class_session_id uuid, class_id uuid, class_name text, starts_at timestamptz,
+                 ends_at timestamptz, status text, branch_name text, room_name text,
+                 teacher_display_name text, is_makeup boolean)    -- is_makeup added by 0085
+```
+
+**Contract for the #133 service** (slice B, `src/features/portal-attendance/`: `service.ts`
+(`server-only`), `format.ts` (pure: row to view, cursor; unit-tested); no server actions, read
+only). Same shape as `src/features/portal-lessons/service.ts`; portal code never reads the tables.
+
+1. `loadPortalAttendance(tx, account, requested, cursor?) -> PortalAttendance`: `portalChildren` +
+   `selectChild` (from `portal-timetable`) on every request; `not_found` -> the page calls
+   `notFound()` (AC4: another family's child, unknown id, no hint). Then `portalTimeZone`,
+   `app_portal_student_attendance(account, child, cursor?.startsAt, cursor?.sessionId, 20 + 1)`
+   (one extra row tells whether a next page exists; page size `ATTENDANCE_PAGE = 20`) and, on the
+   first page only, `app_portal_student_makeup_credits`. Result `{ status: "ok", kind, children,
+   showSwitcher, child, items: PortalAttendanceItem[], next: cursor | null, credits:
+   PortalMakeupCredit[] | null }`.
+   - `PortalAttendanceItem = { sessionId, className, date (yyyy-mm-dd local), time ("HH:mm–HH:mm"
+     local, `formatTimeRange`), sessionStatus: "scheduled" | "moved" | "cancelled" | "taught",
+     attendance: "present" | "absent" | "late" | "excused" | null, makeup: boolean, lessonHref:
+     string | null (`/portal/learning/<sessionId>?child=<id>` when has_report), teacherNote: string |
+     null }`. Unknown enum values from the database map to null (as `portal-lessons`).
+   - `PortalMakeupCredit = { id, status: "available" | "scheduled" | "used" | "expired",
+     courseName, missedOn, missedClassName, validUntil: string | null, scheduled: { date, time,
+     className, branchName, roomName: string | null } | null }`. Leave `kind` out of the view
+     unless ux-content wants it.
+   - Cursor: reuse the `portal-lessons` `cursorParam` / `parseCursor` format (`?before=`);
+     an invalid cursor is the first page.
+2. `portalStudentSessions` (`src/features/portal-timetable/service.ts`) reads the new `is_makeup`
+   column into `PortalSessionView` (`makeup: boolean`) and the home marks it; `status` `moved`
+   gets a mark too (today only `cancelled` has one).
+3. **Route**: `/portal/attendance` (`src/app/portal/(app)/attendance/page.tsx`), `?child=` as the
+   other portal pages, behind `requirePortalConsent(await requirePortal())` and
+   `portalTimetableEnabled()` (the consent flag; off = placeholder). The bottom navigation already
+   holds `BOTTOM_NAV_MAX` (5) items: do not add a sixth. Link to it from the home (timetable) and
+   from the learning page ("Điểm danh"); ux-content decides the exact placement.
+4. **i18n** (`messages/vi.json`, new `portalAttendance` namespace; glossary terms "Điểm danh",
+   "Học bù"; ux-content owns wording): page title per child/self, the four attendance statuses
+   (reuse the glossary's), "Chưa điểm danh" for null, session marks "Đã hủy", "Đổi lịch",
+   "Học bù", the credits section title, credit statuses (as #125: "Chưa dùng", "Đã xếp lịch", "Đã
+   học bù", "Hết hạn"), "Dùng đến hết ngày {date}" / "Không giới hạn thời gian", "Học bù lúc
+   {time} ngày {date}", empty states (no sessions yet; no credits), "Xem bài học" link, "Xem
+   thêm" (next page), and the timetable's new marks under `portalHome.sessions`.
+5. **375 px (AC5)**: one card per session (date and time, class, status badge, marks, the note
+   clamped to a few lines with the lesson link); the credits as a short list above the history.
+
+**Tests the builder adds**: unit (format: status mapping, null attendance, cursor, valid-until and
+scheduled date formatting, `makeup` mark); DB through the service (real database, anonymous
+context): parent sees each child's list, switcher, the student account sees itself only, another
+family's child and an unknown id are `not_found`, the attendance note and exception reason never
+appear in the view, paging; Playwright at 375 and 1280 px: a parent opens Điểm danh, sees statuses
+and credits with dates, switches child, and `?child=` of another family answers 404; the home marks
+a cancelled and a make-up session.
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
@@ -6002,6 +6147,8 @@ reason; a teacher saves attendance and sees no credit information; HR gets 403.
   session cancel/move (slice C) whether a session with a report may leave `taught`.
 - **Make-up and trial roster tags**: `class_enrolment.tag` allows `regular` only; make-up and
   trial stories add values (and a one-day roster row per make-up).
+  The portal (`0085`, #133) already lists a session a credit is booked into from
+  `makeup_credit.scheduled_class_session_id`, with or without such a roster row.
 - **Own statements from former branches** (`0006` §2): teachers and sales see their own pay or
   commission rows only for branches currently in their list. Decide with the first pay story
   whether to add an own-rows clause to the select policy.
