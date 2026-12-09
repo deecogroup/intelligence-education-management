@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -10,16 +10,32 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EnrolOptions } from "@/features/enrolments/service";
+import { computeQuote, type QuoteOption } from "@/features/pricing/quote";
+import type { PriceQuote } from "@/features/pricing/service";
 import { OVERDUE_OVERRIDE_REASON_CODES, PRICE_OVERRIDE_REASON_CODES } from "@/lib/audit/actions";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
-import { createEnrolmentAction } from "../../actions";
+import { createEnrolmentAction, quotePriceAction } from "../../actions";
 import { nativeSelect, useFieldErrors } from "../../student-form";
 
 // Enrol form (issue #34). The course decides the sessions and the list price (AC2); only the
 // owner may type another agreed price, with a reason code (AC3, defaults row 21). An active
-// enrolment in the same course is a warning the user confirms (AC5).
+// enrolment in the same course is a warning the user confirms (AC5). Price calculator (issue
+// #111): the promotions valid today are listed with their amounts; ticking recomputes the final
+// price in the browser with the same rule as the server (computeQuote); the server recomputes
+// on save and the form refreshes when a promotion went away or the price changed.
+const REFRESH_CODES = new Set(["enrolments.promotion_unavailable", "enrolments.promotion_used_up", "enrolments.promotions_not_combinable", "enrolments.quote_changed"]);
+
+async function fetchQuote(studentId: string, courseId: string, selectedPromotionIds: string[]): Promise<PriceQuote | null> {
+  try {
+    const r = await quotePriceAction({ studentId, courseId, selectedPromotionIds });
+    return r.ok ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
 export function EnrolForm({ options }: { options: EnrolOptions }) {
   const t = useTranslations("students.enrol");
   const router = useRouter();
@@ -32,9 +48,29 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
   const [overdueReason, setOverdueReason] = useState("");
   const [reasonMissing, setReasonMissing] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const [priceQuote, setPriceQuote] = useState<PriceQuote | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [quoteFailed, setQuoteFailed] = useState(false);
   const { ids, field, invalid, message } = useFieldErrors(error);
   const selected = options.courses.find((c) => c.id === courseId);
   const s = options.student;
+
+  // The quote of the chosen course (fee and promotions valid today, decided by the server).
+  useEffect(() => {
+    if (!courseId || !options.canApplyPromotions) return;
+    let current = true;
+    fetchQuote(s.id, courseId, []).then((q) => {
+      if (!current) return;
+      setQuoteFailed(q === null);
+      if (q) {
+        setPriceQuote(q);
+        setSelectedIds(q.quote?.lines.map((l) => l.promotionId) ?? []);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [courseId, s.id, options.canApplyPromotions]);
 
   if (options.courses.length === 0) {
     return <p className="text-sm text-muted-foreground">{t("noCourses")}</p>;
@@ -61,6 +97,18 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
     save(null);
   }
 
+  const pq = priceQuote && priceQuote.courseId === courseId ? priceQuote : null;
+  const quoteLoading = options.canApplyPromotions && Boolean(courseId) && pq === null && !quoteFailed;
+  const live = pq && pq.feeVnd !== null ? computeQuote({ listPriceVnd: pq.feeVnd, promotions: pq.promotions, selectedIds, rounding: pq.rounding }) : null;
+  const quote = live?.ok ? live.quote : null;
+  const typedPrice = options.canChangePrice && price.trim() !== "";
+  const hasLines = (quote?.lines.length ?? 0) > 0;
+
+  function toggle(option: QuoteOption, checked: boolean) {
+    setError(null);
+    setSelectedIds((ids) => (checked ? [...ids, option.promotionId] : ids.filter((id) => id !== option.promotionId)));
+  }
+
   function save(reasonCode: string | null) {
     const form = new FormData(formRef.current!);
     const text = (k: string) => String(form.get(k) ?? "");
@@ -74,6 +122,7 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
           startDate: text("startDate"),
           salespersonUserId: text("salespersonUserId"),
           ...(options.canChangePrice ? { agreedPriceVnd: price, reasonCode: text("reasonCode") } : {}),
+          ...(typedPrice ? {} : { promotionIds: quote ? quote.lines.map((l) => l.promotionId) : [], ...(quote ? { expectedAgreedPriceVnd: quote.agreedPriceVnd } : {}) }),
           overrideDuplicate: confirmDuplicate,
           ...(reasonCode ? { overdueOverride: { reasonCode } } : {}),
         });
@@ -83,6 +132,14 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
       if (!result.ok) {
         setError(result.error);
         if (result.error.code === "enrolments.already_enrolled") setConfirmDuplicate(true);
+        if (REFRESH_CODES.has(result.error.code)) {
+          // AC5: a promotion went away (or the price moved) since the quote was shown: show today's quote.
+          const fresh = await fetchQuote(s.id, courseId, selectedIds);
+          if (fresh) {
+            setPriceQuote(fresh);
+            setSelectedIds(fresh.quote?.lines.map((l) => l.promotionId) ?? []);
+          }
+        }
         setDialogOpen(false);
         return;
       }
@@ -95,7 +152,8 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
   const formError = error && !error.fields ? error.code : null;
   const duplicateWarning = Boolean(selected?.activeEnrolment) || error?.code === "enrolments.already_enrolled";
   const fee = selected?.feeVnd ?? null;
-  const overriding = options.canChangePrice && fee !== null && price.trim() !== "";
+  const overriding = fee !== null && typedPrice;
+  const finalPrice = quote?.agreedPriceVnd ?? fee;
 
   return (
     <form ref={formRef} className="flex flex-col gap-6" onSubmit={submit} noValidate data-testid="enrol-form">
@@ -150,16 +208,61 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
             <dd className="tabular-nums" data-testid="enrol-list-price">
               {fee !== null ? formatVnd(fee) : t("noFee")}
             </dd>
-            {!options.canChangePrice && (
+            {(!options.canChangePrice || hasLines) && (
               <>
-                <dt className="text-muted-foreground">{t("agreedPrice")}</dt>
-                <dd className="tabular-nums" data-testid="enrol-agreed-price">
-                  {fee !== null ? formatVnd(fee) : t("noFee")}
-                  <span className="block text-xs text-muted-foreground">{t("agreedPriceReadOnly")}</span>
+                <dt className="font-medium">{hasLines ? t("promotions.finalPrice") : t("agreedPrice")}</dt>
+                <dd className="font-medium tabular-nums" data-testid="enrol-agreed-price" aria-live="polite">
+                  <span data-testid="enrol-final-amount">{finalPrice !== null ? formatVnd(finalPrice) : t("noFee")}</span>
+                  {hasLines && quote && <span className="block text-xs font-normal text-muted-foreground">{t("promotions.saving", { amount: formatVnd(quote.discountVnd) })}</span>}
+                  {!options.canChangePrice && !hasLines && <span className="block text-xs font-normal text-muted-foreground">{t("agreedPriceReadOnly")}</span>}
                 </dd>
               </>
             )}
           </dl>
+        )}
+        {options.canApplyPromotions && selected && fee !== null && (
+          <fieldset className="flex flex-col gap-2 lg:col-span-2" data-testid="enrol-promotions" aria-busy={quoteLoading}>
+            <legend className="mb-1 text-sm font-medium">{t("promotions.title")}</legend>
+            {quoteLoading && <p className="text-sm text-muted-foreground">{t("promotions.loading")}</p>}
+            {quoteFailed && <p className="text-sm text-destructive">{t("promotions.failed")}</p>}
+            {pq && pq.promotions.length === 0 && <p className="text-sm text-muted-foreground">{t("promotions.none")}</p>}
+            {pq && pq.promotions.length > 0 && <p className="text-xs text-muted-foreground">{t("promotions.hint", { date: formatDate(pq.today) })}</p>}
+            {quote?.options.map((o) => {
+              const reason = overriding && !o.selected ? "override" : o.disabledReason;
+              const disabled = reason !== null;
+              return (
+                <div key={o.promotionId} className="flex items-start gap-3 rounded-md border p-3" data-testid="enrol-promotion">
+                  <input
+                    id={`${ids}-promo-${o.promotionId}`}
+                    type="checkbox"
+                    className="mt-1 size-4 shrink-0"
+                    checked={o.selected}
+                    disabled={disabled || (overriding && o.selected)}
+                    aria-describedby={`${ids}-promo-${o.promotionId}-note`}
+                    onChange={(e) => toggle(o, e.target.checked)}
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <Label htmlFor={`${ids}-promo-${o.promotionId}`} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
+                      <span className="break-words">{o.name}</span>
+                      <span className="ml-auto whitespace-nowrap tabular-nums" data-testid="enrol-promotion-amount">
+                        {o.valueVnd > 0 ? `−${formatVnd(o.valueVnd)}` : formatVnd(0)}
+                      </span>
+                    </Label>
+                    <p className="text-xs text-muted-foreground" id={`${ids}-promo-${o.promotionId}-note`}>
+                      {o.discountType === "percent" ? t("promotions.percent", { percent: (o.percentBp ?? 0) / 100 }) : t("promotions.amount")}
+                      {o.validTo ? ` · ${t("promotions.until", { date: formatDate(o.validTo) })}` : ""}
+                      {!o.combinable ? ` · ${t("promotions.notCombinableFlag")}` : ""}
+                    </p>
+                    {reason && (
+                      <p className="text-xs text-muted-foreground" data-testid="enrol-promotion-reason">
+                        {t(`promotions.disabled.${reason}`)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </fieldset>
         )}
         {options.canChangePrice && selected && (
           <>
@@ -172,11 +275,12 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
                 inputMode="numeric"
                 autoComplete="off"
                 value={price}
+                disabled={hasLines}
                 placeholder={fee !== null ? formatVnd(fee) : ""}
                 onChange={(e) => setPrice(e.target.value)}
                 {...invalid("agreedPriceVnd")}
               />,
-              t("agreedPriceHint"),
+              hasLines ? t("promotions.priceLocked") : t("agreedPriceHint"),
             )}
             {overriding &&
               field(
@@ -221,7 +325,7 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
         </p>
       )}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={pending || !courseId || (blocked && !canOverride)}>
+        <Button type="submit" disabled={pending || !courseId || quoteLoading || (blocked && !canOverride)}>
           {blocked && canOverride ? t("overdue.allow") : confirmDuplicate ? t("confirmDuplicate") : t("save")}
         </Button>
         <Button asChild variant="outline">

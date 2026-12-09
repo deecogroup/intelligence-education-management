@@ -431,7 +431,7 @@ describe("rollback of 0077 (drizzle/down/0077_student_leaving.sql)", () => {
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id, data, occurred_at)
                values (${A.id}, ${B1}, 'system', 'student.updated', 'student', ${withEntry.id},
                        '{"fields": ["status"], "statusFrom": "enrolled", "statusTo": "left"}'::jsonb, '2026-03-10T03:00:00Z')`;
-      await tx.unsafe(REAPPLY_0077); // 0077, then 0079 (promotion setup, #110), 0082 (make-up credits, #125) and 0083 (#290), newest last
+      await tx.unsafe(REAPPLY_0077); // 0077, then 0079 (promotion setup, #110), 0082 (make-up credits, #125), 0083 (#290) and 0084 (#111), newest last
       const up = await state(tx);
       await tx.unsafe(`ALTER TABLE student_leaving NO FORCE ROW LEVEL SECURITY`);
       const backfilled = await tx<{ student_id: string; branch_id: string; leaving_reason: string; left_at: Date }[]>`

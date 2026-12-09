@@ -2,15 +2,26 @@
 // database as the APP role (iem_app). Every test runs in a transaction that is rolled back.
 // * Only the owner, branch managers and sales insert enrolments (enrolment_records_insert).
 // * Revision 1 of a manual enrolment: list price = the course's current fee at the branch (or
-//   NULL without a fee); non-owners must use the fee as the agreed price and need a fee
-//   (trigger enrolment_price_fee_guard). Imported enrolments keep their rules (import suites).
+//   NULL without a fee); non-owners need a fee and may not go above it (trigger
+//   enrolment_price_fee_guard). Imported enrolments keep their rules (import suites).
+// * Since 0084 (#111, price calculator): a non-owner's agreed price below the fee is accepted by
+//   the insert and decided at commit (enrolment_price_agreed_fee, deferred): without discount
+//   lines it is refused (42501 enrolment_price_owner_override); with lines 0051's
+//   enrolment_discount_agreed_price holds it to fee - lines. The commit is simulated with
+//   SET CONSTRAINTS ... IMMEDIATE inside a savepoint, and once with a real commit.
 import { sql } from "drizzle-orm";
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
+import { REAPPLY_0082, ROLLBACK_0082 } from "./rollback-0082";
+import { DOWN_0083, REAPPLY_0083, ROLLBACK_0083, UP_0083 } from "./rollback-0083";
+import { DOWN_0084, REAPPLY_0084, ROLLBACK_0084, UP_0084 } from "./rollback-0084";
+import { REAPPLY_0087, ROLLBACK_0087 } from "./rollback-0087";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -63,6 +74,34 @@ async function fails(tx: Tx, q: ReturnType<typeof sql>): Promise<PgFailure> {
   }
   throw new Error("expected the statement to fail");
 }
+
+/** The two commit-time checks of a price decision (0084, 0051). */
+const AT_COMMIT = sql`set constraints enrolment_price_agreed_fee, enrolment_discount_agreed_price immediate`;
+const BACK_TO_DEFERRED = sql`set constraints enrolment_price_agreed_fee, enrolment_discount_agreed_price deferred`;
+/** Runs `qs` and the commit-time checks inside a savepoint; returns the error (the savepoint is undone). */
+async function failsAtCommit(tx: Tx, ...qs: ReturnType<typeof sql>[]): Promise<PgFailure> {
+  try {
+    await tx.transaction(async (sp) => {
+      for (const q of qs) await sp.execute(q);
+      await sp.execute(AT_COMMIT);
+    });
+  } catch (e) {
+    const err = e as { message: string; code?: string; constraint_name?: string; cause?: { message: string; code?: string; constraint_name?: string } };
+    const c = err.cause ?? err;
+    return { code: c.code, constraint: c.constraint_name, message: c.message };
+  }
+  throw new Error("expected the commit-time checks to fail");
+}
+/** Runs the commit-time checks now (they must pass), then defers them again. */
+async function passesAtCommit(tx: Tx): Promise<void> {
+  await tx.execute(AT_COMMIT);
+  await tx.execute(BACK_TO_DEFERRED);
+}
+/** The seeded active promotion: 200,000 off, every course, both branches, not combinable. */
+const ACTIVE = A.records.growth.promotions.find((p) => p.status === "active")!;
+const discountLine = (enrolmentId: string, promotionId: string, amount: number) =>
+  sql`insert into enrolment_discount (tenant_id, branch_id, enrolment_id, price_revision, promotion_id, amount_vnd)
+      values (${A.id}, ${B1}, ${enrolmentId}, 1, ${promotionId}, ${amount})`;
 
 const insertEnrolment = (courseId = COURSE.id, studentId = STUDENT.id) =>
   sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
@@ -123,15 +162,32 @@ describe("who may create an enrolment (0021 enrolment_records_insert)", () => {
 });
 
 describe("revision 1 of a manual enrolment (0021 enrolment_price_fee_guard, defaults row 21)", () => {
-  it.each(["branch_manager", "sales"] as const)("%s cannot set an agreed price other than the fee (42501)", async (role) => {
+  it.each(["branch_manager", "sales"] as const)("%s cannot set an agreed price above the fee (42501 at the insert)", async (role) => {
     await inRollback(ctx(role, [B1]), async (tx) => {
       const id = await enrol(tx);
-      for (const agreed of [FEE - 100_000, FEE + 100_000, 0]) {
+      for (const agreed of [FEE + 1, FEE + 100_000]) {
         const f = await fails(tx, insertPrice(id, FEE, agreed));
         expect(f).toMatchObject({ code: "42501", constraint: "enrolment_price_owner_override" });
       }
     });
   });
+
+  it.each(["branch_manager", "sales"] as const)(
+    "%s: a price below the fee without promotion lines is refused at commit (42501, 0084)",
+    async (role) => {
+      await inRollback(ctx(role, [B1]), async (tx) => {
+        for (const agreed of [FEE - 100_000, FEE - 1, 0]) {
+          const id = await enrol(tx);
+          const f = await failsAtCommit(tx, insertPrice(id, FEE, agreed));
+          expect(f, String(agreed)).toMatchObject({ code: "42501", constraint: "enrolment_price_owner_override" });
+        }
+        // The fee itself is never checked at commit.
+        const id = await enrol(tx);
+        await tx.execute(insertPrice(id, FEE, FEE));
+        await passesAtCommit(tx);
+      });
+    },
+  );
 
   it("sales cannot enter a list price other than the fee, or none while there is one (23514)", async () => {
     await inRollback(ctx("sales", [B1]), async (tx) => {
@@ -170,6 +226,10 @@ describe("revision 1 of a manual enrolment (0021 enrolment_price_fee_guard, defa
       await tx.execute(insertPrice(discounted, FEE, FEE - 300_000));
       const free = await enrol(tx);
       await tx.execute(insertPrice(free, FEE, 0));
+      const above = await enrol(tx);
+      await tx.execute(insertPrice(above, FEE, FEE + 300_000));
+      // The owner's override needs no promotion line at commit either (0084).
+      await passesAtCommit(tx);
       const wrongList = await enrol(tx);
       expect(await fails(tx, insertPrice(wrongList, FEE + 1, FEE))).toMatchObject({ code: "23514" });
       expect(await fails(tx, insertPrice(wrongList, null, FEE))).toMatchObject({ code: "23514" });
@@ -199,11 +259,16 @@ describe("revision 1 of a manual enrolment (0021 enrolment_price_fee_guard, defa
     await inRollback(ctx("owner", [B1]), async (tx) => {
       const id = await enrol(tx);
       await setRequestContext(tx, ctx("accountant", [B1]));
-      expect(await fails(tx, insertPrice(id, FEE, FEE - 1))).toMatchObject({
+      expect(await fails(tx, insertPrice(id, FEE, FEE + 1))).toMatchObject({
+        code: "42501",
+        constraint: "enrolment_price_owner_override",
+      });
+      expect(await failsAtCommit(tx, insertPrice(id, FEE, FEE - 1))).toMatchObject({
         code: "42501",
         constraint: "enrolment_price_owner_override",
       });
       await tx.execute(insertPrice(id, FEE, FEE));
+      await passesAtCommit(tx);
     });
   });
 
@@ -216,7 +281,10 @@ describe("revision 1 of a manual enrolment (0021 enrolment_price_fee_guard, defa
         id: string;
       }[];
       const fee = A.records.courses.find((c) => c.id === existing.courseId)!.feeVnd;
-      expect(await fails(tx, insertPrice(again.id, fee, fee - 200_000))).toMatchObject({ code: "42501" });
+      expect(await failsAtCommit(tx, insertPrice(again.id, fee, fee - 200_000))).toMatchObject({
+        code: "42501",
+        constraint: "enrolment_price_owner_override",
+      });
       // Nor can sales delete the manual enrolment to start over (owner only).
       const deleted = (await tx.execute(sql`delete from enrolment where id = ${existing.id} returning id`)) as unknown as unknown[];
       expect(deleted).toHaveLength(0);
@@ -243,5 +311,189 @@ describe("revision 1 of a manual enrolment (0021 enrolment_price_fee_guard, defa
       await setRequestContext(tx, ctx("owner", [B1]));
       await tx.execute(insertPrice(id, FEE, FEE - 100_000, 2));
     });
+  });
+});
+
+describe("price decisions with promotions (0084, #111 AC4)", () => {
+  /** As the owner: an active percent promotion for every course at branch 1; returns its id. */
+  async function percentPromotion(tx: Tx, bp: number, o: { combinable?: boolean; limit?: number } = {}): Promise<string> {
+    const [p] = (await tx.execute(sql`insert into promotion (tenant_id, name, discount_type, percent_bp, all_courses, valid_from,
+                                        combinable, usage_limit, status)
+        values (${A.id}, ${`Giảm ${bp / 100}% (mẫu)`}, 'percent', ${bp}, true, '2026-01-01', ${o.combinable ?? false},
+                ${o.limit ?? null}, 'active') returning id`)) as unknown as { id: string }[];
+    await tx.execute(sql`insert into promotion_branch (tenant_id, promotion_id, branch_id) values (${A.id}, ${p.id}, ${B1})`);
+    return p.id;
+  }
+
+  it.each(["owner", "branch_manager", "sales"] as const)("%s saves fee - promotion lines; the usage count rises", async (role) => {
+    await inRollback(ctx(role, [B1]), async (tx) => {
+      const before = Number(
+        ((await tx.execute(sql`select times_used from promotion where id = ${ACTIVE.id}`)) as unknown as { times_used: number }[])[0]
+          .times_used,
+      );
+      const id = await enrol(tx);
+      await tx.execute(insertPrice(id, FEE, FEE - 200_000));
+      await tx.execute(discountLine(id, ACTIVE.id, 200_000));
+      await passesAtCommit(tx);
+      const [after] = (await tx.execute(sql`select times_used from promotion where id = ${ACTIVE.id}`)) as unknown as { times_used: number }[];
+      expect(Number(after.times_used)).toBe(before + 1);
+    });
+  });
+
+  it("two combinable percent lines, each rounded to 1,000 đồng, add up (sales)", async () => {
+    await inRollback(ctx("owner", [B1]), async (tx) => {
+      const p10 = await percentPromotion(tx, 1000, { combinable: true });
+      const p5 = await percentPromotion(tx, 555, { combinable: true });
+      await setRequestContext(tx, ctx("sales", [B1]));
+      // Exact 10% and 5.55% of the fee, rounded up to the next 1,000 (the most the guard allows).
+      const l10 = Math.ceil((FEE * 1000) / 10_000 / 1000) * 1000;
+      const l5 = Math.ceil((FEE * 555) / 10_000 / 1000) * 1000;
+      const id = await enrol(tx);
+      await tx.execute(insertPrice(id, FEE, FEE - l10 - l5));
+      await tx.execute(discountLine(id, p10, l10));
+      await tx.execute(discountLine(id, p5, l5));
+      await passesAtCommit(tx);
+    });
+  });
+
+  describe("attacks as iem_app (non-owner)", () => {
+    it("sales commits a price below the fee without lines: the real commit is refused, nothing is saved", async () => {
+      let enrolmentId = "";
+      const err = await withTenant(
+        ctx("sales", [B1]),
+        async (tx) => {
+          enrolmentId = await enrol(tx);
+          await tx.execute(insertPrice(enrolmentId, FEE, FEE - 500_000));
+        },
+        app.db,
+      ).then(
+        () => null,
+        (e: { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } }) => e.cause ?? e,
+      );
+      expect(err).toMatchObject({ code: "42501", constraint_name: "enrolment_price_owner_override" });
+      await withTenant(
+        ctx("owner"),
+        async (tx) => {
+          const left = (await tx.execute(sql`select 1 from enrolment where id = ${enrolmentId}`)) as unknown as unknown[];
+          expect(left).toHaveLength(0);
+        },
+        app.db,
+      );
+    });
+
+    it.each(["branch_manager", "sales"] as const)("%s: lines that do not add up to fee - agreed are refused at commit", async (role) => {
+      await inRollback(ctx(role, [B1]), async (tx) => {
+        // A bigger cut than the line gives.
+        let id = await enrol(tx);
+        expect(await failsAtCommit(tx, insertPrice(id, FEE, FEE - 500_000), discountLine(id, ACTIVE.id, 200_000))).toMatchObject({
+          code: "23514",
+          constraint: "enrolment_discount_agreed_price",
+        });
+        // A line on a price left at the fee.
+        id = await enrol(tx);
+        expect(await failsAtCommit(tx, insertPrice(id, FEE, FEE), discountLine(id, ACTIVE.id, 200_000))).toMatchObject({
+          code: "23514",
+          constraint: "enrolment_discount_agreed_price",
+        });
+        // A line worth more than its promotion (200,000), with the price to match.
+        id = await enrol(tx);
+        await tx.execute(insertPrice(id, FEE, FEE - 300_000));
+        expect(await fails(tx, discountLine(id, ACTIVE.id, 300_000))).toMatchObject({
+          code: "23514",
+          constraint: "enrolment_discount_over_promotion_value",
+        });
+      });
+    });
+
+    it("a draft or another branch's promotion cannot carry a non-owner's lower price", async () => {
+      const draft = A.records.growth.promotions.find((p) => p.status === "draft")!;
+      await inRollback(ctx("branch_manager", [B1]), async (tx) => {
+        const id = await enrol(tx);
+        await tx.execute(insertPrice(id, FEE, FEE - 100_000));
+        expect(await fails(tx, discountLine(id, draft.id, 100_000))).toMatchObject({
+          code: "23514",
+          constraint: "enrolment_discount_promotion_unavailable",
+        });
+        // Without a valid line, the lower price fails at commit.
+        expect(await failsAtCommit(tx)).toMatchObject({ code: "42501", constraint: "enrolment_price_owner_override" });
+      });
+    });
+  });
+});
+
+describe("rollback of 0084 (drizzle/down/0084_promotion_price_decisions.sql)", () => {
+  async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
+    const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+    let out: T | Error = new Error("not run");
+    try {
+      await s.begin(async (tx) => {
+        try {
+          out = await fn(tx);
+        } catch (e) {
+          out = e as Error;
+        }
+        throw new Rollback();
+      });
+    } catch (e) {
+      if (!(e instanceof Rollback)) throw e;
+    } finally {
+      await s.end({ timeout: 5 });
+    }
+    return out;
+  }
+  const state = async (tx: postgres.TransactionSql) =>
+    (
+      await tx<{ fee: string; disc: string; trg: number; fn: number }[]>`
+        select (select prosrc from pg_proc where proname = 'enrolment_price_fee_guard') as fee,
+               (select prosrc from pg_proc where proname = 'enrolment_discount_guard') as disc,
+               (select count(*)::int from pg_trigger where tgname = 'enrolment_price_agreed_fee') as trg,
+               (select count(*)::int from pg_proc where proname = 'enrolment_price_agreed_fee_check') as fn`
+    )[0];
+
+  it("refuses while a non-owner's first price carries discount lines", async () => {
+    const d = A.records.growth.discounts[0];
+    const err = await ownerRolledBack(async (tx) => {
+      await tx.unsafe(`ALTER TABLE enrolment_price NO FORCE ROW LEVEL SECURITY`);
+      await tx`update enrolment_price set created_by = ${userId("sales")} where enrolment_id = ${d.enrolmentId} and revision = 1`;
+      await tx.unsafe(`ALTER TABLE enrolment_price FORCE ROW LEVEL SECURITY`);
+      await tx.unsafe(DOWN_0084);
+      return "ran";
+    });
+    expect((err as Error).message).toMatch(/priced with promotions by a non-owner exist; remove or re-price them by hand before rolling back 0084/);
+  });
+
+  it("restores 0021's and 0051's guards and drops the commit check; the up file restores 0084", async () => {
+    const out = await ownerRolledBack(async (tx) => {
+      const before = await state(tx);
+      await tx.unsafe(ROLLBACK_0084); // 0087 first (#116); the seed's discounted prices are the owner's
+      const down = await state(tx);
+      await tx.unsafe(REAPPLY_0084);
+      return { before, down, up: await state(tx) };
+    });
+    if (out instanceof Error) throw out;
+    expect(out.before).toMatchObject({ trg: 1, fn: 1 });
+    expect(out.before.fee).toMatch(/NEW\.agreed_price_vnd < 0 OR NEW\.agreed_price_vnd > v_fee/);
+    expect(out.before.disc).toMatch(/\+ 9999999\) \/ 10000000\) \* 1000/);
+    expect(out.before.disc).toMatch(/v_promo\.kind <> 'standard'/);
+    expect(out.down.disc).not.toMatch(/v_promo\.kind/);
+    expect(out.down).toMatchObject({ trg: 0, fn: 0 });
+    expect(out.down.fee).toMatch(/IF NEW\.agreed_price_vnd <> v_fee THEN/);
+    expect(out.down.disc).toMatch(/\(v_list \* v_promo\.percent_bp \+ 9999\) \/ 10000, v_list\)/);
+    expect(out.up).toEqual(out.before);
+  });
+
+  it("is rolled back first by ROLLBACK_0083 / ROLLBACK_0082 (newest first) and re-applied last by REAPPLY_0083 / REAPPLY_0082", () => {
+    // 0084 (idx 70) is newer than 0083 (idx 69, #290) and older than 0087 (idx 71, #116): 0087 down,
+    // 0084 down, then 0083 down; 0083 up, 0084 up, then 0087 up.
+    expect(ROLLBACK_0084).toBe(`${ROLLBACK_0087}\n${DOWN_0084}`);
+    expect(REAPPLY_0084).toBe(`${UP_0084}\n${REAPPLY_0087}`);
+    expect(ROLLBACK_0083).toBe(`${ROLLBACK_0084}\n${DOWN_0083}`);
+    expect(REAPPLY_0083).toBe(`${UP_0083}\n${REAPPLY_0084}`);
+    expect(ROLLBACK_0082.startsWith(`${ROLLBACK_0083}\n`)).toBe(true);
+    expect(REAPPLY_0082.endsWith(`\n${REAPPLY_0083}`)).toBe(true);
+    expect(ROLLBACK_0082.startsWith(`${ROLLBACK_0084}\n`)).toBe(true);
+    expect(REAPPLY_0082.endsWith(`\n${REAPPLY_0084}`)).toBe(true);
+    expect(ROLLBACK_0079.startsWith(`${ROLLBACK_0084}\n`)).toBe(true);
+    expect(REAPPLY_0079.endsWith(`\n${REAPPLY_0084}`)).toBe(true);
   });
 });

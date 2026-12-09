@@ -283,7 +283,7 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
     qualIncludes: ["(tenant_id = app_current_tenant_id())", "(status = 'approved'::text)", "app_can_read_own_pay(teacher_id)"],
     withCheckIncludes: null,
     reason:
-      "teacher pay (0087, #116, defaults row 199): applies only to the definer role iem_owner, never to iem_app; " +
+      "teacher pay (0087, #116, defaults row 204): applies only to the definer role iem_owner, never to iem_app; " +
       "read only by app_my_pay_statements / app_my_pay_statement_lines, which return the caller's own APPROVED " +
       "statements also at branches no longer in their list (architecture.md §5); app_can_read_own_pay is true only " +
       "for the teacher role and the active profile linked to the login (app_current_teacher_id()), so no other " +
@@ -299,7 +299,7 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
     ],
     withCheckIncludes: null,
     reason:
-      "teacher pay (0087, #116, defaults row 199): the lines of pay_statement_own_select's statements (own " +
+      "teacher pay (0087, #116, defaults row 204): the lines of pay_statement_own_select's statements (own " +
       "teacher, statement approved, any branch of the center); iem_owner only, read only by app_my_pay_statement_lines",
   },
 };

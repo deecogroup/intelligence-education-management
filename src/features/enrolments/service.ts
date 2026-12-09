@@ -11,6 +11,11 @@
 //   (defaults row 21; enrolment_price_fee_guard, 0021). A course without a fee can be enrolled
 //   by the owner only (they type the price).
 // - An active enrolment of the student in the same course is a warning: staff confirm (AC5).
+// - Promotions (issue #111): the form sends the ticked promotion ids and the price it showed. The
+//   price is recomputed here under the student lock from the promotions valid today (the shared
+//   rule, features/pricing/quote.ts); a mismatch is `quote_changed`, a promotion that went away is
+//   `promotion_unavailable`. One enrolment_discount line per promotion, in promotion_id order (one
+//   global lock order); the database re-checks every line and raises the usage count.
 // - A lead (or a student who had left) becomes enrolled; one `enrolment.created` audit entry.
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -20,6 +25,7 @@ import {
   courseBranch,
   courseFee,
   enrolment,
+  enrolmentDiscount,
   enrolmentPrice,
   student,
   userBranch,
@@ -32,7 +38,7 @@ import {
   PRICE_OVERRIDE_REASON_CODES,
 } from "@/lib/audit/actions";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
-import { parseVnd } from "@/lib/format/money";
+import { MAX_VND, parseVnd } from "@/lib/format/money";
 import {
   getStudentOverdue,
   type StudentOverdue,
@@ -41,6 +47,7 @@ import { getTenantSetting } from "@/lib/settings/read";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
 import { tenantToday } from "@/features/students/service";
 import { markLeadEnrolled } from "@/features/leads/service";
+import { priceDecision } from "@/features/pricing/service";
 
 export type EnrolmentDeps = {
   tx: Tx;
@@ -75,6 +82,8 @@ export type EnrolOptions = {
   defaultSalespersonId: string | null;
   /** Only the owner may set a price other than the fee (defaults row 21). */
   canChangePrice: boolean;
+  /** Owner, branch managers and sales see the promotions of the day and tick them (#111). */
+  canApplyPromotions: boolean;
   /** The student's overdue tuition; null when none, or when the block is switched off (#120). */
   overdue: StudentOverdue | null;
   /** Owner, or a branch manager of the student's branch: may enrol despite overdue tuition. */
@@ -108,12 +117,20 @@ export const createEnrolmentSchema = z.strictObject({
   reasonCode: z
     .union([z.literal(""), z.enum(PRICE_OVERRIDE_REASON_CODES)])
     .optional(),
+  /** Promotions ticked on the price calculator (#111); distinct. */
+  promotionIds: z.array(z.uuid()).max(10).default([]),
+  /** The agreed price the form showed; a different price on the server is `quote_changed`. */
+  expectedAgreedPriceVnd: z.number().int().nonnegative().max(MAX_VND).optional(),
   /** Staff saw the "already enrolled" warning and chose to save anyway (AC5). */
   overrideDuplicate: z.boolean().optional(),
   /** Owner or branch manager going ahead despite overdue tuition, with a reason (#120). */
   overdueOverride: z
     .strictObject({ reasonCode: z.enum(OVERDUE_OVERRIDE_REASON_CODES) })
     .optional(),
+}).refine((v) => v.promotionIds.length === 0 || v.expectedAgreedPriceVnd !== undefined, {
+  // A discounted price nobody confirmed is never saved.
+  path: ["expectedAgreedPriceVnd"],
+  message: "validation.invalid",
 });
 
 const FEE_GUARD = new Set([
@@ -134,6 +151,23 @@ const isOverdueSettingInvalid = (e: unknown) => {
   const err = e as { code?: string; message?: string; cause?: { code?: string; message?: string } };
   const c = err.cause ?? err;
   return c.code === "22023" && (c.message ?? "").includes("payments.overdue_blocks_enrolment");
+};
+const pgError = (e: unknown) => {
+  const err = e as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
+  return err.cause ?? err;
+};
+/** Discount-line errors of migration 0084 / 0051 (see architecture.md, "error codes the app maps"). */
+const DISCOUNT_ERRORS: Record<string, ErrorCode> = {
+  enrolment_discount_promotion_unavailable: "enrolments.promotion_unavailable",
+  enrolment_discount_usage_limit: "enrolments.promotion_used_up",
+  enrolment_discount_not_combinable: "enrolments.promotions_not_combinable",
+  enrolment_price_list_price_fee: "conflict.stale",
+  // The app's arithmetic disagrees with the database: a bug, or terms edited between reads.
+  enrolment_discount_over_promotion_value: "conflict.stale",
+  enrolment_discount_over_list_price: "conflict.stale",
+  enrolment_discount_agreed_price: "conflict.stale",
+  enrolment_price_owner_override: "conflict.stale",
+  enrolment_price_fee_required: "conflict.stale",
 };
 const isFeeGuard = (e: unknown) => {
   const err = e as {
@@ -291,6 +325,7 @@ export async function enrolOptions(
     defaultSalespersonId:
       isSales && people.some((p) => p.id === ctx.userId) ? ctx.userId : null,
     canChangePrice: ctx.role === "owner",
+    canApplyPromotions: true,
     overdue,
     canOverrideOverdue: can(ctx, "write", "overdue_override", s.branchId),
     today,
@@ -336,9 +371,17 @@ export async function createEnrolment(
       return invalid({ salespersonUserId: "enrolments.salesperson_invalid" });
   }
 
-  // Price (defaults row 21). The database checks the same rules again (0021).
+  // Price (defaults row 21). The database checks the same rules again (0021, 0084).
   const fee = c.feeVnd ?? null;
   const owner = ctx.role === "owner";
+  if (new Set(input.promotionIds).size !== input.promotionIds.length) {
+    return invalid({ promotionIds: "validation.invalid" });
+  }
+  // Promotions and a price of the owner's own do not mix (defaults row 202).
+  if (input.promotionIds.length > 0 && input.agreedPriceVnd !== null && input.agreedPriceVnd !== fee) {
+    return invalid({ agreedPriceVnd: "enrolments.override_with_promotions" });
+  }
+  if (input.promotionIds.length > 0 && fee === null) return invalid({ courseId: "enrolments.course_has_no_fee" });
   let agreed = fee;
   let reasonCode: (typeof PRICE_OVERRIDE_REASON_CODES)[number] | null = null;
   if (input.agreedPriceVnd !== null && input.agreedPriceVnd !== fee) {
@@ -366,6 +409,7 @@ export async function createEnrolment(
   // Overdue tuition blocks a new enrolment (issue #120, defaults row 143). The database checks it
   // again (enrolment_overdue_guard, 0056): it wants the override entry written here.
   let overdueOverridden = false;
+  let overdueFound: Awaited<ReturnType<typeof getStudentOverdue>> = null;
   if (await getTenantSetting(tx, "payments.overdue_blocks_enrolment")) {
     const overdue = await getStudentOverdue(tx, s.id);
     if (overdue) {
@@ -384,22 +428,48 @@ export async function createEnrolment(
       if (!canOverride) {
         authorize(ctx, "write", "overdue_override", s.branchId, { entity: { type: "student", id: s.id } });
       }
-      await writeAudit(tx, {
-        action: "enrolment.overdue_override",
-        entityType: "student",
-        entityId: s.id,
-        branchId: s.branchId,
-        metadata: {
-          courseId: c.id,
-          overdueVnd: overdue.overdueVnd,
-          overdueSince: overdue.overdueSince,
-          overdueCount: overdue.overdueCount,
-          reasonCode: input.overdueOverride.reasonCode,
-        },
-        request: deps.request,
-      });
+      overdueFound = overdue;
       overdueOverridden = true;
     }
+  }
+
+  // The price with the ticked promotions, recomputed here from the promotions valid today (#111,
+  // defaults rows 199-201), before anything is written (a failed Result does not roll back).
+  // The owner's own price (a different agreed price) takes no promotions.
+  let lines: { promotionId: string; amountVnd: number }[] = [];
+  if (fee !== null && agreed === fee) {
+    const decision = await priceDecision(tx, { branchId: s.branchId, courseId: c.id, listPriceVnd: fee, promotionIds: input.promotionIds });
+    if (!decision.ok) {
+      return fail(decision.error === "not_combinable" ? "enrolments.promotions_not_combinable" : "enrolments.promotion_unavailable", {
+        meta: { promotionId: decision.promotionId },
+      });
+    }
+    if (input.expectedAgreedPriceVnd !== undefined && input.expectedAgreedPriceVnd !== decision.quote.agreedPriceVnd) {
+      return fail("enrolments.quote_changed", { meta: { agreedPriceVnd: decision.quote.agreedPriceVnd } });
+    }
+    agreed = decision.quote.agreedPriceVnd;
+    // One global lock order: two enrolments sharing promotions never deadlock.
+    lines = [...decision.quote.lines].sort((a, b) => (a.promotionId < b.promotionId ? -1 : a.promotionId > b.promotionId ? 1 : 0));
+  }
+  const discountVnd = lines.reduce((sum, l) => sum + l.amountVnd, 0);
+
+  // The override entry is written only now: a failed quote above must leave no audit entry (fail() does not roll back).
+  if (overdueOverridden && overdueFound && input.overdueOverride) {
+    const overdue = overdueFound;
+    await writeAudit(tx, {
+      action: "enrolment.overdue_override",
+      entityType: "student",
+      entityId: s.id,
+      branchId: s.branchId,
+      metadata: {
+        courseId: c.id,
+        overdueVnd: overdue.overdueVnd,
+        overdueSince: overdue.overdueSince,
+        overdueCount: overdue.overdueCount,
+        reasonCode: input.overdueOverride.reasonCode,
+      },
+      request: deps.request,
+    });
   }
 
   let e: { id: string; sessionsPurchased: number | null };
@@ -444,6 +514,30 @@ export async function createEnrolment(
     if (isFeeGuard(err)) return fail("conflict.stale");
     throw err;
   }
+  if (lines.length > 0) {
+    try {
+      // Each insert locks its promotion row and raises its usage count (enrolment_discount_guard).
+      for (const l of lines) {
+        await tx.insert(enrolmentDiscount).values({
+          tenantId: ctx.tenantId,
+          branchId: s.branchId,
+          enrolmentId: e.id,
+          priceRevision: 1,
+          promotionId: l.promotionId,
+          amountVnd: l.amountVnd,
+        });
+      }
+      await tx.execute(sql`set constraints enrolment_price_agreed_fee, enrolment_discount_agreed_price immediate`);
+    } catch (err) {
+      // The error aborts the transaction, so return at once (it rolls back); the form refreshes.
+      const mapped = DISCOUNT_ERRORS[pgError(err).constraint_name ?? ""];
+      if (mapped) {
+        if (mapped === "conflict.stale") console.error("enrolment discount refused by the database", pgError(err).constraint_name);
+        return fail(mapped);
+      }
+      throw err;
+    }
+  }
   if (s.status !== "enrolled") {
     await tx
       .update(student)
@@ -467,6 +561,8 @@ export async function createEnrolment(
       priceSet: true,
       listPriceVnd: fee,
       agreedPriceVnd: agreed,
+      promotionIds: lines.map((l) => l.promotionId),
+      discountVnd,
       priceOverridden: reasonCode !== null,
       ...(reasonCode ? { reasonCode } : {}),
       previousStatus: s.status,

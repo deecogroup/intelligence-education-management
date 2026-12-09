@@ -312,6 +312,9 @@ describe("rollback of 0083 (drizzle/down/0083_commission_kind_tiebreak.sql)", ()
       const { ids } = await twins(tx);
       const sorted = [...ids].sort();
       await pay(tx, sorted[1], true); // the higher id is paid first
+      // ROLLBACK_0083 runs ROLLBACK_0084 (#111) first, whose ALTER TABLE enrolment is refused while
+      // the inserts above still have deferred trigger events pending: fire them now.
+      await tx.execute(sql`set constraints all immediate`);
       await tx.execute(sql.raw(ROLLBACK_0083));
       const [down] = await src(tx);
       const old = { lower: await kindOf(tx, sorted[0]), higher: await kindOf(tx, sorted[1]) };
