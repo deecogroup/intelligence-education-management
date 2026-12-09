@@ -5,7 +5,9 @@
 //   - message.sweep: every minute, per active tenant, a new job for due messages that lost
 //     theirs, and `failed` / send_unknown for rows stuck in `sending` (sweep.ts, ADR 0011 §8a);
 //   - tuition.overdue_sync: daily, per active tenant, opens and closes overdue follow-up tasks
-//     (overdue-sync.ts, issue #118).
+//     (overdue-sync.ts, issue #118);
+//   - commission.accrue: every five minutes, per active tenant, turns pending commission accrual
+//     requests into commission lines (commission-accrual.ts, issue #117).
 // Fake channels only until the Zalo and SMS stories (MESSAGE_CHANNEL).
 import { PgBoss } from "pg-boss";
 import { listActiveTenantIds } from "@/db/platform";
@@ -14,6 +16,8 @@ import { getQueueChannels, type QueueChannel } from "@/lib/messaging/queue/chann
 import { deliverMessage } from "@/lib/messaging/queue/deliver";
 import { appBossOptions, bossJobSender } from "@/lib/messaging/queue/jobs";
 import {
+  COMMISSION_ACCRUAL_CRON,
+  COMMISSION_ACCRUAL_QUEUE,
   DELIVER_QUEUE,
   OVERDUE_SYNC_CRON,
   OVERDUE_SYNC_QUEUE,
@@ -22,6 +26,7 @@ import {
   SWEEP_QUEUE,
   parseDeliverPayload,
 } from "@/lib/messaging/queue/queues";
+import { accrueCommissionTenants } from "./commission-accrual";
 import { syncOverdueTenants } from "./overdue-sync";
 import { markSendUnknown, sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
 
@@ -87,6 +92,17 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     log(`tuition.overdue_sync: ${total.created} task(s) opened, ${total.closed} closed`);
   });
   await boss.schedule(OVERDUE_SYNC_QUEUE, OVERDUE_SYNC_CRON, null, { tz: OVERDUE_SYNC_TZ });
+
+  // Commission accrual (issue #117): pending requests from payments, voids and refunds become lines.
+  await boss.work(COMMISSION_ACCRUAL_QUEUE, async () => {
+    const total = await accrueCommissionTenants(await listActiveTenantIds(), (tenantId, name) =>
+      log(`commission.accrue: tenant ${tenantId} failed (${name}), next tenant`),
+    );
+    if (total.handled > 0) {
+      log(`commission.accrue: ${total.handled} request(s) handled, ${total.accrued} accrued, ${total.unassigned} without a salesperson`);
+    }
+  });
+  await boss.schedule(COMMISSION_ACCRUAL_QUEUE, COMMISSION_ACCRUAL_CRON);
 
   log(`message worker started (channels: ${channels.map((c) => `${c.name}/${c.route}`).join(", ") || "none"})`);
   return {

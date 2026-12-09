@@ -20,6 +20,10 @@ import {
   classPattern,
   classSession,
   codeCheckFailure,
+  commissionRule,
+  commissionStatement,
+  discountRequest,
+  enrolmentGift,
   consentRecord,
   course,
   courseBranch,
@@ -49,7 +53,9 @@ import {
   promotion,
   promotionBranch,
   promotionCourse,
+  referral,
   room,
+  salesTarget,
   schoolClass,
   student,
   studentCodeCounter,
@@ -66,6 +72,7 @@ import {
   pause,
   transfer,
   transferAmount,
+  voucher,
 } from "../../src/db/schema";
 import type { Tx } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
@@ -140,6 +147,9 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
       },
       db,
     );
+    // The commission job's part (#117): the seeded payments' accrual requests become commission
+    // lines, written as the job writes them (app_commission_accrue_pending, system actor only).
+    await withSystemActor(t.id, (tx) => tx.execute(sql`select * from app_commission_accrue_pending(1000)`), db);
     // The message worker's part (#74): it marks one message sent and creates a portal link.
     await withSystemActor(t.id, (tx) => seedMessageDelivery(tx, t), db);
     // Sign-in rows are written as the sign-in flow writes them: before anyone is signed in
@@ -344,6 +354,17 @@ async function seedGrowth(tx: Tx, t: SeedTenant): Promise<void> {
     }
     if (l.roundRobin) await tx.execute(sql`select app_lead_assign_round_robin(${l.studentId}::uuid)`);
   }
+  // Week 4 (#117, 0055), as the owner. Commission rules come before seedPayments, so the
+  // payments' accrual (after this transaction) finds them.
+  await tx.insert(referral).values(g.referrals.map((r) => ({ ...r, tenantId })));
+  await tx.insert(voucher).values(g.vouchers.map((v) => ({ ...v, tenantId })));
+  await tx.insert(enrolmentGift).values(g.gifts.map((x) => ({ ...x, tenantId })));
+  await tx
+    .insert(discountRequest)
+    .values(g.discountRequests.map((d) => ({ ...d, tenantId, proposedBy: t.users.find((u) => u.role === "owner")!.id })));
+  await tx.insert(salesTarget).values(g.salesTargets.map((x) => ({ ...x, tenantId })));
+  await tx.insert(commissionRule).values(g.commissionRules.map((r) => ({ ...r, tenantId })));
+  await tx.insert(commissionStatement).values(g.commissionStatements.map((x) => ({ ...x, tenantId })));
 }
 
 /**

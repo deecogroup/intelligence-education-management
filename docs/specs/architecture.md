@@ -374,7 +374,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (restricted, per branch), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, #117) | `quotePrice`, `applyPromotions`, `getCommission` (restricted); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommission` (restricted), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -3809,6 +3809,90 @@ is before `starts_on`. DB errors: 42501 by row security (role or branch) -> 403;
 `pause_enrolment_not_active`, `pause_attendance_taken`, `pause_immutable`,
 `pause_cancelled_final` 23514; `pause_overlap` 23P01.
 
+### Migrated: referrals, vouchers, discount requests, targets and commission (issue #117, `drizzle/0055_commission_referrals.sql`)
+
+Journal idx 52, tag `0055_commission_referrals` (`when` 1796748000000, after `0054_pause_rosters`;
+snapshot `0055_snapshot.json` chained after `0054_snapshot.json`). Drizzle-visible: the eight
+tables, their checks, foreign keys and indexes, and two new columns on `commission_accrual_job`
+(`outcome`, `seq`) with the key `(tenant_id, id, branch_id)`. Everything else is hand-written.
+Rollback `drizzle/down/0055_commission_referrals.sql` refuses while any row of the eight tables
+exists (tested), restores 0050's `commission_accrual_job_guard` verbatim and drops `outcome` and
+`seq`. Rolling back an older migration in a test now rolls 0055 back first
+(`tests/db/rollback-0055.ts`). No audit action is added: #147-#153 add theirs, and the ones that
+carry figures go into the restricted categories of `app_audit_action_category`. Tested as `iem_app`
+per role in `tests/db/commission.test.ts`. Defaults rows 9, 10, 36, 120 and 140-142.
+
+| Table | Family | Read | Write | App grants |
+|---|---|---|---|---|
+| `referral` (one per referred lead; FK to `lead`) | tuition-like | `app_can_read_tuition` or `system` | insert `app_can_write_student_records()`; update the same or `system`; delete owner or branch manager while `recorded` | S I D, U on `referring_guardian_id`, `status`, `reward_*`, `version`, `updated_at` |
+| `voucher` (code unique per center, stored in capitals) | tuition-like | `app_can_read_tuition` | insert owner; update `app_can_write_tuition` (a use = `used_count + 1`; everything else owner only, `voucher_guard`); delete owner while unused | S I D, U on `expires_on`, `usage_limit`, `used_count`, `status`, `version`, `updated_at` |
+| `enrolment_gift` (cascades with the enrolment) | tuition-like | `app_can_read_tuition` | insert/update `app_can_write_tuition AND app_can_write_student_records()` (owner, branch manager, sales); delete owner or branch manager while not given | S I D, U on `given_at`, `version`, `updated_at` |
+| `discount_request` (cascades with the enrolment) | own (row 36) | `app_can_read_discount_request(branch, enrolment)`: owner, branch manager, accountant of the branch; sales only on enrolments credited to them | insert/update a user who is owner or branch manager; deciding is owner only (`discount_request_decide_role`); delete false | S I, U on `status`, `decided_amount_vnd`, `decision_note`, `price_revision`, `version`, `updated_at` |
+| `sales_target` (branch target when `sales_user_id` is NULL) | commission | `app_can_read_commission(branch, sales_user_id)`: sales read only their own targets, not the branch target (see §5) | `app_can_set_sales_target(branch)`: owner, or branch manager when `sales.targets_branch_manager_edit` is on | S I D, U on `revenue_target_vnd`, `enrolment_target`, `version`, `updated_at` |
+| `commission_rule` (a tenant setting as rows) | commission | `app_can_read_commission_rule(branch)`: owner, branch manager, accountant, `system`; sales only when `commission.sales_see_rules` is on | owner only (`app_can_write_commission AND role = owner`); immutable but for `to_month` (`commission_rule_guard`); a used rule cannot be deleted (FKs) | S I D, U on `to_month`, `version`, `updated_at` |
+| `commission_statement` (per salesperson, branch and month) | commission | `app_can_read_commission`; sales only once `approved` | `app_can_write_commission` (owner, accountant, `system`); approving is owner only; an approved statement is locked; delete while `draft` | S I D, U on `status`, `tier_bonus_vnd`, `tier_rule_id`, `version`, `updated_at` |
+| `commission_line` (append-only) | commission | `app_can_read_commission` (TO iem_app); owner-role twin adds sales users for the leaderboard definer | insert: `system` only (`commission_line_system_only`, 42501; and no INSERT grant, so only the definer writes); update: only `statement_id`, by `app_can_write_commission`, never out of an approved statement or into a statement of another month; delete false | S, U on `statement_id` |
+
+**Commission helpers** (closes the §5 item): `app_can_read_commission(branch, sales_user_id)` =
+branch allowed AND (`system` OR a user who is owner, branch manager or accountant OR sales whose
+own row it is). `app_can_write_commission(branch)` = branch allowed AND (`system` OR owner or
+accountant). HR, teachers, the portal and anonymous contexts read nothing in the family. Sales
+never write their own rows. ADR `0006` §2 stays as written except that `sales_target` writes use
+`app_can_set_sales_target`, not the write helper (targets are management's, the accountant does not
+set them, and the system has no reason to).
+
+**Settings** (registry, ADR `0013`, read in SQL): `commission.sales_see_rules` (boolean, default
+false; row 36), `sales.targets_branch_manager_edit` (boolean, default false; row 141),
+`commission.refund_reversal` (`proportional` | `none`, default `proportional`; row 120). Readers
+`app_commission_sales_see_rules()`, `app_sales_targets_branch_manager_edit()` (EXECUTE to the app,
+used by policies) and `app_commission_refund_reversal()` (definer-internal).
+
+**The accrual job (AC4).** `app_commission_accrue_pending(p_limit integer) → (accrual_job_id,
+event, outcome)`: SECURITY DEFINER, pinned `search_path`, `system` actor only
+(`commission_accrual_actor`, 42501), `p_limit` 1..10000. Takes the per-tenant advisory lock
+`commission_accrual:<tenant>`, handles pending requests in queue order (`seq`, an identity column:
+requests of one transaction share `created_at`), each through the internal
+`app_commission_accrue_job(job_id)`, and marks each done with its `outcome` (`accrued`,
+`no_salesperson`, `nothing_to_reverse`, `reversal_off`). Idempotent twice over: a done request is
+never picked again, and the line keys `(tenant_id, payment_id, kind)` and `(tenant_id, refund_id,
+sales_user_id)` turn a second write into a no-op. The worker's `commission.accrue` queue
+(`src/jobs/commission-accrual.ts`, cron every 5 minutes, batch 500 per tenant, singleton) calls it
+per active tenant under `withSystemActor`; the seed calls it once. The rules it applies are
+defaults row 140: credited salesperson when the job runs, most specific rule of the payment's
+branch for the payment's month (tenant time zone), percent rounded half up to the đồng, fixed
+amount once per enrolment, voids mirrored on the void date, refunds reversed in proportion
+(setting). The unassigned list (#152 AC4) is `commission_accrual_job` with `outcome =
+'no_salesperson'`.
+
+**The leaderboard (AC5).** `app_sales_leaderboard(p_month date, p_branch_ids uuid[]) →
+(branch_id, sales_user_id, rank, revenue_vnd, is_me)`: SECURITY DEFINER, STABLE, users with role
+owner, branch manager, accountant or sales only (`sales_leaderboard_role`, 42501). Ranks per
+branch by the month's credited revenue (sum of `base_vnd`); `revenue_vnd` is NULL for sales. The
+branch policy still applies inside, so nobody ranks a branch they do not hold.
+
+**Contracts for #147-#153, #164.**
+- Discount request (#147): insert `(tenant_id, branch_id, enrolment_id, requested_amount_vnd,
+  reason)`; the database sets `status = 'pending'`, `proposed_by`, times. One pending per enrolment
+  (`discount_request_tenant_enrolment_pending_key`). Decide: owner updates `status` to `approved`
+  (optional `decided_amount_vnd`, default the requested amount) or `declined` (note required);
+  then the price service writes the next `enrolment_price` revision and sets `price_revision`
+  once. The proposer or the owner may set `withdrawn` while pending. Decisions are final.
+- Vouchers (#148): a use is `UPDATE voucher SET used_count = used_count + 1` in the enrolment's
+  transaction (refused when expired in the tenant's time zone, used up or not active:
+  `voucher_unavailable`); the redemption link to the enrolment is the gift or discount line of
+  that enrolment (`enrolment_gift.voucher_id`; a voucher discount line is #148's).
+- Referrals (#149): recorded with the lead; reward marked by staff or by a later system job
+  (`status = 'rewarded'`, `reward_kind`, `reward_value_vnd`, `reward_note`); final once rewarded.
+- Targets (#150), rules (#151), lines (#152), statements and tier bonus (#153): as in the table;
+  the statement build (assigning lines, computing `tier_bonus_vnd` from a `tier_bonus` rule) is
+  #153's service, run by the owner or accountant (or `system`).
+
+**Known limits.** Voucher codes are unique per center, so a branch user learns that a code exists at
+another branch when theirs is refused. A referral stays at the branch where it was recorded. A
+guardian who referred someone cannot be removed by an import undo (raw foreign key error until the
+undo lists it as a reason). The refund reversal's denominator is the money paid when the job runs,
+not when the refund was approved (the job runs within minutes).
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
@@ -3841,13 +3925,16 @@ is before `starts_on`. DB errors: 42501 by row security (role or branch) -> 403;
   branch reads list-price changes of courses offered only at other branches through the audit
   log (list prices are not personal data, but `course_fee` is branch-scoped). To close it, slice A
   writes one entry per branch whose fee changed (then the branch rule applies unchanged).
-- **Commission helpers must accept `system`** (slice D, when the first commission table is
-  migrated; `0006` §2): `app_can_write_commission(p_branch_id)` and
-  `app_can_read_commission(p_branch_id, p_sales_user_id)` include
-  `app_current_actor_type() = 'system'` (still with `app_branch_allowed(p_branch_id)`; a system
-  context carries every branch), because commission accrual runs as a system job, not in the
-  sales user's transaction. No other helper names `system` today; a helper that should must
-  say so in its migration.
+- **Commission helpers accept `system`**: done in `0055` (§ "Migrated: referrals, vouchers,
+  discount requests, targets and commission"). Helpers that name `system`: these two and
+  `app_can_read_commission_rule`. A new helper that should must say so in its migration.
+- **Commission follow-ups of `0055`** (#117): split credit between salespeople is out of scope
+  (one salesperson per enrolment). Sales see their running lines at once but their statements
+  only once approved (row 140 asks whether that is right). Sales do not read the branch target
+  (it is not their own row): #150's service shows it through a definer or the setting decides.
+  Whether branch managers read commission rules is assumed yes (row 36). Commission on transfers
+  (row 120) is still not queued. A referral reward by the job (#149) and the statement build and
+  tier bonus (#153) are services on the published tables.
 - **New sign-in tables use the `anonymous` actor**, never `app_current_user_id() IS NULL` or
   `app_current_role() IS NULL`, for their pre-sign-in clause (a system job has no user
   either). `login_attempt` (staff sign-in, #5) landed with tenant-only policies in
@@ -3916,8 +4003,8 @@ is before `starts_on`. DB errors: 42501 by row security (role or branch) -> 403;
   schedule change needs the session's previous start (slice C records moves); renewal
   reminders of courses sold by months need their own wording (defaults row 96). Until then the
   worker records `value_missing`.
-- **Payments follow-ups** (`0032`, #72): the commission job (#117) needs to read payment
-  amounts as the `system` actor (a `system` clause or a definer, see "Migrated: payments");
+- **Payments follow-ups** (`0032`, #72): the commission job reads payment amounts as the
+  `system` actor through its definer (done in `0055`, #117);
   portal tuition reads and refunds, transfers, pauses and overdue (landed with `0050`, #114); a
   generic idempotency store for other commands (ADR `0007`). The payment-history import (#87)
   landed with `0048` (sibling definer `app_import_payment()`, undone with its import). For #117:

@@ -317,6 +317,19 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
+  it("sales.targets_branch_manager_edit, commission.sales_see_rules (JSON booleans) and commission.refund_reversal (0055)", async () => {
+    const booleans = [true, false, "true", 1, 0, null, [], {}];
+    agree(await probe("sales.targets_branch_manager_edit", booleans, sql`select app_sales_targets_branch_manager_edit()`));
+    agree(await probe("commission.sales_see_rules", booleans, sql`select app_commission_sales_see_rules()`));
+    agree(
+      await probe(
+        "commission.refund_reversal",
+        ["proportional", "none", "full", "NONE", true, 1, null, ["none"]],
+        sql`select app_commission_refund_reversal()`,
+      ),
+    );
+  });
+
   it("payments.backdate_note_days", async () => {
     agree(
       await probe(

@@ -2687,6 +2687,26 @@
         "label": "Bảo lưu khóa học theo tháng được dời ngày kết thúc",
         "help": "Khi bật, khóa học tính theo tháng được cộng thêm số ngày bảo lưu vào ngày kết thúc. Khi tắt, ngày kết thúc giữ nguyên và những ngày bảo lưu vẫn được tính. Khóa học tính theo buổi không bị ảnh hưởng: số buổi còn lại được giữ nguyên trong thời gian bảo lưu."
       }
+    },
+    "sales": {
+      "targets_branch_manager_edit": {
+        "label": "Quản lý chi nhánh đặt chỉ tiêu",
+        "help": "Khi bật, quản lý chi nhánh được đặt chỉ tiêu hằng tháng cho tư vấn viên của chi nhánh mình. Khi tắt, chỉ chủ trung tâm đặt chỉ tiêu."
+      }
+    },
+    "commission": {
+      "sales_see_rules": {
+        "label": "Tư vấn viên xem cách tính hoa hồng",
+        "help": "Khi bật, tư vấn viên xem được cách tính hoa hồng của chi nhánh mình. Khi tắt, chỉ chủ trung tâm, quản lý chi nhánh và kế toán xem được."
+      },
+      "refund_reversal": {
+        "label": "Hoa hồng khi hoàn học phí",
+        "help": "Theo tỷ lệ: khi hoàn học phí, phần hoa hồng tương ứng với số tiền hoàn bị trừ lại. Không trừ: hoa hồng đã tính được giữ nguyên.",
+        "options": {
+          "proportional": "Trừ theo tỷ lệ tiền hoàn",
+          "none": "Không trừ"
+        }
+      }
     }
   },
   "overdueList": {

@@ -23,6 +23,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
+import { ROLLBACK_0055 } from "./rollback-0055";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -1166,6 +1167,7 @@ describe("rollback of 0050 (owner role, rolled back)", () => {
 
   it("runs down (0049 shape back) and up again", async () => {
     const r = await rolledBack(async (tx) => {
+      await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would
       await tx.unsafe(CLEAR);
       await dropAuditRowsOutside(tx, downSql);
       const before = await state(tx);

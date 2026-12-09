@@ -23,6 +23,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * what it returns and why that is safe.
  */
 const ALLOWLIST: Record<string, string> = {
+  // 0055 (#117 AC4): the commission accrual job, system actor only; reads payment, refund and
+  // enrolment money to write commission lines, returns request ids, events and outcomes only.
+  app_commission_accrue_pending: "system job: returns request ids and outcomes only",
   // 0050 (#118): system job or owner/branch manager/accountant; returns task ids and changes,
   // never an amount (reads overdue amounts to decide only).
   app_follow_up_overdue_sync: "returns task ids only",

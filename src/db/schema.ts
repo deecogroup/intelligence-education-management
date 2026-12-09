@@ -384,6 +384,15 @@ export const COMMISSION_ACCRUAL_EVENTS = ["payment_recorded", "payment_voided", 
 export type CommissionAccrualEvent = (typeof COMMISSION_ACCRUAL_EVENTS)[number];
 export const COMMISSION_ACCRUAL_JOB_STATUSES = ["pending", "done"] as const;
 export type CommissionAccrualJobStatus = (typeof COMMISSION_ACCRUAL_JOB_STATUSES)[number];
+/**
+ * What the accrual job did with a request (migration 0055, issue #117), set when it is marked
+ * done: `accrued` (commission lines written, possibly with a zero amount when no rule applied),
+ * `no_salesperson` (the enrolment has no credited salesperson: the payment belongs on the
+ * owner's unassigned list, #152 AC4), `nothing_to_reverse` (a void or refund with no earlier
+ * line), `reversal_off` (a refund while `commission.refund_reversal` is `none`). NULL while pending.
+ */
+export const COMMISSION_ACCRUAL_OUTCOMES = ["accrued", "no_salesperson", "nothing_to_reverse", "reversal_off"] as const;
+export type CommissionAccrualOutcome = (typeof COMMISSION_ACCRUAL_OUTCOMES)[number];
 /** Result of app_tuition_status() per enrolment (issue #72 AC5); `no_price` = price unknown (#30). */
 export const TUITION_STATUSES = ["paid", "partly_paid", "unpaid", "no_price"] as const;
 export type TuitionStatus = (typeof TUITION_STATUSES)[number];
@@ -1659,6 +1668,9 @@ export const commissionAccrualJob = pgTable(
   "commission_accrual_job",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    /** Insertion order (migration 0055): the accrual job processes requests in this order, so a
+     *  void always follows its payment and payments of one transaction keep their order. */
+    seq: bigint("seq", { mode: "number" }).notNull().generatedAlwaysAsIdentity(),
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenant.id, { onDelete: "cascade" }),
@@ -1670,12 +1682,16 @@ export const commissionAccrualJob = pgTable(
     event: text("event").$type<CommissionAccrualEvent>().notNull(),
     status: text("status").$type<CommissionAccrualJobStatus>().notNull().default("pending"),
     processedAt: timestamp("processed_at", { withTimezone: true }),
+    /** Set by the accrual job with `done` (0055); NULL while pending. */
+    outcome: text("outcome").$type<CommissionAccrualOutcome>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique("commission_accrual_job_tenant_payment_event_key").on(t.tenantId, t.paymentId, t.event),
     unique("commission_accrual_job_tenant_refund_event_key").on(t.tenantId, t.refundId, t.event),
+    // Target for commission_line (0055), so a line carries its request's branch.
+    unique("commission_accrual_job_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
     foreignKey({
       name: "commission_accrual_job_payment_fk",
       columns: [t.tenantId, t.paymentId, t.branchId],
@@ -1703,6 +1719,11 @@ export const commissionAccrualJob = pgTable(
     check(
       "commission_accrual_job_processed_check",
       sql`(${t.status} = 'done') = (${t.processedAt} is not null)`,
+    ),
+    check(
+      "commission_accrual_job_outcome_check",
+      sql`(${t.outcome} is null or ${t.outcome} in (${inList(COMMISSION_ACCRUAL_OUTCOMES)}))
+          and (${t.status} = 'done' or ${t.outcome} is null)`,
     ),
   ],
 );
@@ -4347,6 +4368,725 @@ export const enrolmentDiscount = pgTable(
     check(
       "enrolment_discount_amount_vnd_check",
       sql`${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000`,
+    ),
+  ],
+);
+
+// ===== Slice D, schema v4 part 4 (issue #117, migration 0055) ====================================
+// Referrals, vouchers, gifts, manual discount requests, sales targets and commission. Row
+// security, guards, helpers, the accrual job and the leaderboard are in the migration;
+// architecture.md §4 "Migrated: referrals, vouchers, discount requests, targets and commission".
+
+export const REFERRAL_STATUSES = ["recorded", "rewarded"] as const;
+export type ReferralStatus = (typeof REFERRAL_STATUSES)[number];
+/** Defaults row 10: a discount for the referring family, or a gift (spec 05, #149). */
+export const REFERRAL_REWARD_KINDS = ["discount", "gift"] as const;
+export type ReferralRewardKind = (typeof REFERRAL_REWARD_KINDS)[number];
+export const VOUCHER_STATUSES = ["active", "withdrawn"] as const;
+export type VoucherStatus = (typeof VOUCHER_STATUSES)[number];
+/** Stored upper-case (voucher_guard upper-cases and trims on insert): 3-32 of A-Z, 0-9 and inner "-". */
+export const VOUCHER_CODE_PATTERN = "^[A-Z0-9][A-Z0-9-]{1,30}[A-Z0-9]$";
+export const DISCOUNT_REQUEST_STATUSES = ["pending", "approved", "declined", "withdrawn"] as const;
+export type DiscountRequestStatus = (typeof DISCOUNT_REQUEST_STATUSES)[number];
+/**
+ * Commission rule kinds (#151 AC1, spec 06): a percent of each payment received, a fixed amount
+ * once per enrolment (earned with its first payment), and a tier bonus on a month's revenue,
+ * applied when the monthly statement is built (#153).
+ */
+export const COMMISSION_RULE_KINDS = ["percent", "fixed_per_enrolment", "tier_bonus"] as const;
+export type CommissionRuleKind = (typeof COMMISSION_RULE_KINDS)[number];
+/** Which enrolments a rule applies to: every one, a student's first, or a renewal (defaults row 140). */
+export const COMMISSION_ENROLMENT_KINDS = ["any", "new", "renewal"] as const;
+export type CommissionEnrolmentKind = (typeof COMMISSION_ENROLMENT_KINDS)[number];
+/** One line per payment received, per voided payment and per refund reversal (#152). */
+export const COMMISSION_LINE_KINDS = ["payment", "payment_void", "refund"] as const;
+export type CommissionLineKind = (typeof COMMISSION_LINE_KINDS)[number];
+export const COMMISSION_STATEMENT_STATUSES = ["draft", "approved"] as const;
+export type CommissionStatementStatus = (typeof COMMISSION_STATEMENT_STATUSES)[number];
+/** Most characters of a referral reward note, a request reason or a decision note. */
+export const SALES_NOTE_MAX = 500;
+/** Most characters of a gift's description ("Sách giáo trình", "Balo"). */
+export const GIFT_DESCRIPTION_MAX = 200;
+
+/**
+ * A referral (#149, defaults row 10): a lead (the referred student, keyed by their `lead` row)
+ * and the guardian who referred them. Tuition-like (a reward value): read by the owner, branch
+ * managers, accountants and sales of the branch, never by HR or teachers; recorded by the owner,
+ * branch managers and sales; marked rewarded by staff or by the system actor (the first-payment
+ * job of #149). One referral per referred student. Status `recorded` -> `rewarded` (final); the
+ * reward (kind, value, note) is set with that move, `rewarded_at` / `rewarded_by` by the database.
+ */
+export const referral = pgTable(
+  "referral",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    /** The referred student's branch when recorded (referral_guard); never changed. */
+    branchId: uuid("branch_id").notNull(),
+    /** The referred student (a lead). */
+    studentId: uuid("student_id").notNull(),
+    referringGuardianId: uuid("referring_guardian_id").notNull(),
+    status: text("status").$type<ReferralStatus>().notNull().default("recorded"),
+    rewardKind: text("reward_kind").$type<ReferralRewardKind>(),
+    /** Discount value in whole đồng (kind `discount`), or the gift's value if known. */
+    rewardValueVnd: bigint("reward_value_vnd", { mode: "number" }),
+    /** What the gift is, or a note on the discount; trimmed, 1-500 characters. */
+    rewardNote: text("reward_note"),
+    /** Set by the database on the move to `rewarded`. */
+    rewardedAt: timestamp("rewarded_at", { withTimezone: true }),
+    /** The user who marked it rewarded; NULL when the system actor did. */
+    rewardedBy: uuid("rewarded_by"),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("referral_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("referral_tenant_student_key").on(t.tenantId, t.studentId),
+    foreignKey({
+      name: "referral_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // The lead row, never deleted (0051): an import that created the student cannot be undone.
+    foreignKey({
+      name: "referral_lead_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [lead.tenantId, lead.studentId],
+    }),
+    foreignKey({
+      name: "referral_referring_guardian_fk",
+      columns: [t.tenantId, t.referringGuardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }),
+    foreignKey({
+      name: "referral_rewarded_by_fk",
+      columns: [t.tenantId, t.rewardedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "referral_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("referral_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status, t.createdAt),
+    index("referral_tenant_referring_guardian_idx").on(t.tenantId, t.referringGuardianId),
+    index("referral_tenant_rewarded_by_idx")
+      .on(t.tenantId, t.rewardedBy)
+      .where(sql`${t.rewardedBy} is not null`),
+    index("referral_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check("referral_status_check", sql`${t.status} in (${inList(REFERRAL_STATUSES)})`),
+    check(
+      "referral_reward_check",
+      sql`(${t.rewardKind} is null or ${t.rewardKind} in (${inList(REFERRAL_REWARD_KINDS)}))
+          and (${t.rewardValueVnd} is null or ${t.rewardValueVnd} between 0 and 999999999999)
+          and (${t.rewardNote} is null or char_length(${t.rewardNote}) between 1 and ${sql.raw(String(SALES_NOTE_MAX))})
+          and (${t.status} = 'rewarded'
+               or (${t.rewardKind} is null and ${t.rewardValueVnd} is null and ${t.rewardNote} is null))
+          and (${t.status} = 'recorded' or ${t.rewardKind} is not null)
+          and (${t.rewardKind} is distinct from 'discount' or ${t.rewardValueVnd} > 0)
+          and (${t.rewardKind} is distinct from 'gift' or ${t.rewardNote} is not null)`,
+    ),
+    check(
+      "referral_rewarded_check",
+      sql`(${t.status} = 'rewarded') = (${t.rewardedAt} is not null)
+          and (${t.status} = 'rewarded' or ${t.rewardedBy} is null)`,
+    ),
+  ],
+);
+
+/**
+ * A voucher code (#148, spec 05): a value (amount or percent), an expiry date (inclusive, the
+ * tenant's calendar) and a usage limit, at one branch. Restricted like promotions (defaults row
+ * 36): read by the owner, branch managers, accountants and sales of the branch; created, withdrawn
+ * and extended by the owner only; `used_count` goes up by one at a time (any tuition writer of the
+ * branch, while active and not expired, within the limit) and never down (voucher_guard). The
+ * value and code never change. Codes are unique per center (stored upper-case).
+ */
+export const voucher = pgTable(
+  "voucher",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    code: text("code").notNull(),
+    discountType: text("discount_type").$type<PromotionDiscountType>().notNull(),
+    /** Percent off in basis points (1250 = 12.5 %), when discount_type = 'percent' (ADR 0005). */
+    percentBp: integer("percent_bp"),
+    /** Amount off in whole đồng, when discount_type = 'amount'. */
+    amountVnd: bigint("amount_vnd", { mode: "number" }),
+    /** Last day the code can be used (tenant time zone, inclusive). */
+    expiresOn: date("expires_on").notNull(),
+    usageLimit: integer("usage_limit").notNull().default(1),
+    usedCount: integer("used_count").notNull().default(0),
+    status: text("status").$type<VoucherStatus>().notNull().default("active"),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("voucher_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for enrolment_gift, so a gift from a voucher stays at the voucher's branch.
+    unique("voucher_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    unique("voucher_tenant_code_key").on(t.tenantId, t.code),
+    foreignKey({
+      name: "voucher_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "voucher_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("voucher_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status, t.expiresOn),
+    index("voucher_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check("voucher_code_check", sql`${t.code} ~ '${sql.raw(VOUCHER_CODE_PATTERN)}'`),
+    check(
+      "voucher_discount_type_check",
+      sql`${t.discountType} in (${inList(PROMOTION_DISCOUNT_TYPES)})`,
+    ),
+    check(
+      "voucher_value_check",
+      sql`(${t.discountType} = 'percent' and ${t.amountVnd} is null and ${t.percentBp} between 1 and 10000)
+          or (${t.discountType} = 'amount' and ${t.percentBp} is null and ${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000)`,
+    ),
+    check(
+      "voucher_usage_check",
+      sql`${t.usageLimit} between 1 and 1000000 and ${t.usedCount} >= 0 and ${t.usedCount} <= ${t.usageLimit}`,
+    ),
+    check("voucher_status_check", sql`${t.status} in (${inList(VOUCHER_STATUSES)})`),
+  ],
+);
+
+/**
+ * A gift given with an enrolment (#148 AC3: free text, e.g. a book), optionally from a promotion
+ * or a voucher, with its value if known. Tuition family (ADR 0006 §2): read by the tuition roles
+ * of the branch; recorded by the owner, branch managers and sales; `given_at` (handed over) is set
+ * once. Removed by the owner or a branch manager while not yet given, or with its enrolment.
+ */
+export const enrolmentGift = pgTable(
+  "enrolment_gift",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    description: text("description").notNull(),
+    valueVnd: bigint("value_vnd", { mode: "number" }),
+    promotionId: uuid("promotion_id"),
+    voucherId: uuid("voucher_id"),
+    /** When the gift was handed over; set once. */
+    givenAt: timestamp("given_at", { withTimezone: true }),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "enrolment_gift_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "enrolment_gift_promotion_fk",
+      columns: [t.tenantId, t.promotionId],
+      foreignColumns: [promotion.tenantId, promotion.id],
+    }),
+    foreignKey({
+      name: "enrolment_gift_voucher_fk",
+      columns: [t.tenantId, t.voucherId, t.branchId],
+      foreignColumns: [voucher.tenantId, voucher.id, voucher.branchId],
+    }),
+    foreignKey({
+      name: "enrolment_gift_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("enrolment_gift_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    index("enrolment_gift_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt),
+    index("enrolment_gift_tenant_promotion_idx")
+      .on(t.tenantId, t.promotionId)
+      .where(sql`${t.promotionId} is not null`),
+    index("enrolment_gift_tenant_voucher_idx")
+      .on(t.tenantId, t.voucherId)
+      .where(sql`${t.voucherId} is not null`),
+    index("enrolment_gift_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check(
+      "enrolment_gift_description_check",
+      sql`char_length(btrim(${t.description})) between 1 and ${sql.raw(String(GIFT_DESCRIPTION_MAX))}`,
+    ),
+    check(
+      "enrolment_gift_value_vnd_check",
+      sql`${t.valueVnd} is null or ${t.valueVnd} between 0 and 999999999999`,
+    ),
+  ],
+);
+
+/**
+ * A manual discount request (#147, spec 05): a branch manager (or the owner) proposes an amount
+ * and a reason for an enrolment; the owner approves (possibly changing the amount) or declines
+ * with a note; the proposer may withdraw it while pending. Restricted per defaults row 36: read by
+ * the owner, branch managers and accountants of the branch, and by sales only for enrolments they
+ * are credited with; never HR or teachers. At most one pending request per enrolment. On
+ * approval the owner writes a new price revision (slice A) and records it in `price_revision`.
+ * Append-only apart from the decision; removed only with its enrolment.
+ */
+export const discountRequest = pgTable(
+  "discount_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    requestedAmountVnd: bigint("requested_amount_vnd", { mode: "number" }).notNull(),
+    reason: text("reason").notNull(),
+    /** Set by the database (the context's user) on insert. */
+    proposedBy: uuid("proposed_by").notNull(),
+    status: text("status").$type<DiscountRequestStatus>().notNull().default("pending"),
+    /** Who approved, declined or withdrew, and when; set by the database. */
+    decidedBy: uuid("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** The approved amount (the requested one unless the owner changed it). */
+    decidedAmountVnd: bigint("decided_amount_vnd", { mode: "number" }),
+    decisionNote: text("decision_note"),
+    /** The enrolment_price revision written for this approval (set once, after approval). */
+    priceRevision: smallint("price_revision"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "discount_request_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "discount_request_price_fk",
+      columns: [t.tenantId, t.enrolmentId, t.priceRevision],
+      foreignColumns: [enrolmentPrice.tenantId, enrolmentPrice.enrolmentId, enrolmentPrice.revision],
+    }),
+    foreignKey({
+      name: "discount_request_proposed_by_fk",
+      columns: [t.tenantId, t.proposedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "discount_request_decided_by_fk",
+      columns: [t.tenantId, t.decidedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("discount_request_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    uniqueIndex("discount_request_tenant_enrolment_pending_key")
+      .on(t.tenantId, t.enrolmentId)
+      .where(sql`${t.status} = 'pending'`),
+    index("discount_request_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status, t.createdAt),
+    index("discount_request_tenant_proposed_by_idx").on(t.tenantId, t.proposedBy),
+    index("discount_request_tenant_decided_by_idx")
+      .on(t.tenantId, t.decidedBy)
+      .where(sql`${t.decidedBy} is not null`),
+    check(
+      "discount_request_requested_amount_vnd_check",
+      sql`${t.requestedAmountVnd} between 1 and 999999999999`,
+    ),
+    check(
+      "discount_request_reason_check",
+      sql`char_length(btrim(${t.reason})) between 1 and ${sql.raw(String(SALES_NOTE_MAX))}`,
+    ),
+    check("discount_request_status_check", sql`${t.status} in (${inList(DISCOUNT_REQUEST_STATUSES)})`),
+    check(
+      "discount_request_decision_check",
+      sql`(${t.status} = 'pending') = (${t.decidedAt} is null)
+          and (${t.status} = 'pending' or ${t.decidedBy} is not null)
+          and (${t.status} = 'approved') = (${t.decidedAmountVnd} is not null)
+          and (${t.decidedAmountVnd} is null or ${t.decidedAmountVnd} between 1 and 999999999999)
+          and (${t.decisionNote} is null or char_length(btrim(${t.decisionNote})) between 1 and ${sql.raw(String(SALES_NOTE_MAX))})
+          and (${t.status} <> 'declined' or ${t.decisionNote} is not null)
+          and (${t.priceRevision} is null or ${t.status} = 'approved')`,
+    ),
+  ],
+);
+
+/**
+ * A monthly sales target (#150, spec 06): per branch, for one salesperson or (sales_user_id NULL)
+ * the branch as a whole, on revenue and on the number of enrolments. Commission family (ADR 0006
+ * §2): read with app_can_read_commission (owner, branch managers and accountants of the branch,
+ * sales their own row only; HR and teachers nothing); set by the owner, and by branch managers of
+ * the branch when `sales.targets_branch_manager_edit` is on (#150 AC3, default off).
+ */
+export const salesTarget = pgTable(
+  "sales_target",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    /** First day of the month. */
+    month: date("month").notNull(),
+    /** NULL: the branch target (#150 AC2: when absent, the branch target is the team total). */
+    salesUserId: uuid("sales_user_id"),
+    revenueTargetVnd: bigint("revenue_target_vnd", { mode: "number" }),
+    enrolmentTarget: integer("enrolment_target"),
+    /** Set by the database (the context's user) on every write. */
+    updatedBy: uuid("updated_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("sales_target_tenant_branch_month_user_key")
+      .on(t.tenantId, t.branchId, t.month, t.salesUserId)
+      .nullsNotDistinct(),
+    foreignKey({
+      name: "sales_target_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "sales_target_sales_user_fk",
+      columns: [t.tenantId, t.salesUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "sales_target_updated_by_fk",
+      columns: [t.tenantId, t.updatedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("sales_target_tenant_sales_user_month_idx")
+      .on(t.tenantId, t.salesUserId, t.month)
+      .where(sql`${t.salesUserId} is not null`),
+    index("sales_target_tenant_updated_by_idx")
+      .on(t.tenantId, t.updatedBy)
+      .where(sql`${t.updatedBy} is not null`),
+    check("sales_target_month_check", sql`extract(day from ${t.month}) = 1`),
+    check(
+      "sales_target_values_check",
+      sql`(${t.revenueTargetVnd} is not null or ${t.enrolmentTarget} is not null)
+          and (${t.revenueTargetVnd} is null or ${t.revenueTargetVnd} between 0 and 999999999999)
+          and (${t.enrolmentTarget} is null or ${t.enrolmentTarget} between 0 and 100000)`,
+    ),
+  ],
+);
+
+/**
+ * A commission rule (#151, spec 06; a tenant setting kept as rows, defaults rows 9 and 36). One
+ * row per branch (ADR 0006 §2: a center-wide rule is stored once per branch). `percent`: percent_bp
+ * of each payment; `fixed_per_enrolment`: amount_vnd once per enrolment, with its first payment;
+ * `tier_bonus`: when a salesperson's revenue in the month reaches threshold_vnd, percent_bp of
+ * that revenue or amount_vnd, added by the statement (#153). Optional filters: one course, new or
+ * renewal enrolments. A rule applies from `from_month` to `to_month` (first days, inclusive;
+ * NULL = open); a change is a new rule plus an end month on the old one (#151 AC3), so lines
+ * already written keep the rate they were computed with. Read by the owner, branch managers and
+ * accountants of the branch and the system actor, by sales only when `commission.sales_see_rules`
+ * is on (defaults row 36); written by the owner only.
+ */
+export const commissionRule = pgTable(
+  "commission_rule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    kind: text("kind").$type<CommissionRuleKind>().notNull(),
+    courseId: uuid("course_id"),
+    enrolmentKind: text("enrolment_kind").$type<CommissionEnrolmentKind>().notNull().default("any"),
+    /** Basis points (1250 = 12.5 %), ADR 0005. */
+    percentBp: integer("percent_bp"),
+    amountVnd: bigint("amount_vnd", { mode: "number" }),
+    /** Tier bonus only: the month's revenue from which the bonus applies. */
+    thresholdVnd: bigint("threshold_vnd", { mode: "number" }),
+    fromMonth: date("from_month").notNull(),
+    toMonth: date("to_month"),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("commission_rule_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for commission_line and commission_statement: a line's rule is of its own branch.
+    unique("commission_rule_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    foreignKey({
+      name: "commission_rule_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "commission_rule_course_fk",
+      columns: [t.tenantId, t.courseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
+    foreignKey({
+      name: "commission_rule_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("commission_rule_tenant_branch_kind_idx").on(t.tenantId, t.branchId, t.kind, t.fromMonth),
+    index("commission_rule_tenant_course_idx")
+      .on(t.tenantId, t.courseId)
+      .where(sql`${t.courseId} is not null`),
+    index("commission_rule_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check("commission_rule_kind_check", sql`${t.kind} in (${inList(COMMISSION_RULE_KINDS)})`),
+    check(
+      "commission_rule_enrolment_kind_check",
+      sql`${t.enrolmentKind} in (${inList(COMMISSION_ENROLMENT_KINDS)})`,
+    ),
+    check(
+      "commission_rule_months_check",
+      sql`extract(day from ${t.fromMonth}) = 1
+          and (${t.toMonth} is null or (extract(day from ${t.toMonth}) = 1 and ${t.toMonth} >= ${t.fromMonth}))`,
+    ),
+    check(
+      "commission_rule_shape_check",
+      sql`(${t.kind} = 'percent' and ${t.percentBp} between 1 and 10000 and ${t.amountVnd} is null and ${t.thresholdVnd} is null)
+          or (${t.kind} = 'fixed_per_enrolment' and ${t.percentBp} is null and ${t.amountVnd} between 1 and 999999999999
+              and ${t.thresholdVnd} is null)
+          or (${t.kind} = 'tier_bonus' and ${t.courseId} is null and ${t.enrolmentKind} = 'any'
+              and ${t.thresholdVnd} between 0 and 999999999999
+              and ((${t.percentBp} between 1 and 10000 and ${t.amountVnd} is null)
+                   or (${t.percentBp} is null and ${t.amountVnd} between 1 and 999999999999)))`,
+    ),
+  ],
+);
+
+/**
+ * A salesperson's monthly commission statement at one branch (#153, spec 06). Its lines are the
+ * commission_line rows that point at it; the total is the sum of those lines plus `tier_bonus_vnd`
+ * (computed when the statement is built). Commission family: read with app_can_read_commission,
+ * and by sales only once approved (#153 AC2); built and edited by the owner and accountants
+ * (and the system actor) while `draft`; approved by the owner only, after which the statement and
+ * its lines never change. A draft may be deleted (rebuilt); its lines are released.
+ */
+export const commissionStatement = pgTable(
+  "commission_statement",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    salesUserId: uuid("sales_user_id").notNull(),
+    /** First day of the month. */
+    periodMonth: date("period_month").notNull(),
+    status: text("status").$type<CommissionStatementStatus>().notNull().default("draft"),
+    tierBonusVnd: bigint("tier_bonus_vnd", { mode: "number" }).notNull().default(0),
+    tierRuleId: uuid("tier_rule_id"),
+    /** Set by the database on approval. */
+    approvedBy: uuid("approved_by"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    /** Set by the database (the context's user) on insert; NULL for the system actor. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("commission_statement_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for commission_line: a line joins only a statement of its branch and salesperson.
+    unique("commission_statement_tenant_id_id_branch_user_key").on(t.tenantId, t.id, t.branchId, t.salesUserId),
+    unique("commission_statement_tenant_branch_user_month_key").on(
+      t.tenantId,
+      t.branchId,
+      t.salesUserId,
+      t.periodMonth,
+    ),
+    foreignKey({
+      name: "commission_statement_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "commission_statement_sales_user_fk",
+      columns: [t.tenantId, t.salesUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "commission_statement_tier_rule_fk",
+      columns: [t.tenantId, t.tierRuleId, t.branchId],
+      foreignColumns: [commissionRule.tenantId, commissionRule.id, commissionRule.branchId],
+    }),
+    foreignKey({
+      name: "commission_statement_approved_by_fk",
+      columns: [t.tenantId, t.approvedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "commission_statement_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("commission_statement_tenant_sales_user_month_idx").on(t.tenantId, t.salesUserId, t.periodMonth),
+    index("commission_statement_tenant_tier_rule_idx")
+      .on(t.tenantId, t.tierRuleId)
+      .where(sql`${t.tierRuleId} is not null`),
+    index("commission_statement_tenant_approved_by_idx")
+      .on(t.tenantId, t.approvedBy)
+      .where(sql`${t.approvedBy} is not null`),
+    index("commission_statement_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check("commission_statement_month_check", sql`extract(day from ${t.periodMonth}) = 1`),
+    check(
+      "commission_statement_status_check",
+      sql`${t.status} in (${inList(COMMISSION_STATEMENT_STATUSES)})`,
+    ),
+    check(
+      "commission_statement_approved_check",
+      sql`(${t.status} = 'approved') = (${t.approvedAt} is not null)
+          and (${t.status} = 'approved') = (${t.approvedBy} is not null)`,
+    ),
+    check(
+      "commission_statement_tier_bonus_check",
+      sql`${t.tierBonusVnd} between 0 and 999999999999 and (${t.tierBonusVnd} = 0 or ${t.tierRuleId} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * One commission line (#152, spec 06; defaults rows 9, 120, 140): per branch, per salesperson,
+ * per payment received (`payment`), voided payment (`payment_void`) or refund (`refund`), written
+ * only by the accrual job as the system actor (app_commission_accrue_pending, 0055), idempotent
+ * per payment and per refund and salesperson (unique keys). `base_vnd` is the money credited
+ * (negative for reversals), `amount_vnd` the commission (percent of the payment plus the fixed
+ * amount per enrolment, rounded half up to whole đồng; negative for reversals), with the rules
+ * and rates used kept on the line, so later rule changes never rewrite it. `earned_on` is the
+ * tenant-calendar day of the payment, void or refund (the month it counts in). Only
+ * `statement_id` changes (assigned to a draft statement of the same branch and salesperson whose
+ * month is not before `earned_on`). Commission family: app_can_read_commission (sales: own lines).
+ */
+export const commissionLine = pgTable(
+  "commission_line",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    salesUserId: uuid("sales_user_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    kind: text("kind").$type<CommissionLineKind>().notNull(),
+    paymentId: uuid("payment_id"),
+    refundId: uuid("refund_id"),
+    accrualJobId: uuid("accrual_job_id").notNull(),
+    statementId: uuid("statement_id"),
+    earnedOn: date("earned_on").notNull(),
+    baseVnd: bigint("base_vnd", { mode: "number" }).notNull(),
+    amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
+    /** Whether the enrolment counted as new or renewal when the line was written. */
+    enrolmentKind: text("enrolment_kind").$type<Exclude<CommissionEnrolmentKind, "any">>().notNull(),
+    percentRuleId: uuid("percent_rule_id"),
+    percentBp: integer("percent_bp"),
+    fixedRuleId: uuid("fixed_rule_id"),
+    fixedVnd: bigint("fixed_vnd", { mode: "number" }),
+    /** Set to now() on INSERT by commission_line_guard. */
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("commission_line_tenant_payment_kind_key").on(t.tenantId, t.paymentId, t.kind),
+    unique("commission_line_tenant_refund_user_key").on(t.tenantId, t.refundId, t.salesUserId),
+    foreignKey({
+      name: "commission_line_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
+    }),
+    foreignKey({
+      name: "commission_line_sales_user_fk",
+      columns: [t.tenantId, t.salesUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "commission_line_payment_fk",
+      columns: [t.tenantId, t.paymentId, t.branchId],
+      foreignColumns: [payment.tenantId, payment.id, payment.branchId],
+    }),
+    foreignKey({
+      name: "commission_line_refund_fk",
+      columns: [t.tenantId, t.refundId, t.branchId],
+      foreignColumns: [refund.tenantId, refund.id, refund.branchId],
+    }),
+    foreignKey({
+      name: "commission_line_accrual_job_fk",
+      columns: [t.tenantId, t.accrualJobId, t.branchId],
+      foreignColumns: [commissionAccrualJob.tenantId, commissionAccrualJob.id, commissionAccrualJob.branchId],
+    }),
+    // Migration: ON DELETE SET NULL (statement_id): deleting a draft statement releases its lines.
+    foreignKey({
+      name: "commission_line_statement_fk",
+      columns: [t.tenantId, t.statementId, t.branchId, t.salesUserId],
+      foreignColumns: [
+        commissionStatement.tenantId,
+        commissionStatement.id,
+        commissionStatement.branchId,
+        commissionStatement.salesUserId,
+      ],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "commission_line_percent_rule_fk",
+      columns: [t.tenantId, t.percentRuleId, t.branchId],
+      foreignColumns: [commissionRule.tenantId, commissionRule.id, commissionRule.branchId],
+    }),
+    foreignKey({
+      name: "commission_line_fixed_rule_fk",
+      columns: [t.tenantId, t.fixedRuleId, t.branchId],
+      foreignColumns: [commissionRule.tenantId, commissionRule.id, commissionRule.branchId],
+    }),
+    index("commission_line_tenant_branch_earned_idx").on(t.tenantId, t.branchId, t.earnedOn),
+    index("commission_line_tenant_sales_user_earned_idx").on(t.tenantId, t.salesUserId, t.earnedOn),
+    index("commission_line_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    index("commission_line_tenant_accrual_job_idx").on(t.tenantId, t.accrualJobId),
+    index("commission_line_tenant_statement_idx")
+      .on(t.tenantId, t.statementId)
+      .where(sql`${t.statementId} is not null`),
+    index("commission_line_tenant_percent_rule_idx")
+      .on(t.tenantId, t.percentRuleId)
+      .where(sql`${t.percentRuleId} is not null`),
+    index("commission_line_tenant_fixed_rule_idx")
+      .on(t.tenantId, t.fixedRuleId)
+      .where(sql`${t.fixedRuleId} is not null`),
+    check("commission_line_kind_check", sql`${t.kind} in (${inList(COMMISSION_LINE_KINDS)})`),
+    check(
+      "commission_line_subject_check",
+      sql`(${t.kind} in ('payment', 'payment_void') and ${t.paymentId} is not null and ${t.refundId} is null)
+          or (${t.kind} = 'refund' and ${t.refundId} is not null and ${t.paymentId} is null)`,
+    ),
+    check(
+      "commission_line_sign_check",
+      sql`${t.baseVnd} between -999999999999 and 999999999999 and ${t.amountVnd} between -999999999999 and 999999999999
+          and ((${t.kind} = 'payment' and ${t.baseVnd} > 0 and ${t.amountVnd} >= 0)
+               or (${t.kind} <> 'payment' and ${t.baseVnd} <= 0 and ${t.amountVnd} <= 0))`,
+    ),
+    check("commission_line_enrolment_kind_check", sql`${t.enrolmentKind} in ('new', 'renewal')`),
+    check(
+      "commission_line_rules_check",
+      sql`(${t.percentRuleId} is null) = (${t.percentBp} is null)
+          and (${t.percentBp} is null or ${t.percentBp} between 1 and 10000)
+          and (${t.fixedRuleId} is null) = (${t.fixedVnd} is null)`,
     ),
   ],
 );
