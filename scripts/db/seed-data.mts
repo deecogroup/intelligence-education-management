@@ -323,7 +323,11 @@ export type SeedGrowth = {
     enrolmentKind: "any" | "new";
     fromMonth: string;
   }[];
-  /** Draft statements of the sales user, one per branch (no lines assigned). */
+  /**
+   * Approved statements, one per branch, with no lines (#153): sample rows for the isolation suites. They are
+   * approved, never drafts: an earlier draft blocks building the next month of the branch, so an empty seeded
+   * draft would stop a dev center building December. Credited to the HR user (not a salesperson in any test) so the sales user sees none.
+   */
   commissionStatements: { branchId: string; salesUserId: string; periodMonth: string }[];
 };
 export type SeedRecords = {
@@ -906,7 +910,7 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
     })),
     { id: growthId(20), branchId: b2, kind: "fixed_per_enrolment" as const, percentBp: null, amountVnd: 100_000, enrolmentKind: "new" as const, fromMonth: "2026-01-01" },
   ];
-  const commissionStatements = [b1, b2].map((b) => ({ branchId: b, salesUserId: sales, periodMonth: "2026-11-01" }));
+  const commissionStatements = [b1, b2].map((b) => ({ branchId: b, salesUserId: byRole("hr"), periodMonth: "2026-11-01" }));
 
   const portalGuardian = guardians[0];
   const schedule = makeSchedule(

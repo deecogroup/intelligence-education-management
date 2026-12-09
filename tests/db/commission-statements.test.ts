@@ -4,9 +4,9 @@
 // lock after approval, and who reads or writes statements, attacked as the APP role (iem_app).
 // Runs against the seed (scripts/db/seed-data.mts): tenant A, the branch manager works at branch 1,
 // sales at branch 2, accountant, HR and teacher at both; a 5 % rule at both branches and a fixed
-// 100 000 per new enrolment at branch 2, no tier rules; draft statements of the sales user (no
-// lines) for 2026-11 at both branches, which each case discards first (an earlier draft blocks a
-// build). Every case rolls back.
+// 100 000 per new enrolment at branch 2, no tier rules; no statements are seeded (an empty seeded
+// draft would block building the next month), and each case still clears drafts first. Every case
+// rolls back.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { sql } from "drizzle-orm";
@@ -424,7 +424,9 @@ describe("statement access (AC2-AC4)", () => {
     );
     return { M, own1: own1.statement_id, own2: own2.statement_id, other: other.id, ownDraft: ownDraft.id };
   }
-  const visible = async (tx: Tx) => (await rows<{ id: string }>(tx, sql`select id from commission_statement order by id`)).map((x) => x.id);
+  // The seed's approved statements (credited to the HR user, one per branch) are not part of these cases.
+  const visible = async (tx: Tx) =>
+    (await rows<{ id: string }>(tx, sql`select id from commission_statement where sales_user_id <> ${user("hr")} order by id`)).map((x) => x.id);
 
   it("sales read only their own approved statements and can change none", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {

@@ -376,6 +376,8 @@ async function seedGrowth(tx: Tx, t: SeedTenant): Promise<void> {
   await tx.insert(salesTarget).values(g.salesTargets.map((x) => ({ ...x, tenantId })));
   await tx.insert(commissionRule).values(g.commissionRules.map((r) => ({ ...r, tenantId })));
   await tx.insert(commissionStatement).values(g.commissionStatements.map((x) => ({ ...x, tenantId })));
+  // Approved by the owner (the guard stamps who and when): final, so no seeded draft blocks building a month (#153).
+  await tx.execute(sql`update commission_statement set status = 'approved', version = version + 1 where tenant_id = ${tenantId} and status = 'draft'`);
 }
 
 /**

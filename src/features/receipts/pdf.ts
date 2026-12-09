@@ -18,7 +18,7 @@ const MUTED = "#555555";
 const DANGER = "#b91c1c";
 
 /** A same-origin PNG or JPEG logo under `public/`, or null (remote logos are never fetched). */
-function readLogo(logoUrl: string | null): Buffer | null {
+export function readLogo(logoUrl: string | null): Buffer | null {
   const safe = safeLogoUrl(logoUrl);
   if (!safe || !safe.startsWith("/")) return null;
   let pathname: string;

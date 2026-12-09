@@ -648,7 +648,10 @@ describe("commission_statement (AC3, #153)", () => {
       const accountantApproves = await fails(tx, sql`update commission_statement set status = 'approved' where id = ${s.id}`);
       // A line joins the draft of its month (or later); not an earlier month's statement.
       const [line] = await rows<{ id: string; earned_on: string }>(tx, sql`select id, earned_on::text from commission_line where branch_id = ${B2}`);
-      const early = await fails(tx, sql`update commission_line set statement_id = (select id from commission_statement where branch_id = ${B2} and period_month = '2026-11-01') where id = ${line.id}`);
+      // An open (draft) statement of an earlier month than the line's: the line cannot join it. (The seed has only
+      // approved statements, which would refuse with the lock instead.)
+      await tx.execute(sql`insert into commission_statement (tenant_id, branch_id, sales_user_id, period_month) values (${A.id}, ${B2}, ${SALES}, '2026-11-01')`);
+      const early = await fails(tx, sql`update commission_line set statement_id = (select id from commission_statement where branch_id = ${B2} and sales_user_id = ${SALES} and period_month = '2026-11-01') where id = ${line.id}`);
       await tx.execute(sql`update commission_line set statement_id = ${s.id} where id = ${line.id}`);
       await as(tx, ctx("sales"));
       const salesDraft = await count(tx, "commission_statement");

@@ -1,5 +1,7 @@
 import {
   AlarmClockIcon,
+  BadgeCheckIcon,
+  FileSpreadsheetIcon,
   BadgePercentIcon,
   BookOpenIcon,
   CalendarDaysIcon,
@@ -37,7 +39,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "settings" | "center_rules" | "pauses" | "finance_reports" | "commission_rules" | "commission" | "commission_unassigned" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "settings" | "center_rules" | "pauses" | "finance_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -72,6 +74,9 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // Commission (issue #152): owner, branch managers, accountants and sales; HR and teachers never see it.
     { segment: "commission", labelKey: "commission", icon: HandCoinsIcon, requires: { action: "read", resource: "commission" } },
     { segment: "commission/unassigned", labelKey: "commissionUnassigned", icon: UserRoundXIcon, requires: { action: "read", resource: "commission_unassigned" } },
+    // Commission statements (issue #153): the commission readers; the approvals list is the owner's.
+    { segment: "commission/statements", labelKey: "commissionStatements", icon: FileSpreadsheetIcon, requires: { action: "read", resource: "commission_statements" } },
+    { segment: "commission/approvals", labelKey: "commissionApprovals", icon: BadgeCheckIcon, requires: { action: "read", resource: "commission_statement_approval" } },
     { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon },
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
     // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
