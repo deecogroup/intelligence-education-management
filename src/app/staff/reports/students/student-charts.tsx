@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { BarList, type BarListItem } from "@/components/charts/bar-list";
@@ -51,13 +52,22 @@ export function StudentReportCharts({
   const branchTotalsList = branchTotals(report);
   const compare = showBranch && selectedBranchId === null && branchTotalsList.length > 1;
 
-  const changeText = (k: FigureKind) => {
+  const changeText = (k: FigureKind): ReactNode => {
     const c = changes[k];
     if (c.changePercent === null) return c.change === 0 ? t("charts.changeNone") : t("charts.previousZero");
     if (c.change === 0) return t("charts.changeNone");
-    return c.change > 0
-      ? t("charts.changeUp", { change: c.change, percent: c.changePercent })
-      : t("charts.changeDown", { change: Math.abs(c.change), percent: Math.abs(c.changePercent) });
+    // The arrow is decoration: screen readers get the words only.
+    return c.change > 0 ? (
+      <>
+        <span aria-hidden="true">▲ </span>
+        {t("charts.changeUp", { change: c.change, percent: c.changePercent })}
+      </>
+    ) : (
+      <>
+        <span aria-hidden="true">▼ </span>
+        {t("charts.changeDown", { change: Math.abs(c.change), percent: Math.abs(c.changePercent) })}
+      </>
+    );
   };
 
   const trendItems = (k: FigureKind): BarListItem[] =>
@@ -138,7 +148,11 @@ export function StudentReportCharts({
         </dl>
         <p className="text-xs text-muted-foreground">
           <span data-testid="student-report-previous-period">{t("charts.previousPeriod", { from: shortMonth(previousFrom), to: shortMonth(previousTo) })}</span>
-          {to === currentMonth ? <span data-testid="student-report-current-month-note">{`. ${t("charts.currentMonthOpen")}`}</span> : null}
+          {to === currentMonth ? (
+            <span className="block" data-testid="student-report-current-month-note">
+              {t("charts.currentMonthOpen")}
+            </span>
+          ) : null}
         </p>
       </section>
 

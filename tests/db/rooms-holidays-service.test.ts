@@ -308,7 +308,7 @@ describe("holiday calendar", () => {
       const first = await addSuggestedHolidays({ tx }, owner, { year: 2027, keys: ["new_year", "labour_day", "national_day"] }, NAMES);
       const again = await addSuggestedHolidays({ tx }, owner, { year: 2027, keys: ["new_year", "labour_day"] }, NAMES);
       const list = await listHolidays(tx, owner, { year: 2027, branchIds: [B1, B2] });
-      const entries = (await tx.execute(sql`select data from audit_log where action = 'holiday.created' and (data->>'fromSuggestions')::boolean`)) as unknown as { data: Record<string, unknown> }[];
+      const entries = (await tx.execute(sql`select data from audit_log where action = 'holiday.created' and (data->>'fromSuggestions')::boolean order by id`)) as unknown as { data: Record<string, unknown> }[];
       return { first, again, list, entries };
     });
     expect(seen.first).toEqual({ ok: true, data: { added: 2, skipped: 1 } });

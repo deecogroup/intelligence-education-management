@@ -154,7 +154,7 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
   );
   await expect(
     page.getByTestId("student-report-current-month-note"),
-  ).toHaveText(". Tháng hiện tại chưa kết thúc");
+  ).toHaveText("Tháng hiện tại chưa kết thúc");
   await expect(page.getByTestId("student-report-change-new")).toContainText(
     /▲ \+\d+ \(\+\d+%\) so với kỳ trước|▼ −\d+ \(−\d+%\) so với kỳ trước|= Không đổi so với kỳ trước|Kỳ trước: 0/,
   );
