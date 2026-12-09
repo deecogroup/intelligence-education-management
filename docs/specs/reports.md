@@ -1,0 +1,110 @@
+# Reports: the shared chart-first pattern
+
+Owner request: every report leads with charts, not tables. Precedent: Reports > Students (issue #300, `/staff/reports/students`). Technical basis: `docs/decisions/0014-charts.md` (server-rendered HTML/CSS bars, no chart library). Roles: `roles.md`. Number and word rules: `docs/content/glossary.md` ("Numbers and money").
+
+This applies to every report and dashboard in the app (finance, students, pay, commission, sales, promotions, owner overview, usage). It does not apply to workflow screens (approving one statement, a ledger, an overdue list) except that their aggregate header figures follow the same cards rule. A report story is not done until it follows this page; QA tests it from the checks below.
+
+## 1. Page layout, top to bottom
+
+1. **Title and filters/period** (URL parameters, a plain GET form, works before JavaScript). Export button stays here.
+2. **Figure cards** (`Tổng quan`): the headline figures of the period, each with the change against the previous period (`Kỳ trước`: the same number of months immediately before) as text with a sign, for example `+3 (+12%) so với kỳ trước`. Previous period zero: show "Kỳ trước: 0", never a percentage.
+3. **Main trend chart**: the figures over the selected months, one combined chart, series from the registry (section 6).
+4. **Breakdown charts**: parts of a total (by method, reason, type, course, stage, source).
+5. **Branch comparison**: only when the user may see more than one branch (for this report's data, not for all data). Omitted for one branch.
+6. **Detail table(s)**, folded under `Xem bảng số liệu`: the former table, unchanged in content. It is the accessible text alternative and the place for exact amounts.
+
+A section with nothing the user may see, or no data, is omitted (section 5 and 8), not shown as zeros.
+
+## 2. Which chart for which question
+
+| Question | Form | Primitive |
+|---|---|---|
+| How did it move over months | Grouped vertical bars, one group per month | `GroupedBars` |
+| Which parts make up the total (method, reason, type, age bucket) | Horizontal bar list with count/amount and share | `BarList` |
+| Who or what ranks highest (leaderboard, courses, branches on one figure) | Horizontal bar list, sorted, own row marked | `BarList` |
+| One value against a target (sales target, fill rate) | Progress bar with `role="progressbar"`, the value and the target printed | existing `ProgressBar` (sales dashboard); move to `src/components/charts/` when reused |
+| Branches against each other over several measures | Grouped bars, one group per branch | `GroupedBars` |
+| Single figure | Figure card, no chart | |
+
+No pie or donut, no dual axes, no line or area chart (ADR 0014: revisit only for a screen that needs one). Bars start at zero. Stacked and signed series (refunds against cash) use separate series, not negative bars hidden in a stack.
+
+## 3. Drill-down
+
+Every figure card, bar and list row is a real link (`next/link`) to the rows behind it, filtered the same way (same month, branch, series). It is reachable by keyboard (Tab, Enter) and by tap, with a touch target of at least 2.75rem on phones. If no list exists yet for a figure, the figure is plain text, never a dead link. Opening a list that carries restricted data is audited as it is today. A drill-down never shows more than the user could already open from the existing screens.
+
+## 4. Money
+
+- VND integer only. Compact form on cards, axes and bar labels follows the glossary (`12,5 triệu`, `2,3 tỷ`). Where space is too tight even for that on a phone, ux-content may add a short form (`12,5 tr`) to the glossary first; builders do not invent one.
+- The accessible name of every bar and card, and the folded table, carry the **full** amount (`12.500.000 ₫`). Never only the rounded one. The compact label and the full amount must come from the same integer.
+- Negative amounts (refunds, deductions) keep the sign in the label and the table.
+- Cash collected, revenue earned, received-not-earned, outstanding: each figure uses the labelled terms from the glossary; two different measures are never put in one series.
+
+## 5. Permissions: a chart never shows what the table hides
+
+- Charts are built from the same service call, as the same user, as the table. No separate, wider query. Figures, bars, axes (max value), legend entries, tooltips and accessible names all use only rows the user may read.
+- Restricted data (`roles.md`): tuition and payments (owner, branch manager, accountant, sales of the branch; finance totals not for sales), teacher pay (owner, accountant, HR, branch managers of their branches, teacher own approved only), commission (owner, accountant of assigned branches, branch managers of their branches, sales own only). Leaderboard shows rank without other people's amounts for sales.
+- A series or section the user may not see is **omitted** (no bar, no legend entry, no zero, no "hidden" placeholder). A bar's scale and a total must not let a user compute a hidden figure (no total that includes hidden branches or hidden series; the branch comparison lists only the user's branches).
+- Branch scope: one branch, all of the user's branches, never others. Roles refused today (403, audited) stay refused, before anything is looked up.
+- Export contains only what the user may see, as today. Charts are view-only and not exported.
+
+## 6. Reuse and series registry
+
+- Build with `src/components/charts/` (`GroupedBars`, `BarList`, scale, chart-style). New shared needs (progress bar, figure card with change) are added there with unit tests, not hand-rolled per page.
+- One **series registry** per report in `src/features/<report>/series.ts` (as `src/features/student-reports/series.ts`): key, glossary label, short label, colour token (`chart-1..5`, `chart-neutral`), pattern, value getter, drill-down kind. Cards, chart, legend and the folded table iterate it; a new measure is one registry entry plus its glossary strings.
+- Series can be hidden through legend links that write `hide=` into the URL; the last visible series cannot be hidden. No client JavaScript is required.
+- No new chart dependency without a new decision record.
+
+## 7. Provisional and draft values
+
+Values from drafts (a pay or commission statement not yet approved, the current unfinished month, estimates) are visually different **and** labelled: a distinct pattern or outline plus the word (`Tạm tính`, or `Bản nháp` for statements), in the legend, in the accessible name and in the folded table. Colour alone is never the signal. The current month is marked `Tháng hiện tại chưa kết thúc`. Provisional values are never added into an approved total without saying so.
+
+## 8. States
+
+- **No data in the period:** one empty state with the existing wording pattern, no charts.
+- **One month:** cards and breakdowns show; the trend chart shows the single group (no empty axis); the previous-period change is shown if the previous period has data.
+- **Zero value in a month for a series the user may see:** a zero-height bar with the value `0` (distinct from an omitted series).
+- **Loading and errors:** as other report pages (Suspense, error state); no layout shift when the chart appears (server-rendered).
+
+## 9. Accessibility and responsive
+
+- 375 px: cards in two columns, trend chart readable with a printed short label per cell or a horizontally scrollable chart with the folded table as fallback; legend wraps; no horizontal page scroll. 1280 px: cards in one row where they fit, charts and branch comparison side by side where space allows.
+- Contrast at least 4.5:1 for text, 3:1 for bars against the background (tokens already meet this). Series differ by colour **and** pattern; the legend shows both.
+- Each chart has a visible title and a caption, a list/table semantic structure, and an accessible name on every bar (`<label>, <series>: <full value>`).
+- The folded table is a real table, always in the page (not loaded on demand), and keyboard reachable.
+
+## 10. Export, filters, performance
+
+- Export (Excel, PDF) is unchanged in content, route, audit entry and permissions; the chart-first change must not touch it.
+- Filters, URL parameters and defaults are unchanged unless the story says so.
+- A report with an existing time target keeps it (for example under 2 seconds at pilot size). Charts add no extra database round trip beyond the figures the page already needs (the previous-period figures excepted, one extra query at most).
+
+## 11. Acceptance checklist for any report story or conversion
+
+1. Layout order of section 1; omitted sections when empty or not permitted.
+2. Cards with previous-period change; trend; at least one breakdown where the data has one; branch comparison for users with more than one branch.
+3. Each figure, bar and row links to its rows; keyboard and tap tested.
+4. Money: compact label, full amount in accessible name and table; integers only.
+5. Provisional values distinct by pattern and label.
+6. Permission tests: each denied role gets 403 as before; a restricted series or branch is absent from the HTML (query the page as that role, not only the UI); sales see own only where `roles.md` says so.
+7. 375 px and 1280 px screenshots; contrast; series distinguishable in greyscale.
+8. Folded table present and equals the chart's figures to the đồng.
+9. Export unchanged (existing export test passes untouched).
+10. Vietnamese from the glossary; no strings outside the i18n files.
+
+## Where each report stands
+
+| Report | Screen | Form today | Conversion issue |
+|---|---|---|---|
+| Students | `/staff/reports/students` | Chart-first | Done (#300) |
+| Cash collected, refunds, transfers, pauses | `/staff/reports/cash-collected` | Totals strip and tables | #322 |
+| Earned and outstanding, overdue by age | `/staff/reports/earned-outstanding` | Table, overdue buckets | #323 |
+| Sales dashboard | `/staff/commission/dashboard` | Progress bars, stage bars, lists, this month only | #324 |
+| Commission overview and statements list | `/staff/commission`, `/staff/commission/statements` | Totals and tables | #325 |
+| Payroll periods and period overview | `/staff/payroll`, `/staff/payroll/[periodId]` | List and table | #326 |
+| Teacher's own pay | `/teacher/pay` | List of months | #327 |
+| Pay and commission in finance reports | Reports > Finance | In review (#170) | #328 |
+| Sales targets | `/staff/commission/targets` | Entry form with progress | Not converted: an entry screen; progress is on the sales dashboard |
+| Statement detail, approvals, ledger, overdue list | various | Workflow screens | Not converted |
+| Promotion usage, owner overview, branch comparison, usage count | not built | | Pattern required in #166, #156-#160, #182 |
+
+Umbrella: #321.

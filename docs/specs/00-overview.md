@@ -27,7 +27,7 @@ Client-neutral product spec. "(assumption)" marks rules not yet confirmed with t
 - **Subdomain = center.** The subdomain identifies the center before sign-in; a session is tied to that center and cannot open another center's data. Unknown subdomains show "not found"; `www`, `app`, `admin`, `api` are reserved.
 - **Database safeguard:** every record carries the center ID, protected by row-level security as a second layer.
 - **Branches belong to the center.** Students, enrolments, classes, rooms, payments and sales figures belong to a branch. Teachers belong to the center with a list of branches they teach at and one home branch.
-- **Reports** per branch and combined for the owner. Teacher clash checks run across the whole center.
+- **Reports** per branch and combined for the owner, all chart-first (`reports.md`). Teacher clash checks run across the whole center.
 - **One user, several branches:** one account per center, a role (what) and a list of branches (where). Users with several branches get a branch switcher and an "All branches" view. Every request is checked against center and allowed branches.
 - **Parents and students:** a parent account links to one or more children and sees only them; a student account sees only that student. Portal only.
 - **Platform staff** use a separate admin login; their actions inside a center go to that center's audit log.
@@ -58,3 +58,5 @@ Login and per-branch permissions, audit log, automatic backups with tested resto
 5. `05-promotions.md` (priority 4)
 6. `06-sales.md` (priority 4)
 7. `07-owner-dashboard.md` (cross-module)
+
+Shared rules: `roles.md` (permissions) and `reports.md` (every report leads with charts: layout, chart forms, drill-down, money, provisional values, permissions, accessibility).
