@@ -54,6 +54,7 @@ export const ERROR_CODES = [
   "enrolments.reason_required",
   "enrolments.price_required",
   "enrolments.already_enrolled",
+  "enrolments.overdue_blocked",
   // Teacher profiles (#36)
   "teachers.user_taken",
   "teachers.branch_in_use",
@@ -272,6 +273,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "enrolments.reason_required": 422,
   "enrolments.price_required": 422,
   "enrolments.already_enrolled": 409,
+  "enrolments.overdue_blocked": 409,
   "teachers.user_taken": 409,
   "teachers.branch_in_use": 409,
   "teachers.link_needs_all_branches": 422,

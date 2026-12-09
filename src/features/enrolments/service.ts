@@ -27,10 +27,18 @@ import {
 } from "@/db";
 import type { BillingUnit, StudentStatus } from "@/db/schema";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
-import { PRICE_OVERRIDE_REASON_CODES } from "@/lib/audit/actions";
+import {
+  OVERDUE_OVERRIDE_REASON_CODES,
+  PRICE_OVERRIDE_REASON_CODES,
+} from "@/lib/audit/actions";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { parseVnd } from "@/lib/format/money";
-import { authorize, type PermissionContext } from "@/lib/permissions/map";
+import {
+  getStudentOverdue,
+  type StudentOverdue,
+} from "@/modules/records/overdue";
+import { getTenantSetting } from "@/lib/settings/read";
+import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
 import { tenantToday } from "@/features/students/service";
 
 export type EnrolmentDeps = {
@@ -66,6 +74,10 @@ export type EnrolOptions = {
   defaultSalespersonId: string | null;
   /** Only the owner may set a price other than the fee (defaults row 21). */
   canChangePrice: boolean;
+  /** The student's overdue tuition; null when none, or when the block is switched off (#120). */
+  overdue: StudentOverdue | null;
+  /** Owner, or a branch manager of the student's branch: may enrol despite overdue tuition. */
+  canOverrideOverdue: boolean;
   today: string;
 };
 
@@ -97,6 +109,10 @@ export const createEnrolmentSchema = z.strictObject({
     .optional(),
   /** Staff saw the "already enrolled" warning and chose to save anyway (AC5). */
   overrideDuplicate: z.boolean().optional(),
+  /** Owner or branch manager going ahead despite overdue tuition, with a reason (#120). */
+  overdueOverride: z
+    .strictObject({ reasonCode: z.enum(OVERDUE_OVERRIDE_REASON_CODES) })
+    .optional(),
 });
 
 const FEE_GUARD = new Set([
@@ -104,6 +120,13 @@ const FEE_GUARD = new Set([
   "enrolment_price_fee_required",
   "enrolment_price_owner_override",
 ]);
+const isOverdueBlock = (e: unknown) => {
+  const err = e as {
+    constraint_name?: string;
+    cause?: { constraint_name?: string };
+  };
+  return (err.cause ?? err).constraint_name === "enrolment_overdue_block";
+};
 const isFeeGuard = (e: unknown) => {
   const err = e as {
     constraint_name?: string;
@@ -233,11 +256,16 @@ export async function enrolOptions(
   authorize(ctx, "write", "enrolments", s.branchId, {
     entity: { type: "student", id: s.id },
   });
-  const [courses, active, people, { today }] = await Promise.all([
+  const blocking = await getTenantSetting(
+    deps.tx,
+    "payments.overdue_blocks_enrolment",
+  );
+  const [courses, active, people, { today }, overdue] = await Promise.all([
     offeredCourses(deps.tx, s.branchId),
     activeCourseIds(deps.tx, s.id),
     branchSalespeople(deps.tx, s.branchId),
     tenantToday(deps, ctx.tenantId),
+    blocking ? getStudentOverdue(deps.tx, s.id) : Promise.resolve(null),
   ]);
   const isSales = ctx.role === "sales";
   return {
@@ -255,6 +283,8 @@ export async function enrolOptions(
     defaultSalespersonId:
       isSales && people.some((p) => p.id === ctx.userId) ? ctx.userId : null,
     canChangePrice: ctx.role === "owner",
+    overdue,
+    canOverrideOverdue: can(ctx, "write", "overdue_override", s.branchId),
     today,
   };
 }
@@ -325,23 +355,67 @@ export async function createEnrolment(
     return fail("enrolments.already_enrolled", { meta: { courseId: c.id } });
   }
 
-  const [e] = await tx
-    .insert(enrolment)
-    .values({
-      tenantId: ctx.tenantId,
-      branchId: s.branchId,
-      studentId: s.id,
-      courseId: c.id,
-      startDate: input.startDate,
-      sessionsPurchased: c.billingUnit === "sessions" ? c.sessionCount : null,
-      status: "active",
-      salespersonUserId: input.salespersonUserId,
-      source: "manual",
-    })
-    .returning({
-      id: enrolment.id,
-      sessionsPurchased: enrolment.sessionsPurchased,
-    });
+  // Overdue tuition blocks a new enrolment (issue #120, defaults row 140). The database checks it
+  // again (enrolment_overdue_guard, 0056): it wants the override entry written here.
+  let overdueOverridden = false;
+  if (await getTenantSetting(tx, "payments.overdue_blocks_enrolment")) {
+    const overdue = await getStudentOverdue(tx, s.id);
+    if (overdue) {
+      const canOverride = can(ctx, "write", "overdue_override", s.branchId);
+      if (!input.overdueOverride) {
+        return fail("enrolments.overdue_blocked", {
+          meta: {
+            overdueVnd: overdue.overdueVnd,
+            overdueSince: overdue.overdueSince,
+            overdueCount: overdue.overdueCount,
+            canOverride: canOverride ? 1 : 0,
+          },
+        });
+      }
+      if (!canOverride) return fail("auth.forbidden");
+      await writeAudit(tx, {
+        action: "enrolment.overdue_override",
+        entityType: "student",
+        entityId: s.id,
+        branchId: s.branchId,
+        metadata: {
+          courseId: c.id,
+          overdueVnd: overdue.overdueVnd,
+          overdueSince: overdue.overdueSince,
+          overdueCount: overdue.overdueCount,
+          reasonCode: input.overdueOverride.reasonCode,
+        },
+        request: deps.request,
+      });
+      overdueOverridden = true;
+    }
+  }
+
+  let e: { id: string; sessionsPurchased: number | null };
+  try {
+    [e] = await tx
+      .insert(enrolment)
+      .values({
+        tenantId: ctx.tenantId,
+        branchId: s.branchId,
+        studentId: s.id,
+        courseId: c.id,
+        startDate: input.startDate,
+        sessionsPurchased: c.billingUnit === "sessions" ? c.sessionCount : null,
+        status: "active",
+        salespersonUserId: input.salespersonUserId,
+        source: "manual",
+      })
+      .returning({
+        id: enrolment.id,
+        sessionsPurchased: enrolment.sessionsPurchased,
+      });
+  } catch (err) {
+    // Something fell overdue between the read and the insert (or the setting was just switched
+    // on). The error aborts the transaction, so return at once; the user reloads and sees why.
+    if (isOverdueBlock(err)) return fail("enrolments.overdue_blocked");
+    throw err;
+  }
   try {
     await tx.insert(enrolmentPrice).values({
       tenantId: ctx.tenantId,
@@ -382,6 +456,7 @@ export async function createEnrolment(
       ...(reasonCode ? { reasonCode } : {}),
       previousStatus: s.status,
       duplicateOverridden: duplicate,
+      overdueOverridden,
     },
     request: deps.request,
   });

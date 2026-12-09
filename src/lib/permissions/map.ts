@@ -21,6 +21,11 @@ export const PERMISSION_RESOURCES = [
   "students",
   /** Enrolments without prices (who studies which course, at which branch). */
   "enrolments",
+  /**
+   * Going ahead with a new enrolment of a student with overdue tuition (issue #120, defaults row
+   * 140). Owner and branch manager of the student's branch; same as enrolment_overdue_guard (0056).
+   */
+  "overdue_override",
   /** Tuition and payments: prices, fees, payments, receipts, refunds. Restricted. */
   "tuition",
   /** Teacher pay: pay rates, pay statements, payroll. Restricted. */
@@ -165,6 +170,12 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   finance_reports: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch" },
     write: {},
+  },
+  // Issue #120: the overdue block on enrolments may be overridden by the owner and by a branch
+  // manager of the student's branch (enrolment_overdue_guard, 0056). Sales are blocked.
+  overdue_override: {
+    read: { owner: "all", branch_manager: "branch" },
+    write: { owner: "all", branch_manager: "branch" },
   },
   // Issue #122 "roles allowed" / "roles denied": the owner and branch managers transfer (a branch
   // manager only between branches they hold); the accountant views; sales, HR, teachers: 403.

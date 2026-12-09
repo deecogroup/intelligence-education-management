@@ -61,6 +61,26 @@ export async function getTuitionOverdue(tx: Tx, enrolmentIds: readonly string[])
   return out;
 }
 
+export type StudentOverdue = {
+  overdueVnd: number;
+  /** Due date (`YYYY-MM-DD`) of the oldest unpaid instalment. */
+  overdueSince: string;
+  overdueCount: number;
+};
+
+/**
+ * app_student_overdue (0056): the overdue rule summed over the student's active enrolments (issue
+ * #120). Null when nothing is overdue or the caller reads no tuition for the student's branch.
+ */
+export async function getStudentOverdue(tx: Tx, studentId: string): Promise<StudentOverdue | null> {
+  const rows = (await tx.execute(
+    sql`select overdue_vnd, overdue_since::text as overdue_since, overdue_count from app_student_overdue(${studentId}::uuid)`,
+  )) as unknown as { overdue_vnd: string; overdue_since: string; overdue_count: number }[];
+  const r = rows[0];
+  if (!r) return null;
+  return { overdueVnd: Number(r.overdue_vnd), overdueSince: r.overdue_since, overdueCount: Number(r.overdue_count) };
+}
+
 export type OverdueRow = {
   enrolmentId: string;
   studentId: string;

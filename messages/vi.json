@@ -636,7 +636,8 @@
       "salesperson_invalid": "Tư vấn viên này không làm việc tại chi nhánh của học viên. Vui lòng chọn người khác.",
       "reason_required": "Vui lòng chọn lý do đổi học phí.",
       "price_required": "Khóa học chưa có học phí niêm yết: vui lòng nhập học phí áp dụng.",
-      "already_enrolled": "Học viên đang học khóa này. Kiểm tra lại, rồi bấm Lưu lần nữa nếu vẫn muốn ghi danh thêm."
+      "already_enrolled": "Học viên đang học khóa này. Kiểm tra lại, rồi bấm Lưu lần nữa nếu vẫn muốn ghi danh thêm.",
+      "overdue_blocked": "Học viên đang có học phí quá hạn nên chưa ghi danh được. Tải lại trang để xem số tiền."
     },
     "absences": {
       "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
@@ -1324,6 +1325,26 @@
         "other": "Lý do khác"
       },
       "alreadyEnrolled": "Học viên đang học khóa này.",
+      "overdue": {
+        "title": "Học viên đang có học phí quá hạn",
+        "body": "{count, plural, other {# khoản}} quá hạn, tổng {amount}, sớm nhất từ ngày {since}.",
+        "blockedSales": "Chưa thể ghi danh hoặc gia hạn cho học viên này. Vui lòng nhờ quản lý chi nhánh xem xét hoặc thu học phí quá hạn trước.",
+        "blockedManager": "Ghi danh hoặc gia hạn mới cần bạn cho phép, kèm lý do.",
+        "allow": "Cho phép ghi danh",
+        "dialogTitle": "Cho phép ghi danh khi còn học phí quá hạn",
+        "dialogBody": "Lý do được lưu lại cùng tên bạn. Việc này không ảnh hưởng đến điểm danh hay lớp học của học viên.",
+        "reason": "Lý do cho phép",
+        "chooseReason": "Chọn lý do",
+        "reasons": {
+          "payment_promised": "Phụ huynh hẹn ngày đóng",
+          "paid_not_recorded": "Đã đóng nhưng chưa ghi nhận",
+          "manager_decision": "Quyết định của quản lý",
+          "other": "Lý do khác"
+        },
+        "reasonRequired": "Vui lòng chọn lý do.",
+        "confirm": "Cho phép và lưu ghi danh",
+        "cancel": "Hủy"
+      },
       "confirmDuplicate": "Vẫn ghi danh thêm",
       "save": "Lưu ghi danh",
       "cancel": "Hủy",
