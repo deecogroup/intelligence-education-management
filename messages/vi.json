@@ -2511,6 +2511,10 @@
         "label": "Báo quản lý chi nhánh khi quá hạn",
         "help": "Khoản quá hạn được báo cho quản lý chi nhánh sau số ngày này kể từ hạn đóng. Không nhỏ hơn thời gian ân hạn."
       },
+      "overdue_blocks_enrolment": {
+        "label": "Chặn ghi danh khi còn học phí quá hạn",
+        "help": "Khi bật, tư vấn viên không ghi danh hoặc gia hạn được cho học viên đang có học phí quá hạn. Chủ trung tâm hoặc quản lý chi nhánh có thể cho phép, kèm lý do."
+      },
       "record_roles": {
         "label": "Vai trò ghi nhận thanh toán",
         "help": "Những vai trò được ghi nhận thanh toán học phí."

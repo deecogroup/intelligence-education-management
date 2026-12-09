@@ -261,6 +261,21 @@ export const TENANT_SETTINGS = {
     nullable: false,
     default: 7,
   },
+  /**
+   * Defaults row 140 (#120 AC4): a student with overdue tuition (the payments.overdue_* rule) cannot
+   * be enrolled or renewed by hand unless the owner or a branch manager overrides with a reason.
+   * Read by the database guard enrolment_overdue_guard (app_overdue_blocks_enrolment, 0056).
+   */
+  "payments.overdue_blocks_enrolment": {
+    kind: "boolean",
+    group: "tuition",
+    defaultsRow: 140,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [120],
+    db: "sql",
+    default: true,
+  },
   /** Defaults row 33: amounts are rounded to this many đồng by each calculation's shared function. */
   "money.rounding_unit_vnd": {
     kind: "vnd",

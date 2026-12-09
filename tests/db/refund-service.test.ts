@@ -65,6 +65,12 @@ async function inRollback<T>(c: Ctx, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return out as T;
 }
 const as = (tx: Tx, c: Ctx) => setRequestContext(tx, c);
+/** Turns payments.overdue_blocks_enrolment off (as the owner) and goes back to the branch manager. */
+async function offOverdueBlock(tx: Tx) {
+  await as(tx, ctx("owner"));
+  await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'payments.overdue_blocks_enrolment', 'false'::jsonb)`);
+  await as(tx, ctx("branch_manager"));
+}
 async function rows<T>(tx: Tx, q: ReturnType<typeof sql>): Promise<T[]> {
   return (await tx.execute(q)) as unknown as T[];
 }
@@ -422,6 +428,7 @@ describe("the proposal (AC1; defaults rows 11, 33, 130)", () => {
 
   it("a refund before the course starts: nothing used, the whole price released, nothing paid back when nothing was paid", async () => {
     await inRollback(ctx("branch_manager"), async (tx) => {
+      await offOverdueBlock(tx); // the seeded student is overdue; the block (#120) is not tested here
       const e = await createEnrolment({ tx }, ctx("branch_manager"), { studentId: E1.studentId, courseId: SHARED.id, startDate: "2027-01-04", salespersonUserId: "", overrideDuplicate: true });
       if (!e.ok) throw new Error(JSON.stringify(e.error));
       const r = await proposeEnrolmentRefund({ tx }, ctx("branch_manager"), { enrolmentId: e.data.id, effectiveOn: TODAY });
@@ -489,6 +496,7 @@ describe("the student has left? (AC4)", () => {
 
   it("does not ask while the student has another active enrolment", async () => {
     await inRollback(ctx("branch_manager"), async (tx) => {
+      await offOverdueBlock(tx); // the seeded student is overdue; the block (#120) is not tested here
       const e = await createEnrolment({ tx }, ctx("branch_manager"), { studentId: E1.studentId, courseId: SHARED.id, startDate: "2027-01-04", salespersonUserId: "", overrideDuplicate: true });
       expect(e, JSON.stringify(e)).toMatchObject({ ok: true });
       await as(tx, ctx("accountant"));

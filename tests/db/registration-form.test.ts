@@ -179,6 +179,7 @@ describe("app_registration_form_detail (AC1)", () => {
         sql`select e.id from enrolment e where e.branch_id = ${B1} and e.source = 'manual'
               and not exists (select 1 from payment_schedule s where s.enrolment_id = e.id) limit 1`,
       );
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'payments.overdue_blocks_enrolment', 'false'::jsonb)`); // seeded student is overdue; the #120 block is not tested here
       // An enrolment without a price (imported without one, #30 AC4); enrolment_price is
       // append-only, so one is made here.
       const [noPrice] = await rows<{ id: string }>(

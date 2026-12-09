@@ -33,6 +33,7 @@ import {
   OVERRIDE_REASON_CODES,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   PRICE_OVERRIDE_REASON_CODES,
+  OVERDUE_OVERRIDE_REASON_CODES,
   SIGN_IN_FAILURE_REASONS,
   SIGN_IN_METHODS,
   type AuditAction,
@@ -406,6 +407,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     previousStatus: z.enum(STUDENT_STATUSES),
     /** Saved although the student already had an active enrolment in the course (AC5). */
     duplicateOverridden: z.boolean(),
+    /** Saved despite overdue tuition by an owner or branch manager (#120; see enrolment.overdue_override). */
+    overdueOverridden: z.boolean(),
   },
   "student.viewed": {
     /** Whether agreed prices (restricted tuition figures) were in the response (ADR 0007 step 5). */
@@ -640,6 +643,17 @@ export const AUDIT_METADATA_SCHEMAS = {
     kind: z.enum(FOLLOW_UP_TASK_KINDS),
     /** Closed by the overdue job because nothing is overdue any more (vs by a manager). */
     automatic: z.boolean(),
+  },
+  "enrolment.overdue_override": {
+    courseId: z.uuid(),
+    /** The student's overdue amount the override was given for (app_student_overdue, 0056). */
+    overdueVnd: VND,
+    /** Due date of the oldest overdue instalment. */
+    overdueSince: DATE,
+    /** How many of the student's active enrolments are overdue. */
+    overdueCount: COUNT,
+    /** Required: the database guard (0056) refuses an override entry without it. */
+    reasonCode: z.enum(OVERDUE_OVERRIDE_REASON_CODES),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

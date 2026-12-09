@@ -1376,6 +1376,10 @@ describe("rollback of 0045", () => {
   // transfers, pauses or tasks exist, so the seeded ones are removed first (rolled back too).
   const up50 = readFileSync(path.join(DIR, "0050_refunds_transfers_pauses.sql"), "utf8");
   const down50 = readFileSync(path.join(DIR, "down", "0050_refunds_transfers_pauses.sql"), "utf8");
+  // 0056 (#120) re-states it again (0050's list + enrolment.overdue_override) and replaces
+  // app_audit_action_category: rolled back before 0050 and re-applied after it.
+  const up56 = readFileSync(path.join(DIR, "0056_overdue_enrolment_block.sql"), "utf8");
+  const down56 = readFileSync(path.join(DIR, "down", "0056_overdue_enrolment_block.sql"), "utf8");
   const clear50 = `ALTER TABLE follow_up_task NO FORCE ROW LEVEL SECURITY; ALTER TABLE pause NO FORCE ROW LEVEL SECURITY;
     ALTER TABLE transfer_amount NO FORCE ROW LEVEL SECURITY; ALTER TABLE transfer NO FORCE ROW LEVEL SECURITY;
     ALTER TABLE refund NO FORCE ROW LEVEL SECURITY; ALTER TABLE commission_accrual_job NO FORCE ROW LEVEL SECURITY;
@@ -1406,8 +1410,9 @@ describe("rollback of 0045", () => {
     try {
       await pg.begin(async (tx) => {
         seen.push(await state(tx));
-        await dropAuditRowsOutside(tx, [down50, down49, down47, downSql]);
+        await dropAuditRowsOutside(tx, [down56, down50, down49, down47, downSql]);
         await tx.unsafe(clear50);
+        await tx.unsafe(down56);
         await tx.unsafe(down50);
         await tx.unsafe(down49);
         await tx.unsafe(down47);
@@ -1417,6 +1422,7 @@ describe("rollback of 0045", () => {
         await tx.unsafe(up47);
         await tx.unsafe(up49);
         await tx.unsafe(up50);
+        await tx.unsafe(up56);
         seen.push(await state(tx));
         throw new Done();
       });

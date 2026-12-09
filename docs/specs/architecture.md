@@ -3809,6 +3809,97 @@ is before `starts_on`. DB errors: 42501 by row security (role or branch) -> 403;
 `pause_enrolment_not_active`, `pause_attendance_taken`, `pause_immutable`,
 `pause_cancelled_final` 23514; `pause_overlap` 23P01.
 
+
+### Migrated: overdue tuition blocks new enrolments (issue #120, `drizzle/0056_overdue_enrolment_block.sql`)
+
+Journal idx 52, tag `0056_overdue_enrolment_block` (`when` 1796749000000, after
+`0054_pause_rosters`; snapshot `0056_snapshot.json` chained after `0054_snapshot.json`). 0055 is
+held by another thread: whichever merges second renumbers its journal entry and re-chains its
+snapshot (`drizzle-kit generate` must report no changes; `scripts/db/migrations-journal.test.mts`).
+Drizzle-visible: the audit action `enrolment.overdue_override` only. No table or column. Rollback:
+`drizzle/down/0056_overdue_enrolment_block.sql` (refuses while override entries exist; restores
+the 0050 `app_audit_action_category` verbatim and the 0050 action list). Defaults rows 4 and 140.
+
+**One overdue rule.** "Overdue" is `app_tuition_overdue_rows` (0050; defaults row 4, setting
+`payments.overdue_grace_days`). Nothing in 0056 restates it.
+
+| Object | Kind | What it does |
+|---|---|---|
+| `app_overdue_blocks_enrolment()` | SQL reader, EXECUTE for iem_app | setting `payments.overdue_blocks_enrolment`, JSON boolean, default true (row 140); 22023 on a malformed value |
+| `app_student_overdue(student_id uuid) -> (overdue_vnd bigint, overdue_since date, overdue_count int)` | SECURITY INVOKER, EXECUTE for iem_app | the rule summed over the student's active enrolments; one row when something is overdue, none otherwise. Tuition roles of the branch only (owner, branch manager, accountant, sales); HR, teachers, other branches and centers get no row |
+| `enrolment_overdue_guard` | BEFORE INSERT trigger on `enrolment`, SECURITY INVOKER | see below |
+| `app_audit_action_category` | replaced | `enrolment.overdue_override` is a tuition entry (0034 restricted read) |
+
+**The guard.** Applies only when all hold: the statement runs as `iem_app` (not inside a
+SECURITY DEFINER function), `source = 'manual'`, the caller may create enrolments
+(`app_can_write_student_records()`; others keep the 0021 row-security error), the setting is on,
+and `app_student_overdue(NEW.student_id)` returns a row. It then refuses with **23514
+`enrolment_overdue_block`** unless the caller is the owner or a branch manager holding
+`NEW.branch_id` **and** `audit_log` has an `enrolment.overdue_override` entry with: actor = this
+user, `entity_type = 'student'`, `entity_id = NEW.student_id`, `branch_id = NEW.branch_id`,
+`data.courseId = NEW.course_id`, a `data.reasonCode`, and `occurred_at =
+transaction_timestamp()` (written in this transaction; holds inside savepoints too). A
+salesperson who writes such an entry is still refused. Exempt by design (row 140): imports
+(`source = 'import'`, #30) and transfers (`app_transfer_enrolment`, a definer, owner or branch
+manager only). Payment import (#87) creates no enrolment. Renewals are ordinary manual
+enrolments, so they are covered. AC3: nothing but `enrolment` INSERT reads the guard;
+`class_enrolment`, attendance, pauses, rosters and the portal are untouched (tested).
+
+Known limit: overdue figures are read with the caller's rights. A student's active enrolments
+are always at the student's branch (`enrolment_student_branch_guard`, 0004; a branch transfer
+first ends the others, 0050), which every caller allowed to enrol there can read, so nothing is
+missed today. If students ever keep active enrolments at two branches, revisit.
+
+**Contract for the #120 service** (`src/features/enrolments/service.ts`, slice A).
+
+Permission resource to add (`src/lib/permissions/map.ts` and `roles.md`):
+`overdue_override`, read and write `{ owner: "all", branch_manager: "branch" }`. Sales, the
+accountant, HR and teachers: none. Same roles as the guard.
+
+Reader (`src/modules/records/overdue.ts`):
+
+```ts
+export type StudentOverdue = { overdueVnd: number; overdueSince: string /* YYYY-MM-DD */; overdueCount: number };
+/** app_student_overdue; null when nothing is overdue or the caller reads no tuition there. */
+export async function getStudentOverdue(tx: Tx, studentId: string): Promise<StudentOverdue | null>;
+```
+
+`enrolOptions` adds `overdue: StudentOverdue | null` (null when the setting is off, read with
+`getTenantSettings()`) and `canOverrideOverdue: boolean` (`can(ctx, "write", "overdue_override",
+student.branchId)`). Sales read the amount legitimately: they read tuition at their branch
+(roles.md), and `app_student_overdue` gives them nothing they could not already see.
+
+`createEnrolmentSchema` adds `overdueOverride: z.strictObject({ reasonCode:
+z.enum(OVERDUE_OVERRIDE_REASON_CODES) }).optional()`. In `createEnrolment`, after the student
+lock, the course and price checks and the duplicate warning, before the insert:
+
+1. If the setting is on and `getStudentOverdue()` returns a row:
+   - no `overdueOverride`: return `fail("enrolments.overdue_blocked", { meta: { overdueVnd,
+     overdueSince, overdueCount, canOverride } })` (409; the form shows the Vietnamese block
+     message with the amount, and the override dialog when `canOverride`);
+   - `overdueOverride` given but the caller lacks `overdue_override` write at the branch:
+     `fail("auth.forbidden")` (403, audited as `permission.denied` by the entry point);
+   - otherwise `writeAudit(tx, { action: "enrolment.overdue_override", entityType: "student",
+     entityId: student.id, branchId: student.branchId, metadata: { courseId, overdueVnd,
+     overdueSince, overdueCount, reasonCode } })` **before** the enrolment insert.
+2. Insert as today; `enrolment.created` metadata gains `overdueOverridden: boolean`.
+3. If the insert still fails with constraint `enrolment_overdue_block` (something fell overdue
+   between the read and the insert, or the setting was turned on): return
+   `fail("enrolments.overdue_blocked")` without amounts (the transaction is aborted; the user
+   reloads and sees the figure).
+4. An `overdueOverride` sent when nothing is overdue is ignored (no audit entry).
+
+New error code: `enrolments.overdue_blocked` (409) in `src/lib/errors.ts` and `messages/vi.json`.
+Reason labels (glossary, ux-content): `payment_promised`, `paid_not_recorded`,
+`manager_decision`, `other`. The setting's label and help are in `messages/vi.json`
+(`centerRules.payments.overdue_blocks_enrolment`; ux-content to review).
+
+Tests: `tests/db/overdue-enrolment-block.test.ts` (reader per role, sales blocked even with a
+self-written entry, branch manager needs the exact entry, owner too, other roles and branches
+keep row security, setting off and malformed, imports and transfers exempt, AC3, rollback);
+`tests/db/tenant-settings.test.ts` probes the reader. Tests that enrol seeded students (the seed
+has overdue instalments) and are not about the block turn the setting off in their transaction.
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says

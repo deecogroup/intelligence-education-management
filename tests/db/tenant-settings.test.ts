@@ -317,6 +317,16 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
+  it("payments.overdue_blocks_enrolment (JSON boolean, 0056)", async () => {
+    agree(
+      await probe(
+        "payments.overdue_blocks_enrolment",
+        [true, false, "true", 1, 0, null, [], {}],
+        sql`select app_overdue_blocks_enrolment()`,
+      ),
+    );
+  });
+
   it("payments.backdate_note_days", async () => {
     agree(
       await probe(
