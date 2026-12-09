@@ -530,6 +530,13 @@
     {
       "idx": 75,
       "version": "7",
+      "when": 1796790000000,
+      "tag": "0090_room_bookings",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
       "when": 1796791000000,
       "tag": "0091_pay_statement_build",
       "breakpoints": true

@@ -1,11 +1,11 @@
 /**
  * Rolling back an older migration inside a test: 0091 (pay statement build and the
- * payroll_period.* / pay_statement.* audit actions, #142) is the newest migration (journal idx 75,
- * after 0089_pay_rate_pick), so every older chain rolls it back first, as `pnpm db:rollback` would
- * (newest first): ROLLBACK_0089 (tests/db/rollback-0089.ts) runs ROLLBACK_0091 first and
- * REAPPLY_0089 re-applies REAPPLY_0091 last, and every older chain goes through them. 0091 changes
- * no table. Its down script restores 0089's audit action list and app_audit_action_category
- * verbatim and refuses while entries of its six actions exist, so CLEAR_0091 removes them first
+ * payroll_period.* / pay_statement.* audit actions, #142) is the newest migration (journal idx 76,
+ * after 0090_room_bookings), so every older chain rolls it back first, as `pnpm db:rollback` would
+ * (newest first): ROLLBACK_0090 (tests/db/rollback-0090.ts) runs ROLLBACK_0091 first and
+ * REAPPLY_0090 re-applies REAPPLY_0091 last, and every older chain goes through them (ROLLBACK_0089
+ * runs ROLLBACK_0090 first). 0091 changes no table. Its down script restores 0090's audit action
+ * list and app_audit_action_category (0089's, unchanged by 0090) verbatim and refuses while entries of its six actions exist, so CLEAR_0091 removes them first
  * (owner role, inside the test's rolled-back transaction). A test that runs an older down script on
  * its own while 0091 is applied calls dropAuditRowsOutside() (tests/db/audit-rollback.ts) with that
  * script, which removes them too.

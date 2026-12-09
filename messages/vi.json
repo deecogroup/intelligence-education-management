@@ -90,7 +90,8 @@
         "reportsEarnedOutstanding": "Doanh thu và công nợ",
         "reportsCash": "Thu tiền và hoàn học phí",
         "reportsStudents": "Học viên theo tháng",
-        "renewals": "Gia hạn"
+        "renewals": "Gia hạn",
+        "roomCalendar": "Lịch phòng học"
       }
     },
     "teacher": {
@@ -592,7 +593,7 @@
     },
     "rooms": {
       "name_taken": "Chi nhánh đã có phòng học với tên này.",
-      "in_use": "Phòng học đang được dùng cho lớp học nên không xóa được. Vui lòng chuyển phòng sang “Ngừng sử dụng”."
+      "in_use": "Phòng học đang được dùng cho lớp học hoặc lượt đặt phòng nên không xóa được. Vui lòng chuyển phòng sang “Ngừng sử dụng”."
     },
     "holidays": {
       "end_before_start": "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.",
@@ -897,6 +898,16 @@
       "status_unchanged": "Ưu đãi đã thay đổi trạng thái trước đó. Vui lòng tải lại trang để xem mới nhất.",
       "ended_before_today": "Ngày kết thúc của ưu đãi đã qua. Vui lòng sửa ngày kết thúc trước khi kích hoạt.",
       "amount_over_fee_named": "Số tiền giảm lớn hơn học phí niêm yết của khóa học “{course}” tại {branch}. Vui lòng giảm số tiền hoặc bỏ khóa học hoặc chi nhánh đó khỏi ưu đãi."
+    },
+    "room_bookings": {
+      "clash": "Phòng đã có lớp học hoặc lượt đặt phòng khác trong khoảng thời gian này.",
+      "over_capacity": "Số người vượt quá sức chứa của phòng (tối đa {capacity} người).",
+      "room_inactive": "Phòng này đã ngừng sử dụng nên không đặt được. Vui lòng chọn phòng khác.",
+      "teacher_unavailable": "Giáo viên này không còn dạy ở chi nhánh hoặc đã ngừng hoạt động. Vui lòng chọn giáo viên khác.",
+      "cancelled": "Lượt đặt phòng này đã hủy nên không thay đổi được. Vui lòng đặt phòng mới.",
+      "in_past": "Giờ bắt đầu phải sau thời điểm hiện tại. Lượt đặt phòng đã bắt đầu thì không đổi được phòng hay giờ, chỉ sửa được ghi chú, số người hoặc hủy.",
+      "ended": "Lượt đặt phòng này đã kết thúc nên không sửa hoặc hủy được.",
+      "teacher_busy": "Giáo viên đã có lịch vào thời gian này. Lượt đặt phòng vẫn được lưu."
     }
   },
   "messageTemplates": {
@@ -1215,7 +1226,7 @@
       "done": "Đã xóa phòng học.",
       "close": "Đóng",
       "inUseTitle": "Không xóa được phòng học “{name}”",
-      "inUseBody": "Phòng đang được dùng cho lớp học nên không xóa được. Bạn có thể bấm “Sửa” và chuyển trạng thái sang “Ngừng sử dụng”."
+      "inUseBody": "Phòng đang được dùng cho lớp học hoặc lượt đặt phòng nên không xóa được. Bạn có thể bấm “Sửa” và chuyển trạng thái sang “Ngừng sử dụng”."
     }
   },
   "holidays": {
@@ -4965,5 +4976,99 @@
       "markRequired": "Vui lòng chọn buổi vắng.",
       "forbidden": "Bạn không có quyền cấp lượt học bù."
     }
+  },
+  "roomCalendar": {
+    "title": "Lịch phòng học",
+    "intro": "Lớp học và lượt đặt phòng của từng phòng trong tuần. Đặt phòng để kiểm tra đầu vào, học thử, học bù, họp hoặc tổ chức sự kiện.",
+    "readOnly": "Bạn chỉ xem được lịch phòng học.",
+    "teacherNote": "Bạn chỉ thấy các buổi học bạn dạy và các lượt đặt phòng có bạn phụ trách.",
+    "branch": "Chi nhánh",
+    "add": "Đặt phòng",
+    "weekNav": "Chọn tuần",
+    "previous": "Tuần trước",
+    "next": "Tuần sau",
+    "current": "Tuần này",
+    "range": "Tuần {range}",
+    "caption": "Lịch phòng học, tuần {range}",
+    "room": "Phòng học",
+    "inactive": "Ngừng sử dụng",
+    "noItemsDay": "Chưa có lịch",
+    "closedDay": "Ngày nghỉ",
+    "today": "Hôm nay",
+    "empty": {
+      "title": "Chi nhánh chưa có phòng học",
+      "body": "Thêm phòng học ở màn hình Phòng học rồi quay lại đặt phòng.",
+      "link": "Mở danh sách phòng học"
+    },
+    "session": "Lớp {code}",
+    "bookingLabel": "{purpose} · {count} người",
+    "purpose": {
+      "placement_test": "Kiểm tra đầu vào",
+      "trial": "Học thử",
+      "makeup": "Học bù",
+      "meeting": "Họp",
+      "event": "Sự kiện"
+    },
+    "details": {
+      "title": "Lượt đặt phòng",
+      "description": "Thông tin lượt đặt phòng.",
+      "room": "Phòng học",
+      "purpose": "Mục đích",
+      "time": "Thời gian",
+      "people": "Số người",
+      "teacher": "Giáo viên phụ trách",
+      "note": "Ghi chú",
+      "none": "Không có",
+      "edit": "Sửa hoặc dời",
+      "cancelBooking": "Hủy đặt phòng",
+      "close": "Đóng",
+      "ended": "Lượt đặt phòng đã kết thúc nên không thay đổi được.",
+      "sessionTitle": "Buổi học",
+      "openClass": "Mở lớp học",
+      "class": "Lớp học"
+    },
+    "form": {
+      "addTitle": "Đặt phòng",
+      "editTitle": "Sửa hoặc dời lượt đặt phòng",
+      "description": "Chọn phòng, mục đích và thời gian. Giờ theo múi giờ của trung tâm.",
+      "room": "Phòng học",
+      "roomOption": "{name} ({capacity} chỗ)",
+      "purpose": "Mục đích",
+      "startsAt": "Bắt đầu",
+      "endsAt": "Kết thúc",
+      "people": "Số người",
+      "peopleHint": "Phòng {name} chứa tối đa {capacity} người.",
+      "teacher": "Giáo viên phụ trách",
+      "teacherNone": "Không chọn",
+      "teacherHint": "Không bắt buộc.",
+      "note": "Ghi chú",
+      "noteHint": "Không bắt buộc, tối đa 500 ký tự.",
+      "closedWarning": "Ngày {date} là ngày nghỉ. Bạn vẫn đặt phòng được.",
+      "save": "Đặt phòng",
+      "saveEdit": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Đóng",
+      "created": "Đã đặt phòng.",
+      "updated": "Đã lưu lượt đặt phòng.",
+      "startsAtError": "Vui lòng chọn giờ bắt đầu.",
+      "endsAtError": "Giờ kết thúc phải sau giờ bắt đầu và không quá 24 giờ.",
+      "peopleError": "Số người phải là số nguyên từ 1 đến 500.",
+      "noteError": "Ghi chú tối đa 500 ký tự.",
+      "roomError": "Vui lòng chọn phòng học.",
+      "clashTitle": "Phòng đã có lịch vào lúc này:",
+      "clashSession": "Lớp {code} · {name}, {time}",
+      "clashBooking": "{purpose}, {time}",
+      "clashJustTaken": "Phòng vừa được người khác đặt. Vui lòng thử lại hoặc chọn thời gian khác."
+    },
+    "cancelDialog": {
+      "title": "Hủy lượt đặt phòng?",
+      "body": "Phòng sẽ trống vào thời gian này. Lượt đặt phòng vẫn được lưu trong lịch sử.",
+      "confirm": "Hủy đặt phòng",
+      "cancelling": "Đang hủy…",
+      "keep": "Giữ lại",
+      "done": "Đã hủy lượt đặt phòng."
+    },
+    "capacity": "{count} chỗ",
+    "classValue": "{code} · {name}"
   }
 }

@@ -562,8 +562,9 @@ describe("rollback of 0082 (drizzle/down/0082_makeup_credits.sql)", () => {
     const out = await ownerRolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, DOWN_0082);
       const before = await state(tx);
-      // 0089 (#141) rebuilds the audit list and category after 0082: rolled back first and re-applied
-      // after UP_0082, newest first as `pnpm db:rollback` would (it touches no other 0082 object).
+      // 0089 (#141) and 0090 (#107) rebuild the audit list (0089 also the category) after 0082:
+      // ROLLBACK_0089 rolls back 0090 then 0089 and REAPPLY_0089 re-applies both after UP_0082,
+      // newest first as `pnpm db:rollback` would (they touch no other 0082 object).
       await tx.unsafe(ROLLBACK_0089);
       await tx.unsafe(CLEAR_0082);
       await tx.unsafe(DOWN_0082);
