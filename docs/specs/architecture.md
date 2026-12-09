@@ -3929,20 +3929,46 @@ the 0050 `app_audit_action_category` verbatim and the 0050 action list). Default
 | `enrolment_overdue_guard` | BEFORE INSERT trigger on `enrolment`, SECURITY INVOKER | see below |
 | `app_audit_action_category` | replaced | `enrolment.overdue_override` is a tuition entry (0034 restricted read) |
 
-**The guard.** Applies only when all hold: the statement runs as `iem_app` (not inside a
-SECURITY DEFINER function), `source = 'manual'`, the caller may create enrolments
-(`app_can_write_student_records()`; others keep the 0021 row-security error), the setting is on,
-and `app_student_overdue(NEW.student_id)` returns a row. It then refuses with **23514
+**The guard.** Skipped at once when `current_user` is `iem_owner` (the migration role, owner of
+every SECURITY DEFINER function: the only definer that inserts enrolments is
+`app_transfer_enrolment`, owner or branch manager only; plus seed and maintenance), or when the
+statement runs as `iem_app` and the caller may not create enrolments
+(`app_can_write_student_records()` false; they keep the 0021 row-security error). Any other
+database role is checked in full, so the bypass fails closed (PR 265 review; until then it tested
+`current_user <> 'iem_app'`). Otherwise it applies when the setting is on and
+`app_student_overdue(NEW.student_id)` returns a row, and refuses with **23514
 `enrolment_overdue_block`** unless the caller is the owner or a branch manager holding
-`NEW.branch_id` **and** `audit_log` has an `enrolment.overdue_override` entry with: actor = this
-user, `entity_type = 'student'`, `entity_id = NEW.student_id`, `branch_id = NEW.branch_id`,
-`data.courseId = NEW.course_id`, a `data.reasonCode`, and `occurred_at =
-transaction_timestamp()` (written in this transaction; holds inside savepoints too). A
-salesperson who writes such an entry is still refused. Exempt by design (row 143): imports
-(`source = 'import'`, #30) and transfers (`app_transfer_enrolment`, a definer, owner or branch
-manager only). Payment import (#87) creates no enrolment. Renewals are ordinary manual
-enrolments, so they are covered. AC3: nothing but `enrolment` INSERT reads the guard;
-`class_enrolment`, attendance, pauses, rosters and the portal are untouched (tested).
+`NEW.branch_id` and:
+
+- `source = 'manual'` (enrol service, renewals included): `audit_log` has an
+  `enrolment.overdue_override` entry with: actor = this user, `entity_type = 'student'`,
+  `entity_id = NEW.student_id`, `branch_id = NEW.branch_id`, `data.courseId = NEW.course_id`, a
+  `data.reasonCode`, and `occurred_at = transaction_timestamp()` (written in this transaction;
+  holds inside savepoints too). A salesperson who writes such an entry is still refused. **One
+  entry admits every matching insert of the same transaction** (same user, student, course and
+  branch): the guard checks for an entry, it does not consume it. The enrol service inserts one
+  enrolment per transaction, so one override = one enrolment in practice; a future caller that
+  inserts several enrolments for one student and course in one transaction must write one entry
+  per decision itself.
+- `source = 'import'` (#30 enrolment import): no override entry. The owner's or branch manager's
+  import of historical records is traced by `import.committed` (actor, job, counts) and by each
+  enrolment's `import_job_id`, which already says who brought the row in and when; a per-row
+  override entry would add nothing an auditor cannot get from the job. A salesperson's import of a
+  student who is overdue is refused like a hand-made enrolment (PR 265 review, blocker B1: sales
+  may run imports, and the import must not bypass the block). "Overdue" is read from the
+  enrolments already in the database, including those written earlier in the same import
+  (instalments come after their enrolment, so a file's own rows rarely matter). The import
+  service is to report the 23514 as a row error (slice A).
+
+Exempt by design (row 143): transfers (`app_transfer_enrolment`, a definer, owner or branch
+manager only, via the `iem_owner` bypass). Payment import (#87) creates no enrolment. AC3:
+nothing but `enrolment` INSERT reads the guard; `class_enrolment`, attendance, pauses, rosters
+and the portal are untouched (tested).
+
+**`overdue_count` counts enrolments**, not instalments: it is the number of the student's active
+enrolments with something overdue (`app_tuition_overdue_rows` returns one row per overdue
+enrolment). UI copy must say "enrolments" (`overdueCount` in the service and the audit entry
+has the same meaning).
 
 Known limit: overdue figures are read with the caller's rights. A student's active enrolments
 are always at the student's branch (`enrolment_student_branch_guard`, 0004; a branch transfer
@@ -3995,9 +4021,13 @@ Reason labels (glossary, ux-content): `payment_promised`, `paid_not_recorded`,
 
 Tests: `tests/db/overdue-enrolment-block.test.ts` (reader per role, sales blocked even with a
 self-written entry, branch manager needs the exact entry, owner too, other roles and branches
-keep row security, setting off and malformed, imports and transfers exempt, AC3, rollback);
+keep row security, setting off and malformed, sales import of an overdue student refused while
+the owner's and a branch manager's go through without an entry, transfers exempt, the bypass is
+`iem_owner` only, AC3, rollback);
 `tests/db/tenant-settings.test.ts` probes the reader. Tests that enrol seeded students (the seed
-has overdue instalments) and are not about the block turn the setting off in their transaction.
+has overdue instalments) and are not about the block turn the setting off in their transaction,
+or import as the owner (`tests/db/enrolment-import.test.ts`, `tests/db/import-undo.test.ts`: the
+seed's left branch-2 student is overdue).
 
 ## 5. Open items
 

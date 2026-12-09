@@ -64,24 +64,30 @@ REVOKE ALL ON FUNCTION app_student_overdue(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app_student_overdue(uuid) TO iem_app;
 --> statement-breakpoint
 -- ===== 3. The guard (#120 AC1, AC2, AC4) ======================================================
--- BEFORE INSERT on enrolment. While payments.overdue_blocks_enrolment is on, a hand-made
--- enrolment (source 'manual': a first enrolment or a renewal, both made by the enrol service) of
--- a student with overdue tuition is refused (check_violation, constraint enrolment_overdue_block)
--- unless ALL of these hold:
--- * the caller is the owner, or a branch manager holding the enrolment's branch;
--- * an audit_log entry enrolment.overdue_override exists, written in THIS transaction by THIS
---   user, for this student, this course and this branch, with a reasonCode. "This transaction":
---   occurred_at (default now()) equals transaction_timestamp(); unlike xmin this also holds for
---   an entry written inside a savepoint. The enrol service writes the entry just before the
---   insert, so an override is never unaudited; a salesperson who writes such an entry is still
---   refused (role check).
+-- BEFORE INSERT on enrolment. While payments.overdue_blocks_enrolment is on, a new enrolment of a
+-- student with overdue tuition is refused (check_violation, constraint enrolment_overdue_block)
+-- unless the caller is the owner, or a branch manager holding the enrolment's branch, and:
+-- * source 'manual' (a first enrolment or a renewal, made by the enrol service): an audit_log
+--   entry enrolment.overdue_override exists, written in THIS transaction by THIS user, for this
+--   student, this course and this branch, with a reasonCode. "This transaction": occurred_at
+--   (default now()) equals transaction_timestamp(); unlike xmin this also holds for an entry
+--   written inside a savepoint. The enrol service writes the entry just before the insert, so an
+--   override is never unaudited; a salesperson who writes such an entry is still refused (role
+--   check). One entry admits every matching insert of the transaction (the service inserts once).
+-- * source 'import' (#30 enrolment import, history from the center's files): no override entry
+--   is needed; the owner's or branch manager's import is traced by import.committed and the
+--   enrolment's import_job_id (defaults row 143). A salesperson's import of an overdue student is
+--   refused like a hand-made enrolment (PR 265 review: the import must not bypass the block). The
+--   student counts as overdue from enrolments already in the database, including rows written
+--   earlier in the same import.
 -- Not checked (returns at once):
--- * statements not run as iem_app, i.e. SECURITY DEFINER functions (app_transfer_enrolment:
---   a transfer is not a new sale and is the owner's or a branch manager's, defaults row 143) and
---   maintenance as the owner role (seed);
--- * source 'import' (#30 enrolment import: history from the center's files, defaults row 143);
--- * callers who may not create enrolments (accountant, HR, teacher): enrolment_records_insert
---   (0021) refuses them with the row-security error, as before.
+-- * current_user iem_owner: the migration role, which owns the SECURITY DEFINER functions. The
+--   only definer that inserts enrolments is app_transfer_enrolment (0050/0052/0053; owner or
+--   branch manager only; a transfer is not a new sale, defaults row 143); the seed and
+--   maintenance also run as iem_owner. Any OTHER database role (not iem_app, not iem_owner) is
+--   checked in full: the bypass fails closed.
+-- * callers of iem_app who may not create enrolments (accountant, HR, teacher):
+--   enrolment_records_insert (0021) refuses them with the row-security error, as before.
 -- Nothing else is touched: class places (class_enrolment), attendance, pauses and the portal do
 -- not read this guard (AC3). Plain PL/pgSQL, SECURITY INVOKER: overdue figures and the audit
 -- entry are read with the caller's rights (an owner or branch manager reads tuition audit entries
@@ -94,9 +100,13 @@ CREATE FUNCTION enrolment_overdue_guard() RETURNS trigger
 DECLARE
   v_overdue bigint;
 BEGIN
-  IF current_user <> 'iem_app' OR NEW.source <> 'manual'
-     OR NOT public.app_can_write_student_records()
-     OR NOT public.app_overdue_blocks_enrolment() THEN
+  IF current_user = 'iem_owner' THEN
+    RETURN NEW;
+  END IF;
+  IF current_user = 'iem_app' AND NOT public.app_can_write_student_records() THEN
+    RETURN NEW;
+  END IF;
+  IF NOT public.app_overdue_blocks_enrolment() THEN
     RETURN NEW;
   END IF;
   SELECT o.overdue_vnd INTO v_overdue FROM public.app_student_overdue(NEW.student_id) o;
@@ -104,17 +114,22 @@ BEGIN
     RETURN NEW;
   END IF;
   IF public.app_current_role() IN ('owner', 'branch_manager')
-     AND public.app_branch_allowed(NEW.branch_id)
-     AND EXISTS (SELECT 1 FROM public.audit_log a
-                  WHERE a.tenant_id = NEW.tenant_id
-                    AND a.entity_type = 'student' AND a.entity_id = NEW.student_id::text
-                    AND a.action = 'enrolment.overdue_override'
-                    AND a.actor_type = 'user' AND a.actor_user_id = public.app_current_user_id()
-                    AND a.branch_id = NEW.branch_id
-                    AND a.data ->> 'courseId' = NEW.course_id::text
-                    AND a.data ->> 'reasonCode' IS NOT NULL
-                    AND a.occurred_at = pg_catalog.transaction_timestamp()) THEN
-    RETURN NEW;
+     AND public.app_branch_allowed(NEW.branch_id) THEN
+    IF NEW.source = 'import' THEN
+      RETURN NEW;
+    END IF;
+    IF NEW.source = 'manual'
+       AND EXISTS (SELECT 1 FROM public.audit_log a
+                    WHERE a.tenant_id = NEW.tenant_id
+                      AND a.entity_type = 'student' AND a.entity_id = NEW.student_id::text
+                      AND a.action = 'enrolment.overdue_override'
+                      AND a.actor_type = 'user' AND a.actor_user_id = public.app_current_user_id()
+                      AND a.branch_id = NEW.branch_id
+                      AND a.data ->> 'courseId' = NEW.course_id::text
+                      AND a.data ->> 'reasonCode' IS NOT NULL
+                      AND a.occurred_at = pg_catalog.transaction_timestamp()) THEN
+      RETURN NEW;
+    END IF;
   END IF;
   RAISE EXCEPTION 'the student has overdue tuition: only the owner or a branch manager may enrol them, with a recorded reason'
     USING ERRCODE = 'check_violation', CONSTRAINT = 'enrolment_overdue_block';

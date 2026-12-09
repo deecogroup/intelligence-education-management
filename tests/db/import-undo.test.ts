@@ -269,14 +269,15 @@ async function undo(tx: Tx, jobId: string) {
 const exists = async (tx: Tx, table: "student" | "guardian" | "enrolment", id: string) =>
   (await rows(tx, sql`select 1 from ${sql.identifier(table)} where id = ${id}`)).length === 1;
 
-// Committed in beforeAll (branch 2, sales):
+// Committed in beforeAll (branch 2, sales; E2 by the owner):
 // pre:  a hand-entered student and guardian (gPre), and a hand-entered left student (stLeft)
 // S1:   students [0],[1] -> new guardian "a"; [2] -> new guardian "b"; [3] -> gPre (existing);
 //       fills an existing lead's empty school
 // S2:   [0] -> S1's guardian "b" (a sibling of a later file); [1] -> new guardian "c", which is
 //       edited by hand in a later transaction
 // E1:   leadB2 active (price written by the commit), stLeft active (no price)
-// E2:   leftB2 finished (priced); the enrolment's end date is edited by hand later
+// E2:   leftB2 finished (priced), committed by the owner (leftB2 is overdue, 0056); the
+//       enrolment's end date is edited by hand later (by sales)
 let pre: { studentId: string; guardianId: string; leftId: string };
 let s1: Awaited<ReturnType<typeof commitStudents>>;
 let s2: Awaited<ReturnType<typeof commitStudents>>;
@@ -355,9 +356,11 @@ beforeAll(async () => {
       ]),
     app.db,
   );
+  // leftB2's active seed enrolment has overdue tuition, so a salesperson's import of them is
+  // refused (enrolment_overdue_guard, 0056, defaults row 143); the owner imports this history.
   e2 = await withTenant(
-    sales,
-    (tx) => commitEnrolments(tx, B2, [{ studentId: leftB2.id, status: "finished", priceVnd: 3_000_000 }]),
+    ctx("owner"),
+    (tx) => commitEnrolments(tx, B2, [{ studentId: leftB2.id, status: "finished", priceVnd: 3_000_000 }], "owner"),
     app.db,
   );
   await withTenant(

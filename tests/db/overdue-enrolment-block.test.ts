@@ -6,8 +6,10 @@
 // * enrolment_overdue_guard: a hand-made enrolment of an overdue student is refused for sales and
 //   for an owner or branch manager without an enrolment.overdue_override audit entry of the same
 //   transaction, user, student, course and branch, with a reason code; accepted with one. Off when
-//   payments.overdue_blocks_enrolment is false; imports and transfers (definer) are not checked;
-//   accountant, HR and teachers keep the row-security refusal; class places are untouched (AC3).
+//   payments.overdue_blocks_enrolment is false. Imports: a salesperson's import of an overdue
+//   student is refused; the owner's and a branch manager's go through without an override entry.
+//   Transfers (definer, iem_owner) are not checked; the bypass is iem_owner only (fails closed).
+//   Accountant, HR and teachers keep the row-security refusal; class places are untouched (AC3).
 // * Rollback of 0056: down and up again inside one transaction; the down refuses while an
 //   override entry exists.
 import { randomUUID } from "node:crypto";
@@ -129,6 +131,23 @@ const studentOverdue = async (tx: Tx, studentId: string) =>
 const enrol = (e: { studentId: string; branchId: string }, courseId: string, source: "manual" | "import" = "manual") =>
   sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source)
       values (${A.id}, ${e.branchId}, ${e.studentId}, ${courseId}, ${TODAY}, ${source})`;
+/**
+ * An enrolment written by an enrolments import job of this transaction (architecture.md §4,
+ * "Migrated: enrolment import"): job validated -> committed, then the enrolment with source
+ * 'import' at the job's branch, as `role`. The statement returned is the enrolment insert.
+ */
+async function importEnrolment(tx: Tx, role: StaffRole, e: { studentId: string; branchId: string }, courseId: string): Promise<Q> {
+  await as(tx, role);
+  const [job] = await rows<{ id: string }>(
+    tx,
+    sql`insert into import_job (tenant_id, branch_id, created_by, kind, file_key, file_name, headers, total_rows, status)
+        values (${A.id}, ${e.branchId}, ${seeded(role).userId}, 'enrolments', 'imports/enrolments.xlsx', 'enrolments.xlsx', '{a}', 1, 'validated')
+        returning id`,
+  );
+  await tx.execute(sql`update import_job set status = 'committed' where id = ${job.id}`);
+  return sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, status, source, import_job_id)
+             values (${A.id}, ${e.branchId}, ${e.studentId}, ${courseId}, '2025-01-06', 'finished', 'import', ${job.id})`;
+}
 /** The override entry the enrol service writes before the insert (contract, architecture.md). */
 const override = (tx: Tx, e: { studentId: string; branchId: string }, courseId: string, extra: Record<string, unknown> = {}) =>
   writeAudit(tx, {
@@ -297,26 +316,54 @@ describe("enrolment_overdue_guard (#120 AC1, AC2, AC4)", () => {
     expect(r.on).toMatchObject({ code: "23514", constraint: "enrolment_overdue_block" });
   });
 
-  it("imports and transfers are not checked (defaults row 143)", async () => {
+  it("imports: a salesperson's import of an overdue student is refused; the owner's and a branch manager's go through without an override entry (defaults row 143)", async () => {
     const r = await inRollback(seeded("owner"), async (tx) => {
       await makeOverdue(tx);
-      await as(tx, "sales");
-      const imported = await attempt(tx, enrol(E2, COURSE_B2.id, "import"));
-      // A course transfer of the overdue enrolment (app_transfer_enrolment, SECURITY DEFINER).
+      const out: Record<string, PgFailure | null> = {};
+      out.sales = await attempt(tx, await importEnrolment(tx, "sales", E2, COURSE_B2.id));
+      out.owner = await attempt(tx, await importEnrolment(tx, "owner", E2, COURSE_B2.id));
+      out.branchManager = await attempt(tx, await importEnrolment(tx, "branch_manager", E1, COURSE_B1.id));
+      // Without a job of this transaction the overdue guard (BEFORE) lets the owner through and the
+      // import's own AFTER guard (0004) refuses: the owner's import never needed an override.
+      await as(tx, "owner");
+      out.ownerNoJob = await attempt(tx, enrol(E2, COURSE_B2.id, "import"));
+      await payOverdue(tx, E2.studentId);
+      out.salesPaid = await attempt(tx, await importEnrolment(tx, "sales", E2, COURSE_B2.id));
+      const overrides = (await rows<{ n: number }>(tx, sql`select count(*)::int as n from audit_log where action = 'enrolment.overdue_override'`))[0].n;
+      return { out, overrides };
+    });
+    expect(r.out.sales).toMatchObject({ code: "23514", constraint: "enrolment_overdue_block" });
+    expect(r.out.owner).toBeNull();
+    expect(r.out.branchManager).toBeNull();
+    expect(r.out.ownerNoJob).toMatchObject({ message: expect.stringMatching(/imported enrolment must be written by its import job/) });
+    expect(r.out.salesPaid).toBeNull();
+    expect(r.overrides).toBe(0);
+  });
+
+  it("transfers (app_transfer_enrolment, SECURITY DEFINER as iem_owner) are not checked (defaults row 143)", async () => {
+    const r = await inRollback(seeded("owner"), async (tx) => {
+      await makeOverdue(tx);
       await as(tx, "owner");
       const toCourse = rec.courses.find((c) => c.branchIds.includes(B1) && c.id !== E1.courseId && c.billingUnit === "sessions")!;
+      const overdueBefore = await studentOverdue(tx, E1.studentId);
       const transferred = await attempt(
         tx,
         sql`select * from app_transfer_enrolment(${E1.id}::uuid, ${toCourse.id}::uuid, null::uuid, ${TODAY}::date, ${TODAY}::date,
               null::integer, null::bigint, null::uuid, 0::bigint, 0::bigint, null::integer, 'Chuyển theo nguyện vọng (mẫu)', ${randomUUID()}::uuid)`,
       );
-      return { imported, transferred };
+      return { overdueBefore, transferred };
     });
-    // The overdue guard (BEFORE INSERT) lets it through; the import's own AFTER guard (0004) then
-    // refuses a row outside an import job, which shows the overdue guard did not stop it.
-    expect(r.imported).toMatchObject({ message: expect.stringMatching(/imported enrolment must be written by its import job/) });
-    expect(r.imported?.constraint).not.toBe("enrolment_overdue_block");
+    expect(r.overdueBefore).not.toBeNull();
     expect(r.transferred).toBeNull();
+  });
+
+  it("the bypass is the owner role only: the guard does not test for 'not iem_app' (fails closed for other roles)", async () => {
+    const def = await inRollback(seeded("owner"), async (tx) =>
+      (await rows<{ d: string }>(tx, sql`select prosrc as d from pg_proc where proname = 'enrolment_overdue_guard'`))[0].d,
+    );
+    expect(def).toMatch(/current_user = 'iem_owner' THEN\s+RETURN NEW;/);
+    expect(def).not.toMatch(/current_user <> 'iem_app'/);
+    expect(def).toMatch(/current_user = 'iem_app' AND NOT public\.app_can_write_student_records\(\)/);
   });
 });
 
