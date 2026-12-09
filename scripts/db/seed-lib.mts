@@ -10,8 +10,10 @@ import { eq, sql } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
 import { maskPhone } from "../../src/lib/phone";
 import {
+  absenceConversation,
   absenceReport,
   appUser,
+  assessment,
   attendance,
   auditLog,
   authSession,
@@ -38,10 +40,12 @@ import {
   importJob,
   importMapping,
   importRow,
+  inboundMessage,
   lead,
   leadSource,
   lessonReport,
   loginAttempt,
+  makeupCredit,
   message,
   messageSendLog,
   messageSetting,
@@ -54,6 +58,8 @@ import {
   promotionBranch,
   promotionCourse,
   referral,
+  renewal,
+  renewalRule,
   room,
   salesTarget,
   schoolClass,
@@ -144,6 +150,7 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
         await seedPayments(tx, t);
         await seedSchedule(tx, t);
         await seedWeek4(tx, t);
+        await seedStudentCare(tx, t);
         await seedMessages(tx, t);
       },
       db,
@@ -153,6 +160,9 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
     await withSystemActor(t.id, (tx) => tx.execute(sql`select * from app_commission_accrue_pending(1000)`), db);
     // The message worker's part (#74): it marks one message sent and creates a portal link.
     await withSystemActor(t.id, (tx) => seedMessageDelivery(tx, t), db);
+    // The Zalo webhook's and the AI worker's part (#135, #136; 0063): inbound messages and an
+    // absence conversation, written by the system actor as they will be.
+    await withSystemActor(t.id, (tx) => seedInbound(tx, t), db);
     // Sign-in rows are written as the sign-in flow writes them: before anyone is signed in
     // (one_time_code is closed to signed-in contexts, session to other users' contexts).
     await withTenant(
@@ -435,12 +445,27 @@ async function seedWeek4(tx: Tx, t: SeedTenant): Promise<void> {
       endsOn: x.pause.endsOn,
       reason: x.pause.reason,
     });
+    // The renewal the task follows up (0063: renewals are created by app_renewal_sync; the seed,
+    // as the owner role, writes one directly), due by its course's rule (seedStudentCare).
+    const [rn] = await tx
+      .insert(renewal)
+      .values({
+        tenantId,
+        branchId: x.branchId,
+        enrolmentId: x.toEnrolmentId,
+        studentId,
+        dueOn: x.task.dueOn,
+        dueReason: "sessions_left",
+        salespersonUserId: t.records.enrolments.find((e) => e.id === x.toEnrolmentId)!.salespersonUserId,
+      })
+      .returning({ id: renewal.id });
     await tx.insert(followUpTask).values({
       tenantId,
       branchId: x.branchId,
       enrolmentId: x.toEnrolmentId,
       studentId,
       kind: "renewal",
+      renewalId: rn.id,
       assignedUserId: x.task.assignedUserId,
       dueOn: x.task.dueOn,
     });
@@ -459,6 +484,106 @@ async function seedWeek4(tx: Tx, t: SeedTenant): Promise<void> {
             ${x.effectiveOn}::date, ${x.reason}, null::text, null::timestamptz, ${x.idempotencyKey}::uuid)`,
     );
   }
+}
+
+/**
+ * Student care v4 (#115, 0063), entered as the owner, in both branches: a renewal rule for each
+ * branch's first course (14 days before the end or 3 sessions left, defaults row 61), a make-up
+ * credit for the first excused absence of each branch (an exception for an absence when a branch
+ * has no excused mark), and an assessment per branch (a placement result and, where a class has a
+ * roster, a mid-course result). The renewals and their tasks are written by seedWeek4.
+ */
+async function seedStudentCare(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const r = t.records;
+  const sc = r.schedule;
+  for (const b of t.branches) {
+    const c = r.courses.find((x) => x.branchIds.includes(b.id))!;
+    await tx.insert(renewalRule).values({ tenantId, branchId: b.id, courseId: c.id, daysBeforeEnd: 14, sessionsLeftThreshold: 3 });
+
+    const marks = sc.attendance.filter((a) => a.branchId === b.id);
+    const missed = marks.find((a) => a.status === "excused") ?? marks.find((a) => a.status === "absent");
+    if (!missed) throw new Error(`seed: no absence at ${b.code} for a make-up credit`);
+    const place = sc.classEnrolments.find((ce) => ce.id === missed.classEnrolmentId)!;
+    await tx.insert(makeupCredit).values({
+      tenantId,
+      branchId: b.id,
+      enrolmentId: place.enrolmentId,
+      studentId: missed.studentId,
+      missedClassSessionId: missed.classSessionId,
+      kind: missed.status === "excused" ? "excused" : "exception",
+      exceptionReason: missed.status === "excused" ? null : "Ốm đột xuất, quản lý cho học bù (mẫu)",
+      grantedBy: null,
+      expiresAt: new Date("2027-03-31T16:59:59Z"),
+    });
+
+    const pupil = r.students.find((s) => s.branchId === b.id)!;
+    await tx.insert(assessment).values({
+      tenantId,
+      branchId: b.id,
+      studentId: pupil.id,
+      kind: "placement",
+      assessedOn: "2026-10-05",
+      score: "42.50",
+      maxScore: "60.00",
+      scale: "Thang điểm mẫu",
+      level: "Sơ cấp 2",
+      teacherComment: "Phát âm tốt, cần luyện thêm ngữ pháp (mẫu).",
+      enteredBy: t.users.find((u) => u.role === "owner")!.id,
+    });
+    const rostered = sc.classEnrolments.find((ce) => ce.branchId === b.id && r.students.find((s) => s.id === ce.studentId)?.branchId === b.id);
+    if (rostered) {
+      await tx.insert(assessment).values({
+        tenantId,
+        branchId: b.id,
+        studentId: rostered.studentId,
+        kind: "mid_course",
+        classId: rostered.classId,
+        assessedOn: "2026-11-20",
+        score: "7.50",
+        maxScore: "10.00",
+        level: null,
+        teacherComment: "Tiến bộ đều (mẫu).",
+        enteredBy: t.users.find((u) => u.role === "owner")!.id,
+      });
+    }
+  }
+}
+
+/**
+ * Inbound parent messages and an absence conversation (#135, #136; 0063), as the system actor:
+ * one message from a guardian of a branch-1 student, linked to a conversation still collecting,
+ * and one from an unknown Zalo user, waiting for review. Fake ids and text.
+ */
+async function seedInbound(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const { link } = sentMessageSeed(t);
+  const [conv] = await tx
+    .insert(absenceConversation)
+    .values({ tenantId, guardianId: link.guardianId, channel: "zalo", extracted: { reason: "ốm" } })
+    .returning({ id: absenceConversation.id });
+  await tx.insert(inboundMessage).values([
+    {
+      tenantId,
+      channel: "zalo",
+      externalId: `fake-inbound-${t.subdomain}-1`,
+      senderZaloUserId: `fake-zalo-user-${t.subdomain}-1`,
+      matchedGuardianId: link.guardianId,
+      body: "Cháu xin nghỉ buổi học tới vì bị ốm ạ (mẫu).",
+      receivedAt: new Date("2026-11-30T12:00:00Z"),
+      status: "processed",
+      absenceConversationId: conv.id,
+    },
+    {
+      tenantId,
+      channel: "zalo",
+      externalId: `fake-inbound-${t.subdomain}-2`,
+      senderZaloUserId: `fake-zalo-user-${t.subdomain}-2`,
+      body: "Cho hỏi lịch học tuần sau (mẫu).",
+      receivedAt: new Date("2026-11-30T13:00:00Z"),
+      status: "needs_review",
+    },
+  ]);
 }
 
 /** Expired sign-in rows so every table has data; their secrets were never kept. */

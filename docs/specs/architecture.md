@@ -370,9 +370,9 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`; renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommission` (restricted), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
@@ -3445,7 +3445,7 @@ policy or audit action. Two new functions: `app_can_read_finance(branch)` and
   make-up places will count when slice B adds them), on sessions not `cancelled`, dated by the
   session's start in the tenant time zone, before the end event. `excused` never counts; its
   make-up credit counts once it **expires unused** (`expired_credits_*`).
-- **Make-up credits do not exist yet** (no `makeup_credit` table on `main`). The columns
+- **Make-up credits** (done in `0063`, #115: expired `excused` credits are counted; see that section). Original note: the columns
   `expired_credits_open/close` are returned as 0 now. Slice B's story that creates
   `makeup_credit` asks the architect for a migration that replaces `app_earned_tuition_inputs`
   (same signature) with the count of the enrolment's credits whose expiry date is <= the as-of
@@ -4290,6 +4290,130 @@ The tuition ledger (`app_tuition_ledger`, `0044`) left-joins `student`, so an ol
 enrolment of a moved student shows there without a name; it can read the copy the same way (open
 item, not changed by `0060`).
 
+### Migrated: make-up credits, renewals, assessments and inbound absence conversations (issue #115, `drizzle/0063_student_care_renewals.sql`)
+
+Journal idx 57, tag `0063_student_care_renewals` (`when` 1796755000000, after
+`0060_student_former_branch`; snapshot `0063_snapshot.json` chained after `0060_snapshot.json`).
+Rolled back before 0060 or 0022: test helpers run `ROLLBACK_0063` (`tests/db/rollback-0063.ts`)
+first. The down file refuses while any row of the six tables exists (student-care history is never
+deleted by a rollback) and restores verbatim `follow_up_task_guard` (0050),
+`app_earned_tuition_inputs` (0052) and the `follow_up_task_select` / `_update` policies for every
+role. Tests: `tests/db/student-care-v4.test.ts`.
+
+**New tables** (all with `tenant_id`, `version`, `updated_at` touch trigger, composite FKs on
+`(tenant_id, ...)`, an index led by `tenant_id` for every FK, forced RLS):
+
+| Table | Scope | Read | Write |
+|---|---|---|---|
+| `renewal_rule` | branch; one per (course, branch) | owner, branch manager, sales, accountant of the branch | owner, branch manager (`app_can_manage_renewal_rule`) |
+| `renewal` | branch (the enrolment's) | owner, branch manager, sales, accountant (`app_can_read_renewal`) | UPDATE only, owner, branch manager, sales (`app_can_write_renewal`); no INSERT or DELETE grant |
+| `makeup_credit` | branch (the enrolment's) | student-records roles, `system` | INSERT `system`, owner, branch manager (exceptions); UPDATE also sales; no DELETE |
+| `assessment` | branch (the student's at entry) | owner, branch manager, sales, accountant; teachers for students of their classes | class teacher (class tests), sales (placement), owner, branch manager |
+| `inbound_message` | tenant (branch unknown before matching) | `app_can_see_family_message` | INSERT `system` only; UPDATE (match, status) by readers |
+| `absence_conversation` | tenant | same | INSERT `system` only; staff resolve (state, student, report) |
+
+HR and teachers read no renewal, rule or credit (defaults rows 23, 42).
+
+**Renewals (#127).**
+- `renewal_rule`: `days_before_end` (month courses) or `sessions_left_threshold` (session
+  courses), optional `next_course_id`. Stamped `updated_by` by `renewal_rule_stamp`.
+- `renewal` statuses: `due`, `reminded`, `renewed`, `lost`, `closed`. Due vs reminded is derived
+  from `reminders_sent` (the system only increments it; it never goes down). `lost` needs
+  `lost_reason` (`finished`, `moved`, `unhappy`, `price`, `schedule`, `other`; `other` needs a
+  note). `closed` (enrolment cancelled or transferred away) is set by the sync only and is final.
+  The credited salesperson (`salesperson_user_id`, from the enrolment) is changed by the owner or
+  a branch manager, to an owner, manager or salesperson of the branch; last contact is any writer.
+  All of this is `renewal_guard` (BEFORE); error constraints below.
+- **"Renewed" is set by a trigger, not a service** (#127 AC4). `enrolment_renewal_match` is a
+  `DEFERRABLE INITIALLY DEFERRED` constraint trigger on enrolment insert, SECURITY INVOKER: every
+  path that saves an enrolment marks the renewal without each builder remembering to, with the
+  saver's own rights (renewal writers are exactly the enrolment savers). Deferred because
+  `app_transfer_enrolment` inserts the new enrolment before its transfer row; transfer targets
+  (`app_enrolment_is_transfer_target`) never renew. Rule: source `manual`, not cancelled; an open
+  renewal of the same student at the same branch for an earlier enrolment, whose next course is
+  this course or NULL (next-course match first, then oldest). A refusal leaves the renewal open
+  with a WARNING; saving an enrolment never fails on renewal bookkeeping. Staff may also link a
+  later enrolment by hand (`renewed_enrolment_id`). Tests that roll back run `SET CONSTRAINTS
+  enrolment_renewal_match IMMEDIATE`.
+- `app_renewal_sync(p_as_of date)` (SECURITY DEFINER, like `app_follow_up_overdue_sync`): the
+  daily job as `system` (any date) or the owner / a branch manager (today only, their branches).
+  Steps: close renewals of cancelled or transferred-away enrolments; reopen renewals whose
+  renewing enrolment was cancelled; create due renewals for active enrolments that reached their
+  rule (or `renewed` at once when the student already enrolled again); give every open renewal
+  without a task a `renewal` follow-up task (credited salesperson if `app_renewal_assignable`,
+  else the first active branch manager, else unassigned). Returns ids and the change only.
+- `follow_up_task.renewal_id` (FK `(tenant_id, renewal_id, branch_id, enrolment_id)`;
+  `follow_up_task_renewal_check`: set exactly for `kind = 'renewal'`). Older renewal tasks were
+  backfilled with a renewal (`due` while the enrolment is active, else `closed`).
+  `follow_up_task_select` / `_update` are now `TO iem_app`, with owner-role twins limited to
+  renewal tasks, so the definers act on them. Restrictive `follow_up_task_renewal_insert` /
+  `_update` keep the accountant read-only on renewal tasks; `follow_up_task_guard` refuses a
+  renewal task for a renewal that is not open and an accountant as assignee.
+  `app_renewal_close_tasks` (AFTER UPDATE OF status) closes the open task when a renewal leaves
+  the open statuses.
+
+**Make-up credits (#125, #126; defaults row 5).** One per (enrolment, missed session).
+`kind` `excused` (from an excused absence) or `exception` (granted by the owner or a branch
+manager for an unexcused absence; reason required). Lifecycle `available -> scheduled -> used`,
+`available | scheduled -> expired`, `scheduled -> available | scheduled` (unbook, move); `used`
+and `expired` final (`app_makeup_credit_transition_ok`, `makeup_credit_guard`). Sales may
+schedule and unbook; only the system, owner or a branch manager mark used, expire or change the
+expiry. `makeup_credit_missed` (AFTER INSERT) checks the attendance mark.
+- **Used sessions** (`app_enrolment_sessions_left` and `app_earned_tuition_inputs`, same rule):
+  present, late and absent marks on sessions not cancelled + expired credits of kind `excused`.
+  An `exception` credit stands for an unexcused absence that already counts, so it is never added
+  twice. `0063` replaces `app_earned_tuition_inputs` (same signature, the 0052 contract) so
+  `expired_credits_open/close` count expired excused credits dated by the earlier of `expires_at`
+  and `expired_at` (tenant calendar), before `end_on`. The credit is at the enrolment's branch, so
+  a home-branch-only finance user sees it (test with an accountant of branch 1 only).
+
+**Assessments (#173, #165; defaults row 23).** `kind` `placement`, `mid_course`,
+`end_of_course`; score / max score or a level. Class tests name the class; the class teacher (or a
+substitute of one of its sessions) writes them for a student holding a place in that class
+(`app_can_write_assessment`). Teachers read assessments of students of any class they teach
+(`app_teacher_teaches_student`, definer returning a boolean). Sales write placements only. HR, the
+accountant and the system write none. `assessment_stamp` sets `entered_by`;
+`assessment_student` refuses a student of another branch.
+
+**Inbound messages and absence conversations (#135, #136).** Stored by the webhook / AI worker as
+`system` only; `(tenant_id, channel, provider_message_id)` is unique. Read and resolved by the owner
+(unmatched messages too) and by branch managers and sales who can see the student or one of the
+guardian's children (`app_can_see_family_message`). Staff set state, student and the resulting
+`absence_report`; the AI's fields are not writable by staff (`absence_conversation_guard`);
+`absence_conversation_links` (AFTER UPDATE, staff only) checks the student is the guardian's and
+the report is the student's.
+
+**Contract.**
+
+```
+app_renewal_sync(p_as_of date) -> (renewal_id, follow_up_task_id, enrolment_id, branch_id,
+                                   change 'closed'|'reopened'|'created'|'renewed'|'task')
+app_enrolment_sessions_left(p_enrolment_ids uuid[]) -> (enrolment_id, sessions_purchased,
+                                   sessions_used, sessions_left)   -- NULL left for month courses
+app_earned_tuition_inputs(...)     -- 0052 signature; expired_credits_* now filled
+app_can_read_renewal(branch) / app_can_write_renewal(branch) / app_can_manage_renewal_rule(branch)
+app_renewal_assignable(user, branch)   -- follow-up assignable and not an accountant
+app_makeup_credit_transition_ok(from, to)
+app_can_read_assessment(student) / app_can_write_assessment(kind, class, student)
+app_can_see_family_message(guardian, student)
+```
+
+#127's job writes one audit entry per returned sync row (`follow_up_task.created` exists; the
+`renewal.*` actions are added to `src/lib/audit/actions.ts` and `metadata.ts` by #127, not by
+`0063`). `app_renewal_sync` is on the system-definer allowlist
+(`tests/db/tuition-definers.test.ts`): it returns ids only and reads no amount.
+
+**Errors** (constraint names): `renewal_insert`, `renewal_immutable`, `renewal_final`,
+`renewal_reminder_role`, `renewal_reminders_sent`, `renewal_transition`,
+`renewal_renewed_enrolment`, `renewal_lost_role`, `renewal_lost_reason`, `renewal_close_role`,
+`renewal_reopen_role`, `renewal_salesperson_role`, `renewal_salesperson`,
+`renewal_last_contact_future`; `renewal_sync_role`, `renewal_sync_as_of`, `sessions_left_role`
+(42501); `follow_up_task_renewal_closed`; `makeup_credit_initial_status`,
+`makeup_credit_exception_role`, `makeup_credit_immutable`, `makeup_credit_final`,
+`makeup_credit_transition`, `makeup_credit_role`, `makeup_credit_session_cancelled`,
+`makeup_credit_not_missed`; `assessment_student_branch`; `absence_conversation_staff`,
+`absence_conversation_follow_ups`, `absence_conversation_student`, `absence_conversation_report`.
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
@@ -4426,6 +4550,28 @@ item, not changed by `0060`).
     reads tuition must say so in its migration, and the definer inventory test lists it.
     `tests/db/tuition-definers.test.ts` enforces this from the catalog for system and portal
     definers alike (allowlist).
+- **Follow-ups of `0063`** (#115):
+  - **Assessments follow the student's branch at entry**: after a branch transfer, staff of the
+    old branch only no longer see older assessments, and those of the new branch do not see them
+    either unless they hold both. Decide with the assessment screen (#173) whether results move.
+  - **Transfer targets and branch-only users**: `app_enrolment_is_transfer_target` checks the
+    `transfer` row (old branch) and the `in` money row (tuition roles). A salesperson of the new
+    branch only sees neither, so linking a transfer's new enrolment by hand is not refused for
+    them. The trigger path is safe (the owner or a manager of both branches runs transfers).
+  - **The `renewal_reminder` render** (`0033`) still computes sessions left as purchased minus
+    attendance; it should read `app_enrolment_sessions_left` (expired credits, cancelled
+    sessions) when #127's reminders ship.
+  - **#125 / #126 need definers**: creating credits when an excused absence is saved by a teacher,
+    and marking a credit used when the make-up is attended. Teachers have no write path on
+    `makeup_credit`; those stories add owner-role twins reviewed by the architect, plus make-up
+    roster places (`class_enrolment.tag`) and the home-branch counting rule (8b in the migration).
+  - **#135 needs a definer to match guardians** by phone or Zalo id (the `system` actor reads no
+    guardian row today), and the system cannot check that the student it proposes for a
+    conversation is the guardian's (staff resolution does).
+  - **Session regeneration**: a scheduled credit references `class_session` without cascade, so
+    regenerating or deleting that session is refused until the credit is unbooked. Slice C's
+    regeneration must unbook (back to `available`) first.
+
 - **Roles as a tenant setting** (`defaults.md` #32): roles are a fixed `CHECK` list today. If
   centers need their own roles, roles become rows with permission keys and the RLS helpers
   check keys instead of role names.
