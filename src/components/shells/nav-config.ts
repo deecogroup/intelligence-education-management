@@ -11,6 +11,7 @@ import {
   DoorOpenIcon,
   GraduationCapIcon,
   HouseIcon,
+  BanknoteIcon,
   LandmarkIcon,
   LayoutDashboardIcon,
   LibraryIcon,
@@ -70,6 +71,7 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
     // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
     { segment: "reports/earned-outstanding", labelKey: "reportsEarnedOutstanding", icon: LandmarkIcon, requires: { action: "read", resource: "finance_reports" } },
+    { segment: "reports/cash-collected", labelKey: "reportsCash", icon: BanknoteIcon, requires: { action: "read", resource: "finance_reports" } },
     // Settings (owner only) and, under it, Center rules (issue #78): the owner edits, branch managers
     // read, so a branch manager sees only the second entry. Other roles see neither.
     { segment: "settings", labelKey: "settings", icon: SettingsIcon, requires: { action: "read", resource: "settings" } },

@@ -80,7 +80,8 @@
         "tuitionOverdue": "Danh sách quá hạn",
         "tuitionTasks": "Việc cần làm",
         "tuitionPauseReturns": "Sắp hết bảo lưu",
-        "reportsEarnedOutstanding": "Doanh thu và công nợ"
+        "reportsEarnedOutstanding": "Doanh thu và công nợ",
+        "reportsCash": "Thu tiền và hoàn học phí"
       }
     },
     "teacher": {
@@ -3346,6 +3347,111 @@
       "no_revenue": "Tháng này chưa có doanh thu",
       "below_threshold": "Doanh thu chưa đạt mức này",
       "lower_tier": "Đã đạt bậc cao hơn"
+    }
+  },
+  "cashReport": {
+    "title": "Thu tiền và hoàn học phí",
+    "intro": "Tiền đã thu theo hình thức thanh toán, tiền hoàn học phí, số tiền mang sang khi chuyển khóa học hoặc chi nhánh và các đợt bảo lưu, theo từng tháng và chi nhánh. Tiền thu tính theo ngày nhận tiền, không gồm phiếu thu đã hủy; phiếu thu được sửa chỉ tính một lần theo phiếu thay thế. Tiền hoàn tính theo ngày hoàn học phí. Số tiền mang sang là học phí đã đóng chuyển từ ghi danh cũ sang ghi danh mới, không phải tiền thu thêm nên không cộng vào tiền thu.",
+    "filters": {
+      "label": "Bộ lọc báo cáo",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "from": "Từ tháng",
+      "to": "Đến tháng",
+      "apply": "Xem báo cáo",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+    },
+    "monthLabel": "Tháng {month}/{year}",
+    "allBranches": "Tất cả chi nhánh",
+    "exportButton": "Xuất Excel",
+    "period": "Từ tháng {from} đến tháng {to}",
+    "monthShort": "{month}/{year}",
+    "totals": {
+      "label": "Tổng của báo cáo",
+      "collected": "Tổng thu",
+      "refund": "Số tiền hoàn",
+      "net": "Thu sau hoàn",
+      "transferOut": "Mang sang (chuyển ra)",
+      "transferIn": "Mang sang (chuyển vào)",
+      "pausesStarted": "Bắt đầu bảo lưu"
+    },
+    "cashSection": {
+      "title": "Tiền thu và hoàn học phí",
+      "totalRow": "Tổng cộng"
+    },
+    "transferSection": {
+      "title": "Chuyển khóa học, chuyển chi nhánh và bảo lưu",
+      "intro": "Số tiền mang sang không phải tiền thu. Đang bảo lưu là số đợt bảo lưu có ngày nằm trong tháng; dòng tổng không cộng cột này vì một đợt có thể kéo dài qua nhiều tháng."
+    },
+    "columns": {
+      "month": "Tháng",
+      "branch": "Chi nhánh",
+      "cash": "Tiền mặt",
+      "bankTransfer": "Chuyển khoản",
+      "card": "Thẻ",
+      "other": "Khác",
+      "collected": "Tổng thu",
+      "payments": "Số phiếu thu",
+      "refundCount": "Số lần hoàn học phí",
+      "refundAmount": "Số tiền hoàn",
+      "net": "Thu sau hoàn",
+      "transferOutCount": "Số lần chuyển ra",
+      "transferOutAmount": "Số tiền mang sang (chuyển ra)",
+      "transferInCount": "Số lần chuyển vào",
+      "transferInAmount": "Số tiền mang sang (chuyển vào)",
+      "pausesStarted": "Bắt đầu bảo lưu",
+      "pausesEnded": "Kết thúc bảo lưu",
+      "pausesActive": "Đang bảo lưu",
+      "studentCode": "Mã học viên",
+      "studentName": "Học viên",
+      "course": "Khóa học",
+      "paidOn": "Ngày hoàn học phí",
+      "effectiveOn": "Ngày áp dụng",
+      "amount": "Số tiền",
+      "method": "Hình thức",
+      "endsEnrolment": "Kết thúc ghi danh",
+      "transferOn": "Ngày chuyển",
+      "direction": "Chiều chuyển",
+      "kind": "Loại chuyển",
+      "startsOn": "Từ ngày",
+      "endsOn": "Đến ngày"
+    },
+    "count": "{count, number} lần",
+    "empty": {
+      "title": "Chưa có số liệu trong khoảng thời gian này",
+      "description": "Khi có phiếu thu, hoàn học phí, chuyển khóa học hoặc bảo lưu, số liệu sẽ hiện ở đây."
+    },
+    "methods": {
+      "cash": "Tiền mặt",
+      "bank_transfer": "Chuyển khoản",
+      "card": "Thẻ",
+      "other": "Khác"
+    },
+    "direction": {
+      "out": "Chuyển ra",
+      "in": "Chuyển vào"
+    },
+    "kind": {
+      "course": "Chuyển khóa học",
+      "branch": "Chuyển chi nhánh"
+    },
+    "details": {
+      "refundsTitle": "Danh sách hoàn học phí",
+      "transfersTitle": "Danh sách chuyển khóa học và chuyển chi nhánh",
+      "pausesTitle": "Danh sách bảo lưu",
+      "none": "Không có trong khoảng thời gian này.",
+      "truncated": "Chỉ hiện {count, number} dòng đầu; tổng ở trên vẫn đầy đủ. Xuất Excel để xem thêm.",
+      "openStudent": "Mở hồ sơ {name}",
+      "endsEnrolment": "Kết thúc ghi danh"
+    },
+    "export": {
+      "summarySheet": "Thu tiền theo tháng",
+      "refundsSheet": "Hoàn học phí",
+      "transfersSheet": "Chuyển khóa học, chi nhánh",
+      "pausesSheet": "Bảo lưu",
+      "totals": "Tổng cộng",
+      "yes": "Có",
+      "no": "Không"
     }
   }
 }

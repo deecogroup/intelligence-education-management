@@ -25,6 +25,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   reports: null,
   // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
   "reports/earned-outstanding": { action: "read", resource: "finance_reports" },
+  // Reports > Finance > Cash collected, refunds, transfers and pauses (issue #167): the same roles.
+  "reports/cash-collected": { action: "read", resource: "finance_reports" },
   settings: { action: "read", resource: "settings" },
   // Center rules (issue #78, ADR 0013): the owner edits, branch managers read; everyone else is refused.
   "settings/rules": { action: "read", resource: "center_rules" },

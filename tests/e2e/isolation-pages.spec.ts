@@ -53,6 +53,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/tuition/pause-returns": { action: "read", resource: "pauses" },
   // Earned and outstanding report (issue #168): owner, branch managers and accountants; sales, HR and teachers are refused (AC4).
   "/staff/reports/earned-outstanding": { action: "read", resource: "finance_reports" },
+  // Cash collected, refunds, transfers and pauses report (issue #167): the same roles; sales, HR and teachers are refused (AC5).
+  "/staff/reports/cash-collected": { action: "read", resource: "finance_reports" },
   // Center rules (issue #78): the owner edits, branch managers read; everyone else is refused.
   "/staff/settings/rules": { action: "read", resource: "center_rules" },
   // Commission rules (issue #151): owner, branch managers and accountants; sales only when the center allows it
