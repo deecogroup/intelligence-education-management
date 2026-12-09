@@ -220,6 +220,13 @@ export const ERROR_CODES = [
   "pause.reason_required",
   "pause.nothing_to_change",
   "pause.past_end",
+  // Commission rules (#151)
+  "commission_rule.month_in_past",
+  "commission_rule.end_before_start",
+  "commission_rule.course_not_at_branch",
+  "commission_rule.duplicate",
+  "commission_rule.in_use",
+  "commission_rule.immutable",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -423,6 +430,12 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "pause.reason_required": 422,
   "pause.nothing_to_change": 422,
   "pause.past_end": 422,
+  "commission_rule.month_in_past": 422,
+  "commission_rule.end_before_start": 422,
+  "commission_rule.course_not_at_branch": 422,
+  "commission_rule.duplicate": 409,
+  "commission_rule.in_use": 409,
+  "commission_rule.immutable": 409,
 };
 
 export type AppError = {

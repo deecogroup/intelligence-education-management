@@ -26,6 +26,9 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   settings: { action: "read", resource: "settings" },
   // Center rules (issue #78, ADR 0013): the owner edits, branch managers read; everyone else is refused.
   "settings/rules": { action: "read", resource: "center_rules" },
+  // Commission rules (issue #151, defaults row 36): the owner edits; accountants and branch managers read;
+  // sales only when the center allows it (the page and the nav check the setting too); HR and teachers: 403.
+  "settings/commission-rules": { action: "read", resource: "commission_rules" },
 };
 
 export function staffSectionPermission(segment: string): SectionPermission {

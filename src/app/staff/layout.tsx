@@ -2,6 +2,8 @@ import { Suspense, type ReactNode } from "react";
 import { BranchSwitcher } from "@/components/shells/branch-switcher";
 import { SignedInUserMenu } from "@/components/shells/signed-in-user-menu";
 import { StaffShell } from "@/components/shells/staff-shell";
+import { withTenant } from "@/db";
+import { salesMaySeeRules } from "@/features/commission-rules/access";
 import { requireStaff } from "@/lib/auth";
 import { NAV } from "@/components/shells/nav-config";
 import { can, getBranchScope, listAllowedBranches } from "@/lib/permissions";
@@ -33,6 +35,10 @@ async function ThemedShell({ children }: { children: ReactNode }) {
   // Items that need a permission (the tuition ledger) are left out for roles without it. A
   // convenience only: the page and the API check the permission again.
   const hiddenSegments = NAV.staff.filter((i) => i.requires && !can(session, i.requires.action, i.requires.resource)).map((i) => i.segment);
+  // Commission rules (issue #151, defaults row 36): sales see the entry only when the center allows it.
+  if (session.role === "sales" && !hiddenSegments.includes("settings/commission-rules") && !(await withTenant(session.ctx, (tx) => salesMaySeeRules(tx)))) {
+    hiddenSegments.push("settings/commission-rules");
+  }
   return (
     <StaffShell theme={theme} hiddenSegments={hiddenSegments} branchSwitcher={switcher} userMenu={<SignedInUserMenu session={session} />}>
       {children}
