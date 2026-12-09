@@ -259,6 +259,7 @@ function LeadTable({ items, view }: { items: Awaited<ReturnType<typeof listLeads
             <TableHead>{t("list.columns.source")}</TableHead>
             <TableHead>{t("list.columns.assignee")}</TableHead>
             <TableHead>{t("list.columns.followUp")}</TableHead>
+            <TableHead>{t("list.columns.note")}</TableHead>
             {view.branchNames ? <TableHead>{t("list.columns.branch")}</TableHead> : null}
             {view.canWrite ? <TableHead>{t("list.columns.actions")}</TableHead> : null}
           </TableRow>
@@ -286,6 +287,9 @@ function LeadTable({ items, view }: { items: Awaited<ReturnType<typeof listLeads
               <TableCell className="tabular-nums whitespace-nowrap">
                 {row.nextFollowUpDate ? formatDate(row.nextFollowUpDate) : ""}
                 {isOverdue(row, view.today) ? <Badge variant="destructive" className="ml-1">{t("card.overdue")}</Badge> : null}
+              </TableCell>
+              <TableCell className="max-w-64" data-testid="lead-row-note">
+                {row.note ? <span className="line-clamp-2 text-sm break-words whitespace-pre-line">{row.note}</span> : null}
               </TableCell>
               {view.branchNames ? <TableCell>{view.branchNames[row.branchId]}</TableCell> : null}
               {view.canWrite ? (

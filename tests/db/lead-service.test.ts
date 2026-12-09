@@ -23,6 +23,7 @@ import {
   getLeadBoard,
   getLeadFormOptions,
   getLeadHistory,
+  getLeadNote,
   listLeads,
   markLeadEnrolled,
   moveLead,
@@ -199,6 +200,12 @@ describe("createLead (AC1)", () => {
         leadSourceId: input.leadSourceId,
         version: 1,
       });
+      // The note is on the read models and the profile read.
+      expect(await getLeadNote(tx, id)).toBe("Hỏi lớp buổi tối");
+      const listed = await listLeads(tx, ctx("sales"));
+      expect(listed.items.find((r) => r.studentId === id)?.note).toBe(
+        "Hỏi lớp buổi tối",
+      );
       const links = await tx
         .select()
         .from(studentGuardian)
@@ -816,7 +823,7 @@ describe("markLeadEnrolled through createEnrolment (AC4)", () => {
         overrideDuplicate: true,
       });
       expect(r.ok).toBe(true);
-      expect(await markLeadEnrolled({ tx }, ctx("owner"), plain.id)).toEqual({
+      expect(await markLeadEnrolled({ tx }, plain.id)).toEqual({
         moved: false,
       });
       expect(
@@ -840,7 +847,7 @@ describe("markLeadEnrolled through createEnrolment (AC4)", () => {
         1,
       );
       expect(
-        await markLeadEnrolled({ tx }, ctx("owner"), LEAD_B2.studentId),
+        await markLeadEnrolled({ tx }, LEAD_B2.studentId),
       ).toEqual({ moved: false });
     });
   });
@@ -1145,6 +1152,7 @@ describe("restrictions (AC5, AC6, AC7)", () => {
       // Row security shows them no history either.
       await inRollback(c, async (tx) => {
         expect(await getLeadHistory(tx, LEAD_B1.studentId)).toEqual([]);
+        expect(await getLeadNote(tx, LEAD_B1.studentId)).toBeNull();
       });
     }
   });

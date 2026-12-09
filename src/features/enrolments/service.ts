@@ -444,7 +444,7 @@ export async function createEnrolment(
   }
   // The student's lead (if any) moves to "enrolled" in the same transaction, with its history
   // row (issue #108 AC4). The student is locked above; the lead is locked inside.
-  await markLeadEnrolled({ tx, request: deps.request, now: deps.now }, ctx, s.id);
+  await markLeadEnrolled({ tx, request: deps.request, now: deps.now }, s.id);
   await writeAudit(tx, {
     action: "enrolment.created",
     entityType: "enrolment",

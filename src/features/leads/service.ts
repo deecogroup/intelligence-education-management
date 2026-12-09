@@ -226,8 +226,12 @@ export async function createLead(
 
 type LeadState = { stage: LeadStage; branchId: string; version: number };
 
-async function readLead(tx: Tx, studentId: string): Promise<LeadState | null> {
-  const [row] = await tx
+async function readLead(
+  tx: Tx,
+  studentId: string,
+  lock = false,
+): Promise<LeadState | null> {
+  const q = tx
     .select({
       stage: lead.stage,
       branchId: lead.branchId,
@@ -235,6 +239,7 @@ async function readLead(tx: Tx, studentId: string): Promise<LeadState | null> {
     })
     .from(lead)
     .where(eq(lead.studentId, studentId));
+  const [row] = await (lock ? q.for("update") : q);
   return row ?? null;
 }
 
@@ -249,7 +254,9 @@ export async function moveLead(
   if (!parsed.success) return invalid(fieldErrors(parsed.error));
   const input = parsed.data;
   const { tx } = deps;
-  const current = await readLead(tx, input.studentId);
+  // Lock the lead first (order: student, lead; the student is never locked here), so the version
+  // and the active-enrolment checks below see what a concurrent move or enrolment committed.
+  const current = await readLead(tx, input.studentId, true);
   if (!current) return fail("not_found");
   authorize(ctx, "write", "leads", current.branchId, {
     entity: { type: "student", id: input.studentId },
@@ -337,7 +344,6 @@ export async function moveLead(
  */
 export async function markLeadEnrolled(
   deps: LeadDeps,
-  ctx: PermissionContext,
   studentId: string,
 ): Promise<{ moved: boolean }> {
   const { tx } = deps;
@@ -345,7 +351,7 @@ export async function markLeadEnrolled(
     .select({ stage: lead.stage, branchId: lead.branchId })
     .from(lead)
     .where(eq(lead.studentId, studentId))
-    .for("no key update");
+    .for("update");
   if (!row || row.stage === "enrolled") return { moved: false };
   const [r] = (await tx.execute(
     sql`select app_lead_move(${studentId}::uuid, 'enrolled'::text, null::text, null::text) as id`,
@@ -412,6 +418,7 @@ const rowColumns = {
   assignedId: lead.assignedUserId,
   assignedName: assignee.fullName,
   nextFollowUpDate: lead.nextFollowUpDate,
+  note: lead.note,
   stageChangedAt: lead.stageChangedAt,
   createdAt: lead.createdAt,
   version: lead.version,
@@ -432,6 +439,7 @@ type RawRow = {
   assignedId: string | null;
   assignedName: string | null;
   nextFollowUpDate: string | null;
+  note: string | null;
   stageChangedAt: Date;
   createdAt: Date;
   version: number;
@@ -454,6 +462,7 @@ function toRow(r: RawRow, userId: string): LeadRow {
       ? { id: r.assignedId, fullName: r.assignedName ?? "" }
       : null,
     nextFollowUpDate: r.nextFollowUpDate,
+    note: r.note,
     stageChangedAt: r.stageChangedAt.toISOString(),
     createdAt: r.createdAt.toISOString(),
     version: r.version,
@@ -665,6 +674,18 @@ export async function getLeadFormOptions(
     stages,
     salespeople,
   };
+}
+
+/** The lead's current note for the student profile; null without a lead (or without read access, by row security). */
+export async function getLeadNote(
+  tx: Tx,
+  studentId: string,
+): Promise<string | null> {
+  const [row] = await tx
+    .select({ note: lead.note })
+    .from(lead)
+    .where(eq(lead.studentId, studentId));
+  return row?.note ?? null;
 }
 
 /** AC4: a lead's history for the student profile, newest first. Row security returns `[]` to roles that see no leads. */

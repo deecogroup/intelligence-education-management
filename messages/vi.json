@@ -3365,6 +3365,7 @@
         "source": "Nguồn",
         "assignee": "Người phụ trách",
         "followUp": "Liên hệ tiếp theo",
+        "note": "Ghi chú",
         "moved": "Cập nhật",
         "actions": "Thao tác",
         "branch": "Chi nhánh"
@@ -3379,7 +3380,8 @@
       "parent": "Phụ huynh: {name}",
       "moveButton": "Chuyển giai đoạn",
       "moveFor": "Chuyển giai đoạn của {name}",
-      "lostReason": "Lý do: {reason}"
+      "lostReason": "Lý do: {reason}",
+      "note": "Ghi chú: {note}"
     },
     "empty": {
       "title": "Chưa có học viên tiềm năng",
@@ -3446,6 +3448,7 @@
     },
     "history": {
       "title": "Lịch sử tư vấn",
+      "currentNote": "Ghi chú hiện tại: {note}",
       "empty": "Chưa có lịch sử tư vấn.",
       "created": "Thêm vào quy trình tư vấn, giai đoạn {stage}",
       "moved": "Chuyển từ {from} sang {to}",

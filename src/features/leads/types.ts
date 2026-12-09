@@ -47,6 +47,8 @@ export type LeadRow = {
   source: LeadSourceRef | null;
   assignedUser: { id: string; fullName: string } | null;
   nextFollowUpDate: string | null;
+  /** The lead's current note (the last one saved), or null. */
+  note: string | null;
   /** UTC ISO instant. */
   stageChangedAt: string;
   createdAt: string;

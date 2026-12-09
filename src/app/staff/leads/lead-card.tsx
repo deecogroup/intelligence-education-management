@@ -68,6 +68,11 @@ export function LeadCard({ row, view, showStage = false }: { row: LeadRow; view:
         {row.stage === "lost" && row.lostReason ? (
           <span className="text-sm text-muted-foreground">{t("card.lostReason", { reason: t(`lostReasons.${row.lostReason}`) })}</span>
         ) : null}
+        {row.note ? (
+          <span className="line-clamp-2 text-sm break-words whitespace-pre-line" data-testid="lead-card-note">
+            {t("card.note", { note: row.note })}
+          </span>
+        ) : null}
         <span className={cn("flex flex-wrap items-center gap-2 text-sm tabular-nums", overdue ? "font-medium text-destructive" : "text-muted-foreground")}>
           {row.nextFollowUpDate ? t("card.followUp", { date: formatDate(row.nextFollowUpDate) }) : t("card.noFollowUp")}
           {overdue ? <Badge variant="destructive">{t("card.overdue")}</Badge> : null}
