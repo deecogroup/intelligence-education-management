@@ -73,6 +73,8 @@ export function ManagerBranch({
   const total = branch.total;
   if (!total) return null;
   const focus = focusId ? branch.people.find((p) => p.salesUserId === focusId) : undefined;
+  // A focused person: the cards show that person's figures (labelled as theirs), not the branch's.
+  const figures = focus ?? total;
   const rows = focus ? [focus] : branch.people;
   const pipeline = focus ? focus.pipeline : total.pipeline;
   const conversion = focus ? focus.conversion : total.conversion;
@@ -87,10 +89,10 @@ export function ManagerBranch({
     <section className="flex flex-col gap-5" aria-label={branch.branchName} data-testid={`sd-branch-${id}`}>
       {showBranchName ? <h2 className="text-lg font-semibold">{branch.branchName}</h2> : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <ProgressCard title={t("cards.revenue")} actual={total.revenueVnd} target={total.revenueTargetVnd} format={formatVnd} testId="sd-revenue" noTargetAction={setTarget} />
-        <ProgressCard title={t("cards.enrolments")} actual={total.enrolments} target={total.enrolmentTarget} format={(n) => t("cards.enrolmentCount", { count: n })} testId="sd-enrolments" noTargetAction={setTarget} />
+        <ProgressCard title={focus ? t("cards.revenueOf", { name: focus.salesName }) : t("cards.revenue")} actual={figures.revenueVnd} target={figures.revenueTargetVnd} format={formatVnd} testId="sd-revenue" noTargetAction={setTarget} />
+        <ProgressCard title={focus ? t("cards.enrolmentsOf", { name: focus.salesName }) : t("cards.enrolments")} actual={figures.enrolments} target={figures.enrolmentTarget} format={(n) => t("cards.enrolmentCount", { count: n })} testId="sd-enrolments" noTargetAction={setTarget} />
         <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-1">
-          <KindTiles byKind={total.byKind} testId="sd-kinds" />
+          <KindTiles byKind={figures.byKind} testId="sd-kinds" title={focus ? t("kinds.titleOf", { name: focus.salesName }) : undefined} />
           <p className="text-xs text-muted-foreground">{counts === "new_only" ? t("cards.countedNote") : t("cards.countedBoth")}</p>
         </div>
       </div>
@@ -119,7 +121,7 @@ export function ManagerBranch({
               ))}
             </div>
             {rows.map((p) => (
-              <TeamRow key={p.salesUserId} p={p} linkHref={`/staff/commission/dashboard${dashboardQuery({ month, branchId: branchFilter, salesUserId: p.salesUserId })}`} />
+              <TeamRow key={p.salesUserId} p={p} linkHref={`/staff/commission/dashboard${dashboardQuery({ month, branchId: id, salesUserId: p.salesUserId })}`} />
             ))}
           </div>
         )}

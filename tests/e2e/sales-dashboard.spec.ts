@@ -7,6 +7,7 @@ import {
   deletePaymentFixture,
   deleteSalesTargetsOf,
   deleteSecondEnrolmentFixture,
+  findScheduleFixtures,
   holdFixtureLock,
   insertLeadAtFixture,
   insertSalesTargetFixture,
@@ -94,7 +95,8 @@ test.beforeAll(async ({}, info) => {
   release = await holdFixtureLock(isDesktop(info) ? 164001 : 164002);
   await cleanup(info);
   const month = p.month;
-  const tag = `${tagOf(info)}${Date.now().toString(36)}`;
+  // A stable tag per project, so the clean-up below finds what a crashed run left behind.
+  const tag = tagOf(info);
   await insertSalesUserFixture(A, { id: p.s2.id, fullName: p.s2.name, branchId: A2.id });
   await insertSalesUserFixture(A, { id: p.s1.id, fullName: p.s1.name, branchId: A1.id });
   const enrol = async (label: string, branchId: string, salesUserId: string, amount: number, day: number) => {
@@ -150,10 +152,18 @@ test.beforeAll(async ({}, info) => {
 async function cleanup(info: TestInfo) {
   const p = P(info);
   await deleteSalesTargetsOf(A, p.month);
+  // Leftovers of a crashed earlier run (stable tag): enrolments and payments of this project's fixture students.
+  for (const { main, others } of await findScheduleFixtures(A, `E2E-SD-%${tagOf(info)}`)) {
+    for (const o of others) await deleteSecondEnrolmentFixture(A, o);
+    await deletePaymentFixture(A, main);
+  }
   for (const f of seconds.splice(0)) await deleteSecondEnrolmentFixture(A, f);
   for (const f of fixtures.splice(0)) await deletePaymentFixture(A, f);
   await deleteLeadAssignmentFixtures(A, { studentNames: leadNames.splice(0), userIds: [] });
-  // Leftovers of a crashed earlier run in this project's month (names carry the project tag, not the run).
+  // Leftovers of a crashed earlier run: the lead names carry the stable project tag, the users are fixed.
+  const tag = tagOf(info);
+  const staleLeads = ["M1", "M2", "M3", "O1", "B1", "B2", "X1", "X2", "X3"].map((label) => `Khách Tiềm Năng ${label}${tag} (mẫu)`);
+  await deleteLeadAssignmentFixtures(A, { studentNames: staleLeads, userIds: [] });
   await deleteLeadAssignmentFixtures(A, { studentNames: [], userIds: [p.s1.id, p.s2.id] }).catch(() => undefined);
 }
 test.afterAll(async ({}, info) => {
@@ -187,8 +197,8 @@ test("AC1: sales see their own targets, new against renewal, pipeline, conversio
     // Pipeline (closed stages are counted in the month they were reached; open stages are counted now).
     await expect(page.getByTestId("sd-pipeline")).toBeVisible();
     await expect(page.getByTestId("sd-pipeline-lost")).toContainText("Không ghi danh");
-    await expect(page.getByTestId("sd-pipeline-lost")).toContainText("1");
-    await expect(page.getByTestId("sd-pipeline-enrolled")).toContainText("1");
+    await expect(page.getByTestId("sd-pipeline-lost")).toHaveText(/Không ghi danh\s*1$/);
+    await expect(page.getByTestId("sd-pipeline-enrolled")).toHaveText(/Đã ghi danh\s*1$/);
     // Conversion by source: the leads created in the month.
     await expect(page.getByTestId("sd-conversion-row").filter({ hasText: "Facebook" })).toContainText("1/2 · 50%");
     await expect(page.getByTestId("sd-conversion-row").filter({ hasText: "Đến trực tiếp" })).toContainText("0/1 · 0%");
@@ -221,7 +231,13 @@ test("AC1: the HTML and the data stream sent to sales carry no other person's am
   const response = await page.goto(target);
   const html = await response!.text();
   // The browser resolves *.localhost, the test runner's own HTTP client does not: fetch the data stream from the page.
-  const flight = await page.evaluate(async (u) => (await fetch(u, { headers: { RSC: "1" }, credentials: "include" })).text(), target);
+  const streamed = await page.evaluate(async (u) => {
+    const r = await fetch(u, { headers: { RSC: "1" }, credentials: "include" });
+    return { type: r.headers.get("content-type") ?? "", body: await r.text() };
+  }, target);
+  // It really is the data stream, not the HTML page.
+  expect(streamed.type).toContain("text/x-component");
+  const flight = streamed.body;
   expect(flight.length).toBeGreaterThan(100);
   const rendered = await page.content();
   // Own figures are there (so the check is not vacuous); the others' are in none of the three.
@@ -292,6 +308,9 @@ test("AC2: a branch manager sees each salesperson of their branch with amounts, 
   await expect(table.getByTestId("sd-team-row")).toHaveCount(1);
   await expect(page.getByText(`Tư vấn viên: ${p.s1.name}`)).toBeVisible();
   await expect(page.getByTestId("sd-conversion-row").filter({ hasText: "Website" })).toContainText("1/1 · 100%");
+  // The cards are the person's, labelled as theirs.
+  await expect(page.getByText(`Doanh số của ${p.s1.name}`)).toBeVisible();
+  await expect(page.getByTestId("sd-revenue-actual")).toContainText(dots(p.s1Amount));
   await page.getByTestId("sd-focus-back").click();
   await expect(page).not.toHaveURL(/salesUserId=/);
   // Another branch, and a person of another branch, are refused or reported.
@@ -316,6 +335,16 @@ test("AC3: the owner and the accountant see all their branches with amounts per 
     await expect(branch2.locator(`[data-testid="sd-team-row"][data-user-id="${SALES.id}"]`)).toContainText(dots(p.mine.first + p.mine.renewal));
     await expect(page.getByTestId(`sd-branch-${A1.id}`).locator(`[data-testid="sd-team-row"][data-user-id="${p.s1.id}"]`)).toContainText(dots(p.s1Amount));
     await expect(page.getByTestId("sd-filters").getByLabel("Chi nhánh")).toBeVisible();
+    // Drilling down keeps the person's branch: the other branch and its team are hidden, the cards are the person's.
+    await s2.getByTestId("sd-team-link").click();
+    await expect(page).toHaveURL(new RegExp(`branch=${A2.id}`));
+    await expect(page.getByTestId(`sd-branch-${A1.id}`)).toHaveCount(0);
+    await expect(page.getByTestId("sd-team-row")).toHaveCount(1);
+    await expect(page.getByTestId("sd-revenue-actual")).toContainText(dots(p.s2Amount));
+    await expect(page.getByTestId("sd-revenue-actual")).not.toContainText(dots(p.s2Amount + p.mine.first + p.mine.renewal));
+    await page.goto(url(baseURL, `?month=${p.month}&salesUserId=${p.s2.id}`));
+    await expect(page.getByTestId(`sd-branch-${A1.id}`)).toHaveCount(0);
+    await page.goto(url(baseURL, `?month=${p.month}`));
     await noOverflow(page);
     if (role === "owner") await shot(page, info, "owner");
     // The current month: the fixture's figures are gone.

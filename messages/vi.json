@@ -3397,7 +3397,9 @@
     },
     "cards": {
       "revenue": "Doanh số",
+      "revenueOf": "Doanh số của {name}",
       "enrolments": "Ghi danh",
+      "enrolmentsOf": "Ghi danh của {name}",
       "target": "Chỉ tiêu: {value}",
       "noTarget": "Chưa đặt chỉ tiêu",
       "setTarget": "Đặt chỉ tiêu",
@@ -3409,6 +3411,7 @@
     },
     "kinds": {
       "title": "Ghi danh mới và gia hạn",
+      "titleOf": "Ghi danh mới và gia hạn của {name}",
       "new": "Ghi danh mới",
       "renewal": "Gia hạn",
       "enrolments": "{count} ghi danh"
@@ -3417,7 +3420,6 @@
       "title": "Quy trình tư vấn",
       "note": "Các giai đoạn đang tư vấn: số hiện tại. Đã ghi danh và Không ghi danh: chỉ tính trong tháng đã chọn.",
       "unassigned": "Chưa giao",
-      "unassignedTitle": "Chưa giao cho tư vấn viên",
       "stageCount": "{stage}: {count}",
       "empty": {
         "title": "Chưa có học viên tiềm năng nào được giao",
@@ -3436,12 +3438,10 @@
     },
     "leaderboard": {
       "title": "Bảng xếp hạng",
-      "titleBranch": "Bảng xếp hạng {branch}",
       "you": "Bạn",
       "rank": "Hạng {rank}",
       "notRanked": "Bạn chưa có doanh số trong tháng này",
-      "empty": "Chưa có ai có doanh số trong tháng này",
-      "noAmounts": "Bảng xếp hạng chỉ hiện thứ hạng, không hiện doanh số của người khác."
+      "empty": "Chưa có ai có doanh số trong tháng này"
     },
     "team": {
       "title": "Từng tư vấn viên",
@@ -3465,7 +3465,6 @@
       "focusTitle": "Tư vấn viên: {name}",
       "back": "Xem cả chi nhánh"
     },
-    "branchTotal": "Cả chi nhánh",
     "empty": {
       "mineTitle": "Chưa có số liệu bán hàng tháng này",
       "mineDescription": "Số liệu hiện ở đây khi bạn có chỉ tiêu, doanh số hoặc học viên tiềm năng.",

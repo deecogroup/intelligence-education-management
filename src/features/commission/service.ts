@@ -19,7 +19,8 @@ import { tenantToday } from "@/features/students/service";
 import { commissionScope, salesMaySeeRuleColumns, unassignedBranchIds } from "./access";
 import { linesSchema, monthDateBounds, monthOfDate, monthUtcBounds, parseMonth, summarySchema, unassignedSchema } from "./form";
 
-export type CommissionDeps = { tx: Tx; now?: () => Date };
+/** `today`: the tenant's date and zone when the caller already has them (saves a lookup). */
+export type CommissionDeps = { tx: Tx; now?: () => Date; today?: { today: string; timeZone: string } };
 
 export type LineEnrolmentKind = "new" | "renewal";
 export type CommissionKind = "payment" | "payment_void" | "refund";
@@ -94,7 +95,7 @@ const run = async <T>(tx: Tx, query: SQL) => (await tx.execute(query)) as unknow
 
 /** The requested month, or the current one in the center's time zone; null when it is not a month. */
 async function resolveMonth(deps: CommissionDeps, ctx: PermissionContext, raw: string | undefined): Promise<{ month: string; zone: string } | null> {
-  const { today, timeZone } = await tenantToday(deps, ctx.tenantId);
+  const { today, timeZone } = deps.today ?? (await tenantToday(deps, ctx.tenantId));
   if (raw === undefined || raw === "") return { month: monthOfDate(today), zone: timeZone };
   const month = parseMonth(raw);
   return month ? { month, zone: timeZone } : null;

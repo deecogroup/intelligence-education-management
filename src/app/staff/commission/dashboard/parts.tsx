@@ -60,10 +60,10 @@ export function ProgressCard({
   );
 }
 
-export function KindTiles({ byKind, testId }: { byKind: KindFigures; testId: string }) {
+export function KindTiles({ byKind, testId, title }: { byKind: KindFigures; testId: string; title?: string }) {
   const t = useTranslations("salesDashboard");
   return (
-    <section aria-label={t("kinds.title")} className="grid grid-cols-2 gap-3" data-testid={testId}>
+    <section aria-label={title ?? t("kinds.title")} className="grid grid-cols-2 gap-3" data-testid={testId}>
       {(["new", "renewal"] as const).map((k) => (
         <div key={k} className="min-w-0 rounded-lg border p-3" data-testid={`${testId}-${k}`}>
           <div className="text-sm text-muted-foreground">{t(`kinds.${k}`)}</div>

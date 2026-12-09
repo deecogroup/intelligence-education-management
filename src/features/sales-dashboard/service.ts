@@ -101,10 +101,12 @@ export async function getSalesDashboard(
   }
 
   const input = { month, ...(branchFilter ? { branchId: branchFilter } : {}) };
-  const targets = await listSalesTargets({ tx, now: deps.now }, ctx, input);
-  if (!targets.ok) return targets;
-  const summary = await getCommissionSummary({ tx, now: deps.now }, ctx, input);
+  // The summary is read once and handed to the targets list; the tenant's date is read once for both.
+  const when = { today, timeZone };
+  const summary = await getCommissionSummary({ tx, now: deps.now, today: when }, ctx, input);
   if (!summary.ok) return summary;
+  const targets = await listSalesTargets({ tx, now: deps.now, today: when, summary: summary.data }, ctx, input);
+  if (!targets.ok) return targets;
   const mode = await getTenantSetting(tx, "sales.enrolment_target_counts");
   const enabled = await enabledStages(tx);
 

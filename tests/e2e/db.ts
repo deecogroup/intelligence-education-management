@@ -774,6 +774,28 @@ export async function insertScheduleFixture(
   });
 }
 
+/**
+ * Fixtures a crashed run left behind: the students whose code matches the LIKE pattern, with their enrolments
+ * (oldest first: the first is the main fixture, the rest are second enrolments). Remove the others with
+ * deleteSecondEnrolmentFixture, then the first with deletePaymentFixture.
+ */
+export async function findScheduleFixtures(t: SeedCenter, codeLike: string): Promise<{ main: ScheduleFixture; others: ScheduleFixture[] }[]> {
+  return asOwner(t, async (tx) => {
+    const students = (await tx.execute(sql`select id from student where tenant_id = ${t.id} and student_code like ${codeLike} order by id`)) as unknown as { id: string }[];
+    const found: { main: ScheduleFixture; others: ScheduleFixture[] }[] = [];
+    for (const s of students) {
+      const rows = (await tx.execute(
+        sql`select e.id, e.start_date::text as start_date, coalesce((select agreed_price_vnd from enrolment_price p where p.enrolment_id = e.id order by revision desc limit 1), 0)::bigint as price
+              from enrolment e where e.tenant_id = ${t.id} and e.student_id = ${s.id} order by e.created_at, e.id`,
+      )) as unknown as { id: string; start_date: string; price: string }[];
+      const all = rows.map((r) => ({ studentId: s.id, enrolmentId: r.id, priceVnd: Number(r.price), startDate: r.start_date }));
+      if (all.length > 0) found.push({ main: all[0], others: all.slice(1) });
+      else found.push({ main: { studentId: s.id, enrolmentId: "00000000-0000-4000-8000-000000000000", priceVnd: 0, startDate: "2025-01-06" }, others: [] });
+    }
+    return found;
+  });
+}
+
 /** A new agreed price for an enrolment (the next revision, as the owner): an approved discount (#83 AC4). */
 export async function changeAgreedPrice(t: SeedCenter, enrolmentId: string, priceVnd: number): Promise<void> {
   await asOwner(t, async (tx) => {

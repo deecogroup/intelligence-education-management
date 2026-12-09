@@ -1,7 +1,7 @@
 // Sales dashboard, service level (issue #164): getSalesDashboard as the APP role against the seed (tenant A,
 // and tenant B for isolation). The accrual job runs as the system actor (app_commission_accrue_pending).
 // Covered: what counts as an enrolment (row 189), revenue by kind, the pipeline and the conversion cohort
-// (row 190), and the visibility attacks of the contract (section 7): sales get only their own figures and no
+// (row 190), and the visibility attacks of the contract: sales get only their own figures and no
 // other person's amount anywhere in the result, branch managers and accountants only their branches, HR and
 // teachers are refused before any query, another center never appears. Every case rolls back.
 import { sql } from "drizzle-orm";
@@ -282,7 +282,7 @@ describe("pipeline and conversion (row 190)", () => {
   });
 });
 
-describe("visibility attacks (contract section 7)", () => {
+describe("visibility attacks of the contract", () => {
   const B_AMOUNT = 7_654_321;
   const B_TARGET = 91_234_567;
   async function fixture(tx: Tx) {
@@ -433,7 +433,7 @@ describe("visibility attacks (contract section 7)", () => {
   });
 });
 
-describe("month boundary in the center's time zone and ids of another center (contract section 7)", () => {
+describe("month boundary in the center's time zone and ids of another center (visibility attacks of the contract)", () => {
   const lastDay = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
   it("a payment just after local midnight belongs to the local month, not the UTC one; just before midnight stays in the month", async () => {
     const before = addMonths(PREV, -1);

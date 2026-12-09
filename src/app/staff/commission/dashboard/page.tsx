@@ -63,10 +63,13 @@ async function SalesDashboardContent({ searchParams }: Pick<PageProps<"/staff/co
     data = again.data;
   }
   const focusId = salesProblem ? null : params.salesUserId;
-  const canTarget = await withTenant(session.ctx, async (tx) => {
-    const flags = await Promise.all(data.branches.map(async (b) => [b.branchId, await canSetTargets(tx, session.ctx, b.branchId)] as const));
-    return new Map(flags);
-  });
+  // Setting targets is for managers only (sales never see the link), so no lookups for sales.
+  const canTarget = isSales
+    ? new Map<string, boolean>()
+    : await withTenant(session.ctx, async (tx) => {
+        const flags = await Promise.all(data.branches.map(async (b) => [b.branchId, await canSetTargets(tx, session.ctx, b.branchId)] as const));
+        return new Map(flags);
+      });
   const months = pickerMonths(currentMonth, data.month);
   const people = isSales
     ? null
@@ -92,6 +95,8 @@ async function SalesDashboardContent({ searchParams }: Pick<PageProps<"/staff/co
       </p>
     ) : null;
   const showBranchName = data.branches.length > 1;
+  // A focused person: only the branches where they have figures (others would show their whole team).
+  const shown = focusId ? data.branches.filter((b) => b.people.some((p) => p.salesUserId === focusId)) : data.branches;
 
   return (
     <div className={isSales ? "mx-auto flex w-full max-w-3xl flex-col gap-5" : "mx-auto flex w-full max-w-7xl flex-col gap-6"} data-testid="sales-dashboard">
@@ -105,7 +110,7 @@ async function SalesDashboardContent({ searchParams }: Pick<PageProps<"/staff/co
       ) : isSales ? (
         data.branches.map((b) => <SalesBranch key={b.branchId} branch={b} showBranchName={showBranchName} counts={data.enrolmentCounts} canSetTargets={false} />)
       ) : (
-        data.branches.map((b) => (
+        shown.map((b) => (
           <ManagerBranch
             key={b.branchId}
             branch={b}
