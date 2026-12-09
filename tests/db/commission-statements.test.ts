@@ -91,7 +91,7 @@ async function months(tx: Tx): Promise<{ M: string; P: string; N: string }> {
   );
   return { M: r.m, P: r.p, N: r.n };
 }
-/** As the owner: discard every draft (the seed's 2026-11 drafts would block a later month's build). */
+/** As the owner: discard every draft (any seeded draft would block a later month's build). */
 const clearDrafts = (tx: Tx) => tx.execute(sql`delete from commission_statement where status = 'draft'`);
 
 /** As the owner: a new student's enrolment at `branchId` credited to `salesperson`, priced at 10 000 000. */
