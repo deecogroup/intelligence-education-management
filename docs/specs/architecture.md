@@ -5012,21 +5012,57 @@ enrolment in the next course marks the renewal renewed (trigger; separate transa
 at 375 and 1280 px: sales record a contact and mark lost from the list; a manager edits the rule on
 the course page; HR gets 403.
 
+### Migrated: finance report exports get their own audit action (issue #270, `drizzle/0070_finance_report_audit.sql`)
+
+Journal idx 62, tag `0070_finance_report_audit` (`when` 1796766000000, after
+`0068_renewal_audit`; snapshot `0070_snapshot.json` chained after `0068_snapshot.json`; 0069 is
+claimed by other work). Follow-up of the #168 review (issue #270 item 1). Drizzle-visible: the
+audit action list (0068's plus `finance_report.exported`). Hand-written: `app_audit_action_category`
+(0068's body plus `finance_report.exported` → `'tuition'`; same signature, IMMUTABLE, grants kept,
+no index uses it).
+
+- **Why.** The "Earned and outstanding" (#168) and "Cash collected" (#167) Excel exports wrote
+  `ledger.exported` and were told apart from the tuition ledger only by `metadata.report`.
+- **Now.** `recordFinanceReportExport` (`src/features/finance-reports/service.ts`) and
+  `recordCashExport` (`cash-service.ts`) write `finance_report.exported`: one entry per exported
+  branch, entity = the branch, `branch_id` set. Metadata allowlist (`src/lib/audit/metadata.ts`):
+  `report` (`earned_outstanding` | `cash_collected`), `month`, `toMonth` (cash only), `rows`,
+  `truncated`, `branchCount`. These keys moved off `ledger.exported`, which is the tuition ledger
+  only again. Entries written before 0070 keep `ledger.exported` with their `report` key (audit
+  history is never rewritten).
+- **Restriction.** Tuition, like `ledger.exported`: `AUDIT_RESTRICTED_ACTIONS` and the database
+  function agree (`tests/db/audit-restricted.test.ts`), so `audit_log_restricted_read` hides the
+  entries from teachers, HR, portal and system contexts.
+- **Rollback.** `drizzle/down/0070_finance_report_audit.sql` refuses while `audit_log` holds a
+  `finance_report.exported` entry, then restores 0068's `app_audit_action_category` and 0068's
+  action list verbatim. No data changes. In tests, `tests/db/rollback-0070.ts` (`ROLLBACK_0070`
+  clears the entries first, after rolling back 0071 below) heads every older chain: `ROLLBACK_0068` runs it before 0068's down
+  script and `REAPPLY_0068` re-applies `REAPPLY_0070` (`UP_0070`, then `UP_0071`) after `UP_0068` (`tests/db/rollback-0068.ts`);
+  `ROLLBACK_0067` / `REAPPLY_0067` wrap those, `ROLLBACK_0064` / `REAPPLY_0064` use those, and so
+  every older chain rolls back 0070 first and re-applies it last. Tested in
+  `tests/db/finance-report-audit.test.ts`.
+- **Concurrent migration.** Open PR #281 (`0069_commission_statements`) also rewrites the audit
+  action list and `app_audit_action_category`. Whichever of #281 and this one merges second
+  rebuilds its migration from the other: rechain its snapshot and journal entry after the merged
+  one, take the merged list and function body verbatim and add only its own actions, and make its
+  down script restore the merged one's list and function.
+
 ### Migrated: students report and student_leaving (issue #169, `drizzle/0071_student_leaving.sql`)
 
-Journal idx 62, tag `0071_student_leaving` (`when` 1796768000000, after `0068_renewal_audit`;
-snapshot `0071_snapshot.json` chained after `0068_snapshot.json`). Numbers 0069 and 0070 are not
-used here (0070 is reserved for #270). A migration that lands after this one and changes the audit
+Journal idx 63, tag `0071_student_leaving` (`when` 1796768000000, after
+`0070_finance_report_audit`; snapshot `0071_snapshot.json` chained after `0070_snapshot.json`).
+0069 is claimed by open PR #281. A migration that lands after this one and changes the audit
 action list or `app_audit_action_category` rechains after it, as a union of both. Drizzle-visible:
 the table `student_leaving`, the index `enrolment_tenant_branch_start_idx` (tenant, branch,
-start_date) and the audit action list (0068's plus the two actions below). Hand-written: row
-security, the trigger, the category function and the backfill. Rollback
-`drizzle/down/0071_student_leaving.sql` refuses while `audit_log` holds a `student_report.*`
-entry, then restores 0068's category function and action list verbatim and drops the triggers,
-the function, the table and the index (the leaving dates are lost). Rolling back 0068 or older in
-a test rolls 0071 back first (`ROLLBACK_0071` in `tests/db/rollback-0071.ts`; `ROLLBACK_0068` runs
-it first and `REAPPLY_0068` re-applies `UP_0071` after `UP_0068`; `REAPPLY_0067` uses
-`REAPPLY_0068`, so every older chain does too). Tested in `tests/db/student-leaving.test.ts`.
+start_date) and the audit action list (0070's plus the two actions below). Hand-written: row
+security, the trigger, the category function (0070's plus the two actions) and the backfill.
+Rollback `drizzle/down/0071_student_leaving.sql` refuses while `audit_log` holds a
+`student_report.*` entry, then restores 0070's category function and action list verbatim and
+drops the triggers, the function, the table and the index (the leaving dates are lost). Rolling
+back 0070 or older in a test rolls 0071 back first (`ROLLBACK_0071` in
+`tests/db/rollback-0071.ts`; `ROLLBACK_0070` runs it before 0070's down script and
+`REAPPLY_0070` re-applies `UP_0071` after `UP_0070`; `ROLLBACK_0068` / `REAPPLY_0068` use those,
+so every older chain does too). Tested in `tests/db/student-leaving.test.ts`.
 
 **Why a table.** `student` says whether a student has left and why, not when, and coming back
 clears the reason. A monthly leavers figure needs the date and must not change when somebody
@@ -5066,7 +5102,7 @@ The summary page itself (counts only) is not audited.
 No other schema change and no definer: every query runs as the caller inside `withTenant`, under
 row security. Nothing in the report is money (no price, payment, discount or commission), so
 "sales without amounts" (AC4) is met by the report as a whole: sales get the same page, lists and
-file for their branches (defaults row 177). Do not add any amount, even in the file.
+file for their branches (defaults row 180). Do not add any amount, even in the file.
 
 **Permission.** New resource `student_reports` in `src/lib/permissions/map.ts`:
 `read: OFFICE` (owner all; branch manager, accountant, sales their branches), `write: {}`; section
@@ -5143,8 +5179,8 @@ export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: Stude
   month = `to_char(left_at at time zone $tz, 'YYYY-MM')`. Per branch and month a student counts
   once, with the reason of their last leaving that month (`distinct on (branch_id, month,
   student_id) ... order by left_at desc`). A student who came back still counts in the month they
-  left (defaults row 175); the list shows the return date. Reason NULL is the column "none"
-  (Chưa ghi lý do). Imported leavers have no row and never count (defaults row 176).
+  left (defaults row 178); the list shows the return date. Reason NULL is the column "none"
+  (Chưa ghi lý do). Imported leavers have no row and never count (defaults row 179).
 - *Branch*: the enrolment's `branch_id`; the leaving row's `branch_id` (the student's branch on the
   day they left). Combined = sum of the branch rows (a student can only be in one branch's leavers
   for one leaving).

@@ -276,7 +276,7 @@ describe("branch manager scope", () => {
     expect(other).toBeDefined();
     const out = await inRollback(bm, async (tx) => {
       const file = await buildEarnedOutstandingFile(tx, bm, { branchIds: bm.branchIds, month: "2026-01" }, labels);
-      const entries = await rows<{ branch_id: string }>(tx, sql`select branch_id::text as branch_id from audit_log where action = 'ledger.exported'`);
+      const entries = await rows<{ branch_id: string }>(tx, sql`select branch_id::text as branch_id from audit_log where action = 'finance_report.exported'`);
       return { file, entries };
     });
     const text = strFromU8(unzipSync(out.file.bytes)["xl/sharedStrings.xml"]);

@@ -17,6 +17,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { AUDIT_RESTRICTED_ACTIONS } from "@/lib/audit/actions";
 import type { StaffContext } from "@/lib/auth/session";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 import { DOWN_0071, ROLLBACK_0071, UP_0071 } from "./rollback-0071";
 
 const [A, B] = SEED_TENANTS;
@@ -257,7 +258,8 @@ describe("rollback of 0071 (drizzle/down/0071_student_leaving.sql)", () => {
                (select count(*)::int from pg_trigger where tgname like 'student_leaving_track%') as trg,
                (select pg_get_constraintdef(oid) from pg_constraint where conname = 'audit_log_action_check') as actions,
                app_audit_action_category('student_report.exported') as cat,
-               app_audit_action_category('renewal.contacted') as renewal`
+               app_audit_action_category('renewal.contacted') as renewal,
+               app_audit_action_category('finance_report.exported') as finance`
     )[0];
 
   it("refuses while a students report entry exists", async () => {
@@ -271,8 +273,9 @@ describe("rollback of 0071 (drizzle/down/0071_student_leaving.sql)", () => {
     expect((err as Error).message).toMatch(/audit_log has students report entries; remove them by hand before rolling back 0071/);
   });
 
-  it("drops the table, function and triggers and restores 0068's lists; the up file restores them and backfills from the audit log", async () => {
+  it("drops the table, function and triggers and restores 0070's lists; the up file restores them and backfills from the audit log", async () => {
     const out = await ownerRolledBack(async (tx) => {
+      await dropAuditRowsOutside(tx, DOWN_0071);
       const before = await state(tx);
       await tx.unsafe(ROLLBACK_0071);
       const down = await state(tx);
@@ -295,11 +298,12 @@ describe("rollback of 0071 (drizzle/down/0071_student_leaving.sql)", () => {
       return { before, down, up, backfilled, withEntry: withEntry.id, forced };
     });
     if (out instanceof Error) throw out;
-    expect(out.before).toMatchObject({ tbl: true, fn: 1, trg: 2, cat: "tuition", renewal: "tuition" });
+    expect(out.before).toMatchObject({ tbl: true, fn: 1, trg: 2, cat: "tuition", renewal: "tuition", finance: "tuition" });
     expect(out.before.actions).toContain("'student_report.exported'");
-    expect(out.down).toMatchObject({ tbl: false, fn: 0, trg: 0, cat: null, renewal: "tuition" });
+    expect(out.down).toMatchObject({ tbl: false, fn: 0, trg: 0, cat: null, renewal: "tuition", finance: "tuition" });
     expect(out.down.actions).not.toContain("student_report");
     expect(out.down.actions).toContain("'renewal.updated'");
+    expect(out.down.actions).toContain("'finance_report.exported'");
     expect(out.up).toEqual(out.before);
     expect(out.backfilled).toEqual([
       { student_id: out.withEntry, branch_id: B1, leaving_reason: "price", left_at: new Date("2026-03-10T03:00:00Z") },

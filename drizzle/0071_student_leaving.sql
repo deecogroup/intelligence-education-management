@@ -20,16 +20,16 @@ CREATE INDEX "student_leaving_tenant_branch_left_at_idx" ON "student_leaving" US
 CREATE INDEX "student_leaving_tenant_student_idx" ON "student_leaving" USING btree ("tenant_id","student_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "student_leaving_tenant_student_open_key" ON "student_leaving" USING btree ("tenant_id","student_id") WHERE "student_leaving"."returned_at" is null;--> statement-breakpoint
 CREATE INDEX "enrolment_tenant_branch_start_idx" ON "enrolment" USING btree ("tenant_id","branch_id","start_date");--> statement-breakpoint
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'student_report.list_viewed', 'student_report.exported'));--> statement-breakpoint
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'student_report.list_viewed', 'student_report.exported'));
 -- ===== #169 hand-written part ==================================================================
--- Students report (issue #169, Reports > Students; defaults rows 44, 131, 174-177; architecture.md
+-- Students report (issue #169, Reports > Students; defaults rows 44, 131, 177-180; architecture.md
 -- §4 "Migrated: students report and student_leaving (#169)"). Above: generated by drizzle-kit
 -- from src/db/schema.ts (the table, its keys and indexes; enrolment_tenant_branch_start_idx for
--- the report's enrolments by start month; the audit action list = 0068's plus
--- student_report.list_viewed and student_report.exported). Below: hand-written. Journal idx 62
--- (`when` 1796768000000), tag 0071_student_leaving, after 0068_renewal_audit (snapshot chained
--- after 0068's). Numbers 0069 and 0070 are not used here (0070 is reserved for #270); a migration
--- that lands after this one and changes the audit action list or app_audit_action_category
+-- the report's enrolments by start month; the audit action list = 0070's plus
+-- student_report.list_viewed and student_report.exported). Below: hand-written. Journal idx 63
+-- (`when` 1796768000000), tag 0071_student_leaving, after 0070_finance_report_audit (#270;
+-- snapshot chained after 0070's). 0069 is claimed by open PR #281; a migration that lands after
+-- this one and changes the audit action list or app_audit_action_category
 -- rechains after it, as a union of both.
 --
 -- Why a table: `student` says whether a student has left and why, but not when, and a return
@@ -68,7 +68,7 @@ ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_lo
 -- students who came back before this migration are not rebuilt.
 --
 -- Rollback: drizzle/down/0071_student_leaving.sql. It refuses while audit_log holds a
--- student_report entry, then restores 0068's app_audit_action_category and action list verbatim,
+-- student_report entry, then restores 0070's app_audit_action_category and action list verbatim,
 -- and drops the triggers, the function and the table (the rows are lost: leaving dates are not
 -- kept anywhere else; deploy the previous app first, the students report reads the table).
 
@@ -143,13 +143,13 @@ CREATE TRIGGER student_leaving_track_update AFTER UPDATE OF status, leaving_reas
 --> statement-breakpoint
 
 -- ===== 3. Audit categories =====================================================================
--- 0068's list plus the two students report actions (tuition family).
+-- 0070's list (0068's plus finance_report.exported) plus the two students report actions (tuition family).
 CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
   LANGUAGE sql IMMUTABLE PARALLEL SAFE
   AS $$ SELECT CASE
            WHEN p_action IN ('course.fee_changed', 'enrolment.created', 'payment.recorded', 'payment.voided',
                              'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported',
-                             'registration_form.printed', 'refund.requested', 'refund.approved',
+                             'finance_report.exported', 'registration_form.printed', 'refund.requested', 'refund.approved',
                              'refund.rejected', 'enrolment.transferred', 'follow_up_task.created',
                              'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override',
                              'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed',

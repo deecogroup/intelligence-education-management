@@ -284,12 +284,12 @@ describe("refunds, transfers and pauses (AC2)", () => {
 });
 
 describe("Excel export (AC3)", () => {
-  it("builds the file with the page's totals and writes one ledger.exported entry per branch with the report and months, no amounts", async () => {
+  it("builds the file with the page's totals and writes one finance_report.exported entry per branch with the report and months, no amounts", async () => {
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const c = ctx("accountant");
       const file = await buildCashFile(tx, c, { branchIds: c.branchIds, from: FROM, to: TO }, labels, undefined, new Date("2026-12-07T10:00:00Z"));
       const page = await report(tx, c, c.branchIds);
-      const entries = await rows<{ branch_id: string; data: Record<string, unknown> }>(tx, sql`select branch_id::text as branch_id, data from audit_log where action = 'ledger.exported' order by branch_id`);
+      const entries = await rows<{ branch_id: string; data: Record<string, unknown> }>(tx, sql`select branch_id::text as branch_id, data from audit_log where action = 'finance_report.exported' order by branch_id`);
       return { file, entries, branchIds: c.branchIds, page };
     });
     expect(r.file.fileName).toBe("thu-tien-2026-01-2026-03-20261207.xlsx");
@@ -312,7 +312,7 @@ describe("Excel export (AC3)", () => {
         const c = ctx(role);
         await expect(buildCashFile(tx, c, { branchIds: c.branchIds, from: FROM, to: TO }, labels)).rejects.toBeInstanceOf(ForbiddenError);
         await setRequestContext(tx, ctx("owner"));
-        expect((await rows<{ n: number }>(tx, sql`select count(*)::int as n from audit_log where action = 'ledger.exported' and data->>'report' = 'cash_collected'`))[0].n).toBe(0);
+        expect((await rows<{ n: number }>(tx, sql`select count(*)::int as n from audit_log where action = 'finance_report.exported' and data->>'report' = 'cash_collected'`))[0].n).toBe(0);
       });
   });
 });

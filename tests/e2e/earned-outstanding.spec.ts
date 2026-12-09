@@ -9,7 +9,7 @@ import { signIn } from "./sign-in";
 // - AC1: month picker, earned / received-not-earned / outstanding per branch and course.
 // - AC2: overdue by age (0-7, 8-30, 30+) with amounts and student counts; each bucket opens the
 //   overdue list filtered to it.
-// - AC3: the export downloads an .xlsx and writes ledger.exported (report earned_outstanding).
+// - AC3: the export downloads an .xlsx and writes finance_report.exported (report earned_outstanding).
 // - AC4: sales, HR and teachers: not in the menu, 403 on the page.
 const A = SEED.A;
 const isDesktop = (info: TestInfo) => info.project.name === "desktop";
@@ -63,7 +63,7 @@ test("AC2: a bucket opens the overdue list filtered to that age", async ({ page,
   await expect(page.getByLabel("Số ngày quá hạn")).toHaveValue("30+");
 });
 
-test("AC3: the export downloads an Excel file and writes ledger.exported per exported branch", async ({ page, baseURL }, info) => {
+test("AC3: the export downloads an Excel file and writes finance_report.exported per exported branch", async ({ page, baseURL }, info) => {
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   const user = seedUser(A, "accountant");
   const since = new Date();
@@ -74,7 +74,7 @@ test("AC3: the export downloads an Excel file and writes ledger.exported per exp
   expect(text).toContain("Học phí thu trước");
   expect(text).toContain("Trên 30 ngày");
   // The phone and desktop runs may both export: every branch has at least one entry, never an amount.
-  const entries = (await auditEntriesOf(A, user.id, "ledger.exported", since)).filter((e) => (e.data as { report?: string }).report === "earned_outstanding");
+  const entries = (await auditEntriesOf(A, user.id, "finance_report.exported", since)).filter((e) => (e.data as { report?: string }).report === "earned_outstanding");
   expect(new Set(entries.map((e) => e.branch_id))).toEqual(new Set(user.branchIds));
   for (const e of entries) expect(e.data).toMatchObject({ report: "earned_outstanding", month: "2026-01" });
   void info;
