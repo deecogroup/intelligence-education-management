@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { centerUrl } from "./center-url";
+import { uniqueFakePhone } from "./fake-phone";
 
 // Portal sign-in helpers (issue #43). Phones come from the generated seed (`pnpm db:seed`,
 // default seed): all fake 0100… numbers.
@@ -34,7 +35,7 @@ export function guardianPhone(center: "mau-a" | "mau-b", index: number, project:
 
 /** A random fake number that no seeded record has. */
 export function unknownFakePhone(): string {
-  return `0100${String(900_000 + Math.floor(Math.random() * 100_000)).padStart(6, "0")}`;
+  return uniqueFakePhone();
 }
 
 /** Step 1 on the portal sign-in page. */

@@ -7,7 +7,7 @@ import { strToU8 } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
-import { withTenant } from "@/db/tenant";
+import { setRequestContext, withTenant } from "@/db/tenant";
 import { commitImport } from "@/features/import/commit";
 import { DbImportRepository } from "@/features/import/repository";
 import { chooseRowAction, runImportCheck, saveImportMapping, uploadImportFile, type ImportDeps } from "@/features/import/service";
@@ -179,6 +179,52 @@ describe("import undo in the database", () => {
     ]);
     expect(seen.still).toEqual([{ n: 1 }]);
     expect(seen.lead).toEqual([{ n: 1 }]);
+  });
+
+  it("is blocked by a renewal the renewal sync opened for an imported enrolment (0063, reason 'renewal'), not a foreign-key error", async () => {
+    const sales = ctx("sales");
+    let out: Record<string, unknown> = {};
+    await withTenant(
+      sales,
+      async (tx) => {
+        const d = depsFor(tx);
+        const q = <R,>(s: ReturnType<typeof sql>) => tx.execute(s) as unknown as Promise<R[]>;
+        const jobId = await commitFile(
+          d,
+          sales,
+          "enrolments",
+          ["Mã HV,Khóa học,Ngày bắt đầu,Học phí,Trạng thái", `${lead.studentCode},${both.name},01/11/2026,"4.500.000",đang học`],
+          ["studentCode", "courseName", "startDate", "agreedPrice", "enrolmentStatus"],
+        );
+        const [en] = await q<{ id: string }>(sql`select id from enrolment where import_job_id = ${jobId}`);
+        // The owner sets a rule the imported enrolment has reached; the daily job opens its renewal and task.
+        await setRequestContext(tx, ctx("owner"));
+        await q(sql`insert into renewal_rule (tenant_id, branch_id, course_id, sessions_left_threshold) values (${A.id}, ${B2}, ${both.id}, 200)
+                    on conflict (tenant_id, course_id, branch_id) do update set sessions_left_threshold = 200, days_before_end = null`);
+        await setRequestContext(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: A.branches.map((b) => b.id) });
+        const changes = await q<{ enrolment_id: string; change: string }>(sql`select enrolment_id, change from app_renewal_sync(null)`);
+        await setRequestContext(tx, sales);
+        const preview = await previewUndo(d, sales, { jobId });
+        const result = await undoImport(d, sales, { jobId });
+        out = {
+          opened: changes.filter((c) => c.enrolment_id === en.id).map((c) => c.change).sort(),
+          preview,
+          result,
+          still: await q<{ n: number }>(sql`select count(*)::int as n from enrolment where id = ${en.id}`),
+          job: await q<{ status: string }>(sql`select status from import_job where id = ${jobId}`),
+        };
+        throw new Rollback();
+      },
+      app.db,
+    ).catch((e) => {
+      if (!(e instanceof Rollback)) throw e;
+    });
+    expect(out.opened).toEqual(["created", "task"]);
+    const used = [expect.objectContaining({ recordKind: "enrolment", reason: "renewal", studentFullName: lead.fullName })];
+    expect(out.preview).toMatchObject({ ok: true, status: "committed", used });
+    expect(out.result).toMatchObject({ ok: false, status: 409, reason: "undoBlocked", used });
+    expect(out.still).toEqual([{ n: 1 }]);
+    expect(out.job).toEqual([{ status: "committed" }]);
   });
 
   it("undoing job A keeps job B's student and the parent B's student now shares (AC5)", async () => {

@@ -29,6 +29,9 @@ const ALLOWLIST: Record<string, string> = {
   // 0050 (#118): system job or owner/branch manager/accountant; returns task ids and changes,
   // never an amount (reads overdue amounts to decide only).
   app_follow_up_overdue_sync: "returns task ids only",
+  // 0063 (#127 AC2): system job or owner/branch manager; reads transfer_amount only to know that an
+  // enrolment came from a transfer (app_enrolment_is_transfer_target); returns renewal and task ids.
+  app_renewal_sync: "returns renewal and task ids only; reads no amount",
   // 0050 (#114 AC5): anonymous portal only, after app_portal_tuition_allowed() (the account's
   // own eligible children, and portal.students_see_payments for a student account).
   app_portal_student_instalments: "portal: own children only",

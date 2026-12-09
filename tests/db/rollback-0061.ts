@@ -3,13 +3,15 @@
  * lead.assigned audit action, and its down script restores 0060's audit action list (= 0059's), so it is
  * rolled back first, as `pnpm db:rollback` would (newest first). Its down script refuses while
  * lead.assigned entries exist, so they are cleared first (owner role, inside the test's
- * rolled-back transaction). 0062 (a student changes branch only by a transfer, #273) is newer, so
- * ROLLBACK_0061 runs DOWN_0062 (tests/db/rollback-0062.ts) first and REAPPLY_0061 re-applies
- * UP_0062 after UP_0061. DOWN_0061 and UP_0061 are 0061's own files only.
+ * rolled-back transaction). Three later migrations come after it and are rolled back before it,
+ * newest first: 0062 (a student changes branch only by a transfer, #273), 0064 (commission reversal
+ * fix, #264) and 0063 (renewals, #115): ROLLBACK_0061 runs ROLLBACK_0063 (tests/db/rollback-0063.ts),
+ * which runs ROLLBACK_0064 (0062, then 0064) first. REAPPLY_0061 re-applies 0061, 0063, 0064, then
+ * 0062. DOWN_0061 and UP_0061 are 0061's own files only.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { DOWN_0062, UP_0062 } from "./rollback-0062";
+import { REAPPLY_0063, ROLLBACK_0063 } from "./rollback-0063";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -20,7 +22,7 @@ export const CLEAR_0061 = [
 ].join("\n");
 export const DOWN_0061 = readFileSync(path.join(DIR, "down", "0061_lead_assigned_audit.sql"), "utf8");
 export const UP_0061 = readFileSync(path.join(DIR, "0061_lead_assigned_audit.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0062, then 0061 (entries cleared). */
-export const ROLLBACK_0061 = `${DOWN_0062}\n${CLEAR_0061}\n${DOWN_0061}`;
-/** Back after ROLLBACK_0061: 0061, then 0062. */
-export const REAPPLY_0061 = `${UP_0061}\n${UP_0062}`;
+/** Newest first: 0062, 0064, 0063, then 0061 (entries cleared). */
+export const ROLLBACK_0061 = `${ROLLBACK_0063}\n${CLEAR_0061}\n${DOWN_0061}`;
+/** Back after ROLLBACK_0061: 0061, 0063, 0064, then 0062. */
+export const REAPPLY_0061 = `${UP_0061}\n${REAPPLY_0063}`;

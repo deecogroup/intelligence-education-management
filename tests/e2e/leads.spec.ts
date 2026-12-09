@@ -10,17 +10,17 @@ import {
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, deniedEntriesOf, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #108: sales add a lead and move it through the pipeline; the accountant reads only; HR and
 // teachers are refused. The board is a column per stage at 1280 px and a stage tab strip at
-// 375 px. Leads made here use fresh fake phones (0100 8xx xxx); seed records stay untouched.
+// 375 px. Leads made here use fresh fake phones (0100 1-9xx xxx); seed records stay untouched.
 // Set LEAD_SHOTS_DIR to also save screenshots of the screens.
 const A = SEED.A;
 const isPhone = (info: TestInfo) => info.project.name === "phone";
 const SHOTS = process.env.LEAD_SHOTS_DIR;
 
-const freshPhone = () =>
-  `0100${String(800000 + Math.floor(Math.random() * 99999)).padStart(6, "0")}`;
+const freshPhone = uniqueFakePhone;
 const spaced = (p: string) => `${p.slice(0, 4)} ${p.slice(4, 7)} ${p.slice(7)}`;
 const inDays = (n: number) =>
   new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);

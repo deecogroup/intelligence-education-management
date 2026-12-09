@@ -77,6 +77,8 @@
         "tuitionLedger": "Sổ học phí",
         "centerRules": "Quy định của trung tâm",
         "commissionRules": "Cách tính hoa hồng",
+        "commission": "Hoa hồng",
+        "commissionUnassigned": "Khoản thu chưa có tư vấn viên",
         "tuitionOverdue": "Danh sách quá hạn",
         "tuitionTasks": "Việc cần làm",
         "tuitionPauseReturns": "Sắp hết bảo lưu",
@@ -521,7 +523,8 @@
         "taught": "đã có buổi học được dạy theo bài này",
         "lesson_report": "đã có báo cáo buổi học",
         "payment": "ghi danh đã có khoản thanh toán",
-        "voided": "khoản thanh toán đã bị hủy hoặc sửa"
+        "voided": "khoản thanh toán đã bị hủy hoặc sửa",
+        "renewal": "đã có trong danh sách gia hạn"
       }
     }
   },
@@ -782,6 +785,10 @@
       "duplicate": "Chi nhánh đã có cách tính cùng phạm vi bắt đầu từ tháng này. Vui lòng chọn tháng khác hoặc kết thúc cách tính cũ.",
       "in_use": "Cách tính này đã bắt đầu áp dụng hoặc đã được dùng để tính hoa hồng nên không xóa được. Vui lòng chọn ngừng áp dụng thay vì xóa.",
       "immutable": "Cách tính hoa hồng đã lưu không sửa được. Vui lòng thêm cách tính mới từ tháng muốn áp dụng."
+    },
+    "commission": {
+      "month_invalid": "Tháng không hợp lệ. Vui lòng chọn tháng từ danh sách.",
+      "sales_user_invalid": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn."
     },
     "leads": {
       "possible_duplicate": "Trung tâm có thể đã có hồ sơ của học viên này (cùng số điện thoại phụ huynh và tên giống nhau).",
@@ -3681,6 +3688,93 @@
       "system": "Hệ thống",
       "reason": "Lý do: {reason}",
       "note": "Ghi chú: {note}"
+    }
+  },
+  "commission": {
+    "title": "Hoa hồng",
+    "titleMine": "Hoa hồng của tôi",
+    "introMine": "Hoa hồng từ các khoản thu trên ghi danh bạn phụ trách. Hủy thanh toán hoặc hoàn học phí sẽ trừ lại hoa hồng trong tháng xảy ra việc đó.",
+    "introTeam": "Hoa hồng của từng tư vấn viên trong tháng, gồm cả các khoản đã trừ do hủy thanh toán hoặc hoàn học phí.",
+    "monthLabel": "tháng {month}/{year}",
+ "monthOption": "Tháng {month}/{year}",
+    "filters": {
+      "label": "Bộ lọc hoa hồng",
+      "month": "Tháng",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "apply": "Xem"
+    },
+    "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
+    "salesProblem": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn.",
+    "totals": {
+      "label": "Tổng hoa hồng",
+      "amount": "Hoa hồng {month}",
+      "base": "Số tiền tính hoa hồng",
+      "lines": "Số dòng"
+    },
+    "pending": "Có {count} khoản thu hoặc hoàn tiền đang được tính hoa hồng. Số liệu sẽ cập nhật trong khoảng 5 phút.",
+    "kinds": {
+      "payment": "Thu tiền",
+      "payment_void": "Hủy thanh toán",
+      "refund": "Hoàn học phí"
+    },
+    "enrolmentKinds": {
+      "new": "Ghi danh mới",
+      "renewal": "Tái ghi danh"
+    },
+    "columns": {
+      "date": "Ngày",
+      "student": "Học viên",
+      "course": "Khóa học",
+      "kind": "Loại",
+      "receipt": "Phiếu thu",
+      "base": "Số tiền tính",
+      "amount": "Hoa hồng",
+      "rate": "Tỷ lệ",
+      "fixed": "Số tiền cố định",
+      "sales": "Tư vấn viên",
+      "branch": "Chi nhánh",
+      "lines": "Số dòng"
+    },
+    "rate": "{percent}%",
+    "none": "–",
+    "lines": {
+      "title": "Chi tiết hoa hồng",
+      "titleFor": "Chi tiết hoa hồng của {name}",
+      "empty": {
+        "title": "Chưa có hoa hồng trong tháng này",
+        "description": "Hoa hồng xuất hiện sau khi có khoản thu trên ghi danh bạn phụ trách."
+      }
+    },
+    "team": {
+      "title": "Hoa hồng theo tư vấn viên",
+      "totalRow": "Tổng cộng",
+      "viewLines": "Xem chi tiết",
+      "back": "Tất cả tư vấn viên",
+      "empty": {
+        "title": "Chưa có hoa hồng trong tháng này",
+        "description": "Hoa hồng xuất hiện sau khi có khoản thu trên ghi danh có tư vấn viên ghi nhận."
+      }
+    },
+    "unassignedLink": "Khoản thu chưa có tư vấn viên",
+    "studentMovedAway": "Học viên đã chuyển chi nhánh",
+    "unassigned": {
+      "title": "Khoản thu chưa có tư vấn viên",
+      "intro": "Các khoản thu của ghi danh chưa có tư vấn viên ghi nhận nên không tính hoa hồng. Danh sách này chỉ để tham khảo; thêm tư vấn viên vào ghi danh sau đó không làm các khoản thu cũ phát sinh hoa hồng.",
+      "back": "Quay lại hoa hồng",
+      "empty": {
+        "title": "Không có khoản thu nào chưa có tư vấn viên",
+        "description": "Mọi khoản thu trong tháng này đều thuộc ghi danh có tư vấn viên."
+      },
+      "columns": {
+        "paidAt": "Thời gian thu",
+        "student": "Học viên",
+        "course": "Khóa học",
+        "amount": "Số tiền",
+        "receipt": "Phiếu thu",
+        "branch": "Chi nhánh"
+      },
+      "count": "{count} khoản thu"
     }
   }
 }

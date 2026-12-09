@@ -19,6 +19,7 @@ import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { accrueCommissionTenant } from "@/jobs/commission-accrual";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0057 } from "./rollback-0057";
+import { REAPPLY_0064, ROLLBACK_0064 } from "./rollback-0064";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -788,12 +789,13 @@ describe("commission accrual (AC4, #152, defaults rows 9, 120, 140)", () => {
     ]);
     // Payment 1: 5 % + the fixed 100 000 per new enrolment (first payment); payment 2: 5 % only.
     // The void mirrors payment 2. The refund of 500 000 out of 2 000 000 still paid takes back a
-    // quarter of the 200 000 base... of the salesperson's net base 2 000 000 and net amount 200 000.
+    // quarter of the 200 000 base... of the salesperson's net base 2 000 000 and net amount 200 000,
+    // and (0064, #264) a quarter of the fixed 100 000 still held, as the refund line's fixed part.
     expect(r.all.map((l) => [l.kind, l.base_vnd, l.amount_vnd, l.fixed_vnd])).toEqual([
       ["payment", "2000000", "200000", "100000"],
       ["payment", "1000000", "50000", null],
       ["payment_void", "-1000000", "-50000", null],
-      ["refund", "-500000", "-50000", null],
+      ["refund", "-500000", "-50000", "-25000"],
     ]);
   });
 
@@ -938,10 +940,12 @@ describe("commission accrual (AC4, #152, defaults rows 9, 120, 140)", () => {
         const all = await lines(tx, sql`enrolment_id = ${e}`);
         return all.map((l) => [l.kind, l.base_vnd, l.amount_vnd, l.fixed_vnd]).sort();
       });
+    // The refund takes back half, fixed part included (-50 000 of the fixed 100 000, 0064); the
+    // void reverses only the fixed 50 000 still held, not the whole 100 000 again (#264).
     const expected = [
       ["payment", "10000000", "600000", "100000"],
-      ["payment_void", "-5000000", "-300000", "-100000"],
-      ["refund", "-5000000", "-300000", null],
+      ["payment_void", "-5000000", "-300000", "-50000"],
+      ["refund", "-5000000", "-300000", "-50000"],
     ];
     expect(await scenario(true)).toEqual(expected);
     expect(await scenario(false)).toEqual(expected);
@@ -993,6 +997,169 @@ describe("commission accrual (AC4, #152, defaults rows 9, 120, 140)", () => {
     expect(r).toEqual({ runA: [], pendingB: 1 });
     // The wrapper runs in its own transaction: nothing pending in the seed, so nothing to do.
     expect(await accrueCommissionTenant(A.id, { db: app.db })).toEqual({ handled: 0, accrued: 0, unassigned: 0 });
+  });
+});
+
+// ===== #264: fixed amount on refunds and voids (migration 0064) =====================================
+
+describe("commission reversal fix (#264, drizzle/0064_commission_reversal_fix.sql)", () => {
+  type SeqLine = { kind: string; base_vnd: string; amount_vnd: string; fixed_vnd: string | null; fixed_rule_id: string | null };
+  /** The enrolment's lines in request order (lines of one transaction share created_at). */
+  const bySeq = (tx: Tx, enrolmentId: string) =>
+    rows<SeqLine>(
+      tx,
+      sql`select l.kind, l.base_vnd, l.amount_vnd, l.fixed_vnd, l.fixed_rule_id
+            from commission_line l join commission_accrual_job j on j.tenant_id = l.tenant_id and j.id = l.accrual_job_id
+           where l.enrolment_id = ${enrolmentId} order by j.seq`,
+    );
+  const net = async (tx: Tx, enrolmentId: string) =>
+    (
+      await rows<{ base: string; amount: string; fixed: string }>(
+        tx,
+        sql`select sum(base_vnd) as base, sum(amount_vnd) as amount, coalesce(sum(fixed_vnd), 0) as fixed
+              from commission_line where enrolment_id = ${enrolmentId}`,
+      )
+    )[0];
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+  const voidPayment = (tx: Tx, paymentId: string) => tx.execute(sql`select * from app_void_payment(${paymentId}::uuid, 'Nhập sai (mẫu)')`);
+  const short = (l: SeqLine[]) => l.map((x) => [x.kind, x.base_vnd, x.amount_vnd, x.fixed_vnd]);
+
+  // #264's example at branch 2 (5 % and a fixed 100 000 per new enrolment): A 10 000 000 earns
+  // 600 000 (fixed 100 000), B 10 000 000 earns 500 000; refunds of 2 000 000 and 3 000 000, then A
+  // is voided. The salesperson nets 250 000 (B's 500 000 less half of it refunded), fixed 0.
+  const example = (accrueEachStep: boolean) =>
+    inRollback(ctx("owner"), async (tx) => {
+      const e = await newEnrolment(tx, B2, SALES);
+      await price(tx, B2, e, 40_000_000);
+      const step = async () => {
+        if (!accrueEachStep) return;
+        await as(tx, SYSTEM);
+        await accrue(tx);
+        await as(tx, ctx("owner"));
+      };
+      const [a] = await rows<{ payment_id: string }>(tx, record(e, 10_000_000, hoursAgo(4)));
+      await step();
+      await tx.execute(record(e, 10_000_000, hoursAgo(3)));
+      await step();
+      await refundNow(tx, e, 2_000_000);
+      await step();
+      await refundNow(tx, e, 3_000_000);
+      await step();
+      await voidPayment(tx, a.payment_id);
+      await as(tx, SYSTEM);
+      await accrue(tx);
+      const l = await bySeq(tx, e);
+      const [rule] = await rows<{ fixed_rule_id: string }>(
+        tx,
+        sql`select fixed_rule_id from commission_line where payment_id = ${a.payment_id} and kind = 'payment'`,
+      );
+      // Idempotent: a second run finds nothing to do and adds no line.
+      const again = await accrue(tx);
+      const after = await bySeq(tx, e);
+      return { l, rule: rule.fixed_rule_id, net: await net(tx, e), again, after };
+    });
+
+  it("#264's example: refunds take their share of the fixed amount and the void reverses only the rest", async () => {
+    const r = await example(false);
+    expect(short(r.l)).toEqual([
+      ["payment", "10000000", "600000", "100000"],
+      ["payment", "10000000", "500000", null],
+      ["refund", "-2000000", "-110000", "-10000"], // 2 000 000 of 20 000 000 paid
+      ["refund", "-3000000", "-165000", "-15000"], // 3 000 000 of 18 000 000 paid
+      ["payment_void", "-10000000", "-575000", "-75000"], // A's 500 000 percent part + the 75 000 fixed still held
+    ]);
+    expect(r.net).toEqual({ base: "5000000", amount: "250000", fixed: "0" });
+    // Refund lines name the rule of the payment line whose fixed amount they take back.
+    expect(r.l.filter((x) => x.fixed_vnd !== null).map((x) => x.fixed_rule_id)).toEqual([r.rule, r.rule, r.rule, r.rule]);
+    expect(r.again).toEqual([]);
+    expect(r.after).toEqual(r.l);
+  });
+
+  it("the result does not depend on when the job runs", async () => {
+    const eachStep = await example(true);
+    const once = await example(false);
+    expect(short(eachStep.l)).toEqual(short(once.l));
+    expect(eachStep.net).toEqual(once.net);
+  });
+
+  it("a void after a full refund reverses nothing again; the fixed amount is earned again only after the void", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      // Enrolment 1: A fully refunded, then voided, then C paid.
+      const e1 = await newEnrolment(tx, B2, SALES);
+      await price(tx, B2, e1, 40_000_000);
+      const [a] = await rows<{ payment_id: string }>(tx, record(e1, 10_000_000, hoursAgo(4)));
+      await refundNow(tx, e1, 10_000_000);
+      await voidPayment(tx, a.payment_id);
+      await tx.execute(record(e1, 5_000_000, hoursAgo(2)));
+      // Enrolment 2: A fully refunded, not voided, then D paid: A's line still stands.
+      const e2 = await newEnrolment(tx, B2, SALES);
+      await price(tx, B2, e2, 40_000_000);
+      await tx.execute(record(e2, 10_000_000, hoursAgo(4)));
+      await refundNow(tx, e2, 10_000_000);
+      await tx.execute(record(e2, 4_000_000, hoursAgo(2)));
+      await as(tx, SYSTEM);
+      await accrue(tx);
+      return { l1: short(await bySeq(tx, e1)), net1: await net(tx, e1), l2: short(await bySeq(tx, e2)) };
+    });
+    expect(r.l1).toEqual([
+      ["payment", "10000000", "600000", "100000"],
+      ["refund", "-10000000", "-600000", "-100000"],
+      ["payment_void", "0", "0", "0"], // nothing of A is still held (0055/0057 reversed the fixed 100 000 again)
+      ["payment", "5000000", "350000", "100000"], // A is voided: C earns the fixed amount
+    ]);
+    expect(r.net1).toEqual({ base: "5000000", amount: "350000", fixed: "100000" });
+    // A refund does not make the fixed amount earnable again (0055/0057: the fixed sum was 0, so D earned it).
+    expect(r.l2).toEqual([
+      ["payment", "10000000", "600000", "100000"],
+      ["refund", "-10000000", "-600000", "-100000"],
+      ["payment", "4000000", "200000", null],
+    ]);
+  });
+
+  it("after a void, the next payment's fixed amount is the one later refunds take their share of", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const e = await newEnrolment(tx, B2, SALES);
+      await price(tx, B2, e, 40_000_000);
+      const [a] = await rows<{ payment_id: string }>(tx, record(e, 10_000_000, hoursAgo(5)));
+      await refundNow(tx, e, 2_000_000);
+      await voidPayment(tx, a.payment_id);
+      const [c] = await rows<{ payment_id: string }>(tx, record(e, 10_000_000, hoursAgo(3)));
+      await refundNow(tx, e, 4_000_000);
+      await as(tx, SYSTEM);
+      await accrue(tx);
+      const [cRule] = await rows<{ fixed_rule_id: string }>(
+        tx,
+        sql`select fixed_rule_id from commission_line where payment_id = ${c.payment_id} and kind = 'payment'`,
+      );
+      const l = await bySeq(tx, e);
+      return { l: short(l), lastRule: l[l.length - 1].fixed_rule_id, cRule: cRule.fixed_rule_id, net: await net(tx, e) };
+    });
+    expect(r.l).toEqual([
+      ["payment", "10000000", "600000", "100000"],
+      ["refund", "-2000000", "-120000", "-20000"], // 2 000 000 of 10 000 000
+      ["payment_void", "-8000000", "-480000", "-80000"], // what is still held of A
+      ["payment", "10000000", "600000", "100000"], // A is voided: C earns the fixed amount
+      ["refund", "-5000000", "-300000", "-50000"], // 4 000 000 of 8 000 000 paid: half of C
+    ]);
+    expect(r.lastRule).toBe(r.cRule);
+    expect(r.net).toEqual({ base: "5000000", amount: "300000", fixed: "50000" });
+  });
+
+  it("paid_before_vnd has a lower bound only; the unassigned-payments index exists", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const [chk] = await rows<{ def: string }>(
+        tx,
+        sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'commission_accrual_job_paid_before_check'`,
+      );
+      const [idx] = await rows<{ def: string }>(
+        tx,
+        sql`select indexdef as def from pg_indexes where indexname = 'commission_accrual_job_tenant_branch_unassigned_idx'`,
+      );
+      return { chk: chk.def, idx: idx.def };
+    });
+    expect(r.chk).toMatch(/paid_before_vnd >= 1/);
+    expect(r.chk).not.toMatch(/999999999999/);
+    expect(r.idx).toMatch(/\(tenant_id, branch_id, created_at\) WHERE \(outcome = 'no_salesperson'::text\)/);
   });
 });
 
@@ -1148,5 +1315,68 @@ describe("rollback of 0055 (drizzle/down/0055_commission_referrals.sql)", () => 
     });
     if (out instanceof Error) throw out;
     expect(out).toEqual({ down: { tables: 0, outcome: 0, functions: 0 }, up: 8 });
+  });
+});
+
+describe("rollback of 0064 (drizzle/down/0064_commission_reversal_fix.sql)", () => {
+  const DIR = path.resolve(import.meta.dirname, "../../drizzle");
+  const src0057 = readFileSync(path.join(DIR, "0057_commission_rule_preview.sql"), "utf8");
+  const job0057 = /CREATE OR REPLACE FUNCTION app_commission_accrue_job\(p_job_id uuid\) RETURNS text[\s\S]*?AS \$\$([\s\S]*?)\$\$;/.exec(src0057)![1];
+  async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
+    const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+    let out: T | Error = new Error("not run");
+    try {
+      await s.begin(async (tx) => {
+        try {
+          out = await fn(tx);
+        } catch (e) {
+          out = e as Error;
+        }
+        throw new Rollback();
+      });
+    } catch (e) {
+      if (!(e instanceof Rollback)) throw e;
+    } finally {
+      await s.end({ timeout: 5 });
+    }
+    return out;
+  }
+  const state = async (tx: postgres.TransactionSql) =>
+    (
+      await tx<{ job_src: string; chk: string; idx: number }[]>`
+        select (select prosrc from pg_proc where proname = 'app_commission_accrue_job') as job_src,
+               (select pg_get_constraintdef(oid) from pg_constraint where conname = 'commission_accrual_job_paid_before_check') as chk,
+               (select count(*)::int from pg_indexes where indexname = 'commission_accrual_job_tenant_branch_unassigned_idx') as idx`
+    )[0];
+
+  it("refuses while a refund request's paid_before_vnd is above 0055's bound", async () => {
+    const err = await ownerRolledBack(async (tx) => {
+      await tx.unsafe(`ALTER TABLE refund NO FORCE ROW LEVEL SECURITY`); // the seed's refunds, read as the owner role
+      const [refund] = await tx<{ id: string; branch_id: string }[]>`select id, branch_id from refund where tenant_id = ${A.id} limit 1`;
+      await tx.unsafe(`ALTER TABLE commission_accrual_job NO FORCE ROW LEVEL SECURITY;
+                       ALTER TABLE commission_accrual_job DISABLE TRIGGER commission_accrual_job_guard;`);
+      await tx`insert into commission_accrual_job (tenant_id, branch_id, refund_id, event, paid_before_vnd)
+               values (${A.id}, ${refund.branch_id}, ${refund.id}, 'refund_recorded', 1000000000000)`;
+      await tx.unsafe(ROLLBACK_0064); // newest first: 0062, then 0064
+      return "ran";
+    });
+    expect((err as Error).message).toMatch(/resolve by hand before rolling back 0064/);
+  });
+
+  it("restores 0057's accrual job verbatim, the old check and no index; the up file restores them", async () => {
+    const out = await ownerRolledBack(async (tx) => {
+      const before = await state(tx);
+      await tx.unsafe(ROLLBACK_0064); // newest first: 0062, then 0064
+      const down = await state(tx);
+      await tx.unsafe(REAPPLY_0064); // 0064, then 0062
+      return { before, down, up: await state(tx) };
+    });
+    if (out instanceof Error) throw out;
+    expect(out.down.job_src).toBe(job0057);
+    expect(out.before.job_src).not.toBe(job0057);
+    expect(out.down.chk).toMatch(/999999999999/);
+    expect(out.down.idx).toBe(0);
+    expect(out.before.idx).toBe(1);
+    expect(out.up).toEqual(out.before);
   });
 });

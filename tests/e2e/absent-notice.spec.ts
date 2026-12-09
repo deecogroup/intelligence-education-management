@@ -5,6 +5,7 @@ import { todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { absentNoticesOf, auditEntriesOf, deleteRosterFixture, insertTimetableFixture, SEED, seedUser, type RosterFixture } from "./db";
 import { signIn } from "./sign-in";
+import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #98: the absent notice. The teacher saves attendance on the phone with one student
 // absent: one notice request is queued for that student only, and saving the same sheet again
@@ -18,7 +19,7 @@ const [T1] = A.records.schedule.teachers;
 const [starters] = A.records.courses;
 const isDesktop = (info: TestInfo) => info.project.name === "desktop";
 const NAMES = ["Học Viên Vắng An (Mẫu)", "Học Viên Vắng Bình (Mẫu)"];
-const freshPhone = () => `0100${String(900000 + Math.floor(Math.random() * 99999)).padStart(6, "0")}`;
+const freshPhone = uniqueFakePhone;
 
 /** Screenshots for the PR (SHOTS_DIR=/tmp/shots/98). */
 async function shot(page: Page, info: TestInfo, name: string, fullPage = true) {
