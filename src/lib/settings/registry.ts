@@ -703,6 +703,21 @@ export const TENANT_SETTINGS = {
     default: false,
   },
   /**
+   * Defaults row 189 (#164): which enrolments count toward the enrolment target on the sales dashboard:
+   * new ones and renewals, or new ones only. Read by the dashboard service; the database does not.
+   */
+  "sales.enrolment_target_counts": {
+    kind: "enum",
+    group: "sales",
+    defaultsRow: 189,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [164],
+    db: null,
+    options: ["new_and_renewal", "new_only"],
+    default: "new_and_renewal",
+  },
+  /**
    * Defaults row 36 (#151 AC4): salespeople may read the commission rules of their branches
    * (app_can_read_commission_rule, 0055). Off: owner, branch managers and accountants only.
    */

@@ -363,6 +363,24 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["commission/targets"]).toEqual({ action: "read", resource: "sales_targets" });
   });
 
+  it("sales dashboard (issue #164, defaults rows 68, 141, 190): owner, branch managers, accountants and own-row sales read; nobody writes; HR and teachers 403", () => {
+    expect(allowed("sales_dashboard", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("sales_dashboard", "write")).toEqual([]);
+    for (const role of ["hr", "teacher"] as const) {
+      expect(can(ctx(role), "read", "sales_dashboard", X)).toBe(false);
+      expect(() => authorize(ctx(role), "read", "sales_dashboard", X)).toThrow(ForbiddenError);
+    }
+    for (const role of ["owner", "branch_manager", "accountant", "sales"] as const) expect(can(ctx(role), "write", "sales_dashboard", X)).toBe(false);
+    for (const role of ["branch_manager", "accountant"] as const) expect(can(ctx(role), "read", "sales_dashboard", Y)).toBe(false);
+    expect(can(ctx("owner"), "read", "sales_dashboard", Y)).toBe(true);
+    // Sales read `own` figures only: a subject is required, it must be themselves, and ownRows never stands in.
+    expect(() => authorize(ctx("sales"), "read", "sales_dashboard", X)).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("sales"), "read", "sales_dashboard", X, { ownRows: true })).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("sales"), "read", "sales_dashboard", X, { subjectUserId: ctx("sales").userId })).not.toThrow();
+    expect(() => authorize(ctx("sales"), "read", "sales_dashboard", X, { subjectUserId: "00000000-0000-4000-8000-0000000000ff" })).toThrow(ForbiddenError);
+    expect(STAFF_SECTION_PERMISSIONS["commission/dashboard"]).toEqual({ action: "read", resource: "sales_dashboard" });
+  });
+
   it("unassigned commission payments (issue #152, defaults rows 165, 168): owner, branch managers and accountants of the branch read; nobody writes; sales, HR and teachers 403", () => {
     expect(allowed("commission_unassigned", "read")).toEqual(["owner", "branch_manager", "accountant"]);
     expect(allowed("commission_unassigned", "write")).toEqual([]);

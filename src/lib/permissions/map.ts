@@ -173,6 +173,12 @@ export const PERMISSION_RESOURCES = [
    * allowed" and authorizeSalesTargetWrite() reads the setting. HR and teachers: none.
    */
   "sales_targets",
+  /**
+   * Sales dashboard (issue #164, defaults rows 68, 141, 190): target vs actual, pipeline, conversion and
+   * rank. Read: owner all, branch managers and accountants their branches, sales `own` (pass
+   * `subjectUserId`; they never see another person's figures). Nobody writes. HR and teachers: none.
+   */
+  "sales_dashboard",
   /** Staff accounts, roles and branch assignments. */
   "users",
 ] as const;
@@ -380,6 +386,10 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
     write: { owner: "all", branch_manager: "branch" },
   },
+  sales_dashboard: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
+    write: {},
+  },
   users: { read: OWNER_ONLY, write: OWNER_ONLY },
 };
 
@@ -392,7 +402,7 @@ export type PermissionContext = {
 };
 
 /** Resources where `ownRows` cannot stand in for the row's owner: pay and commission. */
-const OWN_ROWS_FORBIDDEN: ReadonlySet<PermissionResource> = new Set<PermissionResource>(["teacher_pay", "commission", "commission_statements", "sales_targets"]);
+const OWN_ROWS_FORBIDDEN: ReadonlySet<PermissionResource> = new Set<PermissionResource>(["teacher_pay", "commission", "commission_statements", "sales_targets", "sales_dashboard"]);
 
 export type PermissionTarget = {
   /**
