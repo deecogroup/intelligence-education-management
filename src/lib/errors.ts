@@ -76,6 +76,7 @@ export const ERROR_CODES = [
   "classes.teacher_not_at_branch",
   "classes.teacher_inactive",
   "classes.room_inactive",
+  "class.room_double_booked",
   "classes.schedule_locked",
   "classes.status_locked",
   // Class roster (#39)
@@ -373,6 +374,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "classes.teacher_not_at_branch": 422,
   "classes.teacher_inactive": 422,
   "classes.room_inactive": 422,
+  "class.room_double_booked": 409,
   "classes.schedule_locked": 409,
   "classes.status_locked": 409,
   "classes.class_closed": 409,

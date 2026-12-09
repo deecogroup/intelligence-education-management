@@ -174,6 +174,10 @@ function guardFailure(e: unknown): Result<never> | null {
     const hit = byMessage.find(([m]) => c.message === m);
     if (hit) return fail(hit[2], { fields: { [hit[1]]: hit[2] } });
   }
+  // 0086: a session of this class would overlap another session or a room booking in the room.
+  if (c.code === "23P01" && c.constraint_name === "room_double_booking") {
+    return fail("class.room_double_booked", { fields: { roomId: "class.room_double_booked" } });
+  }
   if (c.code === "23505" && c.constraint_name === "class_tenant_branch_code_key") {
     return fail("classes.code_taken", { fields: { code: "classes.code_taken" } });
   }
@@ -434,6 +438,24 @@ export async function createClass(deps: ClassDeps, ctx: PermissionContext, raw: 
         })
         .returning({ id: schoolClass.id });
       await sp.insert(classPattern).values(patternRows(ctx, { id: row.id, branchId: input.branchId }, input.slots, timeZone));
+      await writeAudit(sp, {
+        action: "class.created",
+        entityType: "class",
+        entityId: row.id,
+        branchId: input.branchId,
+        metadata: {
+          courseId: input.courseId,
+          teacherId: input.teacherId,
+          roomId: input.roomId,
+          startDate: input.startDate,
+          maxSize: input.maxStudents,
+          minToOpen: input.minStudents,
+          slots: input.slots.length,
+        },
+        request: deps.request,
+      });
+      // #38 AC1-AC3: the sessions and the planned end date, in the same transaction (audited after the class).
+      await (deps.sessions ?? classSessionHooks).regenerate(sp, ctx, { classId: row.id, reason: "created", request: deps.request });
       return row.id;
     });
   } catch (e) {
@@ -441,24 +463,6 @@ export async function createClass(deps: ClassDeps, ctx: PermissionContext, raw: 
     if (known) return known;
     throw e;
   }
-  await writeAudit(tx, {
-    action: "class.created",
-    entityType: "class",
-    entityId: id,
-    branchId: input.branchId,
-    metadata: {
-      courseId: input.courseId,
-      teacherId: input.teacherId,
-      roomId: input.roomId,
-      startDate: input.startDate,
-      maxSize: input.maxStudents,
-      minToOpen: input.minStudents,
-      slots: input.slots.length,
-    },
-    request: deps.request,
-  });
-  // #38 AC1-AC3: the sessions and the planned end date, in the same transaction (audited after the class).
-  await (deps.sessions ?? classSessionHooks).regenerate(tx, ctx, { classId: id, reason: "created", request: deps.request });
   return ok({ id, overRoomCapacity: refs.roomCapacity !== null && input.maxStudents > refs.roomCapacity });
 }
 

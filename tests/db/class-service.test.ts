@@ -225,6 +225,25 @@ describe("create", () => {
     expect(seen.inactiveRoom).toEqual({ ok: false, error: { code: "classes.room_inactive", fields: { roomId: "classes.room_inactive" } } });
   });
 
+  it("0086: a class whose sessions would overlap another class in the same room is refused as class.room_double_booked on roomId, and nothing is written", async () => {
+    const owner = ctx("owner");
+    const slots = [{ weekday: 5, startTime: "18:00", endTime: "19:30" }];
+    const seen = await rolledBack(owner, async (tx) => {
+      const first = await createClass({ tx }, owner, newClass({ code: "KT-07", slots }));
+      const second = await createClass({ tx }, owner, newClass({ code: "KT-08", slots: [{ weekday: 5, startTime: "19:00", endTime: "20:00" }] }));
+      return {
+        first,
+        second,
+        written: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class where code = 'KT-08'`)).n,
+        sessions: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class_session where class_id not in (select id from class)`)).n,
+      };
+    });
+    expect(seen.first).toMatchObject({ ok: true });
+    expect(seen.second).toEqual({ ok: false, error: { code: "class.room_double_booked", fields: { roomId: "class.room_double_booked" } } });
+    expect(seen.written).toBe(0);
+    expect(seen.sessions).toBe(0);
+  });
+
   it("sales create classes at their branch (2) only; another branch is 403", async () => {
     const sales = ctx("sales"); // branch 2
     const seen = await rolledBack(sales, async (tx) => ({
