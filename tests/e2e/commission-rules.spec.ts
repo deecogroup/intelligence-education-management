@@ -6,7 +6,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, clearSettings, commissionRulesWithPercent, deleteCommissionRulesWithPercent, insertCommissionRuleFixture, putSetting, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
 
-// Settings → Commission rules (issue #151, defaults rows 9, 36, 143) on the seeded fake center A, at 375 px and
+// Settings → Commission rules (issue #151, defaults rows 9, 36, 144) on the seeded fake center A, at 375 px and
 // 1280 px. The phone and desktop projects share the center, so each uses its own rule scope and percent and
 // removes what it made. The seeded rules (5 % at both branches, a fixed amount at branch 2) are never changed.
 // - AC1, AC2, AC3: the owner adds a percent rule for new (or renewal) enrolments from next month, sees the

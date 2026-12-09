@@ -837,6 +837,7 @@ describe("commission accrual (AC4, #152, defaults rows 9, 120, 140)", () => {
                            values (${A.id}, ${B2}, 'percent', 100, '2099-01-01')`);
       // The seeded student of PAY2 already has an enrolment: a second one is a renewal.
       const student = A.records.enrolments.find((x) => x.id === PAY2.enrolmentId)!.studentId;
+      await setting(tx, "payments.overdue_blocks_enrolment", false); // seeded students can be overdue; the #120 block is not tested here
       const [renewal] = await rows<{ id: string }>(
         tx,
         sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, salesperson_user_id)

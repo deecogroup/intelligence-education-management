@@ -355,6 +355,7 @@ describe("a branch transfer (AC2, AC3)", () => {
 
   it("a student with another active enrolment at the old branch cannot move until it is transferred or ended", async () => {
     await inRollback(ctx("owner"), async (tx) => {
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'payments.overdue_blocks_enrolment', 'false'::jsonb)`); // seeded student is overdue; the #120 block is not tested here
       const other = A.records.enrolments.find((e) => e.branchId === B1 && e.id !== E1.id && e.studentId !== E1.studentId)!;
       await tx.execute(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source) values (${A.id}, ${B1}, ${E1.studentId}, ${other.courseId}, ${TODAY}, 'manual')`);
       expect(await transfer(tx, ctx("owner"), body(E1.id, { toBranchId: B2 }))).toMatchObject({ ok: false, error: { code: "transfers.other_active_enrolments" } });

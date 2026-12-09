@@ -3908,17 +3908,137 @@ amount may then go to the other payment of the enrolment, and a refund handled f
 count that payment's line. Accepted (payments of one enrolment are recorded one at a time by
 people) rather than serialising every payment on a lock.
 
+### Migrated: overdue tuition blocks new enrolments (issue #120, `drizzle/0056_overdue_enrolment_block.sql`)
+
+Journal idx 53, tag `0056_overdue_enrolment_block` (`when` 1796749000000, after
+`0055_commission_referrals`; snapshot `0056_snapshot.json` chained after `0055_snapshot.json`).
+Independent of 0055 (no shared function or constraint): 0055 adds no audit action and does not
+replace `app_audit_action_category`. Tests that roll back 0055 or older roll 0057 and 0056 back
+first (`ROLLBACK_0055` in `tests/db/rollback-0055.ts`, after `dropAuditRowsOutside`).
+Drizzle-visible: the audit action `enrolment.overdue_override` only. No table or column. Rollback:
+`drizzle/down/0056_overdue_enrolment_block.sql` (refuses while override entries exist; restores
+the 0050 `app_audit_action_category` verbatim and the 0050 action list). Defaults rows 4 and 143.
+
+**One overdue rule.** "Overdue" is `app_tuition_overdue_rows` (0050; defaults row 4, setting
+`payments.overdue_grace_days`). Nothing in 0056 restates it.
+
+| Object | Kind | What it does |
+|---|---|---|
+| `app_overdue_blocks_enrolment()` | SQL reader, EXECUTE for iem_app | setting `payments.overdue_blocks_enrolment`, JSON boolean, default true (row 143); 22023 on a malformed value |
+| `app_student_overdue(student_id uuid) -> (overdue_vnd bigint, overdue_since date, overdue_count int)` | SECURITY INVOKER, EXECUTE for iem_app | the rule summed over the student's active enrolments; one row when something is overdue, none otherwise. Tuition roles of the branch only (owner, branch manager, accountant, sales); HR, teachers, other branches and centers get no row |
+| `enrolment_overdue_guard` | BEFORE INSERT trigger on `enrolment`, SECURITY INVOKER | see below |
+| `app_audit_action_category` | replaced | `enrolment.overdue_override` is a tuition entry (0034 restricted read) |
+
+**The guard.** Skipped at once when `current_user` is `iem_owner` (the migration role, owner of
+every SECURITY DEFINER function: the only definer that inserts enrolments is
+`app_transfer_enrolment`, owner or branch manager only; plus seed and maintenance), or when the
+statement runs as `iem_app` and the caller may not create enrolments
+(`app_can_write_student_records()` false; they keep the 0021 row-security error). Any other
+database role is checked in full, so the bypass fails closed (PR 265 review; until then it tested
+`current_user <> 'iem_app'`). Otherwise it applies when the setting is on and
+`app_student_overdue(NEW.student_id)` returns a row, and refuses with **23514
+`enrolment_overdue_block`** unless the caller is the owner or a branch manager holding
+`NEW.branch_id` and:
+
+- `source = 'manual'` (enrol service, renewals included): `audit_log` has an
+  `enrolment.overdue_override` entry with: actor = this user, `entity_type = 'student'`,
+  `entity_id = NEW.student_id`, `branch_id = NEW.branch_id`, `data.courseId = NEW.course_id`, a
+  `data.reasonCode`, and `occurred_at = transaction_timestamp()` (written in this transaction;
+  holds inside savepoints too). A salesperson who writes such an entry is still refused. **One
+  entry admits every matching insert of the same transaction** (same user, student, course and
+  branch): the guard checks for an entry, it does not consume it. The enrol service inserts one
+  enrolment per transaction, so one override = one enrolment in practice; a future caller that
+  inserts several enrolments for one student and course in one transaction must write one entry
+  per decision itself.
+- `source = 'import'` (#30 enrolment import): no override entry. The owner's or branch manager's
+  import of historical records is traced by `import.committed` (actor, job, counts) and by each
+  enrolment's `import_job_id`, which already says who brought the row in and when; a per-row
+  override entry would add nothing an auditor cannot get from the job. A salesperson's import of a
+  student who is overdue is refused like a hand-made enrolment (PR 265 review, blocker B1: sales
+  may run imports, and the import must not bypass the block). "Overdue" is read from the
+  enrolments already in the database, including those written earlier in the same import
+  (instalments come after their enrolment, so a file's own rows rarely matter). The import
+  service is to report the 23514 as a row error (slice A).
+
+Exempt by design (row 143): transfers (`app_transfer_enrolment`, a definer, owner or branch
+manager only, via the `iem_owner` bypass). Payment import (#87) creates no enrolment. AC3:
+nothing but `enrolment` INSERT reads the guard; `class_enrolment`, attendance, pauses, rosters
+and the portal are untouched (tested).
+
+**`overdue_count` counts enrolments**, not instalments: it is the number of the student's active
+enrolments with something overdue (`app_tuition_overdue_rows` returns one row per overdue
+enrolment). UI copy must say "enrolments" (`overdueCount` in the service and the audit entry
+has the same meaning).
+
+Known limit: overdue figures are read with the caller's rights. A student's active enrolments
+are always at the student's branch (`enrolment_student_branch_guard`, 0004; a branch transfer
+first ends the others, 0050), which every caller allowed to enrol there can read, so nothing is
+missed today. If students ever keep active enrolments at two branches, revisit.
+
+**Contract for the #120 service** (`src/features/enrolments/service.ts`, slice A).
+
+Permission resource to add (`src/lib/permissions/map.ts` and `roles.md`):
+`overdue_override`, read and write `{ owner: "all", branch_manager: "branch" }`. Sales, the
+accountant, HR and teachers: none. Same roles as the guard.
+
+Reader (`src/modules/records/overdue.ts`):
+
+```ts
+export type StudentOverdue = { overdueVnd: number; overdueSince: string /* YYYY-MM-DD */; overdueCount: number };
+/** app_student_overdue; null when nothing is overdue or the caller reads no tuition there. */
+export async function getStudentOverdue(tx: Tx, studentId: string): Promise<StudentOverdue | null>;
+```
+
+`enrolOptions` adds `overdue: StudentOverdue | null` (null when the setting is off, read with
+`getTenantSettings()`) and `canOverrideOverdue: boolean` (`can(ctx, "write", "overdue_override",
+student.branchId)`). Sales read the amount legitimately: they read tuition at their branch
+(roles.md), and `app_student_overdue` gives them nothing they could not already see.
+
+`createEnrolmentSchema` adds `overdueOverride: z.strictObject({ reasonCode:
+z.enum(OVERDUE_OVERRIDE_REASON_CODES) }).optional()`. In `createEnrolment`, after the student
+lock, the course and price checks and the duplicate warning, before the insert:
+
+1. If the setting is on and `getStudentOverdue()` returns a row:
+   - no `overdueOverride`: return `fail("enrolments.overdue_blocked", { meta: { overdueVnd,
+     overdueSince, overdueCount, canOverride } })` (409; the form shows the Vietnamese block
+     message with the amount, and the override dialog when `canOverride`);
+   - `overdueOverride` given but the caller lacks `overdue_override` write at the branch:
+     `fail("auth.forbidden")` (403, audited as `permission.denied` by the entry point);
+   - otherwise `writeAudit(tx, { action: "enrolment.overdue_override", entityType: "student",
+     entityId: student.id, branchId: student.branchId, metadata: { courseId, overdueVnd,
+     overdueSince, overdueCount, reasonCode } })` **before** the enrolment insert.
+2. Insert as today; `enrolment.created` metadata gains `overdueOverridden: boolean`.
+3. If the insert still fails with constraint `enrolment_overdue_block` (something fell overdue
+   between the read and the insert, or the setting was turned on): return
+   `fail("enrolments.overdue_blocked")` without amounts (the transaction is aborted; the user
+   reloads and sees the figure).
+4. An `overdueOverride` sent when nothing is overdue is ignored (no audit entry).
+
+New error code: `enrolments.overdue_blocked` (409) in `src/lib/errors.ts` and `messages/vi.json`.
+Reason labels (glossary, ux-content): `payment_promised`, `paid_not_recorded`,
+`manager_decision`, `other`. The setting's label and help are in `messages/vi.json`
+(`centerRules.payments.overdue_blocks_enrolment`; ux-content to review).
+
+Tests: `tests/db/overdue-enrolment-block.test.ts` (reader per role, sales blocked even with a
+self-written entry, branch manager needs the exact entry, owner too, other roles and branches
+keep row security, setting off and malformed, sales import of an overdue student refused while
+the owner's and a branch manager's go through without an entry, transfers exempt, the bypass is
+`iem_owner` only, AC3, rollback);
+`tests/db/tenant-settings.test.ts` probes the reader. Tests that enrol seeded students (the seed
+has overdue instalments) and are not about the block turn the setting off in their transaction,
+or import as the owner (`tests/db/enrolment-import.test.ts`, `tests/db/import-undo.test.ts`: the
+seed's left branch-2 student is overdue).
+
 ### Migrated: commission rule preview (issue #151, `drizzle/0057_commission_rule_preview.sql`)
 
-Journal idx 53, tag `0057_commission_rule_preview` (`when` 1796750000000, after
-`0055_commission_referrals`; snapshot `0057_snapshot.json` chained after `0055_snapshot.json`;
-0056 is another branch's number). Drizzle-visible: the audit action list (three new actions) and two
+Journal idx 54, tag `0057_commission_rule_preview` (`when` 1796750000000, after
+`0056_overdue_enrolment_block`; snapshot `0057_snapshot.json` chained after `0056_snapshot.json`). Drizzle-visible: the audit action list (three new actions) and two
 unique indexes on `commission_rule`. Everything else is hand-written. Rollback
 `drizzle/down/0057_commission_rule_preview.sql` refuses while `audit_log` holds a
-`commission_rule.*` entry, restores 0055's `app_commission_accrue_job` and 0050's audit list and
-`app_audit_action_category` verbatim, and drops the functions and indexes below. Rolling back 0055
-or older in a test rolls 0057 back first (`tests/db/rollback-0057.ts`, included in
-`ROLLBACK_0055`). Tested in `tests/db/commission-rules.test.ts`; `tests/db/commission.test.ts`
+`commission_rule.*` entry, restores 0055's `app_commission_accrue_job` and 0056's audit list and
+`app_audit_action_category` verbatim (0057's are 0056's plus the `commission_rule` family), and drops
+the functions and indexes below. Rolling back 0056 or older in a test rolls 0057 back first
+(`ROLLBACK_0057` in `tests/db/rollback-0057.ts`; `ROLLBACK_0055` runs 0057, 0056, then 0055). Tested in `tests/db/commission-rules.test.ts`; `tests/db/commission.test.ts`
 (accrual) runs unchanged against the new job body.
 
 **Decision: branch managers read the commission rules of their branches, read-only** (defaults row
@@ -3934,7 +4054,7 @@ preview and the statement build (#153); a rule change is made in these functions
 |---|---|---|
 | `app_commission_rule_pick(p_branch_id uuid, p_kind text, p_course_id uuid, p_enrolment_kind text, p_month date)` | `commission_rule` (all NULL when nothing matches) | `p_kind` `percent` or `fixed_per_enrolment`, else 22023 `commission_rule_pick_kind`. Valid in the month, course rule over all-course rule, new/renewal over `any`, latest `from_month`, then `created_at` desc, id. INVOKER (the caller's policies decide which rules exist), STABLE, pinned `search_path`, EXECUTE to the app. plpgsql because an SQL function cannot raise. |
 | `app_commission_percent_vnd(p_amount_vnd bigint, p_percent_bp integer)` | `bigint` | Half up to the đồng (`numeric(20, 0)`), the 0055 job's expression. IMMUTABLE. |
-| `app_commission_tier_bonus(p_branch_id uuid, p_month date, p_revenue_vnd bigint)` | `TABLE(rule_id uuid, threshold_vnd bigint, bonus_vnd bigint)`, 0 or 1 row | Active tier set = the branch's `tier_bonus` rules valid in the month with the latest `from_month` among them (a newer set replaces the whole older one). The tier with the highest `threshold_vnd` at or below the revenue; bonus = `amount_vnd`, or `percent_bp` of the **whole** month revenue. One tier only. No row when revenue <= 0 or below every threshold (defaults row 144). INVOKER, STABLE. |
+| `app_commission_tier_bonus(p_branch_id uuid, p_month date, p_revenue_vnd bigint)` | `TABLE(rule_id uuid, threshold_vnd bigint, bonus_vnd bigint)`, 0 or 1 row | Active tier set = the branch's `tier_bonus` rules valid in the month with the latest `from_month` among them (a newer set replaces the whole older one). The tier with the highest `threshold_vnd` at or below the revenue; bonus = `amount_vnd`, or `percent_bp` of the **whole** month revenue. One tier only. No row when revenue <= 0 or below every threshold (defaults row 145). INVOKER, STABLE. |
 | `app_commission_preview(p_branch_id uuid, p_month date, p_course_id uuid, p_enrolment_kind text, p_amount_vnd bigint, p_first_payment boolean, p_month_revenue_vnd bigint)` | `TABLE(rule_id uuid, kind text, course_id uuid, enrolment_kind text, from_month date, to_month date, outcome text, commission_vnd bigint)` | #151 AC2. One row per rule of the branch valid in `p_month`. See below. INVOKER, STABLE, EXECUTE to the app. |
 
 `app_commission_accrue_job` keeps 0055's body except the marked lines: its two rule queries call
@@ -3978,7 +4098,7 @@ checks the setting again); write owner only.
 Center-wide rules are stored once per branch (ADR 0006 §2): "all branches" writes one row per
 branch in one transaction with one audit entry per row. A change is a new rule from a chosen month
 plus `to_month` on the old one (#151 AC3; `commission_rule_guard` refuses any other update). The
-month a rule may start: defaults row 143 (checked in the service, not the database). Deleting is
+month a rule may start: defaults row 144 (checked in the service, not the database). Deleting is
 for unused rules only (foreign keys from lines and statements answer 23503: "in use, end it
 instead"). Approved statements never change: lines keep their rule ids and rates.
 

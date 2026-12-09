@@ -37,6 +37,9 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
       if (sqlState(e) === "23503" && LESSON_IN_USE.has(constraintName(e) ?? "")) return errorResponse("import.lessons_taught");
       // Payment imports (#87): an enrolment removed or moved since the check (rolled back): check again.
       if (sqlState(e) === "23503" && constraintName(e) === PAYMENT_IMPORT_DB_ERRORS.enrolmentNotFound) return errorResponse("import.check_changed");
+      // Enrolment imports (#120): a student became overdue after the check and the importer is not
+      // the owner or a branch manager (enrolment_overdue_block, rolled back): check again.
+      if (sqlState(e) === "23514" && constraintName(e) === "enrolment_overdue_block") return errorResponse("import.overdue_blocked");
       // The role or branch right changed under the commit (the database checked it again).
       if (sqlState(e) === "42501" && constraintName(e) === PAYMENT_IMPORT_DB_ERRORS.role) return errorResponse("auth.forbidden");
       // Lost a race (a code or a parent phone saved by someone else meanwhile, a serialization

@@ -7,7 +7,7 @@ import { checkCommissionRulesPage } from "@/features/commission-rules/page-acces
 import { listCommissionRules } from "@/features/commission-rules/service";
 import { CommissionRulesView } from "./commission-rules-view";
 
-// Settings → Commission rules (issue #151, defaults rows 9, 36, 143, 144). The owner adds, ends and
+// Settings → Commission rules (issue #151, defaults rows 9, 36, 144, 145). The owner adds, ends and
 // deletes rules; accountants and branch managers read the rules of their branches; sales only when the
 // center allows it; HR and teachers are refused. Desktop-first, usable at 375 px.
 export default function CommissionRulesPage() {

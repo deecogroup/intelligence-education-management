@@ -1,5 +1,5 @@
 // Commission rules screen and preview, database side (issue #151, drizzle/0057_commission_rule_preview.sql;
-// defaults rows 9, 36, 140, 143, 144). Runs as the APP role (iem_app) against the seed
+// defaults rows 9, 36, 140, 144, 145). Runs as the APP role (iem_app) against the seed
 // (scripts/db/seed-data.mts): tenant A, the branch manager works at branch 1, sales at branch 2,
 // accountant, HR and teacher at both; a 5 % rule at both branches from 2026-01 and a fixed 100 000
 // per new enrolment at branch 2. Every case rolls back.
@@ -265,7 +265,7 @@ describe("app_commission_preview: readers and validation (#151 AC4, defaults row
 
 // ===== Tier bonus ================================================================================
 
-describe("app_commission_tier_bonus (#153, defaults row 144)", () => {
+describe("app_commission_tier_bonus (#153, defaults row 145)", () => {
   it("uses the latest tier set only and the highest tier reached; percent of the whole month revenue", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const old1m = await rule(tx, { branch: B1, kind: "tier_bonus", threshold: 1_000_000, vnd: 999, from: "2026-06-01" });

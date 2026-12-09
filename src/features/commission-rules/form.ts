@@ -1,4 +1,4 @@
-// Commission rules (issue #151, defaults rows 9, 36, 66, 143, 144): the input schemas of the server
+// Commission rules (issue #151, defaults rows 9, 36, 66, 144, 145): the input schemas of the server
 // actions and the pure rules the screen and the service share. No I/O: imported by the client
 // view and the service. The database (migrations 0055 and 0057) is the real control.
 //

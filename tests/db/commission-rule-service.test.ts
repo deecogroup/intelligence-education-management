@@ -2,7 +2,7 @@
 // deleteCommissionRule and previewCommission against the seeded database as the APP role. Every test runs in a
 // transaction that is rolled back. The database rules themselves (functions, uniqueness, policies) are in
 // commission-rules.test.ts; here: who may do what (403 before anything is looked up, sales through the setting),
-// the month rule (defaults row 143), one row per branch, replacing, ending, deleting, the audit entries and that a
+// the month rule (defaults row 144), one row per branch, replacing, ending, deleting, the audit entries and that a
 // preview of an unsaved rule keeps nothing.
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -134,7 +134,7 @@ describe("who may read the rules (AC4, defaults row 36)", () => {
   });
 });
 
-describe("createCommissionRules (AC1, AC3, defaults row 143)", () => {
+describe("createCommissionRules (AC1, AC3, defaults row 144)", () => {
   it("writes one row per branch with one audit entry each, from the current month or later", async () => {
     const r = await inRollback(OWNER, async (tx) => {
       const made = ok(await create(tx, { branchIds: [B1, B2], fromMonth: THIS, rule: percent(1234) }));

@@ -1,5 +1,5 @@
 // Commission rules (issue #151, slice D; architecture.md "Migrated: commission rule preview";
-// defaults rows 9, 36, 66, 140, 143, 144). Rules:
+// defaults rows 9, 36, 66, 140, 144, 145). Rules:
 // - Who (AC4): the owner adds, ends and deletes rules (permission map `commission_rules`, database:
 //   commission_rule_* policies); accountants and branch managers read the rules of their branches;
 //   sales read only when `commission.sales_see_rules` is on (authorizeCommissionRules); HR and teachers
@@ -8,7 +8,7 @@
 // - AC1: a rule is one row per branch ("all branches" writes one row per branch in one transaction, one
 //   audit entry per row): percent of each payment, a fixed amount per enrolment, or a tier set (every
 //   tier from the same month). Optional filters: one course, new or renewal enrolment.
-// - AC3 (defaults row 143): a change is a new rule from a chosen month plus an end month on the old one;
+// - AC3 (defaults row 144): a change is a new rule from a chosen month plus an end month on the old one;
 //   the month may be the current one, never earlier. A rule is immutable but for its end month
 //   (commission_rule_guard), and a rule a commission line or statement uses cannot be deleted, so
 //   commission already worked out keeps the rate it used.
@@ -268,7 +268,7 @@ async function applyCreate(deps: CommissionRuleDeps, ctx: PermissionContext, inp
   const fromMonth = input.fromMonth;
   for (const b of branchIds) await authorizeCommissionRules(tx, ctx, "write", b);
 
-  // Defaults row 143: from the current month at the earliest; checked here, not in the database.
+  // Defaults row 144: from the current month at the earliest; checked here, not in the database.
   const { today } = await tenantToday(deps, ctx.tenantId);
   if (fromMonth < monthOf(today)) return fail("validation.invalid", { fields: { fromMonth: "commission_rule.month_in_past" } });
 
