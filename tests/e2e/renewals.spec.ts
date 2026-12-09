@@ -3,6 +3,8 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import {
+  auditEntriesTagged,
+  auditMarker,
   deleteRenewalFixture,
   followUpTasksOf,
   insertRenewalFixture,
@@ -13,7 +15,7 @@ import {
   seedUser,
   type RenewalFixture,
 } from "./db";
-import { signIn } from "./sign-in";
+import { signIn, signInTagged } from "./sign-in";
 
 
 // Renewal list and renewal rule (issue #127) on the seeded fake center A, at 375 px and 1280 px.
@@ -338,5 +340,52 @@ test("the rule page: sales and the accountant read it but cannot change it; the 
     await expect(p.getByTestId("renewal-rule-read-only")).toHaveCount(0);
   } finally {
     await ctx.close();
+  }
+});
+
+test("each load of the renewal list writes exactly one renewal.list_viewed entry (issue #314)", async ({ browser, baseURL }, info) => {
+  test.setTimeout(120_000);
+  const f = await fixture(info, B1.id, seedUser(A, "owner").id);
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", ua, info.project.use.viewport ?? null);
+  const count = async () => (await auditEntriesTagged(A, "renewal.list_viewed", ua, since)).length;
+  try {
+    await page.goto(listUrl(baseURL, "?salesperson=any"));
+    await expect(row(page, f.name)).toHaveCount(1);
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(1);
+    await page.reload();
+    await expect(row(page, f.name)).toHaveCount(1);
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(2);
+  } finally {
+    await context.close();
+  }
+});
+
+// KNOWN BUG, reported on issue #314: the renewal dialogs call router.refresh() after the write, and
+// that refresh is a plain GET of the list (no next-action header), so marking lost writes a second
+// renewal.list_viewed. test.fail() turns red when it is fixed: then drop it.
+test.fail("marking a renewal lost refreshes the list without a new renewal.list_viewed entry (issue #314)", async ({ browser, baseURL }, info) => {
+  test.setTimeout(120_000);
+  const f = await fixture(info, B1.id, seedUser(A, "owner").id);
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", ua, info.project.use.viewport ?? null);
+  try {
+    await page.goto(listUrl(baseURL, "?salesperson=any"));
+    await expect(row(page, f.name)).toHaveCount(1);
+    await page.waitForTimeout(700);
+    await row(page, f.name).getByTestId("renewal-lost").click();
+    const lost = page.getByTestId("renewal-lost-dialog");
+    await lost.getByTestId("renewal-lost-reason").selectOption("price");
+    await lost.getByTestId("renewal-submit").click();
+    await expect(lost).toHaveCount(0);
+    await expect(row(page, f.name)).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    expect(await auditEntriesTagged(A, "renewal.list_viewed", ua, since)).toHaveLength(1);
+  } finally {
+    await context.close();
   }
 });

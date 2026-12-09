@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, SEED, seedUser } from "./db";
-import { signIn } from "./sign-in";
+import { auditEntriesOf, auditEntriesTagged, auditMarker, SEED, seedUser } from "./db";
+import { signIn, signInTagged } from "./sign-in";
 import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #33: office staff add and edit a student, their parents and consent, at 375 px and
@@ -154,5 +154,54 @@ test("the accountant reads profiles but cannot add or edit", async ({ page, base
   for (const path of ["/staff/students/new", `/staff/students/${s.id}/edit`]) {
     await page.goto(centerUrl(baseURL, CENTER_A.label, path));
     await expect(page.getByText("Bạn không có quyền xem trang này")).toBeVisible();
+  }
+});
+
+test("opening the edit page writes exactly one student.viewed entry per load (issue #314)", async ({ browser, baseURL }) => {
+  const info = test.info();
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const name = `Học Viên Nhật Ký ${info.project.name === "phone" ? "P" : "D"}${Date.now() % 100000} (Mẫu)`;
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", ua, info.project.use.viewport ?? null);
+  try {
+    await addStudent(page, baseURL, name, freshPhone());
+    await page.getByRole("button", { name: "Lưu" }).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    const studentId = page.url().split("/").pop()!;
+    const count = async () => (await auditEntriesTagged(A, "student.viewed", ua, since)).filter((e) => e.entity_id === studentId).length;
+    await page.waitForTimeout(700);
+    // The profile the save redirected to; its count is its own test below (router.refresh() after router.push()).
+    const afterCreate = await count();
+    await page.goto(`${page.url()}/edit`);
+    await expect(page.locator("select[name=messageRecipient]").filter({ visible: true })).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(afterCreate + 1);
+    await page.reload();
+    await expect(page.locator("select[name=messageRecipient]").filter({ visible: true })).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(afterCreate + 2);
+  } finally {
+    await context.close();
+  }
+});
+
+// KNOWN BUG, reported on issue #314: student-form.tsx calls router.refresh() right after
+// router.push(profile), and the refresh is a second GET of the profile (no next-action header), so
+// a save writes two student.viewed entries. test.fail() turns red when it is fixed: then drop it.
+test.fail("saving a new student lands on the profile with exactly one student.viewed entry (issue #314)", async ({ browser, baseURL }) => {
+  const info = test.info();
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const name = `Học Viên Lưu Một Lần ${info.project.name === "phone" ? "P" : "D"}${Date.now() % 100000} (Mẫu)`;
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", ua, info.project.use.viewport ?? null);
+  try {
+    await addStudent(page, baseURL, name, freshPhone());
+    await page.getByRole("button", { name: "Lưu" }).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    const studentId = page.url().split("/").pop()!;
+    await page.waitForTimeout(1000);
+    expect((await auditEntriesTagged(A, "student.viewed", ua, since)).filter((e) => e.entity_id === studentId)).toHaveLength(1);
+  } finally {
+    await context.close();
   }
 });

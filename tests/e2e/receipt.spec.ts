@@ -3,6 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import {
   auditEntriesOf,
+  auditEntriesTagged,
   deletePaymentFixture,
   deniedEntriesTagged,
   insertScheduleFixture,
@@ -15,7 +16,7 @@ import {
   voidPaymentFixture,
   type ScheduleFixture,
 } from "./db";
-import { signIn } from "./sign-in";
+import { signIn, signInTagged } from "./sign-in";
 
 // Receipt view, A5 print layout and PDF (issue #85) on the seeded fake center A, at 375 px and
 // 1280 px (both projects run every test, AC7). Each test makes its own fake student, enrolment
@@ -258,4 +259,24 @@ test("AC5: HR and teachers get 403 on the page and the PDF; sales of another bra
   const own = await paid(info, "Q", { branchId: B2.id });
   await page.goto(receiptUrl(baseURL, own.receipt.id));
   await expect(page.getByTestId("receipt-number")).toHaveText(`Số phiếu thu: ${own.receipt.number}`);
+});
+
+test("opening a receipt writes exactly one student.viewed entry per load (issue #314)", async ({ browser, baseURL }, info) => {
+  const { f, receipt } = await paid(info, "W");
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "accountant", ua, info.project.use.viewport ?? null);
+  const count = async () => (await auditEntriesTagged(A, "student.viewed", ua, since)).filter((e) => e.entity_id === f.studentId).length;
+  try {
+    await page.goto(receiptUrl(baseURL, receipt.id));
+    await expect(page.getByTestId("receipt-paper")).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(1);
+    await page.reload();
+    await expect(page.getByTestId("receipt-paper")).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(2);
+  } finally {
+    await context.close();
+  }
 });

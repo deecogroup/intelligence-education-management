@@ -1,7 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, deniedEntriesOf, SEED, seedUser } from "./db";
-import { signIn } from "./sign-in";
+import { auditEntriesOf, auditEntriesTagged, auditMarker, deniedEntriesOf, SEED, seedUser } from "./db";
+import { signIn, signInTagged } from "./sign-in";
 
 // Issue #32: office staff find a student and open the profile. Table at 1280 px, cards at 375 px.
 const A = SEED.A;
@@ -85,3 +85,28 @@ for (const role of ["teacher", "hr"] as const) {
     expect(denied.filter((d) => d.data?.permission === "students.read").length).toBeGreaterThanOrEqual(2);
   });
 }
+
+test("each load of the student list writes exactly one student.list_viewed entry (issue #314)", async ({ browser, baseURL }) => {
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", ua, test.info().project.use.viewport ?? null);
+  const count = async () => (await auditEntriesTagged(A, "student.list_viewed", ua, since)).length;
+  try {
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students"));
+    await expect(page.getByRole("heading", { level: 1, name: "Học viên" })).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(1);
+    // The search form is a soft navigation: one more entry, and a reload one more.
+    await page.getByLabel("Tìm học viên").fill("a");
+    await page.getByRole("button", { name: "Tìm", exact: true }).click();
+    await expect(page).toHaveURL(/[?&]q=/);
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(2);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "Học viên" })).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(3);
+  } finally {
+    await context.close();
+  }
+});

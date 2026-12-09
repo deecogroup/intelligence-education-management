@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { centerUrl } from "./center-url";
 
 // Seed password of every staff user in the fake centers (scripts/db/seed-data.mts).
@@ -39,4 +39,23 @@ export async function signIn(page: Page, baseURL: string | undefined, center: st
 export function randomTestIp(): string {
   const hex = () => Math.floor(Math.random() * 0x10000).toString(16);
   return `2001:db8:${hex()}:${hex()}::${hex()}`;
+}
+
+/**
+ * A signed-in page in its own browser context whose user agent is unique to it (see `auditMarker()` in
+ * ./db), so the audit entries its page views write can be counted exactly, whatever else runs in
+ * parallel as the same seed user (issue #314: one entry per real page view). Close `context` after.
+ */
+export async function signInTagged(
+  browser: Browser,
+  baseURL: string | undefined,
+  center: string,
+  role: string,
+  userAgent: string,
+  viewport: { width: number; height: number } | null,
+): Promise<{ page: Page; context: BrowserContext }> {
+  const context = await browser.newContext({ userAgent, ...(viewport ? { viewport } : {}) });
+  const page = await context.newPage();
+  await signIn(page, baseURL, center, role);
+  return { page, context };
 }

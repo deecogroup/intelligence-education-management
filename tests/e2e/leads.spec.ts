@@ -8,8 +8,8 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, deniedEntriesOf, SEED, seedUser } from "./db";
-import { signIn } from "./sign-in";
+import { auditEntriesOf, auditEntriesTagged, auditMarker, deniedEntriesOf, SEED, seedUser } from "./db";
+import { signIn, signInTagged } from "./sign-in";
 import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #108: sales add a lead and move it through the pipeline; the accountant reads only; HR and
@@ -384,4 +384,28 @@ test("a branch manager sees the pipeline of their branch; a branch outside the l
       (d) => d.data?.permission === "leads.read" && d.branch_id === b2.id,
     ).length,
   ).toBeGreaterThanOrEqual(1);
+});
+
+test("each load of the lead list writes exactly one lead.list_viewed entry (issue #314)", async ({ browser, baseURL }) => {
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", ua, test.info().project.use.viewport ?? null);
+  const count = async () => (await auditEntriesTagged(A, "lead.list_viewed", ua, since)).length;
+  try {
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/leads"));
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(1);
+    // A soft navigation to the list view (the link is prefetched), then a reload: one entry each.
+    await page.getByRole("link", { name: "Danh sách", exact: true }).click();
+    await expect(page).toHaveURL(/view=list/);
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(2);
+    await page.reload();
+    await expect(page.getByTestId("lead-filters")).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(3);
+  } finally {
+    await context.close();
+  }
 });
