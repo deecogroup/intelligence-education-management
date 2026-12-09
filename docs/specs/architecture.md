@@ -5522,8 +5522,9 @@ export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: Stude
   not cancelled and comes earlier in the commission's order (the "renewal" test of
   `app_commission_enrolment_kind`, defaults row 140): `(o.start_date, o.created_at, o_first_paid,
   o.id) < (e.start_date, e.created_at, e_first_paid, e.id)`, where `first_paid` is the earliest
-  `payment.created_at` of the enrolment, voided and imported payments included, `'infinity'` when it
-  has none (0080, #290; was `(start_date, created_at, id)` in 0055 and 0077).
+  `payment.created_at` of the enrolment's desk payments (`import_job_id IS NULL`), voided ones
+  included, `'infinity'` when it has none (0080, #290; was `(start_date, created_at, id)` in 0055
+  and 0077).
 - *New* (Ghi danh mới): every other counted enrolment. New + renewal + returning = enrolments counted.
 - *Leavers* (Nghỉ học): `student_leaving` rows of the query's branches with
   `left_at >= ($start::timestamp at time zone $tz) and left_at < ($end::timestamp at time zone $tz)`;
@@ -5591,22 +5592,38 @@ enrolment paid first could be stamped `renewal` and the other `new`, depending o
 1. `start_date`;
 2. `created_at` of the enrolment (as before: of two enrolments saved at different times, the one
    saved first is the earlier, whatever is paid first);
-3. when its first payment was recorded: `min(payment.created_at)` of the enrolment (set by
-   `payment_guard`), voided and imported payments included, `'infinity'` when it has none;
+3. when its first desk payment was recorded: `min(payment.created_at)` over the enrolment's
+   payments with `import_job_id IS NULL` (`created_at` set by `payment_guard`), voided ones
+   included, `'infinity'` when it has none;
 4. `id`, only when enrolments were saved together and first paid in one transaction.
 
-Stable for the accrual: a line is only stamped once its enrolment has a payment. A same-day sibling
-saved in the same transaction with no payment yet is after it then, and its first payment comes
-later (a later `created_at`), so it stays after; a sibling already paid stays as it was. A void
-does not move an enrolment back (voided payments count). Known limit, as for the accrual `seq`:
+**Why desk payments only.** The order must never change once a line is stamped, so it may only use
+rows that are never deleted or changed. A desk payment is never deleted (the app role has no DELETE
+grant and `append_only_delete` refuses it; a void or correction keeps the row) and never changed
+(`payment_immutable` covers `created_at` and `import_job_id`). An imported payment can be deleted:
+`app_import_undo_payments` (0048) deletes the payments of an undone payment import, the only path
+that deletes payment rows (`append_only_delete` admits nothing else, `payment_enrolment_fk` is
+`NO ACTION`, so nothing cascades from enrolment; only deleting a tenant cascades). Had imported
+payments counted, this would stamp both enrolments `renewal`: import a payment on E1; a desk payment
+on E2 is stamped `renewal` (E1 ranks first); undo the import; a desk payment on E1 is stamped
+`renewal` too (E2 now ranks first). Imported payments never accrue commission (no accrual request,
+0048), so the job loses nothing by ignoring them; an enrolment paid only through an import counts as
+not yet paid in this order.
+
+Stable for the accrual: a line is only stamped once its enrolment has a desk payment. A same-day
+sibling saved in the same transaction with no desk payment yet is after it then, and its first one
+comes later (a later `created_at`), so it stays after; a sibling already paid at the desk stays as
+it was. A void does not move an enrolment back (voided payments count). Known limit, as for the accrual `seq`:
 `payment.created_at` is the recording transaction's start, so two payments recorded concurrently
 on two same-day siblings can commit in the other order and both lines may be stamped `new`.
 
 **Who uses it.** The accrual job (via the helper; the job itself is unchanged) and the students
 report's *returning* kind (`src/features/student-reports/service.ts`, row 181), which runs the same
-order as the signed-in user (every report role reads the payments of its branches; a sibling at a
-branch the reader cannot see counts as unpaid, which only matters for two enrolments saved in one
-transaction at two branches). The renewal list (0063, `src/features/renewals/service.ts`, row 158)
+order as the signed-in user under row security. A sibling enrolment at a branch the reader cannot
+see is not seen at all (as before #290, since `enrolment` is branch-filtered), and the payments of a
+visible enrolment are always visible: a payment carries its enrolment's branch
+(`payment_enrolment_fk` includes `branch_id`) and every role that reads the report (owner, branch
+manager, accountant, sales) reads the payments of its branches (`app_can_read_tuition`). The renewal list (0063, `src/features/renewals/service.ts`, row 158)
 keeps `(start_date, created_at, id)` on purpose: it links a later enrolment to one that is
 finishing, usually before any payment, so payments do not belong in its order.
 
@@ -5630,7 +5647,10 @@ function verbatim; lines stamped meanwhile keep their kind. In tests, `ROLLBACK_
 `REAPPLY_0077` re-applies `UP_0080` after `UP_0077`, and `REAPPLY_0075` uses `REAPPLY_0077`, so
 every older chain rolls 0080 back first and re-applies it last. Tested in
 `tests/db/commission-kind.test.ts` (both payment orders, a void, an earlier start, a cancelled
-sibling, neither paid, the report, and the rollback showing 0055's rule got it wrong).
+sibling, neither paid, an import undone between two desk payments, the report as owner, sales and
+branch manager, and the rollback showing 0055's rule got it wrong). The test backdates a payment by
+replacing `payment_guard` inside its own rolled-back transaction (no table lock, nothing other
+sessions can see).
 
 ## 5. Open items
 
