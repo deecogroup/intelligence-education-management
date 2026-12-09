@@ -44,7 +44,7 @@ export function BarList({
           const style = { "--bar": `${barPercent(item.value, max)}%` } as CSSProperties;
           const inner = (
             <>
-              <span className={cn("min-w-0 truncate text-sm", columns && "lg:order-3 lg:w-full lg:text-center lg:text-xs")}>
+              <span className={cn("min-w-0 text-sm break-words", columns && "lg:order-3 lg:w-full lg:text-center lg:text-xs")}>
                 <span className={cn(columns && "lg:hidden")}>{item.label}</span>
                 {columns ? <span className="hidden lg:inline">{item.shortLabel ?? item.label}</span> : null}
               </span>
@@ -61,7 +61,7 @@ export function BarList({
             </>
           );
           const base = cn(
-            "grid min-h-touch grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-1 lg:min-h-8",
+            "grid min-h-touch grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-1 lg:min-h-8",
             columns && "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:items-center lg:justify-end lg:gap-1 lg:px-0",
           );
           return (
