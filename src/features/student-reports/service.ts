@@ -35,8 +35,9 @@ export type StudentReportEnrolmentItem = {
   branchId: string;
   branchName: string;
   studentId: string;
-  studentCode: string;
-  studentName: string;
+  /** null: the student is not visible to the caller (now at a branch they do not hold). */
+  studentCode: string | null;
+  studentName: string | null;
   enrolmentId: string;
   courseName: string;
   startDate: string;
@@ -163,11 +164,11 @@ export async function listStudentReportItems(tx: Tx, ctx: StaffContext, q: Stude
       truncated: rows.length > max,
     };
   }
-  const rows = await run<{ id: string; branch_id: string; month: string; student_id: string; student_code: string; student_name: string; course_name: string; start_date: string; salesperson_name: string | null }>(
+  const rows = await run<{ id: string; branch_id: string; month: string; student_id: string; student_code: string | null; student_name: string | null; course_name: string; start_date: string; salesperson_name: string | null }>(
     tx,
     sql`select k.id, k.branch_id, k.month, k.student_id, s.student_code, s.full_name as student_name, c.name as course_name, k.start_date::text as start_date, u.full_name as salesperson_name
           from (${enrolmentKinds(ctx.tenantId, ids, startDate, endExclusiveDate)}) k
-          join student s on s.tenant_id = k.tenant_id and s.id = k.student_id
+          left join student s on s.tenant_id = k.tenant_id and s.id = k.student_id
           join course c on c.tenant_id = k.tenant_id and c.id = k.course_id
           left join app_user u on u.tenant_id = k.tenant_id and u.id = k.salesperson_user_id
          where k.kind = ${q.kind}
@@ -181,17 +182,20 @@ export async function listStudentReportItems(tx: Tx, ctx: StaffContext, q: Stude
   };
 }
 
-/** One `student_report.list_viewed` entry per load of a drill-down (entity = the branch, or the tenant for several). Never names. */
-export async function recordStudentReportListView(tx: Tx, ctx: StaffContext, q: StudentReportListQuery, rows: number, request?: AuditRequest): Promise<void> {
-  const one = q.branchIds.length === 1 ? q.branchIds[0] : null;
-  await writeAudit(tx, {
-    action: "student_report.list_viewed",
-    entityType: one ? "branch" : "tenant",
-    entityId: one,
-    branchId: one,
-    metadata: { kind: q.kind, ...(q.month ? { month: q.month } : {}), ...(q.kind === "left" && q.leavingReason ? { leavingReason: q.leavingReason } : {}), rows },
-    request,
-  });
+/** `student_report.list_viewed` per load of a drill-down: one entry per branch in scope, with that branch's rows. Never names. */
+export async function recordStudentReportListView(tx: Tx, ctx: StaffContext, q: StudentReportListQuery, items: { branchId: string }[], request?: AuditRequest): Promise<void> {
+  const branchIds = [...new Set(q.branchIds)];
+  if (branchIds.length === 0) return;
+  for (const branchId of branchIds) {
+    await writeAudit(tx, {
+      action: "student_report.list_viewed",
+      entityType: "branch",
+      entityId: branchId,
+      branchId,
+      metadata: { kind: q.kind, ...(q.month ? { month: q.month } : {}), ...(q.kind === "left" && q.leavingReason ? { leavingReason: q.leavingReason } : {}), rows: items.filter((x) => x.branchId === branchId).length, branchCount: branchIds.length },
+      request,
+    });
+  }
 }
 
 export type StudentReportFile = { bytes: Uint8Array; fileName: string };
@@ -206,7 +210,7 @@ export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: Stude
     listStudentReportItems(tx, ctx, { ...q, kind: "left" }, cap),
   ]);
   // The three kinds are listed apart (each capped); merged by start date for one sheet, then capped again.
-  const merged = (enrolRes.flatMap((r) => r.items) as StudentReportEnrolmentItem[]).sort((a, b) => a.startDate.localeCompare(b.startDate) || a.branchName.localeCompare(b.branchName, "vi") || a.studentName.localeCompare(b.studentName, "vi"));
+  const merged = (enrolRes.flatMap((r) => r.items) as StudentReportEnrolmentItem[]).sort((a, b) => a.startDate.localeCompare(b.startDate) || a.branchName.localeCompare(b.branchName, "vi") || (a.studentName ?? "").localeCompare(b.studentName ?? "", "vi"));
   const enrolments = merged.slice(0, cap);
   const leavers = leaverRes.items as StudentReportLeaverItem[];
   const enrolTruncated = merged.length > cap || enrolRes.some((r) => r.truncated);

@@ -11,7 +11,7 @@ type Report = {
   combined: StudentReportCombined[];
   total: StudentReportFigures;
 };
-export type ExportEnrolment = { month: string; branchName: string; kind: "new" | "renewal" | "returning"; studentCode: string; studentName: string; courseName: string; startDate: string; salespersonName: string | null };
+export type ExportEnrolment = { month: string; branchName: string; kind: "new" | "renewal" | "returning"; studentCode: string | null; studentName: string | null; courseName: string; startDate: string; salespersonName: string | null };
 export type ExportLeaver = { month: string; branchName: string; studentCode: string | null; studentName: string | null; leftOn: string; leavingReason: LeavingReason | null; returnedOn: string | null };
 
 export type StudentReportExportLabels = {

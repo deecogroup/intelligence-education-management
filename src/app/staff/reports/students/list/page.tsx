@@ -65,7 +65,7 @@ async function StudentReportListContent({ searchParams }: Pick<PageProps<"/staff
   const audit = auditRequestFromHeaders(await headers());
   const result = await withTenant(session.ctx, async (tx) => {
     const r = await listStudentReportItems(tx, session.ctx, query);
-    await recordStudentReportListView(tx, session.ctx, query, r.items.length, audit);
+    await recordStudentReportListView(tx, session.ctx, query, r.items, audit);
     return r;
   });
   const showBranch = session.branchIds.length > 1;

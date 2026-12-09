@@ -893,8 +893,10 @@ export const AUDIT_METADATA_SCHEMAS = {
     month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
     /** Leavers only: the reason filtered on (`none` = no reason recorded); absent = every reason. */
     leavingReason: z.enum([...LEAVING_REASONS, "none"]),
-    /** Students shown on the page. */
+    /** Students shown on the page for this entry's branch. */
     rows: COUNT,
+    /** Branches in the query (one entry is written per branch). */
+    branchCount: COUNT,
   },
   "student_report.exported": {
     /** First and last month of the range, `YYYY-MM` (tenant calendar). */

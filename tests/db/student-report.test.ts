@@ -337,21 +337,41 @@ describe("leavers", () => {
 });
 
 describe("lists, audit and the file", () => {
-  it("list loads write one student_report.list_viewed with kind, month, reason and rows, never names", async () => {
+  it("list loads write one student_report.list_viewed per branch with that branch's rows, never names", async () => {
     const m = new Date().toISOString().slice(0, 7);
     await inRollback(ctx("owner"), async (tx) => {
       const q = { branchIds: [B1], from: m, to: m, kind: "left" as const, month: m, leavingReason: "price" as const };
-      await recordStudentReportListView(tx, ctx("owner"), q, 4);
-      await recordStudentReportListView(tx, ctx("owner"), { ...q, branchIds: [B1, B2], kind: "new", month: undefined, leavingReason: undefined }, 2);
+      const item = (branchId: string) => ({ branchId });
+      await recordStudentReportListView(tx, ctx("owner"), q, [item(B1), item(B1), item(B1), item(B1)]);
+      await recordStudentReportListView(tx, ctx("owner"), { ...q, branchIds: [B1, B2], kind: "new", month: undefined, leavingReason: undefined }, [item(B1), item(B2)].concat(item(B2)));
       const entries = await rows<{ entity_type: string; entity_id: string | null; branch_id: string | null; data: Record<string, unknown> }>(
         tx,
         sql`select entity_type, entity_id, branch_id, data from audit_log where action = 'student_report.list_viewed' order by occurred_at, id`,
       );
-      expect(entries).toHaveLength(2);
-      expect(entries[0]).toMatchObject({ entity_type: "branch", entity_id: B1, branch_id: B1, data: { kind: "left", month: m, leavingReason: "price", rows: 4 } });
-      expect(entries[1]).toMatchObject({ entity_type: "tenant", data: { kind: "new", rows: 2 } });
+      expect(entries).toHaveLength(3);
+      expect(entries[0]).toMatchObject({ entity_type: "branch", entity_id: B1, branch_id: B1, data: { kind: "left", month: m, leavingReason: "price", rows: 4, branchCount: 1 } });
+      const multi = entries.slice(1).sort((a, b) => String(a.branch_id).localeCompare(String(b.branch_id)));
+      expect(multi.map((x) => [x.entity_type, x.branch_id, x.data.rows, x.data.branchCount])).toEqual(
+        [[B1, 1], [B2, 2]].sort((a, b) => String(a[0]).localeCompare(String(b[0]))).map(([b, n]) => ["branch", b, n, 2]),
+      );
       expect(entries[1].data).not.toHaveProperty("month");
       expect(entries[1].data).not.toHaveProperty("leavingReason");
+    });
+  });
+
+  it("after a branch transfer the old branch's enrolment list keeps the row the summary counts, without a name", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const e = await enrol(tx, B1, "2026-01-05");
+      await tx.execute(sql`select * from app_record_payment(${e.enrolmentId}::uuid, 6000000::bigint, 'cash', '2026-01-12T09:00:00+07:00'::timestamptz, 'Nhập bù phiếu thu cũ (mẫu)', false, ${randomUUID()}::uuid)`);
+      await tx.execute(sql`select * from app_transfer_enrolment(${e.enrolmentId}::uuid, ${STARTERS.id}::uuid, ${B2}::uuid, '2026-02-05'::date,
+          '2026-02-05'::date, null::integer, null::bigint, null::uuid, 2000000::bigint, 0::bigint, null::integer, 'Chuyển theo nguyện vọng (mẫu)', ${randomUUID()}::uuid)`);
+      const bm = ctx("branch_manager");
+      await setRequestContext(tx, bm);
+      const r = await getStudentReport(tx, bm, { branchIds: [B1], from: "2026-01", to: "2026-01" });
+      const list = await listStudentReportItems(tx, bm, { branchIds: [B1], from: "2026-01", to: "2026-01", kind: "new" });
+      expect(r.total.newCount).toBeGreaterThan(0);
+      expect(list.items).toHaveLength(r.total.newCount);
+      expect(list.items.find((i) => i.studentId === e.studentId)).toMatchObject({ studentName: null, studentCode: null, branchId: B1 });
     });
   });
 

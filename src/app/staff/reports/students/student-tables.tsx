@@ -15,7 +15,9 @@ type Col = { key: string; label: string; kind: StudentReportKind; reason?: Leavi
 export function StudentReportTables({ report, from, to, selectedBranchId, showBranch }: { report: StudentReport; from: string; to: string; selectedBranchId: string | null; showBranch: boolean }) {
   const t = useTranslations("studentReport");
   const monthText = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
-  const multi = new Set(report.rows.map((r) => r.branchId)).size > 1;
+  const branchSet = new Map(report.rows.map((r) => [r.branchId, r.branchName]));
+  const multi = branchSet.size > 1;
+  const singleBranchName = branchSet.size === 1 ? [...branchSet.values()][0] : null;
   const lines: Line[] = [];
   for (const c of report.combined) {
     for (const r of report.rows.filter((x) => x.month === c.month)) lines.push({ key: `${c.month}-${r.branchId}`, month: c.month, branchId: r.branchId, branchName: r.branchName, combined: false, figures: r });
@@ -45,7 +47,7 @@ export function StudentReportTables({ report, from, to, selectedBranchId, showBr
     const n = c.value(line.figures);
     if (n === 0) return <span>0</span>;
     const href = `/staff/reports/students/list${studentReportListQuery({ kind: c.kind, month: line.month, leavingReason: c.reason, branchId: line.branchId, from, to })}`;
-    const aria = t("openList", { kind: c.reason ? `${t("kinds.left")} (${t(`reasons.${c.reason}`)})` : t(`kinds.${c.kind}`), month: line.month ? monthText(line.month) : t("totalRow"), branch: line.branchName || t("allBranches"), count: n });
+    const aria = t("openList", { kind: c.reason ? `${t("kinds.left")} (${t(`reasons.${c.reason}`)})` : t(`kinds.${c.kind}`), month: line.month ? monthText(line.month) : t("totalRow"), branch: line.branchName || (singleBranchName ?? t("allBranches")), count: n });
     return (
       <Link href={href} aria-label={aria} className="font-medium underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none" data-testid={`student-report-link-${set}-${c.key}`}>
         {n}
