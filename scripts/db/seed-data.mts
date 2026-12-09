@@ -324,7 +324,8 @@ export type SeedGrowth = {
     fromMonth: string;
   }[];
   /**
-   * Approved statements, one per branch, with no lines (#153): sample rows for the isolation suites. They are
+   * Approved statements, one per branch, with no lines (#153): sample rows for the isolation suites, in the fixed far-past
+   * month 2020-01 so they can never be the current or previous month that end-to-end tests build in (#294). They are
    * approved, never drafts: an earlier draft blocks building the next month of the branch, so an empty seeded
    * draft would stop a dev center building December. Credited to the HR user (not a salesperson in any test) so the sales user sees none.
    * The seeded payments' commission lines are dated in the month the seed runs (seedPayments), so the sales user has no
@@ -931,7 +932,7 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
     })),
     { id: growthId(20), branchId: b2, kind: "fixed_per_enrolment" as const, percentBp: null, amountVnd: 100_000, enrolmentKind: "new" as const, fromMonth: "2026-01-01" },
   ];
-  const commissionStatements = [b1, b2].map((b) => ({ branchId: b, salesUserId: byRole("hr"), periodMonth: "2026-11-01" }));
+  const commissionStatements = [b1, b2].map((b) => ({ branchId: b, salesUserId: byRole("hr"), periodMonth: "2020-01-01" }));
 
   const portalGuardian = guardians[0];
   const schedule = makeSchedule(
