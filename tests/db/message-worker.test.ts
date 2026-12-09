@@ -22,6 +22,7 @@ import { DELIVER_PAYLOAD_KEYS, DELIVER_QUEUE, PGBOSS_SCHEMA, type DeliverPayload
 import { markSendUnknown, sweepTenant } from "@/lib/messaging/queue/sweep";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
+import { ROLLBACK_0055 } from "./rollback-0055";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -1406,6 +1407,7 @@ describe("rollback of 0045", () => {
     try {
       await pg.begin(async (tx) => {
         seen.push(await state(tx));
+        await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would
         await dropAuditRowsOutside(tx, [down50, down49, down47, downSql]);
         await tx.unsafe(clear50);
         await tx.unsafe(down50);

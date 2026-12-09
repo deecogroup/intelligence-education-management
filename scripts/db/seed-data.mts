@@ -291,6 +291,40 @@ export type SeedGrowth = {
   /** Enrolments whose revision-1 price got the first promotion, with the amount. */
   discounts: { enrolmentId: string; branchId: string; promotionId: string; amountVnd: number }[];
   leads: SeedLead[];
+  /** Week 4 of slice D (#117, 0055): one of each per branch, so every branch has rows. */
+  referrals: { studentId: string; branchId: string; referringGuardianId: string }[];
+  vouchers: {
+    id: string;
+    branchId: string;
+    code: string;
+    discountType: "percent" | "amount";
+    percentBp: number | null;
+    amountVnd: number | null;
+    expiresOn: string;
+    usageLimit: number;
+  }[];
+  /** Gifts on the paid enrolments (payments), from the branch's voucher on branch 1. */
+  gifts: { enrolmentId: string; branchId: string; description: string; valueVnd: number | null; voucherId: string | null }[];
+  /** Pending manual discount requests on the paid enrolments, proposed by the owner. */
+  discountRequests: { enrolmentId: string; branchId: string; requestedAmountVnd: number; reason: string }[];
+  /** Branch 1: the branch target; branch 2: the sales user's own target. */
+  salesTargets: { branchId: string; month: string; salesUserId: string | null; revenueTargetVnd: number; enrolmentTarget: number }[];
+  /**
+   * Commission rules, before the payments are accrued: 5 % of every payment at both branches, and
+   * at branch 2 a fixed amount per new enrolment. The seed's payments are then accrued by
+   * app_commission_accrue_pending as the system actor (one line per branch).
+   */
+  commissionRules: {
+    id: string;
+    branchId: string;
+    kind: "percent" | "fixed_per_enrolment";
+    percentBp: number | null;
+    amountVnd: number | null;
+    enrolmentKind: "any" | "new";
+    fromMonth: string;
+  }[];
+  /** Draft statements of the sales user, one per branch (no lines assigned). */
+  commissionStatements: { branchId: string; salesUserId: string; periodMonth: string }[];
 };
 export type SeedRecords = {
   growth: SeedGrowth;
@@ -822,6 +856,58 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
       roundRobin: true,
     }));
 
+  // Week 4 of slice D (#117): referrals, vouchers, gifts, discount requests, targets and
+  // commission rules and statements, one of each (at least) per branch.
+  const sales = byRole("sales");
+  const referralGuardian = (studentId: string) =>
+    guardians.find(
+      (g) =>
+        !studentGuardians.some((l) => l.guardianId === g.id && l.studentId === studentId) &&
+        !studentGuardians.some((l) => l.guardianId === g.id && students.find((x) => x.id === l.studentId)!.importJobId !== null),
+    )!.id;
+  const referrals = leads.map((l) => ({ studentId: l.studentId, branchId: l.branchId, referringGuardianId: referralGuardian(l.studentId) }));
+  const growthId = (n: number) => `00000000-0000-4000-800d-0001000${t}${String(n).padStart(4, "0")}`;
+  const vouchers = [b1, b2].map((b, i) => ({
+    id: growthId(i + 1),
+    branchId: b,
+    code: `MAU${T}-CN${i + 1}`,
+    discountType: (i === 0 ? "amount" : "percent") as "amount" | "percent",
+    percentBp: i === 0 ? null : 500,
+    amountVnd: i === 0 ? 100_000 : null,
+    expiresOn: "2027-12-31",
+    usageLimit: 10,
+  }));
+  const gifts = payments.map((p, i) => ({
+    enrolmentId: p.enrolmentId,
+    branchId: p.branchId,
+    description: i === 0 ? "Sách giáo trình (mẫu)" : "Balo (mẫu)",
+    valueVnd: i === 0 ? 150_000 : null,
+    voucherId: i === 0 ? vouchers[0].id : null,
+  }));
+  const discountRequests = payments.map((p) => ({
+    enrolmentId: p.enrolmentId,
+    branchId: p.branchId,
+    requestedAmountVnd: 300_000,
+    reason: "Gia đình có hai con học tại trung tâm (mẫu)",
+  }));
+  const salesTargets = [
+    { branchId: b1, month: "2026-12-01", salesUserId: null, revenueTargetVnd: 50_000_000, enrolmentTarget: 10 },
+    { branchId: b2, month: "2026-12-01", salesUserId: sales, revenueTargetVnd: 30_000_000, enrolmentTarget: 6 },
+  ];
+  const commissionRules = [
+    ...[b1, b2].map((b, i) => ({
+      id: growthId(10 + i),
+      branchId: b,
+      kind: "percent" as const,
+      percentBp: 500,
+      amountVnd: null,
+      enrolmentKind: "any" as const,
+      fromMonth: "2026-01-01",
+    })),
+    { id: growthId(20), branchId: b2, kind: "fixed_per_enrolment" as const, percentBp: null, amountVnd: 100_000, enrolmentKind: "new" as const, fromMonth: "2026-01-01" },
+  ];
+  const commissionStatements = [b1, b2].map((b) => ({ branchId: b, salesUserId: sales, periodMonth: "2026-11-01" }));
+
   const portalGuardian = guardians[0];
   const schedule = makeSchedule(
     createRng(deriveSeed(rng.int(0, 2 ** 31), `schedule-${t}`)),
@@ -835,7 +921,18 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
   const week4 = makeWeek4(t, [b1, b2], users, courses, guardians, students, studentGuardians, enrolments, payments);
   return {
     week4,
-    growth: { promotions, discounts, leads },
+    growth: {
+      promotions,
+      discounts,
+      leads,
+      referrals,
+      vouchers,
+      gifts,
+      discountRequests,
+      salesTargets,
+      commissionRules,
+      commissionStatements,
+    },
     schedule,
     courses,
     guardians,
