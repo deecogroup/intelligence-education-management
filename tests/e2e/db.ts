@@ -1934,6 +1934,24 @@ export async function withTargetSettingLock<T>(
   }
 }
 
+/**
+ * Holds a session advisory lock (on its own connection) from a spec's `beforeAll` to its `afterAll`, so repeats of
+ * the same spec and project (`--repeat-each`) run one after the other and never share fixture months. Returns the
+ * release function. A crashed worker drops the connection, which drops the lock.
+ */
+export async function holdFixtureLock(key: number): Promise<() => Promise<void>> {
+  const url = process.env.DATABASE_URL;
+  if (!url)
+    throw new Error(
+      "DATABASE_URL is needed for end-to-end database checks (see .env.example)",
+    );
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  await s`select pg_advisory_lock(${key})`;
+  return async () => {
+    await s.end();
+  };
+}
+
 /** Sets a target as the owner would (fixture): `personId` null = the branch row. Remove with deleteSalesTargetsOf. */
 export async function insertSalesTargetFixture(
   t: SeedCenter,

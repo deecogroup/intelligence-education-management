@@ -188,7 +188,7 @@ export function TargetsBranch({ month, group: g, mine, showBranchName }: { month
   const branchSet = b !== null && (b.set.revenueTargetVnd !== null || b.set.enrolmentTarget !== null);
   const differs = b !== null && branchSet && (b.set.revenueTargetVnd !== b.derived.revenueTargetVnd || b.set.enrolmentTarget !== b.derived.enrolmentTarget);
   const derivedKnown = b !== null && (b.derived.revenueTargetVnd !== null || b.derived.enrolmentTarget !== null);
-  const derivedNote = b && derivedKnown && (differs || (!branchSet && g.canEdit && derivedKnown)) ? t("branchTotal.derivedNote", { revenue: formatVnd(b.derived.revenueTargetVnd ?? 0), enrolments: b.derived.enrolmentTarget ?? 0 }) : null;
+  const derivedNote = b && derivedKnown && (differs || (!branchSet && g.canEdit && derivedKnown)) ? t("branchTotal.derivedNote", { revenue: b.derived.revenueTargetVnd === null ? t("notSet") : formatVnd(b.derived.revenueTargetVnd), enrolments: b.derived.enrolmentTarget ?? 0 }) : null;
   // The row keys include the figures so an editor restarts from the saved numbers after a refresh.
   const sig = (r: SalesTargetFigures & { version: number | null }) => `${r.version}:${r.revenueTargetVnd}:${r.enrolmentTarget}`;
   return (

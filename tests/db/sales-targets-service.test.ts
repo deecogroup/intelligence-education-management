@@ -172,6 +172,16 @@ describe("the branch total (AC2, defaults row 67)", () => {
     expect(r.back.id).toBeNull();
   });
 
+  it("lists the calling owner under each branch to set their own target, without a row; the clear has the same month window as the set", async () => {
+    const r = await inRollback(OWNER, async (tx) => ({
+      listed: await list(tx, OWNER),
+      tooEarly: await clear(tx, OWNER, { month: "2019-12" }),
+      tooFar: await clear(tx, OWNER, { month: "2030-01" }),
+    }));
+    for (const b of r.listed.branches) expect(b.people.find((p) => p.salesUserId === OWNER_ID)).toMatchObject({ role: "owner", current: true, id: null, version: null });
+    expect(r.tooEarly).toMatchObject({ ok: false, error: { code: "sales_target.month_invalid" } });
+    expect(r.tooFar).toMatchObject({ ok: false, error: { code: "sales_target.month_invalid" } });
+  });
   it("lists the seeded December targets: branch 1's own, branch 2's salesperson's", async () => {
     const r = await inRollback(OWNER, async (tx) => list(tx, OWNER, { month: "2026-12" }));
     expect(branch(r, B1).branch).toMatchObject({ set: { revenueTargetVnd: 50_000_000, enrolmentTarget: 10 }, effective: { revenueTargetVnd: 50_000_000 } });

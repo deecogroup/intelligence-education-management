@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { deleteSalesTargetsOf, salesTargetAuditActions, SEED, seedUser, withTargetSettingLock } from "./db";
+import { deleteSalesTargetsOf, holdFixtureLock, salesTargetAuditActions, SEED, seedUser, withTargetSettingLock } from "./db";
 import { signIn } from "./sign-in";
 
 // Monthly sales targets (issue #150) on the seeded fake center A, at 375 px and 1280 px.
@@ -32,8 +32,20 @@ async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 }
 
-test.afterAll(async () => {
-  await deleteSalesTargetsOf(A, FREE);
+let releaseFixtures: (() => Promise<void>) | undefined;
+test.beforeAll(async ({}, info) => {
+  // FREE belongs to the desktop project (the phone project skips the stateful flow); --repeat-each copies take turns.
+  if (!isDesktop(info)) return;
+  test.setTimeout(300_000);
+  releaseFixtures = await holdFixtureLock(150163);
+});
+test.afterAll(async ({}, info) => {
+  if (!isDesktop(info)) return;
+  try {
+    await deleteSalesTargetsOf(A, FREE);
+  } finally {
+    await releaseFixtures?.();
+  }
 });
 
 test("AC1-AC2: the owner sets a salesperson's target and the branch total switches between the team total and the branch target", async ({ page, baseURL }, info) => {

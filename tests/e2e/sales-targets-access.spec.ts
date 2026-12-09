@@ -12,6 +12,7 @@ import {
   clearSettings,
   deleteSalesTargetsOf,
   deniedEntriesTagged,
+  holdFixtureLock,
   insertSalesTargetFixture,
   putSetting,
   salesTargetAuditActions,
@@ -49,18 +50,34 @@ const url = (baseURL: string | undefined, query = "") =>
 const row = (page: Page, personId: string) =>
   page.locator(`[data-testid="target-row"][data-person="${personId}"]`);
 
-test.afterAll(async () => {
-  await clearSettings(A, [SETTING]);
-  for (const m of [
-    M_BM,
-    M_ACTIONS,
-    M_STALE,
-    M_VALID,
-    M_SALES.phone,
-    M_SALES.desktop,
-  ])
-    await deleteSalesTargetsOf(A, m);
+// Each fixture month and the setting belong to exactly one project: desktop owns everything but the phone's
+// own sales month, which only the phone project cleans (the projects run in parallel).
+let releaseFixtures: (() => Promise<void>) | undefined;
+test.beforeAll(async ({}, info) => {
+  test.setTimeout(300_000);
+  // One run per project at a time, also across --repeat-each copies running in other workers.
+  releaseFixtures = await holdFixtureLock(
+    isDesktop(info) ? 150161 : 150162,
+  );
 });
+test.afterAll(async ({}, info) => {
+  try {
+    await cleanFixtures(info);
+  } finally {
+    await releaseFixtures?.();
+  }
+});
+async function cleanFixtures(info: TestInfo) {
+  if (isDesktop(info)) {
+    await withTargetSettingLock("exclusive", () =>
+      clearSettings(A, [SETTING]),
+    );
+    for (const m of [M_BM, M_ACTIONS, M_STALE, M_VALID, M_SALES.desktop])
+      await deleteSalesTargetsOf(A, m);
+  } else {
+    await deleteSalesTargetsOf(A, M_SALES.phone);
+  }
+}
 
 // ----- Server Actions called directly ---------------------------------------------------------------------
 

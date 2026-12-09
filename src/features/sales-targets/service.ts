@@ -121,6 +121,14 @@ export async function listSalesTargets(deps: SalesTargetDeps, ctx: PermissionCon
          where ub.tenant_id = ${ctx.tenantId}::uuid and ub.branch_id = any(${uuidArray(branchIds)})
            and u.status = 'active' and u.role in ('sales', 'branch_manager') ${own ? sql`and u.id = ${own}::uuid` : sql``}`,
   );
+  // The owner sees themselves under every branch, to set their own target (never shown to anyone else).
+  if (ctx.role === "owner") {
+    const [me] = await run<{ id: string; full_name: string; role: RoleName }>(
+      tx,
+      sql`select id, full_name, role from app_user where tenant_id = ${ctx.tenantId}::uuid and id = ${ctx.userId}::uuid and status = 'active' and role = 'owner'`,
+    );
+    if (me) for (const b of branches) eligible.push({ branch_id: b.id, id: me.id, full_name: me.full_name, role: me.role });
+  }
   const targetPeopleIds = [...new Set(targetRows.map((r) => r.sales_user_id).filter((v): v is string => v !== null))];
   const targetPeople = targetPeopleIds.length
     ? await run<{ id: string; full_name: string; role: RoleName; status: string }>(
@@ -311,6 +319,8 @@ export async function clearSalesTarget(deps: SalesTargetDeps, ctx: PermissionCon
   const d = parsed.data;
   const branchId = d.branchId.toLowerCase();
   const salesUserId = d.salesUserId?.toLowerCase() ?? null;
+  const { today } = await tenantToday(deps, ctx.tenantId);
+  if (!monthInWindow(d.month, monthOfDate(today))) return fail("sales_target.month_invalid");
   const monthDate = `${d.month}-01`;
   try {
     return await tx.transaction(async (sp): Promise<Result<{ cleared: boolean }>> => {
