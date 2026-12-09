@@ -4042,7 +4042,7 @@
       "legendLabel": "Chú giải",
       "hideSeries": "Ẩn {series} khỏi biểu đồ",
       "showSeries": "Hiện {series} trên biểu đồ",
-      "legendHint": "Chạm vào chú giải để ẩn hoặc hiện một loại.",
+      "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
       "trendCaption": "Theo tháng",
       "branchesCaption": "Theo chi nhánh"
     },

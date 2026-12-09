@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { contrastRatio, hueOf, meetsAA } from "./contrast";
 import {
+  CHART_HUES,
   DEFAULT_COLORS,
+  MIN_HUE_DISTANCE,
   resolveTheme,
   THEME_TOKENS,
   themeCssText,
@@ -113,12 +115,22 @@ describe("resolveTheme", () => {
     }
   });
 
+  it("keeps the fixed chart hues apart and readable as text on white", () => {
+    for (const [i, a] of CHART_HUES.entries()) {
+      expect(contrastRatio(a, "#ffffff"), a).toBeGreaterThanOrEqual(4.5);
+      for (const b of CHART_HUES.slice(i + 1)) {
+        const d = Math.abs(hueOf(a) - hueOf(b));
+        expect(Math.min(d, 360 - d), `${a} vs ${b}`).toBeGreaterThanOrEqual(MIN_HUE_DISTANCE);
+      }
+    }
+  });
+
   it("uses the primary text color as chart-1 and skips hues close to it", () => {
     const teal = resolveTheme({ primaryColor: "#0f766e" }).colors;
     expect(teal["chart-1"]).toBe(teal["primary-text"]);
     for (const token of ["chart-2", "chart-3", "chart-4", "chart-5"] as const) {
       const d = Math.abs(hueOf(teal[token]) - hueOf(teal["primary-text"]));
-      expect(Math.min(d, 360 - d), token).toBeGreaterThanOrEqual(25);
+      expect(Math.min(d, 360 - d), token).toBeGreaterThanOrEqual(MIN_HUE_DISTANCE);
     }
     expect(DEFAULT_COLORS["chart-2"]).toBe("#0f766e");
   });

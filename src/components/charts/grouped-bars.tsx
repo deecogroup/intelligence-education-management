@@ -17,7 +17,7 @@ export type ChartSeries = { key: string; label: string; shortLabel: string; colo
 export type ChartCell = { seriesKey: string; value: number; href: string | null; ariaLabel: string; testId: string };
 export type ChartGroup = { key: string; label: string; shortLabel?: string; cells: ChartCell[] };
 
-/** Values are printed above desktop columns only while the chart stays sparse. */
+/** Desktop: each value sits just above its own column (absolute, at the column's top edge), only while the chart stays sparse. */
 const MAX_PRINTED_VALUES = 48;
 
 export function GroupedBars({
@@ -40,7 +40,7 @@ export function GroupedBars({
   return (
     <figure className="min-w-0 rounded-lg border p-3" data-testid={testId}>
       <figcaption className="mb-2 text-sm font-semibold">{caption}</figcaption>
-      <ol className={cn("flex flex-col gap-3", columns ? "lg:h-60 lg:flex-row lg:gap-2" : "lg:gap-2")}>
+      <ol className={cn("flex flex-col gap-3", columns ? "lg:h-64 lg:flex-row lg:gap-2 lg:pt-4" : "lg:gap-2")}>
         {groups.map((group) => (
           <li key={group.key} className={cn("flex min-w-0 flex-col gap-1", columns ? "lg:h-full lg:flex-1" : "lg:grid lg:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] lg:items-center lg:gap-3")}>
             <span className={cn("text-sm font-medium break-words", columns && "lg:order-2 lg:text-center lg:text-xs lg:font-normal")}>
@@ -68,7 +68,7 @@ export function GroupedBars({
                     <span
                       className={cn(
                         "max-lg:col-start-2 max-lg:row-start-2 text-right text-sm font-medium tabular-nums",
-                        columns ? (printValues ? "lg:order-1 lg:text-center lg:text-[10px] lg:leading-none" : "lg:hidden") : "lg:order-3 lg:w-12",
+                        columns ? (printValues ? "lg:absolute lg:inset-x-0 lg:bottom-[var(--bar)] lg:pb-0.5 lg:text-center lg:text-[10px] lg:leading-none" : "lg:hidden") : "lg:order-3 lg:w-12",
                       )}
                     >
                       {cell.value}
@@ -77,16 +77,15 @@ export function GroupedBars({
                       <span
                         aria-hidden
                         className={cn("block h-2 w-[var(--bar)] rounded-sm", COLOR_CLASS[s.color], PATTERN_CLASS[s.pattern], columns ? "lg:h-[var(--bar)] lg:w-full" : "lg:h-3")}
-                        style={style}
                       />
                     </span>
                   </>
                 );
                 const base = cn(
                   "grid min-h-touch min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center max-lg:items-center gap-x-1 gap-y-0.5 rounded-md px-1",
-                  columns ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:justify-end lg:gap-0.5 lg:px-0" : "lg:grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] lg:items-center lg:gap-x-2 lg:min-h-8",
+                  columns ? "lg:relative lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:justify-end lg:gap-0.5 lg:px-0" : "lg:grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] lg:items-center lg:gap-x-2 lg:min-h-8",
                 );
-                const common = { "aria-label": cell.ariaLabel, title: cell.ariaLabel, "data-testid": cell.testId, "data-series": cell.seriesKey } as const;
+                const common = { "aria-label": cell.ariaLabel, title: cell.ariaLabel, "data-testid": cell.testId, "data-series": cell.seriesKey, style } as const;
                 return cell.href && cell.value > 0 ? (
                   <Link key={cell.seriesKey} href={cell.href} {...common} className={cn(base, "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none")}>
                     {inner}

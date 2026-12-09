@@ -103,10 +103,10 @@ const BASE: Omit<
 
 // Chart series colours (issue #300, ADR 0014 amendment 1). chart-1 is the tenant's primary text colour,
 // chart-neutral a slate; chart-2..5 are the first four hues below that are at least 35 degrees from the
-// primary's hue (none skipped for a grey primary), each at least 3:1 on the background (WCAG 1.4.11).
-const CHART_HUES = ["#0f766e", "#c2410c", "#7c3aed", "#be123c", "#a16207"] as const;
+// primary's hue (none skipped for a grey primary), each at least 3:1 on the background (WCAG 1.4.11); the fixed hues are at least 35 degrees apart and 4.5:1 on white.
+export const CHART_HUES = ["#0f766e", "#c2410c", "#7c3aed", "#be185d", "#4d7c0f"] as const;
 const CHART_NEUTRAL = "#475569";
-const MIN_HUE_DISTANCE = 35;
+export const MIN_HUE_DISTANCE = 35;
 
 function hueDistance(a: number, b: number): number {
   const d = Math.abs(a - b) % 360;

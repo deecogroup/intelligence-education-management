@@ -340,6 +340,12 @@ test("the legend hides and shows a series through the URL", async ({
   await page.getByRole("button", { name: "Xem báo cáo", exact: true }).click();
   await expect(page).toHaveURL(/hide=left/);
   await expect(page.getByTestId(`student-report-bar-left-${month}`)).toHaveCount(0);
+  // A drill-down and the back link keep the toggle.
+  await page.getByTestId("student-report-summary-link-new").click();
+  await expect(page).toHaveURL(/hide=left/);
+  await page.getByTestId("student-report-back").click();
+  await expect(page).toHaveURL(/hide=left/);
+  await expect(page.getByTestId("student-report-legend-left")).toHaveAttribute("data-state", "hidden");
   // Hide two more: the last visible series is not a link.
   await page.getByTestId("student-report-legend-renewal").click();
   await expect(page).toHaveURL(/hide=renewal%2Cleft|hide=renewal,left/);
@@ -481,7 +487,10 @@ for (const [role, own] of [
       page.getByTestId("student-report-chart-trend"),
     ).toBeVisible();
     await expect(
-      page.locator('[data-testid^="student-report-chart-branches-"]'),
+      page.getByTestId("student-report-chart-branches"),
+    ).toHaveCount(0);
+    await expect(
+      page.locator('[data-testid^="student-report-bar-branch-"]'),
     ).toHaveCount(0);
     await expect(page.getByTestId("student-report-branches")).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText(
@@ -579,7 +588,10 @@ test("the owner's branch filter limits the summary to one branch; a malformed li
     page.getByTestId("student-report-chart-trend"),
   ).toBeVisible();
   await expect(
-    page.locator('[data-testid^="student-report-chart-branches-"]'),
+    page.getByTestId("student-report-chart-branches"),
+  ).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid^="student-report-bar-branch-"]'),
   ).toHaveCount(0);
   await page.getByTestId("student-report-summary-link-new").click();
   await expect(seen(page, b1.names.new)).toHaveCount(1);

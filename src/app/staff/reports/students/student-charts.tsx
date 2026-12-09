@@ -47,7 +47,7 @@ export function StudentReportCharts({
   const monthText = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const shortMonth = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });
   const href = (kind: StudentReportKind, extra: { month?: string; reason?: LeavingReasonKey; branchId?: string | null } = {}) =>
-    `${LIST}${studentReportListQuery({ kind, month: extra.month, leavingReason: extra.reason, branchId: extra.branchId === undefined ? selectedBranchId : extra.branchId, from, to })}`;
+    `${LIST}${studentReportListQuery({ kind, month: extra.month, leavingReason: extra.reason, branchId: extra.branchId === undefined ? selectedBranchId : extra.branchId, from, to, hide: hidden })}`;
   const tot = report.total;
   const hasData = STUDENT_REPORT_SERIES.some((s) => s.value(tot) > 0);
   const shown = visibleSeries(hidden);
@@ -209,7 +209,7 @@ export function StudentReportCharts({
           {t("charts.showTable")}
         </summary>
         <div className="mt-4 flex flex-col gap-6">
-          <StudentReportTables report={report} from={from} to={to} selectedBranchId={selectedBranchId} showBranch={showBranch} />
+          <StudentReportTables report={report} from={from} to={to} selectedBranchId={selectedBranchId} showBranch={showBranch} hidden={hidden} />
         </div>
       </details>
     </>

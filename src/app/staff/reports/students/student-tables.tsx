@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { StudentReportKind } from "@/db/schema";
-import type { StudentReport, StudentReportFigures } from "@/features/student-reports/model";
+import type { FigureKind, StudentReport, StudentReportFigures } from "@/features/student-reports/model";
 import { REASON_ORDER } from "@/features/student-reports/model";
 import { studentReportListQuery, type LeavingReasonKey } from "@/features/student-reports/params";
 import { STUDENT_REPORT_SERIES } from "@/features/student-reports/series";
@@ -13,7 +13,7 @@ import { STUDENT_REPORT_SERIES } from "@/features/student-reports/series";
 type Line = { key: string; month: string | null; branchId: string | null; branchName: string; combined: boolean; figures: StudentReportFigures };
 type Col = { key: string; label: string; kind: StudentReportKind; reason?: LeavingReasonKey; value: (f: StudentReportFigures) => number };
 
-export function StudentReportTables({ report, from, to, selectedBranchId, showBranch }: { report: StudentReport; from: string; to: string; selectedBranchId: string | null; showBranch: boolean }) {
+export function StudentReportTables({ report, from, to, selectedBranchId, showBranch, hidden }: { report: StudentReport; from: string; to: string; selectedBranchId: string | null; showBranch: boolean; hidden: readonly FigureKind[] }) {
   const t = useTranslations("studentReport");
   const monthText = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const branchSet = new Map(report.rows.map((r) => [r.branchId, r.branchName]));
@@ -44,7 +44,7 @@ export function StudentReportTables({ report, from, to, selectedBranchId, showBr
   const cellOf = (set: string, line: Line, c: Col) => {
     const n = c.value(line.figures);
     if (n === 0) return <span>0</span>;
-    const href = `/staff/reports/students/list${studentReportListQuery({ kind: c.kind, month: line.month, leavingReason: c.reason, branchId: line.branchId, from, to })}`;
+    const href = `/staff/reports/students/list${studentReportListQuery({ kind: c.kind, month: line.month, leavingReason: c.reason, branchId: line.branchId, from, to, hide: hidden })}`;
     const aria = t("openList", { kind: c.reason ? `${t("kinds.left")} (${t(`reasons.${c.reason}`)})` : t(`kinds.${c.kind}`), month: line.month ? monthText(line.month) : t("totalRow"), branch: line.branchName || (singleBranchName ?? t("allBranches")), count: n });
     return (
       <Link href={href} aria-label={aria} className="font-medium underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none" data-testid={`student-report-link-${set}-${c.key}`}>

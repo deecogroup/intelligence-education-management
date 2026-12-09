@@ -67,8 +67,9 @@ groups are months (trend) or branches (comparison) and whose series come from a 
 (`src/features/student-reports/series.ts`); every bar is still a link. Series are told apart by a
 legend plus **colour and pattern** (solid, stripes, dots, ...) and, on phones, by a printed short
 label in every cell. Colours are new theme tokens `--chart-1..5` and `--chart-neutral`:
-`chart-1` is the tenant's `primary-text`, the others come from a fixed list of hues (each at least
-3:1 on the background) with any hue too close to the tenant's primary skipped. Series can be hidden
+`chart-1` is the tenant's `primary-text`, the others come from a fixed list of hues (teal `#0f766e`, orange `#c2410c`, violet `#7c3aed`, pink `#be185d`, lime
+`#4d7c0f`: each at least 35 degrees from the others and 4.5:1 on white, so at least 3:1 on any
+background the theme allows) with any hue too close to the tenant's primary skipped. Series can be hidden
 through legend links that write `hide=` into the URL (no client JavaScript). The "small multiples"
 sentence of the decision above is superseded; leavers by reason stays a single-series `BarList`.
 
