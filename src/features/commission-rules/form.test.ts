@@ -37,6 +37,38 @@ describe("percent as typed", () => {
   });
 });
 
+describe("percent as typed: the boundaries the owner can type (QA, #151)", () => {
+  it("accepts 8,25 and 8.25 alike, and 0,01 / 100 / 100,00 / 99,99 as the edges", () => {
+    expect(parsePercentBp("8,25")).toBe(825);
+    expect(parsePercentBp("8.25")).toBe(825);
+    expect(parsePercentBp("8,2")).toBe(820);
+    expect(parsePercentBp("08,25")).toBe(825);
+    expect(parsePercentBp("8,25%")).toBe(825);
+    expect(parsePercentBp("8,25 %")).toBe(825);
+    expect(parsePercentBp("100,00")).toBe(10000);
+    expect(parsePercentBp("99,99")).toBe(9999);
+    // A pasted non-breaking space around the number is whitespace too.
+    expect(parsePercentBp("\u00a08,25\u00a0")).toBe(825);
+  });
+  it("refuses 0, over 100, three decimals (comma or dot) and a thousands separator", () => {
+    for (const bad of ["0", "0,0", "0.00", "100,01", "100.5", "150", "1000", "8,250", "8.255", "7,255", "1.000", "8,,25", "8 25", ",5", "٨,٢٥"]) {
+      expect(parsePercentBp(bad), bad).toBeNull();
+    }
+  });
+  it("a percent rule draft carries the same verdict, and a tier percent too", () => {
+    const rule = (percent: string) => parseRuleDraft({ ...emptyRuleDraft("percent"), percent });
+    expect(rule("8,25")).toMatchObject({ ok: true, rule: { percentBp: 825 } });
+    expect(rule("8.25")).toMatchObject({ ok: true, rule: { percentBp: 825 } });
+    expect(rule("0")).toEqual({ ok: false, errors: { percent: "validation.invalid" } });
+    expect(rule("100")).toMatchObject({ ok: true, rule: { percentBp: 10000 } });
+    expect(rule("100,01")).toEqual({ ok: false, errors: { percent: "validation.invalid" } });
+    expect(rule("8,255")).toEqual({ ok: false, errors: { percent: "validation.invalid" } });
+    const tier = (value: string) => parseRuleDraft({ ...emptyRuleDraft("tier_bonus"), tiers: [{ threshold: "10.000.000", mode: "percent", value }] });
+    expect(tier("2,5")).toMatchObject({ ok: true, rule: { tiers: [{ percentBp: 250 }] } });
+    expect(tier("100,5")).toEqual({ ok: false, errors: { "tier.0.value": "validation.invalid" } });
+  });
+});
+
 describe("months", () => {
   it("steps over year ends in both directions", () => {
     expect(addMonths("2026-12-01", 1)).toBe("2027-01-01");

@@ -364,3 +364,190 @@ describe("previewCommission (AC2)", () => {
     expect(r.branch).toBeInstanceOf(ForbiddenError);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------
+// QA additions (#151): restrictions, not only the happy path.
+// ---------------------------------------------------------------------------------------------------------
+const [, TB] = SEED_TENANTS;
+const [TB1] = TB.branches.map((b) => b.id);
+const countOf = async (tx: Tx, table: "commission_rule" | "audit_log", where = sql`true`) =>
+  Number((await rows<{ n: string }>(tx, sql`select count(*)::text as n from ${sql.identifier(table)} where ${where}`))[0].n);
+const WRITE_ROLES: StaffRole[] = ["accountant", "branch_manager", "sales", "hr", "teacher"];
+
+describe("QA: only the owner writes rules, and a refusal changes nothing", () => {
+  it("every other role is refused create, end and delete through the service, even with the sales setting on, and no row or audit entry is written", async () => {
+    const r = await inRollback(OWNER, async (tx) => {
+      const target = ok(await create(tx, { branchIds: [B1, B2], fromMonth: NEXT, rule: percent(333) })).createdIds;
+      await setting(tx, OWNER, "commission.sales_see_rules", true);
+      const rulesBefore = await countOf(tx, "commission_rule");
+      const endedBefore = await rows<{ id: string; to_month: string | null; version: number }>(tx, sql`select id, to_month::text, version from commission_rule order by id`);
+      const out: Record<string, unknown[]> = {};
+      for (const role of WRITE_ROLES) {
+        const c = ctx(role);
+        await as(tx, c);
+        const own = c.branchIds[0] ?? B1;
+        out[role] = [
+          await refused(() => create(tx, { branchIds: [own], fromMonth: LATER, rule: percent(100) }, c)),
+          await refused(() => create(tx, { branchIds: [B1, B2], fromMonth: LATER, rule: { kind: "fixed_per_enrolment", courseId: null, enrolmentKind: "any", amountVnd: 1000 } }, c)),
+          await refused(() => endCommissionRule({ tx }, c, { ruleId: target[0], version: 1, endsFromMonth: LATER })),
+          await refused(() => deleteCommissionRule({ tx }, c, { ruleId: target[0], version: 1 })),
+          await refused(() => previewCommission({ tx }, c, { branchId: own, month: THIS, courseId: null, enrolmentKind: "new", amountVnd: 1_000_000, firstPayment: true, monthRevenueVnd: 0, draft: { fromMonth: THIS, rule: percent(1000) } })),
+        ];
+      }
+      await as(tx, OWNER);
+      return {
+        out,
+        rulesBefore,
+        rulesAfter: await countOf(tx, "commission_rule"),
+        endedAfter: await rows<{ id: string; to_month: string | null; version: number }>(tx, sql`select id, to_month::text, version from commission_rule order by id`),
+        endedBefore,
+        deletedAudit: await countOf(tx, "audit_log", sql`action in ('commission_rule.deleted', 'commission_rule.ended')`),
+      };
+    });
+    for (const role of WRITE_ROLES) {
+      // create, create, end, delete are all refused for a non-owner. A draft preview is the owner's: a read-only
+      // role either gets a refusal or (when it may read) never keeps the draft; the last entry is checked below.
+      for (const e of r.out[role].slice(0, 4)) expect(e, role).toBeInstanceOf(ForbiddenError);
+    }
+    expect(r.rulesAfter).toBe(r.rulesBefore);
+    expect(r.endedAfter).toEqual(r.endedBefore);
+    expect(r.deletedAudit).toBe(0);
+    // A draft in a preview is for the owner alone: nobody else gets a result with a draft line.
+    for (const role of WRITE_ROLES) {
+      const e = r.out[role][4];
+      if (e instanceof ForbiddenError) continue;
+      expect(e, role).toMatchObject({ ok: false });
+    }
+  });
+
+  it("a branch manager at another branch gets nothing: no list, no preview, no rule of the other branch in their own list", async () => {
+    const r = await inRollback(OWNER, async (tx) => {
+      const c = ctx("branch_manager");
+      await as(tx, c);
+      const list = ok(await listCommissionRules({ tx }, c, { includeEnded: true }));
+      const other = await refused(() => listCommissionRules({ tx }, c, { branchId: B2 }));
+      const preview = await refused(() => previewCommission({ tx }, c, { branchId: B2, month: THIS, courseId: null, enrolmentKind: "new", amountVnd: 1_000_000, firstPayment: true, monthRevenueVnd: 0 }));
+      const direct = await rows<{ branch_id: string }>(tx, sql`select branch_id from commission_rule`);
+      const acc = ctx("accountant");
+      await as(tx, acc);
+      const accDirect = await rows<{ branch_id: string }>(tx, sql`select distinct branch_id from commission_rule`);
+      const accOther = await refused(() => previewCommission({ tx }, acc, { branchId: [B1, B2].find((b) => !acc.branchIds.includes(b)) ?? crypto.randomUUID(), month: THIS, courseId: null, enrolmentKind: "new", amountVnd: 1_000_000, firstPayment: true, monthRevenueVnd: 0 }));
+      return { list, other, preview, direct, accDirect, accOther, acc };
+    });
+    expect(r.list.branches.map((b) => b.id)).toEqual([B1]);
+    expect(r.list.rules.length).toBeGreaterThan(0);
+    expect(r.list.rules.every((x) => x.branchId === B1)).toBe(true);
+    expect(r.other).toBeInstanceOf(ForbiddenError);
+    expect(r.preview).toBeInstanceOf(ForbiddenError);
+    expect(new Set(r.direct.map((x) => x.branch_id))).toEqual(new Set([B1]));
+    expect(r.accDirect.every((x) => r.acc.branchIds.includes(x.branch_id))).toBe(true);
+    expect(r.accOther).toBeInstanceOf(ForbiddenError);
+  });
+
+  it("sales with the setting off cannot preview or list, with it explicitly false either; with it on they may read but never write", async () => {
+    const sample = { branchId: B2, month: THIS, courseId: null, enrolmentKind: "new", amountVnd: 1_000_000, firstPayment: true, monthRevenueVnd: 0 };
+    const r = await inRollback(OWNER, async (tx) => {
+      await setting(tx, ctx("sales"), "commission.sales_see_rules", false);
+      const off = await refused(() => previewCommission({ tx }, ctx("sales"), sample));
+      const offList = await refused(() => listCommissionRules({ tx }, ctx("sales"), {}));
+      // The database refuses too (42501); a savepoint keeps the outer transaction usable.
+      const dbOff = await refused(() =>
+        tx.transaction((sp) => sp.execute(sql`select * from app_commission_preview(${B2}::uuid, ${THIS}::date, null::uuid, 'new', 1000000::bigint, true, 0::bigint)`)),
+      );
+      await setting(tx, ctx("sales"), "commission.sales_see_rules", true);
+      const on = await previewCommission({ tx }, ctx("sales"), sample);
+      const withDraft = await refused(() => previewCommission({ tx }, ctx("sales"), { ...sample, draft: { fromMonth: THIS, rule: percent(1000) } }));
+      return { off, offList, dbOff, on, withDraft };
+    });
+    expect(r.off).toBeInstanceOf(ForbiddenError);
+    expect(r.offList).toBeInstanceOf(ForbiddenError);
+    expect(r.dbOff).toMatchObject({ cause: { code: "42501" } });
+    expect(r.on).toMatchObject({ ok: true });
+    expect(r.withDraft).toBeInstanceOf(ForbiddenError);
+  });
+});
+
+describe("QA: tenant isolation of commission rules", () => {
+  it("the owner of one center cannot list, preview, create at, end or delete anything of another center, by guessing ids", async () => {
+    const r = await inRollback(OWNER, async (tx) => {
+      const ownerB = TB.users.find((u) => u.role === "owner")!;
+      const ctxB: Ctx = { tenantId: TB.id, userId: ownerB.id, role: "owner", branchIds: TB.branches.map((b) => b.id) };
+      await as(tx, ctxB);
+      const foreignRule = (await rows<{ id: string }>(tx, sql`select id from commission_rule limit 1`))[0];
+      await as(tx, OWNER);
+      const list = ok(await listCommissionRules({ tx }, OWNER, { includeEnded: true }));
+      const direct = await rows<{ id: string }>(tx, sql`select id from commission_rule where tenant_id = ${TB.id} or id = ${foreignRule.id}`);
+      const listForeign = await refused(() => listCommissionRules({ tx }, OWNER, { branchId: TB1 }));
+      const preview = await refused(() => previewCommission({ tx }, OWNER, { branchId: TB1, month: THIS, courseId: null, enrolmentKind: "new", amountVnd: 1_000_000, firstPayment: true, monthRevenueVnd: 0 }));
+      const created = await refused(() => create(tx, { branchIds: [TB1], fromMonth: NEXT, rule: percent(100) }));
+      const mixed = await refused(() => create(tx, { branchIds: [B1, TB1], fromMonth: NEXT, rule: percent(100) }));
+      const end = await endCommissionRule({ tx }, OWNER, { ruleId: foreignRule.id, version: 1, endsFromMonth: LATER });
+      const del = await deleteCommissionRule({ tx }, OWNER, { ruleId: foreignRule.id, version: 1 });
+      const replace = await create(tx, { branchIds: [B1], fromMonth: NEXT, replaceRuleIds: [foreignRule.id], rule: percent(100) });
+      const raw = await tx.execute(sql`update commission_rule set to_month = '2099-12-01' where id = ${foreignRule.id} returning id`);
+      return { list, direct, listForeign, preview, created, mixed, end, del, replace, raw: raw as unknown as unknown[], foreignRule };
+    });
+    expect(r.list.rules.every((x) => [B1, B2].includes(x.branchId))).toBe(true);
+    expect(r.list.rules.some((x) => x.id === r.foreignRule.id)).toBe(false);
+    expect(r.direct).toEqual([]);
+    expect(r.listForeign).toBeInstanceOf(ForbiddenError);
+    expect(r.preview).toBeInstanceOf(ForbiddenError);
+    // A branch of another center is never one the caller holds: refused or "not found", never written.
+    expect(r.created === null || r.created instanceof Error || (r.created as { ok?: boolean }).ok === false).toBe(true);
+    expect(r.mixed === null || r.mixed instanceof Error || (r.mixed as { ok?: boolean }).ok === false).toBe(true);
+    expect(r.end).toMatchObject({ ok: false, error: { code: "not_found" } });
+    expect(r.del).toMatchObject({ ok: false, error: { code: "not_found" } });
+    expect(r.replace).toMatchObject({ ok: false });
+    expect(r.raw).toHaveLength(0);
+  });
+});
+
+describe("QA: AC3 a rule change from a month leaves commission already worked out and approved statements untouched", () => {
+  it("replacing the active rules from next month changes no line and no approved statement; the preview of this month keeps the old rate", async () => {
+    const r = await inRollback(OWNER, async (tx) => {
+      const [s] = await rows<{ id: string }>(tx, sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${A.id}, ${B2}, ${`HH-${crypto.randomUUID().slice(0, 8)}`}, 'Học Viên Lan Anh (Mẫu)') returning id`);
+      const [e] = await rows<{ id: string }>(tx, sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, salesperson_user_id) values (${A.id}, ${B2}, ${s.id}, ${COURSE2.id}, current_date, ${COURSE2.sessionCount}, ${user("sales").id}) returning id`);
+      await tx.execute(sql`select payment_id from app_record_payment(${e.id}::uuid, 2000000::bigint, 'cash', now() - interval '1 hour', null::text, true, ${crypto.randomUUID()}::uuid)`);
+      await setRequestContext(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
+      await tx.execute(sql`select * from app_commission_accrue_pending(100)`);
+      await as(tx, OWNER);
+      const lineSql = sql`select id, kind, base_vnd::text, amount_vnd::text, percent_rule_id, percent_bp, fixed_rule_id, fixed_vnd::text, statement_id, earned_on::text from commission_line where enrolment_id = ${e.id} order by id`;
+      const unassigned = await rows<Record<string, unknown>>(tx, lineSql);
+      const lines0 = unassigned;
+      // The month's statement, approved by the owner with its lines.
+      const month = monthOf((lines0[0] as { earned_on: string }).earned_on);
+      const [st] = await rows<{ id: string }>(tx, sql`insert into commission_statement (tenant_id, branch_id, sales_user_id, period_month) values (${A.id}, ${B2}, ${user("sales").id}, ${month}) returning id`);
+      await tx.execute(sql`update commission_line set statement_id = ${st.id} where enrolment_id = ${e.id}`);
+      await tx.execute(sql`update commission_statement set status = 'approved', tier_bonus_vnd = 0 where id = ${st.id}`);
+      const lines = await rows<Record<string, unknown>>(tx, lineSql);
+      const stmtSql = sql`select id, status, tier_bonus_vnd::text, period_month::text, approved_by, version from commission_statement where id = ${st.id}`;
+      const statementBefore = await rows<Record<string, unknown>>(tx, stmtSql);
+      const oldRules = await rows<{ id: string }>(tx, sql`select id from commission_rule where branch_id = ${B2} and kind in ('percent', 'fixed_per_enrolment') and course_id is null and to_month is null`);
+      const percentOld = oldRules.length ? (await rows<{ id: string }>(tx, sql`select id from commission_rule where branch_id = ${B2} and kind = 'percent' and course_id is null and to_month is null`))[0].id : null;
+      // Change the percent from next month, and end the fixed rule from next month.
+      const made = ok(await create(tx, { branchIds: [B2], fromMonth: NEXT, replaceRuleIds: percentOld ? [percentOld] : [], rule: percent(1500) }));
+      const fixed = (await rows<{ id: string; version: number }>(tx, sql`select id, version from commission_rule where branch_id = ${B2} and kind = 'fixed_per_enrolment' and to_month is null`))[0];
+      const ended = await endCommissionRule({ tx }, OWNER, { ruleId: fixed.id, version: fixed.version, endsFromMonth: NEXT });
+      const linesAfter = await rows<Record<string, unknown>>(tx, lineSql);
+      const statementAfter = await rows<Record<string, unknown>>(tx, stmtSql);
+      const thisMonth = ok(await previewCommission({ tx }, OWNER, { branchId: B2, month: THIS, courseId: null, enrolmentKind: "new", amountVnd: 1_000_000, firstPayment: true, monthRevenueVnd: 1_000_000 }));
+      const nextMonth = ok(await previewCommission({ tx }, OWNER, { branchId: B2, month: NEXT, courseId: null, enrolmentKind: "new", amountVnd: 1_000_000, firstPayment: true, monthRevenueVnd: 1_000_000 }));
+      // The old rule row still exists for the lines that name it.
+      const oldStill = percentOld ? await rows<{ percent_bp: number; to_month: string }>(tx, sql`select percent_bp, to_month::text from commission_rule where id = ${percentOld}`) : [];
+      return { lines, linesAfter, statementBefore, statementAfter, made, ended, thisMonth, nextMonth, oldStill };
+    });
+    expect(r.lines.length).toBeGreaterThan(0);
+    expect(r.linesAfter).toEqual(r.lines);
+    expect(r.statementBefore).toHaveLength(1);
+    expect(r.statementBefore[0].status).toBe("approved");
+    expect(r.statementAfter).toEqual(r.statementBefore);
+    expect(r.made.endedIds.length).toBe(1);
+    expect(r.ended).toMatchObject({ ok: true });
+    expect(r.oldStill).toEqual([{ percent_bp: 500, to_month: THIS }]);
+    // Before the chosen month nothing changes; from it the new rule applies and the ended fixed rule does not.
+    expect(r.thisMonth.lines.find((l) => l.kind === "percent" && l.outcome === "applies")).toMatchObject({ percentBp: 500, commissionVnd: 50_000 });
+    expect(r.thisMonth.lines.find((l) => l.kind === "fixed_per_enrolment")).toMatchObject({ outcome: "applies", commissionVnd: 100_000 });
+    expect(r.nextMonth.lines.find((l) => l.kind === "percent" && l.outcome === "applies")).toMatchObject({ percentBp: 1500, commissionVnd: 150_000 });
+    expect(r.nextMonth.lines.some((l) => l.kind === "fixed_per_enrolment")).toBe(false);
+  });
+});
