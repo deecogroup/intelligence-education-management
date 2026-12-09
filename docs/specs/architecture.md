@@ -4790,10 +4790,10 @@ of the functions, constraints or triggers 0069 replaces, so 0069's down script s
 statement_id IS NULL`, `commission_statement_tenant_branch_month_idx`,
 `commission_statement_tenant_draft_month_idx` on `(tenant_id, period_month) WHERE status =
 'draft'`). Hand-written: `app_audit_action_category` (the four actions are `commission`),
-`commission_statement_guard` (0055's plus the stale-tier check) and
-`app_commission_build_statements`. No table or column changes: 0055 already had the statement, the
+`commission_statement_guard` (0055's plus the stale-tier check), `commission_line_guard` (0055's
+plus row locks on the statements) and `app_commission_build_statements`. No table or column changes: 0055 already had the statement, the
 lock and the policies. Rollback `drizzle/down/0069_commission_statements.sql` refuses while a
-`commission_statement.*` audit entry exists (tested), restores 0055's guard, 0057's category and
+`commission_statement.*` audit entry exists (tested), restores 0055's two guards, 0057's category and
 0061's action list verbatim, and drops the function and indexes; statements and filed lines stay.
 Rolling back an older migration in a test rolls 0069 back first: `ROLLBACK_0067`
 (`tests/db/rollback-0067.ts`) runs `CLEAR_0069` and `ROLLBACK_0069` (`tests/db/rollback-0069.ts`)
@@ -4806,9 +4806,13 @@ Defaults rows 145, 166 and 170-173.
 - **Build** `app_commission_build_statements(p_branch_id, p_month)` (INVOKER; owner or accountant
   holding the branch, else 42501 `commission_statement_build_role`; month NULL 22004; a month after
   the tenant's current month 22023 `commission_statement_month_future`; an earlier draft at the
-  branch 55000 `commission_statement_earlier_draft`). Creates a draft for each salesperson with
-  unfiled lines at the branch earned before the month's end, locks the month's drafts, files those
-  lines (earlier months' late lines included), recomputes the tier from the statement's revenue
+  branch 55000 `commission_statement_earlier_draft`; an unfiled line of the branch from an earlier
+  month whose salesperson has no statement of that month 55000
+  `commission_statement_earlier_month_unbuilt`, DETAIL the earliest such month `YYYY-MM-01`, the
+  service answers `commission_statement.earlier_month_unbuilt` with `meta { month, year }`: months
+  are built in order, row 171). Creates a draft for each salesperson with lines to file at the
+  branch (unfiled, earned in the month, or in an earlier month the salesperson has a statement of:
+  late lines of an approved month), locks the month's drafts, files those lines, recomputes the tier from the statement's revenue
   (sum of `base_vnd` on it, row 170) with `app_commission_tier_bonus`, bumps `version`, and returns
   one row per draft with its counts and totals. A salesperson whose month is approved gets nothing:
   late lines of an approved month join the next month's build (rows 166, 171).
@@ -4817,6 +4821,10 @@ Defaults rows 145, 166 and 170-173.
 - **Approval** is the 0055 update (`status = 'approved'`, owner only, stamped by the guard). 0069 adds
   23514 `commission_statement_tier_stale` when the stored tier is not what the current lines and
   rules give (a line filed by hand or a tier rule changed since the build): rebuild, then approve.
+  0069 also redefines `commission_line_guard` (0055's plus `FOR SHARE` on the old and new
+  statement rows): a line moving onto or off a statement waits for a concurrent approval of it
+  (and the approval for the move), so an approval and a move can no longer both commit. Writers
+  lock the statement before its lines (build `FOR UPDATE`, discard `DELETE`).
   "Only after the month has ended" (row 172) is checked by the service, not the database.
 - **Access** (0055, unchanged): owner, branch managers and accountants of the branch read
   statements, drafts included; sales their own approved ones; owner and accountant write; HR,

@@ -75,7 +75,8 @@ export type CommissionStatementLine = CommissionLineItem & {
 export type CommissionStatementDetail = CommissionStatementSummary & {
   /** earned_on asc, created_at asc. */
   lines: CommissionStatementLine[];
-  tier: null | { ruleId: string; thresholdVnd: number | null; percentBp: number | null; amountVnd: number | null };
+  /** A tier was reached. Its rule (id, threshold, rate) only when the reader may see the rules; null fields for sales when `commission.sales_see_rules` is off. */
+  tier: null | { ruleId: string | null; thresholdVnd: number | null; percentBp: number | null; amountVnd: number | null };
   /** Drafts only, for owner, accountant and branch manager: unfiled lines of this salesperson and branch earned up to the month's end. */
   unfiledSinceBuild: number;
   canRebuild: boolean;
@@ -103,7 +104,7 @@ export type BuiltStatement = {
 // Helpers
 // ---------------------------------------------------------------------------------------------
 
-type PgError = { code?: string; constraint_name?: string };
+type PgError = { code?: string; constraint_name?: string; detail?: string };
 const pgError = (e: unknown): PgError => {
   const err = e as PgError & { cause?: PgError };
   return err.cause ?? err;
@@ -309,7 +310,7 @@ export async function getCommissionStatement(deps: CommissionStatementDeps, ctx:
 
   let tier: CommissionStatementDetail["tier"] = null;
   if (tierRuleId) {
-    tier = { ruleId: tierRuleId, thresholdVnd: null, percentBp: null, amountVnd: null };
+    tier = { ruleId: showRules ? tierRuleId : null, thresholdVnd: null, percentBp: null, amountVnd: null };
     if (showRules) {
       const [rule] = await run<{ threshold_vnd: string | null; percent_bp: number | null; amount_vnd: string | null }>(
         tx,
@@ -443,6 +444,11 @@ export async function buildCommissionStatements(
     if (c.code === "42501") throw forbid(ctx, "write", "commission_statements", branchId);
     if (c.code === "22023" && c.constraint_name === "commission_statement_month_future") return fail("commission_statement.month_future");
     if (c.code === "55000" && c.constraint_name === "commission_statement_earlier_draft") return fail("commission_statement.earlier_draft");
+    if (c.code === "55000" && c.constraint_name === "commission_statement_earlier_month_unbuilt") {
+      // DETAIL: the earliest month (YYYY-MM-01) with commission on no statement; build and approve it first.
+      const m = /^(\d{4})-(\d{2})-01$/.exec(c.detail ?? "");
+      return fail("commission_statement.earlier_month_unbuilt", m ? { meta: { month: m[2], year: m[1] } } : {});
+    }
     if (c.code === "23514" && /locked/.test(c.constraint_name ?? "")) return fail("commission_statement.locked");
     throw err;
   }

@@ -1,7 +1,8 @@
 -- Rollback of 0069_commission_statements (#153). Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while audit_log holds a commission_statement.* entry (audit history is never deleted or
 -- rewritten; remove them by hand, an owner decision, first). Then restores 0055's
--- commission_statement_guard (no stale-tier check on approval), 0057's app_audit_action_category
+-- commission_statement_guard (no stale-tier check on approval) and commission_line_guard (no
+-- FOR SHARE on the statements), 0057's app_audit_action_category
 -- and 0061's audit action list (0063, 0064 and 0067 do not touch audit_log), verbatim, and drops the build
 -- function and the three indexes. Statements, their approval and the lines filed on them stay as
 -- they are: commission history is not rewritten.
@@ -59,6 +60,61 @@ BEGIN
   ELSE
     NEW.approved_by := NULL;
     NEW.approved_at := NULL;
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+-- 0055's commission_line_guard, verbatim (no row locks on the statements).
+CREATE OR REPLACE FUNCTION commission_line_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+DECLARE
+  v_status text;
+  v_month date;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF public.app_current_actor_type() IS DISTINCT FROM 'system' THEN
+      RAISE EXCEPTION 'commission lines are written by the accrual job only'
+        USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'commission_line_system_only';
+    END IF;
+    NEW.statement_id := NULL;
+    NEW.created_at := pg_catalog.now();
+    RETURN NEW;
+  END IF;
+  IF (NEW.id, NEW.tenant_id, NEW.branch_id, NEW.sales_user_id, NEW.enrolment_id, NEW.kind, NEW.payment_id,
+      NEW.refund_id, NEW.accrual_job_id, NEW.earned_on, NEW.base_vnd, NEW.amount_vnd, NEW.enrolment_kind,
+      NEW.percent_rule_id, NEW.percent_bp, NEW.fixed_rule_id, NEW.fixed_vnd, NEW.created_at)
+     IS DISTINCT FROM (OLD.id, OLD.tenant_id, OLD.branch_id, OLD.sales_user_id, OLD.enrolment_id, OLD.kind,
+                       OLD.payment_id, OLD.refund_id, OLD.accrual_job_id, OLD.earned_on, OLD.base_vnd,
+                       OLD.amount_vnd, OLD.enrolment_kind, OLD.percent_rule_id, OLD.percent_bp, OLD.fixed_rule_id,
+                       OLD.fixed_vnd, OLD.created_at) THEN
+    RAISE EXCEPTION 'a commission line only changes its statement'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'commission_line_immutable';
+  END IF;
+  IF NEW.statement_id IS NOT DISTINCT FROM OLD.statement_id THEN
+    RETURN NEW;
+  END IF;
+  IF OLD.statement_id IS NOT NULL THEN
+    SELECT s.status INTO v_status FROM public.commission_statement s
+     WHERE s.tenant_id = OLD.tenant_id AND s.id = OLD.statement_id;
+    IF FOUND AND v_status <> 'draft' THEN
+      RAISE EXCEPTION 'a line of an approved statement never moves'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'commission_line_statement_locked';
+    END IF;
+  END IF;
+  IF NEW.statement_id IS NOT NULL THEN
+    SELECT s.status, s.period_month INTO v_status, v_month FROM public.commission_statement s
+     WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.statement_id;
+    IF NOT FOUND OR v_status <> 'draft' THEN
+      RAISE EXCEPTION 'lines join a draft statement only'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'commission_line_statement_locked';
+    END IF;
+    IF NEW.earned_on >= (v_month + INTERVAL '1 month')::date THEN
+      RAISE EXCEPTION 'a line joins the statement of its month or a later one'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'commission_line_statement_month';
+    END IF;
   END IF;
   RETURN NEW;
 END

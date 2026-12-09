@@ -1,7 +1,7 @@
 /**
  * Rolling back a migration older than 0069 inside a test: 0069 (commission statements, #153)
  * replaces audit_log_action_check (0061's list plus the commission_statement family),
- * app_audit_action_category and commission_statement_guard, so it is rolled back first, as
+ * app_audit_action_category, commission_statement_guard and commission_line_guard, so it is rolled back first, as
  * `pnpm db:rollback` would (newest first). Its down script refuses while commission_statement.*
  * audit entries exist, so they are cleared first (owner role, inside the test's rolled-back
  * transaction). It is the newest migration (journal idx 61, after 0067): tests/db/rollback-0067.ts

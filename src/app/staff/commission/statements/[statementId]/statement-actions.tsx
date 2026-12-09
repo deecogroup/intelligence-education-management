@@ -123,7 +123,7 @@ export function StatementActions({
             </DialogHeader>
             {error && (
               <p role="alert" className="text-sm text-destructive" data-testid="statement-error">
-                {te(error.code as never)}
+                {te(error.code as never, (error.meta ?? {}) as never)}
               </p>
             )}
             <DialogFooter>

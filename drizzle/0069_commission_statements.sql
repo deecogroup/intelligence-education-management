@@ -12,8 +12,8 @@ ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_lo
 -- plus the commission_statement family: 0063, 0064 and 0067 do not touch audit_log). Rollback:
 -- drizzle/down/0069_commission_statements.sql (refuses while audit_log holds a
 -- commission_statement.* entry; restores 0061's audit list, 0057's app_audit_action_category and
--- 0055's commission_statement_guard verbatim, drops the build function and the three indexes;
--- statements and the lines filed on them stay). architecture.md §4 "Migrated: commission
+-- 0055's commission_statement_guard and commission_line_guard verbatim, drops the build function
+-- and the three indexes; statements and the lines filed on them stay). architecture.md §4 "Migrated: commission
 -- statements (#153)".
 --
 -- What 0055 already holds and this migration keeps: commission_statement and its policies (sales
@@ -21,7 +21,8 @@ ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_lo
 -- may be deleted, releasing its lines through ON DELETE SET NULL), commission_statement_guard
 -- (insert = draft; branch, salesperson and month immutable; approved = locked; only the owner
 -- approves) and commission_line_guard (a line joins or leaves a draft only, of its month or a
--- later one; a line of an approved statement never moves). No table or column changes.
+-- later one; a line of an approved statement never moves; section 3 below adds the row locks).
+-- No table or column changes.
 
 -- ===== 1. Restricted audit actions =============================================================
 -- Mirrors AUDIT_RESTRICTED_ACTIONS (src/lib/audit/actions.ts): 0057's list plus the statement
@@ -113,7 +114,80 @@ END
 $$;
 --> statement-breakpoint
 
--- ===== 3. Building a month's statements (#153 AC1; defaults rows 145, 170-172) =================
+-- ===== 3. Moving a line locks its statements ===================================================
+-- 0055's guard, verbatim, plus FOR SHARE on the two status reads (marked "0069"). 0055 read the
+-- old and new statement's status without a row lock, so an approval and a line leaving (or
+-- joining) that draft could both commit: the approval's stale-tier check summed the lines before
+-- the move committed, and the move saw 'draft' before the approval committed. FOR SHARE conflicts
+-- with the approval's row lock (an UPDATE of the statement), so whichever comes second waits for
+-- the first to commit and then reads its result: the move sees 'approved' and is refused
+-- (commission_line_statement_locked), or the approval's tier check (section 2) sees the moved
+-- line. Lock order: every writer that moves lines locks the statement first (the build: FOR UPDATE
+-- on its drafts in section 4; discarding: DELETE of the statement, whose ON DELETE SET NULL then
+-- updates the lines; this guard then reads a deleted statement as missing). Only a hand-written
+-- line UPDATE takes the line first, then its statements (old, then new); against a build of the
+-- same draft running at that moment Postgres may report a deadlock and roll one of them back,
+-- which is safe (nothing half-done commits). Shared locks never conflict with each other. FOR SHARE needs UPDATE on one column (iem_app has it on commission_statement)
+-- and the UPDATE policy: the line's branch is the statement's (commission_line_statement_fk), and
+-- the line's own UPDATE policy already required app_can_write_commission of that branch.
+CREATE OR REPLACE FUNCTION commission_line_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+DECLARE
+  v_status text;
+  v_month date;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF public.app_current_actor_type() IS DISTINCT FROM 'system' THEN
+      RAISE EXCEPTION 'commission lines are written by the accrual job only'
+        USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'commission_line_system_only';
+    END IF;
+    NEW.statement_id := NULL;
+    NEW.created_at := pg_catalog.now();
+    RETURN NEW;
+  END IF;
+  IF (NEW.id, NEW.tenant_id, NEW.branch_id, NEW.sales_user_id, NEW.enrolment_id, NEW.kind, NEW.payment_id,
+      NEW.refund_id, NEW.accrual_job_id, NEW.earned_on, NEW.base_vnd, NEW.amount_vnd, NEW.enrolment_kind,
+      NEW.percent_rule_id, NEW.percent_bp, NEW.fixed_rule_id, NEW.fixed_vnd, NEW.created_at)
+     IS DISTINCT FROM (OLD.id, OLD.tenant_id, OLD.branch_id, OLD.sales_user_id, OLD.enrolment_id, OLD.kind,
+                       OLD.payment_id, OLD.refund_id, OLD.accrual_job_id, OLD.earned_on, OLD.base_vnd,
+                       OLD.amount_vnd, OLD.enrolment_kind, OLD.percent_rule_id, OLD.percent_bp, OLD.fixed_rule_id,
+                       OLD.fixed_vnd, OLD.created_at) THEN
+    RAISE EXCEPTION 'a commission line only changes its statement'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'commission_line_immutable';
+  END IF;
+  IF NEW.statement_id IS NOT DISTINCT FROM OLD.statement_id THEN
+    RETURN NEW;
+  END IF;
+  IF OLD.statement_id IS NOT NULL THEN
+    SELECT s.status INTO v_status FROM public.commission_statement s
+     WHERE s.tenant_id = OLD.tenant_id AND s.id = OLD.statement_id
+       FOR SHARE;  -- 0069
+    IF FOUND AND v_status <> 'draft' THEN
+      RAISE EXCEPTION 'a line of an approved statement never moves'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'commission_line_statement_locked';
+    END IF;
+  END IF;
+  IF NEW.statement_id IS NOT NULL THEN
+    SELECT s.status, s.period_month INTO v_status, v_month FROM public.commission_statement s
+     WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.statement_id
+       FOR SHARE;  -- 0069
+    IF NOT FOUND OR v_status <> 'draft' THEN
+      RAISE EXCEPTION 'lines join a draft statement only'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'commission_line_statement_locked';
+    END IF;
+    IF NEW.earned_on >= (v_month + INTERVAL '1 month')::date THEN
+      RAISE EXCEPTION 'a line joins the statement of its month or a later one'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'commission_line_statement_month';
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$$;
+--> statement-breakpoint
+
+-- ===== 4. Building a month's statements (#153 AC1; defaults rows 145, 170-172) =================
 -- Builds or rebuilds the draft statements of one branch for one month, as the caller (INVOKER: the
 -- row policies of commission_statement and commission_line apply; nothing is read or written that
 -- the caller could not read or write itself):
@@ -123,15 +197,24 @@ $$;
 --    (22023 commission_statement_month_future; the current month may be built as a preview, the
 --    service refuses to approve it before it ends), and no earlier month of the branch still has a
 --    draft (55000 commission_statement_earlier_draft: approve or discard it first, so its late lines
---    are not swept into this month).
--- 2. Creates a draft for every salesperson with unfiled lines (statement_id NULL) at the branch
---    earned before the month's end. A salesperson whose statement of the month is already approved
---    gets none: their unfiled lines wait for the next month's statement (row 166, row 171).
+--    are not swept into this month), and no earlier month was skipped (55000
+--    commission_statement_earlier_month_unbuilt, DETAIL = the earliest such month as YYYY-MM-DD):
+--    an unfiled line of the branch earned before the month whose salesperson has no statement of
+--    the line's month at the branch. That month was never built for them (or a line came in after
+--    its last build and before its approval): build and approve it first, oldest first, so its
+--    revenue counts toward its own tier and not this month's (row 171).
+-- 2. Creates a draft for every salesperson with a line to file (below) at the branch. A
+--    salesperson whose statement of the month is already approved gets none: their unfiled lines
+--    wait for the next month's statement (row 166, row 171).
 -- 3. Locks every draft of the branch and month (FOR UPDATE, in salesperson order: two builds of the
---    same month run one after the other), files each salesperson's unfiled lines earned before the
---    month's end on their draft (lines of earlier months included: late voids, refunds or payments
---    of a month already approved), and works out the tier bonus again from the statement's revenue
---    (sum of base_vnd of every line on it, row 170) with app_commission_tier_bonus, bumping version.
+--    same month run one after the other), files each salesperson's lines to file on their draft,
+--    and works out the tier bonus again from the statement's revenue (sum of base_vnd of every
+--    line on it, row 170) with app_commission_tier_bonus, bumping version.
+-- A line to file: unfiled, of the branch, earned in the month, or earned in an earlier month for
+-- which the salesperson has a statement at the branch (after step 1 an approved one: a late void,
+-- refund or back-dated payment of a month already approved, row 171). The same condition in the
+-- insert and the update keeps a line that slips in between step 1 and step 3 (a back-dated
+-- payment of a skipped month) unfiled rather than on this month's statement.
 -- Returns one row per draft of the branch and month (also drafts that gained nothing), ordered by
 -- salesperson: total_vnd = lines_total_vnd + tier_bonus_vnd (may be negative). Approved statements
 -- of the month are not returned. Audit entries (commission_statement.built) are the service's.
@@ -147,6 +230,7 @@ DECLARE
   v_tenant uuid := public.app_current_tenant_id();
   v_month date;
   v_next date;
+  v_skipped date;
   v_tz text;
   v_created uuid[];
   v_s record;
@@ -180,6 +264,19 @@ BEGIN
     RAISE EXCEPTION 'an earlier month of this branch still has a draft statement; approve or discard it first'
       USING ERRCODE = 'object_not_in_prerequisite_state', CONSTRAINT = 'commission_statement_earlier_draft';
   END IF;
+  SELECT pg_catalog.min(pg_catalog.date_trunc('month', l.earned_on)::date) INTO v_skipped
+    FROM public.commission_line l
+   WHERE l.tenant_id = v_tenant AND l.branch_id = p_branch_id AND l.statement_id IS NULL
+     AND l.earned_on < v_month
+     AND NOT EXISTS (SELECT 1 FROM public.commission_statement s
+                      WHERE s.tenant_id = v_tenant AND s.branch_id = p_branch_id
+                        AND s.sales_user_id = l.sales_user_id
+                        AND s.period_month = pg_catalog.date_trunc('month', l.earned_on)::date);
+  IF v_skipped IS NOT NULL THEN
+    RAISE EXCEPTION 'an earlier month of this branch has commission that is on no statement; build and approve that month first'
+      USING ERRCODE = 'object_not_in_prerequisite_state', CONSTRAINT = 'commission_statement_earlier_month_unbuilt',
+            DETAIL = pg_catalog.to_char(v_skipped, 'YYYY-MM-DD');
+  END IF;
 
   WITH ins AS (
     INSERT INTO public.commission_statement AS s (tenant_id, branch_id, sales_user_id, period_month)
@@ -187,6 +284,11 @@ BEGIN
       FROM public.commission_line l
      WHERE l.tenant_id = v_tenant AND l.branch_id = p_branch_id AND l.statement_id IS NULL
        AND l.earned_on < v_next
+       AND (l.earned_on >= v_month
+            OR EXISTS (SELECT 1 FROM public.commission_statement e
+                        WHERE e.tenant_id = v_tenant AND e.branch_id = p_branch_id
+                          AND e.sales_user_id = l.sales_user_id
+                          AND e.period_month = pg_catalog.date_trunc('month', l.earned_on)::date))
     ON CONFLICT ON CONSTRAINT commission_statement_tenant_branch_user_month_key DO NOTHING
     RETURNING s.id
   )
@@ -201,7 +303,12 @@ BEGIN
   LOOP
     UPDATE public.commission_line l SET statement_id = v_s.id
      WHERE l.tenant_id = v_tenant AND l.branch_id = p_branch_id AND l.sales_user_id = v_s.sales_user_id
-       AND l.statement_id IS NULL AND l.earned_on < v_next;
+       AND l.statement_id IS NULL AND l.earned_on < v_next
+       AND (l.earned_on >= v_month
+            OR EXISTS (SELECT 1 FROM public.commission_statement e
+                        WHERE e.tenant_id = v_tenant AND e.branch_id = p_branch_id
+                          AND e.sales_user_id = l.sales_user_id
+                          AND e.period_month = pg_catalog.date_trunc('month', l.earned_on)::date));
     GET DIAGNOSTICS v_added = ROW_COUNT;
 
     SELECT pg_catalog.count(*)::integer, coalesce(pg_catalog.sum(l.base_vnd), 0)::bigint,

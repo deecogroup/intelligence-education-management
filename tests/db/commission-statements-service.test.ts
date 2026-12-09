@@ -183,6 +183,25 @@ describe("build (AC1)", () => {
   });
 });
 
+describe("build: a skipped month (row 171)", () => {
+  it("answers earlier_month_unbuilt with the month to build first; the Vietnamese text names it", async () => {
+    const r = await inRollback(OWNER, async (tx) => {
+      const { PREV, THIS } = await lastMonthLine(tx);
+      const skipped = await buildCommissionStatements({ tx }, ctx("accountant"), { month: THIS, branchId: B2 });
+      // Built and approved, the month is no longer skipped.
+      const built = mine(data(await buildCommissionStatements({ tx }, OWNER, { month: PREV, branchId: B2 })));
+      data(await approveCommissionStatement({ tx }, OWNER, { statementId: built.statementId, version: built.version }));
+      const after = await buildCommissionStatements({ tx }, OWNER, { month: THIS, branchId: B2 });
+      return { PREV, skipped, after };
+    });
+    const [year, month] = r.PREV.split("-");
+    expect(r.skipped).toEqual({ ok: false, error: { code: "commission_statement.earlier_month_unbuilt", meta: { month, year } } });
+    const te = createTranslator({ locale: "vi", messages, namespace: "errors" });
+    expect(te("commission_statement.earlier_month_unbuilt", { month, year })).toContain(`tháng ${month}/${year}`);
+    expect(r.after.ok).toBe(true);
+  });
+});
+
 describe("approve (AC2)", () => {
   it("the owner approves: locked, version bumped, audited; the salesperson then sees it; a second approval is locked", async () => {
     const r = await inRollback(OWNER, async (tx) => {
@@ -362,6 +381,38 @@ describe("detail and new lines since the last build", () => {
     for (const l of r.approved.lines) expect([l.percentBp, l.fixedVnd]).toEqual([null, null]);
     expect(r.approved.unfiledSinceBuild).toBe(0);
     expect(r.shown.lines.some((l) => l.percentBp !== null)).toBe(true);
+  });
+});
+
+describe("tier rule visibility", () => {
+  it("sales get the tier bonus of their approved statement, but its rule (id, threshold, rate) only when the setting shows rules", async () => {
+    const r = await inRollback(OWNER, async (tx) => {
+      const { PREV } = await monthsOf(tx);
+      const [rule] = await rows<{ id: string }>(
+        tx,
+        sql`insert into commission_rule (tenant_id, branch_id, kind, threshold_vnd, amount_vnd, from_month)
+            values (${A.id}, ${B2}, 'tier_bonus', 1, 250000, ${`${PREV}-01`}::date) returning id`,
+      );
+      await lastMonthLine(tx);
+      const built = mine(data(await buildCommissionStatements({ tx }, OWNER, { month: PREV, branchId: B2 })));
+      data(await approveCommissionStatement({ tx }, OWNER, { statementId: built.statementId, version: built.version }));
+      const setRules = (on: boolean) =>
+        tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'commission.sales_see_rules', ${JSON.stringify(on)}::jsonb)
+                       on conflict (tenant_id, key) do update set value = excluded.value`);
+      await setRules(false);
+      const owner = data(await getCommissionStatement({ tx }, OWNER, { statementId: built.statementId }));
+      await as(tx, ctx("sales"));
+      const hidden = data(await getCommissionStatement({ tx }, ctx("sales"), { statementId: built.statementId }));
+      await as(tx, OWNER);
+      await setRules(true);
+      await as(tx, ctx("sales"));
+      const shown = data(await getCommissionStatement({ tx }, ctx("sales"), { statementId: built.statementId }));
+      return { rule: rule.id, owner, hidden, shown };
+    });
+    expect(r.owner.tier).toEqual({ ruleId: r.rule, thresholdVnd: 1, percentBp: null, amountVnd: 250000 });
+    expect(r.hidden.tier).toEqual({ ruleId: null, thresholdVnd: null, percentBp: null, amountVnd: null });
+    expect(r.hidden.tierBonusVnd).toBe(250000);
+    expect(r.shown.tier).toEqual(r.owner.tier);
   });
 });
 

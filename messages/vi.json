@@ -811,6 +811,7 @@
       "not_found": "Không tìm thấy bảng hoa hồng này.",
       "month_future": "Tháng này chưa bắt đầu nên chưa có bảng hoa hồng.",
       "earlier_draft": "Chi nhánh còn bảng nháp của tháng trước. Vui lòng duyệt hoặc hủy bản nháp đó trước.",
+      "earlier_month_unbuilt": "Chi nhánh còn hoa hồng tháng {month}/{year} chưa có trong bảng hoa hồng nào. Vui lòng tạo và duyệt bảng hoa hồng tháng {month}/{year} trước.",
       "month_open": "Chỉ duyệt được bảng hoa hồng sau khi hết tháng.",
       "tier_stale": "Thưởng bậc đã thay đổi kể từ lần tạo bảng. Vui lòng tạo lại bảng rồi duyệt.",
       "locked": "Bảng hoa hồng này đã được duyệt và bị khóa.",

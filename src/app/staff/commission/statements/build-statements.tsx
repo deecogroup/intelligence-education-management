@@ -14,7 +14,8 @@ const nativeSelect =
   "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 // "Tạo bảng hoa hồng" (issue #153): confirm, then build or rebuild the month's drafts of one branch.
-// The server checks the role, the branch, the month and the "earlier draft" rule again.
+// The server checks the role, the branch, the month and the "earlier draft" and "skipped month"
+// rules again (the skipped month comes back in error.meta as { month, year }).
 export function BuildStatements({ month, monthText, branches, defaultBranchId }: { month: string; monthText: string; branches: { id: string; name: string }[]; defaultBranchId: string | null }) {
   const t = useTranslations("commissionStatements");
   const te = useTranslations("errors");
@@ -74,7 +75,7 @@ export function BuildStatements({ month, monthText, branches, defaultBranchId }:
         )}
         {error && (
           <p role="alert" className="text-sm text-destructive" data-testid="build-error">
-            {te(error.code as never)}
+            {te(error.code as never, (error.meta ?? {}) as never)}
           </p>
         )}
         <DialogFooter>

@@ -327,6 +327,8 @@ export type SeedGrowth = {
    * Approved statements, one per branch, with no lines (#153): sample rows for the isolation suites. They are
    * approved, never drafts: an earlier draft blocks building the next month of the branch, so an empty seeded
    * draft would stop a dev center building December. Credited to the HR user (not a salesperson in any test) so the sales user sees none.
+   * The seeded payments' commission lines are dated in the month the seed runs (seedPayments), so the sales user has no
+   * line of an earlier month without a statement and building that month is not refused as a skipped month (#153).
    */
   commissionStatements: { branchId: string; salesUserId: string; periodMonth: string }[];
 };

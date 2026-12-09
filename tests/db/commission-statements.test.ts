@@ -37,7 +37,7 @@ const TZ = "Asia/Ho_Chi_Minh";
 
 let app: { db: Db; close: () => Promise<void> };
 beforeAll(() => {
-  app = createDb(process.env.DATABASE_URL!, { max: 3 });
+  app = createDb(process.env.DATABASE_URL!, { max: 4 });
 });
 afterAll(async () => {
   await app?.close();
@@ -61,16 +61,17 @@ async function inRollback<T>(c: RequestContext, fn: (tx: Tx) => Promise<T>): Pro
 async function rows<T = Record<string, unknown>>(tx: Tx, q: ReturnType<typeof sql>): Promise<T[]> {
   return (await tx.execute(q)) as unknown as T[];
 }
-type PgFailure = { code?: string; constraint?: string; message: string };
+type PgFailure = { code?: string; constraint?: string; detail?: string; message: string };
 async function fails(tx: Tx, q: ReturnType<typeof sql>): Promise<PgFailure> {
   try {
     await tx.transaction(async (sp) => {
       await sp.execute(q);
     });
   } catch (e) {
-    const err = e as { message: string; code?: string; constraint_name?: string; cause?: { message: string; code?: string; constraint_name?: string } };
+    type E = { message: string; code?: string; constraint_name?: string; detail?: string };
+    const err = e as E & { cause?: E };
     const c = err.cause ?? err;
-    return { code: c.code, constraint: c.constraint_name, message: c.message };
+    return { code: c.code, constraint: c.constraint_name, detail: c.detail, message: c.message };
   }
   throw new Error("expected the statement to fail");
 }
@@ -313,6 +314,56 @@ describe("app_commission_build_statements (AC1)", () => {
     expect(r.midMonthOk).toBe(true);
   });
 
+  it("refuses a month while an earlier month has commission on no statement of its salesperson (skipped month, row 171)", async () => {
+    const r = await inRollback(ctx("accountant"), async (tx) => {
+      await as(tx, ctx("owner"));
+      await clearDrafts(tx);
+      const { M, P } = await months(tx);
+      // Two months back, then last month: the sales user's lines at branch 2, never built.
+      const [{ p2 }] = await rows<{ p2: string }>(tx, sql`select to_char(${P}::date - interval '1 month', 'YYYY-MM-DD') as p2`);
+      const e = await newEnrolment(tx, B2, SALES);
+      await pay(tx, e, 1_000_000, `${p2.slice(0, 8)}15T05:00:00Z`);
+      await pay(tx, e, 2_000_000, `${P.slice(0, 8)}15T05:00:00Z`);
+      // Another salesperson's approved statement of last month does not count for the sales user.
+      const [o] = await rows<{ id: string }>(
+        tx,
+        sql`insert into commission_statement (tenant_id, branch_id, sales_user_id, period_month) values (${A.id}, ${B2}, ${OTHER}, ${P}::date) returning id`,
+      );
+      await tx.execute(approve(o.id));
+      await accrue(tx, ctx("accountant"));
+      const current = await fails(tx, buildCall(B2, M));
+      const previous = await fails(tx, buildCall(B2, P)); // two months back is still skipped
+      const otherBranch = await build(tx, B1, M); // branch 1 has no such line
+      // Oldest first: build and approve two months back, then last month; then this month builds.
+      const first = (await build(tx, B2, p2)).find((x) => x.sales_user_id === SALES)!;
+      await as(tx, ctx("owner"));
+      await tx.execute(approve(first.statement_id));
+      await as(tx, ctx("accountant"));
+      const stillDraft = await build(tx, B2, P);
+      const second = stillDraft.find((x) => x.sales_user_id === SALES)!;
+      const blockedByDraft = await fails(tx, buildCall(B2, M));
+      await as(tx, ctx("owner"));
+      await tx.execute(approve(second.statement_id));
+      await as(tx, ctx("accountant"));
+      const cur = await build(tx, B2, M);
+      const [onCurrent] = await rows<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from commission_line l join commission_statement s on s.id = l.statement_id
+             where s.period_month = ${M}::date and l.earned_on < ${M}::date and l.enrolment_id = ${e}`,
+      );
+      return { p2, current, previous, otherBranchOk: Array.isArray(otherBranch), first, second, blockedByDraft, curOk: Array.isArray(cur), onCurrent: onCurrent.n };
+    });
+    expect(r.current).toMatchObject({ code: "55000", constraint: "commission_statement_earlier_month_unbuilt", detail: r.p2 });
+    expect(r.previous).toMatchObject({ code: "55000", constraint: "commission_statement_earlier_month_unbuilt", detail: r.p2 });
+    expect(r.otherBranchOk).toBe(true);
+    // Each month's statement holds that month's line only: last month's revenue is not on two months back.
+    expect(r.first).toMatchObject({ created: true, added_line_count: 1, revenue_vnd: 1_000_000 });
+    expect(r.second).toMatchObject({ created: true, added_line_count: 1, revenue_vnd: 2_000_000 });
+    expect(r.blockedByDraft).toMatchObject({ code: "55000", constraint: "commission_statement_earlier_draft" });
+    expect(r.curOk).toBe(true);
+    expect(r.onCurrent).toBe(0); // nothing of the earlier months landed on this month's statement
+  });
+
   it("only a signed-in owner or accountant holding the branch builds (42501 commission_statement_build_role)", async () => {
     const cases: [string, RequestContext, string][] = [
       ["branch_manager", ctx("branch_manager"), B1],
@@ -397,6 +448,97 @@ describe("approval (AC2)", () => {
     expect(r.lineJoins).toMatchObject({ code: "23514", constraint: "commission_line_statement_locked" });
     expect(r.ownerDeletes).toEqual([]);
     expect(r.accountantDeletes).toEqual([]);
+  });
+});
+
+// ===== Approval against a line moving, on two connections ========================================
+
+describe("approval and a line moving at the same time (commission_line_guard FOR SHARE)", () => {
+  /** Runs `fn` in its own transaction; resolves `started` once `fn` returned, then waits for `release` and rolls back. */
+  function held(c: RequestContext, fn: (tx: Tx) => Promise<unknown>) {
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const ran = new Promise<void>((r) => (started = r));
+    let settled = false;
+    let failure: unknown = null;
+    const done = withTenant(
+      c,
+      async (tx) => {
+        try {
+          await fn(tx);
+        } finally {
+          settled = true;
+          started();
+        }
+        await gate;
+        throw new Rollback();
+      },
+      app.db,
+    ).catch((e) => {
+      if (!(e instanceof Rollback)) failure = e;
+      settled = true;
+      started();
+    });
+    return { ran, release: () => release(), done, isSettled: () => settled, failure: () => failure };
+  }
+  /** Waits until a backend of the app role waits on a lock while running `pattern` (pg_stat_activity). */
+  async function waitsOnLock(pattern: string): Promise<boolean> {
+    for (let i = 0; i < 50; i++) {
+      const r = (await app.db.execute(
+        sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and query ilike ${pattern}`,
+      )) as unknown as { n: number }[];
+      if (r[0].n > 0) return true;
+      await new Promise((res) => setTimeout(res, 100));
+    }
+    return false;
+  }
+
+  it("a move waits for an approval in progress, and an approval waits for a move in progress", async () => {
+    // Committed setup (the other connection must see it): this month's draft of the sales user at branch 2
+    // with the seed's line; discarded at the end, which releases the line again.
+    const { M } = await inRollback(ctx("owner"), months);
+    const [draft] = await withTenant(ctx("accountant"), (tx) => build(tx, B2, M), app.db).then((b) => b.filter((x) => x.sales_user_id === SALES));
+    expect(draft, "the seed has a line of the sales user at branch 2 this month").toBeDefined();
+    try {
+      // 1. The approval goes first and holds its row lock; the line leaving the draft waits for it.
+      const approval = held(ctx("owner"), (tx) => tx.execute(approve(draft.statement_id)));
+      await approval.ran;
+      expect(approval.failure()).toBeNull();
+      const move = held(ctx("accountant"), (tx) =>
+        tx.execute(sql`update commission_line set statement_id = null where statement_id = ${draft.statement_id}`),
+      );
+      const moveWaited = await waitsOnLock("update commission_line%");
+      const moveSettledBefore = move.isSettled();
+      approval.release(); // rolled back: the statement stays a draft, so the move then goes through
+      await approval.done;
+      await move.ran;
+      move.release();
+      await move.done;
+      expect(moveWaited).toBe(true);
+      expect(moveSettledBefore).toBe(false);
+      expect(move.failure()).toBeNull();
+
+      // 2. The move goes first and holds its share lock; the approval waits for it.
+      const move2 = held(ctx("accountant"), (tx) =>
+        tx.execute(sql`update commission_line set statement_id = null where statement_id = ${draft.statement_id}`),
+      );
+      await move2.ran;
+      expect(move2.failure()).toBeNull();
+      const approval2 = held(ctx("owner"), (tx) => tx.execute(approve(draft.statement_id)));
+      const approvalWaited = await waitsOnLock("update commission_statement%");
+      const approvalSettledBefore = approval2.isSettled();
+      move2.release();
+      await move2.done;
+      await approval2.ran;
+      approval2.release();
+      await approval2.done;
+      expect(approvalWaited).toBe(true);
+      expect(approvalSettledBefore).toBe(false);
+      expect(approval2.failure()).toBeNull();
+    } finally {
+      await withTenant(ctx("accountant"), (tx) => tx.execute(sql`delete from commission_statement where id = ${draft.statement_id} and status = 'draft'`), app.db);
+    }
   });
 });
 
@@ -517,6 +659,7 @@ describe("rollback of 0069 (drizzle/down/0069_commission_statements.sql)", () =>
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
   const src0055 = readFileSync(path.join(DIR, "0055_commission_referrals.sql"), "utf8");
   const guard0055 = /CREATE FUNCTION commission_statement_guard\(\) RETURNS trigger[\s\S]*?AS \$\$([\s\S]*?)\$\$;/.exec(src0055)![1];
+  const lineGuard0055 = /CREATE FUNCTION commission_line_guard\(\) RETURNS trigger[\s\S]*?AS \$\$([\s\S]*?)\$\$;/.exec(src0055)![1];
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     let out: T | Error = new Error("not run");
@@ -538,12 +681,13 @@ describe("rollback of 0069 (drizzle/down/0069_commission_statements.sql)", () =>
   }
   const state = async (tx: postgres.TransactionSql) =>
     (
-      await tx<{ fn: number; idx: number; cat: string | null; guard: string; actions: string }[]>`
+      await tx<{ fn: number; idx: number; cat: string | null; guard: string; lineGuard: string; actions: string }[]>`
         select (select count(*)::int from pg_proc where proname = 'app_commission_build_statements') as fn,
                (select count(*)::int from pg_indexes where indexname in ('commission_line_tenant_unfiled_idx',
                   'commission_statement_tenant_branch_month_idx', 'commission_statement_tenant_draft_month_idx')) as idx,
                app_audit_action_category('commission_statement.approved') as cat,
                (select prosrc from pg_proc where proname = 'commission_statement_guard') as guard,
+               (select prosrc from pg_proc where proname = 'commission_line_guard') as "lineGuard",
                (select pg_get_constraintdef(oid) from pg_constraint where conname = 'audit_log_action_check') as actions`
     )[0];
 
@@ -558,7 +702,7 @@ describe("rollback of 0069 (drizzle/down/0069_commission_statements.sql)", () =>
     expect((err as Error).message).toMatch(/remove them by hand before rolling back 0069/);
   });
 
-  it("restores 0055's guard and 0057's category verbatim and 0061's action list, drops the function and indexes; the up file restores them", async () => {
+  it("restores 0055's two guards and 0057's category verbatim and 0061's action list, drops the function and indexes; the up file restores them", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(CLEAR_0069);
       const before = await state(tx);
@@ -577,9 +721,11 @@ describe("rollback of 0069 (drizzle/down/0069_commission_statements.sql)", () =>
     if (out instanceof Error) throw out;
     expect(out.before).toMatchObject({ fn: 1, idx: 3, cat: "commission" });
     expect(out.before.guard).toMatch(/commission_statement_tier_stale/);
+    expect(out.before.lineGuard).toMatch(/FOR SHARE/);
     expect(out.before.actions).toContain("'commission_statement.exported'");
     expect(out.down).toMatchObject({ fn: 0, idx: 0, cat: null });
     expect(out.down.guard).toBe(guard0055);
+    expect(out.down.lineGuard).toBe(lineGuard0055);
     expect(out.down.actions).not.toContain("commission_statement.");
     expect(out.down.actions).toContain("'lead.assigned'");
     expect(out.refused).toBe("audit_log_action_check");
