@@ -2312,16 +2312,48 @@ export async function deletePromotionsNamed(t: SeedCenter, names: string[]): Pro
   });
 }
 
-/** A fake percent promotion at the given branches, written as the owner (the app role, row security applies). Dates are inclusive days. */
+/**
+ * A fake promotion at the given branches, written as the owner (the app role, row security applies). Dates are inclusive days.
+ * Percent by default; `amountVnd` makes it an amount-off promotion. Not combinable unless `combinable` (the column default).
+ */
 export async function insertPromotionFixture(
   t: SeedCenter,
-  input: { name: string; status: "draft" | "active"; branchIds: string[]; validFrom: string; validTo?: string | null; percentBp?: number },
+  input: { name: string; status: "draft" | "active"; branchIds: string[]; validFrom: string; validTo?: string | null; percentBp?: number; amountVnd?: number; combinable?: boolean; usageLimit?: number | null },
 ): Promise<string> {
   return asOwner(t, async (tx) => {
-    const [row] = (await tx.execute(sql`insert into promotion (tenant_id, name, discount_type, percent_bp, all_courses, valid_from, valid_to, status)
-      values (${t.id}, ${input.name}, 'percent', ${input.percentBp ?? 500}, true, ${input.validFrom}::date, ${input.validTo ?? null}::date, ${input.status}) returning id`)) as unknown as { id: string }[];
+    const amount = input.amountVnd !== undefined;
+    const [row] = (await tx.execute(sql`insert into promotion (tenant_id, name, discount_type, percent_bp, amount_vnd, all_courses, valid_from, valid_to, status, combinable, usage_limit)
+      values (${t.id}, ${input.name}, ${amount ? "amount" : "percent"}, ${amount ? null : (input.percentBp ?? 500)}, ${amount ? input.amountVnd! : null}, true, ${input.validFrom}::date, ${input.validTo ?? null}::date, ${input.status}, ${input.combinable ?? false}, ${input.usageLimit ?? null}) returning id`)) as unknown as { id: string }[];
     for (const b of input.branchIds) await tx.execute(sql`insert into promotion_branch (tenant_id, promotion_id, branch_id) values (${t.id}, ${row.id}, ${b})`);
     return row.id;
+  });
+}
+
+/** Ends a fake promotion yesterday (tenant zone) as the owner: it stops being offered; a used one cannot be deleted (money rows). */
+export async function expirePromotion(t: SeedCenter, id: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update promotion set valid_to = (now() at time zone 'Asia/Ho_Chi_Minh')::date - 1, version = version + 1 where id = ${id}`);
+  });
+}
+
+/** Changes a fake percent promotion's value (basis points) as the owner. */
+export async function setPromotionPercent(t: SeedCenter, id: string, percentBp: number): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update promotion set percent_bp = ${percentBp}, version = version + 1 where id = ${id}`);
+  });
+}
+
+/** What an enrolment of a student in a promotion's name stored: the usage count and the discount lines (as the owner). */
+export async function promotionUse(t: SeedCenter, promotionId: string): Promise<{ timesUsed: number; lines: { enrolmentId: string; amountVnd: number; agreedPriceVnd: number; listPriceVnd: number }[] }> {
+  return asOwner(t, async (tx) => {
+    const [p] = (await tx.execute(sql`select times_used from promotion where id = ${promotionId}`)) as unknown as { times_used: number }[];
+    const lines = (await tx.execute(sql`select d.enrolment_id, d.amount_vnd, ep.agreed_price_vnd, ep.list_price_vnd
+      from enrolment_discount d join enrolment_price ep on ep.enrolment_id = d.enrolment_id and ep.revision = d.price_revision
+      where d.promotion_id = ${promotionId} order by d.created_at`)) as unknown as { enrolment_id: string; amount_vnd: string; agreed_price_vnd: string; list_price_vnd: string }[];
+    return {
+      timesUsed: Number(p.times_used),
+      lines: lines.map((l) => ({ enrolmentId: l.enrolment_id, amountVnd: Number(l.amount_vnd), agreedPriceVnd: Number(l.agreed_price_vnd), listPriceVnd: Number(l.list_price_vnd) })),
+    };
   });
 }
 

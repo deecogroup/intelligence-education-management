@@ -654,7 +654,12 @@
       "price_required": "Khóa học chưa có học phí niêm yết: vui lòng nhập học phí áp dụng.",
       "already_enrolled": "Học viên đang học khóa này. Kiểm tra lại, rồi bấm Lưu lần nữa nếu vẫn muốn ghi danh thêm.",
       "overdue_blocked": "Học viên đang có học phí quá hạn nên chưa ghi danh được. Tải lại trang để xem số tiền.",
-      "overdue_setting_invalid": "Cài đặt chặn ghi danh khi quá hạn học phí của trung tâm đang không hợp lệ nên chưa ghi danh được. Chủ trung tâm cần lưu lại cài đặt này trong mục Quy định của trung tâm."
+      "overdue_setting_invalid": "Cài đặt chặn ghi danh khi quá hạn học phí của trung tâm đang không hợp lệ nên chưa ghi danh được. Chủ trung tâm cần lưu lại cài đặt này trong mục Quy định của trung tâm.",
+      "promotion_unavailable": "Có ưu đãi không còn áp dụng được (đã hết hạn, hết lượt hoặc đã ngừng áp dụng). Học phí đã được cập nhật, vui lòng kiểm tra lại rồi lưu.",
+      "promotion_used_up": "Một ưu đãi vừa hết lượt dùng. Học phí đã được cập nhật, vui lòng kiểm tra lại rồi lưu.",
+      "promotions_not_combinable": "Các ưu đãi đã chọn không cộng dồn được với nhau. Học phí đã được cập nhật, vui lòng kiểm tra lại rồi lưu.",
+      "quote_changed": "Học phí áp dụng đã thay đổi so với lúc bạn xem. Vui lòng kiểm tra học phí mới rồi lưu lại.",
+      "override_with_promotions": "Không dùng ưu đãi cùng lúc với học phí áp dụng tự nhập. Hãy bỏ chọn ưu đãi hoặc để trống học phí áp dụng."
     },
     "absences": {
       "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
@@ -1455,6 +1460,27 @@
       "agreedPriceHint": "Để trống để dùng học phí niêm yết.",
       "agreedPriceReadOnly": "Bằng học phí niêm yết. Chỉ chủ trung tâm được đổi học phí áp dụng.",
       "noFee": "Chưa có học phí",
+      "promotions": {
+        "title": "Ưu đãi áp dụng hôm nay",
+        "loading": "Đang tải ưu đãi…",
+        "failed": "Chưa tải được ưu đãi. Bạn vẫn lưu được ghi danh theo học phí niêm yết, hoặc tải lại trang để thử lại.",
+        "none": "Hôm nay không có ưu đãi nào áp dụng cho khóa học này tại chi nhánh.",
+        "hint": "Các ưu đãi còn hiệu lực ngày {date}. Chọn ưu đãi để xem học phí áp dụng.",
+        "percent": "Giảm {percent, number}%",
+        "amount": "Giảm số tiền",
+        "until": "đến hết ngày {date}",
+        "notCombinableFlag": "không cộng dồn với ưu đãi khác",
+        "finalPrice": "Học phí áp dụng sau ưu đãi",
+        "saving": "Đã giảm {amount} so với học phí niêm yết.",
+        "priceLocked": "Đang áp dụng ưu đãi nên không nhập học phí riêng được. Bỏ chọn ưu đãi để nhập.",
+        "disabled": {
+          "not_combinable": "Không cộng dồn được với ưu đãi đã chọn.",
+          "no_value": "Ưu đãi này không giảm được đồng nào cho học phí này.",
+          "nothing_left": "Học phí đã được giảm hết, không áp dụng thêm được.",
+          "needs_conditions": "Ưu đãi này cần điều kiện riêng nên chưa chọn được ở đây.",
+          "override": "Đang nhập học phí áp dụng riêng nên không chọn ưu đãi. Xóa học phí đã nhập để chọn."
+        }
+      },
       "reason": "Lý do đổi học phí",
       "chooseReason": "Chọn lý do",
       "reasons": {

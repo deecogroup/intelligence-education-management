@@ -765,16 +765,18 @@ describe("enrolment_discount (AC4, #111)", () => {
         });
       }
       await tx.execute(discountRow(e, ACTIVE.id, 200_000));
-      // Percent: list × bp / 10000 rounded up to whole đồng (defaults row 33), on a list price
-      // that does not divide: 1,234,567 × 3.33% = 41,111.08 → at most 41,112.
+      // Percent (0084): list × bp / 10000 rounded UP to the next 1,000 đồng (the coarsest
+      // money.rounding_unit_vnd, defaults row 33), on a list price that does not divide:
+      // 1,234,567 × 3.33% = 41,111.08 → at most 42,000 (under 0051, 41,112).
       const list = 1_234_567;
       const c = await courseAt(tx, B2, list);
-      const e2 = await newEnrolment(tx, { courseId: c, list, agreed: list - 41_112, student: 1 });
+      const e2 = await newEnrolment(tx, { courseId: c, list, agreed: list - 42_000, student: 1 });
       const [p] = await rows<{ id: string }>(tx, insertPromotion("active", { percent: 333 }));
       await tx.execute(sql`update promotion set all_courses = true where id = ${p.id}`);
       await tx.execute(sql`insert into promotion_branch (tenant_id, promotion_id, branch_id) values (${A.id}, ${p.id}, ${B2})`);
-      expect(await fails(tx, discountRow(e2, p.id, 41_113))).toMatchObject({ constraint: "enrolment_discount_over_promotion_value" });
-      await tx.execute(discountRow(e2, p.id, 41_112));
+      const over = await fails(tx, discountRow(e2, p.id, 42_001));
+      expect(over).toMatchObject({ constraint: "enrolment_discount_over_promotion_value" });
+      await tx.execute(discountRow(e2, p.id, 42_000));
       await tx.execute(sql`set constraints enrolment_discount_agreed_price immediate`);
       await tx.execute(sql`set constraints enrolment_discount_agreed_price deferred`);
       // An amount promotion larger than the list price gives at most the list price.
@@ -817,10 +819,50 @@ describe("enrolment_discount (AC4, #111)", () => {
     });
   });
 
-  it("until #111, only the owner records discount lines: a non-owner's price must equal the fee (0021)", async () => {
+  it("a percent line on a small list price: the 1,000-đồng rounding stops at the list price (0084)", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      // 1% of 1,500 = 15 → rounded up to 1,000; 100% of 1,500 → 1,500 (never above the list).
+      const c = await courseAt(tx, B2, 1_500);
+      const [p1] = await rows<{ id: string }>(tx, insertPromotion("active", { percent: 100, combinable: true }));
+      const [p100] = await rows<{ id: string }>(tx, insertPromotion("active", { name: "Miễn học phí (mẫu)", percent: 10000 }));
+      for (const id of [p1.id, p100.id]) {
+        await tx.execute(sql`update promotion set all_courses = true where id = ${id}`);
+        await tx.execute(sql`insert into promotion_branch (tenant_id, promotion_id, branch_id) values (${A.id}, ${id}, ${B2})`);
+      }
+      const e = await newEnrolment(tx, { courseId: c, list: 1_500, agreed: 500, student: 1 });
+      expect(await fails(tx, discountRow(e, p1.id, 1_001))).toMatchObject({ constraint: "enrolment_discount_over_promotion_value" });
+      await tx.execute(discountRow(e, p1.id, 1_000));
+      const e2 = await newEnrolment(tx, { courseId: c, list: 1_500, agreed: 0, student: 2 });
+      const f = await fails(tx, discountRow(e2, p100.id, 2_000));
+      expect(f).toMatchObject({ constraint: "enrolment_discount_over_promotion_value" });
+      await tx.execute(discountRow(e2, p100.id, 1_500));
+      await tx.execute(sql`set constraints enrolment_discount_agreed_price immediate`);
+    });
+  });
+
+  it("since #111 (0084), branch managers and sales record discount lines: a non-owner's price is fee - lines", async () => {
+    const atCommit = sql`set constraints enrolment_price_agreed_fee, enrolment_discount_agreed_price immediate`;
     for (const role of ["sales", "branch_manager"] as const) {
-      await inRollback(ctx(role, [B2]), async (tx) => {
-        // agreed = list - line: refused by enrolment_price_fee_guard.
+      const c = ctx(role, [B2]);
+      // agreed = list - line: accepted, and the commit checks pass.
+      await inRollback(c, async (tx) => {
+        const e = await newEnrolment(tx, { agreed: course0.feeVnd - 200_000 });
+        await tx.execute(discountRow(e, ACTIVE.id, 200_000));
+        await tx.execute(atCommit);
+      });
+      // agreed = fee with a line: refused at commit (0051).
+      await inRollback(c, async (tx) => {
+        const e = await newEnrolment(tx);
+        await tx.execute(discountRow(e, ACTIVE.id, 200_000));
+        expect(await fails(tx, atCommit), role).toMatchObject({ constraint: "enrolment_discount_agreed_price" });
+      });
+      // agreed below the fee without a line: refused at commit (0084).
+      await inRollback(c, async (tx) => {
+        await newEnrolment(tx, { agreed: course0.feeVnd - 200_000 });
+        expect(await fails(tx, atCommit), role).toMatchObject({ code: "42501", constraint: "enrolment_price_owner_override" });
+      });
+      // agreed above the fee: refused at the insert (0021, kept by 0084).
+      await inRollback(c, async (tx) => {
         const [e0] = await rows<{ id: string }>(
           tx,
           sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased)
@@ -830,21 +872,49 @@ describe("enrolment_discount (AC4, #111)", () => {
           await fails(
             tx,
             sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
-                values (${A.id}, ${B2}, ${e0.id}, 1, ${course0.feeVnd}, ${course0.feeVnd - 200_000})`,
+                values (${A.id}, ${B2}, ${e0.id}, 1, ${course0.feeVnd}, ${course0.feeVnd + 1})`,
           ),
           role,
         ).toMatchObject({ code: "42501", constraint: "enrolment_price_owner_override" });
-        // agreed = fee with a line: refused at commit.
-        const e = await newEnrolment(tx);
-        await tx.execute(discountRow(e, ACTIVE.id, 200_000));
-        expect(await fails(tx, sql`set constraints enrolment_discount_agreed_price immediate`), role).toMatchObject({
-          constraint: "enrolment_discount_agreed_price",
-        });
       });
     }
   });
 
-  it("two enrolments racing for the last use: one gets it, the other is refused (two connections)", async () => {
+  it("sibling and early-renewal promotions are refused for every role, the owner included, until #112 (0084, review of #111)", async () => {
+    // Their conditions are #112's and checked nowhere yet. Since 0084 non-owners record lines, so
+    // without this check a tuition writer could apply one straight through SQL (reproduced in review).
+    await inRollback(ctx("owner"), async (tx) => {
+      const made: Record<string, string> = {};
+      for (const kind of ["sibling", "early_renewal"] as const) {
+        const [p] = await rows<{ id: string }>(
+          tx,
+          sql`insert into promotion (tenant_id, name, kind, renewal_window_days, discount_type, amount_vnd, valid_from, combinable, status, all_courses)
+              values (${A.id}, ${`Ưu đãi ${kind} (mẫu)`}, ${kind}, ${kind === "early_renewal" ? 30 : null}, 'amount', 100000, '2026-01-01', true, 'active', true)
+              returning id`,
+        );
+        await tx.execute(sql`insert into promotion_branch (tenant_id, promotion_id, branch_id) values (${A.id}, ${p.id}, ${B2})`);
+        made[kind] = p.id;
+      }
+      const roles = ["owner", "sales", "branch_manager"] as const;
+      for (const [i, role] of roles.entries()) {
+        await setRequestContext(tx, ctx(role, role === "owner" ? undefined : [B2]));
+        const e = await newEnrolment(tx, { agreed: course0.feeVnd - 100_000, student: i });
+        for (const [kind, id] of Object.entries(made)) {
+          expect(await fails(tx, discountRow(e, id, 100_000)), `${role} ${kind}`).toMatchObject({
+            code: "23514",
+            constraint: "enrolment_discount_promotion_unavailable",
+          });
+        }
+        // A standard promotion on the same enrolment still goes through.
+        await tx.execute(discountRow(e, ACTIVE.id, 100_000));
+      }
+      await setRequestContext(tx, ctx("owner"));
+      for (const id of Object.values(made)) expect(await timesUsed(tx, id)).toBe(0);
+      await tx.execute(sql`set constraints enrolment_price_agreed_fee, enrolment_discount_agreed_price immediate`);
+    });
+  });
+
+  it("two salespeople racing for the last use: one gets it, the other is refused (two connections, 0084)", async () => {
     let promo = "";
     const made: string[] = [];
     try {
@@ -859,7 +929,8 @@ describe("enrolment_discount (AC4, #111)", () => {
       let firstHolds!: () => void;
       const holding = new Promise<void>((r) => (firstHolds = r));
       const order: string[] = [];
-      const first = withTenant(ctx("owner"), async (tx) => {
+      // Both as sales (branch 2): since 0084 a non-owner's fee - line price commits.
+      const first = withTenant(ctx("sales"), async (tx) => {
         const e = await newEnrolment(tx, { agreed: course0.feeVnd - 100_000, student: 0 });
         made.push(e.id);
         await tx.execute(discountRow(e, promo, 100_000));
@@ -868,7 +939,7 @@ describe("enrolment_discount (AC4, #111)", () => {
         order.push("first commits");
       }, app.db);
       await holding;
-      const second = withTenant(ctx("owner"), async (tx) => {
+      const second = withTenant(ctx("sales"), async (tx) => {
         const e = await newEnrolment(tx, { agreed: course0.feeVnd - 100_000, student: 1 });
         await tx.execute(discountRow(e, promo, 100_000));
         order.push("second applied");
@@ -960,7 +1031,7 @@ describe("rollback of 0051 (drizzle/down/0051_leads_promotions.sql)", () => {
   it("refuses while a center changed its sources, and drops everything once they are gone", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, DOWN_0056); // 0056's down refuses while override entries exist
-      await tx.unsafe(ROLLBACK_0055); // 0055 references lead and promotion: newest first (0077, 0075, 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055)
+      await tx.unsafe(ROLLBACK_0055); // 0055 references lead and promotion: newest first (0084, 0083, 0082, 0079, 0077, 0075, 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055)
       await tx.unsafe(`ALTER TABLE lead_stage_event NO FORCE ROW LEVEL SECURITY; ALTER TABLE lead_stage_event DISABLE TRIGGER USER;
         ALTER TABLE enrolment_discount NO FORCE ROW LEVEL SECURITY; ALTER TABLE enrolment_discount DISABLE TRIGGER USER;
         ALTER TABLE lead NO FORCE ROW LEVEL SECURITY; ALTER TABLE promotion NO FORCE ROW LEVEL SECURITY;

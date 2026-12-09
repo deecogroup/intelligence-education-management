@@ -2,10 +2,10 @@
  * Rolling back an older migration inside a test: 0085 (portal attendance and make-up credits,
  * #133) replaces 0054's app_portal_student_sessions (DROP + CREATE: a column added) and 0063's
  * makeup_credit_owner_select, and adds two portal definers and makeup_credit_portal_read. It is the
- * newest migration (journal idx 70, after 0083_commission_kind_tiebreak), so it is rolled back
- * first, as `pnpm db:rollback` would (newest first): ROLLBACK_0083 (tests/db/rollback-0083.ts)
- * runs ROLLBACK_0085 first and REAPPLY_0083 (= UP_0083 + UP_0085) re-applies it; ROLLBACK_0082 /
- * REAPPLY_0082 use those, and so every older chain inherits it. A test that runs an older down
+ * newest migration (journal idx 71, after 0084_promotion_price_decisions), so it is rolled back
+ * first, as `pnpm db:rollback` would (newest first): ROLLBACK_0084 (tests/db/rollback-0084.ts)
+ * runs ROLLBACK_0085 first and REAPPLY_0084 (= UP_0084 + UP_0085) re-applies it; ROLLBACK_0083 /
+ * REAPPLY_0083 and ROLLBACK_0082 / REAPPLY_0082 use those, and so every older chain inherits it. A test that runs an older down
  * script on its own that restores app_portal_student_sessions (0054's down) runs ROLLBACK_0085
  * before it and UP_0085 after its up. No audit action and no data are involved: nothing to clear, and its down script
  * never refuses.

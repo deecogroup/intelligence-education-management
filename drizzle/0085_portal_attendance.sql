@@ -1,6 +1,6 @@
--- Portal attendance and make-up credits (issue #133, slice B; spec 01; defaults rows 5, 92, 199-201;
+-- Portal attendance and make-up credits (issue #133, slice B; spec 01; defaults rows 5, 92, 204-206;
 -- architecture.md §4 "Migrated: portal attendance and make-up credits"). Hand-written; no table,
--- column, index or audit action changes (the snapshot is a copy of 0082's, chained after it).
+-- column, index or audit action changes (the snapshot is a copy of 0084's, chained after it).
 -- Rollback: drizzle/down/0085_portal_attendance.sql (reversible; no data involved): drops the two new
 -- functions and makeup_credit_portal_read, restores 0063's makeup_credit_owner_select and 0054's
 -- app_portal_student_sessions verbatim.
@@ -24,7 +24,7 @@
 -- scheduled_by, created_by, recorded_by / updated_by, cancelled credits, other students' rows,
 -- staff names (the teacher's display name only, as 0035), money. The teacher note shown is
 -- lesson_report.teacher_note, the note to the whole class that the #92 form tells teachers the
--- class's parents read (defaults row 199).
+-- class's parents read (defaults row 204).
 --
 -- No audit entry: what a family reads here is its own child's attendance status, the class's
 -- report note and make-up dates, no sensitive record (no note, no reason); same as the portal
@@ -209,7 +209,7 @@ $$;
 -- a make-up credit of the student is booked into (status scheduled or used; any class status, no
 -- pause rule: the booking is explicit, #126 refuses a paused day), each once; is_makeup = such a
 -- credit exists. status already carries 'cancelled' and 'moved' for the marks (a moved session
--- shows its new time only: the previous time is not stored, defaults row 201).
+-- shows its new time only: the previous time is not stored, defaults row 206).
 DROP FUNCTION app_portal_student_sessions(uuid, uuid, integer);
 --> statement-breakpoint
 CREATE FUNCTION app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)
