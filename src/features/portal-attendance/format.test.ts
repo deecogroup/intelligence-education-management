@@ -41,6 +41,14 @@ describe("toAttendanceItem (#133 AC1)", () => {
     expect(v.teacherNote).toBe("Cả lớp học tốt");
   });
 
+  it("a make-up session in a class the child is not on (has_report false from the database): no link, no note", () => {
+    expect(toAttendanceItem(row({ is_makeup: true, has_report: false, teacher_note: null }), CHILD, TZ)).toMatchObject({
+      makeup: true,
+      lessonHref: null,
+      teacherNote: null,
+    });
+  });
+
   it("maps a missing mark to null, drops a blank note, marks cancelled, moved and make-up", () => {
     expect(toAttendanceItem(row({ attendance_status: null, teacher_note: "  " }), CHILD, TZ)).toMatchObject({ attendance: null, teacherNote: null });
     expect(toAttendanceItem(row({ session_status: "cancelled" }), CHILD, TZ).sessionStatus).toBe("cancelled");

@@ -3,8 +3,8 @@
 // app_portal_student_makeup_credits / app_portal_student_sessions, called as the APP role in the
 // anonymous context of a portal request. Covers: past sessions only, newest first, with the child's
 // own status (unmarked = null), cancelled and moved sessions, roster dates, paused days left out,
-// make-up sessions (also of a class the child is not in), the class's report note but never the
-// attendance note, keyset paging and limits; credits by status with valid-until and booked dates,
+// make-up sessions (also of a class the child is not in, without that class's report: 0031's rule),
+// the class's report note but never the attendance note, keyset paging and limits; credits by status with valid-until and booked dates,
 // effective expiry, cancelled credits hidden, never the exception reason; the timetable's is_makeup;
 // another family's child, a student account and another center (no rows: the page answers 404);
 // staff contexts refused (42501); the app role's anonymous context reads no credit directly; and
@@ -32,6 +32,8 @@ const COURSE = A.records.courses.find((c) => c.branchIds.includes(B1))!;
 const NOTE = "Ghi chú điểm danh nội bộ (mẫu)";
 const REASON = "Lý do ngoại lệ riêng tư (mẫu)";
 const REPORT_NOTE = "Cả lớp học tốt (mẫu)";
+/** The report note of the other class's session An takes as a make-up: never shown to An's family. */
+const OTHER_REPORT_NOTE = "Lớp khác học tốt (mẫu)";
 
 let app: { db: Db; close: () => Promise<void> };
 let owner: postgres.Sql;
@@ -194,7 +196,7 @@ async function fixture(tx: Tx): Promise<Fixture> {
   await session("f1", class1, "2099-01-01 03:00Z");
   await session("f2", class1, "2099-01-02 03:00Z", "cancelled");
   await session("c2", class2, "2099-03-01 03:00Z");
-  await session("x-past", other, "2020-01-12 03:00Z");
+  await session("x-past", other, "2020-01-12 03:00Z", "taught");
   await session("x-future", other, "2099-04-01 03:00Z");
 
   const attend = (day: string, st: string, status: string, cls = class1) =>
@@ -210,6 +212,9 @@ async function fixture(tx: Tx): Promise<Fixture> {
   await attend("11", an, "excused");
   await tx.execute(sql`insert into lesson_report (tenant_id, branch_id, class_session_id, class_id, coverage, topic, teacher_note)
                        values (${A.id}, ${B1}, ${s["01"]}, ${class1}, 'full', 'Bài 1 (mẫu)', ${REPORT_NOTE})`);
+  // A report in the other class (An's make-up session only, not on its roster): 0031's rule hides it.
+  await tx.execute(sql`insert into lesson_report (tenant_id, branch_id, class_session_id, class_id, coverage, topic, teacher_note)
+                       values (${A.id}, ${B1}, ${s["x-past"]}, ${other}, 'full', 'Bài 12 (mẫu)', ${OTHER_REPORT_NOTE})`);
   // 2020-01-09 is a paused day of An's class 1 place: not expected, not listed.
   await tx.execute(sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason)
                        values (${A.id}, ${B1}, ${roster.get(`${class1}:${an}`)!.enrolment}, '2020-01-09', '2020-01-09', 'Gia đình đi xa (mẫu)')`);
@@ -303,7 +308,7 @@ describe("app_portal_student_attendance (#133 AC1, AC3)", () => {
       const r = await history(tx, f.guardianAccount, f.an);
       expect(r.map((x) => [x.session_day, x.session_status, x.attendance_status, x.is_makeup, x.has_report])).toEqual([
         // A make-up taken in a class An is not on the roster of.
-        ["2020-01-12", "scheduled", null, true, false],
+        ["2020-01-12", "taught", null, true, false],
         ["2020-01-11", "taught", "excused", false, false],
         // 2020-01-09 is paused: left out.
         ["2020-01-08", "taught", "present", false, false],
@@ -325,6 +330,19 @@ describe("app_portal_student_attendance (#133 AC1, AC3)", () => {
       // Binh: on the roster of 2020-01-02 only, not marked.
       const binh = await history(tx, f.guardianAccount, f.binh);
       expect(binh.map((x) => [x.session_day, x.attendance_status])).toEqual([["2020-01-02", null]]);
+    });
+  });
+
+  it("a make-up session in a class the child is not on: no report note and has_report false (0031's rule)", async () => {
+    await inRolledBack(async (tx) => {
+      const f = await fixture(tx);
+      const r = await history(tx, f.guardianAccount, f.an);
+      const makeup = r.find((x) => x.class_session_id === f.s["x-past"])!;
+      expect(makeup).toMatchObject({ is_makeup: true, has_report: false, teacher_note: null });
+      expect(JSON.stringify(r)).not.toContain(OTHER_REPORT_NOTE);
+      // The lesson page refuses the same session (0031): the history offers no link to it.
+      const lesson = await rows(tx, sql`select * from app_portal_student_lesson(${f.guardianAccount}, ${f.an}, ${f.s["x-past"]})`);
+      expect(lesson).toEqual([]);
     });
   });
 

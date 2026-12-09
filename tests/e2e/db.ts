@@ -666,13 +666,13 @@ export type PortalAttendanceFixture = {
   cancelledSessionId: string;
   /** The exception reason families never see. */
   reason: string;
-  /** The staff note on the late mark. */
+  /** The staff note on the excused mark (families never see it). */
   staffNote: string;
 };
 
 /**
- * Attendance history for a portal family fixture (#133), on top of the #95 lesson fixture: a late
- * mark two days ago, a cancelled session three days ago, an available make-up credit for the
+ * Attendance history for a portal family fixture (#133), on top of the #95 lesson fixture: an
+ * excused mark (with a staff note) two days ago, a cancelled session three days ago, an available make-up credit for the
  * absent session of the lesson fixture (expires in 30 days, with a private reason), and a
  * scheduled make-up credit for the excused session booked into the fixture's next regular session.
  */

@@ -59,7 +59,10 @@ CREATE POLICY makeup_credit_portal_read ON makeup_credit FOR SELECT TO iem_owner
 -- Sessions of every status: session_status 'cancelled' (the center cancelled it) and 'moved' are
 -- returned so the page marks them; attendance_status NULL = not marked (yet). teacher_note = the
 -- session's lesson report note to the class (NULL without a report or note); has_report = a report
--- exists (the page links to the lesson, #95). Keyset paging as app_portal_student_lessons (0031):
+-- exists (the page links to the lesson, #95). Both only when the student has a place in the
+-- session's class on its local date (0031's rule for app_portal_student_lesson: families see
+-- reports of their own roster classes only); a make-up session in a class the student is not on
+-- has has_report false and teacher_note NULL (the lesson page would answer 404). Keyset paging as app_portal_student_lessons (0031):
 -- pass the last row's (starts_at, class_session_id); both NULL = first page; a starts_at with a NULL
 -- id = rows that start strictly earlier. p_limit 1-50 (NULL or < 1: none; more: 54000). Empty when
 -- the student is not one of the account's eligible students (AC4: the page answers 404).
@@ -113,7 +116,15 @@ BEGIN
       JOIN public.class c ON c.tenant_id = s.tenant_id AND c.id = s.class_id
       LEFT JOIN public.attendance a
         ON a.tenant_id = s.tenant_id AND a.class_session_id = s.id AND a.student_id = p_student_id
-      LEFT JOIN public.lesson_report lr ON lr.tenant_id = s.tenant_id AND lr.class_session_id = s.id
+      CROSS JOIN LATERAL (
+        SELECT EXISTS (SELECT 1 FROM public.class_enrolment ce
+                        WHERE ce.tenant_id = s.tenant_id AND ce.class_id = s.class_id
+                          AND ce.student_id = p_student_id
+                          AND ce.joined_on <= (s.starts_at AT TIME ZONE v_tz)::date
+                          AND (ce.left_on IS NULL OR ce.left_on >= (s.starts_at AT TIME ZONE v_tz)::date))
+          AS on_roster) r
+      LEFT JOIN public.lesson_report lr
+        ON lr.tenant_id = s.tenant_id AND lr.class_session_id = s.id AND r.on_roster
      WHERE s.starts_at <= pg_catalog.now()
        AND (p_before_starts_at IS NULL
             OR (s.starts_at, s.id) < (p_before_starts_at,

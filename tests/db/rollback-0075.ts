@@ -6,8 +6,8 @@
  * cleared first (owner role, inside the test's rolled-back transaction), and restores 0072's
  * definitions and 0055's guard. 0077 (students report, #169; tests/db/rollback-0077.ts, idx 66)
  * is newer and rebuilds the audit action list and function as 0075's plus its own, so
- * ROLLBACK_0075 runs ROLLBACK_0077 (which rolls 0082 and 0079 back first) and REAPPLY_0075
- * re-applies REAPPLY_0077 (0077, then 0079 and 0082) after UP_0075.
+ * ROLLBACK_0075 runs ROLLBACK_0077 (which rolls 0083, 0082 and 0079 back first) and REAPPLY_0075
+ * re-applies REAPPLY_0077 (0077, then 0079, 0082 and 0083) after UP_0075.
  * tests/db/rollback-0073.ts folds these in (ROLLBACK_0073 runs ROLLBACK_0075 before 0073's own
  * rollback, REAPPLY_0073 re-applies REAPPLY_0075 after UP_0073), ROLLBACK_0072 / REAPPLY_0072 use
  * those, and ROLLBACK_0070 / REAPPLY_0070 use those, so every older chain (ROLLBACK_0068,
@@ -28,7 +28,7 @@ export const CLEAR_0075 = [
 ].join("\n");
 export const DOWN_0075 = readFileSync(path.join(DIR, "down", "0075_sales_targets.sql"), "utf8");
 export const UP_0075 = readFileSync(path.join(DIR, "0075_sales_targets.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0082, 0079 and 0077 (ROLLBACK_0077), then 0075 (target entries cleared, then its down script). */
+/** Newest first: 0083, 0082, 0079 and 0077 (ROLLBACK_0077), then 0075 (target entries cleared, then its down script). */
 export const ROLLBACK_0075 = `${ROLLBACK_0077}\n${CLEAR_0075}\n${DOWN_0075}`;
-/** Back after ROLLBACK_0075: 0075, then 0077, 0079 and 0082. */
+/** Back after ROLLBACK_0075: 0075, then 0077, 0079, 0082 and 0083. */
 export const REAPPLY_0075 = `${UP_0075}\n${REAPPLY_0077}`;
