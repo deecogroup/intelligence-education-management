@@ -336,8 +336,10 @@ describe("commit of an enrolments job", () => {
   });
 
   it("re-enrols a student who had left (the leaving reason is cleared with the status)", async () => {
-    const r = await inRolledBack(ctx("sales"), async (tx) => {
-      await commitEnrolments(tx, "sales", B2, [{ studentId: leftB2.id, status: "active", priceVnd: 1 }]);
+    // leftB2's active seed enrolment has overdue tuition: a salesperson's import of them is refused
+    // (enrolment_overdue_guard, 0056, defaults row 143), so the owner imports here.
+    const r = await inRolledBack(ctx("owner"), async (tx) => {
+      await commitEnrolments(tx, "owner", B2, [{ studentId: leftB2.id, status: "active", priceVnd: 1 }]);
       return rows(tx, sql`select status, leaving_reason from student where id = ${leftB2.id}`);
     });
     expect(r).toEqual([{ status: "enrolled", leaving_reason: null }]);

@@ -92,6 +92,7 @@ describe("getRegistrationForm", () => {
 
   it("an enrolment without a price is blocked; a price change that breaks the schedule is blocked", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'payments.overdue_blocks_enrolment', 'false'::jsonb)`); // seeded student is overdue; the #120 block is not tested here
       const [noPrice] = (await tx.execute(
         sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased)
             values (${A.id}, ${B1}, ${E1.studentId}, ${E1.courseId}, ${E1.startDate}, ${E1.sessionsPurchased}) returning id`,

@@ -47,6 +47,7 @@ export type ProblemCode =
   | "invalidSessions"
   | "sessionsIgnored"
   | "existingEnrolment"
+  | "studentOverdue"
   // Payment imports (#87, payment-check.ts)
   | "enrolmentNotFound"
   | "enrolmentAmbiguous"

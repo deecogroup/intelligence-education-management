@@ -19,6 +19,7 @@ import {
   type Tx,
 } from "@/db";
 import { getTenantSetting } from "@/lib/settings";
+import { getStudentOverdue } from "@/modules/records/overdue";
 import { relinkSessions, taughtLessonIds } from "@/features/syllabus/service";
 import { getTuitionStatus, importPayment, listEnrolmentPayments, undoImportedPayments } from "@/modules/records";
 import { todayIn } from "@/lib/format/date";
@@ -311,6 +312,11 @@ export interface ImportRepository {
   branchStudents(tenantId: string, branchId: string, codes: string[], phones: string[]): Promise<BranchStudent[]>;
   /** The tenant's active courses, whether each is offered at the branch, and its fee there when readable. */
   activeCourses(tenantId: string, branchId: string): Promise<ActiveCourse[]>;
+  /**
+   * Overdue tuition (VND) of these students that blocks a new enrolment (#120): empty while
+   * payments.overdue_blocks_enrolment is off. Students without overdue tuition are absent.
+   */
+  overdueBlocking(tenantId: string, studentIds: string[]): Promise<Map<string, number>>;
   /** Enrolments these students already have. */
   enrolmentsOf(tenantId: string, studentIds: string[]): Promise<{ studentId: string; courseId: string; startDate: string }[]>;
   insertEnrolments(job: Pick<ImportJob, "id" | "tenantId" | "branchId">, enrolments: NewImportedEnrolment[]): Promise<{ id: string }[]>;
@@ -610,6 +616,11 @@ export class MemoryImportRepository implements ImportRepository {
   }
   async activeCourses() {
     return this.courses;
+  }
+  /** Overdue tuition by student id for the in-memory double (tests set it). */
+  overdueByStudent = new Map<string, number>();
+  async overdueBlocking(_t: string, studentIds: string[]) {
+    return new Map([...this.overdueByStudent].filter(([id]) => studentIds.includes(id)));
   }
   async enrolmentsOf(_t: string, studentIds: string[]) {
     return [...this.enrolments.values()].filter((e) => studentIds.includes(e.studentId)).map(({ studentId, courseId, startDate }) => ({ studentId, courseId, startDate }));
@@ -1111,6 +1122,16 @@ export class DbImportRepository implements ImportRepository {
       .leftJoin(courseFee, and(eq(courseFee.tenantId, course.tenantId), eq(courseFee.courseId, course.id), eq(courseFee.branchId, branchId)))
       .where(and(eq(course.tenantId, tenantId), eq(course.status, "active")));
     return rows.map((r) => ({ ...r, feeVnd: r.feeVnd ?? null }));
+  }
+
+  async overdueBlocking(_tenantId: string, studentIds: string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (studentIds.length === 0 || !(await getTenantSetting(this.tx, "payments.overdue_blocks_enrolment"))) return out;
+    for (const id of studentIds) {
+      const o = await getStudentOverdue(this.tx, id);
+      if (o) out.set(id, o.overdueVnd);
+    }
+    return out;
   }
 
   async enrolmentsOf(tenantId: string, studentIds: string[]) {

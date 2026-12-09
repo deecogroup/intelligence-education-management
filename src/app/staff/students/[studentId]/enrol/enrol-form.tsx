@@ -2,14 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { EnrolOptions } from "@/features/enrolments/service";
-import { PRICE_OVERRIDE_REASON_CODES } from "@/lib/audit/actions";
+import { OVERDUE_OVERRIDE_REASON_CODES, PRICE_OVERRIDE_REASON_CODES } from "@/lib/audit/actions";
 import type { AppError, Result } from "@/lib/errors";
+import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { createEnrolmentAction } from "../../actions";
 import { nativeSelect, useFieldErrors } from "../../student-form";
@@ -25,6 +28,10 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
   const [courseId, setCourseId] = useState(options.courses.length === 1 ? options.courses[0].id : "");
   const [price, setPrice] = useState("");
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [overdueReason, setOverdueReason] = useState("");
+  const [reasonMissing, setReasonMissing] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const { ids, field, invalid, message } = useFieldErrors(error);
   const selected = options.courses.find((c) => c.id === courseId);
   const s = options.student;
@@ -33,9 +40,29 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
     return <p className="text-sm text-muted-foreground">{t("noCourses")}</p>;
   }
 
+  // Overdue tuition (issue #120): shown from the start, and again if the server found it only now.
+  const blockedByServer = error?.code === "enrolments.overdue_blocked";
+  const meta = error?.meta;
+  const overdue =
+    options.overdue ??
+    (blockedByServer && typeof meta?.overdueVnd === "number"
+      ? { overdueVnd: meta.overdueVnd, overdueSince: String(meta.overdueSince), overdueCount: Number(meta.overdueCount) }
+      : null);
+  const canOverride = options.canOverrideOverdue || (blockedByServer && meta?.canOverride === 1);
+  const blocked = overdue !== null || blockedByServer;
+
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    if (blocked) {
+      // Sales cannot go ahead; a manager gives a reason first.
+      if (canOverride) setDialogOpen(true);
+      return;
+    }
+    save(null);
+  }
+
+  function save(reasonCode: string | null) {
+    const form = new FormData(formRef.current!);
     const text = (k: string) => String(form.get(k) ?? "");
     setError(null);
     startTransition(async () => {
@@ -48,6 +75,7 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
           salespersonUserId: text("salespersonUserId"),
           ...(options.canChangePrice ? { agreedPriceVnd: price, reasonCode: text("reasonCode") } : {}),
           overrideDuplicate: confirmDuplicate,
+          ...(reasonCode ? { overdueOverride: { reasonCode } } : {}),
         });
       } catch {
         result = { ok: false, error: { code: "internal" } };
@@ -55,6 +83,7 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
       if (!result.ok) {
         setError(result.error);
         if (result.error.code === "enrolments.already_enrolled") setConfirmDuplicate(true);
+        setDialogOpen(false);
         return;
       }
       toast.success(t("saved"));
@@ -69,7 +98,7 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
   const overriding = options.canChangePrice && fee !== null && price.trim() !== "";
 
   return (
-    <form className="flex flex-col gap-6" onSubmit={submit} noValidate data-testid="enrol-form">
+    <form ref={formRef} className="flex flex-col gap-6" onSubmit={submit} noValidate data-testid="enrol-form">
       <fieldset className="grid gap-4 rounded-lg border p-4 lg:grid-cols-2">
         <legend className="sr-only">{t("title")}</legend>
         <div className="lg:col-span-2">
@@ -168,24 +197,88 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
         )}
       </fieldset>
 
+      {blocked && (
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm" role="alert" data-testid="enrol-overdue">
+          <p className="font-medium">{t("overdue.title")}</p>
+          {overdue ? (
+            <p className="tabular-nums" data-testid="enrol-overdue-detail">
+              {t("overdue.body", { count: overdue.overdueCount, amount: formatVnd(overdue.overdueVnd), since: formatDate(overdue.overdueSince) })}
+            </p>
+          ) : (
+            <p>{message("enrolments.overdue_blocked")}</p>
+          )}
+          <p className="mt-1 text-muted-foreground">{canOverride ? t("overdue.blockedManager") : t("overdue.blockedSales")}</p>
+        </div>
+      )}
       {duplicateWarning && (
         <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm" role="status" data-testid="enrol-duplicate">
           {error?.code === "enrolments.already_enrolled" ? message("enrolments.already_enrolled") : t("alreadyEnrolled")}
         </div>
       )}
-      {formError && formError !== "enrolments.already_enrolled" && (
+      {formError && formError !== "enrolments.already_enrolled" && !blockedByServer && (
         <p className="text-sm text-destructive" role="alert">
           {message(formError)}
         </p>
       )}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={pending || !courseId}>
-          {confirmDuplicate ? t("confirmDuplicate") : t("save")}
+        <Button type="submit" disabled={pending || !courseId || (blocked && !canOverride)}>
+          {blocked && canOverride ? t("overdue.allow") : confirmDuplicate ? t("confirmDuplicate") : t("save")}
         </Button>
         <Button asChild variant="outline">
           <Link href={`/staff/students/${s.id}`}>{t("cancel")}</Link>
         </Button>
       </div>
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" data-testid="enrol-overdue-dialog">
+          <DialogHeader>
+            <DialogTitle>{t("overdue.dialogTitle")}</DialogTitle>
+            <DialogDescription>{t("overdue.dialogBody")}</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${ids}-overdueReason`}>{t("overdue.reason")}</Label>
+            <select
+              id={`${ids}-overdueReason`}
+              value={overdueReason}
+              onChange={(e) => {
+                setOverdueReason(e.target.value);
+                setReasonMissing(false);
+              }}
+              className={nativeSelect}
+              aria-invalid={reasonMissing || undefined}
+              aria-describedby={reasonMissing ? `${ids}-overdueReason-error` : undefined}
+            >
+              <option value="" disabled>
+                {t("overdue.chooseReason")}
+              </option>
+              {OVERDUE_OVERRIDE_REASON_CODES.map((r) => (
+                <option key={r} value={r}>
+                  {t(`overdue.reasons.${r}`)}
+                </option>
+              ))}
+            </select>
+            {reasonMissing && (
+              <p className="text-sm text-destructive" id={`${ids}-overdueReason-error`}>
+                {t("overdue.reasonRequired")}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
+              {t("overdue.cancel")}
+            </Button>
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                if (!overdueReason) return setReasonMissing(true);
+                save(overdueReason);
+              }}
+            >
+              {t("overdue.confirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </form>
   );
 }

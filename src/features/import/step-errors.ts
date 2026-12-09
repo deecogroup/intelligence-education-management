@@ -18,6 +18,7 @@ export type CommitErrorView = {
 /** Codes after which staff go back, check again and can then commit. */
 const RECHECK: ReadonlySet<ErrorCode> = new Set([
   "import.check_changed",
+  "import.overdue_blocked",
   "import.check_first",
   // A syllabus lesson was taught since the check: the new check offers append only (#91).
   "import.lessons_taught",

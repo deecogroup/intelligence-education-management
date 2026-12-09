@@ -355,6 +355,16 @@ export const AUDIT_ACTIONS = [
   "follow_up_task.updated",
   /** The system closed a task (no longer overdue, #118 AC5). Entity = the `follow_up_task`. Tuition. */
   "follow_up_task.closed",
+  /**
+   * An owner or branch manager let a student with overdue tuition be enrolled or renewed (#120
+   * AC2, migration 0056). Written by the enrol service BEFORE the enrolment, in the same
+   * transaction: the database guard enrolment_overdue_guard accepts the enrolment only when it
+   * finds this entry (same transaction, same user, same student and course). Entity = the
+   * `student`, branch = the student's. Metadata: the course, the overdue amount and oldest due
+   * date as the guard computed them, how many enrolments are overdue, and a reason code
+   * (OVERDUE_OVERRIDE_REASON_CODES). Tuition.
+   */
+  "enrolment.overdue_override",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -402,6 +412,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "follow_up_task.created": "tuition",
   "follow_up_task.updated": "tuition",
   "follow_up_task.closed": "tuition",
+  "enrolment.overdue_override": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -481,6 +492,16 @@ export type OverrideReasonCode = (typeof OVERRIDE_REASON_CODES)[number];
 export const PRICE_OVERRIDE_REASON_CODES = ["agreed_discount", "entry_error", "manager_decision", "other"] as const;
 
 export type PriceOverrideReasonCode = (typeof PRICE_OVERRIDE_REASON_CODES)[number];
+
+/**
+ * Why an owner or branch manager enrolled a student despite overdue tuition
+ * (`enrolment.overdue_override` metadata.reasonCode, issue #120 AC2, defaults row 143). A code,
+ * never free text (the audit sanitiser keeps no free text); TypeScript only. The database guard
+ * requires a reasonCode key on the entry, not a particular value. Labels: glossary (ux-content).
+ */
+export const OVERDUE_OVERRIDE_REASON_CODES = ["payment_promised", "paid_not_recorded", "manager_decision", "other"] as const;
+
+export type OverdueOverrideReasonCode = (typeof OVERDUE_OVERRIDE_REASON_CODES)[number];
 
 /**
  * Course fields named in `course.updated` metadata.fields (issue #29). `branches` = the set of

@@ -52,7 +52,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     for (const k of Object.keys(REVIEWED_NON_FIGURE_KEYS)) expect(present.has(k), k).toBe(true);
   });
 
-  it("covers the tuition actions of issues #227, #83, #85, #89, #88 and #114", () => {
+  it("covers the tuition actions of issues #227, #83, #85, #89, #88, #114 and #120", () => {
     expect(Object.keys(AUDIT_RESTRICTED_ACTIONS).sort()).toEqual(
       [
         "course.fee_changed",
@@ -72,6 +72,8 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "follow_up_task.created",
         "follow_up_task.updated",
         "follow_up_task.closed",
+        // 0056 (#120): an override names the student's overdue amount.
+        "enrolment.overdue_override",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();

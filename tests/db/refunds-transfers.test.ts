@@ -464,6 +464,7 @@ describe("transfers (#122)", () => {
       out.unchanged = await fails(tx, transfer(E1.id, E1.courseId, null));
       const finished = rec.week4.transfers[0].fromEnrolmentId;
       out.notActive = await fails(tx, transfer(finished, STARTERS.id, B2));
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'payments.overdue_blocks_enrolment', 'false'::jsonb)`); // seeded student is overdue; the #120 block is not tested here
       // A second active enrolment of the student at branch 1 blocks a branch transfer.
       await tx.execute(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
                            values (${A.id}, ${B1}, ${E1.studentId}, ${STARTERS.id}, '2026-12-01')`);
@@ -1098,6 +1099,10 @@ describe("rollback of 0050 (owner role, rolled back)", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
   const upSql = readFileSync(path.join(DIR, "0050_refunds_transfers_pauses.sql"), "utf8");
   const downSql = readFileSync(path.join(DIR, "down", "0050_refunds_transfers_pauses.sql"), "utf8");
+  // 0056 (#120) re-states the audit action list and app_audit_action_category on top of 0050 and
+  // reads app_tuition_overdue_rows: rolled back first and re-applied last, as `pnpm db:rollback` would.
+  const up56 = readFileSync(path.join(DIR, "0056_overdue_enrolment_block.sql"), "utf8");
+  const down56 = readFileSync(path.join(DIR, "down", "0056_overdue_enrolment_block.sql"), "utf8");
   const CLEAR = `ALTER TABLE follow_up_task NO FORCE ROW LEVEL SECURITY; ALTER TABLE pause NO FORCE ROW LEVEL SECURITY;
     ALTER TABLE transfer_amount NO FORCE ROW LEVEL SECURITY; ALTER TABLE transfer NO FORCE ROW LEVEL SECURITY;
     ALTER TABLE refund NO FORCE ROW LEVEL SECURITY; ALTER TABLE commission_accrual_job NO FORCE ROW LEVEL SECURITY;
@@ -1167,14 +1172,17 @@ describe("rollback of 0050 (owner role, rolled back)", () => {
 
   it("runs down (0049 shape back) and up again", async () => {
     const r = await rolledBack(async (tx) => {
-      await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would
+      await dropAuditRowsOutside(tx, [down56, downSql]);
+      await tx.unsafe(down56); // newest first, as `pnpm db:rollback` would: 0056, then 0055
+      await tx.unsafe(ROLLBACK_0055);
       await tx.unsafe(CLEAR);
-      await dropAuditRowsOutside(tx, downSql);
-      const before = await state(tx);
+      const before = await state(tx); // 0050 is the newest applied here
       await tx.unsafe(downSql);
       const down = await state(tx);
       await tx.unsafe(upSql);
-      return { before, down, up: await state(tx) };
+      const up = await state(tx);
+      await tx.unsafe(up56); // 0056 does not depend on 0055 and applies again on top of 0050
+      return { before, down, up };
     });
     if (r instanceof Error) throw r;
     expect(r.before).toMatchObject({ tables: 5, fns: 7, alloc: "1:9", payment_not_null: false });

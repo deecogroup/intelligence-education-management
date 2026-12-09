@@ -202,6 +202,14 @@ describe("other resources", () => {
     expect(allowed("sales_leaderboard", "write")).toEqual([]);
   });
 
+  it("overdue_override (issue #120): owner and branch managers of the branch only", () => {
+    expect(allowed("overdue_override", "write")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("overdue_override", "read")).toEqual(["owner", "branch_manager"]);
+    expect(can(ctx("branch_manager", [X]), "write", "overdue_override", X)).toBe(true);
+    expect(can(ctx("branch_manager", [X]), "write", "overdue_override", Y)).toBe(false);
+    expect(can(ctx("sales", [X]), "write", "overdue_override", X)).toBe(false);
+  });
+
   it("transfers (issue #122): owner and branch managers write, the accountant views, sales, HR and teachers nothing", () => {
     expect(allowed("transfers", "write")).toEqual(["owner", "branch_manager"]);
     expect(allowed("transfers", "read")).toEqual(["owner", "branch_manager", "accountant"]);

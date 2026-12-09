@@ -6,7 +6,7 @@
 // the stored file and the records as they are now, set the job committed (the database stamps
 // who and when), then enrolments, their agreed prices (revision 1; none when the file has no
 // price, so the price stays unknown), students set to enrolled, row outcomes, summary, audit.
-import type { PermissionContext } from "@/lib/permissions/map";
+import { can, type PermissionContext } from "@/lib/permissions/map";
 import type { CheckSummary } from "./check";
 import { checkEnrolmentRows, enrolmentValues, summarizeEnrolments, type CheckedEnrolmentRow } from "./enrolment-check";
 import type { SheetRow } from "./parse";
@@ -30,7 +30,10 @@ async function checkAgainstRecords(deps: ImportDeps, ctx: PermissionContext, job
   const courses = await deps.repo.activeCourses(ctx.tenantId, job.branchId);
   const existing = [];
   for (const batch of chunks([...byId.keys()], 1000)) existing.push(...(await deps.repo.enrolmentsOf(ctx.tenantId, batch)));
-  return checkEnrolmentRows(rows, job.mapping!, { today, students: [...byId.values()], courses, existing });
+  // Overdue tuition blocks an importer who may not override it (sales); the owner and branch
+  // managers of the branch are not flagged (#120, defaults row 143).
+  const overdueVnd = can(ctx, "write", "overdue_override", job.branchId) ? undefined : await deps.repo.overdueBlocking(ctx.tenantId, [...byId.keys()]);
+  return checkEnrolmentRows(rows, job.mapping!, { today, students: [...byId.values()], courses, existing, overdueVnd });
 }
 
 /** Step 3 for an enrolment job: stores one import_row per data row and the summary. */

@@ -17,7 +17,8 @@ import { LEAD_SOURCE_KEYS, type StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { getTenantSettings } from "@/lib/settings/read";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { ROLLBACK_0055 } from "./rollback-0055";
+import { dropAuditRowsOutside } from "./audit-rollback";
+import { DOWN_0056, ROLLBACK_0056_0055 } from "./rollback-0055";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -949,7 +950,8 @@ describe("rollback of 0051 (drizzle/down/0051_leads_promotions.sql)", () => {
 
   it("refuses while a center changed its sources, and drops everything once they are gone", async () => {
     const out = await ownerRolledBack(async (tx) => {
-      await tx.unsafe(ROLLBACK_0055); // 0055 references lead and promotion: newest first
+      await dropAuditRowsOutside(tx, DOWN_0056); // 0056's down refuses while override entries exist
+      await tx.unsafe(ROLLBACK_0056_0055); // 0055 references lead and promotion: newest first (0056, then 0055)
       await tx.unsafe(`ALTER TABLE lead_stage_event NO FORCE ROW LEVEL SECURITY; ALTER TABLE lead_stage_event DISABLE TRIGGER USER;
         ALTER TABLE enrolment_discount NO FORCE ROW LEVEL SECURITY; ALTER TABLE enrolment_discount DISABLE TRIGGER USER;
         ALTER TABLE lead NO FORCE ROW LEVEL SECURITY; ALTER TABLE promotion NO FORCE ROW LEVEL SECURITY;

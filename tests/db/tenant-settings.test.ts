@@ -317,6 +317,16 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
+  it("payments.overdue_blocks_enrolment (JSON boolean, 0056)", async () => {
+    agree(
+      await probe(
+        "payments.overdue_blocks_enrolment",
+        [true, false, "true", 1, 0, null, [], {}],
+        sql`select app_overdue_blocks_enrolment()`,
+      ),
+    );
+  });
+
   // These three (0055) never raise: two run inside row policies and one inside the accrual job,
   // where an error would refuse every read or stall the tenant's accrual. A value the registry
   // accepts reads as itself; any other value reads as the registry default.

@@ -17,7 +17,7 @@
 //   = finished when the end date is before today, otherwise current.
 // - The same student, course and start date as an existing enrolment, or as an earlier row,
 //   is a likely duplicate: skipped unless staff choose to create it.
-import { parseVnd } from "@/lib/format/money";
+import { formatVnd, parseVnd } from "@/lib/format/money";
 import { normalizeVnPhone } from "@/lib/phone";
 import {
   cleanName,
@@ -67,6 +67,12 @@ export type EnrolmentCheckContext = {
   courses: readonly ActiveCourse[];
   /** Enrolments the matched students already have. */
   existing: readonly { studentId: string; courseId: string; startDate: string }[];
+  /**
+   * Overdue tuition (VND) by student id, only for an importer who may not override it (not the
+   * owner or a branch manager of the branch) and only while payments.overdue_blocks_enrolment is
+   * on. The database guard refuses their rows at commit (#120, 0056), so the check flags them.
+   */
+  overdueVnd?: ReadonlyMap<string, number>;
 };
 
 /** What the commit saves for a row, worked out again at commit time. */
@@ -266,6 +272,8 @@ export function checkEnrolmentRows(
         sessionsPurchased,
         listPriceVnd,
       };
+      const owed = ctx.overdueVnd?.get(student.id);
+      if (owed !== undefined) problems.push({ code: "studentOverdue", level: "error", studentCode: student.studentCode, value: formatVnd(owed) });
       const key = `${student.id}|${course.id}|${startDate}`;
       const first = earlier.get(key);
       if (existing.has(key)) problems.push({ code: "existingEnrolment", level: "warning", studentCode: student.studentCode });
