@@ -6,6 +6,7 @@ import {
   BookOpenIcon,
   CalendarDaysIcon,
   CalendarOffIcon,
+  CalendarRangeIcon,
   UserRoundXIcon,
   ChartColumnIcon,
   CirclePauseIcon,
@@ -67,6 +68,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "classes", labelKey: "classes", icon: GraduationCapIcon },
     { segment: "schedule", labelKey: "schedule", icon: CalendarDaysIcon },
     { segment: "rooms", labelKey: "rooms", icon: DoorOpenIcon },
+    // Room calendar and bookings (issue #107): every staff role reads (a teacher only their own); owner, branch managers and sales book.
+    { segment: "rooms/calendar", labelKey: "roomCalendar", icon: CalendarRangeIcon },
     { segment: "holidays", labelKey: "holidays", icon: CalendarOffIcon },
     { segment: "teachers", labelKey: "teachers", icon: BookOpenIcon },
     { segment: "tuition", labelKey: "tuition", icon: WalletIcon },

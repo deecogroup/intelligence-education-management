@@ -516,6 +516,16 @@ export const AUDIT_ACTIONS = [
   "pay_rate.changed",
   /** A rate no statement line uses was deleted. Metadata: what the rate was. */
   "pay_rate.deleted",
+  // Room bookings (#107, migration 0090). Entity = the `room_booking`, branch = the booking's
+  // (the room's). Metadata: ids, times, the purpose code and the head count; never the note text
+  // (`fields` may name `note` when it changed). Not restricted: no figure of a restricted family,
+  // and every staff role of the branch reads the bookings themselves.
+  /** A planner booked a room (#107 AC2). */
+  "room_booking.created",
+  /** A booking was moved (another room or time) or edited (#107 AC4): which fields changed, the values before and after. */
+  "room_booking.updated",
+  /** A booking was cancelled (#107 AC4); the row stays with status `cancelled`. */
+  "room_booking.cancelled",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -656,6 +666,7 @@ export const AUDIT_ENTITY_TYPES = [
   "promotion",
   "makeup_credit",
   "pay_rate",
+  "room_booking",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

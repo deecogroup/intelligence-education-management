@@ -6395,7 +6395,7 @@ columns in `tests/db/schema-v2-schedule.test.ts`.
 | `leave_request` (teacher, `home_branch_id` at request time, `starts_on`/`ends_on` local dates (< 366 days), `reason`, `status` active/withdrawn, `withdrawn_at`, `created_by`) | tenant | the teacher; HR of the home branch; whoever reads one of its parts (restrictive `leave_request_read`) | inserted only by `app_leave_request_submit()`; withdrawn (only change, `leave_request_guard`) by the teacher, the owner or HR holding the home branch | S, U on `status`, `version`, `updated_at` |
 | `leave_request_part` (request, teacher and home branch copied, `branch_id`, `status` pending/approved/declined, `decided_by`/`decided_at` stamped, `note`) | branch | restrictive `leave_request_part_read`: owner, branch manager, HR, the teacher (own); plus `leave_request_part_reader` (`TO iem_owner`, marker `app.leave_request_reader`) for `app_leave_request_parts` and the withdrawal trigger | decided by `app_can_decide_leave(branch_id)` (owner, branch manager of that branch); never back to pending; frozen once withdrawn; inserted only by the definer (`leave_request_part_submit_insert`, `TO iem_owner`) | S, U on `status`, `note`, `version`, `updated_at` |
 | `substitution` (session, branch, the session's teacher, `substitute_teacher_id` (NULL = cover removed), `assigned_by`, `assigned_at`) | branch | staff of the branch; a teacher rows where they are the teacher or the substitute | only the `SECURITY DEFINER` trigger `class_session_substitution_log` (on every change of `class_session.substitute_teacher_id`); backfilled for existing covers (`assigned_by` NULL) | S |
-| `room_booking` (room, `starts_at`/`ends_at` (≤ 24 h), `purpose` placement_test/trial/makeup/meeting/event, optional teacher, `note`, `status` booked/cancelled, `created_by` stamped) | branch | every staff role of the branch; a teacher only bookings they lead | `app_can_plan_schedule()` (owner, branch manager, sales); key `(tenant, room, branch)` → `room`; teacher key → `teacher_branch` (`SET NULL (teacher_id)`); `room_booking_guard`: active room and teacher, no double booking | S I D, U on room, times, purpose, teacher, note, status, `version`, `updated_at` (branch fixed) |
+| `room_booking` (room, `starts_at`/`ends_at` (≤ 24 h), `purpose` placement_test/trial/makeup/meeting/event, optional teacher, `note`, `status` booked/cancelled, `created_by` stamped) | branch | every staff role of the branch; a teacher only bookings they lead | `app_can_plan_schedule()` (owner, branch manager, sales); key `(tenant, room, branch)` → `room`; teacher key → `teacher_branch` (`SET NULL (teacher_id)`); `room_booking_guard`: active room and teacher, no double booking | S I D, U on room, times, purpose, teacher, note, status, `version`, `updated_at` (branch fixed); 0090 (#107): no D, U also on `people_count` |
 
 **Decisions.**
 
@@ -6871,14 +6871,136 @@ guards and row security) is used as it is. Defaults rows 13 and 64.
 
 Rollback `drizzle/down/0089_pay_rate_pick.sql` refuses while `audit_log` holds a `pay_rate.*`
 entry, then drops `app_pay_rate_pick` and restores 0082's audit action list and
-`app_audit_action_category` verbatim (rates stay). In tests `ROLLBACK_0089` (`CLEAR_0089`, then the
-down script) and `REAPPLY_0089` (`tests/db/rollback-0089.ts`); `ROLLBACK_0087` runs
+`app_audit_action_category` verbatim (rates stay). In tests `ROLLBACK_0089` (`ROLLBACK_0090` first
+since #107, then `CLEAR_0089`, then the down script) and `REAPPLY_0089` (= `UP_0089` +
+`REAPPLY_0090`, `tests/db/rollback-0089.ts`); `ROLLBACK_0087` runs
 `ROLLBACK_0089` first (the function returns the `pay_rate` row type, so 0087's down cannot drop
 the table while it exists) and `REAPPLY_0087` (= `UP_0087` + `REAPPLY_0089`) re-applies it last, so
 every older chain does too. A test that runs an older down script on its own calls
 `dropAuditRowsOutside()` with it (it removes `pay_rate.*` rows: no older list has them). Tests:
 `tests/db/pay-rates.test.ts` (pick order and dates, who the pick shows rates to, grants, audit
 family and readers, rollback), `src/lib/audit/metadata.test.ts`, `src/lib/audit/actions.test.ts`.
+
+### Migrated: room bookings (issue #107, `drizzle/0090_room_bookings.sql`)
+
+Journal idx 75, tag `0090_room_bookings` (`when` 1796790000000, after `0089_pay_rate_pick`,
+idx 74; snapshot `0090_snapshot.json` chained after `0089_snapshot.json`; rechained after #141
+landed first: the audit action list is 0089's plus `room_booking.*`, and
+`app_audit_action_category` stays 0089's. 0088 is assigned to another branch: if it lands later it
+rechains after 0090 and, if it changes the audit action list, writes the union). Slice C's room calendar and booking dialog on the
+`room_booking` table of 0086 (#76). Rollback `drizzle/down/0090_room_bookings.sql` refuses while a
+`room_booking.*` audit entry exists, then restores 0086's `room_booking_guard`, the app's `DELETE`
+with `room_booking_plan_delete`, drops `people_count` (bookings stay) and restores 0089's audit
+action list verbatim. `ROLLBACK_0090` (`tests/db/rollback-0090.ts`) clears those entries first;
+`ROLLBACK_0089` runs it first and `REAPPLY_0089` (= `UP_0089` + `REAPPLY_0090`) re-applies it last,
+so every older chain (`ROLLBACK_0087` runs `ROLLBACK_0089` first) inherits it. Tests: `tests/db/room-bookings.test.ts` (attacks as `iem_app`,
+capacity, reads per role, the clash read-back, audit actions, rollback);
+`tests/db/staff-time-rooms.test.ts` now books with a head count and cleans its committed bookings
+as the owner role.
+
+| Change | Detail |
+|---|---|
+| `room_booking.people_count` | `smallint NOT NULL`, `room_booking_people_count_check` 1-500 (`ROOM_BOOKING_PEOPLE_MAX` = the rooms service's `MAX_ROOM_CAPACITY`). Added with `DEFAULT 1`, default dropped at once: rows made before 0090 (seed and tests only) count 1 person; new rows must say. App may update it (column grant) |
+| `room_booking_guard` | 0086's plus: a `booked` booking for more people than its room's `capacity` is refused (23514 `room_booking_over_capacity`) on insert, room change, head-count change or booked again. A later, smaller room capacity does not touch existing bookings (they can be cancelled; a time-only or note edit is not re-checked) |
+| Cancel, never delete | `REVOKE DELETE ON room_booking FROM iem_app`; `room_booking_plan_delete` dropped. A booking ends as `status = 'cancelled'` and stays. Rows still go with their tenant (cascade). The 0086 table row above now reads: app grants S I, U on the listed columns plus `people_count` |
+| Audit actions | `room_booking.created`, `room_booking.updated`, `room_booking.cancelled` (entity `room_booking`, branch = the booking's). Not in `app_audit_action_category` (general entries: no figure of a restricted family) |
+
+Unchanged from 0086 and checked against #107: RLS (branch policy; every staff role of the branch
+reads; a teacher reads only bookings whose `teacher_id` is their profile; inserts and updates need
+`app_can_plan_schedule()` = owner, branch manager, sales); `version` (optimistic locking by the
+service, `version = version + 1 ... where version = $expected`); `created_by` stamped; the room
+double-booking check across `class_session` and `room_booking` (23P01 `room_double_booking`,
+advisory lock per room, READ COMMITTED only).
+
+**Decisions.**
+
+- **"Teachers see bookings they are part of" = the booking's one teacher** (defaults row 219). No
+  participant table: a booking has at most one teacher, who sees it and is busy for it
+  (`teacher_busy_slot`). Several teachers would be a `room_booking_teacher` table (migration).
+- **The clashing item is read back, not carried in the error.** `app_room_clash_check` raises only
+  `23P01 room_double_booking`, without ids. The service reads the overlapping sessions and bookings
+  itself (`findRoomUse`, below) under the caller's RLS, before saving and again after a 23P01 from a
+  concurrent writer. No leak: only planners write, a room belongs to one branch, every session and
+  booking that uses a room is at the room's branch (keys `(tenant, room, branch)` on both tables),
+  and planners read every session and booking of their branches (the teacher-only restrictive
+  policies do not apply to them). If the re-read finds nothing (the other writer's row is not yet
+  visible or was cancelled meanwhile) the error has an empty list and the dialog says "the room was
+  just taken, try again".
+- **Class sessions report a room clash the same way (future work, #100; not part of #107).** Class create/edit, session moves and
+  `carryTeacherAndRoom` keep mapping 23P01 `room_double_booking` to `class.room_double_booked` on
+  `roomId` (`guardFailure` in `src/features/classes/service.ts`) and may attach `findRoomUse(...)`
+  items for the session's time (excluding its own `class_session` id) in `details.clashes`; #100
+  (`checkClashes`) reuses `findRoomUse` for the room part.
+- **The week calendar is a plain read under RLS** (no definer). Rooms of the branch; sessions not
+  cancelled and booked bookings overlapping the week. Teachers get their own sessions (taught or
+  covered) and bookings only; HR and accountants everything at their branches. No pay or tuition
+  is read.
+- **Rooms service follow-up (done in #107):** deleting a room that has bookings meets
+  `room_booking_room_fk` (23503); `src/features/rooms/service.ts` treats it like `class_room_fk`
+  (`rooms.in_use`) and counts bookings in `inUse`.
+
+**Service contract** (`src/features/room-bookings/`, slice C; permission resource
+`room_bookings`: read owner all, branch manager / accountant / sales / HR their branches, teacher
+`own`; write owner all, branch manager and sales their branches. Times are UTC ISO strings on the
+wire; the screen converts from the tenant's zone; `weekStart` is a local Monday):
+
+```ts
+type RoomBookingPurpose = "placement_test" | "trial" | "makeup" | "meeting" | "event";
+type RoomBookingView = {
+  id: string; branchId: string; roomId: string; startsAt: string; endsAt: string;
+  purpose: RoomBookingPurpose; peopleCount: number; teacherId: string | null; teacherName: string | null;
+  note: string | null; status: "booked" | "cancelled"; version: number;
+  canEdit: boolean; // planner at the branch, booking booked and not ended (defaults rows 218, 220)
+};
+type RoomCalendarItem =
+  | { kind: "session"; id: string; classId: string; className: string; classCode: string;
+      startsAt: string; endsAt: string; status: "scheduled" | "moved" | "taught"; teacherId: string | null }
+  | ({ kind: "booking" } & RoomBookingView);
+type RoomClashItem =
+  | { kind: "session"; id: string; classId: string; className: string; classCode: string; startsAt: string; endsAt: string }
+  | { kind: "booking"; id: string; purpose: RoomBookingPurpose; startsAt: string; endsAt: string };
+
+getRoomCalendar(ctx, { branchId, weekStart }): Promise<Result<{
+  branchId: string; weekStart: string; closedDays: string[];   // local dates closed (row 221: shown, not blocking)
+  rooms: { id: string; name: string; capacity: number; isActive: boolean; items: RoomCalendarItem[] }[] }>>
+  // read room_bookings at branchId; inactive rooms only when they have items that week
+findRoomUse(tx, ctx, { roomId, startsAt, endsAt, excludeBookingId?, excludeSessionId? }): Promise<RoomClashItem[]>
+  // sessions with status <> 'cancelled' and bookings with status 'booked'; [starts, ends) overlap
+createRoomBooking(ctx, input: { branchId; roomId; startsAt; endsAt; purpose; peopleCount; teacherId?: string | null; note?: string | null },
+  request): Promise<Result<{ id: string; version: number }>>
+updateRoomBooking(ctx, input: { id; version; roomId; startsAt; endsAt; purpose; peopleCount; teacherId: string | null; note: string | null },
+  request): Promise<Result<{ version: number }>>    // move = new room and/or times
+cancelRoomBooking(ctx, { id, version }, request): Promise<Result<{ version: number }>>
+```
+
+One `withTenant` per write: validate (zod: end after start, at most 24 h, note trimmed, empty =
+NULL, ≤ 500 characters, head count 1-500 whole number), read the room (not found / inactive /
+capacity), `findRoomUse` (refuse with the list), write, `writeAudit`, all in the same transaction.
+
+| Error code | HTTP | When | Database backstop |
+|---|---|---|---|
+| `validation.invalid` (per field) | 400 | bad input | CHECKs |
+| `forbidden` | 403 | `authorize(ctx, "write", "room_bookings", { branchIds: [branchId] })` fails (HR, accountant, teacher, other branch) | RLS |
+| `not_found` | 404 | booking or room not visible | RLS, `room_booking_room_fk` |
+| `conflict.stale` | 409 | `version` differs (0 rows updated) | |
+| `room_bookings.clash` | 409 | overlap; `details.clashes: RoomClashItem[]` | 23P01 `room_double_booking` |
+| `room_bookings.over_capacity` | 409 | `peopleCount` > room capacity; `details.capacity` | 23514 `room_booking_over_capacity` |
+| `room_bookings.room_inactive` | 409 | room deactivated | 23514 `room_booking_room_inactive` |
+| `room_bookings.teacher_unavailable` | 409 | teacher inactive or not at the branch | 23514 `room_booking_teacher_inactive`, 23503 `room_booking_teacher_branch_fk` |
+| `room_bookings.cancelled` | 409 | update or cancel of a cancelled booking (row 218) | none (service rule) |
+| `room_bookings.in_past` | 409 | start (create, move) or end (any change, cancel) not after now (row 220) | none (service rule) |
+
+A busy teacher is a warning (`warnings: ["room_bookings.teacher_busy"]` on success, from
+`teacher_busy_slot`, read by its granted columns), not a refusal (row 219).
+
+**Audit metadata** (`src/lib/audit/metadata.ts`; ids, UTC instants, codes and counts, never the
+note text):
+
+| Action | Metadata |
+|---|---|
+| `room_booking.created` | `roomId`, `startsAt`, `endsAt`, `purpose`, `peopleCount`, `teacherId` |
+| `room_booking.updated` | `fields` (subset of `roomId`, `startsAt`, `endsAt`, `purpose`, `peopleCount`, `teacherId`, `note`), `moved` (room or a time changed), `roomId`, `startsAt`, `endsAt`, `peopleCount`, `teacherId`, `previousRoomId`, `previousStartsAt`, `previousEndsAt` |
+| `room_booking.cancelled` | `roomId`, `startsAt`, `endsAt`, `purpose` |
 
 ## 5. Open items
 

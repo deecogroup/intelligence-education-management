@@ -826,8 +826,8 @@ async function seedStaffTime(tx: Tx, t: SeedTenant): Promise<void> {
   // Sundays: no class meets then, so the bookings clash with nothing.
   const [r1, , r3] = sc.rooms;
   await tx.insert(roomBooking).values([
-    { tenantId, branchId: b1, roomId: r1.id, startsAt: new Date("2026-11-29T02:00:00Z"), endsAt: new Date("2026-11-29T03:00:00Z"), purpose: "meeting" as const, note: "Họp giáo viên (mẫu)" },
-    { tenantId, branchId: b2, roomId: r3.id, startsAt: new Date("2026-11-29T02:00:00Z"), endsAt: new Date("2026-11-29T03:30:00Z"), purpose: "placement_test" as const, note: null },
+    { tenantId, branchId: b1, roomId: r1.id, startsAt: new Date("2026-11-29T02:00:00Z"), endsAt: new Date("2026-11-29T03:00:00Z"), purpose: "meeting" as const, peopleCount: 6, note: "Họp giáo viên (mẫu)" },
+    { tenantId, branchId: b2, roomId: r3.id, startsAt: new Date("2026-11-29T02:00:00Z"), endsAt: new Date("2026-11-29T03:30:00Z"), purpose: "placement_test" as const, peopleCount: 2, note: null },
   ]);
   // Teacher 1 teaches at both branches in the week of 11 January 2027: one part per branch.
   await tx.execute(sql`select * from app_leave_request_submit(${t1.id}::uuid, '2027-01-11'::date, '2027-01-15'::date, ${"Việc gia đình (mẫu)"})`);

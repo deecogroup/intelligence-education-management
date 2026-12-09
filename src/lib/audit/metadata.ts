@@ -13,6 +13,7 @@ import {
   PROMOTION_DISCOUNT_TYPES,
   PROMOTION_KINDS,
   PROMOTION_STATUSES,
+  ROOM_BOOKING_PURPOSES,
   FOLLOW_UP_TASK_KINDS,
   FOLLOW_UP_TASK_STATUSES,
   GUARDIAN_RELATIONSHIPS,
@@ -96,6 +97,8 @@ const SETTING_VALUE = z.union([
 
 /** A calendar date `YYYY-MM-DD` (tenant time zone, ADR 0007). */
 const DATE = z.iso.date();
+/** A moment in UTC, ISO 8601 with `Z` (e.g. `2027-01-10T02:00:00.000Z`; no 9-digit run, so the phone scan keeps it). */
+const INSTANT = z.iso.datetime();
 /** Names of changed fields, each at most once (never their values). */
 const fieldList = <T extends readonly [string, ...string[]]>(fields: T) =>
   z
@@ -1067,6 +1070,35 @@ export const AUDIT_METADATA_SCHEMAS = {
     unit: z.enum(PAY_RATE_UNITS),
     amountVnd: VND,
     effectiveFrom: DATE,
+  },
+  // Room bookings (#107, migration 0090): ids, UTC times, the purpose code and the head count;
+  // never the note text (`fields` only says it changed).
+  "room_booking.created": {
+    roomId: z.uuid(),
+    startsAt: INSTANT,
+    endsAt: INSTANT,
+    purpose: z.enum(ROOM_BOOKING_PURPOSES),
+    peopleCount: COUNT,
+    teacherId: z.uuid().nullable(),
+  },
+  "room_booking.updated": {
+    fields: fieldList(["roomId", "startsAt", "endsAt", "purpose", "peopleCount", "teacherId", "note"] as const),
+    /** True when the room or a time changed (a move, #107 AC4). */
+    moved: z.boolean(),
+    roomId: z.uuid(),
+    startsAt: INSTANT,
+    endsAt: INSTANT,
+    peopleCount: COUNT,
+    teacherId: z.uuid().nullable(),
+    previousRoomId: z.uuid(),
+    previousStartsAt: INSTANT,
+    previousEndsAt: INSTANT,
+  },
+  "room_booking.cancelled": {
+    roomId: z.uuid(),
+    startsAt: INSTANT,
+    endsAt: INSTANT,
+    purpose: z.enum(ROOM_BOOKING_PURPOSES),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
