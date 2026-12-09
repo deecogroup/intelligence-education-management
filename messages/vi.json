@@ -650,6 +650,14 @@
       "left_before_attendance": "Học viên đã được điểm danh ngày {date}. Vui lòng chọn ngày rời lớp từ ngày đó trở đi.",
       "left_after_current": "Học viên đã có ngày rời lớp {date}. Chỉ đổi được sang ngày sớm hơn, vui lòng chọn ngày không sau {date}."
     },
+    "trials": {
+      "lead_closed": "Học viên tiềm năng này đã ghi danh hoặc đã dừng theo dõi nên không đặt học thử được. Hãy mở lại trước khi đặt lịch.",
+      "other_branch": "Buổi học này ở chi nhánh khác với học viên tiềm năng. Vui lòng chọn buổi học cùng chi nhánh.",
+      "session_not_open": "Buổi học này đã bắt đầu, đã dạy hoặc đã hủy nên không đặt học thử được. Vui lòng chọn buổi khác.",
+      "already_booked": "Học viên đã có lịch học thử ở lớp này trong ngày đó.",
+      "clashes": "Học viên bị trùng lịch học. Vui lòng xem danh sách bên dưới rồi chọn buổi khác, hoặc nhờ quản lý chi nhánh xếp.",
+      "already_attended": "Học viên đã được điểm danh buổi học thử này nên không hủy được."
+    },
     "enrolments": {
       "invalid_date": "Ngày bắt đầu không hợp lệ.",
       "date_too_far": "Ngày bắt đầu phải trong vòng một năm trước hoặc sau hôm nay.",
@@ -932,6 +940,7 @@
       "makeupReminder": "Nhắc buổi học bù",
       "scheduleChange": "Thay đổi lịch học",
       "consentRequest": "Đề nghị xác nhận đồng ý",
+      "trialConfirmation": "Xác nhận buổi học thử",
       "weeklyOwnerSummary": "Báo cáo tuần"
     }
   },
@@ -1896,6 +1905,7 @@
       "remove": "Cho rời lớp",
       "removeLabel": "Cho {name} rời lớp",
       "closed": "Lớp đã kết thúc hoặc đã hủy nên không thay đổi được danh sách lớp.",
+      "trialNote": "Hủy tại hồ sơ học viên tiềm năng",
       "addDialog": {
         "title": "Thêm học viên vào lớp {code}",
         "description": "Chỉ hiện học viên của chi nhánh đang học khóa {course} và chưa xếp lớp.",
@@ -4418,6 +4428,70 @@
       "leaversSheet": "Nghỉ học",
       "totals": "Tổng cộng",
       "stillLeft": "Chưa quay lại"
+    }
+  },
+  "trials": {
+    "tag": "Học thử",
+    "section": {
+      "title": "Học thử",
+      "empty": "Chưa đặt lịch học thử nào.",
+      "caption": "Lịch học thử của học viên tiềm năng",
+      "class": "Lớp",
+      "when": "Thời gian",
+      "state": "Trạng thái",
+      "actions": "Thao tác",
+      "noSession": "Không còn buổi học",
+      "states": {
+        "booked": "Đã đặt lịch",
+        "done": "Đã học thử",
+        "missed": "Không đến học thử",
+        "session_cancelled": "Buổi học đã hủy"
+      }
+    },
+    "book": {
+      "button": "Đặt học thử",
+      "title": "Đặt lịch học thử",
+      "description": "Chọn buổi học thử cho {name}. Học viên có tên trong danh sách lớp đúng ngày đó và được tính vào sĩ số.",
+      "course": "Khóa học",
+      "allCourses": "Tất cả khóa học",
+      "sessions": "Buổi học còn chỗ trong 30 ngày tới",
+      "loading": "Đang tải…",
+      "empty": "Chưa có buổi học nào trong 30 ngày tới ở chi nhánh này. Vui lòng kiểm tra lớp đang mở hoặc chọn khóa học khác.",
+      "more": "Chỉ hiện các buổi học đầu tiên. Chọn khóa học để thu hẹp danh sách.",
+      "loadError": "Không tải được danh sách buổi học. Vui lòng thử lại.",
+      "sessionLine": "{weekday}, {date} · {time}",
+      "room": "{room}",
+      "teacher": "Giáo viên {name}",
+      "spots": "Sĩ số {count}/{limit}",
+      "full": "Đã đủ chỗ",
+      "overMax": "Cần lý do để xếp thêm",
+      "reason": "Lý do xếp vượt sĩ số",
+      "reasonPlaceholder": "Chọn lý do",
+      "reasonError": "Vui lòng chọn lý do.",
+      "overMaxHint": "Lớp đã đủ sĩ số tối đa ({max}). Chọn lý do để xếp thêm.",
+      "pickSession": "Vui lòng chọn một buổi học.",
+      "sendConfirmation": "Gửi tin nhắn xác nhận cho phụ huynh",
+      "noConsent": "Chưa ghi nhận đồng ý nhận tin nhắn của phụ huynh nên hệ thống sẽ không gửi tin xác nhận. Có thể ghi nhận đồng ý tại hồ sơ học viên.",
+      "submit": "Đặt học thử",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "clashesIntro": "Học viên bị trùng lịch học.",
+      "clashOverrideNotAllowed": "Chỉ quản lý chi nhánh hoặc chủ trung tâm được đặt học thử khi học viên bị trùng lịch. Vui lòng nhờ quản lý chi nhánh đặt lịch này.",
+      "booked": {
+        "queued": "Đã đặt học thử và gửi tin nhắn xác nhận cho phụ huynh.",
+        "no_consent": "Đã đặt học thử. Chưa gửi tin nhắn xác nhận vì chưa ghi nhận đồng ý nhận tin nhắn.",
+        "not_sent": "Đã đặt học thử. Chưa gửi tin nhắn xác nhận."
+      }
+    },
+    "cancel": {
+      "button": "Hủy lịch",
+      "label": "Hủy lịch học thử lớp {class} ngày {date}",
+      "title": "Hủy lịch học thử?",
+      "description": "Học viên sẽ không còn tên trong danh sách lớp {class} ngày {date}. Giai đoạn của học viên tiềm năng không đổi và không gửi tin nhắn cho phụ huynh.",
+      "confirm": "Hủy lịch học thử",
+      "keep": "Giữ lại",
+      "saving": "Đang hủy…",
+      "done": "Đã hủy lịch học thử."
     }
   },
   "leads": {

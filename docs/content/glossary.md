@@ -251,6 +251,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 
 **Roster tag** (`rosterTag`): `regular` Chính thức · `make_up` Học bù · `trial` Học thử
 
+**Trial lesson** (#154): book a lead into a real session = **Đặt học thử** (button) / **Đặt lịch học thử** (dialog title) · trial state `booked` Đã đặt lịch · `done` Đã học thử · `missed` Không đến học thử · `session_cancelled` Buổi học đã hủy · cancel = **Hủy lịch học thử**. Avoid "học thử miễn phí" (price is not part of the product) and "buổi thử".
+
 ## 5. Attendance, absences and make-up
 
 | Code key | Vietnamese | Avoid | Notes |

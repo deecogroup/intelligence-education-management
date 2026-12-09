@@ -4,6 +4,7 @@ import { PlusIcon, SearchIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, useTransition, type ReactNode } from "react";
+import { TrialTag } from "@/components/trial-tag";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -142,7 +143,10 @@ function MemberList({
           <TableBody>
             {members.map((m) => (
               <TableRow key={m.id} data-roster-row={m.studentCode}>
-                <TableCell className="font-medium">{m.fullName}</TableCell>
+                <TableCell className="font-medium">
+                  {m.fullName}
+                  {m.tag === "trial" && <TrialTag className="ml-2" />}
+                </TableCell>
                 <TableCell className="tabular-nums">{m.studentCode}</TableCell>
                 {!namesOnly && (
                   <TableCell className="tabular-nums">
@@ -155,9 +159,13 @@ function MemberList({
                 {!namesOnly && showLeft && <TableCell className="tabular-nums">{m.leftOn ? formatDate(m.leftOn) : "—"}</TableCell>}
                 {onRemove && (
                   <TableCell className="text-right">
-                    <Button type="button" variant="outline" size="sm" aria-label={t("removeLabel", { name: m.fullName })} onClick={() => onRemove(m)}>
-                      {t("remove")}
-                    </Button>
+                    {m.tag === "trial" ? (
+                      <span className="text-xs text-muted-foreground">{t("trialNote")}</span>
+                    ) : (
+                      <Button type="button" variant="outline" size="sm" aria-label={t("removeLabel", { name: m.fullName })} onClick={() => onRemove(m)}>
+                        {t("remove")}
+                      </Button>
+                    )}
                   </TableCell>
                 )}
               </TableRow>
@@ -168,7 +176,10 @@ function MemberList({
       <ul className="flex flex-col gap-3 md:hidden" aria-label={caption}>
         {members.map((m) => (
           <li key={m.id} className="flex flex-col gap-1 rounded-md border p-3 text-sm" data-roster-card={m.studentCode}>
-            <span className="font-medium">{m.fullName}</span>
+            <span className="font-medium">
+              {m.fullName}
+              {m.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
+            </span>
             <span className="tabular-nums text-muted-foreground">{m.studentCode}</span>
             {!namesOnly && m.joinedOn && (
               <span className="tabular-nums text-muted-foreground">
@@ -177,7 +188,7 @@ function MemberList({
                   : t("cardDates", { date: formatDate(m.joinedOn) })}
               </span>
             )}
-            {onRemove && (
+            {onRemove && m.tag !== "trial" && (
               <Button
                 type="button"
                 variant="outline"

@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { z } from "zod";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { NotTeacherState, NoTeacherProfileState } from "@/components/timetable/teacher-states";
+import { TrialTag } from "@/components/trial-tag";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -135,7 +136,10 @@ async function TeacherSession({ params }: Pick<PageProps<"/teacher/sessions/[ses
               {s.roster.map((r, i) => (
                 <li key={r.studentId} className="flex min-h-touch items-center gap-3 py-2" data-roster-name={r.fullName}>
                   <span className="w-6 shrink-0 text-right text-muted-foreground tabular-nums">{i + 1}</span>
-                  <span className="min-w-0 break-words">{r.fullName}</span>
+                  <span className="min-w-0 break-words">
+                    {r.fullName}
+                    {r.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
+                  </span>
                 </li>
               ))}
             </ol>

@@ -2653,3 +2653,55 @@ export async function deletePayrollFixtures(t: SeedCenter, input: { periodStarts
   }
   for (const id of input.teacherIds) await deletePayRatesOf(t, id);
 }
+
+// ----- Trial lessons (issue #154) ------------------------------------------------------------------
+
+/** The lead's stage as stored. */
+export async function leadStageOf(t: SeedCenter, studentId: string): Promise<string | null> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select stage from lead where tenant_id = ${t.id} and student_id = ${studentId}`)) as unknown as { stage: string }[];
+    return r?.stage ?? null;
+  });
+}
+
+/** The lead's trial places (tag trial), with the class and the day they cover. */
+export async function trialPlacesOf(t: SeedCenter, studentId: string): Promise<{ id: string; class_id: string; joined_on: string; left_on: string }[]> {
+  return asOwner(
+    t,
+    async (tx) =>
+      (await tx.execute(sql`select id::text, class_id::text, joined_on::text, left_on::text from class_enrolment
+        where tenant_id = ${t.id} and student_id = ${studentId} and tag = 'trial' order by joined_on`)) as unknown as { id: string; class_id: string; joined_on: string; left_on: string }[],
+  );
+}
+
+/** Audit entries of an action about a student (entity or metadata.studentId), oldest first. */
+export async function auditEntriesAboutStudent(t: SeedCenter, action: string, studentId: string): Promise<AuditEntry[]> {
+  return asOwner(
+    t,
+    async (tx) =>
+      (await tx.execute(sql`select action, entity_type, entity_id::text, branch_id::text, data from audit_log
+        where tenant_id = ${t.id} and action = ${action} and (entity_id::text = ${studentId} or data->>'studentId' = ${studentId}) order by id`)) as unknown as AuditEntry[],
+  );
+}
+
+/**
+ * Removes what trial tests made: the roster fixtures (classes, trial places, attendance), the trial
+ * confirmations and trial.* audit entries of the named leads, then the leads themselves (with their
+ * history and audit entries). Committed trial.* audit entries would block the 0094 rollback tests.
+ */
+export async function deleteTrialFixtures(t: SeedCenter, f: { leadNames: string[]; classes: RosterFixture[] }): Promise<void> {
+  const ids =
+    f.leadNames.length === 0
+      ? []
+      : await asOwner(t, async (tx) => ((await tx.execute(sql`select id::text from student where tenant_id = ${t.id} and full_name in ${f.leadNames}`)) as unknown as { id: string }[]).map((r) => r.id));
+  for (const c of f.classes) await deleteRosterFixture(t, c);
+  await deleteMessagesOf(t, ids);
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove trial audit entries (see .env.example)");
+  if (ids.length > 0) {
+    await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
+      await q`delete from audit_log where tenant_id = ${t.id} and action in ('trial.booked', 'trial.cancelled') and data->>'studentId' in ${q(ids)}`;
+    });
+  }
+  await deleteLeadAssignmentFixtures(t, { studentNames: f.leadNames, userIds: [] });
+}

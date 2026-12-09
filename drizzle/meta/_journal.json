@@ -547,6 +547,13 @@
       "when": 1796793000000,
       "tag": "0093_pay_statement_build",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796794000000,
+      "tag": "0094_trial_booking",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,8 @@
  * Rolling back an older migration inside a test: 0092 (class.clash_overridden, #100) is journal
  * idx 76, after 0090_room_bookings. 0093 (pay statement build, #142; tests/db/rollback-0093.ts,
  * idx 77) is newer and rebuilds the audit action list on top of 0092's, so ROLLBACK_0092 runs
- * ROLLBACK_0093 first and REAPPLY_0092 (= UP_0092 + REAPPLY_0093) re-applies it last (DOWN_0092 and
+ * ROLLBACK_0093 first (which runs ROLLBACK_0094, trial lessons #154, idx 78, first) and
+ * REAPPLY_0092 (= UP_0092 + REAPPLY_0093, which ends with REAPPLY_0094) re-applies them last (DOWN_0092 and
  * UP_0092 are 0092's own files only). Every older chain rolls 0092 back first, as
  * `pnpm db:rollback` would (newest first): ROLLBACK_0090 (tests/db/rollback-0090.ts) runs
  * ROLLBACK_0092 first and REAPPLY_0090 re-applies REAPPLY_0092 last; every older chain goes through

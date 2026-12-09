@@ -3238,6 +3238,10 @@ export const classSession = pgTable(
  * Since 0086 (#76): `makeup` and `trial` rows are one-day places (`left_on = joined_on`); a
  * trial row has no enrolment (`enrolment_id` NULL, the student must be at the class's branch);
  * only `regular` rows follow the one-row-per-class and no-overlap rules of an enrolment.
+ * Since 0094 (#154): a `trial` place is a lead's trial lesson (booked by owner, branch manager or
+ * sales; cancelled by deleting it while it has no attendance); attendance present or late on it
+ * moves the lead from `trial` to `trial_done` (app_trial_sync_done). A teacher sees a trial place
+ * only on the roster of that day's session (app_session_roster), not in app_class_roster.
  */
 export const classEnrolment = pgTable(
   "class_enrolment",
@@ -3296,6 +3300,10 @@ export const classEnrolment = pgTable(
       .on(t.tenantId, t.enrolmentId)
       .where(sql`${t.leftOn} is null`),
     index("class_enrolment_tenant_student_idx").on(t.tenantId, t.studentId),
+    // Every place of a class, whatever its tag (0094, #154): the day counts of the roster, the
+    // trial booking's capacity check and app_class_roster. Since 0086 the (class, enrolment) key
+    // is partial (regular places only), so no full index led by the class was left.
+    index("class_enrolment_tenant_class_idx").on(t.tenantId, t.classId),
     index("class_enrolment_tenant_branch_idx").on(t.tenantId, t.branchId),
     check("class_enrolment_tag_check", sql`${t.tag} in (${inList(CLASS_ENROLMENT_TAGS)})`),
     check("class_enrolment_dates_check", sql`${t.leftOn} is null or ${t.leftOn} >= ${t.joinedOn}`),
@@ -4122,6 +4130,8 @@ export const MESSAGE_TYPES = [
   "makeup_reminder",
   "schedule_change",
   "consent_request",
+  /** A lead's trial lesson was booked (#154 AC3, migration 0094); sent only with recorded consent. */
+  "trial_confirmation",
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 /** Types sent without recorded `messages` consent (defaults row 27). One-time codes never queue. */
@@ -4167,6 +4177,7 @@ export const MESSAGE_RELATED_TYPE_OF = {
   makeup_reminder: "class_session",
   schedule_change: "class_session",
   consent_request: "student",
+  trial_confirmation: "class_session",
 } as const satisfies Record<MessageType, MessageRelatedType>;
 /**
  * Which message types a signed-in staff role may enqueue (message_insert through
@@ -4187,6 +4198,7 @@ export const MESSAGE_TYPES_BY_ROLE = {
     "overdue_reminder",
     "renewal_reminder",
     "consent_request",
+    "trial_confirmation",
   ],
   hr: [],
   teacher: [

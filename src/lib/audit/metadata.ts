@@ -59,6 +59,7 @@ import {
   OVERDUE_OVERRIDE_REASON_CODES,
   SIGN_IN_FAILURE_REASONS,
   SIGN_IN_METHODS,
+  TRIAL_CONFIRMATION_OUTCOMES,
   type AuditAction,
 } from "./actions";
 
@@ -900,6 +901,11 @@ export const AUDIT_METADATA_SCHEMAS = {
     followUpChanged: z.boolean(),
     /** The enrolment import (#271) that moved the lead, or whose undo moved it back. */
     importJobId: z.uuid(),
+    /**
+     * The trial place (class_enrolment) whose booking moved the lead to `trial`, or whose
+     * attendance moved it to `trial_done` (#154, migration 0094; `automatic: true`).
+     */
+    trialPlaceId: z.uuid(),
   },
   "lead.list_viewed": {
     /** Leads shown on the page. */
@@ -1170,6 +1176,30 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Lines the draft had when it was discarded, and their total. */
     lineCount: COUNT,
     totalVnd: SIGNED_VND,
+  },
+  // Trial lessons (#154, migration 0094): ids, the local day, the session's UTC start, the stage
+  // move and the confirmation outcome; never a name, a phone or free text. `classId` + `trialOn`
+  // name the lesson (a key with "session" would be dropped by the sanitiser).
+  "trial.booked": {
+    classId: z.uuid(),
+    studentId: z.uuid(),
+    /** The trial's local day (tenant time zone) = the place's joined_on = left_on. */
+    trialOn: DATE,
+    /** The booked session's start (UTC). */
+    startsAt: INSTANT,
+    /** The lead's stage before the booking, and whether the booking moved it to `trial`. */
+    fromStage: z.enum(LEAD_STAGES),
+    stageMoved: z.boolean(),
+    confirmation: z.enum(TRIAL_CONFIRMATION_OUTCOMES),
+    /** Placed past the class maximum (owner or branch manager, with a reason code; defaults row 24). */
+    overMaximum: z.boolean(),
+    reasonCode: z.enum(OVERRIDE_REASON_CODES),
+  },
+  "trial.cancelled": {
+    classId: z.uuid(),
+    studentId: z.uuid(),
+    trialOn: DATE,
+    startsAt: INSTANT,
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

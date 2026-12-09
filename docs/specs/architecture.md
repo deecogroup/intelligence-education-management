@@ -6551,7 +6551,7 @@ enums only, **never the leave reason or a note**): `availability.created|updated
 (entity `teacher_availability`), `leave.requested`, `leave.withdrawn` (entity `leave_request`),
 `leave.decided` (entity `leave_request_part`, branch of the part, `status`), `substitute.assigned`
 (entity `class_session`; the log table already records who and when), `room_booking.created|
-updated|cancelled`, `class.trial_added` and `class.makeup_added` (entity `class_enrolment`). None
+updated|cancelled`, `class.trial_added` and `class.makeup_added` (entity `class_enrolment`; #154 named its actions `trial.booked` and `trial.cancelled` instead, 0094). None
 carries a figure, so none is restricted; a `leave.*` entry must have the part's or the home branch
 so the branch rule of the audit screen applies.
 
@@ -7411,6 +7411,271 @@ the six actions, then drops `app_pay_build_statements` and restores 0092's audit
 (= `UP_0092` + `REAPPLY_0093`) re-applies it last, so every older chain (`ROLLBACK_0090` runs
 `ROLLBACK_0092` first, `ROLLBACK_0089` runs `ROLLBACK_0090` first) does too. A test that runs an older down script on its own calls
 `dropAuditRowsOutside()` with it.
+
+### Migrated: trial lessons (issue #154, `drizzle/0094_trial_booking.sql`)
+
+Journal idx 78, tag `0094_trial_booking` (`when` 1796794000000, after `0093_pay_statement_build`,
+idx 77, `when` 1796793000000; snapshot `0094_snapshot.json` chained after `0093_snapshot.json`).
+First numbered 0093 (idx 77, after 0092); renumbered 0094 and rechained after
+`0093_pay_statement_build` (#142) when that landed first. The audit action list is 0093's (0092's
+plus the six `payroll_period.*` / `pay_statement.*` actions) plus `trial.booked` and
+`trial.cancelled`; `app_audit_action_category` stays 0093's (trial actions are not restricted).
+No other object is touched by both migrations. Rollback `drizzle/down/0094_trial_booking.sql`
+refuses while a `trial.*` audit entry or a `trial_confirmation` message, center template or
+message setting exists, deletes the built-in `trial_confirmation` templates (the template sync
+writes them again), then restores everything below verbatim (0093's audit action list, 0030's
+message type CHECKs, `app_message_rules` and `app_message_type_allowed`, 0043's
+`app_message_render_values` and `app_message_obsolete`, 0054's `app_message_related_holds` and
+`app_class_roster`, 0051's lead policies for every role). Trial places and the stages they moved
+stay. `ROLLBACK_0094` (`tests/db/rollback-0094.ts`) clears those rows first; `ROLLBACK_0093`
+(`tests/db/rollback-0093.ts`, #142) runs it first and `REAPPLY_0093` (= `UP_0093` +
+`REAPPLY_0094`) re-applies it last, so every older chain (`ROLLBACK_0092`, `ROLLBACK_0090`, ...)
+inherits it. Tests: `tests/db/trial-booking.test.ts`
+(places by role, rosters, `app_trial_sync_done` by role and mark, the flag, the message, audit,
+rollback and chain); definer inventory in `tests/db/portal-sign-in.test.ts`; render values in
+`tests/db/message-render.test.ts`. Defaults rows 6, 24, 43, 209, 222 and 227-234.
+
+**Decisions.**
+
+- **A trial is a 0086 roster place, not a new table.** `class_enrolment` with `tag = 'trial'`,
+  `enrolment_id` NULL, `joined_on = left_on` = the session's local day, for a student of the class's
+  branch (0086 checks all of that). A lead is always a `student` (A) with a `lead` row (D), so no
+  "lead without student" case exists. The place puts the lead on every roster read (rosters,
+  attendance, capacity, portal, messages) with no further change, and attendance can be taken on it
+  (0086). Rejected: a `trial_booking` table per lead and session. It would need its own capacity,
+  roster, attendance and portal paths, or a second row in `class_enrolment` kept in step with it.
+  What a table would add (who booked, cancelled bookings) is in the audit log (`trial.booked`,
+  `trial.cancelled`) and the lead's history (`lead_stage_event`).
+- **States are derived, not stored.** Booked = the place exists; done = attendance `present` or
+  `late` on it; missed = `absent` or `excused`; the session cancelled = `class_session.status`.
+  Cancelling deletes the place, refused by `attendance_class_enrolment_fk` (23503) once a mark
+  exists (defaults row 233).
+- **Capacity: the trial counts on its day only** (spec 03: regular, make-up and trial students all
+  count; defaults rows 24 and 228). The places covering the session's local day (any tag, paused
+  places too: the seat is held) plus one, against the smaller of the class maximum and the room
+  capacity of the **session's** room (`class_session.room_id`, falling back to the class's). Same
+  `capacityDecision` as the roster add (`classes/roster-rules.ts`): nobody passes the room; owner or
+  branch manager pass the class maximum with an `OVERRIDE_REASON_CODES` reason; sales never. The
+  class row is locked `FOR UPDATE` before counting, as the roster add does, so two bookings of the
+  last seat queue. No database backstop (as for roster adds). Known slack: the roster add counts
+  places "on or after the joined date", so a future trial also counts against a regular add whose
+  joined date is before the trial day (an over-count, never an over-fill).
+- **Clashes: #100's student check, nothing new.** `checkClashes` with `classId: null`,
+  `studentIds: [lead]`, `excludeSessionIds: [the session]`, `kinds: ["student"]`: the lead's other
+  places (another trial, or a class if the family already studies here) overlapping the session.
+  `override` severity: owner and branch manager save with a `CLASH_OVERRIDE_REASON_CODES` reason
+  (`class.clash_overridden`, `via: "trial_booked"`), sales are stopped (setting
+  `schedule.clash_override_roles`, defaults rows 222 and 234). Capacity is not asked of
+  `checkClashes` (it counts a class's roster only when `classId` is set, and then checks every
+  roster student's clashes too); `placeTrial` counts it exactly.
+- **Stage moves.** Booking moves the lead to `trial` through `app_lead_move` (the booker is a lead
+  writer) when the center uses the trial stages (`leads.trial_stages`, defaults row 6) and the lead
+  is in `enquiry`, `placement_test` or `trial_done`; a lead in `trial` stays; `enrolled` and `lost`
+  leads cannot be booked (reopen first). Attendance moves `trial` to `trial_done` through
+  **`app_trial_sync_done`** (below): the saver is usually the teacher, who neither reads nor writes
+  leads, so a narrow definer does it. Nothing moves when the trial stages are off (the attendance
+  save does not call it), on `absent` / `excused`, for a lead in any other stage, or back on a later
+  correction (defaults rows 229, 230).
+- **Owner-role twins of four lead policies.** 0051's `lead_read`, `lead_update`,
+  `lead_stage_event_read`, `lead_stage_event_insert` were restrictive for every role, which is what
+  bound the `app_lead_*` definers. They are now `TO iem_app` (same expression) plus `*_owner` twins
+  `TO iem_owner` with the same expression `OR app_trial_done_writer()` (setting
+  `app.trial_done_writer = 'on'` with a `user` actor). `app_trial_sync_done` turns the setting on
+  around its own writes after its own checks and puts the caller's value back (0077 and 0086
+  marker precedent). The setting is not the boundary, the role is: the app role's policies are
+  unchanged (a teacher who sets the flag reads no lead and moves none, tested), and the other
+  owner-role readers of `lead` (`app_lead_move`, `app_lead_assign`, `app_lead_assign_round_robin`,
+  `lead_created_event`, `app_import_used_records`) refuse every role that is not already a lead
+  reader and writer before they read. `tenant_branch_isolation` on `lead` is untouched: the function
+  reaches only leads of the caller's branches. **Rule for later migrations:** a new owner-role
+  function that reads `lead` must refuse non-lead roles before reading, or check
+  `app_trial_done_writer()` is false.
+- **Teachers: the name on the session's roster only** (AC5, defaults rows 23 and 232).
+  `app_session_roster` (0054) already returns `tag` for trial places to the session's teacher.
+  `app_class_roster` now leaves trial places out for a teacher (listed to the student-records roles
+  only), so the teacher does not see upcoming trial leads on the class tab.
+- **The confirmation is a new message type, `trial_confirmation`** (related record
+  `class_session`; `MESSAGE_TYPES`, `MESSAGE_RELATED_TYPE_OF`, `MESSAGE_TYPES_BY_ROLE.sales`; the
+  five CHECKs; `app_message_type_allowed`, `app_message_rules`, `app_message_related_holds`,
+  `app_message_obsolete`, and `app_message_render_values`, dropped and created again as 0043 did so
+  a test chain that re-applies it over 0037's row type still works). Values
+  as `makeup_confirmation` without a portal link (student, class, branch, session start, center);
+  no link because a lead's family rarely has a portal account (defaults row 43). Holds while the
+  student has a place in the class on the session's day (a cancelled trial: `related_mismatch`);
+  `cancelled` (obsolete) once the session is cancelled or has started. Built-in text in
+  `catalog.ts` (draft by the architect, ux-content to review). **Consent** (AC3, defaults row
+  231): the service files it only when the student's latest `messages` consent is `granted`
+  (`consent_record`, 0018); otherwise nothing is filed (`confirmation: "no_consent"`). A lead
+  created by the lead form has no consent until staff record it on the student profile (#33) or the
+  parent gives it in the portal (#45), so most first trials send nothing; the booking dialog says
+  so. The worker applies consent, settings and quiet hours again as for every type.
+- **Ownership.** `class_enrolment` stays slice C's table: the trial place is written only by C's
+  `src/features/classes/trial-places.ts`. Slice D's `src/features/trials/` books and cancels
+  through it and owns the stage moves and the message. Slice B's attendance save calls D's
+  `syncTrialDone`. No slice reads another's table directly for this.
+- **Indexes.** New `class_enrolment_tenant_class_idx (tenant_id, class_id)`: 0086 made the
+  `(tenant, class, enrolment)` key partial (regular places), which left no full index led by the
+  class for the roster count, `app_class_roster` and `app_session_roster`. Leads by
+  `lead_pkey (tenant, student)`; a lead's trial places by `class_enrolment_tenant_student_idx`;
+  sessions of a branch in a date window by `class_session_tenant_branch_starts_idx` (existing).
+- **Known limits.** A trial place is for a day, not a session id: a class with two sessions on one
+  day puts the lead on both, and a session moved to another day leaves the trial on the old day
+  (rebook; one-off moves are not built yet). The lead's history shows the teacher as the one who
+  moved the lead to `trial_done` (true, and marked automatic in the audit entry).
+
+**Database contract.**
+
+```
+class_enrolment (trial place)  INSERT (tenant_id, branch_id, class_id, enrolment_id NULL, student_id,
+                               joined_on = left_on = local day, tag 'trial')
+                               -- RLS: owner, branch manager, sales of the branch (app_can_plan_schedule);
+                               -- 23514 class_enrolment_trial_student (student not at the class's branch);
+                               -- 23505 class_enrolment_tenant_class_student_day_key (already booked that day)
+                               DELETE by id -- same roles; 23503 attendance_class_enrolment_fk once marked
+app_trial_sync_done(p_class_session_id uuid)
+  -> (student_id uuid, branch_id uuid, class_enrolment_id uuid, event_id uuid)   -- one row per lead moved
+  -- SECURITY DEFINER, EXECUTE iem_app. Callers: owner or branch manager of the session's branch, or the
+  -- session's effective teacher inside the attendance window; else 42501 trial_done_role (also for a
+  -- session the caller cannot see). Cancelled session: no rows. Idempotent.
+app_lead_move(student, 'trial', NULL, NULL)        -- 0051, unchanged; the booker's own right
+message (staff request)  message_type 'trial_confirmation', related_type 'class_session', related_id the
+                         session, recipient_kind 'student' (fan-out to the family as the student chose)
+```
+
+**Contract for the builder** (slice D with C's and B's hooks; one `withTenant` per action; deps
+`{ tx, request?, now?, jobs? }`; results `Result<T>`; `authorize()` before parsing and again on the
+row read).
+
+```ts
+// ----- slice C: src/features/classes/trial-places.ts (the only writer of trial places) -----
+export type TrialSessionOption = {
+  classSessionId: string; classId: string; classCode: string; className: string;
+  courseId: string; courseName: string;
+  startsAt: string; endsAt: string;          // ISO UTC
+  day: string;                               // local date, tenant zone
+  roomName: string | null; teacherName: string | null;
+  count: number;                             // places covering that day, all tags
+  limit: number;                             // rosterLimit(maxStudents, session room capacity)
+  full: boolean;                             // count >= limit (owner/BM may still pass the class maximum, never the room)
+};
+listTrialSessions(tx, ctx, raw: { branchId: string; courseId?: string; from?: string; to?: string })
+  : Promise<Result<{ items: TrialSessionOption[]; more: boolean }>>
+  // authorize(write, "classes", branchId). Sessions of planned or open classes at the branch, status
+  // scheduled or moved, starts_at > now(), local day from..to (default today .. today + 30, at most 60
+  // days, at most 200 items by startsAt). Counts in one statement (no N+1).
+placeTrial(deps, ctx, input: { classSessionId: string; studentId: string; reasonCode?: OverrideReasonCode | null })
+  : Promise<Result<{ placeId: string; classId: string; branchId: string; day: string; startsAt: string;
+                     endsAt: string; overMaximum: boolean }>>
+  // Not an action: called by bookTrial in its transaction. Reads the session and its class under row
+  // security; locks the class FOR UPDATE; class planned|open (classes.class_closed); session
+  // scheduled|moved and not started (trials.session_not_open); counts the day's places; capacityDecision
+  // (classes.room_full | classes.class_full | classes.override_reason_required, meta { count, max, limit,
+  // room }); inserts the place in a savepoint. Maps 23505 -> trials.already_booked, 23514
+  // class_enrolment_trial_student -> trials.other_branch, 42501 -> auth.forbidden.
+removeTrialPlace(deps, ctx, input: { placeId: string })
+  : Promise<Result<{ classId: string; branchId: string; studentId: string; day: string; startsAt: string | null }>>
+  // Reads the place (tag trial) under row security (not_found); attendance on it ->
+  // trials.already_attended (also 23503 from the delete); deletes it.
+RosterMember gains  tag: ClassEnrolmentTag   // getClassRoster: office roles see trial places with tag and day
+
+// ----- slice D: src/features/trials/service.ts -----
+export const bookTrialSchema = z.strictObject({
+  studentId: z.uuid(),
+  classSessionId: z.uuid(),
+  reasonCode: z.enum(OVERRIDE_REASON_CODES).nullish(),                       // past the class maximum
+  clashOverride: z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish(),
+  sendConfirmation: z.boolean().default(true),
+});
+export type TrialBooked = {
+  placeId: string; stage: LeadStage; stageMoved: boolean;
+  confirmation: TrialConfirmationOutcome;    // "queued" | "no_consent" | "not_sent"
+  overMaximum: boolean;
+};
+bookTrial(deps, ctx, raw): Promise<Result<TrialBooked>>
+  // 1. authorize(write, "leads", null); parse.
+  // 2. lead + student under row security (not_found); authorize(write, "leads", lead.branchId).
+  // 3. stage enrolled | lost -> trials.lead_closed.
+  // 4. session + class under row security (not_found); session branch <> lead branch -> trials.other_branch.
+  // 5. checkClashes(tx, ctx, { branchId, sessions: [{ key: sessionId, startsAt, endsAt, teacherId: null,
+  //    roomId: null }], classId: null, studentIds: [studentId], excludeSessionIds: [sessionId],
+  //    kinds: ["student"] }); needsOverride without clashOverride -> trials.clashes (409, details
+  //    { clashes, canOverride }); with it but !canOverride -> classes.clash_override_not_allowed (403).
+  // 6. placeTrial (C).
+  // 7. if leads.trial_stages and stage in (enquiry, placement_test, trial_done):
+  //    app_lead_move(studentId, 'trial', null, null) + audit lead.moved { eventId, fromStage, toStage: "trial",
+  //    lostReason: null, automatic: true, memoSet: false, followUpChanged: false, trialPlaceId }.
+  // 8. confirmation: !sendConfirmation -> "not_sent"; latest consent_record (scope messages) of the
+  //    student is granted -> enqueueMessage(tx, ctx, { type: "trial_confirmation", branchId, studentId,
+  //    recipient: { kind: "student" }, relatedId: sessionId }, deps.jobs) -> "queued"; else "no_consent".
+  // 9. audit trial.booked (entity class_enrolment = placeId, branch = the class's) and, when an override
+  //    was used, class.clash_overridden (entity class, via "trial_booked", kinds ["student"]).
+  // Lock order: class (placeTrial), then lead (app_lead_move). Never the student.
+cancelTrial(deps, ctx, raw: { placeId: string }): Promise<Result<{ placeId: string }>>
+  // authorize(write, "leads", null); removeTrialPlace; audit trial.cancelled. No stage change, no message
+  // (defaults row 233); a confirmation still queued fails at the worker (related_mismatch).
+export type LeadTrial = {
+  placeId: string; classId: string; classCode: string; className: string;
+  classSessionId: string | null; startsAt: string | null; day: string;
+  sessionStatus: ClassSessionStatus | null;
+  mark: AttendanceStatus | null;
+  state: "booked" | "done" | "missed" | "session_cancelled";
+  canCancel: boolean;                         // can(write, leads, branch) and no mark
+};
+listLeadTrials(tx, ctx, studentId): Promise<LeadTrial[]>   // lead detail; [] for roles that do not see leads
+                                                           // (one statement: places of the student x sessions of the day)
+
+// ----- slice D: src/features/trials/sync.ts (called by slice B) -----
+syncTrialDone(tx, session: { sessionId: string; classId: string; branchId: string }, request?: AuditRequest)
+  : Promise<{ studentId: string; eventId: string; placeId: string }[]>
+  // select * from app_trial_sync_done(sessionId); one lead.moved per row { eventId, fromStage: "trial",
+  // toStage: "trial_done", lostReason: null, automatic: true, memoSet: false, followUpChanged: false,
+  // trialPlaceId }, entity student, branch = the row's branch_id. Errors propagate (the save rolls back).
+```
+
+Slice B, `saveAttendance` (`src/features/attendance/service.ts`): `AttendanceRow` gains `tag`
+(from `app_session_roster`); in the savepoint, after `syncMakeupMarks`, when some mark was inserted
+or changed status and `getTenantSetting(sp, "leads.trial_stages")` is on, call `syncTrialDone`;
+`newlyAbsent` leaves out trial places (no absent notice for a trial, defaults row 232). The teacher's
+session view (`src/features/teachers/timetable.ts`) shows the tag too.
+
+| Error code | HTTP | When |
+|---|---|---|
+| `validation.invalid` | 400 | bad input |
+| `auth.forbidden` | 403 | not a lead writer of the branch (HR, accountant, teacher, another branch); audited by the entry point |
+| `not_found` | 404 | lead, session or place not visible (another center, an unheld branch) |
+| `trials.lead_closed` | 409 | lead enrolled or lost |
+| `trials.other_branch` | 422 | the session is at another branch than the lead |
+| `trials.session_not_open` | 409 | session started, taught or cancelled |
+| `classes.class_closed` | 409 | class finished or cancelled |
+| `trials.already_booked` | 409 | the lead already has a trial place in that class that day |
+| `classes.room_full`, `classes.class_full`, `classes.override_reason_required` | 409 / 422 | capacity (as the roster add) |
+| `trials.clashes` | 409 | student clash, no override; `details { clashes, canOverride }` |
+| `classes.clash_override_not_allowed` | 403 | override by a role outside `schedule.clash_override_roles` |
+| `trials.already_attended` | 409 | cancel after attendance was taken |
+
+**Audit metadata** (`src/lib/audit/metadata.ts`, keys without "lead", "note", "session", "message"):
+
+| Action | Metadata |
+|---|---|
+| `trial.booked` (entity `class_enrolment`, branch = the class's) | `classId`, `studentId`, `trialOn` (local day), `startsAt` (UTC), `fromStage`, `stageMoved`, `confirmation` (`TRIAL_CONFIRMATION_OUTCOMES`), `overMaximum`, `reasonCode` (class maximum) |
+| `trial.cancelled` (same entity and branch) | `classId`, `studentId`, `trialOn`, `startsAt` |
+| `lead.moved` | new optional `trialPlaceId` (booking to `trial`, attendance to `trial_done`; `automatic: true`) |
+| `class.clash_overridden` | `via` gains `trial_booked` |
+
+**Builder checklist (#154).** i18n (ux-content, glossary "Học thử" / "Đã học thử", roster tag
+`trial`): the book-trial dialog (course filter, sessions with places left, the consent hint, the
+override pickers), the roster and attendance tag, the lead detail trial list, the error codes above
+in `src/lib/errors.ts` and `messages/vi.json`; ux-content reviews the `trial_confirmation` text and
+`docs/content/messages/trial-confirmation.md`. Pages: lead detail (`/staff/students/[id]`, lead
+section) "Đặt lịch học thử" only when `can(write, leads, branch)`; actions in
+`src/app/staff/leads/actions.ts` (`bookTrialAction`, `cancelTrialAction`, `listTrialSessionsAction`)
+through `handleStaffAction`. Feature flag until the slice is complete. Tests: service tests as the app
+role in `tests/db/trial-service.test.ts` (each role; other tenant's and unheld branch's ids ->
+`not_found` / 403 with one `permission.denied`; capacity block and the owner's reason; two bookings of
+the last seat, one wins; clash stop for sales and override for a manager; stage moves with the setting
+on and off; consent yes/no; cancel before and after attendance; attendance save by the teacher moves
+the lead and writes `lead.moved`), unit tests of the pure rules, and a Playwright test of booking and
+the roster tag at 375 and 1280 px.
 
 ## 5. Open items
 
