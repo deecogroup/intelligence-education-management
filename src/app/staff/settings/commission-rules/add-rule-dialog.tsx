@@ -62,10 +62,19 @@ export function AddRuleDialog({ screen, sample }: { screen: RulesScreen; sample:
   const [previewHint, setPreviewHint] = useState(false);
   const months = monthChoices(screen.currentMonth, 13);
 
-  const set = (patch: Partial<RuleDraft>) => {
+  // Changing a field clears its own field error (and the preview); `clear` names other error keys to drop, as a
+  // function over the key. Errors of untouched fields stay until the next Save or Preview.
+  const set = (patch: Partial<RuleDraft>, clear: (key: string) => boolean = () => false) => {
     setDraft((d) => ({ ...d, ...patch }));
     setLines(null);
+    setFieldErrors((prev) => {
+      const keys = Object.keys(prev).filter((k) => !(k in patch) && !clear(k));
+      if (keys.length === Object.keys(prev).length) return prev;
+      return Object.fromEntries(keys.map((k) => [k, prev[k]]));
+    });
   };
+  const tierKeys = (i: number) => (k: string) => k === "tiers" || k === `tier.${i}.threshold` || k === `tier.${i}.value`;
+  const allTierKeys = (k: string) => k === "tiers" || k.startsWith("tier.");
   const candidates = replaceCandidates(screen.rules, draft, branchIds, fromMonth);
   // A course can be named only when every chosen branch offers it.
   const courses = screen.courses.filter((c) => branchIds.every((b) => c.branchIds.includes(b)));
@@ -167,7 +176,7 @@ export function AddRuleDialog({ screen, sample }: { screen: RulesScreen; sample:
         <form onSubmit={save} noValidate className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${ids}-kind`}>{t("form.kind")}</Label>
-            <Select value={draft.kind} onValueChange={(v) => set({ kind: v as RuleKind, courseId: v === "tier_bonus" ? "" : draft.courseId })}>
+            <Select value={draft.kind} onValueChange={(v) => set({ kind: v as RuleKind, courseId: v === "tier_bonus" ? "" : draft.courseId }, (k) => k !== "branchIds")}>
               <SelectTrigger id={`${ids}-kind`} data-testid="rule-kind">
                 <SelectValue />
               </SelectTrigger>
@@ -300,7 +309,7 @@ export function AddRuleDialog({ screen, sample }: { screen: RulesScreen; sample:
                       inputMode="numeric"
                       autoComplete="off"
                       value={tier.threshold}
-                      onChange={(e) => set({ tiers: draft.tiers.map((x, j) => (j === i ? { ...x, threshold: e.target.value } : x)) })}
+                      onChange={(e) => set({ tiers: draft.tiers.map((x, j) => (j === i ? { ...x, threshold: e.target.value } : x)) }, tierKeys(i))}
                       aria-invalid={fe(`tier.${i}.threshold`) ? true : undefined}
                       aria-describedby={errorId(`tier.${i}.threshold`)}
                     />
@@ -308,7 +317,7 @@ export function AddRuleDialog({ screen, sample }: { screen: RulesScreen; sample:
                   </div>
                   <div className="col-start-1 flex flex-col gap-1.5 sm:col-start-auto">
                     <Label htmlFor={`${ids}-t${i}-mode`}>{t("form.tierMode")}</Label>
-                    <Select value={tier.mode} onValueChange={(v) => set({ tiers: draft.tiers.map((x, j) => (j === i ? { ...x, mode: v as "percent" | "amount", value: "" } : x)) })}>
+                    <Select value={tier.mode} onValueChange={(v) => set({ tiers: draft.tiers.map((x, j) => (j === i ? { ...x, mode: v as "percent" | "amount", value: "" } : x)) }, tierKeys(i))}>
                       <SelectTrigger id={`${ids}-t${i}-mode`} data-testid="rule-tier-mode">
                         <SelectValue />
                       </SelectTrigger>
@@ -326,7 +335,7 @@ export function AddRuleDialog({ screen, sample }: { screen: RulesScreen; sample:
                       inputMode={tier.mode === "percent" ? "decimal" : "numeric"}
                       autoComplete="off"
                       value={tier.value}
-                      onChange={(e) => set({ tiers: draft.tiers.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })}
+                      onChange={(e) => set({ tiers: draft.tiers.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) }, tierKeys(i))}
                       aria-invalid={fe(`tier.${i}.value`) ? true : undefined}
                       aria-describedby={errorId(`tier.${i}.value`)}
                     />
@@ -339,7 +348,7 @@ export function AddRuleDialog({ screen, sample }: { screen: RulesScreen; sample:
                       size="icon-touch"
                       className="md:size-10"
                       aria-label={t("form.removeTier", { n: i + 1 })}
-                      onClick={() => set({ tiers: draft.tiers.filter((_, j) => j !== i) })}
+                      onClick={() => set({ tiers: draft.tiers.filter((_, j) => j !== i) }, allTierKeys)}
                     >
                       <Trash2Icon aria-hidden />
                     </Button>
@@ -353,7 +362,7 @@ export function AddRuleDialog({ screen, sample }: { screen: RulesScreen; sample:
                   variant="outline"
                   className="self-start"
                   data-testid="rule-tier-add"
-                  onClick={() => set({ tiers: [...draft.tiers, { threshold: "", mode: "percent", value: "" }] })}
+                  onClick={() => set({ tiers: [...draft.tiers, { threshold: "", mode: "percent", value: "" }] }, (k) => k === "tiers")}
                 >
                   <PlusIcon aria-hidden />
                   {t("form.addTier")}

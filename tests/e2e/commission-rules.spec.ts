@@ -158,12 +158,8 @@ test("QA: the percent field takes a comma or a dot, two decimals, 0,01 to 100, a
   expect(await commissionRulesWithPercent(A, 825)).toEqual([]);
 });
 
-// Found in QA (UX-review note: "Thông tin chưa hợp lệ" shown under a valid 8,25): the field error is only
-// recomputed on the next Save or Preview click, so after a refused value the message stays under the field while
-// the owner types a valid one. Expected failure until the field clears its own error on change; when this starts
-// passing, Playwright reports it as an unexpected pass: remove test.fail().
+// Found in QA (#151): the field error used to stay under a corrected value until the next Save or Preview click.
 test("QA: the error under the percent field goes away as soon as the value is corrected", async ({ page, baseURL }) => {
-  test.fail(true, "stale field error stays until the next Save or Preview click (found in QA, #151)");
   const dialog = await openPercentDialog(page, baseURL);
   await dialog.getByTestId("rule-percent").fill("7,255");
   await dialog.getByTestId("rule-save").click();
