@@ -444,6 +444,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `reportTrend` | Diễn biến theo tháng | | Title of the monthly trend chart. |
 | `branchComparison` | So sánh chi nhánh | | Title of the branch comparison chart; shown only to users with more than one branch. |
 | `provisional` | Tạm tính | | Label on figures that include drafts or an unfinished month, always with a pattern, never colour alone. Statements keep "Bản nháp". Proposal by the analyst; `ux-content` to confirm. |
+| `previousZero` | Kỳ trước: 0 | | Shown on a figure card when the previous period is 0, instead of a percentage change. Proposal by the analyst; `ux-content` to confirm. |
 | `changeVsPrevious` | so với kỳ trước | | After a signed change on a figure card: `+3 (+12%) so với kỳ trước`. |
 
 ## 11. Common actions

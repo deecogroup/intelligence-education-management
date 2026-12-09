@@ -60,7 +60,7 @@ Every figure card, bar and list row is a real link (`next/link`) to the rows beh
   - (a) A text label per `GroupedBars` bar. `ChartCell` has no label field and prints the raw `cell.value` today, so money would show `12500000` instead of `12,5 triệu`; `BarList` already has `valueText`, and `GroupedBars` gets the equivalent.
   - (b) A provisional flag per bar in `GroupedBars`: one month's bar is marked by pattern plus label, not a whole series.
   - (c) A highlighted row in `BarList` (own row in a leaderboard, best and worst in the owner dashboard), marked by label and pattern, not by colour alone.
-- **Proposed glossary terms** (for ux-content to confirm before use; builders do not invent wording): `Tạm tính`, `Bản nháp`, `Kỳ trước: 0`, `Tháng hiện tại chưa kết thúc`.
+- **Proposed glossary terms** (for ux-content to confirm before use; builders do not invent wording): `Tạm tính`, `Kỳ trước: 0`. (`Bản nháp` and `Tháng hiện tại chưa kết thúc` are already in use and are not proposals.)
 - One **series registry** per report in `src/features/<report>/series.ts` (as `src/features/student-reports/series.ts`): key, glossary label, short label, colour token (`chart-1..5`, `chart-neutral`), pattern, value getter, drill-down kind. Cards, chart, legend and the folded table iterate it; a new measure is one registry entry plus its glossary strings.
 - Series can be hidden through legend links that write `hide=` into the URL; the last visible series cannot be hidden. No client JavaScript is required.
 - No new chart dependency without a new decision record.
