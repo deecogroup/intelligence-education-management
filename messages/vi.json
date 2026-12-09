@@ -2674,9 +2674,9 @@
       },
       "assignment_mode": {
         "label": "Phân công người phụ trách học viên tiềm năng mới",
-        "help": "Lần lượt: học viên tiềm năng chưa có người phụ trách được giao lần lượt cho từng tư vấn viên của chi nhánh. Thủ công: quản lý tự giao.",
+        "help": "Tự động chia lượt: học viên tiềm năng mới được giao lần lượt cho từng tư vấn viên của chi nhánh. Thủ công: quản lý tự chọn người phụ trách.",
         "options": {
-          "round_robin": "Lần lượt",
+          "round_robin": "Tự động chia lượt",
           "manual": "Thủ công"
         }
       }
@@ -3445,7 +3445,7 @@
     "card": {
       "own": "Của tôi",
       "unassigned": "Chưa có người phụ trách",
-      "assigneeLeft": "Đã nghỉ",
+      "assigneeLeft": "Đã nghỉ việc",
       "assignButton": "Đổi người phụ trách",
       "assignFor": "Đổi người phụ trách của {name}",
       "takeButton": "Nhận phụ trách",
@@ -3536,7 +3536,8 @@
       "takeDescription": "Học viên: {name}. Bạn sẽ là người phụ trách học viên này.",
       "current": "Người phụ trách",
       "none": "Chưa có người phụ trách",
-      "left": "{name} (đã nghỉ)",
+      "left": "{name} (đã nghỉ việc)",
+      "autoHint": "Chọn “Tự động chia lượt” để giao cho tư vấn viên kế tiếp của chi nhánh.",
       "auto": "Tự động chia lượt",
       "unassign": "Bỏ người phụ trách",
       "note": "Ghi chú",

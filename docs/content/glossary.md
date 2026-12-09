@@ -42,6 +42,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `leadStage` | Giai đoạn | Trạng thái | See the value table below. |
 | `lostReason` | Lý do không ghi danh | | Reason list is a tenant setting. |
 | `assignee` | Người phụ trách | | |
+| `roundRobin` (assignment mode) | Tự động chia lượt | Round-robin, lần lượt | New leads go to the branch's sales staff in turn. Opposite: Thủ công (manager picks). |
+| `assigneeInactive` | Đã nghỉ việc | Đã nghỉ (reads as a student who stopped) | Badge on a lead whose salesperson left; always text, never colour alone. |
 | `pipeline` | Quy trình tư vấn | Phễu, pipeline | |
 | `referral` | Giới thiệu | | |
 | `referrer` | Người giới thiệu | | The referring parent. |

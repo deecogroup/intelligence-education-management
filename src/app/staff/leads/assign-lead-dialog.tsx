@@ -160,13 +160,18 @@ export function AssignLeadDialog({
         >
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${ids}-user`}>{t("assign.current")}</Label>
-            <select id={`${ids}-user`} className={nativeSelect} value={choice} onChange={(e) => setChoice(e.target.value)} aria-invalid={fieldCode ? true : undefined} data-testid="assign-user">
+            <select id={`${ids}-user`} className={nativeSelect} value={choice} onChange={(e) => setChoice(e.target.value)} aria-invalid={fieldCode ? true : undefined} aria-describedby={mode === "round_robin" ? `${ids}-user-hint` : undefined} data-testid="assign-user">
               {choices.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.label}
                 </option>
               ))}
             </select>
+            {mode === "round_robin" ? (
+              <p className="text-xs text-muted-foreground" id={`${ids}-user-hint`}>
+                {t("assign.autoHint")}
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${ids}-note`}>{t("assign.note")}</Label>

@@ -178,7 +178,7 @@ test("a lead of a salesperson who left shows under unassigned with a badge, and 
     const card = page.getByTestId("lead-card").filter({ hasText: student });
     await expect(card).toHaveCount(1);
     await expect(card).toContainText(leftName);
-    await expect(card.getByTestId("assignee-left")).toHaveText("Đã nghỉ");
+    await expect(card.getByTestId("assignee-left")).toHaveText("Đã nghỉ việc");
     await expect(page.getByTestId("lead-filters")).toContainText("Gồm cả học viên của nhân viên đã nghỉ việc");
     await card.scrollIntoViewIfNeeded();
     await shot(page, info, "assign-left-badge", { fullPage: false });
@@ -188,7 +188,7 @@ test("a lead of a salesperson who left shows under unassigned with a badge, and 
     // The manager gives it to the seed's salesperson: it leaves the filter.
     await itemOf(page, info, student).getByTestId("assign-lead").click();
     const dialog = page.getByTestId("assign-lead-dialog");
-    await expect(dialog).toContainText("(đã nghỉ)");
+    await expect(dialog).toContainText("(đã nghỉ việc)");
     await expect(dialog.getByTestId("assign-user").locator("option", { hasText: leftName })).toHaveCount(0);
     await dialog.getByTestId("assign-user").selectOption({ label: seedSales.fullName });
     await dialog.getByTestId("assign-lead-submit").click();
