@@ -6,8 +6,8 @@
  * first). Journal idx 66, after 0075_sales_targets; its down script restores 0075's list and
  * function verbatim. 0079 (promotion setup, #110; tests/db/rollback-0079.ts, idx 67) is newer
  * and rebuilds the list and function as 0077's plus its own, so ROLLBACK_0077 runs ROLLBACK_0079
- * first (which rolls 0087, 0085, 0084, 0083 and 0082 back before 0079) and REAPPLY_0077 re-applies REAPPLY_0079
- * (0079, then 0082, 0083, 0084, 0085 and 0087) after UP_0077. DOWN_0077 and UP_0077 are 0077's own files only: a test that runs them on
+ * first (which rolls 0087, 0086, 0085, 0084, 0083 and 0082 back before 0079) and REAPPLY_0077 re-applies REAPPLY_0079
+ * (0079, then 0082, 0083, 0084, 0085, 0086 and 0087) after UP_0077. DOWN_0077 and UP_0077 are 0077's own files only: a test that runs them on
  * their own runs ROLLBACK_0079 before and REAPPLY_0079 after.
  * ROLLBACK_0075 (tests/db/rollback-0075.ts) runs ROLLBACK_0077 first
  * and REAPPLY_0075 re-applies UP_0077 after UP_0075; ROLLBACK_0073 / REAPPLY_0073 wrap those,
@@ -29,7 +29,7 @@ export const CLEAR_0077 = [
 ].join("\n");
 export const DOWN_0077 = readFileSync(path.join(DIR, "down", "0077_student_leaving.sql"), "utf8");
 export const UP_0077 = readFileSync(path.join(DIR, "0077_student_leaving.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0087, 0085, 0084, 0083, 0082 and 0079 (ROLLBACK_0079), then 0077 (students report entries cleared, then its down script). */
+/** Newest first: 0087, 0086, 0085, 0084, 0083, 0082 and 0079 (ROLLBACK_0079), then 0077 (students report entries cleared, then its down script). */
 export const ROLLBACK_0077 = `${ROLLBACK_0079}\n${CLEAR_0077}\n${DOWN_0077}`;
-/** Back after ROLLBACK_0077: 0077, then 0079, 0082, 0083, 0084, 0085 and 0087 (REAPPLY_0079). */
+/** Back after ROLLBACK_0077: 0077, then 0079, 0082, 0083, 0084, 0085, 0086 and 0087 (REAPPLY_0079). */
 export const REAPPLY_0077 = `${UP_0077}\n${REAPPLY_0079}`;

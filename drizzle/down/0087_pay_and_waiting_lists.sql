@@ -2,7 +2,8 @@
 -- Refuses while any pay rate, payroll period, pay statement, statement line or waiting list entry
 -- exists: pay history and a center's waiting lists are never deleted by a rollback; remove them by
 -- hand (an owner decision) first. Then drops the five tables (with their policies, grants and
--- triggers), the teacher's own-pay definers, the guards, the pay helpers and the rounding helpers. 0087 changes no earlier object, so nothing is restored.
+-- triggers), the teacher's own-pay definers, the guards, the pay helpers and the rounding
+-- helpers. 0087 changes no earlier object, so nothing is restored.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
 ALTER TABLE "pay_rate" NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE "payroll_period" NO FORCE ROW LEVEL SECURITY;

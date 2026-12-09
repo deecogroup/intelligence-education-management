@@ -123,14 +123,14 @@ const TABLES = [
   "class_session",
   "class_enrolment",
   "attendance",
-  "teacher_busy_slot",
 ];
 const NARROW_GRANTS: Record<string, string> = {
   teacher_branch: "DELETE,INSERT,SELECT", // key columns only
   class_enrolment: "DELETE,INSERT,SELECT", // UPDATE is column-level
   attendance: "DELETE,INSERT,SELECT", // UPDATE is column-level
-  teacher_busy_slot: "SELECT", // written only by the class_session sync trigger (#56)
 };
+// teacher_busy_slot: written only by the sync triggers (#56); read without source_type and
+// source_id (column grants, 0086 and defaults row 35), see "teacher busy slots" below.
 
 describe("schema v2 part 2 tables (criterion 1)", () => {
   it("exist with grants for the app role", async () => {
@@ -744,12 +744,13 @@ describe("teacher access (criterion 10, roles denied)", () => {
 });
 
 describe("teacher busy slots (ADR 0006 §3)", () => {
-  it("carry no personal or class data", async () => {
-    const r = await read<{ column_name: string }>(
+  it("carry no personal or class data, and the app cannot read what made the teacher busy (0086, row 35)", async () => {
+    const all = await read<{ column_name: string }>(
       ctx("owner"),
-      sql`select column_name from information_schema.columns where table_name = 'teacher_busy_slot' order by 1`,
+      sql`select attname as column_name from pg_attribute
+          where attrelid = 'teacher_busy_slot'::regclass and attnum > 0 and not attisdropped order by 1`,
     );
-    expect(r.map((x) => x.column_name)).toEqual([
+    expect(all.map((x) => x.column_name)).toEqual([
       "branch_id",
       "created_at",
       "ends_at",
@@ -760,6 +761,20 @@ describe("teacher busy slots (ADR 0006 §3)", () => {
       "teacher_id",
       "tenant_id",
     ]);
+    const readable = await read<{ column_name: string }>(
+      ctx("owner"),
+      sql`select column_name from information_schema.column_privileges
+          where grantee = 'iem_app' and table_name = 'teacher_busy_slot' and privilege_type = 'SELECT' order by 1`,
+    );
+    expect(readable.map((x) => x.column_name)).toEqual(["branch_id", "created_at", "ends_at", "id", "starts_at", "teacher_id", "tenant_id"]);
+    const tableLevel = await read<{ privilege_type: string }>(
+      ctx("owner"),
+      sql`select privilege_type from information_schema.role_table_grants where grantee = 'iem_app' and table_name = 'teacher_busy_slot'`,
+    );
+    expect(tableLevel).toEqual([]);
+    for (const c of [ctx("owner"), teacherCtx()]) {
+      expect(await failsIn(c, sql`select source_type from teacher_busy_slot limit 1`)).toMatch(/permission denied for table teacher_busy_slot/);
+    }
   });
 
   it("are readable across branches by every staff role, the teacher included", async () => {
@@ -775,8 +790,10 @@ describe("teacher busy slots (ADR 0006 §3)", () => {
 
   it("stay in sync with sessions: effective teacher, times, cancellation, deletion", async () => {
     const s = futureOf(C1);
+    // The app cannot read source_id (0086): the session's slot is the one at its branch ending at
+    // its end (no other session of the branch ends then; only the start is moved below).
     const slot = sql`select teacher_id, starts_at from teacher_busy_slot
-        where source_type = 'class_session' and source_id = ${s.id}`;
+        where branch_id = ${s.branchId} and ends_at = ${s.endsAt}::timestamptz`;
     const r = await inRolledBack(ctx("owner"), async (tx) => {
       const before = await rows<{ teacher_id: string }>(tx, slot);
       await tx.execute(sql`update class_session set substitute_teacher_id = ${T2.id} where id = ${s.id}`);
@@ -784,7 +801,8 @@ describe("teacher busy slots (ADR 0006 §3)", () => {
       await tx.execute(sql`update class_session set starts_at = starts_at - interval '30 minutes' where id = ${s.id}`);
       const [moved] = await rows<{ same: boolean }>(
         tx,
-        sql`select b.starts_at = s.starts_at as same from teacher_busy_slot b join class_session s on s.id = b.source_id
+        sql`select b.starts_at = s.starts_at as same from teacher_busy_slot b
+            join class_session s on s.branch_id = b.branch_id and s.ends_at = b.ends_at
             where s.id = ${s.id}`,
       );
       await tx.execute(sql`update class_session set status = 'cancelled' where id = ${s.id}`);

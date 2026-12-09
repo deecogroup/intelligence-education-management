@@ -375,7 +375,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`) |
-| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only) |
+| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
@@ -581,8 +581,8 @@ Notes on the hub:
 | `class` | C | branch | teacher reads only classes they teach or have a session in; writes `app_can_plan_schedule()` (owner, branch manager, sales) | S I U D |
 | `class_pattern` | C | branch | reads follow the class; writes `app_can_plan_schedule()` | S I U D |
 | `class_session` | C | branch | teacher reads only sessions where they are teacher or substitute; writes `app_can_plan_schedule()`; the effective teacher may only mark it taught; to/from `taught`, any change to a taught session and deleting one: owner and branch manager only (#56) | S I U D |
-| `class_enrolment` (roster) | C | branch | teachers read none (`TO iem_app`); writes `app_can_plan_schedule()` | S I D, U on `joined_on`, `left_on`, `tag`, `version`, `updated_at` |
-| `teacher_busy_slot` (projection) | C | tenant read | no app writes: only the `SECURITY DEFINER` trigger `class_session_busy_sync` writes it (#56) | S |
+| `class_enrolment` (roster) | C | branch | teachers read none (`TO iem_app`); writes `app_can_plan_schedule()`; since `0086` also one-day `makeup` and `trial` places (trial without an enrolment) | S I D, U on `joined_on`, `left_on`, `tag`, `version`, `updated_at` |
+| `teacher_busy_slot` (projection) | C | tenant read | no app writes: only the `SECURITY DEFINER` sync triggers write it (#56; room bookings and leave parts since `0086`); since `0086` the app reads every column but `source_type`/`source_id` (defaults row 35) | S (column-level since `0086`) |
 | `attendance` | B | branch | reads: student-records roles, HR (`0015`), teacher for own sessions (teacher or substitute); writes: effective teacher inside the attendance window (`0015`), owner, branch manager; delete: owner, branch manager; insert refused when the guard cannot see the session (#56) | S I D, U on `status`, `note`, `version`, `updated_at` |
 
 **Teacher access (criterion 10, defaults row 23).** A teacher's context is the `teacher` role
@@ -686,8 +686,9 @@ app_session_roster(p_class_session_id uuid)
 app_teacher_timetable(p_teacher_id uuid, p_from timestamptz, p_to timestamptz)
   RETURNS TABLE (kind text, starts_at timestamptz, ends_at timestamptz, branch_id uuid,
                  class_session_id uuid, class_id uuid, room_id uuid, status text)
-  -- SECURITY INVOKER; kind: 'teacher' | 'substitute' | 'replaced' (details, sessions the caller
-  -- may see) or 'busy' (branch and times only, from teacher_busy_slot)
+  -- SECURITY INVOKER until 0086, then SECURITY DEFINER for the `user` actor only (§4 "Migrated:
+  -- availability, ..."); kind: 'teacher' | 'substitute' | 'replaced' (details, sessions the
+  -- caller may see) or 'busy' (branch and times only, from teacher_busy_slot)
 ```
 
 ```ts
@@ -6005,7 +6006,7 @@ merged first; 0080 and 0081 are not used. Neither 0082 nor 0083 touches the pric
 guards or the audit functions (0083 replaces only `app_commission_enrolment_kind`); 0084 does not
 touch the audit functions or 0083's function. A migration that merges after this
 one takes a `when` above 1796782000000, the next idx and a snapshot chained after
-`0084_snapshot.json`. No table, column, policy or audit action changes; no new audit action.
+`0084_snapshot.json` (0086, #76, did). No table, column, policy or audit action changes; no new audit action.
 Rollback `drizzle/down/0084_promotion_price_decisions.sql` refuses while a revision-1 price of a
 manual enrolment that has discount lines was created by anyone but an owner (`created_by` not an
 `owner` app user), then drops the commit check and restores 0021's `enrolment_price_fee_guard`
@@ -6259,7 +6260,8 @@ in `BRANCHLESS_PERMISSIVE_POLICIES` (`tests/db/catalog.ts`). The new definers re
   child has no place on its local date, returns `has_report = false` and `teacher_note = NULL`
   (the report's `LEFT JOIN` is gated on 0031's roster predicate, pause ignored as in 0031), so the
   page shows no lesson link that would answer 404 and no other class's note. A one-day roster row
-  #126 may add for the make-up makes the report visible, consistently with the lesson page. If the
+  #126 may add for the make-up makes the report visible, consistently with the lesson page (0086
+  adds those places and marks them `is_makeup`; see its section and defaults row 209). If the
   owner wants families to read the make-up class's report, 0031's rule and this one change together.
 - **Which credits (AC2, row 205).** Every credit of the child except `cancelled` (a corrected mark,
   0082: never a make-up the family had). The status is the effective one: an `available` credit
@@ -6362,15 +6364,204 @@ appear in the view, paging; Playwright at 375 and 1280 px: a parent opens Điể
 and credits with dates, switches child, and `?child=` of another family answers 404; the home marks
 a cancelled and a make-up session.
 
+### Migrated: availability, leave requests, substitutions and room bookings (issue #76, `drizzle/0086_availability_leave_rooms.sql`)
+
+Journal idx 72, tag `0086_availability_leave_rooms` (`when` 1796786000000, after
+`0085_portal_attendance`, idx 71; snapshot `0086_snapshot.json` chained after
+`0085_snapshot.json`; first written at idx 70 after 0083, moved after 0084 when #111 merged first
+and after 0085 when #133 merged first). 0084 touches only the price and discount guards, none of
+0086's objects; 0086 redefines 0085's `app_portal_student_attendance` and
+`app_portal_student_sessions` for make-up and trial places (below). Schema v3 part 5 for slice C's week-3 stories:
+availability (#103), leave and substitutes, clash checks (#100), trial booking (#154) and make-up
+scheduling (#126). No audit actions (each story adds its own; planned names below), so the audit
+action list and `app_audit_action_category` are untouched. Rollback
+`drizzle/down/0086_availability_leave_rooms.sql` refuses while a `makeup` or `trial` roster place
+exists, drops the five tables **with their rows** and the busy slots of bookings and leave parts,
+and restores 0005's `app_teacher_timetable`, the table-level `SELECT` on `teacher_busy_slot`, 0015's
+`class_enrolment_course_guard`, 0082's `app_makeup_credit_sync_marks`, 0085's two portal functions
+and the 0083 `class_enrolment` shape verbatim. `ROLLBACK_0086` (`tests/db/rollback-0086.ts`) clears
+those places first; `ROLLBACK_0085` runs it first and `REAPPLY_0085` (= `UP_0085` + `REAPPLY_0086`)
+re-applies it last (`REAPPLY_0084` = `UP_0084` + `REAPPLY_0085`, `REAPPLY_0083` = `UP_0083` +
+`REAPPLY_0084`), so every older chain inherits it.
+Tests: `tests/db/staff-time-rooms.test.ts` (attacks as `iem_app`, concurrency, rollback; portal
+make-up and trial places); catalog
+entries in `tests/db/catalog.ts`; definer inventory in `tests/db/portal-sign-in.test.ts`; busy-slot
+columns in `tests/db/schema-v2-schedule.test.ts`.
+
+| Table | Scope (RLS) | Read | Write | App grants |
+|---|---|---|---|---|
+| `teacher_availability` (teacher, branch, ISO weekday, `available` hours or `day_off` (times NULL = whole day), local times, `valid_from`/`valid_to` dates) | branch | every staff role of the branch; a teacher only their own rows | `app_can_write_availability(teacher, branch)`: the teacher themself, or owner, HR, branch manager, at a branch they hold; key `(tenant, teacher, branch)` → `teacher_branch` (cascade: removing the link removes the rows) | S I D, U on the times, kind, weekday, dates, `version`, `updated_at` (teacher and branch fixed) |
+| `leave_request` (teacher, `home_branch_id` at request time, `starts_on`/`ends_on` local dates (< 366 days), `reason`, `status` active/withdrawn, `withdrawn_at`, `created_by`) | tenant | the teacher; HR of the home branch; whoever reads one of its parts (restrictive `leave_request_read`) | inserted only by `app_leave_request_submit()`; withdrawn (only change, `leave_request_guard`) by the teacher, the owner or HR holding the home branch | S, U on `status`, `version`, `updated_at` |
+| `leave_request_part` (request, teacher and home branch copied, `branch_id`, `status` pending/approved/declined, `decided_by`/`decided_at` stamped, `note`) | branch | restrictive `leave_request_part_read`: owner, branch manager, HR, the teacher (own); plus `leave_request_part_reader` (`TO iem_owner`, marker `app.leave_request_reader`) for `app_leave_request_parts` and the withdrawal trigger | decided by `app_can_decide_leave(branch_id)` (owner, branch manager of that branch); never back to pending; frozen once withdrawn; inserted only by the definer (`leave_request_part_submit_insert`, `TO iem_owner`) | S, U on `status`, `note`, `version`, `updated_at` |
+| `substitution` (session, branch, the session's teacher, `substitute_teacher_id` (NULL = cover removed), `assigned_by`, `assigned_at`) | branch | staff of the branch; a teacher rows where they are the teacher or the substitute | only the `SECURITY DEFINER` trigger `class_session_substitution_log` (on every change of `class_session.substitute_teacher_id`); backfilled for existing covers (`assigned_by` NULL) | S |
+| `room_booking` (room, `starts_at`/`ends_at` (≤ 24 h), `purpose` placement_test/trial/makeup/meeting/event, optional teacher, `note`, `status` booked/cancelled, `created_by` stamped) | branch | every staff role of the branch; a teacher only bookings they lead | `app_can_plan_schedule()` (owner, branch manager, sales); key `(tenant, room, branch)` → `room`; teacher key → `teacher_branch` (`SET NULL (teacher_id)`); `room_booking_guard`: active room and teacher, no double booking | S I D, U on room, times, purpose, teacher, note, status, `version`, `updated_at` (branch fixed) |
+
+**Decisions.**
+
+- **No double booking of a room, without `btree_gist`.** An exclusion constraint cannot span two
+  tables and would need `btree_gist` for the uuid column (ADR 0005), so the rule is
+  `app_room_clash_check(tenant, room, starts, ends, class_session_id, room_booking_id)`, called by
+  AFTER ROW triggers on `class_session` (`class_session_room_clash`: insert with a room, a room or
+  time change, back from `cancelled`) and `room_booking` (`room_booking_guard`: insert, room or time
+  change, booked again). It takes `pg_advisory_xact_lock(hashtextextended('room:' || tenant || ':'
+  || room, 0))` and then looks for an overlap (`[starts, ends)`, back to back is fine) among
+  sessions that are not cancelled and booked bookings, so concurrent writers of a room run one after
+  the other and, at READ COMMITTED (the app's level), the second sees the first's committed row (the
+  0015 roster pattern; the test commits two real transactions). At REPEATABLE READ or SERIALIZABLE
+  the check would read the transaction's snapshot and miss that row, so it refuses those levels
+  (SQLSTATE `55000`, constraint `room_clash_isolation`); nothing in the app, seed or tests uses
+  them. Refusal: SQLSTATE `23P01`,
+  constraint name `room_double_booking`. AFTER ROW triggers fire at the end of the statement, so
+  moving all sessions of a class in one UPDATE is checked on the final state. Sessions that already
+  overlapped before 0086 are left alone (the migration does not refuse, so a deploy cannot be
+  blocked); only a change that keeps them overlapping is refused. Find them with a self-join of
+  `class_session` on `(tenant_id, room_id)` with overlapping times and `status <> 'cancelled'`.
+  Builders: class create and edit, session moves and `carryTeacherAndRoom` must map `23P01
+  room_double_booking` to a field error (until #100 lands they surface as a server error);
+  `checkClashes` (#100) reads sessions and bookings of the room to explain a clash before saving.
+- **Busy, nothing more (defaults row 35).** The app's `SELECT` on `teacher_busy_slot` is now
+  column-level, without `source_type`/`source_id`, so no role can tell a leave slot from a session
+  (a `select *` fails: name the columns). `app_teacher_timetable` became `SECURITY DEFINER` (pinned
+  `search_path`) to keep reading `source_id`, and answers **signed-in staff only**
+  (`app_current_actor_type() = 'user'`; no rows for the anonymous/portal or system actor). The
+  check is needed because the owner role also passes `class_session_portal_read` (0015, `TO
+  iem_owner`, anonymous actor): without it a portal context would get every session of any
+  teacher. No job reads a timetable, so the system actor is not admitted. For a user the other
+  class_session policies apply to every role (none is `TO iem_app`), so the rows are those of
+  0005, and every slot that is not a session the caller may see is `busy` with branch and times
+  only. The other definers of 0086 were checked for the same leak: `app_leave_request_submit` and
+  `app_leave_request_parts` refuse or return nothing for any actor but `user`; the busy-slot sync
+  triggers and `class_session_substitution_log` return nothing and run only on writes the caller's
+  own policies admitted (the anonymous actor has no branches); `app_room_clash_check` is `SECURITY
+  INVOKER`. New sources, each with a `SECURITY DEFINER` sync trigger:
+  `room_booking` (a booked booking with a teacher, its branch and times) and `leave_request_part`
+  (an **approved** part of an **active** request: the whole local days `[starts_on 00:00,
+  ends_on + 1 00:00)` in the tenant's zone, `app_leave_bounds`, at the part's branch; defaults row
+  207). A declined part, a withdrawal or a deleted part removes the slot. **Known limit:** a leave
+  slot spans whole local days (00:00 to 00:00), while session and booking slots are a few hours, so
+  a planner at another branch who sees a full-day `busy` slot can guess it is leave (or a day off);
+  the reason and the request stay hidden. Accepted for now; defaults row 207 asks the owner.
+- **A decision and a withdrawal of one request are serialised.** Both take
+  `pg_advisory_xact_lock(hashtextextended('leave_request:' || tenant || ':' || request, 0))` in
+  their BEFORE ROW trigger (`leave_request_part_guard` on every part update, `leave_request_guard`
+  when the status changes) and hold it to commit; it is the only lock the two share (a decision
+  never locks the request row, a withdrawal never locks a part row), so there is no lock-order
+  cycle. After the lock the part guard re-reads the request's status and the withdrawal's AFTER
+  trigger deletes the slots of every part, each as a new statement, so at READ COMMITTED each sees
+  what the other committed: either the approval lands first and the withdrawal removes its slot,
+  or the withdrawal lands first and the decision is refused (`leave_request_part_withdrawn`). No
+  approved slot outlives its request. Other isolation levels are refused (`55000
+  leave_request_isolation`). The test commits two real transactions in both orders.
+- **Leave: one request, one part per affected branch** (spec 04, defaults rows 54 and 208).
+  `app_leave_request_submit` finds the branches from the teacher's `class_session` busy slots on
+  those days (sessions they teach or cover; one already handed to a substitute is not theirs) and
+  creates one pending part per branch, or one at the home branch when there is none (row 54).
+  Parts are decided per branch by the owner or that branch's manager; HR decides none. The reason is
+  readable only by the teacher, the owner, HR of the home branch and the staff who read a part
+  (managers and HR of that branch); sales and accountants read nothing. A branch-scoped table may
+  carry no branchless permissive policy for the app role (branch-isolation suite), so "HR of the
+  home branch sees every decision" goes through `app_leave_request_parts`, which turns the owner-role
+  read policy on only for the teacher, the owner and HR of the home branch (0077 marker precedent).
+  It sets the marker itself for every caller (`''` before it reads anything, `'on'` only for that
+  group) and puts the caller's own value back, so a caller who sets `app.leave_request_reader`
+  beforehand gains nothing (the policy is `TO iem_owner`, so the app role's own reads ignore it).
+  Dates and reason never change (withdraw and submit again). No overlap check between a teacher's
+  requests (the service warns). Approved sessions "needing a substitute" are derived (sessions of
+  the teacher at the part's branch on those days without a substitute), not stored.
+- **Substitutions are a log, the session column stays the source** (#56, AC4): the pay basis and
+  attendance keep reading `class_session.substitute_teacher_id`; the app writes only that column
+  (`class_session_guard` still checks the substitute teaches at the branch) and the trigger records
+  who changed it and when.
+- **Make-up and trial places** (closes the §5 item). `class_enrolment.tag` is `regular`, `makeup`
+  or `trial`. `makeup` and `trial` are one-day places (`class_enrolment_one_day_check`: `left_on =
+  joined_on`); a trial has no enrolment (`enrolment_id` is nullable, `class_enrolment_trial_check`:
+  NULL exactly for `trial`), keeps the student by `class_enrolment_student_fk`, and is for a student
+  of the class's branch (`class_enrolment_trial_student`). A make-up is a place of an active
+  enrolment of the class's course at its branch (the enrolment key), outside the enrolment's
+  one-class-at-a-time rule, which now counts regular places only. One regular place per class and
+  enrolment is the partial unique index `class_enrolment_tenant_class_enrolment_key` (same name,
+  `WHERE tag = 'regular'`); one make-up or trial place per student, class and day is
+  `class_enrolment_tenant_class_student_day_key`. The tag never changes after insert
+  (`class_enrolment_tag_fixed`). Rosters, attendance and the counting functions need no change:
+  attendance on a make-up place counts for its enrolment like any session (the missed one is
+  excused, so the student uses one session), and trial places drop out of every per-enrolment count
+  (inner joins on `enrolment_id`). A student's clash between their own class and a make-up or trial
+  at the same time is for `checkClashes`; capacity stays in slice code (all tags count).
+  `app_makeup_credit_sync_marks` (0082) is redefined so that an excused mark on a make-up or trial
+  place (`tag <> 'regular'`) is `not_eligible` and earns no credit (a make-up already spends one);
+  the down script restores 0082's text. **Known limit:** a trial lead with portal access sees the
+  class's syllabus in the portal like a student of the class (0031's portal reads follow
+  `class_enrolment`, whatever the tag). Accepted:
+  the syllabus is not personal data. Slice B narrows it if the owner asks.
+- **Make-up and trial places in the portal** (0085, #133; defaults row 209, a guess). 0085's
+  `app_portal_student_attendance` (history) and `app_portal_student_sessions` (timetable) read every
+  `class_enrolment` row by one rule (roster dates, the enrolment's pause; for the timetable also the
+  class status and the left-before-today rule). That rule already fits one-day places: a `makeup` or
+  `trial` place lists exactly its day's session; a make-up place on a paused day of its enrolment is
+  left out, as the attendance guard refuses a mark there (`attendance_enrolment_paused`); a trial
+  has no enrolment and so no pause. What it missed is the mark: `is_makeup` was true only when a
+  credit pointed at the session. 0086 redefines both functions with that one change (same
+  signatures, columns and rows, `CREATE OR REPLACE`; the down script restores 0085's text):
+  `is_makeup` is also true when the student has a `makeup` place in the session's class on its
+  local day. Decisions:
+  - a **make-up place** shows that day's session as a make-up, with its mark and, like any lesson
+    the child sat in, the class's report note and lesson link (`has_report` / `teacher_note` keep
+    0085's rule, a place of any tag covering the day, which is 0031's rule for the lesson page and
+    lessons list, so `has_report` true still means the lesson page answers). A credit booked into
+    a session without a place keeps `has_report` false;
+  - a **trial place** shows that day's session as an ordinary lesson (`is_makeup` false; no trial
+    column, which would change the contract before #154 needs it), with its mark and the class's
+    report note: the note is written to the parents of the children in that lesson. Hiding trial
+    lessons from families instead (row 209 asks) would narrow 0031's `app_portal_student_lessons`,
+    `app_portal_student_lesson`, `app_portal_student_syllabus_progress` and these two together, in
+    one migration, so the pages stay consistent.
+
+**Database contract.**
+
+```
+app_leave_request_submit(p_teacher_id uuid, p_starts_on date, p_ends_on date, p_reason text)
+  -> (leave_request_id, leave_request_part_id, branch_id)       -- SECURITY DEFINER, one row per part
+  caller: the teacher (active profile of the login) or app_can_manage_teacher(home branch);
+          else 42501 leave_submit_role. Unknown or inactive teacher: 23514 leave_submit_teacher.
+          Bad dates: 22023 leave_submit_dates. Reason trimmed, empty = NULL (CHECK: 1000 characters).
+app_leave_request_parts(p_leave_request_id uuid)
+  -> (leave_request_part_id, branch_id, status, decided_by, decided_at, note, version)
+  every part for the teacher, the owner and HR of the home branch; the branch policy otherwise;
+  no rows when the caller cannot read the request.
+app_can_write_availability(p_teacher_id uuid, p_branch_id uuid) -> boolean
+app_can_decide_leave(p_branch_id uuid) -> boolean
+app_leave_bounds(p_starts_on date, p_ends_on date) -> (starts_at, ends_at)   -- whole local days
+app_room_clash_check(...)   -- trigger helper; raises 23P01 room_double_booking (55000 room_clash_isolation)
+app_teacher_timetable(...)  -- unchanged signature; SECURITY DEFINER, `user` actor only (no rows otherwise)
+```
+
+Writes the services make directly (one `withTenant`, optimistic locking on `version`): availability
+rows; `UPDATE leave_request_part SET status, note, version = version + 1` (decision);
+`UPDATE leave_request SET status = 'withdrawn'`; `class_session.substitute_teacher_id`; room
+bookings; `class_enrolment` rows with `tag` `makeup` / `trial` and `left_on = joined_on`. Error
+names: `room_double_booking` (23P01), `room_booking_room_inactive`, `room_booking_teacher_inactive`,
+`leave_request_withdraw_only`, `leave_request_part_decided`, `leave_request_part_withdrawn`,
+`class_enrolment_tag_fixed`, `class_enrolment_trial_student` (23514), `room_clash_isolation` and
+`leave_request_isolation` (55000, a transaction outside READ COMMITTED), and the CHECK and key
+names above.
+
+**Planned audit actions** (added by the stories, with their migration; metadata ids, dates and
+enums only, **never the leave reason or a note**): `availability.created|updated|deleted`
+(entity `teacher_availability`), `leave.requested`, `leave.withdrawn` (entity `leave_request`),
+`leave.decided` (entity `leave_request_part`, branch of the part, `status`), `substitute.assigned`
+(entity `class_session`; the log table already records who and when), `room_booking.created|
+updated|cancelled`, `class.trial_added` and `class.makeup_added` (entity `class_enrolment`). None
+carries a figure, so none is restricted; a `leave.*` entry must have the part's or the home branch
+so the branch rule of the audit screen applies.
+
 ### Migrated: pay and waiting lists (issue #116, `drizzle/0087_pay_and_waiting_lists.sql`)
 
-Journal idx 72, tag `0087_pay_and_waiting_lists` (`when` 1796786000000, after
-`0085_portal_attendance`, idx 71, `when` 1796785000000; snapshot `0087_snapshot.json` chained
-after `0085_snapshot.json`). First written at idx 70 after 0083, moved after 0084 (#111) and then
-after 0085 (#133) when those merged first. Number 0086 is held by another open migration (#76,
-availability, leave, substitutions and room bookings); whichever merges first, the other rechains. Serves #141 (rates),
+Journal idx 73, tag `0087_pay_and_waiting_lists` (`when` 1796787000000, after
+`0086_availability_leave_rooms`, idx 72, `when` 1796786000000; snapshot `0087_snapshot.json`
+chained after `0086_snapshot.json`). First written at idx 70 after 0083, moved after 0084 (#111),
+0085 (#133) and then 0086 (#76) when those merged first. Serves #141 (rates),
 #142 (calculation), #143 (review, approval, the teacher's phone view), #170 (pay in finance reports)
-and the waiting list of spec 03. Defaults rows 8, 13, 33, 40, 64 and 207-210.
+and the waiting list of spec 03. Defaults rows 8, 13, 33, 40, 64 and 210-213.
 
 **Tables** (all with `tenant_id`, composite foreign keys, forced RLS, an index per lookup path;
 money `bigint` đồng; dates are days in the tenant's time zone, timestamps UTC):
@@ -6386,7 +6577,7 @@ money `bigint` đồng; dates are days in the tenant's time zone, timestamps UTC
 **Per-branch statements (ADR `0006` §2, kept).** The spec's "one pay statement per teacher per
 month across branches, each line showing its branch" is the set of a teacher's `pay_statement` rows
 for a period, one per branch; its total is the sum of their lines. Each row is approved on its own
-by a pay writer of its branch (defaults row 208): the service of #143 approves every draft part of
+by a pay writer of its branch (defaults row 211): the service of #143 approves every draft part of
 the teacher's period that the caller may approve; a part at a branch the approver does not hold
 waits for someone who does. A single cross-branch header was rejected: its status would have to be
 readable by managers of every branch with lines (so either readable center-wide or recursive with
@@ -6432,7 +6623,7 @@ version, updated_at)`; `pay_statement_line` `SELECT, INSERT, DELETE` (never `UPD
 `pay_statement_line_no_update` `USING (false)`); `waiting_list_entry` `SELECT, INSERT, DELETE` +
 `UPDATE (status, note, version, updated_at)`.
 
-**Approved means locked (#116 AC5; defaults row 209).** Guards (`BEFORE` triggers, `SECURITY
+**Approved means locked (#116 AC5; defaults row 212).** Guards (`BEFORE` triggers, `SECURITY
 INVOKER`, pinned `search_path`):
 - `pay_statement_guard`: insert is a `draft` with `created_by`, into a period that is not approved
   (55000 `pay_statement_period_locked`); branch, period and teacher never change
@@ -6496,12 +6687,12 @@ INVOKER`, pinned `search_path`):
   must be readable by the caller (42501 `waiting_list_entry_student_hidden`: the foreign key alone
   would take any student id of the center); class, student and who added it never change;
   `status_changed_at` is stamped when the status changes. Not limited to `planned` classes (the
-  list is described for planned classes; the service decides, row 210).
+  list is described for planned classes; the service decides, row 213).
 
 Deletes that cascade (tenant offboarding, a discarded draft's lines) pass the guards
 (`pg_trigger_depth() > 1`, as in `0063`); row security does not apply to them either.
 
-**A teacher's own statements from a former branch (§5 item, decided; defaults row 207).** A
+**A teacher's own statements from a former branch (§5 item, decided; defaults row 210).** A
 teacher keeps seeing their own **approved** statements and lines of every branch of the center,
 including branches no longer in their list, through two `SECURITY DEFINER` functions (pinned
 `search_path`, `EXECUTE` to `iem_app` only, refused with 42501 `pay_own_teacher_only` unless the
@@ -6543,19 +6734,33 @@ at a former branch is shown by date and branch only (its `class_session` row is 
   branch managers, accountants and HR of the entry's branch, `0034`).
 - #170: approved pay per month and branch = sum of `pay_statement_line.amount_vnd` of approved
   statements, read as the caller (HR and accountants their branches); drafts are provisional.
-- Substitutions (#76, being migrated separately): `class_session.substitute_teacher_id` stays the
-  single source of who taught a session (#76 AC4); this migration does not reference `substitution`.
-  If #142 needs the link, it is added later (#142 / follow-up), not by changing these tables' keys.
+- Substitutions and leave (#76, `0086`): `class_session.substitute_teacher_id` stays the single
+  source of who taught a session (#76 AC4); #142 builds session lines from
+  `coalesce(substitute_teacher_id, teacher_id)` of `taught` sessions, as the guards check, and
+  never from `substitution`. `substitution` is 0086's log (one row per change of the column,
+  written by the `class_session_substitution_log` trigger: who assigned and when); #142 and #143
+  may read it under row security to explain a line ("covered for ...") but not to decide who is
+  paid. 0086 adds no trigger or policy on `class_session` or `teacher` that touches who taught
+  (`class_session_room_clash` checks rooms and times only, and takes only a room advisory lock, so
+  the approval's lock order, pay rows then sessions, is unchanged). Leave (`leave_request_part`)
+  has no pay effect: a session the teacher did not teach is not `taught` by them, so it is not on
+  their statement. No pay table references a `0086` table; a link, if #142 needs one, is a later
+  migration, not a change of these tables' keys.
+- #142 / #143: the service must not update a payroll period and approve (or add lines to) its
+  statements in the same transaction unless it locks the period first (`SELECT ... FOR UPDATE` on
+  `payroll_period`): the statement and line guards take the period `FOR SHARE`, and two such
+  transactions that both hold the share lock and then update the period deadlock on the upgrade.
 
 Rollback `drizzle/down/0087_pay_and_waiting_lists.sql` refuses while any row of the five tables
 exists (pay history and waiting lists are never dropped by a rollback; removing approved rows by
 hand also means disabling `pay_statement_guard` and `pay_statement_line_guard` around the deletes),
 then drops the tables, the guards, the definers and the helpers; it restores nothing (0087 changes
 no earlier object). In tests `ROLLBACK_0087` (`CLEAR_0087`, then the down script) and
-`REAPPLY_0087` (`tests/db/rollback-0087.ts`); `ROLLBACK_0085` runs `ROLLBACK_0087` first and
-`REAPPLY_0085` (= `UP_0085` + `REAPPLY_0087`) re-applies it last; `ROLLBACK_0084` /
-`REAPPLY_0084` use those, then `ROLLBACK_0083` / `REAPPLY_0083`, so every older chain does too
-(the 0054 rollback tests run `ROLLBACK_0085` and `REAPPLY_0085`). Seed (`makePay`): rates for the
+`REAPPLY_0087` (`tests/db/rollback-0087.ts`); `ROLLBACK_0086` runs `ROLLBACK_0087` first and
+`REAPPLY_0086` (= `UP_0086` + `REAPPLY_0087`) re-applies it last; `ROLLBACK_0085` /
+`REAPPLY_0085` use those, then `ROLLBACK_0084` / `REAPPLY_0084` and `ROLLBACK_0083` /
+`REAPPLY_0083`, so every older chain does too (the 0054 rollback tests run `ROLLBACK_0085` and
+`REAPPLY_0085`). Seed (`makePay`): rates for the
 three teachers, an approved period 2020-01 and an open one 2020-02 (far past, so they never overlap
 a period a test or dev center opens), four approved and two draft statements with one adjustment
 each, one waiting entry per branch, in both centers. Tests: `tests/db/pay-waiting-lists.test.ts`.
@@ -6654,12 +6859,20 @@ each, one waiting entry per branch, in both centers. Tests: `tests/db/pay-waitin
   set a taught session back to scheduled; its report stays and the 0026 walk then ignores its
   coverage until it is taught again, and nothing re-links on that status change. Decide with
   session cancel/move (slice C) whether a session with a report may leave `taught`.
-- **Make-up and trial roster tags**: `class_enrolment.tag` allows `regular` only; make-up and
-  trial stories add values (and a one-day roster row per make-up).
-  The portal (`0085`, #133) already lists a session a credit is booked into from
-  `makeup_credit.scheduled_class_session_id`, with or without such a roster row.
+- **Follow-ups of `0086`** (#76):
+  - **Make-up attendance and credits (#126)**: `app_makeup_credit_sync_marks` (0082) would give a
+    new credit for an excused mark on a **make-up** place; #126 decides (likely: no credit, the
+    booked credit goes back to `available`) and marks the credit used when the make-up place is
+    attended. A make-up in a separate session is a `room_booking` (purpose `makeup`), which has no
+    roster or attendance: #126 either creates a one-off `class_session` for it or records the
+    make-up another way. `transferEnrolment` reads places of an enrolment covering the transfer day:
+    it should ignore `makeup` places.
+  - **Clash mapping (#100)**: class create and edit, session moves and room changes surface `23P01
+    room_double_booking` as a server error until the services map it to a field error.
+  - **Teacher branches vs `user_branch`** (below) now also decide which leave parts a teacher sees
+    in the table (`app_leave_request_parts` returns all of them regardless).
 - **Own statements from former branches** (`0006` §2): decided for pay by `0087` (#116, defaults row
-  207): a teacher reads their own approved statements and lines of every branch through
+  210): a teacher reads their own approved statements and lines of every branch through
   `app_my_pay_statements` / `app_my_pay_statement_lines` (owner-role own-rows policies; the app role's
   policies stay branch-scoped). Sales still see their own commission statements only for branches
   in their list; the same pattern applies if the owner wants it for commission.
@@ -6783,3 +6996,6 @@ narrows the `message_send_log` INSERT policy of `0007_message_send_log` to `anon
 `system`.
 Closed: lesson links after a teacher's report (#92): the `lesson_report_relink` triggers of
 `drizzle/0027_lesson_report_save.sql` re-link the class whenever a report's coverage changes.
+Closed: make-up and trial roster tags (#76): `makeup` and `trial` one-day places, trial without an
+enrolment, in `drizzle/0086_availability_leave_rooms.sql` (§4 "Migrated: availability, leave
+requests, substitutions and room bookings").

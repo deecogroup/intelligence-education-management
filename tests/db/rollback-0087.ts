@@ -1,10 +1,10 @@
 /**
  * Rolling back an older migration inside a test: 0087 (pay rates, payroll periods, pay statements
- * and waiting lists, #116) is the newest migration (journal idx 72, after
- * 0085_portal_attendance), so every older chain rolls it back first, as `pnpm db:rollback`
- * would (newest first): ROLLBACK_0085 (tests/db/rollback-0085.ts) runs ROLLBACK_0087 first and
- * REAPPLY_0085 re-applies REAPPLY_0087 last; ROLLBACK_0084 / REAPPLY_0084 use those, then
- * ROLLBACK_0083 / REAPPLY_0083, and every older chain goes through ROLLBACK_0083 / REAPPLY_0083. 0087 changes no earlier object. Its down
+ * and waiting lists, #116) is the newest migration (journal idx 73, after
+ * 0086_availability_leave_rooms), so every older chain rolls it back first, as `pnpm db:rollback`
+ * would (newest first): ROLLBACK_0086 (tests/db/rollback-0086.ts) runs ROLLBACK_0087 first and
+ * REAPPLY_0086 re-applies REAPPLY_0087 last; ROLLBACK_0085 / REAPPLY_0085 use those, and every
+ * older chain goes through ROLLBACK_0085 / REAPPLY_0085. 0087 changes no earlier object. Its down
  * script refuses while any row of its five tables exists (the seed has some in both centers), so
  * CLEAR_0087 removes them first (owner role, inside the test's rolled-back transaction; the
  * statement and line guards refuse deleting approved rows, so they are disabled around the deletes

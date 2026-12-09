@@ -170,8 +170,9 @@ describe("create", () => {
   it("AC2: a maximum above the room capacity saves with a warning; equal does not warn", async () => {
     const owner = ctx("owner");
     const seen = await rolledBack(owner, async (tx) => ({
-      over: await createClass({ tx }, owner, newClass({ code: "KT-02", maxStudents: 14 })),
-      equal: await createClass({ tx }, owner, newClass({ code: "KT-03", maxStudents: 12 })),
+      // On evenings when Phòng 101 is free, and not at the same time as each other (no double booking, 0086).
+      over: await createClass({ tx }, owner, newClass({ code: "KT-02", maxStudents: 14, slots: [{ weekday: 2, startTime: "18:00", endTime: "19:30" }] })),
+      equal: await createClass({ tx }, owner, newClass({ code: "KT-03", maxStudents: 12, slots: [{ weekday: 4, startTime: "18:00", endTime: "19:30" }] })),
     }));
     expect(seen.over).toMatchObject({ ok: true, data: { overRoomCapacity: true } });
     expect(seen.equal).toMatchObject({ ok: true, data: { overRoomCapacity: false } });
@@ -222,6 +223,25 @@ describe("create", () => {
     expect(seen.retired).toEqual({ ok: false, error: { code: "classes.course_retired", fields: { courseId: "classes.course_retired" } } });
     expect(seen.inactiveTeacher).toEqual({ ok: false, error: { code: "classes.teacher_inactive", fields: { teacherId: "classes.teacher_inactive" } } });
     expect(seen.inactiveRoom).toEqual({ ok: false, error: { code: "classes.room_inactive", fields: { roomId: "classes.room_inactive" } } });
+  });
+
+  it("0086: a class whose sessions would overlap another class in the same room is refused as class.room_double_booked on roomId, and nothing is written", async () => {
+    const owner = ctx("owner");
+    const slots = [{ weekday: 5, startTime: "18:00", endTime: "19:30" }];
+    const seen = await rolledBack(owner, async (tx) => {
+      const first = await createClass({ tx }, owner, newClass({ code: "KT-07", slots }));
+      const second = await createClass({ tx }, owner, newClass({ code: "KT-08", slots: [{ weekday: 5, startTime: "19:00", endTime: "20:00" }] }));
+      return {
+        first,
+        second,
+        written: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class where code = 'KT-08'`)).n,
+        sessions: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class_session where class_id not in (select id from class)`)).n,
+      };
+    });
+    expect(seen.first).toMatchObject({ ok: true });
+    expect(seen.second).toEqual({ ok: false, error: { code: "class.room_double_booked", fields: { roomId: "class.room_double_booked" } } });
+    expect(seen.written).toBe(0);
+    expect(seen.sessions).toBe(0);
   });
 
   it("sales create classes at their branch (2) only; another branch is 403", async () => {
@@ -324,7 +344,9 @@ describe("edit", () => {
     const owner = ctx("owner");
     const hooks = spyHooks();
     const seen = await rolledBack(owner, async (tx) => {
-      const created = await createClass({ tx }, owner, newClass());
+      // Tuesday and Thursday: Phòng 101 holds TN1-A on Monday and Wednesday evenings (no double booking, 0086).
+      const tueThu = [{ weekday: 2, startTime: "18:00", endTime: "19:30" }, { weekday: 4, startTime: "18:00", endTime: "19:30" }];
+      const created = await createClass({ tx }, owner, newClass({ slots: tueThu }));
       if (!created.ok) throw new Error(JSON.stringify(created));
       const c1 = await find(tx, owner, created.data.id);
       const nameOnly = await updateClass({ tx, sessions: hooks }, owner, asUpdate(c1, { name: "Tên Mới" }));
