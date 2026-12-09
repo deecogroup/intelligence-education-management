@@ -19,6 +19,13 @@ export const PERMISSION_RESOURCES = [
   "branches",
   /** Student and family records (personal data of minors). */
   "students",
+  /**
+   * The lead pipeline (issue #108): leads of a branch with their stage, source, salesperson,
+   * follow-up date and history. Read by the student-records roles (the accountant read-only);
+   * created and moved by the owner, branch managers and sales. HR and teachers: none. Same as
+   * the lead policies (lead_read / lead_insert / lead_update, migration 0051) and app_lead_move.
+   */
+  "leads",
   /** Enrolments without prices (who studies which course, at which branch). */
   "enrolments",
   /**
@@ -149,6 +156,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // Writes (issue #33, app_can_write_student_records): owner, branch manager, sales. The
   // accountant reads student records but never changes them.
   students: { read: OFFICE, write: { owner: "all", branch_manager: "branch", sales: "branch" } },
+  // Issue #108 AC5, AC6: the same roles as student records, because a lead is a student
+  // (lead_read: app_can_see_student_records; lead_insert / lead_update and app_lead_move:
+  // app_can_write_student_records, 0051). The accountant views the board without controls.
+  // tests/db/lead-pipeline.test.ts keeps this entry and the policies in agreement.
+  leads: { read: OFFICE, write: { owner: "all", branch_manager: "branch", sales: "branch" } },
   // Enrolments carry no money (0006 §2): every staff role may list them in its branches.
   // Creating one (issue #34 AC7): owner, branch manager, sales; the database checks it again
   // (enrolment_records_insert, 0021). The accountant reads enrolments and prices only.

@@ -3996,6 +3996,11 @@ export const lead = pgTable(
     leadSourceId: uuid("lead_source_id"),
     /** Calendar date in the tenant's time zone (ADR 0005 "Time"). */
     nextFollowUpDate: date("next_follow_up_date"),
+    /**
+     * Free-text note from the lead form (#108 AC1, migration 0059): what the family asked for.
+     * Trimmed by the service; empty is stored as NULL. Never written to the audit log.
+     */
+    note: text("note"),
     /** Set by the database when the lead is created and on every stage move. */
     stageChangedAt: timestamp("stage_changed_at", { withTimezone: true }).notNull().defaultNow(),
     /** Set by the database (the context's user) on insert. */
@@ -4049,6 +4054,10 @@ export const lead = pgTable(
     check(
       "lead_lost_reason_check",
       sql`(${t.stage} = 'lost') = (${t.lostReason} is not null) and (${t.lostReason} is null or ${t.lostReason} in (${inList(LEAD_LOST_REASONS)}))`,
+    ),
+    check(
+      "lead_note_check",
+      sql`${t.note} is null or char_length(btrim(${t.note})) between 1 and ${sql.raw(String(LEAD_NOTE_MAX))}`,
     ),
   ],
 );

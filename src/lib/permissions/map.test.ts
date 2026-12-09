@@ -228,6 +228,29 @@ describe("other resources", () => {
     for (const role of ["sales", "hr", "teacher"] as const) expect(can(ctx(role, [X]), "read", "pauses", X)).toBe(false);
   });
 
+  it("leads (issue #108 AC5, AC6): office roles read, the accountant does not write, HR and teachers nothing", () => {
+    expect(allowed("leads", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("leads", "write")).toEqual(["owner", "branch_manager", "sales"]);
+    const expected: Record<StaffRole, { read: boolean; write: boolean }> = {
+      owner: { read: true, write: true },
+      branch_manager: { read: true, write: true },
+      accountant: { read: true, write: false },
+      sales: { read: true, write: true },
+      hr: { read: false, write: false },
+      teacher: { read: false, write: false },
+    };
+    for (const role of STAFF_ROLES) {
+      expect(can(ctx(role), "read", "leads", X), `${role} read`).toBe(expected[role].read);
+      expect(can(ctx(role), "write", "leads", X), `${role} write`).toBe(expected[role].write);
+      // Another branch: only the owner, who holds every branch.
+      expect(can(ctx(role), "read", "leads", Y), `${role} read Y`).toBe(role === "owner");
+      expect(can(ctx(role), "write", "leads", Y), `${role} write Y`).toBe(role === "owner");
+      if (!expected[role].read) expect(() => authorize(ctx(role), "read", "leads", X)).toThrow(ForbiddenError);
+    }
+    // The section follows the read permission.
+    expect(STAFF_SECTION_PERMISSIONS.leads).toEqual({ action: "read", resource: "leads" });
+  });
+
   it("commission rules (issue #151, defaults row 36): the owner edits, accountants and branch managers read, sales may be allowed by a setting, HR and teachers 403", () => {
     expect(allowed("commission_rules", "write")).toEqual(["owner"]);
     // Sales are in the map's read list; authorizeCommissionRules() then needs `commission.sales_see_rules`.
