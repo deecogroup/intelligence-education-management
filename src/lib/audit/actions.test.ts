@@ -130,6 +130,9 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "pay_statement.adjustment_added",
         "pay_statement.adjustment_removed",
         "pay_statement.exported",
+        // 0099 (#170): report exports, each in its section's family (HR reads the pay one only).
+        "pay_report.exported",
+        "commission_report.exported",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();
@@ -169,6 +172,11 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
       "pay_statement.exported",
     ]);
     for (const action of pay) expect(auditActionCategory(action), action).toBe("pay");
+  });
+
+  it("restricts each pay and commission report export of #170 to its section's family, never tuition (0099)", () => {
+    expect(auditActionCategory("pay_report.exported")).toBe("pay");
+    expect(auditActionCategory("commission_report.exported")).toBe("commission");
   });
 
   it("restricts every promotion action of #110 to the `promotion` family (owner only; 0079)", () => {

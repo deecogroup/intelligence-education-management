@@ -375,8 +375,8 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`) |
-| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
+| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions, `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -8002,6 +8002,168 @@ down script) and `REAPPLY_0097` (`tests/db/rollback-0097.ts`); `ROLLBACK_0096` n
 older chain (`ROLLBACK_0094`, which runs `ROLLBACK_0096` first, then `ROLLBACK_0093`, and so on)
 does too. A test that runs `DOWN_0096` or `DOWN_0094` on its own calls `dropAuditRowsOutside()`
 with it, which removes 0097's entries too.
+
+### Migrated: pay and commission report (issue #170, `drizzle/0099_pay_commission_report.sql`)
+
+Journal idx 81, tag `0099_pay_commission_report` (`when` 1796799000000, after
+`0097_pay_statement_approve` (#143), idx 80, `when` 1796797000000; snapshot `0099_snapshot.json`
+chained after `0097_snapshot.json`). 0098 is reserved for another thread and is not on main: if it
+lands first, renumbering is not needed (0099 already sorts above it), but 0099 is then rechained
+after 0098 (journal `when` and order, snapshot `prevId`, audit list = 0098's plus the two below, down
+script restoring 0098's list) as in "Renumbering a migration". Drizzle-visible: the audit action list
+(0097's plus `pay_report.exported`, `commission_report.exported`). Hand-written:
+`app_audit_action_category` (0097's plus the two), `app_pay_report_months` and
+`app_commission_report_months`. No table, column, index, policy or grant changes. Defaults rows 34,
+239 and 240 (new, a guess: which month an amount counts in, what "provisional" covers).
+
+**Why SQL, not plain service queries.** Row security alone is not the issue's rule: a teacher reads
+their own approved pay lines and a salesperson their own commission lines, so a plain query would
+give them a (small) report where the issue says 403. The two functions refuse those roles in the
+database (as `app_earned_tuition_inputs` does for tuition) and keep the aggregation in one place
+for A's report and, later, the owner dashboard (D). Both are `SECURITY INVOKER`: every row is read
+as the caller, so branch scoping is row security's (`restricted_pay_select`,
+`restricted_commission_select`), never a parameter the service could get wrong.
+
+```sql
+app_pay_report_months(p_branch_ids uuid[], p_from date, p_to date)
+  RETURNS TABLE (branch_id uuid, month date,                 -- month = first day
+                 approved_vnd bigint, approved_statement_count integer, approved_teacher_count integer,
+                 approved_line_count integer,
+                 draft_vnd bigint, draft_statement_count integer, draft_teacher_count integer,
+                 draft_line_count integer, unpriced_line_count integer)
+app_commission_report_months(p_branch_ids uuid[], p_from date, p_to date)
+  RETURNS TABLE (branch_id uuid, month date,
+                 approved_vnd bigint, approved_statement_count integer, approved_sales_count integer,
+                 approved_line_count integer,
+                 draft_vnd bigint, draft_statement_count integer, draft_sales_count integer,
+                 draft_line_count integer,
+                 unfiled_vnd bigint, unfiled_line_count integer)
+-- one row per branch and month that has anything, ordered by branch id, then month
+```
+
+- **Who.** Pay: a signed-in owner, branch manager, accountant or HR, else 42501 `pay_report_role`
+  (teachers, sales, the portal, jobs). Commission: a signed-in owner, branch manager or accountant,
+  else 42501 `commission_report_role` (HR, teachers, sales, the portal, jobs). Branches: row
+  security (owner every branch; the others their assigned branches; the accountant's commission =
+  assigned branches, row 34). A branch the caller does not hold returns no row.
+- **Arguments.** `p_from`, `p_to`: first days of months, `p_from <= p_to`, at most 120 months;
+  `p_branch_ids` NULL = every branch the caller reads, else at most 1000 ids, no NULL. Otherwise
+  22023 `pay_report_filter` / `commission_report_filter`.
+- **Months (row 240).** Pay: a statement part counts in the month of its payroll period's
+  `starts_on`. Commission: a statement counts in its `period_month`; a line on no statement yet
+  (`statement_id IS NULL`) counts in the month of its `earned_on`; a late line filed on a later
+  month's statement counts there (never twice). All are tenant calendar dates already: no time zone
+  arithmetic in the report.
+- **Approved vs provisional.** `approved_*`: approved parts / statements (final, locked).
+  `draft_*`: draft parts / statements (provisional: rebuilt, adjusted or discarded until approved).
+  `unfiled_*` (commission only): lines no statement holds yet (provisional; the month's build files
+  them, and they then move to `draft_*`). Pay amounts = sum of the lines' `amount_vnd` (may be
+  negative, row 239); `unpriced_line_count` = draft session lines without a rate (their amount is
+  NULL and not in `draft_vnd`; approval refuses them). Commission amounts = sum of the lines'
+  `amount_vnd` + `tier_bonus_vnd` per statement (0072's statement total; may be negative).
+- **Indexes** (existing): `payroll_period_tenant_starts_key`, `pay_statement_tenant_branch_period_idx`,
+  `pay_statement_line_tenant_statement_idx`, `commission_statement_tenant_branch_month_idx`,
+  `commission_line_tenant_statement_idx`, `commission_line_tenant_branch_earned_idx`.
+- **Audit actions.** `pay_report.exported` in `pay` (read by the owner, branch managers,
+  accountants and HR of the entry's branch) and `commission_report.exported` in `commission` (owner,
+  branch managers, accountants of the branch; never HR). Not `finance_report.exported`: that one is
+  `tuition`, which HR does not read and sales do. One action per section so that an HR export is
+  visible to the pay readers and a commission export never to HR.
+
+**Contract for the builder (#170, slice A, `src/features/finance-reports/`).**
+- **Permissions** (`src/lib/permissions/map.ts`, done in this PR): `pay_report` read = owner all,
+  branch manager / accountant / HR their branches; `commission_report` read = owner all, branch
+  manager / accountant their branches; nobody writes either. Sales and teachers: neither (403,
+  `permission.denied` audited). `finance_reports` (tuition) is unchanged: HR still gets 403 on
+  earned-outstanding and cash-collected. Every `commission_report` reader reads `pay_report` at the
+  same branches (`map.test.ts`), so **the page's permission is `read pay_report`** ("some section is
+  readable") and the commission section is shown iff `can(ctx, "read", "commission_report")`.
+  Add `"reports/pay-commission": { action: "read", resource: "pay_report" }` to
+  `STAFF_SECTION_PERMISSIONS`, the nav entry under Reports (after "Cash collected",
+  `requires: { action: "read", resource: "pay_report" }`; extend the `requires` resource union), and
+  `/staff/reports/pay-commission` to `tests/e2e/isolation-pages.spec.ts`.
+- **Params.** The cash report's month range: `parseCashParams(raw, currentMonth)` / `cashQuery`
+  (`cash-params.ts`; `?from=YYYY-MM&to=YYYY-MM&branch=<uuid>`, default the current month and the five
+  before, months from `reportMonths`, a reversed range swapped, a malformed branch ignored on the page
+  with a notice and refused by the export with `validation.invalid`). Reuse them (rename to a shared
+  `monthRangeParams` if you like); do not copy them. Current month from `todayIn(tenantTimeZone)`.
+- **Branches.** `payCommissionBranchIds(ctx, branchParam, scopeBranchIds)` = like
+  `financeBranchIds` but with `allowedBranchIdsFor(ctx, "read", "pay_report")`. A named branch is
+  first `authorize(ctx, "read", "pay_report", branchId)` (403 `branch`); "all branches" = the
+  header's branch scope filtered to the allowed ones. Commission uses the same list (its readers
+  hold the same branches for both resources).
+- **Service** `getPayCommissionReport(tx, ctx, { branchIds, from, to }): Promise<PayCommissionReport>`
+  (`pay-commission-service.ts`, `server-only`): (1) `authorize(ctx, "read", "pay_report")` with no
+  branch, before anything (an empty branch list never turns a refusal into an empty report); (2)
+  `authorize` each branch id; (3) `showCommission = can(ctx, "read", "commission_report")`; (4) branch
+  names (`branch`, one query, sorted `localeCompare(..., "vi")` then id); (5) `select ... from
+  app_pay_report_months($ids::uuid[], $from-01, $to-01)` and, only when `showCommission`,
+  `app_commission_report_months(...)`, amounts selected `::text` and turned into `number` (VND
+  integers; never floats in SQL); (6) a pure model (`pay-commission-model.ts`, unit-tested) fills
+  every month × branch of the range with zeros, adds per-month totals over branches and the range
+  total. Empty `branchIds` → the empty report without calling the functions. 42501
+  `pay_report_role` / `commission_report_role` from the database → `ForbiddenError` (cannot happen
+  after step 1); 22023 `*_report_filter` → `validation.invalid`.
+
+```ts
+type PayCell = { approvedVnd: number; approvedStatementCount: number; approvedTeacherCount: number;
+  draftVnd: number; draftStatementCount: number; draftTeacherCount: number; unpricedLineCount: number;
+  provisional: boolean /* draftStatementCount > 0 */ };
+type CommissionCell = { approvedVnd: number; approvedStatementCount: number; approvedSalesCount: number;
+  draftVnd: number; draftStatementCount: number; unfiledVnd: number; unfiledLineCount: number;
+  provisionalVnd: number /* draftVnd + unfiledVnd */; provisional: boolean /* draftStatementCount > 0 || unfiledLineCount > 0 */ };
+type PayCommissionReport = {
+  from: string; to: string; months: string[];              // YYYY-MM, oldest first
+  zone: string; branchIds: string[]; branches: { id: string; name: string }[];
+  pay: { rows: ({ branchId: string; month: string } & PayCell)[]; byMonth: Record<string, PayCell>; total: PayCell };
+  commission: { rows: ({ branchId: string; month: string } & CommissionCell)[]; byMonth: Record<string, CommissionCell>; total: CommissionCell } | null;
+};
+```
+  `commission: null` = not visible: the page renders no commission section and the RSC payload,
+  the export and any error carry no commission figure (AC2, AC4). No person-level rows (teachers,
+  salespeople) in this report: counts only; the statements screens have the detail.
+- **Page** `/staff/reports/pay-commission` (Reports → Finance → "Lương và hoa hồng"; titles and
+  labels from ux-content in a `payCommissionReport` namespace of `messages/vi.json`; desktop-first,
+  usable at 375 px). Filters: from / to month, branch (GET form, as the cash report). Section "Lương
+  giáo viên": per month, per branch, approved amount and counts, and the provisional (draft) amount
+  in its own column marked "Tạm tính" (never added into the approved total), with a warning count of
+  unpriced lines. Section "Hoa hồng" (only when visible): approved, draft, not yet on a statement, and
+  provisional = draft + not filed, same marking. Per-month total rows and a range total. Links to
+  `/staff/payroll` and `/staff/commission/statements` only for those who can read them. No view
+  audit (aggregates, no personal data, like the cash report).
+- **Export** `GET /api/reports/pay-commission/export?from=&to=&branch=` (`handleStaffRoute`, private
+  no-store as the cash export): `authorize(read, pay_report)` first, then params (malformed branch →
+  `validation.invalid`), then `authorize(read, pay_report, branch)`, then one `withTenant`
+  transaction: `buildPayCommissionFile(tx, ctx, q, labels, request)` = `getPayCommissionReport` +
+  `recordPayCommissionExport` + `writeXlsx` (`src/lib/xlsx/write.ts`). **One sheet per visible
+  section**: "Lương giáo viên" always; "Hoa hồng" only when `report.commission` is not null (HR's file
+  has the pay sheet only). Rows: month, branch, then the cells above (VND as `{ vnd }` cells, counts
+  as numbers, provisional amounts in their own columns with a "Tạm tính" header), a total row per
+  month when more than one branch, a range total last. File name
+  `luong-hoa-hong-<from>_<to>-<today>.xlsx` (no names).
+- **Audit** (`recordPayCommissionExport`, same transaction as the read: no file without its
+  entries): for each branch of the file, one `pay_report.exported` and, when the commission sheet
+  is in the file, one `commission_report.exported`; entity `branch`, `branchId` = it; metadata
+  (allowlist in `src/lib/audit/metadata.ts`, done in this PR) `month` = from, `toMonth` = to,
+  `rows` = months of that branch with any figure in that section, `includesDraft` = a provisional
+  amount of that branch is in that sheet, `branchCount`. Never amounts, names or people's ids.
+- **Tests.** DB: `tests/db/pay-commission-report.test.ts` (this migration: role agreement with the
+  map for all six roles and jobs, figures against the seed, branch scoping for HR, accountants with
+  one branch (row 34) and branch managers, drafts and not-filed commission as provisional through
+  build and approval, filters, audit families and readers, rollback). Builder: model unit tests
+  (zero-filled grid, totals, provisional flags, negative totals), service DB tests (HR report has
+  `commission: null` and the commission function is never called; branch manager only their
+  branch; sales and teacher `ForbiddenError` before any read; export sheets per role and its audit
+  entries and metadata), Playwright (owner, HR and branch manager at 375 px and 1280 px; sales and
+  teacher 403 on the page and the export).
+
+Rollback `drizzle/down/0099_pay_commission_report.sql` refuses while `audit_log` holds a
+`pay_report.exported` or `commission_report.exported` entry, then drops both functions and restores
+0097's audit action list and `app_audit_action_category` verbatim. In tests `ROLLBACK_0099`
+(`CLEAR_0099`, then the down script) and `REAPPLY_0099` (`tests/db/rollback-0099.ts`);
+`ROLLBACK_0097` now runs `ROLLBACK_0099` first and `REAPPLY_0097` (= `UP_0097` + `REAPPLY_0099`)
+re-applies it last, so every older chain does too. A test that runs an older down script on its own
+calls `dropAuditRowsOutside()` with it, which removes 0099's entries too.
 
 ## 5. Open items
 
