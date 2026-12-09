@@ -6373,9 +6373,10 @@ export const payStatementLine = pgTable(
       sql`(${t.kind} = 'session' and ${t.classSessionId} is not null and ${t.correctsLineId} is null
            and ${t.quantity} between 1 and 100000
            and ((${t.payRateId} is not null and ${t.unit} is not null and ${t.rateVnd} between 1 and 999999999999
-                 and ${t.amountVnd} between 0 and 999999999999)
+                 and ${t.amountVnd} between 0 and 999999999999
+                 and (${t.unit} <> 'per_session' or ${t.amountVnd} = ${t.quantity}::bigint * ${t.rateVnd}))
                 or (${t.payRateId} is null and ${t.unit} is null and ${t.rateVnd} is null and ${t.amountVnd} is null)))
-          or (${t.kind} = 'adjustment' and ${t.payRateId} is null and ${t.unit} is null and ${t.quantity} is null
+          or (${t.kind} = 'adjustment' and ${t.classSessionId} is null and ${t.payRateId} is null and ${t.unit} is null and ${t.quantity} is null
               and ${t.rateVnd} is null and ${t.note} is not null and ${t.amountVnd} <> 0
               and ${t.amountVnd} between -999999999999 and 999999999999)`,
     ),

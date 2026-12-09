@@ -284,7 +284,8 @@ export const TENANT_SETTINGS = {
     scope: "center",
     managerVisible: true,
     usedBy: [124],
-    db: null,
+    // 0087: app_vnd_rounding_unit / app_vnd_rounding_mode, for hourly pay lines (pay_statement_line_guard).
+    db: "sql",
     options: [1, 100, 500, 1000],
     default: 1,
   },
@@ -296,7 +297,8 @@ export const TENANT_SETTINGS = {
     scope: "center",
     managerVisible: true,
     usedBy: [124],
-    db: null,
+    // 0087: app_vnd_rounding_unit / app_vnd_rounding_mode, for hourly pay lines (pay_statement_line_guard).
+    db: "sql",
     options: ["nearest", "up", "down"],
     default: "nearest",
   },

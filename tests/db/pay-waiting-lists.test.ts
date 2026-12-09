@@ -17,6 +17,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
+import { roundVnd } from "@/lib/money/round-core";
 import { can, type PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0087, DOWN_0087, REAPPLY_0087, ROLLBACK_0087, UP_0087 } from "./rollback-0087";
@@ -609,6 +610,195 @@ describe("statements from taught sessions (#142 contract)", () => {
   });
 });
 
+// ===== Review fixes: approval re-checks sessions; amounts follow quantity x rate ===================
+
+describe("approval re-checks each session; amounts follow quantity x rate and the rounding rule (#116 review)", () => {
+  it("a session that changed teacher, substitute, status or day after its line was built blocks approval (pay_statement_session_stale)", async () => {
+    const r = await inRollback(ctx("hr"), async (tx) => {
+      const period = await novemberPeriod(tx);
+      const st = await statement(tx, period, B1, T1);
+      const [s1] = await sessions(tx, B1, T1, "taught");
+      await tx.execute(sessionLine(st, B1, T1, s1, rateOf(T1, B1)));
+      const [before] = await rows<{ teacher_id: string; substitute_teacher_id: string | null; starts_at: string; ends_at: string }>(
+        tx,
+        sql`select teacher_id, substitute_teacher_id, starts_at::text, ends_at::text from class_session where id = ${s1}`,
+      );
+      const out: Record<string, PgFailure | unknown> = {};
+      // The reviewer's repro: the line is built for T1, then T2 is set as substitute, then approval.
+      await as(tx, ctx("owner"));
+      await tx.execute(sql`update class_session set substitute_teacher_id = ${T2} where id = ${s1}`);
+      await as(tx, ctx("hr"));
+      out.substitute = await fails(tx, approve(st));
+      // Set back from taught.
+      await as(tx, ctx("owner"));
+      await tx.execute(sql`update class_session set substitute_teacher_id = ${before.substitute_teacher_id} where id = ${s1}`);
+      await tx.execute(sql`update class_session set status = 'scheduled', taught_at = null where id = ${s1}`);
+      await as(tx, ctx("hr"));
+      out.untaught = await fails(tx, approve(st));
+      // Moved to a day outside the period (one month earlier, still taught).
+      await as(tx, ctx("owner"));
+      await tx.execute(sql`update class_session set status = 'taught' where id = ${s1}`);
+      await tx.execute(
+        sql`update class_session set starts_at = starts_at - interval '35 days', ends_at = ends_at - interval '35 days',
+                   taught_at = ends_at - interval '35 days' where id = ${s1}`,
+      );
+      await as(tx, ctx("hr"));
+      out.moved = await fails(tx, approve(st));
+      // Back as it was: approval goes through (as HR, and the owner's lock path is exercised below).
+      await as(tx, ctx("owner"));
+      await tx.execute(
+        sql`update class_session set starts_at = ${before.starts_at}::timestamptz, ends_at = ${before.ends_at}::timestamptz,
+                   taught_at = ${before.ends_at}::timestamptz where id = ${s1}`,
+      );
+      out.approved = await rows(tx, approve(st));
+      return out;
+    });
+    expect(r.substitute).toMatchObject({ code: "23514", constraint: "pay_statement_session_stale" });
+    expect(r.untaught).toMatchObject({ code: "23514", constraint: "pay_statement_session_stale" });
+    expect(r.moved).toMatchObject({ code: "23514", constraint: "pay_statement_session_stale" });
+    expect(r.approved).toEqual([{ status: "approved", approved_by: user("owner") }]);
+  });
+
+  it("a per-session line's amount is quantity x rate; an adjustment names no session", async () => {
+    const r = await inRollback(ctx("hr"), async (tx) => {
+      const period = await novemberPeriod(tx);
+      const st = await statement(tx, period, B1, T1);
+      const [s1] = await sessions(tx, B1, T1, "taught");
+      const rate = rateOf(T1, B1);
+      const wrong = (amount: number, quantity = 1) =>
+        sql`insert into pay_statement_line (tenant_id, branch_id, statement_id, teacher_id, kind, class_session_id, pay_rate_id, unit, quantity, rate_vnd, amount_vnd)
+            values (${A.id}, ${B1}, ${st}, ${T1}, 'session', ${s1}, ${rate.id}, ${rate.unit}, ${quantity}, ${rate.amountVnd}, ${amount})`;
+      return {
+        more: await fails(tx, wrong(rate.amountVnd + 1)),
+        less: await fails(tx, wrong(0)),
+        twoSessions: await fails(tx, wrong(rate.amountVnd, 2)),
+        adjustmentWithSession: await fails(
+          tx,
+          sql`insert into pay_statement_line (tenant_id, branch_id, statement_id, teacher_id, kind, class_session_id, amount_vnd, note)
+              values (${A.id}, ${B1}, ${st}, ${T1}, 'adjustment', ${s1}, 50000, 'Thưởng (mẫu)')`,
+        ),
+        right: await rows(tx, wrong(rate.amountVnd)),
+      };
+    });
+    expect(r.more).toMatchObject({ code: "23514", constraint: "pay_statement_line_shape_check" });
+    expect(r.less).toMatchObject({ code: "23514", constraint: "pay_statement_line_shape_check" });
+    expect(r.twoSessions).toMatchObject({ code: "23514", constraint: "pay_statement_line_shape_check" });
+    expect(r.adjustmentWithSession).toMatchObject({ code: "23514", constraint: "pay_statement_line_shape_check" });
+    expect(r.right).toHaveLength(0); // no RETURNING; inserted
+  });
+
+  it("a per-hour line's amount is minutes x rate / 60 rounded by the center's rule (pay_statement_line_amount_rounding)", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const period = await novemberPeriod(tx);
+      const st = await statement(tx, period, B1, T2);
+      const [s1] = await sessions(tx, B1, T2, "taught");
+      const [rate] = await rows<{ id: string }>(
+        tx,
+        sql`insert into pay_rate (tenant_id, branch_id, teacher_id, unit, amount_vnd, effective_from)
+            values (${A.id}, ${B1}, ${T2}, 'per_hour', 100001, '2026-01-01') returning id`,
+      );
+      // 7 minutes x 100 001 / 60 = 11 666.78...
+      const line = (amount: number) =>
+        sql`insert into pay_statement_line (tenant_id, branch_id, statement_id, teacher_id, kind, class_session_id, pay_rate_id, unit, quantity, rate_vnd, amount_vnd)
+            values (${A.id}, ${B1}, ${st}, ${T2}, 'session', ${s1}, ${rate.id}, 'per_hour', 7, 100001, ${amount}) returning id`;
+      const clear = () => tx.execute(sql`delete from pay_statement_line where statement_id = ${st}`);
+      const setting = (key: string, value: unknown) =>
+        tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, ${key}, ${JSON.stringify(value)}::jsonb)
+                       on conflict (tenant_id, key) do update set value = excluded.value`);
+      const out: Record<string, unknown> = {};
+      out.truncated = await fails(tx, line(11666)); // default: whole đồng, nearest
+      out.unrounded = await fails(tx, line(700007));
+      out.nearest = (await rows(tx, line(11667))).length;
+      await clear();
+      await setting("money.rounding_unit_vnd", 1000);
+      await setting("money.rounding_mode", "down");
+      out.downWrong = await fails(tx, line(11667));
+      out.down = (await rows(tx, line(11000))).length;
+      await clear();
+      await setting("money.rounding_mode", "up");
+      out.up = (await rows(tx, line(12000))).length;
+      await clear();
+      await setting("money.rounding_mode", "sideways");
+      out.brokenSetting = await fails(tx, line(12000));
+      return out;
+    });
+    expect(r.truncated).toMatchObject({ code: "23514", constraint: "pay_statement_line_amount_rounding" });
+    expect(r.unrounded).toMatchObject({ code: "23514", constraint: "pay_statement_line_amount_rounding" });
+    expect(r.nearest).toBe(1);
+    expect(r.downWrong).toMatchObject({ code: "23514", constraint: "pay_statement_line_amount_rounding" });
+    expect(r.down).toBe(1);
+    expect(r.up).toBe(1);
+    expect(r.brokenSetting).toMatchObject({ code: "22023" });
+  });
+
+  it("app_round_vnd agrees with roundVnd (src/lib/money/round-core.ts) for every unit and mode", async () => {
+    const cases: [bigint, bigint][] = [
+      [BigInt(0), BigInt(1)], [BigInt(10), BigInt(3)], [BigInt(20), BigInt(3)], [BigInt(1), BigInt(2)],
+      [BigInt(2500), BigInt(1)], [BigInt(2499), BigInt(1)], [BigInt(700007), BigInt(60)], [BigInt(10_000_000), BigInt(3)],
+      [BigInt(90) * BigInt(180_000), BigInt(60)], [BigInt(100_000) * BigInt(999_999_999_999), BigInt(60)], [BigInt(29), BigInt(60)], [BigInt(30), BigInt(60)],
+    ];
+    const units = [1, 100, 500, 1000] as const;
+    const modes = ["nearest", "up", "down"] as const;
+    const want: string[] = [];
+    const parts: SQL[] = [];
+    for (const [n, d] of cases)
+      for (const unit of units)
+        for (const mode of modes) {
+          want.push(String(roundVnd(n, d, { unitVnd: unit, mode })));
+          parts.push(sql`app_round_vnd(${n.toString()}::numeric, ${d.toString()}::numeric, ${unit}, ${mode})::text`);
+        }
+    const got = await inRollback(ctx("owner"), async (tx) => {
+      const [row] = await rows<{ v: string[] }>(tx, sql`select array[${sql.join(parts, sql`, `)}] as v`);
+      return {
+        values: row.v,
+        negative: await fails(tx, sql`select app_round_vnd(-1, 1, 1, 'nearest')`),
+        zeroDenominator: await fails(tx, sql`select app_round_vnd(1, 0, 1, 'nearest')`),
+        badMode: await fails(tx, sql`select app_round_vnd(1, 1, 1, 'half_even')`),
+        nullIn: (await rows<{ v: string | null }>(tx, sql`select app_round_vnd(null, 1, 1, 'up') as v`))[0].v,
+      };
+    });
+    expect(got.values).toEqual(want);
+    expect(got.negative).toMatchObject({ code: "22023" });
+    expect(got.zeroDenominator).toMatchObject({ code: "22023" });
+    expect(got.badMode).toMatchObject({ code: "22023" });
+    expect(got.nullIn).toBeNull();
+  });
+
+  it("a rate is added only for a teacher who teaches at its branch (pay_rate_teacher_branch)", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => ({
+      // Teacher 2 teaches at branch 1 only, teacher 3 at branch 2 only.
+      t2AtB2: await fails(
+        tx,
+        sql`insert into pay_rate (tenant_id, branch_id, teacher_id, unit, amount_vnd, effective_from)
+            values (${A.id}, ${B2}, ${T2}, 'per_session', 300000, '2027-01-01')`,
+      ),
+      t3AtB1: await fails(
+        tx,
+        sql`insert into pay_rate (tenant_id, branch_id, teacher_id, unit, amount_vnd, effective_from)
+            values (${A.id}, ${B1}, ${T3}, 'per_session', 300000, '2027-01-01')`,
+      ),
+    }));
+    expect(r.t2AtB2).toMatchObject({ code: "23514", constraint: "pay_rate_teacher_branch" });
+    expect(r.t3AtB1).toMatchObject({ code: "23514", constraint: "pay_rate_teacher_branch" });
+  });
+
+  it("period approval needs every ACTIVE branch: a closed branch the approver does not hold does not count", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const nov = await novemberPeriod(tx);
+      await tx.execute(sql`update payroll_period set status = 'in_review' where id = ${nov}`);
+      await as(tx, ctx("hr", [B1]));
+      const whileOpen = await fails(tx, sql`update payroll_period set status = 'approved' where id = ${nov}`);
+      await as(tx, ctx("owner"));
+      await tx.execute(sql`update branch set status = 'closed' where id = ${B2}`);
+      await as(tx, ctx("hr", [B1]));
+      const [done] = await rows<{ status: string }>(tx, sql`update payroll_period set status = 'approved' where id = ${nov} returning status`);
+      return { whileOpen, done };
+    });
+    expect(r.whileOpen).toMatchObject({ code: "42501", constraint: "payroll_period_approve_scope" });
+    expect(r.done).toEqual({ status: "approved" });
+  });
+});
+
 // ===== AC5: approved means locked ==================================================================
 
 describe("approved statements and their lines never change; corrections go on a later period (AC5)", () => {
@@ -819,7 +1009,7 @@ describe("rollback of 0087 (drizzle/down/0087_pay_and_waiting_lists.sql)", () =>
                (select count(*)::int from pg_proc where proname in ('app_can_read_pay', 'app_can_write_pay', 'app_can_read_own_pay',
                   'app_can_read_payroll_period', 'app_can_write_payroll_period', 'payroll_period_guard', 'pay_rate_guard',
                   'pay_statement_guard', 'pay_statement_line_guard', 'waiting_list_entry_guard', 'app_my_pay_statements',
-                  'app_my_pay_statement_lines')) as fns,
+                  'app_my_pay_statement_lines', 'app_round_vnd', 'app_vnd_rounding_unit', 'app_vnd_rounding_mode')) as fns,
                (select count(*)::int from pg_policies where tablename in ('pay_rate', 'payroll_period', 'pay_statement',
                   'pay_statement_line', 'waiting_list_entry')) as policies`
     )[0];
@@ -843,7 +1033,7 @@ describe("rollback of 0087 (drizzle/down/0087_pay_and_waiting_lists.sql)", () =>
       return { before, down, up };
     });
     if (out instanceof Error) throw out;
-    expect(out.before).toEqual({ tables: 5, fns: 12, policies: 27 });
+    expect(out.before).toEqual({ tables: 5, fns: 15, policies: 27 });
     expect(out.down).toEqual({ tables: 0, fns: 0, policies: 0 });
     expect(out.up).toEqual(out.before);
   });

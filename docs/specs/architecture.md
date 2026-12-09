@@ -6280,8 +6280,14 @@ INVOKER`, pinned `search_path`):
   (`pay_statement_immutable`); an approved statement never changes (`pay_statement_locked`) and is
   never deleted (also the delete policy: drafts only). `draft -> approved` refuses a session line
   without a rate (`pay_statement_unpriced`, #142 AC2) and a line whose rate was changed since it was
-  built or does not apply on the session's day (`pay_statement_rate_stale`: rebuild); it first locks
-  the period and the rates it uses `FOR SHARE`. Stamps `approved_by` / `approved_at`.
+  built or does not apply on the session's day (`pay_statement_rate_stale`: rebuild), and a session
+  line whose session is no longer `taught`, no longer taught by the statement's teacher
+  (`coalesce(substitute_teacher_id, teacher_id)`) or no longer on a day of the period
+  (`pay_statement_session_stale`: rebuild). It first locks the period, the rates and the sessions
+  it uses `FOR SHARE`, in that order (pay rows before sessions; session writers never lock pay
+  rows). The session lock needs the `class_session` UPDATE policy (planners), so it holds for the
+  owner; for accountants and HR row security leaves the sessions unlocked (§5). Stamps
+  `approved_by` / `approved_at`.
 - `pay_statement_line_guard`: lines are added only to a draft (`pay_statement_line_locked`; the
   statement is locked `FOR SHARE`, so a line and an approval of its statement run one after the
   other), never updated (`pay_statement_line_immutable`) and removed only from a draft. A `session`
@@ -6294,14 +6300,25 @@ INVOKER`, pinned `search_path`):
   line's branch and teacher (composite foreign keys). A **correction** is an `adjustment` (note
   required, amount not zero; positive bonus, negative deduction) on a draft of a later period with
   `corrects_line_id` naming a line of an approved statement of an earlier period
-  (`pay_statement_line_correction`).
-- `pay_rate_guard`: teacher, branch, course and level never change (`pay_rate_immutable`, and no
+  (`pay_statement_line_correction`); an adjustment names no session (shape check). **Amounts:** a
+  `per_session` line's `amount_vnd = quantity × rate_vnd` (shape check); a `per_hour` line's
+  `amount_vnd = app_round_vnd(quantity × rate_vnd, 60, unit, mode)` with the center's rule
+  (`money.rounding_unit_vnd`, `money.rounding_mode`, read by `app_vnd_rounding_unit()` /
+  `app_vnd_rounding_mode()`; 23514 `pay_statement_line_amount_rounding`), checked when the line is
+  added (a draft built before the rule changed keeps its amounts until rebuilt).
+  `app_round_vnd(numerator numeric, denominator numeric, unit integer, mode text) RETURNS bigint`
+  (`IMMUTABLE STRICT`) is the SQL twin of `roundVnd` (`src/lib/money/round-core.ts`; the DB test
+  compares them); the builder computes `roundVnd(BigInt(minutes × rate), 60n, rule)`.
+- `pay_rate_guard`: a rate is added only for a teacher who teaches at its branch (`teacher_branch`;
+  23514 `pay_rate_teacher_branch`, on insert only, as `class_guard`: leaving a branch keeps the
+  rates); teacher, branch, course and level never change (`pay_rate_immutable`, and no
   grant); unit, amount and start day change only while no approved statement uses the rate
   (`pay_rate_locked`). A rate any line uses cannot be deleted (foreign key).
 - `payroll_period_guard`: insert is `open`; no overlap (23P01 `payroll_period_overlap`, inserts of a
   tenant serialised by a transaction advisory lock); dates never change; `approved` only from
-  `in_review` (55000 `payroll_period_not_in_review`), by a caller holding **every** branch (42501
-  `payroll_period_approve_scope`, so the check cannot miss drafts it cannot see), with no draft
+  `in_review` (55000 `payroll_period_not_in_review`), by a caller holding **every active** branch
+  (42501 `payroll_period_approve_scope`, so the check cannot miss drafts it cannot see; `closed`
+  branches do not count, see §5), with no draft
   statement in the period (55000 `payroll_period_draft_statements`); an approved period is locked.
   An open period without statements may be deleted.
 - `waiting_list_entry_guard`: insert is `waiting`, stamps `added_by` / `added_at`, and the student
@@ -6483,6 +6500,20 @@ each, one waiting entry per branch, in both centers. Tests: `tests/db/pay-waitin
     setting a session whose pay line is approved back to `scheduled`, or cancelling it; the approved
     line stays (history), and deleting the session is refused (`pay_statement_line_class_session_fk`).
     Decide with session cancel/move (slice C) whether that should be refused or produce a deduction.
+    The same holds for **changing a paid session's teacher or substitute** (or moving it to another
+    period's day) after approval: it still succeeds and the approved line stays with the teacher it
+    paid. Before approval the change is caught: approval re-checks every session line
+    (`pay_statement_session_stale`). Not guarded on `class_session` here: an invoker trigger there
+    cannot see pay lines for sales or teachers (row security), and the owner-role definer route
+    is still branch-scoped by forced RLS, so a guard needs its own design with that decision.
+  - **Session lock on approval for accountants and HR**: the approval's `FOR SHARE` on the sessions
+    is filtered by the `class_session` UPDATE policy (planners only), so for an accountant or HR
+    approver a session change committed while the approval runs is not blocked and counts as a
+    change after approval (item above). The owner's approval does lock them.
+  - **Drafts at a closed branch**: period approval needs every *active* branch; a draft left at a
+    closed branch the approver does not hold is not seen by `payroll_period_draft_statements` and
+    stays a draft in an approved period (it can be discarded; its pay moves to a later period as
+    an adjustment). The branch-closing flow must approve or discard the branch's drafts first.
   - **Import undo and waiting lists**: `app_import_used_records` (0019) does not list
     `waiting_list_entry` among the references that keep an imported student; undoing an import whose
     student was put on a waiting list then fails on `waiting_list_entry_student_fk` when the student
