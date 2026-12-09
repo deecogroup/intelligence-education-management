@@ -1619,8 +1619,7 @@
       "name": "Họ và tên",
       "homeBranch": "Chi nhánh chính",
       "branches": "Chi nhánh dạy",
-      "levels": "Trình độ",
-      "employment": "Hình thức làm việc",
+      "levelsEmployment": "Trình độ, hình thức",
       "user": "Người dùng liên kết",
       "status": "Trạng thái"
     },
