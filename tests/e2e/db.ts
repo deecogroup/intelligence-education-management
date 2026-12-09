@@ -47,7 +47,7 @@ async function asRole<T>(t: SeedCenter, role: "owner" | "sales" | "accountant" |
  * after a short random pause. Holding every lock and waiting for none, it cannot be part of a
  * deadlock cycle; requests of the app that meet its locks just wait for its commit.
  */
-async function withRlsLifted<T>(ownerUrl: string, tables: string[], fn: (q: postgres.TransactionSql) => Promise<T>): Promise<T> {
+async function withRlsLifted<T>(ownerUrl: string, tables: string[], fn: (q: postgres.TransactionSql) => Promise<T>, options: { renewalSyncOf?: string } = {}): Promise<T> {
   const ordered = [...new Set(tables)].sort();
   const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
   try {
@@ -57,6 +57,9 @@ async function withRlsLifted<T>(ownerUrl: string, tables: string[], fn: (q: post
           // Row locks (another transaction updating a row being removed) are the only thing left to wait for.
           await q.unsafe("set local lock_timeout = '5s'");
           await q`select pg_advisory_xact_lock(hashtext('iem-e2e-rls-lift'))`;
+          // Before any table lock (a sync holding this lock needs the renewal table: taking it after
+          // `lock table` would deadlock). See RENEWAL_SYNC_LOCK.
+          if (options.renewalSyncOf) await q`select pg_advisory_xact_lock(hashtextextended(${RENEWAL_SYNC_LOCK + options.renewalSyncOf}, 0))`;
           if (ordered.length > 0) await q.unsafe(`lock table ${ordered.join(", ")} in access exclusive mode nowait`);
           for (const table of ordered) await q.unsafe(`alter table ${table} no force row level security`);
           const result = await fn(q);
@@ -1203,29 +1206,45 @@ export async function deleteFollowUpTasksOf(t: SeedCenter, enrolmentIds: string[
   });
 }
 
+/**
+ * The advisory lock app_renewal_sync takes (per tenant, transaction scoped): `'renewal_sync:' || tenant_id`.
+ *
+ * Root cause of the fixture race (#127): the sync is tenant-wide, not per fixture. It reads every
+ * active enrolment of the tenant that has a rule and then inserts renewals in a later statement
+ * (READ COMMITTED), so a fixture that another Playwright worker (phone and desktop run the same
+ * spec at once on one database) deletes in between made the INSERT fail with renewal_enrolment_fk;
+ * the reverse also happens (the sync gives a renewal to an enrolment a cleanup is deleting, then the
+ * enrolment delete fails). Every renewal fixture cleanup therefore takes this lock, so a delete
+ * and a sync never overlap, however many workers or shards share a database.
+ */
+export const RENEWAL_SYNC_LOCK = "renewal_sync:";
+
 export type RenewalFixture = { studentId: string; enrolmentId: string; renewalId: string };
 
 /**
  * Renewal fixture (issue #127): a fake student of `branchId` with a manual enrolment of `courseId`
- * (3 sessions bought, credited to `salespersonUserId`), the course's rule at the branch set to 3
- * sessions left (no next course), then the daily sync as the system actor, so the enrolment is
- * due and has its follow-up task. Remove with deleteRenewalFixture.
+ * (3 sessions bought, credited to `salespersonUserId`, starting today in the tenant's time zone), the
+ * course's rule at the branch (the seed's: 3 sessions left, no next course; created if missing, never
+ * overwritten, because the rule test edits that row at the same time and any threshold from 3 up fits a
+ * fixture with 3 sessions left), then the daily sync as the
+ * system actor, so the enrolment is due and has its follow-up task. `nextCourseId`, when given, is
+ * then set on the renewal itself. Remove with deleteRenewalFixture.
  */
 export async function insertRenewalFixture(
   t: SeedCenter,
-  input: { code: string; fullName: string; branchId: string; courseId: string; salespersonUserId: string },
+  input: { code: string; fullName: string; branchId: string; courseId: string; salespersonUserId: string; nextCourseId?: string },
 ): Promise<RenewalFixture> {
   const created = await asOwner(t, async (tx) => {
     const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
     await tx.execute(sql`insert into renewal_rule (tenant_id, branch_id, course_id, sessions_left_threshold)
       values (${t.id}, ${input.branchId}, ${input.courseId}, 3)
-      on conflict (tenant_id, course_id, branch_id) do update set sessions_left_threshold = 3, next_course_id = null`);
+      on conflict (tenant_id, course_id, branch_id) do nothing`);
     const s = await one<{ id: string }>(
       sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${input.code}, ${input.fullName}) returning id`,
     );
     const e = await one<{ id: string }>(
       sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, salesperson_user_id, source)
-          values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, (now() at time zone 'Asia/Ho_Chi_Minh')::date, 3, ${input.salespersonUserId}, 'manual') returning id`,
+          values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, (now() at time zone (select time_zone from tenant where id = ${t.id}))::date, 3, ${input.salespersonUserId}, 'manual') returning id`,
     );
     await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
       values (${t.id}, ${input.branchId}, ${e.id}, 1,
@@ -1241,6 +1260,9 @@ export async function insertRenewalFixture(
       await tx.execute(sql`select * from app_renewal_sync(null::date)`);
       return ((await tx.execute(sql`select id from renewal where enrolment_id = ${created.enrolmentId}`)) as unknown as { id: string }[])[0].id;
     }, db);
+    // The next course is set on the renewal itself (as staff do), not through the shared rule row:
+    // another worker's fixture resets the rule's next course, which would race with this one.
+    if (input.nextCourseId) await asOwner(t, (tx) => tx.execute(sql`update renewal set next_course_id = ${input.nextCourseId} where id = ${renewalId}`));
     return { ...created, renewalId };
   } finally {
     await close();
@@ -1273,21 +1295,44 @@ export async function restoreSeedRenewalRule(t: SeedCenter, courseId: string, br
   });
 }
 
-/** Removes a renewal fixture: audit entries, task, renewal, then the enrolment (price cascades) and student. */
+/**
+ * Removes a renewal fixture: audit entries, task, renewal (found by enrolment, so a renewal a
+ * concurrent sync made is removed too), then the enrolment (price cascades) and student. Both steps
+ * hold the sync's advisory lock (RENEWAL_SYNC_LOCK) so no sync runs against a half-deleted
+ * fixture; if a sync made a renewal between the two steps the enrolment delete fails on the
+ * foreign key and the whole removal runs again.
+ */
 export async function deleteRenewalFixture(t: SeedCenter, f: RenewalFixture | undefined): Promise<void> {
   if (!f) return;
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove renewal fixtures (see .env.example)");
-  await withRlsLifted(ownerUrl, ["follow_up_task", "audit_log", "renewal"], async (q) => {
-    const tasks = ((await q`select id from follow_up_task where tenant_id = ${t.id} and renewal_id = ${f.renewalId}`) as unknown as { id: string }[]).map((r) => r.id);
-    await q`delete from audit_log where tenant_id = ${t.id} and (entity_id = ${f.renewalId} or data->>'enrolmentId' = ${f.enrolmentId} ${tasks.length ? q`or entity_id in ${q(tasks)}` : q``})`;
-    await q`delete from follow_up_task where tenant_id = ${t.id} and renewal_id = ${f.renewalId}`;
-    await q`delete from renewal where tenant_id = ${t.id} and id = ${f.renewalId}`;
-  });
-  await asOwner(t, async (tx) => {
-    await tx.execute(sql`delete from enrolment where id = ${f.enrolmentId}`);
-    await tx.execute(sql`delete from student where id = ${f.studentId}`);
-  });
+  for (let attempt = 1; ; attempt++) {
+    await withRlsLifted(
+      ownerUrl,
+      ["follow_up_task", "audit_log", "renewal"],
+      async (q) => {
+        const renewals = ((await q`select id from renewal where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`) as unknown as { id: string }[]).map((r) => r.id);
+        const tasks = ((await q`select id from follow_up_task where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId} and kind = 'renewal'`) as unknown as { id: string }[]).map((r) => r.id);
+        const ids = [...renewals, ...tasks];
+        await q`delete from audit_log where tenant_id = ${t.id} and (data->>'enrolmentId' = ${f.enrolmentId} ${ids.length ? q`or entity_id in ${q(ids)}` : q``})`;
+        await q`delete from follow_up_task where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId} and kind = 'renewal'`;
+        await q`delete from renewal where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`;
+      },
+      { renewalSyncOf: t.id },
+    );
+    try {
+      await asOwner(t, async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${RENEWAL_SYNC_LOCK + t.id}, 0))`);
+        // Every enrolment of the fixture student (a test may have enrolled them again), then the student.
+        await tx.execute(sql`delete from enrolment where student_id = ${f.studentId}`);
+        await tx.execute(sql`delete from student where id = ${f.studentId}`);
+      });
+      return;
+    } catch (e) {
+      const code = (e as { code?: string; cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code;
+      if (code !== "23503" || attempt >= 5) throw e;
+    }
+  }
 }
 
 const extraEnrolments = new Map<string, string[]>();

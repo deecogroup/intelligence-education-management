@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
@@ -13,6 +14,7 @@ import {
   type RenewalFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+
 
 // Renewal list and renewal rule (issue #127) on the seeded fake center A, at 375 px and 1280 px.
 // Fake students with an enrolment whose sessions left reached the course's rule; the daily sync (as
@@ -53,10 +55,14 @@ test.afterEach(async () => {
   for (const f of fixtures.splice(0)) await retried(() => deleteRenewalFixture(A, f));
 });
 
-async function fixture(info: TestInfo, branchId: string, salespersonUserId: string) {
-  const tag = `${isDesktop(info) ? "D" : "P"}${Date.now().toString(36)}`;
+// Fixtures are unique per project, worker and run (phone and desktop run the same tests at once on
+// one database, and CI shards each have their own). The sync that makes the renewal is tenant-wide;
+// db.ts serialises it with every cleanup (RENEWAL_SYNC_LOCK), which was the source of the old
+// foreign-key failure.
+async function fixture(info: TestInfo, branchId: string, salespersonUserId: string, nextCourseId?: string) {
+  const tag = `${isDesktop(info) ? "D" : "P"}${info.parallelIndex}${randomUUID().slice(0, 8)}`;
   const name = `Học Viên Gia Hạn ${tag} (mẫu)`;
-  const f = await retried(() => insertRenewalFixture(A, { code: `E2E-RN-${tag}`.slice(0, 40), fullName: name, branchId, courseId: course.id, salespersonUserId }));
+  const f = await retried(() => insertRenewalFixture(A, { code: `E2E-RN-${tag}`.slice(0, 40), fullName: name, branchId, courseId: course.id, salespersonUserId, nextCourseId }));
   fixtures.push(f);
   return { ...f, name };
 }
@@ -159,8 +165,24 @@ test("branch manager reopens a lost renewal; the accountant sees it with no acti
     await expect(acc.getByTestId("renewal-read-only")).toBeVisible();
     await expect(acc.getByTestId("renewal-actions")).toHaveCount(0);
     await expect(acc.getByTestId("renewal-contact")).toHaveCount(0);
+    await expect(acc.getByTestId("renewal-lost")).toHaveCount(0);
+    await expect(acc.getByTestId("renewal-reopen")).toHaveCount(0);
   } finally {
     await accCtx.close();
+  }
+
+  // Sales of branch 2 never see a branch 1 renewal, even with every filter open.
+  const salesCtx = await browser.newContext();
+  const sales = await salesCtx.newPage();
+  try {
+    await signIn(sales, baseURL, CENTER_A.label, "sales");
+    await sales.goto(listUrl(baseURL, "?salesperson=any&status=all"));
+    await expect(sales.getByRole("heading", { level: 1, name: "Gia hạn" })).toBeVisible();
+    await expect(row(sales, f.name)).toHaveCount(0);
+    await sales.goto(listUrl(baseURL, `?salesperson=any&status=all&branch=${B1.id}`));
+    await expect(row(sales, f.name)).toHaveCount(0);
+  } finally {
+    await salesCtx.close();
   }
 
   const hrCtx = await browser.newContext();
@@ -205,5 +227,111 @@ test("the rule: a branch manager edits their branch's rule on the course page; t
     expect((await renewalRuleOf(A, course.id, mine.id))?.sessions_left_threshold).toBe(4);
   } finally {
     await restoreSeedRenewalRule(A, course.id, [mine.id]);
+  }
+});
+
+test("the list's filters (AC3): course, status and salesperson narrow the rows; the filter form works", async ({ page, baseURL }, info) => {
+  test.setTimeout(120_000);
+  const owner = seedUser(A, "owner");
+  const sales = seedUser(A, "sales");
+  const f = await fixture(info, B2.id, sales.id);
+  const otherCourse = A.records.courses.find((c) => c.id !== course.id && c.branchIds.includes(B2.id))!;
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(listUrl(baseURL, `?branch=${B2.id}&salesperson=any`));
+  await expect(row(page, f.name)).toHaveCount(1);
+  // Through the form: another course hides it, its own course shows it again.
+  const form = page.getByTestId("renewal-filters");
+  await form.getByLabel("Khóa học").selectOption(otherCourse.id);
+  await form.getByRole("button", { name: "Lọc" }).click();
+  await expect(page.getByTestId("renewal-filters")).toBeVisible();
+  await expect(row(page, f.name)).toHaveCount(0);
+  await page.getByTestId("renewal-filters").getByLabel("Khóa học").selectOption(course.id);
+  await page.getByTestId("renewal-filters").getByRole("button", { name: "Lọc" }).click();
+  await expect(row(page, f.name)).toHaveCount(1);
+  await noOverflow(page);
+  // Salesperson: the credited one shows it, someone else's list does not.
+  await page.goto(listUrl(baseURL, `?branch=${B2.id}&salesperson=${sales.id}`));
+  await expect(row(page, f.name)).toHaveCount(1);
+  await page.goto(listUrl(baseURL, `?branch=${B2.id}&salesperson=${owner.id}`));
+  await expect(row(page, f.name)).toHaveCount(0);
+  // Status: it is due (open), not renewed or lost.
+  await page.goto(listUrl(baseURL, `?branch=${B2.id}&salesperson=any&status=renewed`));
+  await expect(row(page, f.name)).toHaveCount(0);
+  await page.goto(listUrl(baseURL, `?branch=${B2.id}&salesperson=any&status=due`));
+  await expect(row(page, f.name)).toHaveCount(1);
+  // Due range: a range in the past hides it.
+  await page.goto(listUrl(baseURL, `?branch=${B2.id}&salesperson=any&status=all&dueTo=2000-01-01`));
+  await expect(row(page, f.name)).toHaveCount(0);
+});
+
+test("AC4: enrolling the student in the next course through the normal form marks the renewal renewed and closes its task", async ({ page, baseURL }, info) => {
+  test.setTimeout(120_000);
+  const sales = seedUser(A, "sales");
+  // Sales of branch 2: the next course must be offered there. The fixture student has no tuition
+  // schedule, so the overdue-tuition block (payments.overdue_blocks_enrolment) does not apply.
+  const next = A.records.courses.find((c) => c.id !== course.id && c.branchIds.includes(B2.id) && c.feeVnd > 0)!;
+  const f = await fixture(info, B2.id, sales.id, next.id);
+  expect((await renewalStateOf(A, f.renewalId)).status).toBe("due");
+  expect((await followUpTasksOf(A, f.enrolmentId)).find((t) => t.kind === "renewal")).toMatchObject({ status: "open" });
+
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  await page.goto(listUrl(baseURL));
+  await expect(row(page, f.name)).toContainText(next.name);
+  await shot(page, info, "renewals-before-renew");
+  await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${f.studentId}/enrol`));
+  // A course other than the next one does not renew it.
+  const wrong = A.records.courses.find((c) => c.id !== course.id && c.id !== next.id && c.branchIds.includes(B2.id) && c.feeVnd > 0);
+  if (wrong) {
+    await page.getByLabel("Khóa học").selectOption(wrong.id);
+    await page.getByRole("button", { name: "Lưu ghi danh" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: f.name })).toBeVisible();
+    expect((await renewalStateOf(A, f.renewalId)).status).toBe("due");
+    await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${f.studentId}/enrol`));
+  }
+  await page.getByLabel("Khóa học").selectOption(next.id);
+  await page.getByRole("button", { name: "Lưu ghi danh" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: f.name })).toBeVisible();
+  await expect.poll(async () => (await renewalStateOf(A, f.renewalId)).status).toBe("renewed");
+  expect((await followUpTasksOf(A, f.enrolmentId)).find((t) => t.kind === "renewal")).not.toMatchObject({ status: "open" });
+
+  // The list: gone from the open view, under "Đã gia hạn".
+  await page.goto(listUrl(baseURL, "?salesperson=me"));
+  await expect(page.getByRole("heading", { level: 1, name: "Gia hạn" })).toBeVisible();
+  await expect(row(page, f.name)).toHaveCount(0);
+  await page.goto(listUrl(baseURL, "?status=renewed&salesperson=me"));
+  await expect(row(page, f.name)).toContainText("Đã gia hạn");
+  await expect(row(page, f.name).getByTestId("renewal-lost")).toHaveCount(0);
+  await shot(page, info, "renewals-renewed");
+  await noOverflow(page);
+});
+
+test("the rule page: sales and the accountant read it but cannot change it; the owner and branch manager can (AC1, accountant read-only)", async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const ruleUrl = centerUrl(baseURL, CENTER_A.label, `/staff/courses/${course.id}/renewal`);
+  for (const role of ["sales", "accountant"] as const) {
+    const ctx = await browser.newContext();
+    const p = await ctx.newPage();
+    try {
+      await signIn(p, baseURL, CENTER_A.label, role);
+      await p.goto(ruleUrl);
+      await expect(p.getByRole("heading", { level: 1, name: `Quy tắc gia hạn: ${course.name}` })).toBeVisible();
+      await expect(p.getByTestId("renewal-rule-read-only")).toBeVisible();
+      await expect(p.getByTestId("rule-save")).toHaveCount(0);
+      await expect(p.getByTestId("rule-delete")).toHaveCount(0);
+      // Sales see their own branch's rule only.
+      if (role === "sales") await expect(p.getByTestId("renewal-rule-branch")).toHaveCount(1);
+    } finally {
+      await ctx.close();
+    }
+  }
+  const ctx = await browser.newContext();
+  const p = await ctx.newPage();
+  try {
+    await signIn(p, baseURL, CENTER_A.label, "branch_manager");
+    await p.goto(ruleUrl);
+    await expect(p.getByTestId("rule-save")).toHaveCount(1);
+    await expect(p.getByTestId("renewal-rule-read-only")).toHaveCount(0);
+  } finally {
+    await ctx.close();
   }
 });
