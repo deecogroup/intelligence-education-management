@@ -24,6 +24,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff": null,
   "/staff/[section]": "per-section",
   // Lead pipeline (issue #108): the student-records roles read (the accountant read-only); owner, branch managers and sales add.
+  // Promotions (issue #110): owner, branch managers, accountants and sales (active only); HR and teachers are refused (AC6).
+  "/staff/promotions": { action: "read", resource: "promotions" },
   "/staff/leads": { action: "read", resource: "leads" },
   "/staff/leads/new": { action: "write", resource: "leads" },
   "/staff/students/import": { action: "write", resource: "import" },

@@ -316,6 +316,22 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["settings/commission-rules"]).toEqual({ action: "read", resource: "commission_rules" });
   });
 
+  it("promotions (issue #110, defaults rows 36, 189): office roles read, owner and branch managers write, HR and teachers 403", () => {
+    expect(allowed("promotions", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("promotions", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of ["hr", "teacher"] as const) {
+      expect(can(ctx(role), "read", "promotions", X)).toBe(false);
+      expect(() => authorize(ctx(role), "read", "promotions", X)).toThrow(ForbiddenError);
+      expect(can(ctx(role), "write", "promotions", X)).toBe(false);
+    }
+    for (const role of ["accountant", "sales"] as const) expect(can(ctx(role), "write", "promotions", X)).toBe(false);
+    for (const role of ["branch_manager", "accountant", "sales"] as const) expect(can(ctx(role), "read", "promotions", Y)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "promotions", Y)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "promotions", X)).toBe(true);
+    expect(can(ctx("owner"), "write", "promotions", Y)).toBe(true);
+    expect(STAFF_SECTION_PERMISSIONS.promotions).toEqual({ action: "read", resource: "promotions" });
+  });
+
   it("commission statements (issue #153, rows 34, 179, 180): read by the commission readers, build and discard by owner and accountant, approval by the owner only", () => {
     expect(allowed("commission_statements", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
     expect(allowed("commission_statements", "write")).toEqual(["owner", "accountant"]);

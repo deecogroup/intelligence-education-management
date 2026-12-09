@@ -345,6 +345,12 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `referralReward` | Quà giới thiệu | Thưởng giới thiệu | Can be a discount or a gift. |
 | `priceCalculator` | Tính học phí | | Screen name. |
 | `usageLimit` | Giới hạn lượt dùng | | |
+| `timesUsed` | Đã dùng | | Number of uses of a promotion, shown with the limit: "3 / 10", or "3" without a limit (#110). |
+| `validFrom` / `validTo` | Từ ngày / Đến ngày | | Inclusive calendar days in the center's time zone; an empty end date shows "Không giới hạn" (#110). |
+| `activatePromotion` | Kích hoạt | Duyệt | Owner only. A draft promotion has no effect until the owner activates it (#110). |
+| `withdrawPromotion` | Ngừng áp dụng | Xóa | Owner only; the promotion stays for history. Same word as ending a commission rule (#110). |
+
+**Promotion state** (`promotionState`, #110): `active` Đang áp dụng · `scheduled` Sắp áp dụng · `draft` Bản nháp · `expired` Hết hạn · `used_up` Hết lượt dùng · `withdrawn` Đã ngừng áp dụng. Expiry and running out of uses happen by themselves; nobody has to switch a promotion off.
 
 ## 9. Teachers, leave and pay
 

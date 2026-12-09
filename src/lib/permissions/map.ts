@@ -180,6 +180,16 @@ export const PERMISSION_RESOURCES = [
    * allowed" and authorizeSalesTargetWrite() reads the setting. HR and teachers: none.
    */
   "sales_targets",
+  /**
+   * Promotions (issue #110, defaults rows 36, 56, 126, 189): the list with state and times used, the
+   * form, activation. Read: owner everywhere; branch managers, accountants and sales at their branches
+   * (sales see only the promotions active today: the list service filters, the database never shows
+   * them a draft). Write: the owner everywhere; branch managers at their branches, drafts only (the
+   * caller sets `status = 'draft'`; the database refuses anything else). Activating and withdrawing
+   * are the owner's alone (checked in the service; the database refuses too). HR and teachers: none.
+   * Same as the promotion policies (app_can_read_promotion / app_can_manage_promotion, migration 0051).
+   */
+  "promotions",
   /** Staff accounts, roles and branch assignments. */
   "users",
 ] as const;
@@ -390,6 +400,8 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
     write: { owner: "all", branch_manager: "branch" },
   },
+  // Issue #110: see the resource's comment. Branch managers write drafts only (the service checks the status).
+  promotions: { read: OFFICE, write: { owner: "all", branch_manager: "branch" } },
   users: { read: OWNER_ONLY, write: OWNER_ONLY },
 };
 
