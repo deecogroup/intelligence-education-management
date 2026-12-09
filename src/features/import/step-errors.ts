@@ -33,7 +33,12 @@ const FIX_IN_CHECK: ReadonlySet<ErrorCode> = new Set([
   "import.too_many_lessons",
 ]);
 /** Codes that may pass when simply tried again. */
-const RETRY: ReadonlySet<ErrorCode> = new Set(["rate_limited", "conflict.stale"]);
+const RETRY: ReadonlySet<ErrorCode> = new Set([
+  "rate_limited",
+  "conflict.stale",
+  // The owner fixes the malformed overdue setting, then the same commit can pass.
+  "import.overdue_setting_invalid",
+]);
 
 /**
  * Step 4 (commit). Every known code shows its own text; only an unknown code, a body that is

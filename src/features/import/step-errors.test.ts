@@ -84,3 +84,12 @@ describe("an expired session (issue #62)", () => {
     expect(commitErrorView(401, null).text).toEqual({ code: "auth.unauthenticated" });
   });
 });
+
+describe("a malformed overdue setting (issue #267)", () => {
+  it("lets the user retry the commit after the owner fixes the setting", () => {
+    const v = commitErrorView(409, body("import.overdue_setting_invalid"));
+    expect(v.text).toMatchObject({ code: "import.overdue_setting_invalid" });
+    expect(v.final).toBe(false);
+    expect(v.recheck).toBe(false);
+  });
+});

@@ -85,10 +85,11 @@ export async function getStudentOverdue(tx: Tx, studentId: string): Promise<Stud
 /**
  * app_student_overdue for many students in one query (the enrolment import, #120): the same rule
  * (active enrolments of the student, app_tuition_overdue_rows as of today, read with the caller's
- * rights) summed per student. Students with nothing overdue are absent. Up to 1000 students per call.
+ * rights) summed per student. Students with nothing overdue are absent. Up to 1000 unique students per call (duplicates are ignored).
  */
-export async function getStudentsOverdue(tx: Tx, studentIds: readonly string[]): Promise<Map<string, StudentOverdue>> {
+export async function getStudentsOverdue(tx: Tx, ids: readonly string[]): Promise<Map<string, StudentOverdue>> {
   const out = new Map<string, StudentOverdue>();
+  const studentIds = [...new Set(ids)];
   if (studentIds.length === 0) return out;
   if (studentIds.length > 1000) throw new RangeError("at most 1000 students per call");
   const rows = (await tx.execute(
