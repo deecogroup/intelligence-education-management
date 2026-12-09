@@ -14,6 +14,7 @@ import { anonymousContext, contextSettings, type RequestContext } from "@/db/con
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { sentMessageSeedId } from "../../scripts/db/seed-lib.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
+import { ROLLBACK_0088, UP_0088 } from "./rollback-0088";
 
 const [A, B] = SEED_TENANTS;
 
@@ -689,6 +690,7 @@ describe("rollback of 0033", () => {
       await owner.begin(async (tx) => {
         seen.push(await state(tx));
         await dropAuditRowsOutside(tx, [down45, down37, downSql]);
+        await tx.unsafe(ROLLBACK_0088); // 0088 (#131) replaces message_guard and adds message checks: rolled back first
         await tx.unsafe(down45);
         await tx.unsafe(down37);
         await tx.unsafe(downSql);
@@ -696,6 +698,7 @@ describe("rollback of 0033", () => {
         await tx.unsafe(upSql);
         await tx.unsafe(up37);
         await tx.unsafe(up45);
+        await tx.unsafe(UP_0088); // re-applied last
         seen.push(await state(tx));
         throw new Done();
       });

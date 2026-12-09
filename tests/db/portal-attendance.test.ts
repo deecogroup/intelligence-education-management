@@ -19,7 +19,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { DOWN_0082, REAPPLY_0082, ROLLBACK_0082 } from "./rollback-0082";
-import { DOWN_0085, ROLLBACK_0085, UP_0085 } from "./rollback-0085";
+import { DOWN_0085, REAPPLY_0085, ROLLBACK_0085 } from "./rollback-0085";
 
 const [A, B] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -466,7 +466,7 @@ describe("rollback of 0085", () => {
         seen.before = await state(tx);
         await tx.unsafe(ROLLBACK_0085);
         seen.down = await state(tx);
-        await tx.unsafe(UP_0085);
+        await tx.unsafe(REAPPLY_0085); // 0085, then 0088 (#131)
         seen.up = await state(tx);
         await dropAuditRowsOutside(tx, [DOWN_0085, DOWN_0082]);
         await tx.unsafe(ROLLBACK_0082);

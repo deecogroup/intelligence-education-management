@@ -18,7 +18,7 @@ import { anonymousContext, type RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { ROLLBACK_0085, UP_0085 } from "./rollback-0085";
+import { REAPPLY_0085, ROLLBACK_0085 } from "./rollback-0085";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -409,7 +409,7 @@ describe("rollback of 0054 (owner role, rolled back)", () => {
         await tx.unsafe(downSql);
         const down = await state(tx);
         await tx.unsafe(upSql);
-        await tx.unsafe(UP_0085);
+        await tx.unsafe(REAPPLY_0085); // 0085, then 0088 (#131)
         out = { before, down, up: await state(tx) };
         throw new Done();
       })

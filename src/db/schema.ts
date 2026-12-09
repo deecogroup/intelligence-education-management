@@ -3907,6 +3907,16 @@ export const MESSAGE_ERRORS = [
   "rate_limited",
 ] as const;
 export type MessageError = (typeof MESSAGE_ERRORS)[number];
+/**
+ * Error codes of a `failed` message the owner or a branch manager may retry once from the
+ * message log (issue #131, 0088, ADR 0011 §3e): every code but `send_unknown`, whose message may
+ * already have reached the family (defaults row 106 keeps that question open). Checked by
+ * message_retry_check (retry_error_code), message_update and message_guard.
+ */
+export const MESSAGE_RETRYABLE_ERRORS = MESSAGE_ERRORS.filter(
+  (e): e is Exclude<MessageError, "send_unknown"> => e !== "send_unknown",
+);
+export type MessageRetryableError = Exclude<MessageError, "send_unknown">;
 /** Named template parameters: `{ten_hoc_vien}` is stored as `ten_hoc_vien`. */
 export const MESSAGE_PARAMETER_PATTERN = "^[a-z][a-z0-9_]{0,39}$";
 /** Longest template body and rendered text (an SMS of 3 segments is far below). */
@@ -4097,8 +4107,9 @@ export const PORTAL_LINK_TOKEN_IN_TEXT_PATTERN = "/l/[A-Za-z0-9_-]{16}";
 /**
  * One outgoing message to one recipient (#74 AC3, #80). Branch-scoped. Read by the owner and
  * branch managers of the branch and by the system actor; inserted by staff (queued, nothing
- * rendered, requested_by = themselves) or the system actor; updated by the system actor only
- * (the worker renders, sends and records the outcome). The idempotency key (#80 AC6) is the
+ * rendered, requested_by = themselves) or the system actor; updated by the system actor (the
+ * worker renders, sends and records the outcome) and, once per message, by the owner or a branch
+ * manager retrying a `failed` row (0088, #131: `failed` -> `queued`, message_guard). The idempotency key (#80 AC6) is the
  * unique constraint on related record, type, recipient and occasion.
  */
 export const message = pgTable(
@@ -4140,6 +4151,22 @@ export const message = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }),
     /** Staff user on whose action it was queued; NULL for system jobs. */
     requestedBy: uuid("requested_by"),
+    /**
+     * The recipient's phone at the last channel call, masked (`*******123`, maskPhone(); 0088,
+     * issue #131): what the message log shows, so the owner can tell a family which number was
+     * used without the log holding full numbers. Set by the worker with `sending`; NULL before
+     * any call and on rows older than 0088.
+     */
+    recipientPhoneMasked: text("recipient_phone_masked"),
+    /**
+     * Retried once by hand from the message log (issue #131 AC4, 0088, ADR 0011 §3e): when, by
+     * whom (owner or branch manager of the branch) and the error the row had then. All three set
+     * together, once, by the `failed` -> `queued` transition message_guard admits; never changed
+     * afterwards.
+     */
+    retriedAt: timestamp("retried_at", { withTimezone: true }),
+    retriedBy: uuid("retried_by"),
+    retryErrorCode: text("retry_error_code").$type<MessageRetryableError>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -4190,8 +4217,15 @@ export const message = pgTable(
       columns: [t.tenantId, t.requestedBy],
       foreignColumns: [appUser.tenantId, appUser.id],
     }),
-    // Log screen (week 4) per branch, newest first.
-    index("message_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt.desc()),
+    foreignKey({
+      name: "message_retried_by_fk",
+      columns: [t.tenantId, t.retriedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    // Message log (#131, 0088): keyset pages (created_at DESC, id DESC) per branch, and across the
+    // tenant for an owner's "all branches" view.
+    index("message_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt.desc(), t.id.desc()),
+    index("message_tenant_created_idx").on(t.tenantId, t.createdAt.desc(), t.id.desc()),
     // Worker pickup and the hourly sweep of held messages.
     index("message_tenant_status_send_after_idx")
       .on(t.tenantId, t.status, t.sendAfter)
@@ -4205,8 +4239,11 @@ export const message = pgTable(
     index("message_tenant_open_attempt_idx")
       .on(t.tenantId, t.lastAttemptAt)
       .where(sql`${t.status} = 'sending' or (${t.status} = 'failed' and ${t.lastErrorCode} = 'send_unknown')`),
-    // A student's messages (profile, week 4).
-    index("message_tenant_student_created_idx").on(t.tenantId, t.studentId, t.createdAt.desc()),
+    // A student's messages (profile's Messages section, #131), keyset pages.
+    index("message_tenant_student_created_idx").on(t.tenantId, t.studentId, t.createdAt.desc(), t.id.desc()),
+    index("message_tenant_retried_by_idx")
+      .on(t.tenantId, t.retriedBy)
+      .where(sql`${t.retriedBy} is not null`),
     index("message_tenant_guardian_idx")
       .on(t.tenantId, t.guardianId)
       .where(sql`${t.guardianId} is not null`),
@@ -4295,6 +4332,16 @@ export const message = pgTable(
     check(
       "message_cancelled_check",
       sql`${t.status} <> 'cancelled' or (${t.providerMessageId} is null and ${t.costVnd} is null)`,
+    ),
+    // 0088 (#131): a masked number only, never a full phone.
+    check(
+      "message_recipient_phone_masked_check",
+      sql`${t.recipientPhoneMasked} is null or ${t.recipientPhoneMasked} ~ '${sql.raw(MASKED_PHONE_PATTERN)}'`,
+    ),
+    // 0088 (#131): the retry columns are set together, with the retryable error the row had.
+    check(
+      "message_retry_check",
+      sql`(${t.retriedAt} is null) = (${t.retriedBy} is null) and (${t.retriedAt} is null) = (${t.retryErrorCode} is null) and (${t.retryErrorCode} is null or ${t.retryErrorCode} in (${inList(MESSAGE_RETRYABLE_ERRORS)}))`,
     ),
   ],
 );

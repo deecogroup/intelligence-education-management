@@ -20,6 +20,7 @@ import { dropAuditRowsOutside } from "./audit-rollback";
 import { DOWN_0077, REAPPLY_0077, ROLLBACK_0077 } from "./rollback-0077";
 import { DOWN_0079, REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
 import { CLEAR_0082, DOWN_0082, UP_0082 } from "./rollback-0082";
+import { ROLLBACK_0088, UP_0088 } from "./rollback-0088";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -561,10 +562,13 @@ describe("rollback of 0082 (drizzle/down/0082_makeup_credits.sql)", () => {
     const out = await ownerRolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, DOWN_0082);
       const before = await state(tx);
+      // 0088 (#131) re-states the audit action list after 0082: rolled back first, re-applied last.
+      await tx.unsafe(ROLLBACK_0088);
       await tx.unsafe(CLEAR_0082);
       await tx.unsafe(DOWN_0082);
       const down = await state(tx);
       await tx.unsafe(UP_0082);
+      await tx.unsafe(UP_0088);
       const up = await state(tx);
       await dropAuditRowsOutside(tx, [DOWN_0082, DOWN_0079]);
       await tx.unsafe(ROLLBACK_0079);

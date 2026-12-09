@@ -240,7 +240,12 @@ describe("grants", () => {
         "last_attempt_at",
         "last_error_code",
         "provider_message_id",
+        // 0088 (#131): the masked phone (worker) and the retry by hand (owner, branch manager; message_guard).
+        "recipient_phone_masked",
         "rendered_text",
+        "retried_at",
+        "retried_by",
+        "retry_error_code",
         "send_after",
         "sent_at",
         "status",
