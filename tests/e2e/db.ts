@@ -1679,3 +1679,22 @@ export async function deleteStatementsOf(t: SeedCenter, branchId: string, month:
     await q`delete from commission_statement where tenant_id = ${t.id} and id in ${q(list)}`;
   });
 }
+
+/**
+ * An empty draft commission statement (issue #153) of `month` (`YYYY-MM`) at `branchId`, credited to the owner, for
+ * tests that need a draft in a branch other than the one the main flow builds. Idempotent. Remove it with
+ * deleteStatementsOf(t, branchId, month).
+ */
+export async function ensureDraftStatement(t: SeedCenter, branchId: string, month: string): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const owner = seedUser(t, "owner");
+    await tx.execute(
+      sql`insert into commission_statement (tenant_id, branch_id, sales_user_id, period_month)
+          values (${t.id}, ${branchId}, ${owner.id}, ${`${month}-01`}::date) on conflict do nothing`,
+    );
+    const [r] = (await tx.execute(
+      sql`select id from commission_statement where tenant_id = ${t.id} and branch_id = ${branchId} and sales_user_id = ${owner.id} and period_month = ${`${month}-01`}::date`,
+    )) as unknown as { id: string }[];
+    return r.id;
+  });
+}
