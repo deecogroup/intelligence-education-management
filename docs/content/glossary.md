@@ -416,6 +416,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `renewalRate` | Tỷ lệ gia hạn | | |
 | `fillRate` | Tỷ lệ lấp đầy | | |
 | `attendanceRate` | Tỷ lệ chuyên cần | | |
+| `previousPeriod` | Kỳ trước | | Same number of months immediately before the selected range (cùng số tháng ngay trước khoảng đã chọn). |
 
 ## 11. Common actions
 
@@ -431,6 +432,7 @@ Buttons use these verbs. See `copy-guidelines.md` for how to write them.
 | `send` | Gửi | `print` | In |
 | `undo` | Hoàn tác | `close` | Đóng |
 | `viewAll` | Xem tất cả | `retry` | Thử lại |
+| `showTable` | Xem bảng số liệu | | |
 
 "Hủy" means cancel the current action. To cancel a session or an enrolment, name the object: "Hủy buổi học".
 
