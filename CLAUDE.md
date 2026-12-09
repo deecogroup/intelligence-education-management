@@ -26,7 +26,7 @@ A multi-tenant SaaS web app that runs language centers end to end: students and 
 | `architect` | Schema and migrations (sole owner), tenancy and RLS design, API contracts, decision records; reviews every PR (sole reviewer) |
 | `platform-engineer` | Infra, CI/CD, environments, subdomains, auth, permissions plumbing, audit log, backups, monitoring |
 | `ux-content` | Design system, theming, Vietnamese copy and glossary, message templates (used for its own issues; not a per-PR review pass) |
-| `fullstack-builder` | One vertical slice per session: API + screens + unit tests |
+| `fullstack-builder` | One vertical slice per session: API + screens + unit and Playwright tests |
 | `integrations-ai` | Zalo, SMS one-time codes, email, AI features, message queue |
 | `qa` | Test plans, Playwright end-to-end tests, tenant-isolation and permission tests (used for its own issues, e.g. test-suite work; not a per-PR review pass) |
 | `reviewer` | Not used for PR review; only when the owner asks for a separate security read |
@@ -52,7 +52,7 @@ The owner (a human) is the Product Owner and makes all business decisions. The m
 ## Workflow
 
 ```
-analyst story → architect (schema/contract OK) → builder (code + tests) → architect review → merge on green CI
+analyst story → architect (schema/contract OK) → builder (code + tests) → architect review → orchestrator merges on green CI (owner's standing rule)
 ```
 
 1. Work only from a GitHub Issue with acceptance criteria. No issue, no code.
