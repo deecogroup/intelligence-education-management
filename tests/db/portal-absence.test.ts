@@ -19,6 +19,7 @@ import { MESSAGE_FINAL_STATUSES, type StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { MAX_ABSENCE_DAYS } from "@/features/absences/schema";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 
 const [A, B] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -1021,6 +1022,7 @@ describe("rollback of 0037", () => {
     try {
       await owner.begin(async (tx) => {
         seen.push(await state(tx));
+        await dropAuditRowsOutside(tx, [down45, down43, downSql], { alsoDrop: ["message.send_unknown", "message.send_resolved", "message.rate_limited"] });
         await tx.unsafe(down45);
         await tx.unsafe(down43);
         await tx.unsafe(downSql);

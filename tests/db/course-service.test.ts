@@ -45,7 +45,7 @@ async function rolledBack<T>(c: StaffContext, fn: (tx: Tx) => Promise<T>): Promi
   return out as T;
 }
 const audits = (tx: Tx, id: string) =>
-  tx.execute(sql`select action, data from audit_log where entity_type = 'course' and entity_id = ${id} order by occurred_at, action`) as unknown as Promise<
+  tx.execute(sql`select action, data from audit_log where entity_type = 'course' and entity_id = ${id} order by occurred_at, id`) as unknown as Promise<
     { action: string; data: Record<string, unknown> }[]
   >;
 

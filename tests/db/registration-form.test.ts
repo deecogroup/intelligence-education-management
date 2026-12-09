@@ -24,6 +24,7 @@ import { ForbiddenError } from "@/lib/permissions/map";
 import { getTenantSetting } from "@/lib/settings/read";
 import { saveCenterRules } from "@/lib/settings/service";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -417,6 +418,7 @@ describe("migration 0049 down and up (owner, rolled back)", () => {
 
   it("runs down (0048 shape back) and up again", async () => {
     const r = await ownerRolledBack(async (tx) => {
+      await dropAuditRowsOutside(tx, downSql);
       const before = await state(tx);
       await tx.unsafe(downSql);
       const down = await state(tx);

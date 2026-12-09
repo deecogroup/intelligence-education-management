@@ -351,6 +351,12 @@ async function appPrivileges(table: string): Promise<Privileges> {
 
 const PRIVILEGE_ERROR = "42501";
 
+// class_session_guard refuses a teacher who does not teach at the target branch BEFORE row-level
+// security gets to check the row. That says nothing about RLS, and which sessions have such a
+// teacher (seed: the part-time teachers) varies with the heap order other tests and e2e runs leave
+// behind, so a row refused this way is skipped and the next candidate row is tried.
+const GUARD_FIRST = /does not teach at this branch/;
+
 /** INSERT ... SELECT copying the row at `ctid` with its branch_id replaced by `branchId`. */
 function copyInto(table: string, columns: string[], ctid: string, branchId: string) {
   const list = sql.join(columns.map((c) => sql.identifier(c)), sql`, `);
@@ -398,7 +404,7 @@ describe("a user restricted to one branch cannot write into another branch, in a
 
           const candidates = await withTenant(
             ctx,
-            (tx) => rows<{ ctid: string }>(tx, sql`select ctid::text from ${sql.identifier(table)} where branch_id = ${own.id}::uuid limit 5`),
+            (tx) => rows<{ ctid: string }>(tx, sql`select ctid::text from ${sql.identifier(table)} where branch_id = ${own.id}::uuid limit 100`),
             app.db,
           );
           for (const { ctid } of candidates) {
@@ -408,8 +414,10 @@ describe("a user restricted to one branch cannot write into another branch, in a
                 proven.insert.add(table);
               } else if (passedRls(await attempt(ctx, copyInto(table, columns, ctid, own.id)))) {
                 const denied = await attempt(ctx, copyInto(table, columns, ctid, other.id));
-                if (denied.ok || !RLS_ERROR.test(denied.message ?? "")) failures.push(`${label}: insert into the other branch ${JSON.stringify(denied)}`);
-                proven.insert.add(table);
+                if (!GUARD_FIRST.test(denied.message ?? "")) {
+                  if (denied.ok || !RLS_ERROR.test(denied.message ?? "")) failures.push(`${label}: insert into the other branch ${JSON.stringify(denied)}`);
+                  proven.insert.add(table);
+                }
               }
             }
             if (!proven.move.has(table)) {
@@ -421,8 +429,10 @@ describe("a user restricted to one branch cannot write into another branch, in a
                 const control = await attempt(ctx, moveTo(table, ctid, own.id));
                 if (passedRls(control) && control.rows <= 1) {
                   const denied = await attempt(ctx, moveTo(table, ctid, other.id));
-                  if (denied.ok || !RLS_ERROR.test(denied.message ?? "")) failures.push(`${label}: move into the other branch ${JSON.stringify(denied)}`);
-                  proven.move.add(table);
+                  if (!GUARD_FIRST.test(denied.message ?? "")) {
+                    if (denied.ok || !RLS_ERROR.test(denied.message ?? "")) failures.push(`${label}: move into the other branch ${JSON.stringify(denied)}`);
+                    proven.move.add(table);
+                  }
                 }
               }
             }

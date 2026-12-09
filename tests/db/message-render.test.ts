@@ -13,6 +13,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { anonymousContext, contextSettings, type RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { sentMessageSeedId } from "../../scripts/db/seed-lib.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 
 const [A, B] = SEED_TENANTS;
 
@@ -687,6 +688,7 @@ describe("rollback of 0033", () => {
     try {
       await owner.begin(async (tx) => {
         seen.push(await state(tx));
+        await dropAuditRowsOutside(tx, [down45, down37, downSql], { alsoDrop: ["message.send_unknown", "message.send_resolved", "message.rate_limited"] });
         await tx.unsafe(down45);
         await tx.unsafe(down37);
         await tx.unsafe(downSql);
