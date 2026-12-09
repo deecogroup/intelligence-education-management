@@ -435,6 +435,13 @@
       "when": 1796764000000,
       "tag": "0068_renewal_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796768000000,
+      "tag": "0071_student_leaving",
+      "breakpoints": true
     }
   ]
 }

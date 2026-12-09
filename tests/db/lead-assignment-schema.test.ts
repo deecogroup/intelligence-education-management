@@ -16,7 +16,7 @@ import { can } from "@/lib/permissions";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0059 } from "./rollback-0059";
 import { DOWN_0061, UP_0061 } from "./rollback-0061";
-import { ROLLBACK_0068, UP_0068 } from "./rollback-0068";
+import { REAPPLY_0068, ROLLBACK_0068 } from "./rollback-0068";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -186,7 +186,7 @@ describe("rollback of 0061 (drizzle/down/0061_lead_assigned_audit.sql)", () => {
         .then(() => "inserted")
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(UP_0061);
-      await tx.unsafe(UP_0068);
+      await tx.unsafe(REAPPLY_0068); // 0068, then 0071
       return { before, down, refused, up: await actions(tx) };
     });
     if (out instanceof Error) throw out;

@@ -341,6 +341,13 @@ export const STUDENT_STATUSES = ["lead", "enrolled", "left"] as const;
 export type StudentStatus = (typeof STUDENT_STATUSES)[number];
 export const LEAVING_REASONS = ["finished", "moved", "unhappy", "price", "schedule", "other"] as const;
 export type LeavingReason = (typeof LEAVING_REASONS)[number];
+/**
+ * The figures of the students report (#169, no table; architecture.md §4 "Students report"):
+ * `new` and `renewal` enrolments, `returning` (another enrolment of a student who studied before,
+ * not linked to a renewal) and `left` (student_leaving rows). Audit metadata and the drill-down.
+ */
+export const STUDENT_REPORT_KINDS = ["new", "renewal", "returning", "left"] as const;
+export type StudentReportKind = (typeof STUDENT_REPORT_KINDS)[number];
 export const MESSAGE_RECIPIENTS = ["parent", "student", "both"] as const;
 export type MessageRecipient = (typeof MESSAGE_RECIPIENTS)[number];
 export const GUARDIAN_RELATIONSHIPS = [
@@ -1255,6 +1262,8 @@ export const enrolment = pgTable(
     }).onDelete("set null"),
     index("enrolment_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
     index("enrolment_tenant_student_idx").on(t.tenantId, t.studentId),
+    // The students report (#169): a branch's enrolments by start month.
+    index("enrolment_tenant_branch_start_idx").on(t.tenantId, t.branchId, t.startDate),
     index("enrolment_tenant_course_idx").on(t.tenantId, t.courseId),
     index("enrolment_tenant_salesperson_idx")
       .on(t.tenantId, t.salespersonUserId)
@@ -2042,6 +2051,68 @@ export const studentFormerBranch = pgTable(
       foreignColumns: [student.tenantId, student.id],
     }).onDelete("cascade"),
     index("student_former_branch_tenant_student_idx").on(t.tenantId, t.studentId),
+  ],
+);
+
+/**
+ * One time a student left (migration 0071, issue #169): the student's status became `left`, at
+ * the branch they were managed at then, with the leaving reason. The leavers report counts these
+ * rows by the month of `left_at` (tenant time zone), so a later return does not rewrite history.
+ * Written only by the `student_leaving_track` trigger on `student` (SECURITY DEFINER; the app has
+ * SELECT only): a move to `left` inserts the open row, a reason change while still left updates
+ * it, a move away from `left` closes it (`returned_at`). Students saved as left by an Excel import
+ * get no row (the day they left is unknown, defaults row 44). Read by the student-records roles of
+ * the branch (owner, branch manager, accountant, sales); HR and teachers read nothing.
+ */
+export const studentLeaving = pgTable(
+  "student_leaving",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    /** The student's branch (`student.branch_id`) when they left. */
+    branchId: uuid("branch_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    /** As on the student while this row is open; NULL = no reason recorded. */
+    leavingReason: text("leaving_reason").$type<LeavingReason>(),
+    leftAt: timestamp("left_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When the student's status moved away from `left` again (came back); NULL = still left. */
+    returnedAt: timestamp("returned_at", { withTimezone: true }),
+    /**
+     * The transaction that closed the row (with `returned_at`). Lets an enrolment import's undo
+     * reopen the row its commit closed instead of recording a second leaving.
+     */
+    returnedXact: xid8("returned_xact"),
+  },
+  (t) => [
+    unique("student_leaving_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "student_leaving_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // Migration: ON DELETE CASCADE (a deleted student leaves no history behind).
+    foreignKey({
+      name: "student_leaving_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }).onDelete("cascade"),
+    // The leavers report: a branch's leavings in a date range.
+    index("student_leaving_tenant_branch_left_at_idx").on(t.tenantId, t.branchId, t.leftAt),
+    index("student_leaving_tenant_student_idx").on(t.tenantId, t.studentId),
+    // At most one open leaving per student.
+    uniqueIndex("student_leaving_tenant_student_open_key")
+      .on(t.tenantId, t.studentId)
+      .where(sql`${t.returnedAt} is null`),
+    check(
+      "student_leaving_reason_check",
+      sql`${t.leavingReason} is null or ${t.leavingReason} in (${inList(LEAVING_REASONS)})`,
+    ),
+    check(
+      "student_leaving_returned_check",
+      sql`(${t.returnedAt} is null) = (${t.returnedXact} is null) and (${t.returnedAt} is null or ${t.returnedAt} >= ${t.leftAt})`,
+    ),
   ],
 );
 

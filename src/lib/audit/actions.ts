@@ -434,6 +434,15 @@ export const AUDIT_ACTIONS = [
   "renewal.contacted",
   /** Staff changed a renewal's next course, or the owner or a branch manager its credited salesperson. */
   "renewal.updated",
+  // Students report (#169, migration 0071): new enrolments, renewals and leavers per month and
+  // branch. Entity = the branch listed, or the tenant for several branches. Metadata: codes,
+  // months and counts; never names, codes of students or note text. Restricted as `tuition`, like
+  // the renewal entries: its readers (owner, branch manager, accountant and sales of the branch)
+  // are exactly the report's readers, and leaving reasons (unhappy, price) are about a family.
+  /** Staff opened a drill-down list of the students report (#169 AC2): names of minors. One entry per load. */
+  "student_report.list_viewed",
+  /** Staff downloaded the students report as Excel (#169 AC3): figures and the student lists. One entry per branch. */
+  "student_report.exported",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -496,6 +505,9 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "renewal.closed": "tuition",
   "renewal.contacted": "tuition",
   "renewal.updated": "tuition",
+  // Students report (migration 0071): the same readers as renewals.
+  "student_report.list_viewed": "tuition",
+  "student_report.exported": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */

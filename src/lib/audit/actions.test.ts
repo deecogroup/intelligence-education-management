@@ -89,6 +89,9 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "renewal.closed",
         "renewal.contacted",
         "renewal.updated",
+        // 0071 (#169): the students report's lists and file, read by the same readers as renewals.
+        "student_report.list_viewed",
+        "student_report.exported",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();

@@ -17,6 +17,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0059, UP_0059 } from "./rollback-0059";
 import { UP_0060 } from "./rollback-0060";
 import { DOWN_0068, ROLLBACK_0068, UP_0068 } from "./rollback-0068";
+import { ROLLBACK_0071 } from "./rollback-0071";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -212,6 +213,7 @@ describe("rollback of 0068 (drizzle/down/0068_renewal_audit.sql)", () => {
   it("restores 0067's action list (= 0061's) and 0057's categories, and the up file restores 0068's", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(CLEAR);
+      await tx.unsafe(ROLLBACK_0071); // newest first, as `pnpm db:rollback` would: 0071, then 0068
       const before = await state(tx);
       await tx.unsafe(DOWN_0068);
       const down = await state(tx);
