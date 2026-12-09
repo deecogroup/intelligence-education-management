@@ -147,7 +147,7 @@ function CreditCard({ credit }: { credit: PortalMakeupCredit }) {
           </span>
         </>
       )}
-      {credit.status !== "used" && (
+      {credit.status === "available" && (
         <span className="tabular-nums" data-testid="portal-credit-valid">
           {credit.validUntil ? t("validUntil", { date: formatDate(credit.validUntil) }) : t("noExpiry")}
         </span>

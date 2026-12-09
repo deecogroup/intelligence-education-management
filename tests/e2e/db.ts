@@ -719,6 +719,80 @@ export async function insertPortalAttendanceFixture(
   });
 }
 
+export type PortalAttendanceExtras = {
+  /** A past session (4 days ago) the center moved. */
+  movedPastSessionId: string;
+  /** An upcoming regular session of the fixture marked moved (for the home timetable). */
+  movedUpcomingSessionId: string;
+};
+
+/**
+ * More portal attendance rows for the #133 follow-up tests: a past moved session, a taught session
+ * nobody marked, a late mark, a used and an expired make-up credit (both with a past valid-until
+ * date for the expired one), and `olderSessions` taught past sessions 10+ days ago (paging).
+ * Removed with the family fixture.
+ */
+export async function insertPortalAttendanceExtras(
+  t: SeedCenter,
+  f: PortalFamilyFixture,
+  childId: string,
+  opts: { olderSessions?: number; credits?: boolean; moved?: boolean } = {},
+): Promise<PortalAttendanceExtras> {
+  return asOwner(t, async (tx) => {
+    const mk = async (seq: number, daysAgo: number, status: string) => {
+      const [s] = (await tx.execute(
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status)
+            select c.tenant_id, c.branch_id, c.id, ${seq}, now() - make_interval(days => ${daysAgo}),
+                   now() - make_interval(days => ${daysAgo}) + interval '90 minutes', ${f.roomId}, ${f.teacherId}, ${status}
+              from class c where c.id = ${f.classId} returning id`,
+      )) as unknown as { id: string }[];
+      return s.id;
+    };
+    const mark = (sessionId: string, status: string) =>
+      tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status)
+        select ce.tenant_id, ce.branch_id, ${sessionId}, ce.class_id, ce.id, ce.student_id, ${status}
+          from class_enrolment ce where ce.class_id = ${f.classId} and ce.student_id = ${childId}`);
+    // The roster row covers the older sessions too.
+    await tx.execute(sql`update class_enrolment set joined_on = current_date - 90 where class_id = ${f.classId} and student_id = ${childId}`);
+    const out = { movedPastSessionId: "", movedUpcomingSessionId: "" };
+    if (opts.moved) {
+      out.movedPastSessionId = await mk(103, 4, "moved");
+      const upcoming = f.sessions.filter((_, i) => i !== f.cancelledIndex)[2];
+      out.movedUpcomingSessionId = upcoming.id;
+      await tx.execute(sql`update class_session set status = 'moved' where id = ${upcoming.id}`);
+      await mark(await mk(104, 5, "taught"), "late");
+      await mk(105, 6, "taught"); // taught, nobody marked
+    }
+    if (opts.credits) {
+      const enrolment = (await tx.execute(
+        sql`select enrolment_id as id from class_enrolment where class_id = ${f.classId} and student_id = ${childId}`,
+      )) as unknown as { id: string }[];
+      const usedMissed = await mk(106, 7, "taught");
+      const expiredMissed = await mk(107, 8, "taught");
+      await mark(usedMissed, "absent");
+      await mark(expiredMissed, "absent");
+      const credit = async (missed: string, expires: string) => {
+        const [c] = (await tx.execute(
+          sql`insert into makeup_credit (tenant_id, branch_id, enrolment_id, student_id, missed_class_session_id, kind, exception_reason, expires_at)
+              select c.tenant_id, c.branch_id, ${enrolment[0].id}, ${childId}, ${missed}, 'exception', 'Lý do mẫu', now() + ${expires}::interval
+                from class c where c.id = ${f.classId} returning id`,
+        )) as unknown as { id: string }[];
+        return c.id;
+      };
+      const used = await credit(usedMissed, "30 days");
+      const makeupSession = f.sessions.filter((_, i) => i !== f.cancelledIndex)[1].id;
+      await tx.execute(sql`update makeup_credit set status = 'scheduled', scheduled_class_session_id = ${makeupSession} where id = ${used}`);
+      await tx.execute(sql`update makeup_credit set status = 'used' where id = ${used}`);
+      const expired = await credit(expiredMissed, "-2 days");
+      await tx.execute(sql`update makeup_credit set status = 'expired' where id = ${expired}`);
+    }
+    for (let i = 0; i < (opts.olderSessions ?? 0); i++) {
+      await mk(300 + i, 20 + i, "taught");
+    }
+    return out;
+  });
+}
+
 /**
  * Removes the schedule part of a portal family fixture (sessions, roster, class, room, teacher),
  * the enrolments, the parent-student links and the portal accounts that recorded nothing, and
