@@ -5,7 +5,7 @@ import { signIn } from "./sign-in";
 import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #33: office staff add and edit a student, their parents and consent, at 375 px and
-// 1280 px. Students made here use fresh fake phones (0100 9xx xxx), so seed records stay as
+// 1280 px. Students made here use fresh fake phones (0100 1-9xx xxx), so seed records stay as
 // other specs expect them.
 const A = SEED.A;
 const [BRANCH_1] = A.branches;

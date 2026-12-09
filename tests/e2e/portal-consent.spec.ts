@@ -6,7 +6,7 @@ import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #45: a parent confirms consent at first portal sign-in (FEATURE_PORTAL_CONSENT=on in
 // playwright.config.ts). Each test makes its own family through the staff form with a fresh fake
-// phone (0100 9xx xxx), so it starts with no consent and the seed stays as other specs expect.
+// phone (0100 1-9xx xxx), so it starts with no consent and the seed stays as other specs expect.
 
 const freshPhone = uniqueFakePhone;
 

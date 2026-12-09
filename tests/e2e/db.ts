@@ -500,7 +500,7 @@ export type PortalFamilyFixture = {
  * full name never shown to families), room and open class at branch 1 with 12 daily sessions
  * from tomorrow (the 2nd cancelled); a parent with two children in the class, a classmate of
  * another family, an adult student with their own portal phone, and a parent of one child in no
- * class. Phones are fresh fake numbers (0100 9xx xxx). Remove with deletePortalFamilyFixture.
+ * class. Phones are fresh fake numbers (0100 1-9xx xxx). Remove with deletePortalFamilyFixture.
  */
 export async function insertPortalFamilyFixture(
   t: SeedCenter,

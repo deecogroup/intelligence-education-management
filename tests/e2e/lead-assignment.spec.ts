@@ -22,7 +22,7 @@ import { uniqueFakePhone } from "./fake-phone";
 // Issue #109: new leads are shared out round-robin, managers reassign from a card, sales only take
 // unassigned leads, leads of staff who left show under "unassigned" with a "has left" badge, and
 // the auto option is hidden when the center lets managers choose. Fake data only: an extra fake
-// sales user per test, fresh fake phones (0100 9xx xxx), everything removed afterwards.
+// sales user per test, fresh fake phones (0100 1-9xx xxx), everything removed afterwards.
 // Set LEAD_SHOTS_DIR to also save screenshots.
 const A = SEED.A;
 const [, B2] = A.branches;

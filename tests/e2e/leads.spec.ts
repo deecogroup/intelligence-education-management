@@ -14,7 +14,7 @@ import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #108: sales add a lead and move it through the pipeline; the accountant reads only; HR and
 // teachers are refused. The board is a column per stage at 1280 px and a stage tab strip at
-// 375 px. Leads made here use fresh fake phones (0100 8xx xxx); seed records stay untouched.
+// 375 px. Leads made here use fresh fake phones (0100 1-9xx xxx); seed records stay untouched.
 // Set LEAD_SHOTS_DIR to also save screenshots of the screens.
 const A = SEED.A;
 const isPhone = (info: TestInfo) => info.project.name === "phone";

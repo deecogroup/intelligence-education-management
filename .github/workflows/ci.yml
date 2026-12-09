@@ -97,7 +97,8 @@ jobs:
       - run: pnpm test:db
 
   e2e:
-    # Both projects (phone 375 px and desktop 1280 px) run in every shard. Each shard has its own
+    # Playwright splits the flat test list across shards in project order, so a shard may run only one
+    # project (phone 375 px or desktop 1280 px); across the three shards nothing is lost. Each shard has its own
     # Postgres service and seeded database. If "Playwright end-to-end" is a required status check
     # on main, replace it with the three shard names "Playwright end-to-end (shard 1/3)" ... "(shard 3/3)".
     name: Playwright end-to-end (shard ${{ matrix.shard }}/3)
