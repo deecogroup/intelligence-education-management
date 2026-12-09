@@ -83,8 +83,8 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     expect(auditActionCategory("auth.sign_in")).toBeNull();
   });
 
-  it("leaves the lead actions of #108 unrestricted (stages, reason codes and ids only; 0059)", () => {
-    for (const action of ["lead.created", "lead.moved", "lead.list_viewed"] as const) {
+  it("leaves the lead actions of #108 and #109 unrestricted (stages, reason codes and ids only; 0059, 0061)", () => {
+    for (const action of ["lead.created", "lead.moved", "lead.list_viewed", "lead.assigned"] as const) {
       expect(AUDIT_ACTIONS).toContain(action);
       expect(auditActionCategory(action), action).toBeNull();
     }

@@ -43,7 +43,7 @@ async function NewLead() {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       {heading}
-      <LeadForm branches={branches} sources={sources} defaultBranchId={defaultBranchId} branchNames={Object.fromEntries(data.names.map((b) => [b.id, b.name]))} today={data.today} />
+      <LeadForm branches={branches} sources={sources} defaultBranchId={defaultBranchId} branchNames={Object.fromEntries(data.names.map((b) => [b.id, b.name]))} today={data.today} salespeople={data.options.salespeople} assignmentMode={data.options.assignmentMode} isSales={session.role === "sales"} />
     </div>
   );
 }

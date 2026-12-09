@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addDaysIso,
+  assignLeadSchema,
   createLeadSchema,
   fieldErrors,
   hasLeadFilters,
@@ -201,5 +202,25 @@ describe("pipeline URL state", () => {
         Object.fromEntries(new URLSearchParams(leadListQuery(p))),
       ),
     ).toEqual(p);
+  });
+});
+
+describe("assignLeadSchema and the assignee option (#109)", () => {
+  it("accepts a user, null (unassign) or auto, trims the note, rejects the rest", () => {
+    const base = { studentId: UUID, version: 2 };
+    expect(assignLeadSchema.parse({ ...base, userId: UUID, note: "  Xin chào " })).toMatchObject({ userId: UUID, note: "Xin chào" });
+    expect(assignLeadSchema.parse({ ...base, userId: null }).note).toBeNull();
+    expect(assignLeadSchema.parse({ ...base, userId: "auto", note: "" }).note).toBeNull();
+    expect(assignLeadSchema.safeParse({ ...base, userId: "someone" }).success).toBe(false);
+    expect(assignLeadSchema.safeParse({ ...base }).success).toBe(false);
+    expect(assignLeadSchema.safeParse({ ...base, userId: null, note: "x".repeat(1001) }).success).toBe(false);
+    expect(assignLeadSchema.safeParse({ ...base, userId: null, extra: 1 }).success).toBe(false);
+    expect(assignLeadSchema.safeParse({ studentId: UUID, version: 0, userId: null }).success).toBe(false);
+  });
+  it("createLead's assignee is optional: auto or a uuid", () => {
+    expect(createLeadSchema.parse({ ...valid }).assignee).toBeUndefined();
+    expect(createLeadSchema.parse({ ...valid, assignee: "auto" }).assignee).toBe("auto");
+    expect(createLeadSchema.parse({ ...valid, assignee: UUID }).assignee).toBe(UUID);
+    expect(createLeadSchema.safeParse({ ...valid, assignee: "me" }).success).toBe(false);
   });
 });

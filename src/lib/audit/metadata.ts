@@ -709,6 +709,12 @@ export const AUDIT_METADATA_SCHEMAS = {
     followUpSet: z.boolean(),
     /** A note was given (its text stays on the lead row). */
     memoSet: z.boolean(),
+    /**
+     * How the salesperson was chosen (#109): `self` = a salesperson took it, `chosen` = a manager
+     * named one, `round_robin` = the next salesperson in turn, `none` = left unassigned (manual
+     * mode, or round-robin found no active salesperson at the branch).
+     */
+    assignment: z.enum(["self", "chosen", "round_robin", "none"]),
   },
   "lead.moved": {
     /** The lead_stage_event row app_lead_move wrote. */
@@ -729,6 +735,18 @@ export const AUDIT_METADATA_SCHEMAS = {
     view: z.enum(["board", "list"]),
     /** Whether any filter (salesperson, source, follow-up, stage) was applied; never its values. */
     filtered: z.boolean(),
+  },
+  // Lead assignment (#109, migration 0061). Same key rules as the lead pipeline above.
+  "lead.assigned": {
+    /** The lead_stage_event row (kind `assignment`) app_lead_assign or the round-robin wrote. */
+    eventId: z.uuid(),
+    /** The salesperson before and after; null = unassigned. */
+    fromUserId: z.uuid().nullable(),
+    toUserId: z.uuid().nullable(),
+    /** `manual` = a manager chose (or cleared), `round_robin` = next in turn, `take` = a salesperson took an unassigned lead. */
+    mode: z.enum(["manual", "round_robin", "take"]),
+    /** A note was given (its text stays on the history row). */
+    memoSet: z.boolean(),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

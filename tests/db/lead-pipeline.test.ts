@@ -17,6 +17,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0057 } from "./rollback-0057";
 import { DOWN_0059, UP_0059 } from "./rollback-0059";
 import { DOWN_0060, UP_0060 } from "./rollback-0060";
+import { DOWN_0061, UP_0061 } from "./rollback-0061";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -267,9 +268,10 @@ describe("rollback of 0059 (drizzle/down/0059_lead_pipeline.sql)", () => {
 
   it("drops the column, check and grant, restores 0057's action list, and the up file restores them", async () => {
     const out = await ownerRolledBack(async (tx) => {
-      await tx.unsafe(CLEAR);
+      await tx.unsafe(CLEAR); // lead.% includes 0061's lead.assigned
       const before = await state(tx);
-      await tx.unsafe(DOWN_0060); // newest first, as `pnpm db:rollback` would: 0060, then 0059
+      await tx.unsafe(DOWN_0061); // newest first, as `pnpm db:rollback` would: 0061, 0060, then 0059
+      await tx.unsafe(DOWN_0060);
       await tx.unsafe(DOWN_0059);
       const down = await state(tx);
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`); // reach the CHECK, not the tenant policy
@@ -280,6 +282,7 @@ describe("rollback of 0059 (drizzle/down/0059_lead_pipeline.sql)", () => {
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(UP_0059);
       await tx.unsafe(UP_0060);
+      await tx.unsafe(UP_0061);
       const up = await state(tx);
       return { before, down, refused, up };
     });
