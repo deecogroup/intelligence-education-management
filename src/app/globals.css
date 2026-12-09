@@ -31,6 +31,12 @@
   --border: #e2e8f0;
   --input: #94a3b8;
   --ring: #1d4ed8;
+  --chart-1: #1d4ed8;
+  --chart-2: #0f766e;
+  --chart-3: #c2410c;
+  --chart-4: #7c3aed;
+  --chart-5: #be123c;
+  --chart-neutral: #475569;
   --radius: 0.5rem;
 }
 
@@ -59,6 +65,12 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-neutral: var(--chart-neutral);
 
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);

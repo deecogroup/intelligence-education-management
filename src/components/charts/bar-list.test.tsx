@@ -5,14 +5,12 @@ import { BarList, type BarListItem } from "./bar-list";
 const item = (key: string, value: number, href: string | null = `/x?m=${key}`): BarListItem => ({
   key,
   label: `Tháng ${key}`,
-  shortLabel: `T${key}`,
   value,
   href,
   ariaLabel: `Mở ${key}`,
   testId: `bar-${key}`,
 });
-const html = (items: BarListItem[], layout: "rows" | "columns-from-lg" = "rows") =>
-  renderToStaticMarkup(<BarList items={items} layout={layout} tone="primary" caption="Ghi danh mới" testId="chart" />);
+const html = (items: BarListItem[]) => renderToStaticMarkup(<BarList items={items} caption="Nghỉ học" testId="chart" />);
 
 describe("BarList", () => {
   it("links a non-zero bar with its aria-label and prints label and value", () => {
@@ -31,10 +29,9 @@ describe("BarList", () => {
     expect(out).toContain('data-testid="bar-1"');
     expect(out).toContain(">0<");
   });
-  it("prints a custom value text and the short label for columns", () => {
-    const out = html([{ ...item("1", 5), valueText: "5 (25%)" }], "columns-from-lg");
+  it("prints a custom value text", () => {
+    const out = html([{ ...item("1", 5), valueText: "5 (25%)" }]);
     expect(out).toContain("5 (25%)");
-    expect(out).toContain("T1");
     expect(out).toContain("<figure");
     expect(out).toContain("<figcaption");
   });

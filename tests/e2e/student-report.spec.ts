@@ -158,11 +158,17 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
   await expect(page.getByTestId("student-report-change-new")).toContainText(
     /▲ \+\d+ \(\+\d+%\) so với kỳ trước|▼ −\d+ \(−\d+%\) so với kỳ trước|= Không đổi so với kỳ trước|Kỳ trước: 0/,
   );
-  // The charts: a trend panel per measure with this month's bar, leavers by reason, both branches compared.
+  // The charts: one combined trend chart with a bar per measure for this month, a legend with all four
+  // measures shown, leavers by reason, both branches compared in one chart.
+  const trend = page.getByTestId("student-report-chart-trend");
+  await expect(trend).toBeVisible();
   for (const kind of ["new", "renewal", "returning", "left"])
     await expect(
-      page.getByTestId(`student-report-chart-trend-${kind}`),
-    ).toBeVisible();
+      trend.getByTestId(`student-report-bar-${kind}-${month}`),
+    ).toHaveCount(1);
+  const legend = page.getByTestId("student-report-legend");
+  await expect(legend.locator("[data-state]")).toHaveCount(4);
+  await expect(legend.locator('[data-state="shown"]')).toHaveCount(4);
   const bar = page.getByTestId(`student-report-bar-new-${month}`);
   expect(digits(await bar.textContent())).toBeGreaterThanOrEqual(4);
   await expect(page.getByTestId("student-report-chart-reasons")).toBeVisible();
@@ -172,15 +178,13 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
   await expect(
     page.getByRole("heading", { level: 2, name: "So sánh chi nhánh" }),
   ).toBeVisible();
-  for (const kind of ["new", "renewal", "returning", "left"]) {
-    await expect(
-      page.getByTestId(`student-report-chart-branches-${kind}`),
-    ).toBeVisible();
+  const branches = page.getByTestId("student-report-chart-branches");
+  await expect(branches).toBeVisible();
+  for (const kind of ["new", "renewal", "returning", "left"])
     for (const br of [B1, B2])
       await expect(
-        page.getByTestId(`student-report-bar-branch-${kind}-${br.id}`),
+        branches.getByTestId(`student-report-bar-branch-${kind}-${br.id}`),
       ).toHaveCount(1);
-  }
   // The data tables are folded away, and the text alternative once opened.
   const data = page.getByTestId("student-report-data");
   await expect(data).not.toHaveAttribute("open", "");
@@ -297,6 +301,7 @@ test("a chart bar is a link that opens with the keyboard", async ({
     /\/staff\/reports\/students\/list\?kind=new/,
   );
   await expect(bar).toHaveAttribute("aria-label", /Xem danh sách Ghi danh mới/);
+  await expect(bar).toHaveAttribute("title", /Xem danh sách Ghi danh mới/);
   await page.waitForLoadState("networkidle");
   await bar.focus();
   await expect(bar).toBeFocused();
@@ -305,6 +310,86 @@ test("a chart bar is a link that opens with the keyboard", async ({
     page.getByRole("heading", { level: 1, name: "Danh sách: Ghi danh mới" }),
   ).toBeVisible();
   await expect(seen(page, b1.names.new)).toHaveCount(1);
+});
+
+test("the legend hides and shows a series through the URL", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(120_000);
+  const { month } = await makeFixtures(info);
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(
+    url(baseURL, "/staff/reports/students", `?from=${month}&to=${month}`),
+  );
+  const left = page.getByTestId("student-report-legend-left");
+  await expect(left).toHaveAttribute("data-state", "shown");
+  await expect(page.getByTestId(`student-report-bar-left-${month}`)).toHaveCount(1);
+  await page.waitForLoadState("networkidle");
+  await left.click();
+  await expect(page).toHaveURL(/hide=left/);
+  await expect(page.getByTestId("student-report-legend-left")).toHaveAttribute("data-state", "hidden");
+  // Gone from both charts, still in the summary cards.
+  await expect(page.getByTestId(`student-report-bar-left-${month}`)).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid^="student-report-bar-branch-left-"]'),
+  ).toHaveCount(0);
+  await expect(page.getByTestId("student-report-bar-new-" + month)).toHaveCount(1);
+  await expect(page.getByTestId("student-report-total-left")).toBeVisible();
+  // Applying the filter keeps the toggle.
+  await page.getByRole("button", { name: "Xem báo cáo", exact: true }).click();
+  await expect(page).toHaveURL(/hide=left/);
+  await expect(page.getByTestId(`student-report-bar-left-${month}`)).toHaveCount(0);
+  // Hide two more: the last visible series is not a link.
+  await page.getByTestId("student-report-legend-renewal").click();
+  await expect(page).toHaveURL(/hide=renewal%2Cleft|hide=renewal,left/);
+  await page.getByTestId("student-report-legend-returning").click();
+  await expect(page.getByTestId("student-report-legend-returning")).toHaveAttribute("data-state", "hidden");
+  const last = page.getByTestId("student-report-legend-new");
+  await expect(last).toHaveAttribute("data-state", "shown");
+  expect(await last.evaluate((el) => el.tagName)).toBe("SPAN");
+  // Show it again: no hide in the URL once nothing is hidden.
+  for (const kind of ["left", "renewal", "returning"]) {
+    await page.getByTestId(`student-report-legend-${kind}`).click();
+    await expect(page.getByTestId(`student-report-legend-${kind}`)).toHaveAttribute("data-state", "shown");
+  }
+  await expect(page).not.toHaveURL(/hide=/);
+  await expect(page.getByTestId(`student-report-bar-left-${month}`)).toHaveCount(1);
+});
+
+test("the combined trend chart fits the viewport and keeps a month's bars on one line", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(120_000);
+  const { month } = await makeFixtures(info);
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(
+    url(baseURL, "/staff/reports/students", `?from=${addMonth(month, -11)}&to=${month}`),
+  );
+  const trend = page.getByTestId("student-report-chart-trend");
+  await expect(trend).toBeVisible();
+  expect(
+    await trend.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(0);
+  await noOverflow(page);
+  const bars = ["new", "renewal", "returning", "left"].map((k) =>
+    page.getByTestId(`student-report-bar-${k}-${month}`),
+  );
+  if (isDesktop(info)) {
+    const bottoms: number[] = [];
+    for (const b of bars) {
+      const box = await b.boundingBox();
+      bottoms.push(Math.round(box!.y + box!.height));
+    }
+    expect(new Set(bottoms).size).toBe(1);
+  } else {
+    // Phone: every cell names its series in text and is a comfortable tap target.
+    for (const [i, label] of ["Mới", "Gia hạn", "Quay lại", "Nghỉ"].entries()) {
+      await expect(bars[i]).toContainText(label);
+      expect((await bars[i].boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  }
 });
 
 test("AC3: the Excel download has the file name pattern, the three sheets and no amounts, and is audited", async ({
@@ -393,7 +478,7 @@ for (const [role, own] of [
     ).toBeGreaterThanOrEqual(2);
     // One branch: the charts are there, the branch comparison is not, and no amounts anywhere.
     await expect(
-      page.getByTestId("student-report-chart-trend-new"),
+      page.getByTestId("student-report-chart-trend"),
     ).toBeVisible();
     await expect(
       page.locator('[data-testid^="student-report-chart-branches-"]'),
@@ -491,7 +576,7 @@ test("the owner's branch filter limits the summary to one branch; a malformed li
   await expect(page.locator("#student-report-branch")).toHaveValue(B1.id);
   // One branch picked: the branch comparison is hidden, the trend stays.
   await expect(
-    page.getByTestId("student-report-chart-trend-new"),
+    page.getByTestId("student-report-chart-trend"),
   ).toBeVisible();
   await expect(
     page.locator('[data-testid^="student-report-chart-branches-"]'),

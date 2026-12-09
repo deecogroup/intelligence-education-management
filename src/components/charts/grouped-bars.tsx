@@ -1,0 +1,106 @@
+import Link from "next/link";
+import type { CSSProperties } from "react";
+import { cn } from "@/lib/utils";
+import { COLOR_CLASS, PATTERN_CLASS, type ChartColor, type ChartPattern } from "./chart-style";
+import { barPercent } from "./scale";
+import { SeriesSwatch } from "./series-swatch";
+
+// Server-rendered grouped bar chart (ADR 0014 amendment 1, issue #300): groups (months or branches)
+// each holding one bar per visible series. Every non-zero bar is a real link; label and value are
+// always text, so colour is never the only cue (patterns and a direct label on phones). Below lg both
+// layouts are a list of groups with a labelled mini bar per series; from lg up "columns-from-lg"
+// draws vertical columns per group and "rows" one thin horizontal bar per series.
+export type { ChartColor, ChartPattern };
+export { SeriesSwatch };
+
+export type ChartSeries = { key: string; label: string; shortLabel: string; color: ChartColor; pattern: ChartPattern };
+export type ChartCell = { seriesKey: string; value: number; href: string | null; ariaLabel: string; testId: string };
+export type ChartGroup = { key: string; label: string; shortLabel?: string; cells: ChartCell[] };
+
+/** Values are printed above desktop columns only while the chart stays sparse. */
+const MAX_PRINTED_VALUES = 48;
+
+export function GroupedBars({
+  series,
+  groups,
+  layout,
+  caption,
+  testId,
+}: {
+  series: ChartSeries[];
+  groups: ChartGroup[];
+  layout: "columns-from-lg" | "rows";
+  caption: string;
+  testId: string;
+}) {
+  const max = Math.max(0, ...groups.flatMap((g) => g.cells.map((c) => c.value)));
+  const columns = layout === "columns-from-lg";
+  const printValues = !columns || groups.length * series.length <= MAX_PRINTED_VALUES;
+  const bySeries = new Map(series.map((s) => [s.key, s]));
+  return (
+    <figure className="min-w-0 rounded-lg border p-3" data-testid={testId}>
+      <figcaption className="mb-2 text-sm font-semibold">{caption}</figcaption>
+      <ol className={cn("flex flex-col gap-3", columns ? "lg:h-60 lg:flex-row lg:gap-2" : "lg:gap-2")}>
+        {groups.map((group) => (
+          <li key={group.key} className={cn("flex min-w-0 flex-col gap-1", columns ? "lg:h-full lg:flex-1" : "lg:grid lg:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] lg:items-center lg:gap-3")}>
+            <span className={cn("text-sm font-medium break-words", columns && "lg:order-2 lg:text-center lg:text-xs lg:font-normal")}>
+              <span className={cn(columns && "lg:hidden")}>{group.label}</span>
+              {columns ? <span className="hidden lg:inline">{group.shortLabel ?? group.label}</span> : null}
+            </span>
+            <div
+              className={cn(
+                "grid grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))] gap-1",
+                columns ? "lg:flex lg:min-h-0 lg:flex-1 lg:items-stretch lg:gap-px" : "lg:flex lg:flex-col lg:gap-0.5",
+              )}
+            >
+              {group.cells.map((cell) => {
+                const s = bySeries.get(cell.seriesKey);
+                if (!s) return null;
+                const style = { "--bar": `${barPercent(cell.value, max)}%` } as CSSProperties;
+                const inner = (
+                  <>
+                    <span className={cn("col-span-2 flex min-w-0 items-center gap-1 text-xs lg:col-span-1", columns ? "lg:hidden" : "lg:order-1 lg:text-sm")}>
+                      <span className="flex shrink-0 items-center">
+                        <SeriesSwatch color={s.color} pattern={s.pattern} />
+                      </span>
+                      <span className="truncate">{s.shortLabel}</span>
+                    </span>
+                    <span
+                      className={cn(
+                        "max-lg:col-start-2 max-lg:row-start-2 text-right text-sm font-medium tabular-nums",
+                        columns ? (printValues ? "lg:order-1 lg:text-center lg:text-[10px] lg:leading-none" : "lg:hidden") : "lg:order-3 lg:w-12",
+                      )}
+                    >
+                      {cell.value}
+                    </span>
+                    <span className={cn("max-lg:col-start-1 max-lg:row-start-2 flex h-2 min-w-0 items-center", columns ? "lg:order-2 lg:h-auto lg:min-h-0 lg:flex-1 lg:items-end" : "lg:order-2 lg:h-3")}>
+                      <span
+                        aria-hidden
+                        className={cn("block h-2 w-[var(--bar)] rounded-sm", COLOR_CLASS[s.color], PATTERN_CLASS[s.pattern], columns ? "lg:h-[var(--bar)] lg:w-full" : "lg:h-3")}
+                        style={style}
+                      />
+                    </span>
+                  </>
+                );
+                const base = cn(
+                  "grid min-h-touch min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center max-lg:items-center gap-x-1 gap-y-0.5 rounded-md px-1",
+                  columns ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:justify-end lg:gap-0.5 lg:px-0" : "lg:grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] lg:items-center lg:gap-x-2 lg:min-h-8",
+                );
+                const common = { "aria-label": cell.ariaLabel, title: cell.ariaLabel, "data-testid": cell.testId, "data-series": cell.seriesKey } as const;
+                return cell.href && cell.value > 0 ? (
+                  <Link key={cell.seriesKey} href={cell.href} {...common} className={cn(base, "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none")}>
+                    {inner}
+                  </Link>
+                ) : (
+                  <span key={cell.seriesKey} {...common} role="img" className={cn(base, "text-muted-foreground")}>
+                    {inner}
+                  </span>
+                );
+              })}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </figure>
+  );
+}

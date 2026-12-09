@@ -105,6 +105,7 @@ async function StudentReportContent({ searchParams }: Pick<PageProps<"/staff/rep
             </select>
           </div>
         ))}
+        {params.hidden.length > 0 ? <input type="hidden" name="hide" value={params.hidden.join(",")} /> : null}
         <div className="col-span-2 flex items-end gap-2 lg:col-span-1">
           <Button type="submit">{t("filters.apply")}</Button>
         </div>
@@ -129,6 +130,7 @@ async function StudentReportContent({ searchParams }: Pick<PageProps<"/staff/rep
         selectedBranchId={params.branchId}
         selectedBranchName={params.branchId ? (branches.find((b) => b.id === params.branchId)?.name ?? null) : null}
         showBranch={showBranch}
+        hidden={params.hidden}
       />
     </div>
   );

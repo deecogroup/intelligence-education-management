@@ -18,6 +18,15 @@ describe("parseStudentReportParams", () => {
   });
 });
 
+describe("hide", () => {
+  it("is parsed against the registry and round-trips through the query", () => {
+    expect(parseStudentReportParams({ hide: "left,bogus" }, NOW).hidden).toEqual(["left"]);
+    expect(parseStudentReportParams({}, NOW).hidden).toEqual([]);
+    expect(studentReportQuery({ from: "2026-01", hide: ["renewal", "left"] })).toBe("?from=2026-01&hide=renewal%2Cleft");
+    expect(studentReportQuery({ hide: [] })).toBe("");
+  });
+});
+
 describe("parseStudentReportListParams", () => {
   it("needs a known kind", () => {
     expect(parseStudentReportListParams({}, NOW)).toMatchObject({ kind: null, problem: true });

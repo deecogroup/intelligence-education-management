@@ -5,6 +5,7 @@ import type { StudentReportKind } from "@/db/schema";
 import type { StudentReport, StudentReportFigures } from "@/features/student-reports/model";
 import { REASON_ORDER } from "@/features/student-reports/model";
 import { studentReportListQuery, type LeavingReasonKey } from "@/features/student-reports/params";
+import { STUDENT_REPORT_SERIES } from "@/features/student-reports/series";
 
 // Reports > Students (issue #169): two small tables per month and branch (enrolments; leavers with
 // reasons), so none needs a horizontal scroll at 1280 px; a table from lg up and one card per row
@@ -28,17 +29,14 @@ export function StudentReportTables({ report, from, to, selectedBranchId, showBr
     {
       id: "enrolments",
       title: t("sections.enrolments"),
-      cols: [
-        { key: "new", label: t("columns.new"), kind: "new", value: (f) => f.newCount },
-        { key: "renewal", label: t("columns.renewal"), kind: "renewal", value: (f) => f.renewalCount },
-        { key: "returning", label: t("columns.returning"), kind: "returning", value: (f) => f.returningCount },
-      ],
+      // Count columns come from the series registry (every measure except leavers, shown below).
+      cols: STUDENT_REPORT_SERIES.filter((x) => x.kind !== "left").map((x): Col => ({ key: x.kind, label: t(`columns.${x.kind}`), kind: x.listKind, value: x.value })),
     },
     {
       id: "leavers",
       title: t("sections.leavers"),
       cols: [
-        { key: "left", label: t("columns.left"), kind: "left", value: (f) => f.leftCount },
+        ...STUDENT_REPORT_SERIES.filter((x) => x.kind === "left").map((x): Col => ({ key: x.kind, label: t(`columns.${x.kind}`), kind: x.listKind, value: x.value })),
         ...REASON_ORDER.map((r): Col => ({ key: `reason-${r}`, label: t(`reasons.${r}`), kind: "left", reason: r, value: (f) => f.leftByReason[r] })),
       ],
     },

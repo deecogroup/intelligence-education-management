@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { meetsAA } from "./contrast";
+import { contrastRatio, hueOf, meetsAA } from "./contrast";
 import {
   DEFAULT_COLORS,
   resolveTheme,
@@ -98,5 +98,28 @@ describe("resolveTheme", () => {
     for (const token of THEME_TOKENS) {
       expect(css, token).toContain(`--${token}: ${DEFAULT_COLORS[token]};`);
     }
+  });
+
+  const CHART_TOKENS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "chart-neutral"] as const;
+
+  it("gives every chart color 3:1 on the background and keeps them distinct", () => {
+    const primaries = [null, "#0f766e", "#f97316", "#808080", "#ffff99", "#000000", "#e11d48", "#7c3aed", "#a16207"];
+    for (const primaryColor of primaries) {
+      const colors = resolveTheme({ primaryColor }).colors;
+      for (const token of CHART_TOKENS) {
+        expect(contrastRatio(colors[token], colors.background), `${token} for ${primaryColor}`).toBeGreaterThanOrEqual(3);
+      }
+      expect(new Set(CHART_TOKENS.map((t) => colors[t])).size, `distinct for ${primaryColor}`).toBe(CHART_TOKENS.length);
+    }
+  });
+
+  it("uses the primary text color as chart-1 and skips hues close to it", () => {
+    const teal = resolveTheme({ primaryColor: "#0f766e" }).colors;
+    expect(teal["chart-1"]).toBe(teal["primary-text"]);
+    for (const token of ["chart-2", "chart-3", "chart-4", "chart-5"] as const) {
+      const d = Math.abs(hueOf(teal[token]) - hueOf(teal["primary-text"]));
+      expect(Math.min(d, 360 - d), token).toBeGreaterThanOrEqual(25);
+    }
+    expect(DEFAULT_COLORS["chart-2"]).toBe("#0f766e");
   });
 });

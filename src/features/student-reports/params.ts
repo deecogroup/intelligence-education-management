@@ -3,6 +3,9 @@
 import { LEAVING_REASONS, STUDENT_REPORT_KINDS, type LeavingReason, type StudentReportKind } from "@/db/schema";
 import { addMonths, monthsBetween, parseCashParams, type CashReportParams } from "@/features/finance-reports/cash-params";
 
+import type { FigureKind } from "./model";
+import { parseHiddenSeries } from "./series";
+
 export { addMonths, monthsBetween };
 export { monthBounds } from "@/features/finance-reports/cash-params";
 export { monthOf, reportMonths } from "@/features/finance-reports/params";
@@ -13,10 +16,13 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 export type LeavingReasonKey = LeavingReason | "none";
 export const LEAVING_REASON_KEYS: readonly LeavingReasonKey[] = [...LEAVING_REASONS, "none"];
 
-export type StudentReportParams = CashReportParams;
-export const parseStudentReportParams = parseCashParams;
+/** The cash report's range and branch, plus the series hidden from the charts (`hide=`, issue #300; the export and the list ignore it). */
+export type StudentReportParams = CashReportParams & { hidden: FigureKind[] };
+export function parseStudentReportParams(raw: Raw, currentMonth: string): StudentReportParams {
+  return { ...parseCashParams(raw, currentMonth), hidden: parseHiddenSeries(raw.hide) };
+}
 
-export type StudentReportListParams = StudentReportParams & {
+export type StudentReportListParams = CashReportParams & {
   kind: StudentReportKind | null;
   /** One month of the range; null = the whole range. */
   month: string | null;
@@ -38,11 +44,12 @@ export function parseStudentReportListParams(raw: Raw, currentMonth: string): St
   return { ...base, kind, month, leavingReason: kind === "left" ? reason : null, problem };
 }
 
-export function studentReportQuery(p: { branchId?: string | null; from?: string | null; to?: string | null }): string {
+export function studentReportQuery(p: { branchId?: string | null; from?: string | null; to?: string | null; hide?: readonly FigureKind[] }): string {
   const s = new URLSearchParams();
   if (p.branchId) s.set("branch", p.branchId);
   if (p.from) s.set("from", p.from);
   if (p.to) s.set("to", p.to);
+  if (p.hide && p.hide.length > 0) s.set("hide", p.hide.join(","));
   const out = s.toString();
   return out ? `?${out}` : "";
 }

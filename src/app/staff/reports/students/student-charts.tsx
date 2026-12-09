@@ -2,18 +2,20 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { BarList, type BarListItem } from "@/components/charts/bar-list";
+import { GroupedBars, SeriesSwatch, type ChartGroup, type ChartSeries } from "@/components/charts/grouped-bars";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { StudentReportKind } from "@/db/schema";
 import { branchTotals, figureChanges, REASON_ORDER, type FigureKind, type StudentReport, type StudentReportFigures } from "@/features/student-reports/model";
 import { studentReportListQuery, type LeavingReasonKey } from "@/features/student-reports/params";
+import { STUDENT_REPORT_SERIES, visibleSeries, type StudentReportSeries } from "@/features/student-reports/series";
+import { SeriesLegend } from "./series-legend";
 import { StudentReportTables } from "./student-tables";
 
 // Reports > Students (issue #300, ADR 0014): chart-first view. Summary cards with the change against
-// the previous period, a monthly trend per measure, leavers by reason, a branch comparison (several
-// branches only) and, folded away, the data tables as the text alternative. Server component, no
-// client state; every figure and bar opens the student list behind it. No money anywhere.
-const KINDS: readonly FigureKind[] = ["new", "renewal", "returning", "left"];
-const countOf = (f: StudentReportFigures, k: FigureKind) => (k === "new" ? f.newCount : k === "renewal" ? f.renewalCount : k === "returning" ? f.returningCount : f.leftCount);
+// the previous period, one combined monthly chart with every measure as a series (ADR 0014
+// amendment 1; the series come from the registry), leavers by reason, a combined branch comparison
+// (several branches only) and, folded away, the data tables as the text alternative. Server
+// component, no client state; every figure and bar opens the student list behind it. No money anywhere.
 const LIST = "/staff/reports/students/list";
 
 export function StudentReportCharts({
@@ -27,6 +29,7 @@ export function StudentReportCharts({
   selectedBranchId,
   selectedBranchName,
   showBranch,
+  hidden,
 }: {
   report: StudentReport;
   previousTotal: StudentReportFigures;
@@ -38,6 +41,7 @@ export function StudentReportCharts({
   selectedBranchId: string | null;
   selectedBranchName: string | null;
   showBranch: boolean;
+  hidden: readonly FigureKind[];
 }) {
   const t = useTranslations("studentReport");
   const monthText = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
@@ -45,7 +49,9 @@ export function StudentReportCharts({
   const href = (kind: StudentReportKind, extra: { month?: string; reason?: LeavingReasonKey; branchId?: string | null } = {}) =>
     `${LIST}${studentReportListQuery({ kind, month: extra.month, leavingReason: extra.reason, branchId: extra.branchId === undefined ? selectedBranchId : extra.branchId, from, to })}`;
   const tot = report.total;
-  const hasData = KINDS.some((k) => countOf(tot, k) > 0);
+  const hasData = STUDENT_REPORT_SERIES.some((s) => s.value(tot) > 0);
+  const shown = visibleSeries(hidden);
+  const chartSeries: ChartSeries[] = shown.map((s) => ({ key: s.kind, label: t(`totals.${s.kind}`), shortLabel: t(`charts.seriesShort.${s.kind}`), color: s.color, pattern: s.pattern }));
   const changes = figureChanges(tot, previousTotal);
   const allBranches = t("allBranches");
   const scopeName = selectedBranchName ?? allBranches;
@@ -70,21 +76,25 @@ export function StudentReportCharts({
     );
   };
 
-  const trendItems = (k: FigureKind): BarListItem[] =>
-    report.combined.map((c, i) => {
-      const [y, m] = c.month.split("-");
-      const withYear = i === 0 || m === "01";
-      const n = countOf(c, k);
-      return {
-        key: c.month,
-        label: monthText(c.month),
-        shortLabel: t(withYear ? "charts.monthTinyYear" : "charts.monthTiny", { month: Number(m), year: y.slice(2) }),
-        value: n,
-        href: href(k, { month: c.month }),
-        ariaLabel: t("openList", { kind: t(`kinds.${k}`), month: monthText(c.month), branch: scopeName, count: n }),
-        testId: `student-report-bar-${k}-${c.month}`,
-      };
-    });
+  const trendGroups: ChartGroup[] = report.combined.map((c, i) => {
+    const [y, m] = c.month.split("-");
+    const withYear = i === 0 || m === "01";
+    return {
+      key: c.month,
+      label: monthText(c.month),
+      shortLabel: t(withYear ? "charts.monthTinyYear" : "charts.monthTiny", { month: Number(m), year: y.slice(2) }),
+      cells: shown.map((s) => {
+        const n = s.value(c);
+        return {
+          seriesKey: s.kind,
+          value: n,
+          href: href(s.listKind, { month: c.month }),
+          ariaLabel: t("openList", { kind: t(`kinds.${s.kind}`), month: monthText(c.month), branch: scopeName, count: n }),
+          testId: `student-report-bar-${s.kind}-${c.month}`,
+        };
+      }),
+    };
+  });
 
   const reasonItems: BarListItem[] = REASON_ORDER.map((r) => {
     const n = tot.leftByReason[r];
@@ -100,18 +110,20 @@ export function StudentReportCharts({
     };
   });
 
-  const branchItems = (k: FigureKind): BarListItem[] =>
-    branchTotalsList.map((b) => {
-      const n = countOf(b, k);
+  const branchGroups: ChartGroup[] = branchTotalsList.map((b) => ({
+    key: b.branchId,
+    label: b.branchName,
+    cells: shown.map((s) => {
+      const n = s.value(b);
       return {
-        key: b.branchId,
-        label: b.branchName,
+        seriesKey: s.kind,
         value: n,
-        href: href(k, { branchId: b.branchId }),
-        ariaLabel: t("openList", { kind: t(`kinds.${k}`), month: t("period", { from: shortMonth(from), to: shortMonth(to) }), branch: b.branchName, count: n }),
-        testId: `student-report-bar-branch-${k}-${b.branchId}`,
+        href: href(s.listKind, { branchId: b.branchId }),
+        ariaLabel: t("openList", { kind: t(`kinds.${s.kind}`), month: t("period", { from: shortMonth(from), to: shortMonth(to) }), branch: b.branchName, count: n }),
+        testId: `student-report-bar-branch-${s.kind}-${b.branchId}`,
       };
-    });
+    }),
+  }));
 
   return (
     <>
@@ -119,16 +131,20 @@ export function StudentReportCharts({
         <h2 id="student-report-summary-title" className="text-lg font-semibold">
           {t("charts.summaryTitle")}
         </h2>
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {KINDS.map((k) => {
-            const n = countOf(tot, k);
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
+          {STUDENT_REPORT_SERIES.map((sr: StudentReportSeries) => {
+            const k = sr.kind;
+            const n = sr.value(tot);
             return (
               <div key={k} className="min-w-0 rounded-lg border p-3">
-                <dt className="text-xs text-muted-foreground">{t(`totals.${k}`)}</dt>
+                <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <SeriesSwatch color={sr.color} pattern={sr.pattern} />
+                  {t(`totals.${k}`)}
+                </dt>
                 <dd className="mt-1 text-2xl font-semibold tabular-nums">
                   {n > 0 ? (
                     <Link
-                      href={href(k)}
+                      href={href(sr.listKind)}
                       aria-label={t("openList", { kind: t(`kinds.${k}`), month: t("period", { from: shortMonth(from), to: shortMonth(to) }), branch: scopeName, count: n })}
                       data-testid={`student-report-summary-link-${k}`}
                       className="inline-flex min-h-touch items-center rounded-md underline underline-offset-4 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8"
@@ -162,11 +178,8 @@ export function StudentReportCharts({
             <h2 id="student-report-trend-title" className="text-lg font-semibold">
               {t("charts.trendTitle")}
             </h2>
-            <div className="grid gap-4 lg:grid-cols-2">
-              {KINDS.map((k) => (
-                <BarList key={k} items={trendItems(k)} layout="columns-from-lg" tone={k === "left" ? "neutral" : "primary"} caption={t(`totals.${k}`)} testId={`student-report-chart-trend-${k}`} />
-              ))}
-            </div>
+            <SeriesLegend hidden={hidden} branchId={selectedBranchId} from={from} to={to} />
+            <GroupedBars series={chartSeries} groups={trendGroups} layout="columns-from-lg" caption={t("charts.trendCaption")} testId="student-report-chart-trend" />
           </section>
 
           <section aria-labelledby="student-report-reasons-title" className="flex flex-col gap-3" data-testid="student-report-reasons">
@@ -174,7 +187,7 @@ export function StudentReportCharts({
               {t("sections.leavers")}
             </h2>
             <div className="lg:max-w-3xl">
-              <BarList items={reasonItems} layout="rows" tone="neutral" caption={t("totals.left")} testId="student-report-chart-reasons" />
+              <BarList items={reasonItems} caption={t("totals.left")} testId="student-report-chart-reasons" />
             </div>
           </section>
 
@@ -183,11 +196,7 @@ export function StudentReportCharts({
               <h2 id="student-report-branches-title" className="text-lg font-semibold">
                 {t("charts.branchesTitle")}
               </h2>
-              <div className="grid gap-4 lg:grid-cols-2">
-                {KINDS.map((k) => (
-                  <BarList key={k} items={branchItems(k)} layout="rows" tone={k === "left" ? "neutral" : "primary"} caption={t(`totals.${k}`)} testId={`student-report-chart-branches-${k}`} />
-                ))}
-              </div>
+              <GroupedBars series={chartSeries} groups={branchGroups} layout="rows" caption={t("charts.branchesCaption")} testId="student-report-chart-branches" />
             </section>
           ) : null}
         </>
