@@ -5,9 +5,9 @@
  * script refuses while commission_rule.* audit entries exist, so they are cleared first (owner
  * role, inside the test's rolled-back transaction). 0059 (lead pipeline, #108) comes after it and
  * is rolled back before it: ROLLBACK_0057 runs ROLLBACK_0059 (tests/db/rollback-0059.ts, which rolls
- * 0070, 0068, 0067, 0064, 0063, 0061 and 0060 back first) first. A test that re-applies UP_0057 to get back to
+ * 0072, 0070, 0068, 0067, 0064, 0063, 0061 and 0060 back first) first. A test that re-applies UP_0057 to get back to
  * the state before re-applies UP_0059, then UP_0060 (tests/db/rollback-0060.ts: 0060, 0061, 0063,
- * 0064, 0067, 0068, then 0070) after it.
+ * 0064, 0067, 0068, 0070, then 0072) after it.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -22,5 +22,5 @@ export const CLEAR_0057 = [
 ].join("\n");
 export const DOWN_0057 = readFileSync(path.join(DIR, "down", "0057_commission_rule_preview.sql"), "utf8");
 export const UP_0057 = readFileSync(path.join(DIR, "0057_commission_rule_preview.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059 (entries and notes cleared), then 0057 (entries cleared). */
+/** Newest first: 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059 (entries and notes cleared), then 0057 (entries cleared). */
 export const ROLLBACK_0057 = `${ROLLBACK_0059}\n${CLEAR_0057}\n${DOWN_0057}`;

@@ -91,6 +91,11 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "renewal.closed",
         "renewal.contacted",
         "renewal.updated",
+        // 0072 (#153): statements carry commission totals (commission family).
+        "commission_statement.built",
+        "commission_statement.discarded",
+        "commission_statement.approved",
+        "commission_statement.exported",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();

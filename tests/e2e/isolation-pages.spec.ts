@@ -6,7 +6,7 @@ import { sectionSegments, type ShellKind } from "../../src/components/shells/nav
 import { can, type PermissionContext } from "../../src/lib/permissions/map";
 import { staffSectionPermission, type SectionPermission } from "../../src/lib/permissions/sections";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { auditMarker, deniedEntriesTagged, newEntries, receiptOfEnrolment, SEED, seedUser } from "./db";
+import { auditMarker, deniedEntriesTagged, ensureStatementFixture, newEntries, receiptOfEnrolment, SEED, seedUser } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
 
 // Tenant-isolation and permission suite for staff and teacher pages (issue #7 AC3, AC4).
@@ -67,6 +67,11 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/commission": { action: "read", resource: "commission" },
   // Unassigned payments (issue #152 AC4): owner, branch managers and accountants; sales, HR and teachers are refused.
   "/staff/commission/unassigned": { action: "read", resource: "commission_unassigned" },
+  // Commission statements (issue #153): owner, branch managers, accountants and sales (own approved); HR and teachers are refused.
+  "/staff/commission/statements": { action: "read", resource: "commission_statements" },
+  "/staff/commission/statements/[statementId]": { action: "read", resource: "commission_statements" },
+  // Approvals (issue #153): the owner only.
+  "/staff/commission/approvals": { action: "read", resource: "commission_statement_approval" },
   "/staff/courses/[courseId]/syllabus": { action: "read", resource: "courses" },
   // Renewal list and a course's renewal rule (issue #127): owner, branch managers, sales and the accountant
   // (read; only owner and branch managers set rules); HR and teachers are refused (AC5).
@@ -90,6 +95,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
 
 /** The branch-1 seed enrolment with a two-instalment schedule and one payment (#72, #83). */
 const RECEIPT_PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
+const STATEMENT_PLACEHOLDER = "00000000-0000-4000-8000-000000000001";
 const PAID1 = SEED.A.records.enrolments.find((e) => e.id === SEED.A.records.payments.find((p) => p.branchId === SEED.A.branches[0].id)!.enrolmentId)!;
 const TN1A = SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!;
 const TN1A_SESSION = SEED.A.records.schedule.sessions.find((s) => s.classId === TN1A.id)!;
@@ -122,6 +128,9 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   "/staff/students/[studentId]/enrolments/[enrolmentId]/registration-form": [PAID1.studentId, PAID1.id],
   // The seeded receipt's id is only known from the database: the placeholder is replaced before the tests run.
   "/staff/receipts/[receiptId]": RECEIPT_PLACEHOLDER,
+  // An approved statement of branch 1 (issue #153), also made by the database helper before the tests run: sales
+  // (branch 2) get the 404 page for it, the other office roles open it.
+  "/staff/commission/statements/[statementId]": STATEMENT_PLACEHOLDER,
 };
 
 type StaffPage = { path: string; permission: SectionPermission; shell: ShellKind };
@@ -175,7 +184,8 @@ function discoverPages(shell: "staff" | "teacher"): Discovery {
 const STAFF = discoverPages("staff");
 test.beforeAll(async () => {
   const { id } = await receiptOfEnrolment(SEED.A, PAID1.id);
-  for (const p of STAFF.pages) p.path = p.path.replace(RECEIPT_PLACEHOLDER, id);
+  const statementId = await ensureStatementFixture(SEED.A, SEED.A.branches[0].id);
+  for (const p of STAFF.pages) p.path = p.path.replace(RECEIPT_PLACEHOLDER, id).replace(STATEMENT_PLACEHOLDER, statementId);
 });
 const TEACHER = discoverPages("teacher");
 const desktopOnly = (info: TestInfo) => test.skip(info.project.name !== "desktop", "runs once (desktop project)");
