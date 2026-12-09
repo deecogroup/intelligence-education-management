@@ -19,7 +19,7 @@ import {
 } from "@/features/students/service";
 import { createEnrolment } from "@/features/enrolments/service";
 import { savePaymentSchedule } from "@/features/payment-schedules/service";
-import { runThenSyncOverdue } from "@/features/follow-ups/after-payment";
+import { inputEnrolment, runThenSyncOverdue } from "@/features/follow-ups/after-payment";
 import { correctEnrolmentPayment, recordEnrolmentPayment, voidEnrolmentPayment } from "@/features/payments/service";
 import { decideEnrolmentRefund, markStudentLeft, proposeEnrolmentRefund, requestEnrolmentRefund } from "@/features/refunds/service";
 import { cancelPause, changePauseEnd, endPauseToday, pauseEnrolment } from "@/features/pauses/service";
@@ -42,11 +42,12 @@ async function run<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
 }
 
 /**
- * Like run(), for the payment commands (issue #118 AC5, issue #257 AC1): once the command has
- * succeeded, the overdue sync of the enrolments it changed runs in a savepoint of the same
- * transaction, as the signed-in user (sales too), so an open overdue task closes at once when the
- * payment clears the overdue amount (and opens again after a void). Only those enrolments, no
- * tenant-wide lock. A failure there never undoes the payment: the daily job does the same work.
+ * Like run(), for the commands that change what an enrolment owes or when (issue #118 AC5, issue
+ * #257 AC1): payments, voids, corrections, refunds, transfers, schedule edits and pauses. Once the
+ * command has succeeded, the overdue sync of the enrolments it changed runs in a savepoint of the
+ * same transaction, as the signed-in user (sales too), so an open overdue task closes at once when
+ * the enrolment is no longer overdue (and opens again when it is). Only those enrolments, no
+ * tenant-wide lock. A failure there never undoes the command: the daily job does the same work.
  */
 async function runPayment<T>(command: Command<T>, input: unknown, enrolmentIds: (value: T) => readonly string[]): Promise<Result<T>> {
   return handleStaffAction(async () => {
@@ -57,13 +58,6 @@ async function runPayment<T>(command: Command<T>, input: unknown, enrolmentIds: 
     });
   });
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** The `enrolmentId` of an input the command accepted (it validated it), else none. */
-const inputEnrolment = (input: unknown): string[] => {
-  const v = typeof input === "object" && input !== null ? (input as { enrolmentId?: unknown }).enrolmentId : undefined;
-  return typeof v === "string" && UUID.test(v) ? [v.toLowerCase()] : [];
-};
 
 export async function createStudentAction(input: unknown) {
   return run(createStudent, input);
@@ -113,9 +107,12 @@ export async function deleteAbsenceAction(input: unknown) {
   return run(deleteAbsence, input);
 }
 
-/** Issue #83: save an enrolment's payment schedule (the whole schedule, with the loaded stamp). */
+/**
+ * Issue #83: save an enrolment's payment schedule (the whole schedule, with the loaded stamp).
+ * New due dates can make the enrolment overdue or no longer overdue: its overdue task follows (#257).
+ */
 export async function savePaymentScheduleAction(input: unknown) {
-  return run(savePaymentSchedule, input);
+  return runPayment(savePaymentSchedule, input, () => inputEnrolment(input));
 }
 
 /**
@@ -151,7 +148,11 @@ export async function refundProposalAction(input: unknown) {
   return run(proposeEnrolmentRefund, input);
 }
 
-/** Issue #121 AC4: the refund ended the student's last enrolment; mark the student as left with a reason. */
+/**
+ * Issue #121 AC4: the refund ended the student's last enrolment; mark the student as left with a
+ * reason. No overdue sync: it changes the student only (refused while an enrolment is active) and
+ * no money row; the refund that ended the enrolment already synced it.
+ */
 export async function markStudentLeftAction(input: unknown) {
   return run(markStudentLeft, input);
 }
@@ -175,22 +176,26 @@ export async function placementClassesAction(input: unknown) {
   return run(listPlacementClasses, input);
 }
 
-/** Issue #123: pause an enrolment from and to a date, with a reason (owner and branch managers; longer than the limit is the owner's). */
+/**
+ * Issue #123: pause an enrolment from and to a date, with a reason (owner and branch managers;
+ * longer than the limit is the owner's). Pauses move the enrolment's schedule, so this and the
+ * three pause changes below sync its overdue task afterwards (#257).
+ */
 export async function pauseEnrolmentAction(input: unknown) {
-  return run(pauseEnrolment, input);
+  return runPayment(pauseEnrolment, input, (v) => [v.enrolmentId]);
 }
 
 /** Issue #123: a new end date for a pause, longer or shorter. */
 export async function changePauseEndAction(input: unknown) {
-  return run(changePauseEnd, input);
+  return runPayment(changePauseEnd, input, (v) => [v.enrolmentId]);
 }
 
 /** Issue #123: cancel a pause (it stays in the list as cancelled). */
 export async function cancelPauseAction(input: unknown) {
-  return run(cancelPause, input);
+  return runPayment(cancelPause, input, (v) => [v.enrolmentId]);
 }
 
 /** Issue #123: end a pause today (the student is expected again from today). */
 export async function endPauseTodayAction(input: unknown) {
-  return run(endPauseToday, input);
+  return runPayment(endPauseToday, input, (v) => [v.enrolmentId]);
 }

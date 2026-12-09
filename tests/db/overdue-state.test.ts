@@ -656,6 +656,112 @@ describe("concurrency: no tenant-wide lock (#257 AC1)", () => {
   });
 });
 
+describe("lock-table use: bulk writes take no advisory lock per new enrolment (#257 review B1)", () => {
+  const advisory = async (tx: Tx) =>
+    (await one<{ n: number }>(tx, sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()`)).n;
+
+  it("an import of 1,500 enrolments with prices in 500-row batches holds no advisory lock per enrolment and leaves no drift", async () => {
+    const out = await inRollback(seeded("owner"), async (tx) => {
+      const owner = seeded("owner").userId;
+      const [{ student_id, course_id }] = await rows<{ student_id: string; course_id: string }>(
+        tx,
+        sql`select e.student_id, e.course_id from enrolment e where e.branch_id = ${B1} and e.status = 'active' order by e.id limit 1`,
+      );
+      const [job] = await rows<{ id: string }>(
+        tx,
+        sql`insert into import_job (tenant_id, branch_id, created_by, kind, file_key, file_name, headers, total_rows, status)
+            values (${A.id}, ${B1}, ${owner}, 'enrolments', 'imports/bulk.xlsx', 'bulk.xlsx', '{a}', 1500, 'validated') returning id`,
+      );
+      await tx.execute(sql`update import_job set status = 'committed' where id = ${job.id}`);
+      const before = await advisory(tx);
+      const ids: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const got = await rows<{ id: string }>(
+          tx,
+          sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, status, source, import_job_id)
+              select ${A.id}, ${B1}, ${student_id}, ${course_id}, '2025-01-06'::date + g, 'active', 'import', ${job.id}
+                from generate_series(1, 500) g
+              returning id`,
+        );
+        ids.push(...got.map((r) => r.id));
+      }
+      for (let i = 0; i < ids.length; i += 500) {
+        await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, agreed_price_vnd, created_by)
+            select ${A.id}, ${B1}, x.id, 1, 3000000, ${owner} from unnest(${`{${ids.slice(i, i + 500).join(",")}}`}::uuid[]) x(id)`);
+      }
+      const during = await advisory(tx);
+      const drifted = await drift(tx);
+      // Two of them get a schedule with an instalment already due (the schedule definer locks those two).
+      for (const id of ids.slice(0, 2)) await schedule(tx, id, [addDays(TODAY, -40), addDays(TODAY, 20)]);
+      const stored = await rows<{ enrolment_id: string; d: string }>(
+        tx,
+        sql`select enrolment_id, oldest_unpaid_due_date::text as d from enrolment_overdue_state
+             where enrolment_id = any(${`{${ids.join(",")}}`}::uuid[]) order by enrolment_id`,
+      );
+      return { before, during, drifted, stored, scheduled: ids.slice(0, 2).sort(), after: await drift(tx) };
+    });
+    expect(out.during - out.before).toBeLessThanOrEqual(2);
+    expect(out.drifted).toEqual(clean);
+    expect(out.stored).toEqual(out.scheduled.map((id) => ({ enrolment_id: id, d: addDays(TODAY, -40) })));
+    expect(out.after).toEqual(clean);
+  });
+
+  it("a payment on an existing enrolment re-takes the writer's money lock: one advisory lock per enrolment, not two", async () => {
+    const out = await inRollback(seeded("owner"), async (tx) => {
+      const free = (await unscheduled(tx)).filter((e) => e.branch_id === B1).slice(0, 3);
+      for (const e of free) await schedule(tx, e.id, [addDays(TODAY, -40), addDays(TODAY, 20)]);
+      for (const e of free) await pay(tx, e.id, 1000);
+      const keys = await one<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from pg_locks l
+             where l.locktype = 'advisory' and l.pid = pg_backend_pid()
+               and ((l.classid::bigint << 32) | l.objid::bigint) in
+                   (select hashtextextended('payment_schedule:' || ${A.id} || ':' || x, 0) & x'ffffffffffffffff'::bigint
+                      from unnest(${`{${free.map((e) => e.id).join(",")}}`}::text[]) x)`,
+      );
+      return { n: free.length, held: keys.n, total: await advisory(tx), drift: await drift(tx) };
+    });
+    expect(out.n).toBe(3);
+    expect(out.held).toBe(3);
+    expect(out.drift).toEqual(clean);
+  });
+
+  it("the backfill of section 7 takes no advisory lock and writes the state of every enrolment of both tenants", async () => {
+    const backfill = UP_0073.slice(UP_0073.indexOf("-- ===== 7. Backfill"));
+    const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+    let out = new Error("not run") as { locks: number; a: number; b: number } | Error;
+    try {
+      await s.begin(async (tx) => {
+        try {
+          await tx`alter table enrolment_overdue_state no force row level security`;
+          await tx`delete from enrolment_overdue_state`;
+          await tx.unsafe(backfill);
+          const [{ locks }] = await tx<{ locks: number }[]>`select count(*)::int as locks from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()`;
+          const counts = await tx<{ tenant_id: string; n: number }[]>`select tenant_id, count(*)::int as n from enrolment_overdue_state group by tenant_id`;
+          const n = (id: string) => counts.find((c) => c.tenant_id === id)?.n ?? 0;
+          out = { locks, a: n(A.id), b: n(B.id) };
+        } catch (e) {
+          out = e as Error;
+        }
+        throw new Rollback();
+      });
+    } catch (e) {
+      if (!(e instanceof Rollback)) throw e;
+    } finally {
+      await s.end({ timeout: 5 });
+    }
+    if (out instanceof Error) throw out;
+    expect(out.locks).toBe(0);
+    expect(out.a).toBeGreaterThan(0);
+    expect(out.b).toBeGreaterThan(0);
+    // The written state equals the rule: same count as the migrated database (checked for drift above).
+    const live = await inRollback(seeded("owner"), async (tx) =>
+      (await one<{ n: number }>(tx, sql`select count(*)::int as n from enrolment_overdue_state`)).n,
+    );
+    expect(out.a).toBe(live);
+  });
+});
+
 describe("rollback of 0073 (drizzle/down/0073_overdue_state.sql)", () => {
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });

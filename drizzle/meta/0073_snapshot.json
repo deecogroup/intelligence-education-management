@@ -5704,6 +5704,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "created_xact": {
+          "name": "created_xact",
+          "type": "xid8",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",

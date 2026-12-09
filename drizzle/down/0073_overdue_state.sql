@@ -1,6 +1,7 @@
 -- Rollback of 0073_overdue_state (#257). Applied by `pnpm db:rollback` as the owner role.
--- Drops the stored overdue state (derived data: nothing is lost), its triggers and the functions
--- added by 0073; restores verbatim app_follow_up_overdue_sync (0050, tenant-wide lock, full scan),
+-- Drops the stored overdue state (derived data: nothing is lost), its triggers, the functions
+-- added by 0073 and enrolment.created_xact (a lock-avoidance stamp, nothing else reads it);
+-- restores verbatim app_follow_up_overdue_sync (0050, tenant-wide lock, full scan),
 -- app_tuition_ledger (0044, without the overdue columns), app_tuition_ledger_rows (0067, without
 -- the 'overdue' status) and the follow_up_task policies (0050 follow_up_task_insert for every role,
 -- 0063 owner-role twins). Tasks opened or closed by 0073's functions stay as they are. After a
@@ -21,6 +22,7 @@ DROP TRIGGER transfer_amount_overdue_state_del ON transfer_amount;
 DROP TRIGGER enrolment_price_overdue_state_ins ON enrolment_price;
 DROP TRIGGER enrolment_price_overdue_state_upd ON enrolment_price;
 DROP TRIGGER enrolment_price_overdue_state_del ON enrolment_price;
+DROP TRIGGER enrolment_stamp_created_xact ON enrolment;
 DROP POLICY follow_up_task_owner_insert ON follow_up_task;
 ALTER POLICY follow_up_task_insert ON follow_up_task TO public;
 ALTER POLICY follow_up_task_owner_select ON follow_up_task
@@ -227,7 +229,10 @@ DROP FUNCTION app_follow_up_overdue_sync_enrolments(uuid[]);
 DROP FUNCTION app_follow_up_overdue_apply(uuid[], date, date);
 DROP FUNCTION app_enrolment_overdue_state_sync();
 DROP FUNCTION app_enrolment_overdue_state_refresh(uuid[], boolean);
+DROP FUNCTION app_enrolment_overdue_state_write(uuid, uuid[]);
 DROP FUNCTION app_enrolment_money_lock(uuid, uuid[], boolean);
 DROP FUNCTION app_tuition_overdue_before(date);
 DROP TABLE "enrolment_overdue_state";
 ALTER TABLE "enrolment" DROP CONSTRAINT "enrolment_tenant_id_id_branch_id_status_key";
+DROP FUNCTION app_stamp_created_xact();
+ALTER TABLE "enrolment" DROP COLUMN "created_xact";

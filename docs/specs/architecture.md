@@ -5124,8 +5124,8 @@ Journal idx 64, tag `0073_overdue_state` (`when` 1796772000000, after `0072_comm
 snapshot `0073_snapshot.json` chained after `0072_snapshot.json`; 0071 is claimed by other work).
 It touches no object 0072 changes, so its down script restores the 0050/0044/0067 bodies and the
 0063 policies unchanged; test chains roll it back first (`ROLLBACK_0072` runs `ROLLBACK_0073`). Follow-up of the #118 review: the overdue features scanned every active enrolment.
-Drizzle-visible: the table `enrolment_overdue_state` and the key `enrolment_tenant_id_id_branch_id_status_key`
-it references. No audit action changes.
+Drizzle-visible: the table `enrolment_overdue_state`, the key `enrolment_tenant_id_id_branch_id_status_key`
+it references and the column `enrolment.created_xact`. No audit action changes.
 
 - **The state.** `enrolment_overdue_state` (slice A, tuition-restricted): one row per enrolment
   with an instalment the allocation rule does not cover; `oldest_unpaid_due_date` = the due date
@@ -5153,9 +5153,20 @@ it references. No audit action changes.
   `enrolment_price` call `app_enrolment_overdue_state_sync()` (SECURITY DEFINER), which runs
   `app_enrolment_overdue_state_refresh(ids, false)` for the enrolments the statement touched:
   takes each enrolment's **money lock** (the advisory lock `'payment_schedule:<tenant>:<enrolment>'`
-  every money writer already takes, `app_enrolment_money_lock`), then recomputes in a later
-  statement (fresh snapshot: whoever held the lock before has committed), so the last refresh to
-  commit saw every earlier write. Covers recording, voiding, correcting and importing payments,
+  every money writer already takes, `app_enrolment_money_lock`; re-taking a lock the transaction
+  holds adds no lock-table entry), then recomputes in a later statement
+  (`app_enrolment_overdue_state_write`; fresh snapshot: whoever held the lock before has
+  committed), so the last refresh to commit saw every earlier write. **Enrolments inserted by the
+  current transaction take no lock** (`app_xact_wrote(enrolment.created_xact)`): no other
+  transaction can see them before commit. `enrolment.created_xact` (xid8) is stamped by the
+  trigger `enrolment_stamp_created_xact` on INSERT and kept on UPDATE; NULL for older rows (fails
+  closed: locked). `last_write_xact` would not do: it also names a transaction that only updated
+  an older, visible enrolment. Why: advisory locks share the lock table
+  (`max_locks_per_transaction` × connections, 6,400 entries by default); an enrolment import of
+  up to 10,000 rows fires the `enrolment_price` trigger per 500-row batch and would otherwise hold
+  one lock per enrolment until commit ("out of shared memory"). Bulk writes on **existing**
+  enrolments still hold one lock per enrolment, as before 0073 (the payment import and its undo
+  take them themselves; the per-enrolment sync is capped at 1000 ids per call). Covers recording, voiding, correcting and importing payments,
   import undo, schedule edits, refunds, transfers, pauses (they change schedules or end
   enrolments) and price revisions. A signed-in caller must read tuition at the branch (always
   true for a money writer); otherwise 42501 `enrolment_overdue_state_rights`. A status change
@@ -5194,20 +5205,25 @@ it references. No audit action changes.
 - **App contract.** `syncOverdueFollowUpsFor(tx, ids)` (`src/modules/records/overdue-sync.ts`,
   chunks of 1000); `syncOverdueAfterPayment(deps, ctx, enrolmentIds)` and
   `runThenSyncOverdue(deps, session, command, enrolmentIds(value), opts)` /
-  `syncOverdueSafely(...)` (`src/features/follow-ups/`): the payment Server Actions pass the
-  enrolments each command changed (record, void, correct, refund request and decision, both
-  enrolments of a transfer); the payment import's repository syncs the imported (and undone)
+  `syncOverdueSafely(...)`, `inputEnrolment(input)` (`src/features/follow-ups/after-payment.ts`):
+  the student Server Actions pass the enrolments each command changed (record, void, correct,
+  refund request and decision, both enrolments of a transfer, a saved payment schedule, a pause
+  and its end change, cancellation or early end; marking a student as left changes no enrolment
+  and syncs nothing); the payment import's repository syncs the imported (and undone)
   enrolments. Audited as before (`follow_up_task.created` / `.closed`, actor the user).
   `listOverdue` pages through `app_tuition_overdue_page`; `listOverdueFigures` takes its candidates
   from the state. Ledger: filter value `overdue` (`LEDGER_STATUS_FILTERS` in `src/db/schema.ts`,
   also allowed in the `ledger.exported` metadata), `TuitionLedgerRow.overdueVnd` /
   `overdueSince`, two export columns ("Số tiền quá hạn", "Quá hạn từ ngày", from the overdue list's
   copy).
-- **Backfill.** The migration refreshes every enrolment of every tenant as the `system` actor
-  (FORCE RLS lifted on `tenant` only to list tenants, same transaction).
+- **Backfill.** The migration writes the state of every enrolment of every tenant as the `system`
+  actor with `app_enrolment_overdue_state_write` (no money locks: one per enrolment of every
+  tenant would overflow the lock table). Safe because the `CREATE TRIGGER` statements earlier in
+  the same transaction hold SHARE ROW EXCLUSIVE on the five money tables until commit, so no money
+  write runs meanwhile (FORCE RLS lifted on `tenant` only to list tenants, same transaction).
 - **Rollback.** `drizzle/down/0073_overdue_state.sql` drops the triggers, the new functions, the
-  owner insert policy, the table and the key, and restores verbatim `app_follow_up_overdue_sync`
-  (0050), `app_tuition_ledger` (0044), `app_tuition_ledger_rows` (0067) and the `follow_up_task`
+  owner insert policy, the table, the key and `enrolment.created_xact` with its stamp trigger,
+  and restores verbatim `app_follow_up_overdue_sync` (0050), `app_tuition_ledger` (0044), `app_tuition_ledger_rows` (0067) and the `follow_up_task`
   policies (0050, 0063). The state is derived: nothing is lost; tasks changed stay as they are.
   Roll the app back first (it calls the new functions). Verified: the catalog (functions, grants,
   policies, constraints, triggers, relations) after down equals main's before 0073, and up again
@@ -5223,7 +5239,10 @@ it references. No audit action changes.
   limits); page = rule over every enrolment, keyset, buckets, branches, sales; ledger filter and
   columns = rule; concurrency (no tenant lock, the job skips a locked enrolment without waiting,
   a payment does not wait for the job except on the enrolment it is deciding); rollback round
-  trip. `tests/db/tuition-definers.test.ts` lists the two new definers that may run as `system`.
+  trip; lock-table use (an import of 1,500 enrolments with prices holds no advisory lock per
+  enrolment, a payment holds one money lock per enrolment, the backfill takes none). Unit tests:
+  `src/app/staff/students/actions.test.ts` (which actions sync which enrolments).
+  `tests/db/tuition-definers.test.ts` lists the two new definers that may run as `system`.
 
 ## 5. Open items
 

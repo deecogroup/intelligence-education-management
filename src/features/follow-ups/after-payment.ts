@@ -59,6 +59,16 @@ export async function runThenSyncOverdue<T>(
   return result;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * The `enrolmentId` of a command's input, lower-cased, when it is a UUID, else none. Used once the
+ * command has succeeded (so it accepted, and authorized, that enrolment).
+ */
+export function inputEnrolment(input: unknown): string[] {
+  const v = typeof input === "object" && input !== null ? (input as { enrolmentId?: unknown }).enrolmentId : undefined;
+  return typeof v === "string" && UUID.test(v) ? [v.toLowerCase()] : [];
+}
+
 function defaultLog(name: string) {
   console.error(`payment: overdue sync after payment failed (${name}), the daily job will do it`);
 }

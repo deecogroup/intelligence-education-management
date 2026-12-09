@@ -1223,6 +1223,13 @@ export const enrolment = pgTable(
     version: version(),
     /** Written-by transaction (trigger enrolment_stamp_write_xact, 0019; import undo). */
     lastWriteXact: lastWriteXact(),
+    /**
+     * Inserting transaction (trigger enrolment_stamp_created_xact, 0073): set on INSERT, kept on
+     * UPDATE, never by the app; NULL for enrolments inserted before 0073. Read through
+     * app_xact_wrote() by the overdue-state refresh, which needs no money lock for an enrolment
+     * its own transaction created (no other transaction can see it yet).
+     */
+    createdXact: xid8("created_xact"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
