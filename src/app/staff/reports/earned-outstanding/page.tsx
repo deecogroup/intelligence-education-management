@@ -61,7 +61,9 @@ async function EarnedOutstandingContent({ searchParams }: Pick<PageProps<"/staff
     withTenant(session.ctx, (tx) => getEarnedOutstandingReport(tx, session.ctx, { branchIds, month: params.month })),
   ]);
   const branches = allBranches.filter((b) => financeAllowed.has(b.id));
-  const showBranch = session.branchIds.length > 1;
+  // The branch picker and branch column follow the branches this user may read finance reports
+  // for, not every branch they hold (a role with finance at one branch sees neither).
+  const showBranch = financeAllowed.size > 1;
   const exportHref = `/api/reports/earned-outstanding/export${financeQuery({ branchId: params.branchId, month: params.month })}`;
   const totalItems: { key: string; label: string; value: string }[] = [
     { key: "earnedInPeriod", label: t("totals.earnedInPeriod"), value: formatVnd(report.total.earnedInPeriodVnd) },

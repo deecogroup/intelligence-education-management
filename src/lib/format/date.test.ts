@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysInclusive, formatDate, formatDateRange, formatDayMonth, formatTimeRange, formatDateTime, todayIn } from "./date";
+import { daysInclusive, formatDate, formatDateRange, formatDayMonth, formatTimeRange, formatDateTime, todayIn, toLocalInput, fromLocalInput } from "./date";
 
 describe("date formatters", () => {
   it("formats calendar dates without time zone conversion", () => {
@@ -32,5 +32,17 @@ describe("date formatters", () => {
     expect(daysInclusive("2026-01-01", "2026-01-01")).toBe(1);
     expect(daysInclusive("2026-02-14", "2026-02-22")).toBe(9);
     expect(daysInclusive("2028-02-28", "2028-03-01")).toBe(3);
+  });
+});
+
+describe("datetime-local helpers", () => {
+  it("round-trips an instant through the tenant time zone", () => {
+    const at = new Date("2026-03-05T17:30:00.000Z");
+    expect(toLocalInput(at, "Asia/Ho_Chi_Minh")).toBe("2026-03-06T00:30");
+    expect(fromLocalInput("2026-03-06T00:30", "Asia/Ho_Chi_Minh")?.toISOString()).toBe(at.toISOString());
+  });
+  it("refuses a value that is not a date and time", () => {
+    expect(fromLocalInput("", "Asia/Ho_Chi_Minh")).toBeNull();
+    expect(fromLocalInput("2026-02-31T10:00", "Asia/Ho_Chi_Minh")).toBeNull();
   });
 });

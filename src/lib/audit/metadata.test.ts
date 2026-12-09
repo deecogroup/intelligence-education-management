@@ -397,3 +397,46 @@ describe("finance report export metadata (issue #270, migration 0070)", () => {
     expect(r.dropped.sort()).toEqual(["month", "report", "toMonth"]);
   });
 });
+
+describe("renewal metadata (issue #127)", () => {
+  const id = "3f2a1c4e-0000-4000-8000-000000000001";
+  const id2 = "3f2a1c4e-0000-4000-8000-000000000002";
+
+  it("keeps every renewal action's metadata through both layers", async () => {
+    const { sanitizeAuditMetadata } = await import("./sanitize");
+    const cases = [
+      ["renewal_rule.saved", { courseId: id, daysBeforeEnd: 14, leftThreshold: null, nextCourseId: id2, created: true }],
+      ["renewal_rule.saved", { courseId: id, daysBeforeEnd: null, leftThreshold: 3, nextCourseId: null, created: false }],
+      ["renewal_rule.deleted", { courseId: id, daysBeforeEnd: null, leftThreshold: 3, nextCourseId: null }],
+      ["renewal.list_viewed", { rows: 25, filtered: true }],
+      ["renewal.created", { enrolmentId: id, dueOn: "2026-12-09", dueReason: "sessions_left", salespersonUserId: id2, nextCourseId: null }],
+      ["renewal.renewed", { enrolmentId: id, renewedEnrolmentId: id2, automatic: true }],
+      ["renewal.marked_lost", { enrolmentId: id, lostReason: "other", memoSet: true }],
+      ["renewal.reopened", { enrolmentId: id, fromStatus: "renewed", automatic: false, detachedEnrolmentId: id2 }],
+      ["renewal.reopened", { enrolmentId: id, fromStatus: "lost", automatic: false, detachedEnrolmentId: null }],
+      ["renewal.closed", { enrolmentId: id }],
+      ["renewal.contacted", { enrolmentId: id, memoSet: true, taskDone: false }],
+      ["renewal.updated", { enrolmentId: id, fields: ["nextCourseId", "salespersonUserId"], nextCourseId: id2, salespersonUserId: null }],
+    ] as const;
+    for (const [action, input] of cases) {
+      const v = validateAuditMetadata(action, input);
+      expect(v, action).toEqual({ data: input, dropped: [] });
+      expect(sanitizeAuditMetadata(v.data), action).toEqual({ data: input, dropped: [] });
+    }
+  });
+
+  it("drops the note text, names, unknown reasons and out-of-range thresholds", () => {
+    const r = validateAuditMetadata("renewal.marked_lost", {
+      enrolmentId: id,
+      lostReason: "too_far",
+      lostNote: "Gia đình chuyển nhà",
+      studentFullName: "Học Viên Mẫu (mẫu)",
+      memoSet: true,
+    });
+    expect(r.data).toEqual({ enrolmentId: id, memoSet: true });
+    expect(r.dropped.sort()).toEqual(["lostNote", "lostReason", "studentFullName"]);
+    expect(validateAuditMetadata("renewal_rule.saved", { daysBeforeEnd: 0 }).dropped).toEqual(["daysBeforeEnd"]);
+    expect(validateAuditMetadata("renewal.reopened", { fromStatus: "closed" }).dropped).toEqual(["fromStatus"]);
+    expect(validateAuditMetadata("renewal.updated", { fields: ["status"] }).dropped).toEqual(["fields"]);
+  });
+});

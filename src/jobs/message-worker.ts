@@ -6,6 +6,8 @@
 //     theirs, and `failed` / send_unknown for rows stuck in `sending` (sweep.ts, ADR 0011 §8a);
 //   - tuition.overdue_sync: daily, per active tenant, opens and closes overdue follow-up tasks
 //     (overdue-sync.ts, issue #118);
+//   - renewal.sync: daily, per active tenant, creates due renewals and their follow-up tasks and
+//     closes, reopens and renews them (renewal-sync.ts, issue #127);
 //   - commission.accrue: every five minutes, per active tenant, turns pending commission accrual
 //     requests into commission lines (commission-accrual.ts, issue #117).
 // Fake channels only until the Zalo and SMS stories (MESSAGE_CHANNEL).
@@ -22,12 +24,16 @@ import {
   OVERDUE_SYNC_CRON,
   OVERDUE_SYNC_QUEUE,
   OVERDUE_SYNC_TZ,
+  RENEWAL_SYNC_CRON,
+  RENEWAL_SYNC_QUEUE,
+  RENEWAL_SYNC_TZ,
   SWEEP_CRON,
   SWEEP_QUEUE,
   parseDeliverPayload,
 } from "@/lib/messaging/queue/queues";
 import { accrueCommissionTenants } from "./commission-accrual";
 import { syncOverdueTenants } from "./overdue-sync";
+import { syncRenewalTenants } from "./renewal-sync";
 import { markSendUnknown, sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
 
 export type MessageWorker = { boss: PgBoss; stop: () => Promise<void> };
@@ -92,6 +98,15 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     log(`tuition.overdue_sync: ${total.created} task(s) opened, ${total.closed} closed`);
   });
   await boss.schedule(OVERDUE_SYNC_QUEUE, OVERDUE_SYNC_CRON, null, { tz: OVERDUE_SYNC_TZ });
+
+  // Daily renewal sync (issue #127): due renewals and their follow-up tasks, as the system actor.
+  await boss.work(RENEWAL_SYNC_QUEUE, async () => {
+    const total = await syncRenewalTenants(await listActiveTenantIds(), (tenantId, name) =>
+      log(`renewal.sync: tenant ${tenantId} failed (${name}), next tenant`),
+    );
+    log(`renewal.sync: ${total.created} renewal(s) created, ${total.renewed} renewed, ${total.reopened} reopened, ${total.closed} closed, ${total.tasks} task(s) opened`);
+  });
+  await boss.schedule(RENEWAL_SYNC_QUEUE, RENEWAL_SYNC_CRON, null, { tz: RENEWAL_SYNC_TZ });
 
   // Commission accrual (issue #117): pending requests from payments, voids and refunds become lines.
   await boss.work(COMMISSION_ACCRUAL_QUEUE, async () => {

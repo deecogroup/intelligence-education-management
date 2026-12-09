@@ -21,6 +21,7 @@ import {
   ReceiptTextIcon,
   SettingsIcon,
   PercentIcon,
+  RefreshCwIcon,
   SlidersHorizontalIcon,
   SunIcon,
   UserIcon,
@@ -37,7 +38,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "settings" | "center_rules" | "pauses" | "finance_reports" | "commission_rules" | "commission" | "commission_unassigned" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "commission_rules" | "commission" | "commission_unassigned" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -55,6 +56,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "leads", labelKey: "leads", icon: UserPlusIcon, requires: { action: "read", resource: "leads" } },
     { segment: "students", labelKey: "students", icon: UsersIcon },
     { segment: "enrolments", labelKey: "enrolments", icon: ClipboardListIcon },
+    // Renewal list (issue #127): owner, branch managers, sales and the accountant; HR and teachers never see it.
+    { segment: "renewals", labelKey: "renewals", icon: RefreshCwIcon, requires: { action: "read", resource: "renewals" } },
     { segment: "courses", labelKey: "courses", icon: LibraryIcon },
     { segment: "classes", labelKey: "classes", icon: GraduationCapIcon },
     { segment: "schedule", labelKey: "schedule", icon: CalendarDaysIcon },

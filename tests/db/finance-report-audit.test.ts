@@ -120,7 +120,7 @@ describe("rollback of 0070 (drizzle/down/0070_finance_report_audit.sql)", () => 
     expect((err as Error).message).toMatch(/audit_log has finance_report.exported entries; remove them by hand before rolling back 0070/);
   });
 
-  it("restores 0067's (= 0061's) action list and 0057's category function, and the up file restores 0070's", async () => {
+  it("restores 0068's action list and category function, and the up file restores 0070's", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, DOWN_0070);
       const before = await state(tx);
@@ -141,7 +141,9 @@ describe("rollback of 0070 (drizzle/down/0070_finance_report_audit.sql)", () => 
     expect(out.before.cat).toBe("tuition");
     expect(out.down.check).not.toContain("finance_report.exported");
     expect(out.down.check).toContain("'lead.assigned'");
+    expect(out.down.check).toContain("'renewal.contacted'");
     expect(out.down.fn).not.toContain("finance_report.exported");
+    expect(out.down.fn).toContain("'renewal.contacted'");
     expect(out.down.cat).toBeNull();
     expect(out.down.ledger).toBe("tuition");
     expect(out.refused).toBe("audit_log_action_check");
@@ -160,6 +162,7 @@ describe("rollback of 0070 (drizzle/down/0070_finance_report_audit.sql)", () => 
     if (out instanceof Error) throw out;
     expect(out.check).not.toContain("finance_report.exported");
     expect(out.check).not.toContain("lead.assigned");
+    expect(out.check).not.toContain("renewal.");
     expect(out.cat).toBeNull();
   });
 });

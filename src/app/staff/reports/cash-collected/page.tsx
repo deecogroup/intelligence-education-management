@@ -60,7 +60,9 @@ async function CashCollectedContent({ searchParams }: Pick<PageProps<"/staff/rep
     withTenant(session.ctx, (tx) => getCashReport(tx, session.ctx, { branchIds, from: params.from, to: params.to })),
   ]);
   const branches = allBranches.filter((b) => financeAllowed.has(b.id));
-  const showBranch = session.branchIds.length > 1;
+  // The branch picker and branch column follow the branches this user may read finance reports
+  // for, not every branch they hold (a role with finance at one branch sees neither).
+  const showBranch = financeAllowed.size > 1;
   const exportHref = `/api/reports/cash-collected/export${cashQuery({ branchId: params.branchId, from: params.from, to: params.to })}`;
   const monthLabel = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const shortMonth = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });

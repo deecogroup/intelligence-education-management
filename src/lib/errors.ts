@@ -248,6 +248,17 @@ export const ERROR_CODES = [
   "leads.assignee_not_eligible",
   "leads.assignee_unchanged",
   "leads.no_active_sales",
+  // Renewal list and rules (#127)
+  "renewals.not_open",
+  "renewals.closed",
+  "renewals.lost_reason_required",
+  "renewals.lost_note_required",
+  "renewals.contact_in_future",
+  "renewals.renewing_enrolment_invalid",
+  "renewals.next_course_not_offered",
+  "renewals.salesperson_not_eligible",
+  "renewals.rule_trigger_required",
+  "renewals.course_not_offered",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -476,6 +487,16 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "leads.assignee_not_eligible": 422,
   "leads.assignee_unchanged": 409,
   "leads.no_active_sales": 422,
+  "renewals.not_open": 409,
+  "renewals.closed": 409,
+  "renewals.lost_reason_required": 422,
+  "renewals.lost_note_required": 422,
+  "renewals.contact_in_future": 422,
+  "renewals.renewing_enrolment_invalid": 422,
+  "renewals.next_course_not_offered": 422,
+  "renewals.salesperson_not_eligible": 422,
+  "renewals.rule_trigger_required": 422,
+  "renewals.course_not_offered": 422,
 };
 
 export type AppError = {

@@ -406,7 +406,7 @@ describe("rollback of 0057 (drizzle/down/0057_commission_rule_preview.sql)", () 
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', 'commission_rule.created', 'commission_rule', ${crypto.randomUUID()})`;
-      await tx.unsafe(ROLLBACK_0059); // newest first, as `pnpm db:rollback` would: 0070, 0067, 0064, 0063, 0061, 0060, 0059, then 0057
+      await tx.unsafe(ROLLBACK_0059); // newest first, as `pnpm db:rollback` would: 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, then 0057
       await tx.unsafe(DOWN_0057);
       return "ran";
     });
@@ -417,7 +417,7 @@ describe("rollback of 0057 (drizzle/down/0057_commission_rule_preview.sql)", () 
     const src0055 = readFileSync(path.join(DIR, "0055_commission_referrals.sql"), "utf8");
     const job0055 = /CREATE FUNCTION app_commission_accrue_job\(p_job_id uuid\) RETURNS text[\s\S]*?AS \$\$([\s\S]*?)\$\$;/.exec(src0055)![1];
     const out = await ownerRolledBack(async (tx) => {
-      await tx.unsafe(ROLLBACK_0059); // newest first, as `pnpm db:rollback` would: 0070, 0067, 0064, 0063, 0061, 0060, 0059, then 0057
+      await tx.unsafe(ROLLBACK_0059); // newest first, as `pnpm db:rollback` would: 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, then 0057
       const before = await state(tx);
       await tx.unsafe(DOWN_0057);
       const down = await state(tx);
@@ -430,7 +430,7 @@ describe("rollback of 0057 (drizzle/down/0057_commission_rule_preview.sql)", () 
       await tx.unsafe(UP_0057);
       const up = await state(tx); // `before` is 0057 as the newest: compare before 0064 replaces the job again
       await tx.unsafe(UP_0059);
-      await tx.unsafe(UP_0060); // 0060, 0061, 0063, 0064, 0067, then 0070
+      await tx.unsafe(UP_0060); // 0060, 0061, 0063, 0064, 0067, 0068, then 0070
       return { before, down, refused, up };
     });
     if (out instanceof Error) throw out;

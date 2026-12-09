@@ -4,9 +4,10 @@
  * app_audit_action_category, so it is rolled back first, as `pnpm db:rollback` would (newest
  * first). Its down script refuses while finance_report.exported entries exist, so they are cleared
  * first (owner role, inside the test's rolled-back transaction). It is the newest migration
- * (journal idx 61, after 0067): ROLLBACK_0067 (tests/db/rollback-0067.ts) runs ROLLBACK_0070
- * first and REAPPLY_0067 re-applies UP_0070 last, so every older chain (ROLLBACK_0064,
- * ROLLBACK_0063, ROLLBACK_0061, DOWN_0060 / UP_0060, ROLLBACK_0059 and older) does too.
+ * (journal idx 62, after 0068): ROLLBACK_0068 (tests/db/rollback-0068.ts) runs ROLLBACK_0070
+ * first and REAPPLY_0068 re-applies UP_0070 last; ROLLBACK_0067 / REAPPLY_0067 wrap those, so
+ * every older chain (ROLLBACK_0064, ROLLBACK_0063, ROLLBACK_0061, DOWN_0060 / UP_0060,
+ * ROLLBACK_0059 and older) does too.
  * DOWN_0070 and UP_0070 are 0070's own files only.
  */
 import { readFileSync } from "node:fs";
