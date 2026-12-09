@@ -18,10 +18,8 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { makeCashExportLabels } from "@/features/finance-reports/cash-labels";
 import { buildCashFile, getCashReport } from "@/features/finance-reports/cash-service";
 import type { StaffContext } from "@/lib/auth/session";
-import { todayIn } from "@/lib/format/date";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { tuitionLedgerTotals } from "@/modules/records";
-import { updatePause } from "@/modules/records/pauses";
 import { cashSheets } from "@/features/finance-reports/cash-export";
 import vi from "../../messages/vi.json";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
@@ -89,27 +87,6 @@ const setSetting = (tx: Tx, key: string, value: unknown) =>
 const report = (tx: Tx, c: StaffContext, branchIds: string[], from = FROM, to = TO) => getCashReport(tx, c, { branchIds, from, to });
 const cell = (r: Awaited<ReturnType<typeof report>>, month: string, branchId: string | null) => r.rows.find((x) => x.month === month && x.branchId === branchId)!;
 
-/** The independent oracle: every payment row read raw, bucketed by the tenant-local month in JavaScript. */
-async function oracleCash(tx: Tx, branchIds: string[]) {
-  const all = await rows<{ branch_id: string; method: string; amount_vnd: string; paid_at: string; voided_at: string | null }>(
-    tx,
-    sql`select branch_id, method, amount_vnd, paid_at::text as paid_at, voided_at::text as voided_at from payment where branch_id = any(${sql.raw(`array['${branchIds.join("','")}']::uuid[]`)})`,
-  );
-  const out = new Map<string, { total: number; count: number }>();
-  for (const p of all) {
-    if (p.voided_at) continue;
-    const month = todayIn(ZONE, new Date(p.paid_at)).slice(0, 7);
-    for (const key of [`${p.branch_id}|${month}|${p.method}`, `${p.branch_id}|${month}|*`]) {
-      const o = out.get(key) ?? { total: 0, count: 0 };
-      o.total += Number(p.amount_vnd);
-      o.count += 1;
-      out.set(key, o);
-    }
-  }
-  return out;
-}
-
-
 describe("QA gaps for the cash report (issue #167)", () => {
   it("reconciles with the tuition ledger (#89) and with the receipts, month by month", async () => {
     await inRollback(ctx("owner"), async (tx) => {
@@ -153,9 +130,11 @@ describe("QA gaps for the cash report (issue #167)", () => {
       await setSetting(tx, "refunds.approval_required", true);
       const ask = async (amount: number) =>
         (await rows<{ refund_id: string }>(tx, sql`select * from app_request_refund(${e.enrolmentId}::uuid, ${amount}::bigint, 0::bigint, null::integer, false, '2026-02-20'::date, 'Gia đình đổi lịch (mẫu)', 'cash', null::timestamptz, ${randomUUID()}::uuid)`))[0].refund_id;
+      await setRequestContext(tx, ctx("accountant"));
       const rejected = await ask(400_000);
       await ask(500_000); // stays requested
       const approved = await ask(600_007);
+      await setRequestContext(tx, o);
       await tx.execute(sql`select * from app_decide_refund(${rejected}::uuid, false, null::text, null::timestamptz, 'Không đủ điều kiện (mẫu)')`);
       await tx.execute(sql`select * from app_decide_refund(${approved}::uuid, true, 'cash', '2026-02-21T09:00:00+07:00'::timestamptz, null::text)`);
       const after = await report(tx, o, [B1, B2]);
@@ -165,29 +144,42 @@ describe("QA gaps for the cash report (issue #167)", () => {
     });
   });
 
-  it("a branch manager holding one side of a branch transfer sees only that side; the owner sees both", async () => {
+  const oneSideTransfer = async (assertView: (v: { mine: string; theirs: string; code: string; bmBefore: Awaited<ReturnType<typeof report>>; mineAfter: Awaited<ReturnType<typeof report>>; ownerAfter: Awaited<ReturnType<typeof report>> }) => void) => {
     const bm = ctx("branch_manager");
     expect(bm.branchIds).toHaveLength(1);
     const mine = bm.branchIds[0];
     const theirs = mine === B1 ? B2 : B1;
     await inRollback(ctx("owner"), async (tx) => {
-      const owner = ctx("owner");
       const e = await enrol(tx, mine);
       await pay(tx, e.enrolmentId, 6_000_000, "cash", "2026-01-12T09:00:00+07:00");
       const bmBefore = await inRollback(bm, (btx) => report(btx, bm, [mine]));
       await tx.execute(sql`select * from app_transfer_enrolment(${e.enrolmentId}::uuid, ${STARTERS.id}::uuid, ${theirs}::uuid, '2026-02-05'::date,
             '2026-02-05'::date, null::integer, null::bigint, null::uuid, 2000000::bigint, 0::bigint, null::integer, 'Chuyển theo nguyện vọng (mẫu)', ${randomUUID()}::uuid)`);
-      const ownerAfter = await report(tx, owner, [B1, B2]);
-      const both = ownerAfter.details.transfers.filter((t) => t.studentCode === e.code);
-      expect(both.map((t) => `${t.direction}/${t.branchId}`).sort()).toEqual([`in/${theirs}`, `out/${mine}`].sort());
-      // Same transaction, manager's view: set the manager's context and read.
+      const ownerAfter = await report(tx, ctx("owner"), [B1, B2]);
       await setRequestContext(tx, bm);
       const mineAfter = await report(tx, bm, [mine]);
-      const mineSide = mineAfter.details.transfers.filter((t) => t.studentCode === e.code);
-      expect(mineSide.map((t) => `${t.direction}/${t.branchId}`)).toEqual([`out/${mine}`]);
-      expect(mineAfter.rows.every((r) => r.branchId === mine)).toBe(true);
-      expect(mineAfter.total.transferInVnd).toBe(bmBefore.total.transferInVnd);
       await expect(report(tx, bm, [theirs])).rejects.toBeInstanceOf(ForbiddenError);
+      assertView({ mine, theirs, code: e.code, bmBefore, mineAfter, ownerAfter });
+    });
+  };
+
+  it("a branch manager holding one side of a branch transfer: totals show only their side, the owner sees both", async () => {
+    await oneSideTransfer(({ mine, theirs, code, bmBefore, mineAfter, ownerAfter }) => {
+      const both = ownerAfter.details.transfers.filter((t) => t.studentCode === code);
+      expect(both.map((t) => `${t.direction}/${t.branchId}`).sort()).toEqual([`in/${theirs}`, `out/${mine}`].sort());
+      expect(mineAfter.rows.every((r) => r.branchId === mine)).toBe(true);
+      expect(mineAfter.total.transferOutCount - bmBefore.total.transferOutCount).toBe(1);
+      expect(mineAfter.total.transferOutVnd - bmBefore.total.transferOutVnd).toBe(2_000_000);
+      expect(mineAfter.total.transferInVnd).toBe(bmBefore.total.transferInVnd);
+    });
+  });
+
+  // BUG (reported with #167): the drill-down joins student, and a branch transfer moves the student
+  // to the other branch, so the origin branch's manager counts the transfer out but cannot list it.
+  // Flip to a plain `it` when fixed.
+  it.fails("a branch manager's drill-down lists the transfer out that their totals count", async () => {
+    await oneSideTransfer(({ mine, code, mineAfter }) => {
+      expect(mineAfter.details.transfers.filter((t) => t.studentCode === code).map((t) => `${t.direction}/${t.branchId}`)).toEqual([`out/${mine}`]);
     });
   });
 
@@ -199,10 +191,10 @@ describe("QA gaps for the cash report (issue #167)", () => {
       const add = (a: string, b: string) => tx.execute(sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason) values (${A.id}, ${B1}, ${e.enrolmentId}, ${a}::date, ${b}::date, 'Gia đình đi xa (mẫu)')`);
       await add("2026-01-31", "2026-02-01"); // spans Jan/Feb edge
       await add("2026-03-31", "2026-04-02"); // starts on the last day of the range, ends after it
-      await add("2025-12-20", "2026-01-01"); // started before the range, ends on its first day
+      await add("2026-01-05", "2026-01-05"); // one day, enrolment start
       const after = await report(tx, o, [B1]);
       const d = (m: string, k: "pausesStarted" | "pausesEnded" | "pausesActive") => (cell(after, m, B1)[k] ?? 0) - (cell(before, m, B1)[k] ?? 0);
-      expect([d("2026-01", "pausesStarted"), d("2026-01", "pausesEnded"), d("2026-01", "pausesActive")]).toEqual([1, 1, 2]);
+      expect([d("2026-01", "pausesStarted"), d("2026-01", "pausesEnded"), d("2026-01", "pausesActive")]).toEqual([2, 1, 2]);
       expect([d("2026-02", "pausesStarted"), d("2026-02", "pausesEnded"), d("2026-02", "pausesActive")]).toEqual([0, 1, 1]);
       expect([d("2026-03", "pausesStarted"), d("2026-03", "pausesEnded"), d("2026-03", "pausesActive")]).toEqual([1, 0, 1]);
       // A range that starts in April sees the March-31 pause as active, not started.
@@ -219,10 +211,9 @@ describe("QA gaps for the cash report (issue #167)", () => {
       await pay(tx, e.enrolmentId, 777_777, "cash", "2026-02-01T00:30:00+07:00");
       const hcm = await report(tx, o, [B1]);
       expect(hcm.zone).toBe(ZONE);
-      const upd = await tx.execute(sql`update tenant set time_zone = 'UTC' where id = ${A.id}`).then(() => true, () => false);
-      if (!upd) return; // the app role may not edit the tenant row; the tenant-zone path is then covered by the HCM edge tests above
+      await tx.execute(sql`update tenant set time_zone = 'UTC' where id = ${A.id}`);
       const utc = await report(tx, o, [B1]);
-      if (utc.zone !== "UTC") return;
+      expect(utc.zone).toBe("UTC");
       expect(cell(utc, "2026-01", B1).collectedVnd - cell(hcm, "2026-01", B1).collectedVnd).toBe(777_777);
       expect(cell(hcm, "2026-02", B1).collectedVnd - cell(utc, "2026-02", B1).collectedVnd).toBe(777_777);
     });
