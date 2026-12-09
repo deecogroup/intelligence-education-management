@@ -374,7 +374,12 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `allBranchesTaught` | Tất cả chi nhánh giáo viên dạy | | "All branches" choice when adding a pay rate: one rate per branch the teacher teaches at and the user manages (#141). |
 | `payrollPeriod` | Kỳ lương | | |
 | `payStatement` | Phiếu lương | Bảng lương | One per teacher per month. "Bảng lương" is the payroll list. |
-| `payroll` | Bảng lương | | |
+| `payroll` | Bảng lương | | Menu entry and screen listing the payroll periods (#142). |
+| `openPayrollPeriod` | Mở kỳ lương | Tạo kỳ lương | Creates a payroll period; the form proposes the next calendar month (defaults row 13). |
+| `payrollPeriodStatus` | Đang mở / Đang xem xét / Đã duyệt | Nháp, Đã khóa | Status of a payroll period (#142). Approval is #143. |
+| `calculatePayroll` | Tính lương | Chạy lương | Builds the draft pay statements of a period from the sessions taught. "Tính lại" for one teacher or a second run; approved statements never change. |
+| `unpricedLine` | Chưa có đơn giá | Chưa có mức lương, Thiếu lương | A statement line for a session with no pay rate; the statement cannot be approved until a rate is added and the period is recalculated (#142). |
+| `substituteLine` | Dạy thay | | Mark on a statement line for a session the teacher covered for another (`substituteTeacher`, defaults row 40). |
 | `adjustment` | Điều chỉnh | | |
 | `bonus` / `deduction` | Thưởng / Khấu trừ | Phạt | |
 | `fullTime` / `partTime` | Toàn thời gian / Bán thời gian | | |
