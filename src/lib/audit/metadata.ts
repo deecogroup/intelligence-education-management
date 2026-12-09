@@ -33,8 +33,11 @@ import {
   MAKEUP_WITHHELD_REASONS,
   PAY_RATE_SCOPES,
   PAY_RATE_UNITS,
+  PAY_ADJUSTMENT_KINDS,
   PAY_STATEMENT_BUILD_SCOPES,
   PAY_STATEMENT_DISCARD_REASONS,
+  PAY_STATEMENT_EXPORT_FORMATS,
+  PAY_STATEMENT_EXPORT_SCOPES,
   PAYROLL_PERIOD_STATUSES,
   STAFF_ROLES,
   STUDENT_STATUSES,
@@ -149,6 +152,24 @@ const PAY_STATEMENT_BUILD_METADATA = {
   /** Sum of the lines' amounts (unpriced lines count 0). */
   totalVnd: SIGNED_VND,
   /** The statement's version after the build. */
+  version: COUNT,
+} as const;
+
+/** pay_statement.adjustment_added / .adjustment_removed (#143 AC1, migration 0095). */
+const PAY_ADJUSTMENT_METADATA = {
+  periodId: z.uuid(),
+  teacherId: z.uuid(),
+  /** The adjustment line (removed: the id it had). */
+  lineId: z.uuid(),
+  kind: z.enum(PAY_ADJUSTMENT_KINDS),
+  /** The signed amount stored on the line (a deduction is negative). */
+  amountVnd: SIGNED_VND,
+  /** The approved line of an earlier period it corrects (#116 AC5), if any. */
+  correctsLineId: z.uuid().nullable(),
+  /** Added: the draft was created for it (no part at that branch yet). Removed: the draft had no line left and was discarded. */
+  statementCreated: z.boolean(),
+  statementDiscarded: z.boolean(),
+  /** The statement's version after the change (absent when it was discarded). */
   version: COUNT,
 } as const;
 
@@ -1170,6 +1191,37 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Lines the draft had when it was discarded, and their total. */
     lineCount: COUNT,
     totalVnd: SIGNED_VND,
+  },
+  // Review, approval and export (#143, migration 0095): restricted as pay. Never the adjustment's
+  // note ("note" is a forbidden key token; the text stays on the line), names or line contents.
+  "pay_statement.approved": {
+    periodId: z.uuid(),
+    teacherId: z.uuid(),
+    lineCount: COUNT,
+    /** Lines for taught sessions ("session" is a forbidden metadata key token). */
+    taughtLineCount: COUNT,
+    adjustmentLineCount: COUNT,
+    /** The part's total as approved (sum of the lines; may be negative). */
+    totalVnd: SIGNED_VND,
+    /** The statement's version after approval (the version the approver saw + 1). */
+    version: COUNT,
+  },
+  "pay_statement.adjustment_added": PAY_ADJUSTMENT_METADATA,
+  "pay_statement.adjustment_removed": PAY_ADJUSTMENT_METADATA,
+  "pay_statement.exported": {
+    format: z.enum(PAY_STATEMENT_EXPORT_FORMATS),
+    /** `period`: the period's statements as Excel (entity = the period); `statement`: one teacher's statement as PDF (entity = this branch's part). */
+    scope: z.enum(PAY_STATEMENT_EXPORT_SCOPES),
+    periodId: z.uuid(),
+    /** The teacher (scope `statement`); null for a period export. */
+    teacherId: z.uuid().nullable(),
+    /** Statement parts and lines of this entry's branch in the file. */
+    statementCount: COUNT,
+    lineCount: COUNT,
+    /** A draft (not yet approved) part of this branch was in the file. */
+    includesDraft: z.boolean(),
+    /** Branches the file covered; one entry per branch, the branch is the entry's branch. */
+    branchCount: COUNT,
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

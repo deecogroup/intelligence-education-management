@@ -182,10 +182,12 @@ describe("listPayRates: phase, usage flags and order", () => {
   it("marks upcoming, current and superseded per scope and branch, newest first; a locked rate cannot be corrected, a used one not deleted", async () => {
     const r = await inRollback(HR, async (tx) => {
       const seeded = rateOf(T1, B1);
+      // Approved while the seeded rate was the one that applied (since 0095 approval refuses a line
+      // another rate applies to); the 2026 rates come after.
+      await useRate(tx, { id: seeded.id, unit: seeded.unit, amountVnd: seeded.amountVnd }, B1, T1, true);
       const future = okData(await create(tx, { effectiveFrom: "2099-01-01", amountVnd: 400_000 })).createdIds[0];
       const mid = okData(await create(tx, { effectiveFrom: "2026-03-01", amountVnd: 280_000 })).createdIds[0];
       const level = okData(await create(tx, { effectiveFrom: "2026-03-01", level: "Starters", amountVnd: 290_000 })).createdIds[0];
-      await useRate(tx, { id: seeded.id, unit: seeded.unit, amountVnd: seeded.amountVnd }, B1, T1, true);
       return { seeded: seeded.id, future, mid, level, screen: okData(await listPayRates({ tx }, HR, { teacherId: T1, branchId: B1 })) };
     });
     const by = Object.fromEntries(r.screen.rates.map((x) => [x.id, x]));

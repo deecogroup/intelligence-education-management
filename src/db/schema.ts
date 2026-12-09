@@ -6470,6 +6470,18 @@ export type PayStatementBuildScope = (typeof PAY_STATEMENT_BUILD_SCOPES)[number]
 /** pay_statement.discarded metadata: a recalculation left it empty, or a pay writer discarded it. */
 export const PAY_STATEMENT_DISCARD_REASONS = ["empty", "by_user"] as const;
 export type PayStatementDiscardReason = (typeof PAY_STATEMENT_DISCARD_REASONS)[number];
+/**
+ * An adjustment line's sign (#143 AC1, defaults row 64): a bonus is a positive amount_vnd, a
+ * deduction a negative one (the line stores the signed amount; `kind` = 'adjustment'). Used by the
+ * form and pay_statement.adjustment_* audit metadata; not stored.
+ */
+export const PAY_ADJUSTMENT_KINDS = ["bonus", "deduction"] as const;
+export type PayAdjustmentKind = (typeof PAY_ADJUSTMENT_KINDS)[number];
+/** pay_statement.exported metadata (#143 AC4): a period's statements as Excel, or one teacher's statement as PDF. */
+export const PAY_STATEMENT_EXPORT_SCOPES = ["period", "statement"] as const;
+export type PayStatementExportScope = (typeof PAY_STATEMENT_EXPORT_SCOPES)[number];
+export const PAY_STATEMENT_EXPORT_FORMATS = ["xlsx", "pdf"] as const;
+export type PayStatementExportFormat = (typeof PAY_STATEMENT_EXPORT_FORMATS)[number];
 export const PAY_STATEMENT_LINE_KINDS = ["session", "adjustment"] as const;
 export type PayStatementLineKind = (typeof PAY_STATEMENT_LINE_KINDS)[number];
 export const WAITING_LIST_STATUSES = ["waiting", "placed", "withdrawn"] as const;
