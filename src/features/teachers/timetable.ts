@@ -6,8 +6,8 @@
 //   the owner and branch managers read any teacher of their branches (home branch or a branch
 //   taught at). Sales, accountant and HR are refused (403, audited). A teacher the caller may
 //   not see is `null` (404, no hint it exists).
-// - What (AC1, AC4, AC7): app_teacher_timetable(teacher, from, to), SECURITY INVOKER, so the
-//   class_session policies decide what is detailed: a teacher sees the sessions they teach or
+// - What (AC1, AC4, AC7): app_teacher_timetable(teacher, from, to) (SECURITY DEFINER since 0086,
+//   signed-in staff only, the caller's context), so the class_session policies decide what is detailed: a teacher sees the sessions they teach or
 //   substitute (and those of their classes covered by a substitute, kind `replaced`); a branch
 //   manager sees full details at their branches. Every other busy slot of the teacher comes as
 //   `busy` with its times only; a branch the caller does not hold is not named. Class, course, room and branch names are joined

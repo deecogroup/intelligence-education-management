@@ -25,8 +25,10 @@ const [B1, B2] = A.branches.map((b) => b.id);
 const { rooms, teachers, classes: seedClasses } = A.records.schedule;
 const [starters, , monthly] = A.records.courses;
 const [T1, T2, T3] = teachers;
-const roomB1 = rooms.find((r) => r.branchId === B1 && r.capacity === 12)!;
-const roomB2 = rooms.find((r) => r.branchId === B2 && r.capacity === 12)!;
+// Rooms free at the test classes' times: since 0086 (#76) a room cannot be double booked, and
+// Phòng 101 (12) holds TN1-A on Monday and Wednesday evenings, Phòng 201 (12) LT-T on Saturdays.
+const roomB1 = rooms.find((r) => r.branchId === B1 && r.capacity === 16)!;
+const roomB2 = rooms.find((r) => r.branchId === B2 && r.capacity === 10)!;
 const placed = new Set(A.records.schedule.classEnrolments.map((ce) => ce.enrolmentId));
 /** A branch-1 enrolment in the starters course that is in no class yet (an imported one). */
 const waitingB1 = A.records.enrolments.find((e) => e.branchId === B1 && e.courseId === starters.id && !placed.has(e.id))!;
@@ -189,7 +191,8 @@ describe("generation when a class is created", () => {
     const seen = await rolledBack(owner, async (tx) => {
       const open = await create(tx, owner, { branchId: B2, courseId: monthly.id, code: "SG-M1", startDate: "2027-01-09", slots: [{ weekday: 6, startTime: "08:00", endTime: "10:00" }], teacherId: T3.id, roomId: roomB2.id });
       await addHoliday(tx, B2, "2027-01-30");
-      const closed = await create(tx, owner, { branchId: B2, courseId: monthly.id, code: "SG-M2", startDate: "2027-01-09", slots: [{ weekday: 6, startTime: "08:00", endTime: "10:00" }], teacherId: T3.id, roomId: roomB2.id });
+      // After SG-M1 in the same room (no double booking, 0086).
+      const closed = await create(tx, owner, { branchId: B2, courseId: monthly.id, code: "SG-M2", startDate: "2027-01-09", slots: [{ weekday: 6, startTime: "10:30", endTime: "12:30" }], teacherId: T3.id, roomId: roomB2.id });
       return { open: await sessionsOf(tx, open), openEnd: await plannedEnd(tx, open), closed: await sessionsOf(tx, closed), closedEnd: await plannedEnd(tx, closed), salesSees: await getClassDetail(tx, sales, closed) };
     });
     // 09/01–08/04/2027: Saturdays 9, 16, 23, 30 Jan; 6, 13, 20, 27 Feb; 6, 13, 20, 27 Mar; 3 Apr = 13.
@@ -231,11 +234,12 @@ describe("regeneration", () => {
     const seen = await rolledBack(owner, async (tx) => {
       const id = await create(tx, owner);
       const c = await find(tx, owner, id);
-      await updateClass({ tx }, owner, asUpdate(c, { slots: [{ weekday: 2, startTime: "17:00", endTime: "18:30" }] }));
+      // Before 18:00: GT-B1 holds the room on Tuesday evenings.
+      await updateClass({ tx }, owner, asUpdate(c, { slots: [{ weekday: 2, startTime: "16:00", endTime: "17:30" }] }));
       return sessionsOf(tx, id);
     });
     expect(seen).toHaveLength(24);
-    expect(new Set(seen.map((s) => `${s.local_start} ${new Date(`${s.local_date}T00:00:00Z`).getUTCDay()}`))).toEqual(new Set(["17:00 2"]));
+    expect(new Set(seen.map((s) => `${s.local_start} ${new Date(`${s.local_date}T00:00:00Z`).getUTCDay()}`))).toEqual(new Set(["16:00 2"]));
   });
 
   it("AC7: a schedule change is refused while a session is taught; called directly, regeneration refuses too and changes nothing", async () => {
