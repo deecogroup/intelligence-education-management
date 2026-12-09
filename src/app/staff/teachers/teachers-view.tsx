@@ -32,6 +32,7 @@ export function TeachersView({
   linkableUsers,
   canCreate,
   canViewTimetable = false,
+  canViewPayRates = false,
 }: {
   teachers: TeacherView[];
   branches: BranchOption[];
@@ -39,6 +40,8 @@ export function TeachersView({
   canCreate: boolean;
   /** Owner and branch managers open a teacher's timetable (issue #40); HR does not. */
   canViewTimetable?: boolean;
+  /** Owner, HR and branch managers open a teacher's pay rates (issue #141); the figures are on that page, not here. */
+  canViewPayRates?: boolean;
 }) {
   const t = useTranslations("teachers");
   const [editing, setEditing] = useState<TeacherView | "new" | null>(null);
@@ -59,6 +62,14 @@ export function TeachersView({
       <Button asChild variant="outline" size="sm" className={className}>
         <Link href={`/staff/teachers/${x.id}/timetable`} aria-label={t("timetableLabel", { name: x.fullName })}>
           {t("timetable")}
+        </Link>
+      </Button>
+    ) : null;
+  const payRatesLink = (x: TeacherView, className?: string) =>
+    canViewPayRates ? (
+      <Button asChild variant="outline" size="sm" className={className}>
+        <Link href={`/staff/teachers/${x.id}/pay-rates`} aria-label={t("payRatesLabel", { name: x.fullName })}>
+          {t("payRates")}
         </Link>
       </Button>
     ) : null;
@@ -110,6 +121,7 @@ export function TeachersView({
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-2">
                       {timetableLink(x)}
+                      {payRatesLink(x)}
                       {x.canEdit ? (
                         <Button type="button" variant="outline" size="sm" aria-label={t("editLabel", { name: x.fullName })} onClick={() => setEditing(x)}>
                           {t("edit")}
@@ -136,6 +148,7 @@ export function TeachersView({
                 <span className="text-muted-foreground">{[x.levels.join(", "), employment(x)].filter(Boolean).join(" · ")}</span>
                 <span className="truncate text-muted-foreground">{t("card.user", { user: login(x) })}</span>
                 {timetableLink(x, `self-start ${ROW_BUTTON}`)}
+                {payRatesLink(x, `self-start ${ROW_BUTTON}`)}
                 {x.canEdit ? (
                   <Button
                     type="button"

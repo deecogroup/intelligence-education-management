@@ -810,6 +810,16 @@
       "in_use": "Cách tính này đã bắt đầu áp dụng hoặc đã được dùng để tính hoa hồng nên không xóa được. Vui lòng chọn ngừng áp dụng thay vì xóa.",
       "immutable": "Cách tính hoa hồng đã lưu không sửa được. Vui lòng thêm cách tính mới từ tháng muốn áp dụng."
     },
+    "pay_rate": {
+      "duplicate": "Giáo viên đã có đơn giá dạy cùng phạm vi áp dụng từ ngày này tại chi nhánh. Vui lòng chọn ngày khác hoặc sửa đơn giá đã có.",
+      "teacher_not_at_branch": "Giáo viên không dạy tại chi nhánh này. Vui lòng chọn chi nhánh giáo viên đang dạy.",
+      "locked": "Phiếu lương đã duyệt đang dùng đơn giá này nên không sửa được. Vui lòng thêm đơn giá mới áp dụng từ ngày muốn thay đổi.",
+      "in_use": "Phiếu lương đang dùng đơn giá này nên không xóa được. Vui lòng tính lại hoặc hủy phiếu lương nháp trước.",
+      "immutable": "Giáo viên, chi nhánh, khóa học và cấp độ của đơn giá đã lưu không đổi được. Vui lòng thêm đơn giá mới.",
+      "course_not_at_branch": "Khóa học này không mở tại một trong các chi nhánh đã chọn.",
+      "no_branch": "Không có chi nhánh phù hợp: giáo viên phải đang dạy tại chi nhánh bạn được phép đặt đơn giá (và khóa học phải mở tại đó).",
+      "unknown_level": "Cấp độ này không có trong danh mục khóa học. Vui lòng chọn cấp độ từ danh sách."
+    },
     "commission": {
       "month_invalid": "Tháng không hợp lệ. Vui lòng chọn tháng từ danh sách.",
       "sales_user_invalid": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn."
@@ -1618,7 +1628,9 @@
     "readOnly": "Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.",
     "notSet": "—",
     "timetable": "Lịch dạy",
-    "timetableLabel": "Xem lịch dạy của {name}"
+    "timetableLabel": "Xem lịch dạy của {name}",
+    "payRates": "Đơn giá dạy",
+    "payRatesLabel": "Xem đơn giá dạy của {name}"
   },
   "classes": {
     "title": "Lớp học",
@@ -3759,6 +3771,104 @@
       "tierPercent": "từ {threshold}: {percent}% trên toàn bộ",
       "tierFixed": "từ {threshold}: thưởng {amount}",
       "tierHidden": "Đã đạt một bậc"
+    }
+  },
+  "payRates": {
+    "title": "Đơn giá dạy",
+    "teacher": "Giáo viên: {name}",
+    "back": "Quay lại danh sách giáo viên",
+    "link": "Đơn giá dạy",
+    "linkLabel": "Đơn giá dạy của {name}",
+    "myTitle": "Đơn giá dạy của tôi",
+    "myLink": "Đơn giá dạy của tôi",
+    "intro": "Đơn giá dạy của giáo viên theo buổi hoặc theo giờ, theo từng chi nhánh. Khi nhiều đơn giá cùng phù hợp, đơn giá cụ thể nhất được dùng: khóa học, rồi cấp độ, rồi đơn giá chung. Mỗi thay đổi là một đơn giá mới áp dụng từ ngày bạn chọn.",
+    "introReadOnly": "Đơn giá dạy của giáo viên tại các chi nhánh của bạn. Chỉ chủ trung tâm, kế toán và nhân sự được thay đổi.",
+    "introOwn": "Đơn giá dạy của bạn tại các chi nhánh bạn đang dạy. Bạn chỉ xem được, không sửa được.",
+    "keepsPastNote": "Phiếu lương đã duyệt không bao giờ được tính lại. Đơn giá mới chỉ dùng cho các buổi học từ ngày áp dụng.",
+    "noBranches": "Giáo viên chưa dạy tại chi nhánh nào bạn được xem.",
+    "noRates": "Chưa có đơn giá dạy nào tại chi nhánh này.",
+    "noRatesTitle": "Chưa có đơn giá dạy",
+    "noRatesBody": "Các buổi học của giáo viên sẽ chưa có đơn giá trên phiếu lương cho đến khi có đơn giá.",
+    "add": "Thêm đơn giá",
+    "addTitle": "Thêm đơn giá dạy",
+    "addIntro": "Đơn giá chỉ áp dụng cho các buổi học từ ngày áp dụng trở đi.",
+    "editTitle": "Sửa đơn giá",
+    "editIntro": "Chỉ sửa khi nhập nhầm. Để đổi đơn giá từ một ngày mới, hãy thêm đơn giá mới.",
+    "deleteTitle": "Xóa đơn giá này?",
+    "deleteIntro": "Đơn giá chưa được phiếu lương nào dùng nên có thể xóa. Việc này được ghi vào nhật ký.",
+    "edit": "Sửa",
+    "editLabel": "Sửa đơn giá {summary}",
+    "delete": "Xóa",
+    "deleteLabel": "Xóa đơn giá {summary}",
+    "deleteConfirm": "Xóa đơn giá",
+    "cancel": "Hủy",
+    "save": "Lưu",
+    "saving": "Đang lưu...",
+    "added": "Đã thêm đơn giá dạy.",
+    "saved": "Đã lưu đơn giá dạy.",
+    "deleted": "Đã xóa đơn giá dạy.",
+    "units": {
+      "per_session": "Theo buổi",
+      "per_hour": "Theo giờ"
+    },
+    "perSession": "{amount} / buổi",
+    "perHour": "{amount} / giờ",
+    "scope": {
+      "general": "Chung (mọi khóa học)",
+      "level": "Cấp độ {level}",
+      "course": "Khóa học {course}"
+    },
+    "phase": {
+      "upcoming": "Sắp áp dụng",
+      "current": "Đang áp dụng",
+      "superseded": "Đã thay thế"
+    },
+    "from": "Áp dụng từ {date}",
+    "lockedNote": "Phiếu lương đã duyệt đang dùng đơn giá này.",
+    "inUseNote": "Phiếu lương đang dùng đơn giá này.",
+    "columns": {
+      "scope": "Áp dụng cho",
+      "rate": "Đơn giá",
+      "from": "Áp dụng từ",
+      "status": "Trạng thái",
+      "actions": "Thao tác"
+    },
+    "caption": "Đơn giá dạy của giáo viên tại {branch}",
+    "form": {
+      "branches": "Chi nhánh",
+      "allBranches": "Tất cả chi nhánh giáo viên dạy mà bạn quản lý",
+      "branchesHelp": "Mỗi chi nhánh có một đơn giá riêng. Chi nhánh giáo viên tham gia sau này cần thêm đơn giá.",
+      "scope": "Áp dụng cho",
+      "scopeGeneral": "Chung (mọi khóa học)",
+      "scopeLevel": "Một cấp độ",
+      "scopeCourse": "Một khóa học",
+      "course": "Khóa học",
+      "level": "Cấp độ",
+      "choose": "Chọn",
+      "unit": "Đơn vị",
+      "amount": "Đơn giá (đồng)",
+      "amountHelp": "Số tiền một buổi hoặc một giờ, ví dụ 250.000.",
+      "effectiveFrom": "Áp dụng từ",
+      "effectiveFromHelp": "Có thể chọn ngày đã qua. Phiếu lương đã duyệt vẫn giữ nguyên.",
+      "needBranch": "Vui lòng chọn ít nhất một chi nhánh."
+    },
+    "backdated": "Ngày này nằm trong kỳ lương đã duyệt (đến hết {date}). Phiếu lương đã duyệt không thay đổi; phiếu nháp và các kỳ sau dùng đơn giá mới khi tính lại.",
+    "preview": {
+      "title": "Xem đơn giá áp dụng cho một buổi học",
+      "intro": "Chọn chi nhánh, khóa học và ngày của một buổi học mẫu để xem đơn giá nào được dùng.",
+      "branch": "Chi nhánh",
+      "course": "Khóa học",
+      "otherCourse": "Khóa học khác (không có đơn giá riêng)",
+      "day": "Ngày học",
+      "run": "Xem đơn giá",
+      "running": "Đang tính...",
+      "applies": "Đơn giá áp dụng: {rate}",
+      "appliesDetail": "{scope} · áp dụng từ {date}",
+      "none": "Chưa có đơn giá nào áp dụng cho buổi học này: buổi học sẽ chưa có đơn giá trên phiếu lương.",
+      "draft": "Đơn giá đang nhập (chưa lưu)",
+      "withDraft": "Xem thử với đơn giá đang nhập",
+      "draftHint": "Chọn chi nhánh, khóa học và ngày ở khung xem đơn giá trước.",
+      "note": "Kết quả dùng đúng cách chọn đơn giá của phiếu lương."
     }
   },
   "commissionRules": {

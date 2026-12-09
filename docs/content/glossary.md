@@ -366,9 +366,12 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `availability` | Lịch rảnh | Thời gian trống | |
 | `leaveRequest` | Đơn xin nghỉ | Đơn nghỉ phép | Teacher leave. Not used for students. |
 | `busy` | Bận | | What other branches see. |
-| `payRate` | Đơn giá dạy | Lương | |
+| `payRate` | Đơn giá dạy | Lương, Thù lao | Pay rate of a teacher (#141): per session (`perSession`) or per hour (`hourly`), from a date (`effectiveFrom`), by branch, optionally for one level or one course. |
 | `perSession` / `hourly` | Theo buổi / Theo giờ | | |
 | `effectiveFrom` | Áp dụng từ | | |
+| `payRateScope` | Chung / Cấp độ / Khóa học | | Scope of a pay rate (#141): "Chung (mọi khóa học)", "Cấp độ {level}", "Khóa học {course}". The most specific applies. |
+| `payRatePhase` | Sắp áp dụng / Đang áp dụng / Đã thay thế | Hết hạn, Đã kết thúc | Status of a pay rate (#141). A rate has no end date: a newer rate of the same scope replaces it ("Đã thay thế"). |
+| `allBranchesTaught` | Tất cả chi nhánh giáo viên dạy | | "All branches" choice when adding a pay rate: one rate per branch the teacher teaches at and the user manages (#141). |
 | `payrollPeriod` | Kỳ lương | | |
 | `payStatement` | Phiếu lương | Bảng lương | One per teacher per month. "Bảng lương" is the payroll list. |
 | `payroll` | Bảng lương | | |
