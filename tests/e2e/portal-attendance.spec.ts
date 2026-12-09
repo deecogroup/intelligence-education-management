@@ -76,7 +76,7 @@ test("a parent sees attendance and make-up credits, switches child, and the home
   await expect(page).toHaveURL(new RegExp(`/portal/attendance\\?child=${first.id}`));
 
   await expect(page.getByTestId("portal-attendance-title")).toHaveText("Điểm danh");
-  await expect(page.getByRole("combobox", { name: "Đang xem lịch học của" })).toHaveText(first.fullName);
+  await expect(page.getByRole("combobox", { name: "Đang xem điểm danh của" })).toHaveText(first.fullName);
   const sessions = page.getByTestId("portal-attendance-session");
   await expect(sessions).toHaveCount(3);
   await expect(sessions.filter({ has: page.locator('[data-slot="badge"]', { hasText: "Vắng không phép" }) })).toHaveCount(1);
@@ -90,7 +90,7 @@ test("a parent sees attendance and make-up credits, switches child, and the home
   const credits = page.getByTestId("portal-credit");
   await expect(credits).toHaveCount(2);
   await expect(page.locator('[data-testid="portal-credit"][data-status="available"]')).toContainText("Chưa dùng");
-  await expect(page.locator('[data-testid="portal-credit"][data-status="available"]').getByTestId("portal-credit-valid")).toContainText("Dùng đến hết ngày");
+  await expect(page.locator('[data-testid="portal-credit"][data-status="available"]').getByTestId("portal-credit-valid")).toContainText("Dùng đến hết");
   await expect(page.locator('[data-testid="portal-credit"][data-status="scheduled"]').getByTestId("portal-credit-scheduled")).toContainText("Học bù lúc");
   await expect(page.locator("main")).not.toContainText(a.reason);
   await expect(page.locator("main")).not.toContainText(a.staffNote);
@@ -103,11 +103,12 @@ test("a parent sees attendance and make-up credits, switches child, and the home
   await expect(page.locator('[data-testid="portal-session"][data-makeup]')).toHaveCount(1);
   await expect(page.locator('[data-testid="portal-session"][data-makeup]')).toContainText("Học bù");
   await expect(page.locator('[data-testid="portal-session"][data-cancelled]')).toContainText("Đã hủy");
+  await page.waitForLoadState("networkidle");
   await shot(page, info, "home");
 
   // The second child: present, no credits.
   await page.goto(url(baseURL, `/portal/attendance?child=${second.id}`));
-  await expect(page.getByRole("combobox", { name: "Đang xem lịch học của" })).toHaveText(second.fullName);
+  await expect(page.getByRole("combobox", { name: "Đang xem điểm danh của" })).toHaveText(second.fullName);
   await expect(page.locator('[data-attendance="present"]')).toHaveCount(1);
   await expect(page.getByTestId("portal-credit")).toHaveCount(0);
   await expect(page.getByText("Chưa có lượt học bù nào")).toBeVisible();

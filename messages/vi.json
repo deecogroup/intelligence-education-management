@@ -2202,6 +2202,7 @@
     "titleChild": "Điểm danh của {name}",
     "titleSelf": "Điểm danh của bạn",
     "titleMany": "Điểm danh",
+    "switcherLabel": "Đang xem điểm danh của",
     "notMarked": "Chưa điểm danh",
     "marks": {
       "cancelled": "Đã hủy",
@@ -2216,7 +2217,7 @@
       "child": "Các buổi học đã diễn ra sẽ hiện ở đây. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
       "self": "Các buổi học đã diễn ra sẽ hiện ở đây. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
     },
-    "teacherNote": "Nhận xét của giáo viên",
+    "teacherNote": "Nhận xét của giáo viên cho cả lớp",
     "viewLesson": "Xem bài học",
     "older": "Xem thêm",
     "credits": {
@@ -2231,8 +2232,8 @@
       "missed": "Vắng ngày {date} · {className}",
       "scheduledAt": "Học bù lúc {time} ngày {date}",
       "usedAt": "Đã học bù lúc {time} ngày {date}",
-      "validUntil": "Dùng đến hết ngày {date}",
-      "noExpiry": "Không giới hạn thời gian"
+      "validUntil": "Dùng đến hết {date}",
+      "noExpiry": "Không giới hạn thời gian dùng"
     }
   },
   "portalAbsence": {

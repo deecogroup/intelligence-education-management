@@ -52,6 +52,7 @@ export function PortalAttendanceView({ data }: { data: Ready }) {
           <ChildSwitcher
             items={data.children.map((c) => ({ id: c.studentId, name: c.fullName }))}
             value={data.child.studentId}
+            label={t("switcherLabel")}
           />
         )}
       </div>
