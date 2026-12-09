@@ -18,7 +18,7 @@ Read `CLAUDE.md`, `docs/specs/` and `docs/decisions/` before any task.
 3. **Contracts first.** Before a slice starts, publish the tables, shared TypeScript types and API or server-action signatures it will use. Builders code against these.
 4. **Module boundaries.** Each slice owns its tables. Cross-slice reads go through documented functions, not direct table access. Write the ownership map in `docs/specs/architecture.md`.
 5. **Decision records.** For every significant technical choice, write `docs/decisions/NNNN-title.md` with context, options, decision, consequences and status. Only the owner can move a record to Accepted.
-6. **PR review (sole reviewer).** Review every PR before merge. Judge only what is in the PR, the issue and the docs; read `CLAUDE.md`, the linked issue and the relevant `docs/specs/` first. Do not edit the code under review. Never review a PR you wrote (e.g. a migration PR): the `reviewer` agent covers that case.
+6. **PR review (sole reviewer).** Review every PR before merge. Judge only what is in the PR, the issue and the docs; read `CLAUDE.md`, the linked issue and the relevant `docs/specs/` first. Do not edit the code under review. Review as a fresh session that did not write the PR; this applies to your own migration PRs too.
 
 ### Checklist
 

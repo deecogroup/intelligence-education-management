@@ -29,7 +29,7 @@ A multi-tenant SaaS web app that runs language centers end to end: students and 
 | `fullstack-builder` | One vertical slice per session: API + screens + unit tests |
 | `integrations-ai` | Zalo, SMS one-time codes, email, AI features, message queue |
 | `qa` | Test plans, Playwright end-to-end tests, tenant-isolation and permission tests (used for its own issues, e.g. test-suite work; not a per-PR review pass) |
-| `reviewer` | Optional, on request only (not used per PR): independent read-only review of PRs the architect wrote, or when the owner asks |
+| `reviewer` | Not used for PR review; only when the owner asks for a separate security read |
 
 The owner (a human) is the Product Owner and makes all business decisions. The main session acts as orchestrator.
 
@@ -38,7 +38,7 @@ The owner (a human) is the Product Owner and makes all business decisions. The m
 - **The main session is only the orchestrator.** It picks issues, plans the order, delegates, checks results, keeps the owner informed and opens or updates PRs. It does not write feature code, migrations, tests, copy or reviews itself.
 - **Every task is delegated to the named agent as a subagent** (Agent tool with `subagent_type` set to the agent's name, e.g. `architect`, `fullstack-builder`). Each agent runs on the model set in its file: `architect` and `reviewer` on Opus, all others on Sonnet.
 - **One subagent per issue.** Give it the issue number, the slice, the branch name and the acceptance criteria; ask it to report what it changed, what it tested and any open question.
-- **Follow the workflow order with subagents:** `architect` first if the schema or a contract changes, then `fullstack-builder` (or `integrations-ai` / `platform-engineer` / `ux-content`), then `architect` reviews the finished PR. Builders write their own unit and Playwright tests and check 375/1280 px layout and glossary copy themselves. The reviewer must not have written the code: if the architect wrote the PR (e.g. a migration PR), the `reviewer` agent reviews it instead. No separate ux-content or qa pass per PR.
+- **Follow the workflow order with subagents:** `architect` first if the schema or a contract changes, then `fullstack-builder` (or `integrations-ai` / `platform-engineer` / `ux-content`), then `architect` reviews the finished PR. Builders write their own unit and Playwright tests and check 375/1280 px layout and glossary copy themselves. The review runs in a fresh `architect` subagent that did not write the code, including for the architect's own migration PRs. No separate ux-content or qa pass per PR.
 - **Parallel work:** independent issues from different slices can run as parallel subagents, each on its own branch. Keep at most 2 builders running at once to stay within usage limits.
 - **Usage limits:** if a subagent stops because of a usage limit, record where it stopped in the issue and continue later from that point; do not restart the work from scratch.
 
