@@ -19,7 +19,7 @@ import {
   type Tx,
 } from "@/db";
 import { getTenantSetting } from "@/lib/settings";
-import { getStudentOverdue } from "@/modules/records/overdue";
+import { getStudentsOverdue } from "@/modules/records/overdue";
 import { relinkSessions, taughtLessonIds } from "@/features/syllabus/service";
 import { getTuitionStatus, importPayment, listEnrolmentPayments, undoImportedPayments } from "@/modules/records";
 import { todayIn } from "@/lib/format/date";
@@ -1127,9 +1127,9 @@ export class DbImportRepository implements ImportRepository {
   async overdueBlocking(_tenantId: string, studentIds: string[]): Promise<Map<string, number>> {
     const out = new Map<string, number>();
     if (studentIds.length === 0 || !(await getTenantSetting(this.tx, "payments.overdue_blocks_enrolment"))) return out;
-    for (const id of studentIds) {
-      const o = await getStudentOverdue(this.tx, id);
-      if (o) out.set(id, o.overdueVnd);
+    // One query per 1000 students (the reader's limit), not one per student.
+    for (let i = 0; i < studentIds.length; i += 1000) {
+      for (const [id, o] of await getStudentsOverdue(this.tx, studentIds.slice(i, i + 1000))) out.set(id, o.overdueVnd);
     }
     return out;
   }

@@ -128,6 +128,13 @@ const isOverdueBlock = (e: unknown) => {
   };
   return (err.cause ?? err).constraint_name === "enrolment_overdue_block";
 };
+// payments.overdue_blocks_enrolment stored with a value that is not true or false: the guard's
+// reader (app_overdue_blocks_enrolment) raises 22023 on every enrolment insert until it is saved again.
+const isOverdueSettingInvalid = (e: unknown) => {
+  const err = e as { code?: string; message?: string; cause?: { code?: string; message?: string } };
+  const c = err.cause ?? err;
+  return c.code === "22023" && (c.message ?? "").includes("payments.overdue_blocks_enrolment");
+};
 const isFeeGuard = (e: unknown) => {
   const err = e as {
     constraint_name?: string;
@@ -418,6 +425,7 @@ export async function createEnrolment(
     // Something fell overdue between the read and the insert (or the setting was just switched
     // on). The error aborts the transaction, so return at once; the user reloads and sees why.
     if (isOverdueBlock(err)) return fail("enrolments.overdue_blocked");
+    if (isOverdueSettingInvalid(err)) return fail("enrolments.overdue_setting_invalid");
     throw err;
   }
   try {

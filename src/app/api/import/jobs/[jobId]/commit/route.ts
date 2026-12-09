@@ -40,6 +40,9 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
       // Enrolment imports (#120): a student became overdue after the check and the importer is not
       // the owner or a branch manager (enrolment_overdue_block, rolled back): check again.
       if (sqlState(e) === "23514" && constraintName(e) === "enrolment_overdue_block") return errorResponse("import.overdue_blocked");
+      // The center's payments.overdue_blocks_enrolment is stored malformed: the guard's reader
+      // raises 22023 on every enrolment insert (rolled back). Saving the setting again fixes it.
+      if (sqlState(e) === "22023" && errorMessage(e).includes("payments.overdue_blocks_enrolment")) return errorResponse("import.overdue_setting_invalid");
       // The role or branch right changed under the commit (the database checked it again).
       if (sqlState(e) === "42501" && constraintName(e) === PAYMENT_IMPORT_DB_ERRORS.role) return errorResponse("auth.forbidden");
       // Lost a race (a code or a parent phone saved by someone else meanwhile, a serialization
@@ -83,6 +86,12 @@ function sqlState(e: unknown): string | undefined {
   const err = e as { code?: unknown; cause?: { code?: unknown } } | null;
   const code = err?.cause?.code ?? err?.code;
   return typeof code === "string" ? code : undefined;
+}
+
+function errorMessage(e: unknown): string {
+  const err = e as { message?: unknown; cause?: { message?: unknown } } | null;
+  const m = err?.cause?.message ?? err?.message;
+  return typeof m === "string" ? m : "";
 }
 
 function constraintName(e: unknown): string | undefined {
