@@ -4,6 +4,7 @@ import { formatDateRange, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import {
   auditEntriesOf,
+  auditEntriesOfEntity,
   deleteHolidays,
   deleteRoomBookingFixtures,
   insertHoliday,
@@ -29,14 +30,16 @@ const [T1, T2] = teachers;
 const TN1A = classes.find((c) => c.code === "TN1-A")!;
 
 const desktop = (info: TestInfo) => info.project.name === "desktop";
-const mark = (info: TestInfo) => `Kiểm thử đặt phòng ${info.project.name} (mẫu)`;
+// Unique per project and per repeat, so parallel workers (and --repeat-each) never share a fixture.
+const tag = (info: TestInfo) => `${info.project.name} #${info.repeatEachIndex}`;
+const mark = (info: TestInfo) => `Kiểm thử đặt phòng ${tag(info)} (mẫu)`;
 /** The Monday of this project's week, 400 or 420 days ahead (nothing is planned there). */
-const weekOf = (info: TestInfo) => mondayOf(addDays(todayIn(VN), desktop(info) ? 400 : 420));
-const SEQ = (info: TestInfo) => (desktop(info) ? [91, 92] : [93, 94]);
+const weekOf = (info: TestInfo) => mondayOf(addDays(todayIn(VN), (desktop(info) ? 400 : 420) + 14 * info.repeatEachIndex));
+const SEQ = (info: TestInfo) => (desktop(info) ? [91, 92] : [93, 94]).map((n) => n + 10 * info.repeatEachIndex);
 const at = (date: string, time: string) => localToUtc(date, time, VN).toISOString();
 const url = (baseURL: string | undefined, info: TestInfo, week = weekOf(info)) => centerUrl(baseURL, CENTER_A.label, `/staff/rooms/calendar?branch=${B1}&week=${week}`);
 const items = (page: Page) => page.locator('[data-testid="calendar-item"]:visible');
-const holidayName = (info: TestInfo) => `Nghỉ kiểm thử đặt phòng ${info.project.name} (mẫu)`;
+const holidayName = (info: TestInfo) => `Nghỉ kiểm thử đặt phòng ${tag(info)} (mẫu)`;
 
 test.beforeEach(async ({}, info) => {
   await deleteRoomBookingFixtures(SEED.A, { notePrefix: mark(info), sessions: { classId: TN1A.id, sequenceNos: SEQ(info) } });
@@ -200,8 +203,8 @@ test("AC4: moving and cancelling a booking are logged", async ({ page, baseURL }
   const wed = addDays(week, 2);
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL, info));
-  const since = new Date(Date.now() - 5_000);
-  const owner = seedUser(SEED.A, "owner");
+  // Audit entries are read by this project's own booking id, never by user and time, so other workers' entries do not count.
+  const meeting = (await roomBookingsNoted(SEED.A, `${mark(info)} B`))[0];
 
   // Move the 11:00 meeting to 15:00-16:00 (same room).
   await items(page).filter({ hasText: "Họp · 3 người" }).click();
@@ -214,7 +217,7 @@ test("AC4: moving and cancelling a booking are logged", async ({ page, baseURL }
   await expect(page.getByText("Đã lưu lượt đặt phòng.")).toBeVisible();
   const moved = items(page).filter({ hasText: "Họp · 3 người" });
   await expect(moved).toContainText("15:00–16:00");
-  const updated = await auditEntriesOf(SEED.A, owner.id, "room_booking.updated", since);
+  const updated = await auditEntriesOfEntity(SEED.A, "room_booking.updated", meeting.id);
   expect(updated).toHaveLength(1);
   expect(updated[0].data).toMatchObject({ moved: true, fields: ["startsAt", "endsAt"], previousStartsAt: at(wed, "11:00"), startsAt: at(wed, "15:00") });
 
@@ -243,7 +246,7 @@ test("AC4: moving and cancelling a booking are logged", async ({ page, baseURL }
   await expect(items(page).filter({ hasText: "Họp · 3 người" })).toHaveCount(0);
   const kept = (await roomBookingsNoted(SEED.A, `${mark(info)} B`))[0];
   expect(kept).toMatchObject({ status: "cancelled", version: 3 });
-  const cancelled = await auditEntriesOf(SEED.A, owner.id, "room_booking.cancelled", since);
+  const cancelled = await auditEntriesOfEntity(SEED.A, "room_booking.cancelled", meeting.id);
   expect(cancelled.map((e) => e.entity_id)).toEqual([kept.id]);
   await noHorizontalScroll(page);
 });
