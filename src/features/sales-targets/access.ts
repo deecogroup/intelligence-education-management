@@ -1,4 +1,4 @@
-// Who may read and set monthly sales targets (issue #150, defaults rows 141, 181; roles.md). The
+// Who may read and set monthly sales targets (issue #150, defaults rows 141, 186; roles.md). The
 // permission map decides the roles and branches; for branch managers writing it also depends on the
 // tenant setting `sales.targets_branch_manager_edit` (off by default), which a pure map cannot read.
 // The database checks the same again (app_can_read_commission, app_can_set_sales_target).

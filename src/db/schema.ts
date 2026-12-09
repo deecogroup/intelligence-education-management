@@ -398,6 +398,12 @@ export type CommissionAccrualOutcome = (typeof COMMISSION_ACCRUAL_OUTCOMES)[numb
 export const TUITION_STATUSES = ["paid", "partly_paid", "unpaid", "no_price"] as const;
 export type TuitionStatus = (typeof TUITION_STATUSES)[number];
 /**
+ * Values of the tuition ledger's status filter (#257 AC3): a tuition status, or `overdue` (the
+ * enrolment is overdue today, app_tuition_overdue_rows). Several values match any of them.
+ */
+export const LEDGER_STATUS_FILTERS = [...TUITION_STATUSES, "overdue"] as const;
+export type LedgerStatusFilter = (typeof LEDGER_STATUS_FILTERS)[number];
+/**
  * Refund lifecycle (migration 0050, #114 for #121): `requested` (no effect on any balance yet),
  * then `approved` (money paid back with method and date: counts in every balance from then on)
  * or `rejected`. Final once decided. Written only by app_request_refund() / app_decide_refund().
@@ -1217,6 +1223,13 @@ export const enrolment = pgTable(
     version: version(),
     /** Written-by transaction (trigger enrolment_stamp_write_xact, 0019; import undo). */
     lastWriteXact: lastWriteXact(),
+    /**
+     * Inserting transaction (trigger enrolment_stamp_created_xact, 0073): set on INSERT, kept on
+     * UPDATE, never by the app; NULL for enrolments inserted before 0073. Read through
+     * app_xact_wrote() by the overdue-state refresh, which needs no money lock for an enrolment
+     * its own transaction created (no other transaction can see it yet).
+     */
+    createdXact: xid8("created_xact"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1227,6 +1240,9 @@ export const enrolment = pgTable(
     // Target for class_enrolment (0005), so a class place carries its enrolment's branch and
     // student; student_id and branch_id are not updatable by the app.
     unique("enrolment_tenant_id_id_branch_id_student_id_key").on(t.tenantId, t.id, t.branchId, t.studentId),
+    // Target for enrolment_overdue_state (0073), so the stored overdue state carries its
+    // enrolment's branch and status (ON UPDATE CASCADE).
+    unique("enrolment_tenant_id_id_branch_id_status_key").on(t.tenantId, t.id, t.branchId, t.status),
     foreignKey({
       name: "enrolment_branch_fk",
       columns: [t.tenantId, t.branchId],
@@ -2375,6 +2391,56 @@ export const followUpTask = pgTable(
     check("follow_up_task_done_check", sql`(${t.status} = 'done') = (${t.doneAt} is not null)`),
     check("follow_up_task_closed_check", sql`(${t.status} = 'closed') = (${t.closedAt} is not null)`),
     check("follow_up_task_renewal_check", sql`(${t.kind} = 'renewal') = (${t.renewalId} is not null)`),
+  ],
+);
+
+/**
+ * The stored overdue state of an enrolment (migration 0073, issue #257): the due date of its
+ * oldest instalment that the allocation rule (app_payment_allocation_rows, from the one money
+ * rule app_enrolment_money_rows) does not cover. One row per enrolment with such an instalment;
+ * no row = nothing unpaid. Independent of the date and of the grace setting, so "overdue as of
+ * D" = enrolment active and oldest_unpaid_due_date + payments.overdue_grace_days < D, the same
+ * test as app_tuition_overdue_rows. Written only by the database: the triggers on payment,
+ * payment_schedule, refund, transfer_amount and enrolment_price refresh the enrolments a
+ * statement touched, under the enrolment's money lock; the daily overdue job repairs any drift.
+ * branch_id and enrolment_status follow the enrolment through the composite foreign key (ON
+ * UPDATE CASCADE). A tuition fact (ADR 0006 §2): read by the tuition roles of the branch only.
+ */
+export const enrolmentOverdueState = pgTable(
+  "enrolment_overdue_state",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentStatus: text("enrolment_status").$type<EnrolmentStatus>().notNull(),
+    /** Due date of the oldest instalment not covered by the allocation rule (tenant calendar). */
+    oldestUnpaidDueDate: date("oldest_unpaid_due_date").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: "enrolment_overdue_state_pkey", columns: [t.tenantId, t.enrolmentId] }),
+    // Migration: ON DELETE CASCADE ON UPDATE CASCADE (branch and status follow the enrolment).
+    foreignKey({
+      name: "enrolment_overdue_state_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId, t.enrolmentStatus],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.status],
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
+    foreignKey({
+      name: "enrolment_overdue_state_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // The overdue list (keyset on date then enrolment) and the job's candidates: active only.
+    index("enrolment_overdue_state_tenant_due_idx")
+      .on(t.tenantId, t.oldestUnpaidDueDate, t.enrolmentId)
+      .where(sql`${t.enrolmentStatus} = 'active'`),
+    index("enrolment_overdue_state_tenant_branch_due_idx")
+      .on(t.tenantId, t.branchId, t.oldestUnpaidDueDate)
+      .where(sql`${t.enrolmentStatus} = 'active'`),
   ],
 );
 

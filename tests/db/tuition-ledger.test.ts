@@ -240,7 +240,8 @@ describe("filters and totals (AC2)", () => {
     await inRollback(ctx("owner"), async (tx) => {
       const ledger = (args: ReturnType<typeof sql>) => sql`select * from app_tuition_ledger(${args})`;
       const cases: [ReturnType<typeof sql>, string][] = [
-        [sql`null, array['overdue']::text[], null, null, null, null, null, null, null, null, 10`, "tuition_ledger_filter"],
+        // 'overdue' is a filter value since 0073 (#257); 'late' is not.
+        [sql`null, array['late']::text[], null, null, null, null, null, null, null, null, 10`, "tuition_ledger_filter"],
         [sql`null, null, array['paused']::text[], null, null, null, null, null, null, null, 10`, "tuition_ledger_filter"],
         [sql`array[null]::uuid[], null, null, null, null, null, null, null, null, null, 10`, "tuition_ledger_filter"],
         [sql`null, null, null, null, null, '2026-02-01'::date, '2026-01-01'::date, null, null, null, 10`, "tuition_ledger_filter"],

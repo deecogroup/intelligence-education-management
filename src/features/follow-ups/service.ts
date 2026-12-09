@@ -9,15 +9,16 @@
 // - Sales may record the outcome and mark their own task done, nothing else (the guard trigger
 //   says so again); reassigning is for the owner, branch managers and accountants, to a user the
 //   database accepts (app_follow_up_assignable: active, a tuition role, works at the branch).
-// - Tasks are never opened here: only the daily job (src/jobs/overdue-sync.ts) opens overdue
-//   tasks, and it, or a manager's sync right after a payment, closes them (AC2, AC5).
+// - Tasks are never opened by staff: the daily job (src/jobs/overdue-sync.ts) opens and closes
+//   overdue tasks (AC2), and the per-enrolment sync right after a payment command closes (or, after
+//   a void, opens) the task of that enrolment only (AC5, #257).
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { followUpTask, type Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
-import { FOLLOW_UP_OUTCOME_MAX, syncOverdueFollowUps } from "@/modules/records";
+import { FOLLOW_UP_OUTCOME_MAX, syncOverdueFollowUpsFor } from "@/modules/records";
 import { auditSyncedTasks } from "@/modules/records/overdue-sync";
 
 export type FollowUpDeps = { tx: Tx; request?: AuditRequest };
@@ -140,14 +141,20 @@ export async function updateTask(deps: FollowUpDeps, ctx: PermissionContext, raw
 /** Whether the user may run the sync for their branches (owner, branch manager, accountant). */
 export const canSyncOverdue = (ctx: PermissionContext): boolean => MANAGER_ROLES.has(ctx.role) && can(ctx, "write", "tuition");
 
+/** Roles whose payments run the per-enrolment overdue sync (every tuition writer, sales included). */
+const TUITION_WRITER_ROLES = new Set(["owner", "branch_manager", "accountant", "sales"]);
+
 /**
- * Runs the overdue sync as the signed-in manager for their branches, right after a payment, so a
- * task closes at once when payment clears the overdue amount (AC5), and audits each task changed
- * (`follow_up_task.created` / `.closed`). Sales cannot run it: the daily job closes their tasks.
+ * Runs the overdue sync for the enrolments a payment command just changed (#257 AC1; #118 AC5),
+ * as the signed-in user: an open overdue task closes at once when the payment clears the overdue
+ * amount, and a task opens again when a void makes the enrolment overdue. Only those enrolments:
+ * no scan, no tenant-wide lock. Any tuition writer (owner, branch manager, accountant, sales);
+ * enrolments outside the user's branches are ignored by the database. Audits each task changed
+ * (`follow_up_task.created` / `.closed`). Returns the number of tasks changed.
  */
-export async function syncOverdueAfterPayment(deps: FollowUpDeps, ctx: PermissionContext): Promise<number> {
-  if (!canSyncOverdue(ctx)) return 0;
-  const changes = await syncOverdueFollowUps(deps.tx);
+export async function syncOverdueAfterPayment(deps: FollowUpDeps, ctx: PermissionContext, enrolmentIds: readonly string[]): Promise<number> {
+  if (enrolmentIds.length === 0 || !TUITION_WRITER_ROLES.has(ctx.role) || !can(ctx, "write", "tuition")) return 0;
+  const changes = await syncOverdueFollowUpsFor(deps.tx, enrolmentIds);
   await auditSyncedTasks(deps.tx, changes, { request: deps.request });
   return changes.length;
 }

@@ -2,7 +2,7 @@
 -- Refuses while audit_log holds a sales_target.* entry (audit history is never deleted or
 -- rewritten; remove them by hand, an owner decision, first). Then restores 0055's
 -- sales_target_guard (any active user of the branch may have a target), 0072's
--- app_audit_action_category and 0072's audit action list (0072 is the migration before this one),
+-- app_audit_action_category and 0072's audit action list (0073, the migration before this one, changes neither),
 -- verbatim. Targets stay as they are: every row 0075 accepts, 0055's guard accepts too.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
 ALTER TABLE "audit_log" NO FORCE ROW LEVEL SECURITY;

@@ -1,5 +1,5 @@
 // Monthly sales targets (issue #150, slice D; architecture.md "Migrated: sales targets"; defaults rows
-// 34, 67, 141, 181-183). Rules:
+// 34, 67, 141, 186-188). Rules:
 // - Who: the owner sets and clears targets; branch managers only at their own branches and only while
 //   `sales.targets_branch_manager_edit` is on (authorizeSalesTargetWrite). Owner, branch managers and
 //   accountants read their branches; sales read only their own rows, never the branch target. HR and
@@ -8,7 +8,7 @@
 // - AC2 (row 67): the branch total is derived figure by figure: the branch row's figure when set,
 //   otherwise the sum of the people's figures.
 // - "Revenue so far" is the money credited to the salesperson that month, from getCommissionSummary
-//   (row 183). Enrolments so far are not shown. Targets feed nothing else: commission, tiers and
+//   (row 188). Enrolments so far are not shown. Targets feed nothing else: commission, tiers and
 //   statements never read them.
 // - A row has a `version` (optimistic check): a change or clear of a stale version is `stale`.
 import { sql, type SQL } from "drizzle-orm";

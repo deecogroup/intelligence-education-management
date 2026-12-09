@@ -9,7 +9,7 @@ import type { ErrorCode } from "@/lib/errors";
 /** Largest figures of sales_target_values_check. */
 export const MAX_TARGET_VND = 999_999_999_999;
 export const MAX_TARGET_ENROLMENTS = 100_000;
-/** Earliest month a target may be set for, and how many months ahead (defaults row 182). */
+/** Earliest month a target may be set for, and how many months ahead (defaults row 187). */
 export const FIRST_TARGET_MONTH = "2020-01";
 export const MAX_MONTHS_AHEAD = 24;
 
@@ -46,7 +46,7 @@ export function specificCode(error: { issues: { message: string }[] }): ErrorCod
   return null;
 }
 
-/** Whether `month` may be edited: from 2020-01 to 24 months after `currentMonth` (row 182: past months stay editable). */
+/** Whether `month` may be edited: from 2020-01 to 24 months after `currentMonth` (row 187: past months stay editable). */
 export function monthInWindow(month: string, currentMonth: string): boolean {
   return month >= FIRST_TARGET_MONTH && month <= addMonths(currentMonth, MAX_MONTHS_AHEAD);
 }

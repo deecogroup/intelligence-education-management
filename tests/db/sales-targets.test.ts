@@ -1,5 +1,5 @@
 // Monthly sales targets (issue #150, drizzle/0075_sales_targets.sql on top of 0055's sales_target;
-// defaults rows 34, 67, 141, 181, 182): who reads and writes targets, attacked as the APP role
+// defaults rows 34, 67, 141, 186, 187): who reads and writes targets, attacked as the APP role
 // (iem_app); who may have a target (0075's guard); the sales_target.* audit actions (commission
 // family); targets feed nothing else (no function reads them); the rollback of 0075.
 // Runs against the seed (scripts/db/seed-data.mts): tenant A, the branch manager works at branch 1,
@@ -104,7 +104,7 @@ async function seedFebruary(tx: Tx): Promise<void> {
   await tx.execute(insert(B1, null));
 }
 
-// ===== Read (AC3, AC4; roles.md "Sales figures & commission"; defaults rows 34, 141, 181) ==========
+// ===== Read (AC3, AC4; roles.md "Sales figures & commission"; defaults rows 34, 141, 186) ==========
 
 describe("reading targets", () => {
   it("owner all; branch manager and accountant their branches; sales only their own row (not the branch target, not a colleague's); HR and teachers nothing", async () => {

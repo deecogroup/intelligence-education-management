@@ -4,12 +4,13 @@
  * sales_target_guard, so it is rolled back first, as `pnpm db:rollback` would (newest first). Its
  * down script refuses while sales_target.* audit entries exist, so they are cleared first (owner
  * role, inside the test's rolled-back transaction), and restores 0072's definitions and 0055's
- * guard. It is the newest migration (journal idx 64, after 0072): tests/db/rollback-0072.ts folds
- * it in (ROLLBACK_0072 runs ROLLBACK_0075 before 0072's own rollback, REAPPLY_0072 re-applies
- * UP_0075 after UP_0072), and ROLLBACK_0070 / REAPPLY_0070 use those, so every older chain
- * (ROLLBACK_0068, ROLLBACK_0067, ROLLBACK_0064, ... ROLLBACK_0059 and older) rolls 0075 back first
- * and re-applies it last. A test that runs an older down script on its own (DOWN_0072,
- * DOWN_0070, ...) runs ROLLBACK_0075 first and UP_0075 last.
+ * guard. It is the newest migration (journal idx 65, after 0073_overdue_state):
+ * tests/db/rollback-0073.ts folds it in (ROLLBACK_0073 runs ROLLBACK_0075 before 0073's own
+ * rollback, REAPPLY_0073 re-applies UP_0075 after UP_0073), ROLLBACK_0072 / REAPPLY_0072 use
+ * those, and ROLLBACK_0070 / REAPPLY_0070 use those, so every older chain (ROLLBACK_0068,
+ * ROLLBACK_0067, ROLLBACK_0064, ... ROLLBACK_0059 and older) rolls 0075 back first and re-applies
+ * it last. A test that runs an older down script on its own (DOWN_0073, DOWN_0072, DOWN_0070, ...)
+ * runs ROLLBACK_0075 first and UP_0075 last.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

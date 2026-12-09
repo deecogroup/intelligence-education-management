@@ -166,8 +166,8 @@ export const PERMISSION_RESOURCES = [
   /** Approving a statement (issue #153 AC2): the owner only (commission_statement_guard). Read = the approvals list. */
   "commission_statement_approval",
   /**
-   * Monthly sales targets (issue #150, defaults rows 34, 67, 141, 181-183). Read: owner all, branch
-   * managers and accountants their branches (row 181), sales only their own (pass `subjectUserId`).
+   * Monthly sales targets (issue #150, defaults rows 34, 67, 141, 186-188). Read: owner all, branch
+   * managers and accountants their branches (row 186), sales only their own (pass `subjectUserId`).
    * Write = set, change, clear: the owner; branch managers of the branch only when
    * `sales.targets_branch_manager_edit` is on, which a pure map cannot know: their entry says "may be
    * allowed" and authorizeSalesTargetWrite() reads the setting. HR and teachers: none.

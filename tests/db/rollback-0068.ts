@@ -5,8 +5,8 @@
  * back first, as `pnpm db:rollback` would (newest first). Journal idx 61, after 0067. 0070 (finance
  * report audit action, #270; tests/db/rollback-0070.ts, idx 62) is newer and its down script
  * restores 0068's list and function; 0072 (commission statements, #153; idx 63) is newer still and
- * ROLLBACK_0070 rolls it back first. So ROLLBACK_0068 runs ROLLBACK_0070 (0072, then 0070) first
- * and REAPPLY_0068 re-applies REAPPLY_0070 (0070, then 0072) after UP_0068. ROLLBACK_0067 (tests/db/rollback-0067.ts) runs ROLLBACK_0068 first and
+ * ROLLBACK_0070 rolls it back first (and 0073, idx 64, before it). So ROLLBACK_0068 runs ROLLBACK_0070
+ * (0073, 0072, then 0070) first and REAPPLY_0068 re-applies REAPPLY_0070 (0070, 0072, then 0073) after UP_0068. ROLLBACK_0067 (tests/db/rollback-0067.ts) runs ROLLBACK_0068 first and
  * REAPPLY_0067 re-applies REAPPLY_0068 last; ROLLBACK_0064 runs ROLLBACK_0067, ROLLBACK_0063 runs
  * ROLLBACK_0064 and ROLLBACK_0061 runs ROLLBACK_0063, so every older chain rolls it back too. Its
  * down script refuses while renewal audit entries exist, so they are cleared first (owner role,
@@ -25,7 +25,7 @@ export const CLEAR_0068 = [
 ].join("\n");
 export const DOWN_0068 = readFileSync(path.join(DIR, "down", "0068_renewal_audit.sql"), "utf8");
 export const UP_0068 = readFileSync(path.join(DIR, "0068_renewal_audit.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0072 and 0070 (entries cleared), then 0068 (renewal entries cleared). */
+/** Newest first: 0073, 0072 and 0070 (entries cleared), then 0068 (renewal entries cleared). */
 export const ROLLBACK_0068 = `${ROLLBACK_0070}\n${CLEAR_0068}\n${DOWN_0068}`;
-/** Back after ROLLBACK_0068: 0068, 0070, then 0072. */
+/** Back after ROLLBACK_0068: 0068, 0070, 0072, then 0073. */
 export const REAPPLY_0068 = `${UP_0068}\n${REAPPLY_0070}`;

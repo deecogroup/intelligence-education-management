@@ -1,6 +1,6 @@
 {
-  "id": "bbbf9e09-097f-45e0-8b72-15ddeb065437",
-  "prevId": "909ff121-7020-40c6-90a9-12a2e1b77766",
+  "id": "7d474b89-90fe-40b1-b987-648fdc863e94",
+  "prevId": "7764d056-35cd-4423-aa9a-b23626465da7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5704,6 +5704,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "created_xact": {
+          "name": "created_xact",
+          "type": "xid8",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5951,6 +5957,16 @@
             "id",
             "branch_id",
             "student_id"
+          ]
+        },
+        "enrolment_tenant_id_id_branch_id_status_key": {
+          "name": "enrolment_tenant_id_id_branch_id_status_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "status"
           ]
         }
       },
@@ -6508,6 +6524,169 @@
           "value": "\"enrolment_gift\".\"value_vnd\" is null or \"enrolment_gift\".\"value_vnd\" between 0 and 999999999999"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.enrolment_overdue_state": {
+      "name": "enrolment_overdue_state",
+      "schema": "",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_id": {
+          "name": "enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_status": {
+          "name": "enrolment_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "oldest_unpaid_due_date": {
+          "name": "oldest_unpaid_due_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "enrolment_overdue_state_tenant_due_idx": {
+          "name": "enrolment_overdue_state_tenant_due_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "oldest_unpaid_due_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"enrolment_overdue_state\".\"enrolment_status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "enrolment_overdue_state_tenant_branch_due_idx": {
+          "name": "enrolment_overdue_state_tenant_branch_due_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "oldest_unpaid_due_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"enrolment_overdue_state\".\"enrolment_status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "enrolment_overdue_state_tenant_id_tenant_id_fk": {
+          "name": "enrolment_overdue_state_tenant_id_tenant_id_fk",
+          "tableFrom": "enrolment_overdue_state",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "enrolment_overdue_state_enrolment_fk": {
+          "name": "enrolment_overdue_state_enrolment_fk",
+          "tableFrom": "enrolment_overdue_state",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "enrolment_id",
+            "branch_id",
+            "enrolment_status"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "status"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "cascade"
+        },
+        "enrolment_overdue_state_branch_fk": {
+          "name": "enrolment_overdue_state_branch_fk",
+          "tableFrom": "enrolment_overdue_state",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "enrolment_overdue_state_pkey": {
+          "name": "enrolment_overdue_state_pkey",
+          "columns": [
+            "tenant_id",
+            "enrolment_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.enrolment_price": {

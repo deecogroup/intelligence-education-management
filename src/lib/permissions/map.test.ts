@@ -341,7 +341,7 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["commission/approvals"]).toEqual({ action: "read", resource: "commission_statement_approval" });
   });
 
-  it("sales targets (issue #150, defaults rows 141, 181): owner and branch managers write, readers are owner, branch managers, accountants and own-row sales; HR and teachers 403", () => {
+  it("sales targets (issue #150, defaults rows 141, 186): owner and branch managers write, readers are owner, branch managers, accountants and own-row sales; HR and teachers 403", () => {
     expect(allowed("sales_targets", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
     // Branch managers are in the write list; authorizeSalesTargetWrite() then needs the tenant setting.
     expect(allowed("sales_targets", "write")).toEqual(["owner", "branch_manager"]);

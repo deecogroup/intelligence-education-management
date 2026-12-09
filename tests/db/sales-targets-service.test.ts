@@ -315,7 +315,7 @@ describe("accountant, HR, teacher, sales", () => {
   });
 });
 
-describe("revenue so far (row 183)", () => {
+describe("revenue so far (row 188)", () => {
   it("equals the commission summary's base for the month; sales get their own only; enrolments are not tracked", async () => {
     const r = await inRollback(OWNER, async (tx) => {
       const course = A.records.courses.find((c) => c.branchIds.includes(B2))!;

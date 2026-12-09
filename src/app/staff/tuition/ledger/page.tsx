@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ENROLMENT_STATUSES, TUITION_STATUSES } from "@/db/schema";
+import { ENROLMENT_STATUSES, LEDGER_STATUS_FILTERS } from "@/db/schema";
 import { withTenant } from "@/db";
 import {
   ENROLMENT_FILTER_ALL,
@@ -129,7 +129,7 @@ async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tui
           <Label htmlFor="ledger-status">{t("filters.status")}</Label>
           <select id="ledger-status" name="status" defaultValue={params.status ?? ""} className={nativeSelect}>
             <option value="">{t("filters.any")}</option>
-            {TUITION_STATUSES.map((s) => (
+            {LEDGER_STATUS_FILTERS.map((s) => (
               <option key={s} value={s}>
                 {t(`tuitionStatus.${s}`)}
               </option>
