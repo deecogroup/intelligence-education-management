@@ -24,6 +24,8 @@ describe("toSessionView (#44 AC2)", () => {
       startTime: "18:00",
       endTime: "19:30",
       cancelled: false,
+      moved: false,
+      makeup: false,
       branchName: "Chi nhánh 1 (Mẫu)",
       roomName: "Phòng 101",
       teacherName: "Cô Mẫu",
@@ -50,5 +52,14 @@ describe("toSessionView (#44 AC2)", () => {
       teacherName: null,
     });
     for (const status of ["scheduled", "moved", "taught"]) expect(toSessionView(row({ status }), "UTC").cancelled).toBe(false);
+  });
+});
+
+describe("toSessionView marks (#133 AC3)", () => {
+  it("marks a make-up session and a moved session; a plain one has neither", () => {
+    expect(toSessionView(row({ isMakeup: true }), "Asia/Ho_Chi_Minh")).toMatchObject({ makeup: true, moved: false, cancelled: false });
+    expect(toSessionView(row({ status: "moved" }), "Asia/Ho_Chi_Minh")).toMatchObject({ makeup: false, moved: true, cancelled: false });
+    expect(toSessionView(row({ status: "cancelled", isMakeup: true }), "Asia/Ho_Chi_Minh")).toMatchObject({ makeup: true, cancelled: true });
+    expect(toSessionView(row(), "Asia/Ho_Chi_Minh")).toMatchObject({ makeup: false, moved: false });
   });
 });

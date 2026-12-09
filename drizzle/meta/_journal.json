@@ -498,6 +498,13 @@
       "when": 1796782000000,
       "tag": "0084_promotion_price_decisions",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796785000000,
+      "tag": "0085_portal_attendance",
+      "breakpoints": true
     }
   ]
 }

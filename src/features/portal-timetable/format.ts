@@ -13,6 +13,8 @@ export type PortalSessionRow = {
   branchName: string;
   roomName: string | null;
   teacherDisplayName: string | null;
+  /** A make-up session booked with a make-up credit (migration 0085). */
+  isMakeup?: boolean;
 };
 
 export type PortalSessionView = {
@@ -26,6 +28,9 @@ export type PortalSessionView = {
   startTime: string;
   endTime: string;
   cancelled: boolean;
+  /** The center changed the time (the previous time is not stored). */
+  moved: boolean;
+  makeup: boolean;
   branchName: string;
   roomName: string | null;
   teacherName: string | null;
@@ -42,6 +47,8 @@ export function toSessionView(row: PortalSessionRow, timeZone: string): PortalSe
     startTime: start.time,
     endTime: end.time,
     cancelled: row.status === "cancelled",
+    moved: row.status === "moved",
+    makeup: row.isMakeup === true,
     branchName: row.branchName,
     roomName: row.roomName,
     teacherName: row.teacherDisplayName,

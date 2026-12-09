@@ -144,6 +144,16 @@ export function PortalLessonsView({
         }}
       />
       <Tabs active="lessons" h={data} />
+      {data.child && (
+        <Link
+          href={childHref("/portal/attendance", data.child.studentId)}
+          className="inline-flex min-h-touch items-center justify-between gap-2 rounded-lg border bg-card px-4 text-sm font-medium text-card-foreground hover:bg-accent"
+          data-testid="portal-attendance-link"
+        >
+          {t("attendanceLink")}
+          <ChevronRightIcon aria-hidden className="size-5 text-muted-foreground" />
+        </Link>
+      )}
       {!data.child ? (
         <NoChildren />
       ) : data.items.length === 0 ? (

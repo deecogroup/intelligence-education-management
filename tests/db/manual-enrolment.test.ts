@@ -20,7 +20,8 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
 import { REAPPLY_0082, ROLLBACK_0082 } from "./rollback-0082";
 import { DOWN_0083, REAPPLY_0083, ROLLBACK_0083, UP_0083 } from "./rollback-0083";
-import { DOWN_0084, ROLLBACK_0084, UP_0084 } from "./rollback-0084";
+import { DOWN_0084, REAPPLY_0084, ROLLBACK_0084, UP_0084 } from "./rollback-0084";
+import { ROLLBACK_0085, UP_0085 } from "./rollback-0085";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -466,7 +467,7 @@ describe("rollback of 0084 (drizzle/down/0084_promotion_price_decisions.sql)", (
       const before = await state(tx);
       await tx.unsafe(ROLLBACK_0084); // the seed's discounted prices are the owner's
       const down = await state(tx);
-      await tx.unsafe(UP_0084);
+      await tx.unsafe(REAPPLY_0084); // 0084, then 0085 (#133), which ROLLBACK_0084 rolled back first
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -482,14 +483,17 @@ describe("rollback of 0084 (drizzle/down/0084_promotion_price_decisions.sql)", (
   });
 
   it("is rolled back first by ROLLBACK_0083 / ROLLBACK_0082 (newest first) and re-applied last by REAPPLY_0083 / REAPPLY_0082", () => {
-    // 0084 (idx 70) is newer than 0083 (idx 69, #290): 0084 down, then 0083 down; 0083 up, then 0084 up.
+    // 0084 (idx 70) is newer than 0083 (idx 69, #290) and 0085 (idx 71, #133) newer than 0084:
+    // 0085 down, 0084 down, then 0083 down; 0083 up, 0084 up, then 0085 up.
+    expect(ROLLBACK_0084).toBe(`${ROLLBACK_0085}\n${DOWN_0084}`);
+    expect(REAPPLY_0084).toBe(`${UP_0084}\n${UP_0085}`);
     expect(ROLLBACK_0083).toBe(`${ROLLBACK_0084}\n${DOWN_0083}`);
-    expect(REAPPLY_0083).toBe(`${UP_0083}\n${UP_0084}`);
+    expect(REAPPLY_0083).toBe(`${UP_0083}\n${REAPPLY_0084}`);
     expect(ROLLBACK_0082.startsWith(`${ROLLBACK_0083}\n`)).toBe(true);
     expect(REAPPLY_0082.endsWith(`\n${REAPPLY_0083}`)).toBe(true);
     expect(ROLLBACK_0082.startsWith(`${ROLLBACK_0084}\n`)).toBe(true);
-    expect(REAPPLY_0082.endsWith(`\n${UP_0084}`)).toBe(true);
+    expect(REAPPLY_0082.endsWith(`\n${REAPPLY_0084}`)).toBe(true);
     expect(ROLLBACK_0079.startsWith(`${ROLLBACK_0084}\n`)).toBe(true);
-    expect(REAPPLY_0079.endsWith(`\n${UP_0084}`)).toBe(true);
+    expect(REAPPLY_0079.endsWith(`\n${REAPPLY_0084}`)).toBe(true);
   });
 });
