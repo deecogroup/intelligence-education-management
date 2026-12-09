@@ -431,6 +431,7 @@ Buttons use these verbs. See `copy-guidelines.md` for how to write them.
 | `send` | Gửi | `print` | In |
 | `undo` | Hoàn tác | `close` | Đóng |
 | `viewAll` | Xem tất cả | `retry` | Thử lại |
+| `previousPeriod` | Kỳ trước (cùng số tháng ngay trước khoảng đã chọn) | `showTable` | Xem bảng số liệu |
 
 "Hủy" means cancel the current action. To cancel a session or an enrolment, name the object: "Hủy buổi học".
 
