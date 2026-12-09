@@ -90,7 +90,7 @@ test("AC1-AC3, AC7: offers with amounts, non-combinable ones disabled with a rea
   expect(await finalPrice(page)).toBe(FEE - percentOf(1000) - 50_000);
   // The one that does not combine is disabled with its reason while another is ticked.
   await expect(offer(page, f.names.solo5).getByRole("checkbox")).toBeDisabled();
-  await expect(offer(page, f.names.solo5).getByTestId("enrol-promotion-reason")).toHaveText("Không dùng cùng với ưu đãi đã chọn.");
+  await expect(offer(page, f.names.solo5).getByTestId("enrol-promotion-reason")).toHaveText("Không cộng dồn được với ưu đãi đã chọn.");
   await shot(page, info, "enrol-promotions-ticked");
   await noOverflow(page);
 
@@ -101,7 +101,7 @@ test("AC1-AC3, AC7: offers with amounts, non-combinable ones disabled with a rea
   await offer(page, f.names.solo5).getByRole("checkbox").check();
   expect(await finalPrice(page)).toBe(FEE - percentOf(500));
   await expect(offer(page, f.names.pct10).getByRole("checkbox")).toBeDisabled();
-  await expect(offer(page, f.names.pct10).getByTestId("enrol-promotion-reason")).toContainText("Không dùng cùng");
+  await expect(offer(page, f.names.pct10).getByTestId("enrol-promotion-reason")).toContainText("Không cộng dồn được");
   await expect(offer(page, f.names.solo5).getByRole("checkbox")).toBeEnabled();
 });
 

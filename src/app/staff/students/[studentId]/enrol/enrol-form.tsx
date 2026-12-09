@@ -244,7 +244,7 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <Label htmlFor={`${ids}-promo-${o.promotionId}`} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
                       <span className="break-words">{o.name}</span>
-                      <span className="tabular-nums" data-testid="enrol-promotion-amount">
+                      <span className="ml-auto whitespace-nowrap tabular-nums" data-testid="enrol-promotion-amount">
                         {o.valueVnd > 0 ? `−${formatVnd(o.valueVnd)}` : formatVnd(0)}
                       </span>
                     </Label>

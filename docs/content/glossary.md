@@ -340,7 +340,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `amountOff` | Giảm số tiền | | |
 | `siblingDiscount` | Ưu đãi anh chị em | | |
 | `earlyRenewalDiscount` | Ưu đãi gia hạn sớm | | |
-| `combinable` | Được cộng dồn | Kết hợp | |
+| `combinable` | Được cộng dồn | Kết hợp, dùng chung | An offer that cannot stack reads "không cộng dồn với ưu đãi khác" (promotions screen, enrol form #111). Not the same as `cumulative` (lũy kế) in reports. |
 | `manualDiscount` | Giảm giá ngoài chính sách | Giảm tay | Proposed by a branch manager, decided by the owner. |
 | `discountRequest` | Đề xuất giảm giá | | |
 | `voucher` | Mã ưu đãi | Voucher, coupon | |
