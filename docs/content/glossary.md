@@ -55,6 +55,30 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `conversionRate` | Tỷ lệ chuyển đổi | | |
 | `creditedTo` | Tư vấn viên ghi nhận | | Who gets credit for an enrolment. |
 
+**Lead source** (`leadSource`, `leads.sources.*`). The list is a tenant setting; these are the default system labels.
+
+| Value | Vietnamese | Notes |
+|---|---|---|
+| `walk_in` | Đến trực tiếp | |
+| `phone` | Điện thoại | |
+| `facebook` | Facebook | Brand name, unchanged. |
+| `zalo` | Zalo | Brand name, unchanged. |
+| `website` | Website | |
+| `referral` | Giới thiệu | Same word as `referral` above. |
+| `other` | Khác | |
+
+**Lost reason** (`lostReason`, `leads.lostReasons.*`). Shown under the field "Lý do không ghi danh"; the list is a tenant setting and a reason is required when a lead moves to "Không ghi danh".
+
+| Value | Vietnamese | Notes |
+|---|---|---|
+| `price` | Học phí | |
+| `schedule` | Lịch học | |
+| `location` | Địa điểm | |
+| `competitor` | Chọn trung tâm khác | |
+| `no_response` | Không liên lạc được | |
+| `not_ready` | Chưa sẵn sàng | |
+| `other` | Lý do khác | |
+
 **Lead stage** (`leadStage`, defaults #6). The stage list is a tenant setting; these are the default system values and labels. It is a separate enum from `studentStatus`.
 
 | Value | Vietnamese | Avoid | Notes |

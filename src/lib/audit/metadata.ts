@@ -14,6 +14,8 @@ import {
   FOLLOW_UP_TASK_STATUSES,
   GUARDIAN_RELATIONSHIPS,
   IMPORT_KINDS,
+  LEAD_LOST_REASONS,
+  LEAD_STAGES,
   LESSON_COVERAGES,
   MESSAGE_CHANNELS,
   SYLLABUS_IMPORT_MODES,
@@ -692,6 +694,39 @@ export const AUDIT_METADATA_SCHEMAS = {
     thresholdVnd: VND.nullable(),
     fromMonth: DATE,
     toMonth: DATE.nullable(),
+  },
+  // Lead pipeline (#108, migration 0059). Key names avoid "lead" and "note": the generic sanitiser
+  // drops keys naming a person (unless they end in Id) or free text.
+  "lead.created": {
+    /** Always the first stage (lead_initial_stage, 0051). */
+    stage: z.enum(LEAD_STAGES),
+    sourceId: z.uuid().nullable(),
+    /** The salesperson set on creation (sales: themselves), null = unassigned. */
+    assignedUserId: z.uuid().nullable(),
+    /** A next follow-up date was given. */
+    followUpSet: z.boolean(),
+    /** A note was given (its text stays on the lead row). */
+    memoSet: z.boolean(),
+  },
+  "lead.moved": {
+    /** The lead_stage_event row app_lead_move wrote. */
+    eventId: z.uuid(),
+    fromStage: z.enum(LEAD_STAGES),
+    toStage: z.enum(LEAD_STAGES),
+    lostReason: z.enum(LEAD_LOST_REASONS).nullable(),
+    /** Moved to `enrolled` by the enrolment flow (markLeadEnrolled), not by hand. */
+    automatic: z.boolean(),
+    /** A note was given with the move (its text stays on the history row). */
+    memoSet: z.boolean(),
+    /** The next follow-up date was set, changed or cleared with the move. */
+    followUpChanged: z.boolean(),
+  },
+  "lead.list_viewed": {
+    /** Leads shown on the page. */
+    rows: COUNT,
+    view: z.enum(["board", "list"]),
+    /** Whether any filter (salesperson, source, follow-up, stage) was applied; never its values. */
+    filtered: z.boolean(),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
