@@ -59,7 +59,7 @@ test("sales sees the overdue amount up front and cannot save (AC1)", async ({ pa
   await expect(page.getByTestId("enrol-overdue-detail")).toContainText("01/10/2026");
   expect((await page.getByTestId("enrol-overdue-detail").innerText()).replace(/\D/g, "")).toContain("3000000");
   await page.getByLabel("Khóa học").selectOption(courseId);
-  await expect(page.getByRole("button", { name: "Cho phép ghi danh" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Lưu ghi danh" })).toBeDisabled();
   await noOverflow(page);
   await shot(page, info, "enrol-overdue-sales");
 });

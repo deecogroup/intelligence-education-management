@@ -222,7 +222,7 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
       )}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={pending || !courseId || (blocked && !canOverride)}>
-          {blocked ? t("overdue.allow") : confirmDuplicate ? t("confirmDuplicate") : t("save")}
+          {blocked && canOverride ? t("overdue.allow") : confirmDuplicate ? t("confirmDuplicate") : t("save")}
         </Button>
         <Button asChild variant="outline">
           <Link href={`/staff/students/${s.id}`}>{t("cancel")}</Link>

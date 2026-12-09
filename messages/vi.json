@@ -1328,11 +1328,11 @@
       "overdue": {
         "title": "Học viên đang có học phí quá hạn",
         "body": "{count, plural, other {# khoản}} quá hạn, tổng {amount}, sớm nhất từ ngày {since}.",
-        "blockedSales": "Chưa thể ghi danh hoặc gia hạn cho học viên này. Vui lòng nhờ quản lý chi nhánh xem xét hoặc thu học phí quá hạn trước.",
-        "blockedManager": "Ghi danh hoặc gia hạn mới cần bạn cho phép, kèm lý do.",
+        "blockedSales": "Chưa thể ghi danh hoặc gia hạn cho học viên này. Vui lòng thu học phí quá hạn trước, hoặc nhờ quản lý chi nhánh cho phép.",
+        "blockedManager": "Ghi danh hoặc gia hạn lúc này cần được cho phép, kèm lý do.",
         "allow": "Cho phép ghi danh",
-        "dialogTitle": "Cho phép ghi danh khi còn học phí quá hạn",
-        "dialogBody": "Lý do được lưu lại cùng tên bạn. Việc này không ảnh hưởng đến điểm danh hay lớp học của học viên.",
+        "dialogTitle": "Cho phép ghi danh khi còn nợ quá hạn",
+        "dialogBody": "Lý do được lưu lại cùng tên người cho phép. Việc này không ảnh hưởng đến điểm danh hay lớp học của học viên.",
         "reason": "Lý do cho phép",
         "chooseReason": "Chọn lý do",
         "reasons": {
