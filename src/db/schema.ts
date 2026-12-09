@@ -1942,6 +1942,49 @@ export const pause = pgTable(
 );
 
 /**
+ * A student who left a branch (migration 0060, issue #167 QA): the student's code and name as on
+ * the day their `student.branch_id` moved away from `branch_id`, stored on a row of the branch
+ * they left. `student` is visible at its current branch only, so a finance user of the old branch
+ * could count the money of the enrolments that stay there (transfer out, refunds, pauses) but not
+ * say whose it was. Written only by the `student_former_branch_track` trigger on `student`
+ * (SECURITY DEFINER; the app has SELECT only); removed when the student comes back to the branch
+ * (the live row is visible again) or is deleted (cascade). Read by the owner, branch managers and
+ * accountants of the branch (app_can_read_finance, 0052) and nobody else; never the student's
+ * other details (defaults row 146).
+ */
+export const studentFormerBranch = pgTable(
+  "student_former_branch",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    /** The branch the student left. */
+    branchId: uuid("branch_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    /** As on leaving; a later change at the new branch does not reach this row. */
+    studentCode: text("student_code").notNull(),
+    fullName: text("full_name").notNull(),
+    leftAt: timestamp("left_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("student_former_branch_tenant_branch_student_key").on(t.tenantId, t.branchId, t.studentId),
+    foreignKey({
+      name: "student_former_branch_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // Migration: ON DELETE CASCADE (a deleted student leaves no copy of their name behind).
+    foreignKey({
+      name: "student_former_branch_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }).onDelete("cascade"),
+    index("student_former_branch_tenant_student_idx").on(t.tenantId, t.studentId),
+  ],
+);
+
+/**
  * A task for a salesperson or manager about one enrolment (migration 0050, issue #114 for #118;
  * renewals later). No amounts (the overdue amount is read from the ledger), but an overdue task is
  * a tuition fact: read by the tuition roles of the branch, sales only their own tasks; HR and

@@ -20,7 +20,11 @@ import { monthBounds } from "./cash-params";
 export const CASH_DETAIL_PAGE_MAX = 200;
 export const CASH_EXPORT_DETAIL_MAX = 5000;
 
-type StudentRef = { studentId: string; studentCode: string; studentName: string; courseName: string };
+/**
+ * `movedAway`: the student is no longer at a branch the caller holds (a branch transfer); code and
+ * name are as on the day they left (student_former_branch, 0060) and there is no profile to open.
+ */
+type StudentRef = { studentId: string; studentCode: string; studentName: string; courseName: string; movedAway: boolean };
 export type CashRefundDetail = StudentRef & { id: string; branchId: string; branchName: string; amountVnd: number; paidOn: string; effectiveOn: string; method: PaymentMethod | null; endsEnrolment: boolean };
 export type CashTransferDetail = StudentRef & { id: string; branchId: string; branchName: string; direction: "out" | "in"; amountVnd: number; transferOn: string; kind: "course" | "branch" };
 export type CashPauseDetail = StudentRef & { id: string; branchId: string; branchName: string; startsOn: string; endsOn: string };
@@ -64,6 +68,13 @@ export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: 
   const lo = sql`(${startDate}::date)::timestamp at time zone ${zone}::text`;
   const hi = sql`(${endExclusiveDate}::date)::timestamp at time zone ${zone}::text`;
   const run = async <T>(query: SQL) => (await tx.execute(query)) as unknown as T[];
+  // Whose money: the student's own row when it is visible (it is at its current branch only), else
+  // the copy kept at the branch the student left (student_former_branch, 0060), read at the money
+  // row's own branch. Never joined from a row of another branch (architecture.md §4).
+  const studentOf = (m: SQL) => sql`left join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
+            left join student_former_branch f on f.tenant_id = ${m}.tenant_id and f.branch_id = ${m}.branch_id and f.student_id = e.student_id`;
+  const whoCols = sql`e.student_id as student_id, coalesce(s.student_code, f.student_code, '') as student_code, coalesce(s.full_name, f.full_name, '') as student_name,
+                 (s.id is null) as moved_away, c.name as course_name`;
 
   const [payments, refunds, transfers, pauses, dRefunds, dTransfers, dPauses] = await Promise.all([
     run<{ branch_id: string; month: string; method: PaymentMethod; n: number; amt: string }>(
@@ -91,30 +102,30 @@ export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: 
     ),
     run<{ id: string; branch_id: string; amount_vnd: string; paid_on: string; effective_on: string; method: PaymentMethod | null; ends_enrolment: boolean } & Row>(
       sql`select r.id, r.branch_id, r.amount_vnd, to_char(r.paid_at at time zone ${zone}::text, 'YYYY-MM-DD') as paid_on, r.effective_on::text as effective_on, r.method, r.ends_enrolment,
-                 s.id as student_id, s.student_code, s.full_name as student_name, c.name as course_name
+                 ${whoCols}
             from refund r
             join enrolment e on e.tenant_id = r.tenant_id and e.id = r.enrolment_id
-            join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
+            ${studentOf(sql.raw("r"))}
             join course c on c.tenant_id = e.tenant_id and c.id = e.course_id
            where r.tenant_id = ${tenantId}::uuid and r.branch_id = any(${ids}) and r.status = 'approved' and r.paid_at >= ${lo} and r.paid_at < ${hi}
            order by r.paid_at desc, r.id limit ${detailMax + 1}`,
     ),
     run<{ id: string; branch_id: string; direction: "out" | "in"; amount_vnd: string; transfer_on: string; kind: "course" | "branch" } & Row>(
       sql`select t.id, t.branch_id, t.direction, t.amount_vnd, t.transfer_on::text as transfer_on, t.kind,
-                 s.id as student_id, s.student_code, s.full_name as student_name, c.name as course_name
+                 ${whoCols}
             from transfer_amount t
             join enrolment e on e.tenant_id = t.tenant_id and e.id = t.enrolment_id
-            join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
+            ${studentOf(sql.raw("t"))}
             join course c on c.tenant_id = e.tenant_id and c.id = e.course_id
            where t.tenant_id = ${tenantId}::uuid and t.branch_id = any(${ids}) and t.transfer_on >= ${startDate}::date and t.transfer_on <= ${endDate}::date
            order by t.transfer_on desc, t.id limit ${detailMax + 1}`,
     ),
     run<{ id: string; branch_id: string; starts_on: string; ends_on: string } & Row>(
       sql`select p.id, p.branch_id, p.starts_on::text as starts_on, p.ends_on::text as ends_on,
-                 s.id as student_id, s.student_code, s.full_name as student_name, c.name as course_name
+                 ${whoCols}
             from pause p
             join enrolment e on e.tenant_id = p.tenant_id and e.id = p.enrolment_id
-            join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
+            ${studentOf(sql.raw("p"))}
             join course c on c.tenant_id = e.tenant_id and c.id = e.course_id
            where p.tenant_id = ${tenantId}::uuid and p.branch_id = any(${ids}) and p.status = 'active' and p.starts_on <= ${endDate}::date and p.ends_on >= ${startDate}::date
            order by p.starts_on desc, p.id limit ${detailMax + 1}`,
@@ -131,7 +142,7 @@ export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: 
     pauses: pauses.map((r): CashPause => ({ branchId: r.branch_id, startsOn: r.starts_on, endsOn: r.ends_on })),
   });
   const name = new Map(branches.map((b) => [b.id, b.name]));
-  const who = (r: Row) => ({ studentId: r.student_id, studentCode: r.student_code, studentName: r.student_name, courseName: r.course_name });
+  const who = (r: Row) => ({ studentId: r.student_id, studentCode: r.student_code, studentName: r.student_name, courseName: r.course_name, movedAway: r.moved_away });
   return {
     ...model,
     ...q,
@@ -145,7 +156,7 @@ export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: 
     },
   };
 }
-type Row = { student_id: string; student_code: string; student_name: string; course_name: string };
+type Row = { student_id: string; student_code: string; student_name: string; course_name: string; moved_away: boolean };
 
 /**
  * One `ledger.exported` entry per exported branch (entity = the branch, `branch_id` set) with

@@ -1334,6 +1334,10 @@ describe("SECURITY DEFINER inventory", () => {
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
       "app_student_codes_taken(p_codes text[])",
+      // 0060_student_former_branch (#167 QA): trigger on student.branch_id; the only writer of
+      // student_former_branch (code and name at the branch left; the app has SELECT only), bound by
+      // the table's tenant and branch policy in the mover's context. Not executable by the app.
+      "app_student_former_branch_track()",
       // 0040_portal_links (#230 item 3): the tenant's subdomain for the portal address (system actor only).
       "app_tenant_subdomain()",
       // 0050 (#122): the only writer of transfer and transfer_amount; creates the new enrolment.

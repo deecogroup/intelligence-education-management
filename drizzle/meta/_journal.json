@@ -386,6 +386,13 @@
       "when": 1796750000000,
       "tag": "0057_commission_rule_preview",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796753000000,
+      "tag": "0060_student_former_branch",
+      "breakpoints": true
     }
   ]
 }

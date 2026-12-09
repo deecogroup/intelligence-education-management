@@ -174,10 +174,9 @@ describe("QA gaps for the cash report (issue #167)", () => {
     });
   });
 
-  // BUG (reported with #167): the drill-down joins student, and a branch transfer moves the student
-  // to the other branch, so the origin branch's manager counts the transfer out but cannot list it.
-  // Flip to a plain `it` when fixed.
-  it.fails("a branch manager's drill-down lists the transfer out that their totals count", async () => {
+  // Fixed by 0060 (student_former_branch): a branch transfer moves the student to the other branch,
+  // so the origin branch's manager reads code and name from the copy kept at their branch.
+  it("a branch manager's drill-down lists the transfer out that their totals count", async () => {
     await oneSideTransfer(({ mine, code, mineAfter }) => {
       expect(mineAfter.details.transfers.filter((t) => t.studentCode === code).map((t) => `${t.direction}/${t.branchId}`)).toEqual([`out/${mine}`]);
     });

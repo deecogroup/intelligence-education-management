@@ -128,16 +128,20 @@ export function CashTables({ rows, total }: { rows: CashRow[]; total: CashFigure
   );
 }
 
-type Detail = { id: string; studentId: string; studentName: string; studentCode: string; courseName: string; branchName: string };
+type Detail = { id: string; studentId: string; studentName: string; studentCode: string; courseName: string; branchName: string; movedAway: boolean };
 
 /** A drill-down list: a table from lg up, one card per row below. */
 function DetailList<R extends Detail>({ id, title, rows, truncated, columns, showBranch }: { id: string; title: string; rows: R[]; truncated: boolean; columns: { key: string; label: string; cell: (r: R) => ReactNode }[]; showBranch: boolean }) {
   const t = useTranslations("cashReport");
-  const student = (r: R) => (
-    <Link href={`/staff/students/${r.studentId}`} aria-label={t("details.openStudent", { name: r.studentName })} className="font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none">
-      {r.studentName}
-    </Link>
-  );
+  // A student who moved to a branch the user does not hold: name as on leaving, no profile to open.
+  const student = (r: R) =>
+    r.movedAway ? (
+      <span className="font-medium">{r.studentName}</span>
+    ) : (
+      <Link href={`/staff/students/${r.studentId}`} aria-label={t("details.openStudent", { name: r.studentName })} className="font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none">
+        {r.studentName}
+      </Link>
+    );
   return (
     <section aria-labelledby={`cash-detail-${id}-title`} className="flex flex-col gap-3" data-testid={`cash-detail-${id}`}>
       <h2 id={`cash-detail-${id}-title`} className="text-lg font-semibold">
