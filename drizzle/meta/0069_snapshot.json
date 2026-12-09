@@ -1,6 +1,6 @@
 {
-  "id": "f534bf04-f219-4fd3-b79f-2952fc9373ac",
-  "prevId": "951fcda4-cfde-473f-a353-26dbf66aa4bb",
+  "id": "8bf411b9-2ba8-4295-992f-76e4440811bf",
+  "prevId": "5d9722b5-b7ee-4ddc-8469-f6ac6fad69ac",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -19077,6 +19077,33 @@
             },
             {
               "expression": "enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transfer_amount_tenant_branch_on_idx": {
+          "name": "transfer_amount_tenant_branch_on_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "transfer_on",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

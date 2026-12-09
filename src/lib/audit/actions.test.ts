@@ -78,7 +78,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "commission_rule.created",
         "commission_rule.ended",
         "commission_rule.deleted",
-        // 0066 (#153): statements carry commission totals (commission family).
+        // 0069 (#153): statements carry commission totals (commission family).
         "commission_statement.built",
         "commission_statement.discarded",
         "commission_statement.approved",

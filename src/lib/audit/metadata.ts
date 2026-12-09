@@ -699,7 +699,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     fromMonth: DATE,
     toMonth: DATE.nullable(),
   },
-  // Commission statements (#153, migration 0066): restricted as commission. A month is its first
+  // Commission statements (#153, migration 0069): restricted as commission. A month is its first
   // day. Line totals and the statement total may be negative (voids and refunds); revenue too.
   "commission_statement.built": {
     periodMonth: DATE,
@@ -794,8 +794,12 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** The salesperson before and after; null = unassigned. */
     fromUserId: z.uuid().nullable(),
     toUserId: z.uuid().nullable(),
-    /** `manual` = a manager chose (or cleared), `round_robin` = next in turn, `take` = a salesperson took an unassigned lead. */
-    mode: z.enum(["manual", "round_robin", "take"]),
+    /**
+     * `manual` = a manager chose (or cleared), `round_robin` = next in turn, `take` = a salesperson
+     * took an unassigned lead, `transfer` = a branch transfer cleared a salesperson who does not
+     * work at the new branch (defaults row 157).
+     */
+    mode: z.enum(["manual", "round_robin", "take", "transfer"]),
     /** A note was given (its text stays on the history row). */
     memoSet: z.boolean(),
   },

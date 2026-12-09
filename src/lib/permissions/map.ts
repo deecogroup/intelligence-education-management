@@ -136,7 +136,7 @@ export const PERMISSION_RESOURCES = [
    */
   "commission_unassigned",
   /**
-   * Monthly commission statements (issue #153, defaults rows 34, 171, 172). Read: owner all, branch managers
+   * Monthly commission statements (issue #153, defaults rows 34, 172, 173). Read: owner all, branch managers
    * and accountants their branches (drafts included), sales `own` (the database shows them approved ones
    * only; pass `subjectUserId`). Write = build and discard: owner and accountant (app_commission_build_statements,
    * commission_statement policies). HR and teachers: none.
@@ -331,7 +331,7 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   commission_rules: { read: OFFICE, write: OWNER_ONLY },
   // Issue #152 AC4, defaults rows 165 and 168: informational, read-only; sales, HR and teachers: 403.
   commission_unassigned: { read: { owner: "all", branch_manager: "branch", accountant: "branch" }, write: {} },
-  // Issue #153 AC1-AC4, defaults rows 34, 171, 172. See the resource's comment.
+  // Issue #153 AC1-AC4, defaults rows 34, 172, 173. See the resource's comment.
   commission_statements: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
     write: { owner: "all", accountant: "branch" },

@@ -1,5 +1,5 @@
-// Monthly commission statements (issue #153, drizzle/0066_commission_statements.sql; defaults rows
-// 9, 34, 145, 166, 169-172): app_commission_build_statements (build and rebuild, totals, tier
+// Monthly commission statements (issue #153, drizzle/0069_commission_statements.sql; defaults rows
+// 9, 34, 145, 166, 170-173): app_commission_build_statements (build and rebuild, totals, tier
 // bonus, late lines carried to the next month, refusals), the stale-tier check on approval, the
 // lock after approval, and who reads or writes statements, attacked as the APP role (iem_app).
 // Runs against the seed (scripts/db/seed-data.mts): tenant A, the branch manager works at branch 1,
@@ -17,7 +17,7 @@ import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { CLEAR_0066, DOWN_0066, ROLLBACK_0066, UP_0066 } from "./rollback-0066";
+import { CLEAR_0069, DOWN_0069, ROLLBACK_0069, UP_0069 } from "./rollback-0069";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -513,7 +513,7 @@ describe("statement access (AC2-AC4)", () => {
 
 // ===== Rollback ====================================================================================
 
-describe("rollback of 0066 (drizzle/down/0066_commission_statements.sql)", () => {
+describe("rollback of 0069 (drizzle/down/0069_commission_statements.sql)", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
   const src0055 = readFileSync(path.join(DIR, "0055_commission_referrals.sql"), "utf8");
   const guard0055 = /CREATE FUNCTION commission_statement_guard\(\) RETURNS trigger[\s\S]*?AS \$\$([\s\S]*?)\$\$;/.exec(src0055)![1];
@@ -552,17 +552,17 @@ describe("rollback of 0066 (drizzle/down/0066_commission_statements.sql)", () =>
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B2}, 'system', 'commission_statement.approved', 'commission_statement', ${crypto.randomUUID()})`;
-      await tx.unsafe(ROLLBACK_0066);
+      await tx.unsafe(ROLLBACK_0069);
       return "ran";
     });
-    expect((err as Error).message).toMatch(/remove them by hand before rolling back 0066/);
+    expect((err as Error).message).toMatch(/remove them by hand before rolling back 0069/);
   });
 
   it("restores 0055's guard and 0057's category verbatim and 0061's action list, drops the function and indexes; the up file restores them", async () => {
     const out = await ownerRolledBack(async (tx) => {
-      await tx.unsafe(CLEAR_0066);
+      await tx.unsafe(CLEAR_0069);
       const before = await state(tx);
-      await tx.unsafe(DOWN_0066);
+      await tx.unsafe(DOWN_0069);
       const down = await state(tx);
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`); // reach the CHECK, not the tenant policy
       const refused = await tx
@@ -571,7 +571,7 @@ describe("rollback of 0066 (drizzle/down/0066_commission_statements.sql)", () =>
         .then(() => "inserted")
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
-      await tx.unsafe(UP_0066);
+      await tx.unsafe(UP_0069);
       return { before, down, refused, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

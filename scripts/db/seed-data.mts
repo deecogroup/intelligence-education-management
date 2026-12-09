@@ -367,6 +367,25 @@ export type SeedWeek4 = {
     task: { assignedUserId: string; dueOn: string };
   }[];
   refunds: { enrolmentId: string; branchId: string; amountVnd: number; effectiveOn: string; reason: string; idempotencyKey: string }[];
+  /**
+   * Branch transfers (#273): two more students (one per branch, appended after the transfer
+   * students, in no class, nothing paid) are moved to the other branch by app_transfer_enrolment()
+   * itself, the only way a student changes branch (0067). Each leaves a finished enrolment and a
+   * student_former_branch row (code and name as on leaving) at the branch left, so every branch
+   * has one. The new enrolment is created by the transfer (its id is not fixed).
+   */
+  moves: {
+    studentId: string;
+    fromEnrolmentId: string;
+    fromBranchId: string;
+    toBranchId: string;
+    courseId: string;
+    transferOn: string;
+    /** The old enrolment's price, released in full: nothing was paid, nothing stays owed. */
+    priceReleasedVnd: number;
+    reason: string;
+    idempotencyKey: string;
+  }[];
 };
 
 function makeTenant(rng: Rng, t: "a" | "b", color: string): SeedTenant {
@@ -1081,7 +1100,69 @@ function makeWeek4(
     reason: "Hoàn một phần học phí (mẫu)",
     idempotencyKey: key(i + 11),
   }));
-  return { transfers, refunds };
+  // Students who change branch (#273): enrolled at one branch, moved to the other by a transfer.
+  const movers = fakeStudents(rng, 2, t === "a" ? 60 : 560);
+  const moves = [b1, b2].map((branchId, i): SeedWeek4["moves"][number] => {
+    const p = movers[i];
+    let g = guardians.find((x) => x.phone === p.parentPhone);
+    if (!g) {
+      g = { id: recId(t, RECORD_KIND.guardian, guardians.length + 1), fullName: `${p.parentName} ${FAKE_MARK}`, phone: p.parentPhone };
+      guardians.push(g);
+    }
+    const s: SeedStudent = {
+      id: recId(t, RECORD_KIND.student, students.length + 1),
+      branchId,
+      studentCode: `HV${T}${String(students.length + 1).padStart(4, "0")}`,
+      status: "enrolled",
+      leavingReason: null,
+      fullName: `${p.fullName} ${FAKE_MARK}`,
+      dateOfBirth: p.dateOfBirth,
+      school: p.school,
+      grade: "Lớp 4",
+      level: starters.level,
+      learningGoal: GOALS[0],
+      importJobId: null,
+    };
+    students.push(s);
+    studentGuardians.push({ studentId: s.id, guardianId: g.id, relationship: RELATION[p.parentRelation], isPrimary: true });
+    const e: SeedEnrolment = {
+      id: recId(t, RECORD_KIND.enrolment, enrolments.length + 1),
+      branchId,
+      studentId: s.id,
+      courseId: starters.id,
+      startDate: "2026-09-07",
+      sessionsPurchased: starters.sessionCount,
+      agreedPriceVnd: starters.feeVnd,
+      salespersonUserId: byRole("sales"),
+      source: "manual",
+      importJobId: null,
+    };
+    enrolments.push(e);
+    return {
+      studentId: s.id,
+      fromEnrolmentId: e.id,
+      fromBranchId: branchId,
+      toBranchId: branchId === b1 ? b2 : b1,
+      courseId: starters.id,
+      transferOn: "2026-11-16",
+      priceReleasedVnd: e.agreedPriceVnd,
+      reason: "Chuyển sang cơ sở gần nhà (mẫu)",
+      idempotencyKey: key(i + 3),
+    };
+  });
+  return { transfers, refunds, moves };
+}
+
+/**
+ * The seeded students as they are at the end of the seed: a student moved by one of the seed's
+ * branch transfers (`week4.moves`, #273) is at the branch they moved to. `records.students` keeps
+ * the branch each student was created at.
+ */
+export function studentsAfterMoves(t: SeedTenant): SeedStudent[] {
+  return t.records.students.map((s) => {
+    const m = t.records.week4.moves.find((x) => x.studentId === s.id);
+    return m ? { ...s, branchId: m.toBranchId } : s;
+  });
 }
 
 /** The two seed tenants for a seed value. Same seed, same data. */

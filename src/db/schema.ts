@@ -1918,6 +1918,8 @@ export const transferAmount = pgTable(
       foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
     }),
     index("transfer_amount_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
+    // The cash report's transfers per branch and month (#167, 0067).
+    index("transfer_amount_tenant_branch_on_idx").on(t.tenantId, t.branchId, t.transferOn),
     check("transfer_amount_direction_check", sql`${t.direction} in (${inList(TRANSFER_DIRECTIONS)})`),
     check("transfer_amount_amount_vnd_check", sql`${t.amountVnd} >= 0 and ${t.amountVnd} < 1000000000000`),
     check(
@@ -5246,9 +5248,9 @@ export const commissionRule = pgTable(
  * and by sales only once approved (#153 AC2); built and edited by the owner and accountants
  * (and the system actor) while `draft`; approved by the owner only, after which the statement and
  * its lines never change. A draft may be deleted (discarded); its lines are released.
- * Built by app_commission_build_statements (0066): unfiled lines of the branch earned up to the
+ * Built by app_commission_build_statements (0069): unfiled lines of the branch earned up to the
  * month's end join the draft of their salesperson, and the tier bonus is worked out from the
- * statement's revenue (sum of base_vnd); approval refuses a stale tier (0066).
+ * statement's revenue (sum of base_vnd); approval refuses a stale tier (0069).
  */
 export const commissionStatement = pgTable(
   "commission_statement",
@@ -5309,7 +5311,7 @@ export const commissionStatement = pgTable(
       foreignColumns: [appUser.tenantId, appUser.id],
     }),
     index("commission_statement_tenant_sales_user_month_idx").on(t.tenantId, t.salesUserId, t.periodMonth),
-    // #153 (0066): the build and the month list per branch; the owner's approvals list (drafts).
+    // #153 (0069): the build and the month list per branch; the owner's approvals list (drafts).
     index("commission_statement_tenant_branch_month_idx").on(t.tenantId, t.branchId, t.periodMonth),
     index("commission_statement_tenant_draft_month_idx")
       .on(t.tenantId, t.periodMonth)
@@ -5435,7 +5437,7 @@ export const commissionLine = pgTable(
     index("commission_line_tenant_statement_idx")
       .on(t.tenantId, t.statementId)
       .where(sql`${t.statementId} is not null`),
-    // #153 (0066): unfiled lines the statement build picks up, per branch and salesperson.
+    // #153 (0069): unfiled lines the statement build picks up, per branch and salesperson.
     index("commission_line_tenant_unfiled_idx")
       .on(t.tenantId, t.branchId, t.salesUserId, t.earnedOn)
       .where(sql`${t.statementId} is null`),

@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext, type Browser, type TestInfo } fro
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import { auditMarker, deniedEntriesTagged, ensureStatementFixture, newEntries, receiptOfEnrolment, SEED, seedUser, type SeedCenter } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
+import { studentsAfterMoves } from "../../scripts/db/seed-data.mts";
 
 // Tenant-isolation and branch suite for Route Handlers (issue #7 AC3, AC4). Every route file
 // under src/app/api is discovered from the file system, so a new route is covered without
@@ -409,7 +410,13 @@ test.describe("listing routes: own tenant and branches only", () => {
       const own = await get(bm, "?enrolment=all");
       expect(own.status()).toBe(200);
       const text = await textOf(await own.body());
-      for (const s of SEED.A.records.students.filter((x) => x.branchId === CENTER_A.branch2)) expect(text).not.toContain(s.fullName);
+      // Students now at branch 2 (two moved by the seed's branch transfers, #273). One who left
+      // branch 1 is named on branch 1's own old enrolment, as on leaving (student_former_branch,
+      // 0067): that is branch 1's record, not a branch-2 row.
+      const leftBranch1 = SEED.A.records.week4.moves.filter((m) => m.fromBranchId !== CENTER_A.branch2).map((m) => m.studentId);
+      const branch2 = studentsAfterMoves(SEED.A).filter((x) => x.branchId === CENTER_A.branch2 && !leftBranch1.includes(x.id));
+      expect(branch2.length).toBeGreaterThan(0);
+      for (const s of branch2) expect(text).not.toContain(s.fullName);
     } finally {
       await bm.close();
     }

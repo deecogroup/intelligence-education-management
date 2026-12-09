@@ -356,6 +356,9 @@ const PRIVILEGE_ERROR = "42501";
 // teacher (seed: the part-time teachers) varies with the heap order other tests and e2e runs leave
 // behind, so a row refused this way is skipped and the next candidate row is tried.
 const GUARD_FIRST = /does not teach at this branch/;
+// A student changes branch only inside app_transfer_enrolment (0067, #273): the app role is refused
+// every move by student_branch_transfer_only, before row-level security; that refusal is the check.
+const BRANCH_FIXED = /a student changes branch only by a branch transfer/;
 
 /** INSERT ... SELECT copying the row at `ctid` with its branch_id replaced by `branchId`. */
 function copyInto(table: string, columns: string[], ctid: string, branchId: string) {
@@ -429,7 +432,10 @@ describe("a user restricted to one branch cannot write into another branch, in a
                 const control = await attempt(ctx, moveTo(table, ctid, own.id));
                 if (passedRls(control) && control.rows <= 1) {
                   const denied = await attempt(ctx, moveTo(table, ctid, other.id));
-                  if (!GUARD_FIRST.test(denied.message ?? "")) {
+                  if (BRANCH_FIXED.test(denied.message ?? "")) {
+                    if (table !== "student" || denied.code !== PRIVILEGE_ERROR) failures.push(`${label}: move into the other branch ${JSON.stringify(denied)}`);
+                    proven.move.add(table);
+                  } else if (!GUARD_FIRST.test(denied.message ?? "")) {
                     if (denied.ok || !RLS_ERROR.test(denied.message ?? "")) failures.push(`${label}: move into the other branch ${JSON.stringify(denied)}`);
                     proven.move.add(table);
                   }
@@ -443,6 +449,50 @@ describe("a user restricted to one branch cannot write into another branch, in a
       // Every table had a row whose control got past RLS, so each refusal above was meaningful.
       expect(scoped.filter((x) => !proven.insert.has(x)), "tables without an insert check").toEqual([]);
       expect(scoped.filter((x) => !proven.move.has(x)), "tables without a move check").toEqual([]);
+    });
+  }
+});
+
+// The trigger above refuses every move by the app role before row-level security, so the loop
+// never reaches the student row policy's WITH CHECK. Here the trigger is satisfied (the table owner
+// with the marker app_transfer_enrolment sets), and the policy alone must still refuse a branch the
+// caller does not hold (PR 276 review).
+describe("student: the row policy still refuses a move into another branch once the trigger lets it through", () => {
+  for (const t of [A, B]) {
+    it(`${t.subdomain}: owner role with the marker, caller holding one branch -> refused by row-level security; holding both -> moved`, async () => {
+      const [own, other] = t.branches;
+      type Outcome = { ok: boolean; rows?: number; code?: string; message: string };
+      class Undo extends Error {
+        constructor(readonly outcome: Outcome) {
+          super("undo");
+        }
+      }
+      // Run in a transaction that is always rolled back (the move is never kept).
+      const tryMove = (branchIds: string[]): Promise<Outcome> =>
+        withTenant(
+          { ...userCtx(t, "owner"), branchIds },
+          async (tx) => {
+            const [s] = await rows<{ id: string }>(tx, sql`select id from student where branch_id = ${own.id}::uuid order by id limit 1`);
+            await tx.execute(sql`select set_config('app.student_branch_move', ${s.id}, true)`);
+            const out: Outcome = await tx
+              .transaction(async (sp) => rows<{ branch_id: string }>(sp, sql`update student set branch_id = ${other.id}::uuid where id = ${s.id}::uuid returning branch_id`))
+              .then((r) => ({ ok: true, rows: r.length, message: "" }))
+              .catch((e: { cause?: { code?: string; message?: string } }) => ({ ok: false, code: e.cause?.code, message: e.cause?.message ?? "" }));
+            throw new Undo(out);
+          },
+          owner.db,
+        ).then(
+          () => ({ ok: false, message: "not run" }),
+          (e: unknown) => {
+            if (e instanceof Undo) return e.outcome;
+            throw e;
+          },
+        );
+      const refused = await tryMove([own.id]);
+      expect(refused).toMatchObject({ ok: false, code: "42501" });
+      expect(refused.message).toMatch(RLS_ERROR);
+      const control = await tryMove([own.id, other.id]);
+      expect(control).toEqual({ ok: true, rows: 1, message: "" });
     });
   }
 });

@@ -2,7 +2,7 @@
 // screens and the exports share. No I/O.
 //
 // A month is `YYYY-MM` in the input and the first day of the month in the database. A month has
-// ended once the tenant's local date is in a later month (defaults row 171).
+// ended once the tenant's local date is in a later month (defaults row 172).
 import { z } from "zod";
 import { addMonths, monthDateBounds, monthOfDate, parseMonth } from "@/features/commission/form";
 
@@ -31,10 +31,10 @@ export const exportMonthSchema = z.strictObject({ month: z.string().trim(), bran
 /** The month before the one `today` (a local date `YYYY-MM-DD`) is in: the default of the statements list. */
 export const previousMonth = (today: string): string => addMonths(monthOfDate(today), -1);
 
-/** A statement's month has ended (row 171): the local date is in a later month. `month` is `YYYY-MM`. */
+/** A statement's month has ended (row 172): the local date is in a later month. `month` is `YYYY-MM`. */
 export const monthHasEnded = (month: string, today: string): boolean => monthOfDate(today) > month;
 
-/** Lines' commission plus the tier bonus; may be negative (voids and refunds, row 170). */
+/** Lines' commission plus the tier bonus; may be negative (voids and refunds, row 171). */
 export function statementTotal(linesTotalVnd: number, tierBonusVnd: number): number {
   const total = linesTotalVnd + tierBonusVnd;
   if (!Number.isSafeInteger(total)) throw new Error("commission statement total is not a safe integer");

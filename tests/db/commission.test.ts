@@ -19,7 +19,7 @@ import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { accrueCommissionTenant } from "@/jobs/commission-accrual";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0057 } from "./rollback-0057";
-import { DOWN_0064, UP_0064 } from "./rollback-0064";
+import { REAPPLY_0064, ROLLBACK_0064 } from "./rollback-0064";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -1360,7 +1360,7 @@ describe("rollback of 0064 (drizzle/down/0064_commission_reversal_fix.sql)", () 
                        ALTER TABLE commission_accrual_job DISABLE TRIGGER commission_accrual_job_guard;`);
       await tx`insert into commission_accrual_job (tenant_id, branch_id, refund_id, event, paid_before_vnd)
                values (${A.id}, ${refund.branch_id}, ${refund.id}, 'refund_recorded', 1000000000000)`;
-      await tx.unsafe(DOWN_0064);
+      await tx.unsafe(ROLLBACK_0064); // newest first: 0069, 0067, then 0064
       return "ran";
     });
     expect((err as Error).message).toMatch(/resolve by hand before rolling back 0064/);
@@ -1369,9 +1369,9 @@ describe("rollback of 0064 (drizzle/down/0064_commission_reversal_fix.sql)", () 
   it("restores 0057's accrual job verbatim, the old check and no index; the up file restores them", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await tx.unsafe(DOWN_0064);
+      await tx.unsafe(ROLLBACK_0064); // newest first: 0069, 0067, then 0064
       const down = await state(tx);
-      await tx.unsafe(UP_0064);
+      await tx.unsafe(REAPPLY_0064); // 0064, 0067, then 0069
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

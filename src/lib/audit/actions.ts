@@ -402,7 +402,7 @@ export const AUDIT_ACTIONS = [
    * (`eventId`, the lead_stage_event of kind `assignment`).
    */
   "lead.assigned",
-  // Commission statements (#153, migration 0066). Entity = the `commission_statement` (export of a
+  // Commission statements (#153, migration 0069). Entity = the `commission_statement` (export of a
   // month: the `branch`), branch = the statement's branch. Metadata: ids, the month, counts and VND
   // only (totals may be negative). Commission: read by the owner, branch managers and accountants of
   // the branch, never by sales, HR, teachers, the portal or background jobs.
