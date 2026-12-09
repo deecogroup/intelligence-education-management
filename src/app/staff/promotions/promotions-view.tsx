@@ -95,19 +95,19 @@ function PromotionRowView({ item: p, onEdit, onAct }: { item: PromotionItem; onE
   const discount = p.percentBp !== null ? t("percentOff", { percent: formatPercentBp(p.percentBp) }) : t("amountOff", { amount: formatVnd(p.amountVnd) });
   return (
     <TableRow data-testid="promotion-row" data-promotion-id={p.id} data-state={p.state}>
-      <TableCell className="min-w-40 whitespace-normal font-medium max-md:w-full">
+      <TableCell className="min-w-36 whitespace-normal font-medium max-md:w-full">
         <span data-testid="promotion-name">{p.name}</span>
         {p.kind !== "standard" && <span className="block text-xs font-normal text-muted-foreground">{t(`kinds.${p.kind}` as never)}</span>}
         <span className="block text-xs font-normal text-muted-foreground">{p.combinable ? t("combinableYes") : t("combinableNo")}</span>
       </TableCell>
       <TableCell className="whitespace-nowrap font-medium tabular-nums">{discount}</TableCell>
-      <TableCell className="min-w-32 whitespace-normal">{p.allCourses ? t("allCourses") : p.courses.map((c) => c.name).join(", ")}</TableCell>
-      <TableCell className="min-w-32 whitespace-normal">{p.allBranches ? t("allBranches") : p.branches.map((b) => b.name).join(", ")}</TableCell>
+      <TableCell className="min-w-24 whitespace-normal">{p.allCourses ? t("allCourses") : p.courses.map((c) => c.name).join(", ")}</TableCell>
+      <TableCell className="min-w-24 whitespace-normal">{p.allBranches ? t("allBranches") : p.branches.map((b) => b.name).join(", ")}</TableCell>
       <TableCell className="whitespace-nowrap">
         {t("periodFrom", { date: formatDate(p.validFrom) })}
         <span className="block text-xs text-muted-foreground">{p.validTo ? t("periodTo", { date: formatDate(p.validTo) }) : t("noEnd")}</span>
       </TableCell>
-      <TableCell className="whitespace-nowrap tabular-nums" data-testid="promotion-used">
+      <TableCell className="whitespace-nowrap tabular-nums max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]" data-label={`${t("columns.used")}: `} data-testid="promotion-used">
         {p.usageLimit !== null ? t("usedWithLimit", { used: p.timesUsed, limit: p.usageLimit }) : t("usedNoLimit", { used: p.timesUsed })}
       </TableCell>
       <TableCell>
@@ -116,7 +116,7 @@ function PromotionRowView({ item: p, onEdit, onAct }: { item: PromotionItem; onE
         </Badge>
       </TableCell>
       <TableCell className="max-md:ml-auto">
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2 md:max-xl:flex-col md:max-xl:items-stretch">
           {p.canActivate && (
             <Button type="button" size="sm" className="min-h-touch md:min-h-0" data-testid="promotion-activate" onClick={() => onAct("activate")}>
               {t("activate")}

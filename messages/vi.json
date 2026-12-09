@@ -845,16 +845,17 @@
       "course_not_offered": "Khóa học chưa mở tại chi nhánh đã chọn."
     },
     "promotion": {
-      "percent_over": "Phần trăm giảm phải từ 0,01% đến 100%.",
-      "dates_invalid": "Ngày kết thúc không được trước ngày bắt đầu.",
+      "percent_over": "Phần trăm giảm phải từ 0,01 đến 100.",
+      "dates_invalid": "Ngày kết thúc không được trước ngày bắt đầu. Vui lòng chọn lại ngày kết thúc.",
       "courses_required": "Vui lòng chọn ít nhất một khóa học, hoặc chọn tất cả khóa học.",
       "branches_required": "Vui lòng chọn ít nhất một chi nhánh, hoặc chọn tất cả chi nhánh.",
-      "amount_over_fee": "Số tiền giảm lớn hơn học phí niêm yết của một khóa học áp dụng. Vui lòng giảm số tiền hoặc bỏ khóa học đó khỏi ưu đãi.",
-      "usage_below_used": "Giới hạn lượt dùng không được thấp hơn số lượt đã dùng.",
+      "amount_over_fee": "Số tiền giảm lớn hơn học phí niêm yết của khóa học áp dụng. Vui lòng giảm số tiền hoặc bỏ khóa học đó khỏi ưu đãi.",
+      "usage_below_used": "Giới hạn lượt dùng không được thấp hơn số lượt đã dùng. Vui lòng nhập số lớn hơn hoặc để trống.",
       "in_use": "Ưu đãi này đã được dùng cho học viên nên không xóa được. Vui lòng chọn ngừng áp dụng thay vì xóa.",
       "not_editable": "Ưu đãi này không sửa được nữa. Vui lòng tạo ưu đãi mới.",
       "status_unchanged": "Ưu đãi đã thay đổi trạng thái trước đó. Vui lòng tải lại trang để xem mới nhất.",
-      "ended_before_today": "Ngày kết thúc của ưu đãi đã qua. Vui lòng sửa ngày kết thúc trước khi kích hoạt."
+      "ended_before_today": "Ngày kết thúc của ưu đãi đã qua. Vui lòng sửa ngày kết thúc trước khi kích hoạt.",
+      "amount_over_fee_named": "Số tiền giảm lớn hơn học phí niêm yết của khóa học “{course}” tại {branch}. Vui lòng giảm số tiền hoặc bỏ khóa học hoặc chi nhánh đó khỏi ưu đãi."
     }
   },
   "messageTemplates": {

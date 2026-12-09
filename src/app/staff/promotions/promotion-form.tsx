@@ -60,7 +60,9 @@ export function PromotionFormDialog({ screen, trigger, editing, onClose }: { scr
   const fieldError = (key: string) =>
     fe(key) && (
       <p id={`${ids}-${key}-error`} className="text-xs text-destructive" data-testid={`error-${key}`}>
-        {te(fe(key) as never)}
+        {fe(key) === "promotion.amount_over_fee" && typeof error?.meta?.course === "string" && typeof error.meta.branch === "string"
+          ? (te as unknown as (k: string, v: Record<string, string>) => string)("promotion.amount_over_fee_named", { course: error.meta.course, branch: error.meta.branch })
+          : te(fe(key) as never)}
       </p>
     );
   const summary = error && !Object.keys(error.fields ?? {}).length ? te(error.code as never) : null;
