@@ -301,7 +301,7 @@ async function directCommission(tx: Tx, branchId: string, month: string) {
   };
 }
 /** As the owner: a new student's enrolment at `branchId` credited to the sales user, paid `amount` an hour ago, then accrued. */
-async function paidEnrolment(tx: Tx, branchId: string, amount: number): Promise<void> {
+async function paidEnrolment(tx: Tx, branchId: string, amount: number, paidAt: Date = new Date(Date.now() - 3600_000)): Promise<void> {
   const [s] = await rows<{ id: string }>(
     tx,
     sql`insert into student (tenant_id, branch_id, student_code, full_name)
@@ -319,7 +319,7 @@ async function paidEnrolment(tx: Tx, branchId: string, amount: number): Promise<
                            on f.tenant_id = en.tenant_id and f.course_id = en.course_id and f.branch_id = en.branch_id
                         where en.id = ${e.id}`);
   await tx.execute(
-    sql`select payment_id from app_record_payment(${e.id}::uuid, ${amount}::bigint, 'cash', ${new Date(Date.now() - 3600_000).toISOString()}::timestamptz,
+    sql`select payment_id from app_record_payment(${e.id}::uuid, ${amount}::bigint, 'cash', ${paidAt.toISOString()}::timestamptz,
           null::text, true, ${crypto.randomUUID()}::uuid)`,
   );
   await as(tx, SYSTEM);
@@ -374,6 +374,43 @@ describe("app_commission_report_months (#170 AC1, AC2; defaults row 34)", () => 
     expect(r.draft.draft_sales_count).toBeGreaterThan(0);
     expect(r.approved).toMatchObject({ approved_vnd: r.ref2.approved, approved_statement_count: r.ref2.approvedN, draft_vnd: 0, draft_statement_count: 0, unfiled_vnd: 0 });
     expect(r.approved.approved_vnd).toBe(r.draft.draft_vnd);
+  });
+
+  it("a line earned in month M but filed on month M+1's statement counts only in M+1, never as unfiled in M", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const next = await currentMonth(tx); // M+1: the current month (a future month has no statement yet)
+      const [p] = await rows<{ m: string; paid: string }>(
+        tx,
+        sql`select to_char(${next}::date - interval '1 month', 'YYYY-MM-DD') as m, to_char(${next}::date - interval '1 day' + interval '12 hours', 'YYYY-MM-DD"T"HH24:MI:SS"+07:00"') as paid`,
+      );
+      const M = p.m;
+      const paidInM = new Date(p.paid);
+      await tx.execute(sql`delete from commission_statement where status = 'draft'`);
+      // M gets its statement, approved. A payment of M that is accrued late (after the approval) cannot join it, so the
+      // build of M+1 files it on M+1's statement (the line's month is not after the statement's).
+      await paidEnrolment(tx, B2, 2_000_000, paidInM);
+      await tx.execute(sql`select * from app_commission_build_statements(${B2}::uuid, ${M}::date)`);
+      await tx.execute(sql`update commission_statement set status = 'approved', version = version + 1
+                            where branch_id = ${B2} and period_month = ${M}::date and status = 'draft'`);
+      await paidEnrolment(tx, B2, 3_000_000, paidInM);
+      const month = async (m: string) => (await commissionReport(tx, [B2], M, next)).find((x) => x.month === m.slice(0, 7));
+      const before = { m: await month(M), next: await month(next) };
+      const refBeforeM = await directCommission(tx, B2, M);
+      await tx.execute(sql`select * from app_commission_build_statements(${B2}::uuid, ${next}::date)`);
+      const after = { m: await month(M), next: await month(next) };
+      return { M, before, refBeforeM, after, refM: await directCommission(tx, B2, M), refNext: await directCommission(tx, B2, next) };
+    });
+    // Before the build the late line is unfiled in M, next to M's approved amount.
+    expect(r.refBeforeM.unfiledN).toBeGreaterThan(0);
+    expect(r.before.m).toMatchObject({ unfiled_vnd: r.refBeforeM.unfiled, unfiled_line_count: r.refBeforeM.unfiledN, approved_vnd: r.refBeforeM.approved });
+    expect(r.refBeforeM.approvedN).toBeGreaterThan(0);
+    // Filed on M+1's statement: M keeps only its approved amount, M+1 holds the late line as draft.
+    expect(r.refM.unfiledN).toBe(0);
+    expect(r.after.m).toMatchObject({ unfiled_vnd: 0, unfiled_line_count: 0, draft_vnd: 0, draft_line_count: 0, approved_vnd: r.refBeforeM.approved });
+    expect(r.after.next).toMatchObject({ draft_vnd: r.refNext.draft, draft_statement_count: r.refNext.draftN, unfiled_vnd: 0, unfiled_line_count: 0 });
+    expect(r.after.next!.draft_line_count).toBeGreaterThanOrEqual(r.refBeforeM.unfiledN); // plus the current month's own seeded lines
+    // Never twice: the late amount was unfiled in M before, and is in M+1's draft only now.
+    expect(r.after.next!.draft_vnd).toBeGreaterThanOrEqual(r.refBeforeM.unfiled);
   });
 
   it("an accountant reads only their assigned branches (defaults row 34), a branch manager theirs", async () => {
