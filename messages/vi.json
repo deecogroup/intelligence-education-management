@@ -79,7 +79,8 @@
         "commissionRules": "Cách tính hoa hồng",
         "tuitionOverdue": "Danh sách quá hạn",
         "tuitionTasks": "Việc cần làm",
-        "tuitionPauseReturns": "Sắp hết bảo lưu"
+        "tuitionPauseReturns": "Sắp hết bảo lưu",
+        "reportsEarnedOutstanding": "Doanh thu và công nợ"
       }
     },
     "teacher": {
@@ -2788,6 +2789,71 @@
     },
     "nextPage": "Xem thêm",
     "firstPage": "Về đầu danh sách"
+  },
+  "earnedOutstanding": {
+    "title": "Doanh thu và công nợ",
+    "intro": "Doanh thu đã ghi nhận, học phí thu trước và công nợ tính đến hết tháng đã chọn, theo chi nhánh và khóa học. Doanh thu đã ghi nhận là phần học phí tương ứng với các buổi đã học hoặc số ngày đã qua. Học phí thu trước là tiền đã thu nhưng chưa ghi nhận thành doanh thu. Công nợ là phần đã ghi nhận nhưng gia đình chưa đóng, chưa chắc đã đến hạn; khoản đã đến hạn mà chưa đóng được tính riêng là quá hạn.",
+    "filters": {
+      "label": "Bộ lọc báo cáo",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "month": "Tháng",
+      "monthOption": "Tháng {month}/{year}",
+      "apply": "Xem báo cáo",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+    },
+    "asOf": "Doanh thu đã ghi nhận, học phí thu trước và công nợ tính đến hết ngày {date}. Phần quá hạn theo số ngày ở cuối trang tính đến hôm nay.",
+    "exportButton": "Xuất Excel",
+    "totals": {
+      "label": "Tổng của báo cáo",
+      "earnedInPeriod": "Doanh thu đã ghi nhận trong tháng",
+      "earnedToDate": "Doanh thu đã ghi nhận lũy kế",
+      "paid": "Đã thu lũy kế",
+      "receivedNotEarned": "Học phí thu trước",
+      "outstanding": "Công nợ"
+    },
+    "columns": {
+      "branch": "Chi nhánh",
+      "course": "Khóa học",
+      "earnedInPeriod": "Doanh thu đã ghi nhận trong tháng",
+      "earnedToDate": "Doanh thu đã ghi nhận lũy kế",
+      "paid": "Đã thu lũy kế",
+      "receivedNotEarned": "Học phí thu trước",
+      "outstanding": "Công nợ",
+      "noPrice": "Chưa có học phí áp dụng"
+    },
+    "noPriceNote": "{count, plural, other {# ghi danh chưa có học phí áp dụng, chưa tính vào số liệu.}}",
+    "empty": {
+      "title": "Chưa có số liệu trong tháng này",
+      "description": "Khi có học phí đã thu hoặc đã ghi nhận, số liệu sẽ hiện ở đây."
+    },
+    "overdue": {
+      "title": "Quá hạn theo số ngày",
+      "intro": "Tính đến hôm nay, không phụ thuộc tháng đã chọn nên có thể khác phần công nợ ở trên. Số ngày tính từ hạn đóng cũ nhất chưa đóng; khoản chỉ tính quá hạn sau thời gian ân hạn của trung tâm. Bấm vào từng nhóm để xem danh sách quá hạn.",
+      "columns": {
+        "bucket": "Số ngày quá hạn",
+        "amount": "Số tiền quá hạn",
+        "enrolments": "Số ghi danh",
+        "students": "Số học viên"
+      },
+      "buckets": {
+        "0-7": "0–7 ngày",
+        "8-30": "8–30 ngày",
+        "30+": "Trên 30 ngày"
+      },
+      "studentCount": "{count, number} học viên",
+      "enrolmentCount": "{count, number} ghi danh",
+      "openList": "Xem danh sách quá hạn {bucket}",
+      "total": "Tổng quá hạn",
+      "none": "Không có khoản quá hạn."
+    },
+    "export": {
+      "earnedSheet": "Doanh thu và công nợ",
+      "overdueSheet": "Quá hạn theo ngày",
+      "totals": "Tổng cộng",
+      "asOf": "Số liệu đến hết ngày {date}",
+      "overdueAsOfToday": "Quá hạn theo số ngày tính đến ngày xuất file"
+    }
   },
   "followUpTasks": {
     "title": "Việc cần làm",

@@ -93,8 +93,17 @@ export {
   type EarnedTuitionTotals,
 } from "./earned-tuition-model";
 export {
+  groupEarnedOutstanding,
+  overdueByAge,
+  type EarnedOutstandingGroup,
+  type OverdueAgeRow,
+  type OverdueByAge,
+  type OverdueFigure,
+} from "./earned-outstanding-model";
+export {
   getTuitionOverdue,
   listAssignableUsers,
+  listOverdueFigures,
   listFollowUpTasks,
   listOverdue,
   syncOverdueFollowUps,
