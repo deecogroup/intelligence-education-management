@@ -6723,7 +6723,8 @@ at a former branch is shown by date and branch only (its `class_session` row is 
   `effective_from <= ` the session's day: course, then level (`course.level`), then general (row
   64); since `0089` resolved by `app_pay_rate_pick` (§ "Migrated: pay rate pick and audit"), shared
   with #142. A rate used by an approved statement is replaced by a new row from a later day.
-- #142: one statement per (period, teacher, branch); recalculation deletes the draft's `session`
+- #142: one statement per (period, teacher, branch), built by `app_pay_build_statements` since
+  `0091` (§ "Migrated: pay statement build"); recalculation deletes the draft's `session`
   lines and inserts them again (adjustments stay); `amount_vnd` comes from the shared rounding
   function (row 33), `quantity` is 1 (`per_session`) or the session's whole minutes
   (`per_hour`, `floor((ends_at - starts_at) / 1 minute)`; both enforced, see the guard above). A session with
@@ -6731,8 +6732,9 @@ at a former branch is shown by date and branch only (its `class_session` row is 
   periods are the calendar month (row 13); a tenant setting for period start and payday can come
   with #142 without a migration (periods store their dates).
 - #143: approve = `UPDATE pay_statement SET status = 'approved'` on each draft part; export follows
-  read. Audit actions for rates are added by `0089` (#141, `pay_rate.*`); for statements and
-  periods they are not added yet: #143 asks the architect for them, in the `pay` category of `app_audit_action_category` (already read by owner,
+  read. Audit actions for rates are added by `0089` (#141, `pay_rate.*`); for periods and the
+  build (`payroll_period.*`, `pay_statement.built` / `.rebuilt` / `.discarded`) by `0091` (#142);
+  approval, adjustments and export are not added yet: #143 asks the architect for them, in the `pay` category of `app_audit_action_category` (already read by owner,
   branch managers, accountants and HR of the entry's branch, `0034`).
 - #170: approved pay per month and branch = sum of `pay_statement_line.amount_vnd` of approved
   statements, read as the caller (HR and accountants their branches); drafts are provisional.
@@ -6872,13 +6874,174 @@ guards and row security) is used as it is. Defaults rows 13 and 64.
 Rollback `drizzle/down/0089_pay_rate_pick.sql` refuses while `audit_log` holds a `pay_rate.*`
 entry, then drops `app_pay_rate_pick` and restores 0082's audit action list and
 `app_audit_action_category` verbatim (rates stay). In tests `ROLLBACK_0089` (`CLEAR_0089`, then the
-down script) and `REAPPLY_0089` (`tests/db/rollback-0089.ts`); `ROLLBACK_0087` runs
+down script; since #142 `ROLLBACK_0091` first) and `REAPPLY_0089` (`+ REAPPLY_0091`,
+`tests/db/rollback-0089.ts`); `ROLLBACK_0087` runs
 `ROLLBACK_0089` first (the function returns the `pay_rate` row type, so 0087's down cannot drop
 the table while it exists) and `REAPPLY_0087` (= `UP_0087` + `REAPPLY_0089`) re-applies it last, so
 every older chain does too. A test that runs an older down script on its own calls
 `dropAuditRowsOutside()` with it (it removes `pay_rate.*` rows: no older list has them). Tests:
 `tests/db/pay-rates.test.ts` (pick order and dates, who the pick shows rates to, grants, audit
 family and readers, rollback), `src/lib/audit/metadata.test.ts`, `src/lib/audit/actions.test.ts`.
+
+### Migrated: pay statement build (issue #142, `drizzle/0091_pay_statement_build.sql`)
+
+Journal idx 75, tag `0091_pay_statement_build` (`when` 1796791000000, after `0089_pay_rate_pick`,
+idx 74; snapshot `0091_snapshot.json` chained after `0089_snapshot.json`). 0088 and 0090 are held
+by other branches: whichever merges after this one rechains after it, its audit action list and
+`app_audit_action_category` the union. No table, column, index, policy or grant changes: 0087's
+`payroll_period`, `pay_statement` and `pay_statement_line` (rows, guards, row security) are used as
+they are. Defaults rows 8, 13, 33, 40, 64, 211, 212 and 217 (new, a guess: recalculation keeps
+adjustments; see below).
+
+**What it adds.**
+- Audit actions in the `pay` family (`app_audit_action_category`, `AUDIT_RESTRICTED_ACTIONS`;
+  `tests/db/audit-restricted.test.ts` keeps them equal): `payroll_period.created`,
+  `payroll_period.status_changed`, `payroll_period.deleted` (entity type `payroll_period`, **no
+  branch**: periods are center-wide; `app_can_read_audit_category` (0079) lets the owner, branch
+  managers, accountants and HR holding a branch read a `pay` entry without a branch) and
+  `pay_statement.built`, `pay_statement.rebuilt`, `pay_statement.discarded` (entity type
+  `pay_statement`, branch = the statement's branch: the pay readers of that branch). Sales,
+  teachers, the portal and jobs read none.
+- `app_pay_build_statements(p_period_id uuid, p_teacher_id uuid DEFAULT NULL)` (plpgsql, `SECURITY
+  INVOKER`, pinned `search_path`, `EXECUTE` to `iem_app` only): the one calculation of a period's
+  draft statements. Set-based (a handful of statements whatever the number of sessions; the
+  sessions are found branch by branch through `class_session_tenant_branch_starts_idx` with the
+  period as a `starts_at` range, the rate by one indexed `app_pay_rate_pick` per session through
+  `CROSS JOIN LATERAL`). No new index is needed.
+
+```sql
+app_pay_build_statements(p_period_id uuid, p_teacher_id uuid DEFAULT NULL)
+  RETURNS TABLE (statement_id uuid, branch_id uuid, teacher_id uuid,
+                 outcome text,                 -- created | rebuilt | discarded | approved
+                 session_line_count integer, unpriced_line_count integer, adjustment_line_count integer,
+                 unpaid_session_count integer, -- taught sessions of this teacher and branch on no line
+                 total_vnd bigint,             -- sum of the lines' amount_vnd (unpriced lines count 0)
+                 version integer)              -- after the build (a discarded draft: its last)
+-- one row per statement of the period in scope, ordered by teacher, branch
+```
+
+**How it calculates** (as the caller; every line still passes 0087's `pay_statement_line_guard`):
+1. Refuses unless the caller is a signed-in owner, accountant or HR (42501
+   `pay_statement_build_role`: branch managers, teachers, sales, the portal and jobs). NULL period:
+   22004. A transaction advisory lock on the period serialises builds of one period; then the period
+   is read `FOR SHARE` (as the guards take it): missing or of another center → P0002
+   `pay_statement_build_period_not_found`; approved → 55000 `pay_statement_period_locked`. Open and
+   `in_review` periods are calculated alike (row 217).
+2. **Branches:** only those where `app_can_write_pay(branch)` holds, i.e. the caller's branches. An
+   HR or accountant holding some branches calculates those parts of each teacher's statement only
+   (row 211: one part per branch); the other parts stay as they were until someone holding their
+   branch calculates.
+3. **Sessions in scope:** `class_session.status = 'taught'` (row 8; cancelled, moved and scheduled
+   sessions are never paid, AC4) whose local day `(starts_at AT TIME ZONE tenant.time_zone)::date` is
+   in `starts_on..ends_on`, taught by `coalesce(substitute_teacher_id, teacher_id)` (row 40), that
+   teacher being `p_teacher_id` when given.
+4. **Drafts in scope:** the period's drafts at those branches of the teachers in scope, plus, for a
+   one-teacher build, any draft of the period there holding a line for a session in scope (its
+   teacher changed since: the line moves). Locked `FOR UPDATE` in id order; a draft approved by
+   another transaction meanwhile is re-read as approved and left alone. Their `session` lines are
+   deleted (for another teacher's draft: only the lines of sessions in scope). **Adjustment lines
+   stay** (row 217; the 0087 contract: bonuses, deductions and corrections typed by HR survive a
+   recalculation).
+5. **New drafts** for each (teacher, branch) with a session in scope that is on no line and no
+   statement in the period yet (`ON CONFLICT DO NOTHING` on the unique key: an approved statement
+   blocks a second one).
+6. **Lines:** one `session` line per session in scope on no line (a session is paid once; one on an
+   approved statement is left alone), on the draft of its teacher and branch, priced by
+   `app_pay_rate_pick(teacher, branch, class.course_id, local day)` (row 64): `per_session` quantity
+   1, amount = rate; `per_hour` quantity = whole minutes (`floor`, as the guard), amount =
+   `app_round_vnd(minutes × rate, 60, app_vnd_rounding_unit(), app_vnd_rounding_mode())` (row 33;
+   equal to `roundVnd(BigInt(minutes × rate), 60n, rule)`); no rate → an **unpriced** line
+   (`pay_rate_id`, `unit`, `rate_vnd`, `amount_vnd` NULL, `quantity` 1), which approval refuses
+   (`pay_statement_unpriced`, AC2).
+7. A rebuilt draft left with **no line at all** is deleted (`discarded`); the remaining rebuilt
+   drafts' `version` is raised by one, so an approval holding the old version fails as stale.
+8. **Approved statements are never touched** (AC3, row 212); they come back as `approved` with
+   `unpaid_session_count` = sessions in scope of their teacher and branch on no line (taught after
+   the approval: paid by a correction in a later period, #143).
+
+**Locks.** Advisory lock (per period), then the period `FOR SHARE`, then drafts `FOR UPDATE` in id
+order, then lines (their guards take statement and period `FOR SHARE`: already held). An approval of
+one statement (row lock, then period `FOR SHARE`) runs alongside without a cycle; a period approval
+(`UPDATE payroll_period`) waits for the build. **The service must not change the period in the build
+transaction** unless it locked the period `FOR UPDATE` before calling the build (0087: an upgrade
+from `FOR SHARE` deadlocks two such transactions); moving a period to review is its own action.
+
+**Contract for the builder (#142, slice C, `src/features/payroll/`).**
+- Permission resource: **`teacher_pay`** (no new resource; `src/lib/permissions/map.ts`): read
+  owner all, branch manager / accountant / HR their branches; write owner all, accountant / HR their
+  branches; teachers `own` (and `OWN_ROWS_FORBIDDEN`, so a teacher never reaches these staff pages:
+  their view is #143's, through `app_my_pay_statements`); sales nothing. Page guard: `read
+  teacher_pay` on at least one of the caller's branches; actions: `write teacher_pay` on at least one
+  branch (periods are center-wide; the build limits itself to the caller's branches).
+- `listPayrollPeriods(deps, ctx)`: periods newest first (`starts_on`, `ends_on`, `status`,
+  `version`) with, per period, the caller's readable statement counts (drafts, approved, unpriced
+  lines): one grouped query, no per-period queries. Not audited.
+- `createPayrollPeriod(deps, ctx, { startsOn, endsOn })`: the form proposes the calendar month after
+  the latest period (row 13: monthly; the dates are stored, so a tenant setting for a different start
+  day can come later without a migration). Audit `payroll_period.created` (`startsOn`, `endsOn`).
+- `setPayrollPeriodStatus(deps, ctx, { periodId, version, status: "open" | "in_review" })`: `open` ↔
+  `in_review` only (approval is #143); `SELECT ... FOR UPDATE` on the period first; optimistic
+  `version`. Audit `payroll_period.status_changed` (`previousStatus`, `status`, days).
+- `deletePayrollPeriod(deps, ctx, { periodId, version })`: an open period without statements (the
+  delete policy allows `open` only; a statement blocks it through `pay_statement_period_fk`). Audit
+  `payroll_period.deleted` (days).
+- `calculatePayrollPeriod(deps, ctx, { periodId, teacherId? })`: one transaction: `select * from
+  app_pay_build_statements($1, $2)`, then one audit entry per returned row except `approved`:
+  `created` → `pay_statement.built`, `rebuilt` → `pay_statement.rebuilt`, `discarded` →
+  `pay_statement.discarded` (`reason: "empty"`, `lineCount: 0`, `totalVnd: 0`). Built / rebuilt
+  metadata: `periodId`, `teacherId`, `scope` (`period` | `teacher`), `taughtLineCount`
+  (`session_line_count`; "session" is a forbidden metadata key token), `unpricedLineCount`,
+  `adjustmentLineCount`, `unpaidTaughtCount` (`unpaid_session_count`), `totalVnd`, `version`.
+  Returns the rows (by teacher, with names from `teacher`, tenant-level) so the screen can say what
+  changed. Entity = the statement, branch = the statement's branch.
+- `listPayStatements(deps, ctx, { periodId, branchId? })`: one row per teacher with their parts
+  (branch, status, version, line counts, unpriced count, total) and the teacher's total = the sum of
+  the parts' totals (no stored total, AC5; totals are sums of `amount_vnd`, already rounded per
+  line, so no rounding at summing). One query grouped by statement (`pay_statement` LEFT JOIN
+  `pay_statement_line`), read as the caller: a branch manager gets only their branches' parts and
+  lines (AC6) and must be told the teacher may have parts elsewhere ("Chỉ hiển thị chi nhánh của
+  bạn"), never another branch's figures. A teacher with an approved part shows `unpaid` sessions
+  only from the build result, not stored.
+- `getPayStatement(deps, ctx, { periodId, teacherId })`: the teacher's parts the caller reads, each
+  with its lines by session start (session day and time, class name and branch from
+  `class_session` / `class`, readable by the pay roles at their branches), adjustments last; an
+  unpriced line is flagged ("Chưa có mức lương") with a link to Teacher profile → Pay rates (#141).
+- Pages: **Payroll** `/staff/payroll` (periods; "Mở kỳ lương" form), **Period**
+  `/staff/payroll/[periodId]` (statements per teacher with flags, "Tính lương" for the period and per
+  teacher, period status open / in review), **Statement** `/staff/payroll/[periodId]/teachers/[teacherId]`
+  (parts by branch with lines). Desktop-first (office screens), usable at 375 px. Add the routes to
+  the isolation page spec (`tests/e2e/isolation-pages.spec.ts`).
+- Error codes (`src/lib/errors.ts` + `messages/vi.json`, builder with ux-content): 23P01
+  `payroll_period_overlap` → `payroll.period_overlap` (409); 23514 `payroll_period_dates_check` →
+  `payroll.period_dates_invalid` (422; also validated in the form: end on or after start, under a
+  year); P0002 `pay_statement_build_period_not_found` or no row → `payroll.period_not_found` (404);
+  55000 `pay_statement_period_locked` / 23514 `payroll_period_locked` → `payroll.period_locked`
+  (409); 23503 `pay_statement_period_fk` on delete → `payroll.period_in_use` (409); a delete that
+  hits no row because the period is not open → `payroll.period_locked`; 42501
+  `pay_statement_build_role` or row security → `ForbiddenError`; a missing statement →
+  `pay_statement.not_found` (404); version mismatch → `conflict.stale`. Messages never carry
+  figures or names.
+- Tests: `tests/db/pay-build.test.ts` (this migration). The service tests cover the audit entries
+  per outcome, the error mapping and the branch manager's partial view; Playwright covers the three
+  pages at 375 px and 1280 px, and that sales and teachers get 403 on them.
+
+**Sets up #143 (review, adjust, approve).** Approval stays `UPDATE pay_statement SET status =
+'approved'` per draft part the approver holds (0087 guards: unpriced, stale rate, stale session);
+the screen offers "Tính lại" when they refuse. Adjustments are `INSERT` of `kind = 'adjustment'`
+lines on a draft (a correction of an earlier approved line with `corrects_line_id`) and survive
+recalculation; their removal is a `DELETE` on a draft. A discard by hand is `DELETE` of a draft
+(`pay_statement.discarded`, `reason: "by_user"`, `lineCount`, `totalVnd`). Period approval is
+`UPDATE payroll_period SET status = 'approved'` from `in_review`, locking the period `FOR UPDATE`
+first if the same transaction approves statements. #143 asks the architect for its own audit
+actions (statement approved, adjustment added / removed, export) in the `pay` family.
+
+Rollback `drizzle/down/0091_pay_statement_build.sql` refuses while `audit_log` holds an entry of
+the six actions, then drops `app_pay_build_statements` and restores 0089's audit action list and
+`app_audit_action_category` verbatim (periods, statements and lines stay). In tests
+`ROLLBACK_0091` (`CLEAR_0091`, then the down script) and `REAPPLY_0091`
+(`tests/db/rollback-0091.ts`); `ROLLBACK_0089` now runs `ROLLBACK_0091` first and `REAPPLY_0089`
+(= `UP_0089` + `REAPPLY_0091`) re-applies it last, so every older chain does too. A test that runs
+an older down script on its own calls `dropAuditRowsOutside()` with it.
 
 ## 5. Open items
 

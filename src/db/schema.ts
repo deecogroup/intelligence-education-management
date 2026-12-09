@@ -6445,6 +6445,20 @@ export const PAYROLL_PERIOD_STATUSES = ["open", "in_review", "approved"] as cons
 export type PayrollPeriodStatus = (typeof PAYROLL_PERIOD_STATUSES)[number];
 export const PAY_STATEMENT_STATUSES = ["draft", "approved"] as const;
 export type PayStatementStatus = (typeof PAY_STATEMENT_STATUSES)[number];
+/**
+ * What app_pay_build_statements (migration 0091, #142) did to a statement, one row each:
+ * `created` (a new draft), `rebuilt` (a draft's session lines rebuilt, adjustments kept),
+ * `discarded` (a draft left with no line was deleted), `approved` (untouched; reported for its
+ * unpaid sessions).
+ */
+export const PAY_STATEMENT_BUILD_OUTCOMES = ["created", "rebuilt", "discarded", "approved"] as const;
+export type PayStatementBuildOutcome = (typeof PAY_STATEMENT_BUILD_OUTCOMES)[number];
+/** pay_statement.built / .rebuilt metadata: the whole period, or one teacher (p_teacher_id). */
+export const PAY_STATEMENT_BUILD_SCOPES = ["period", "teacher"] as const;
+export type PayStatementBuildScope = (typeof PAY_STATEMENT_BUILD_SCOPES)[number];
+/** pay_statement.discarded metadata: a recalculation left it empty, or a pay writer discarded it. */
+export const PAY_STATEMENT_DISCARD_REASONS = ["empty", "by_user"] as const;
+export type PayStatementDiscardReason = (typeof PAY_STATEMENT_DISCARD_REASONS)[number];
 export const PAY_STATEMENT_LINE_KINDS = ["session", "adjustment"] as const;
 export type PayStatementLineKind = (typeof PAY_STATEMENT_LINE_KINDS)[number];
 export const WAITING_LIST_STATUSES = ["waiting", "placed", "withdrawn"] as const;

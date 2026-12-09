@@ -32,6 +32,9 @@ import {
   MAKEUP_WITHHELD_REASONS,
   PAY_RATE_SCOPES,
   PAY_RATE_UNITS,
+  PAY_STATEMENT_BUILD_SCOPES,
+  PAY_STATEMENT_DISCARD_REASONS,
+  PAYROLL_PERIOD_STATUSES,
   STAFF_ROLES,
   STUDENT_STATUSES,
   TRANSFER_KINDS,
@@ -123,6 +126,25 @@ const PROMOTION_TERMS = {
   combinable: z.boolean(),
   usageLimit: COUNT.nullable(),
 };
+
+/** pay_statement.built / .rebuilt (#142, migration 0091): a row of app_pay_build_statements. */
+const PAY_STATEMENT_BUILD_METADATA = {
+  periodId: z.uuid(),
+  teacherId: z.uuid(),
+  /** `period`: the whole period was calculated; `teacher`: one teacher's statements. */
+  scope: z.enum(PAY_STATEMENT_BUILD_SCOPES),
+  /** Lines for taught sessions (`session_line_count`; "session" is a forbidden metadata key token). */
+  taughtLineCount: COUNT,
+  /** Of those, lines with no matching rate (the statement cannot be approved until they are priced). */
+  unpricedLineCount: COUNT,
+  adjustmentLineCount: COUNT,
+  /** Taught sessions of the teacher at the branch in the period on no line (`unpaid_session_count`). */
+  unpaidTaughtCount: COUNT,
+  /** Sum of the lines' amounts (unpriced lines count 0). */
+  totalVnd: SIGNED_VND,
+  /** The statement's version after the build. */
+  version: COUNT,
+} as const;
 
 export const AUDIT_METADATA_SCHEMAS = {
   "auth.sign_in": { method: z.enum(SIGN_IN_METHODS) },
@@ -1067,6 +1089,35 @@ export const AUDIT_METADATA_SCHEMAS = {
     unit: z.enum(PAY_RATE_UNITS),
     amountVnd: VND,
     effectiveFrom: DATE,
+  },
+  // Payroll periods and pay statements (#142, migration 0091): restricted as pay. Days are the
+  // tenant's local dates; amounts whole đồng (a statement total may be negative: deductions);
+  // counts of lines and sessions. Never names, notes or the lines themselves.
+  "payroll_period.created": {
+    startsOn: DATE,
+    endsOn: DATE,
+  },
+  "payroll_period.status_changed": {
+    startsOn: DATE,
+    endsOn: DATE,
+    previousStatus: z.enum(PAYROLL_PERIOD_STATUSES),
+    status: z.enum(PAYROLL_PERIOD_STATUSES),
+  },
+  "payroll_period.deleted": {
+    startsOn: DATE,
+    endsOn: DATE,
+  },
+  // One entry per statement a build touched (a row of app_pay_build_statements).
+  "pay_statement.built": PAY_STATEMENT_BUILD_METADATA,
+  "pay_statement.rebuilt": PAY_STATEMENT_BUILD_METADATA,
+  "pay_statement.discarded": {
+    periodId: z.uuid(),
+    teacherId: z.uuid(),
+    /** `empty`: a recalculation left the draft with no line; `by_user`: discarded on the screen. */
+    reason: z.enum(PAY_STATEMENT_DISCARD_REASONS),
+    /** Lines the draft had when it was discarded, and their total. */
+    lineCount: COUNT,
+    totalVnd: SIGNED_VND,
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

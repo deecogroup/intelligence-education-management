@@ -19,6 +19,7 @@ import { can, type PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0087, ROLLBACK_0087 } from "./rollback-0087";
 import { CLEAR_0089, DOWN_0089, REAPPLY_0089, ROLLBACK_0089, UP_0089 } from "./rollback-0089";
+import { REAPPLY_0091, ROLLBACK_0091 } from "./rollback-0091";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -298,21 +299,28 @@ describe("rollback of 0089 (drizzle/down/0089_pay_rate_pick.sql)", () => {
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await insertEntry(tx);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
+      const full = await state(tx);
+      // 0091 (#142) rebuilds the audit list and category on top of 0089's: rolled back first and
+      // re-applied after UP_0089, newest first as `pnpm db:rollback` would.
+      await tx.unsafe(ROLLBACK_0091);
       const before = await state(tx);
       await tx.unsafe(CLEAR_0089);
       await tx.unsafe(DOWN_0089);
       const down = await state(tx);
       await tx.unsafe(UP_0089);
       const up = await state(tx);
+      await tx.unsafe(REAPPLY_0091);
       await tx.unsafe(ROLLBACK_0089);
       const again = await state(tx);
       await tx.unsafe(REAPPLY_0089);
       await tx.unsafe(ROLLBACK_0087);
       const at0086 = await state(tx);
       await tx.unsafe(REAPPLY_0087);
-      return { before, down, up, again, at0086, last: await state(tx) };
+      return { full, before, down, up, again, at0086, last: await state(tx) };
     });
     if (out instanceof Error) throw out;
+    expect(out.full.actions).toContain("'pay_statement.rebuilt'");
+    expect(out.before.actions).not.toContain("pay_statement.");
     expect(out.before).toMatchObject({ fns: 1, cat: "pay", makeup: "tuition", pay_rate: 1 });
     expect(out.before.actions).toContain("'pay_rate.deleted'");
     expect(out.down).toMatchObject({ fns: 0, cat: null, makeup: "tuition", pay_rate: 1 });
@@ -321,7 +329,7 @@ describe("rollback of 0089 (drizzle/down/0089_pay_rate_pick.sql)", () => {
     expect(out.up).toEqual(out.before);
     expect(out.again).toEqual(out.down);
     expect(out.at0086).toMatchObject({ fns: 0, cat: null, pay_rate: 0 });
-    expect(out.last).toEqual(out.before);
+    expect(out.last).toEqual(out.full);
   });
 
   it("is chained newest first: ROLLBACK_0087 starts with ROLLBACK_0089 and REAPPLY_0087 ends with REAPPLY_0089", () => {
