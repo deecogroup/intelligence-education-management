@@ -170,8 +170,9 @@ describe("create", () => {
   it("AC2: a maximum above the room capacity saves with a warning; equal does not warn", async () => {
     const owner = ctx("owner");
     const seen = await rolledBack(owner, async (tx) => ({
-      over: await createClass({ tx }, owner, newClass({ code: "KT-02", maxStudents: 14 })),
-      equal: await createClass({ tx }, owner, newClass({ code: "KT-03", maxStudents: 12 })),
+      // On evenings when Phòng 101 is free, and not at the same time as each other (no double booking, 0086).
+      over: await createClass({ tx }, owner, newClass({ code: "KT-02", maxStudents: 14, slots: [{ weekday: 2, startTime: "18:00", endTime: "19:30" }] })),
+      equal: await createClass({ tx }, owner, newClass({ code: "KT-03", maxStudents: 12, slots: [{ weekday: 4, startTime: "18:00", endTime: "19:30" }] })),
     }));
     expect(seen.over).toMatchObject({ ok: true, data: { overRoomCapacity: true } });
     expect(seen.equal).toMatchObject({ ok: true, data: { overRoomCapacity: false } });
@@ -324,7 +325,9 @@ describe("edit", () => {
     const owner = ctx("owner");
     const hooks = spyHooks();
     const seen = await rolledBack(owner, async (tx) => {
-      const created = await createClass({ tx }, owner, newClass());
+      // Tuesday and Thursday: Phòng 101 holds TN1-A on Monday and Wednesday evenings (no double booking, 0086).
+      const tueThu = [{ weekday: 2, startTime: "18:00", endTime: "19:30" }, { weekday: 4, startTime: "18:00", endTime: "19:30" }];
+      const created = await createClass({ tx }, owner, newClass({ slots: tueThu }));
       if (!created.ok) throw new Error(JSON.stringify(created));
       const c1 = await find(tx, owner, created.data.id);
       const nameOnly = await updateClass({ tx, sessions: hooks }, owner, asUpdate(c1, { name: "Tên Mới" }));

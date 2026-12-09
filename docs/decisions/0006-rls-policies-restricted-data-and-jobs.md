@@ -47,6 +47,16 @@ overdue definers, never by the app. The owner-role `follow_up_task` policies adm
 task at a branch where the caller writes tuition, so the per-enrolment sync of a salesperson's
 payment reaches a task assigned to someone else; the app-role policies are unchanged.
 
+2026-12-09, `drizzle/0086_availability_leave_rooms.sql` (issue #76; details in `architecture.md` §4
+"Migrated: availability, leave requests, substitutions and room bookings"). §3: the app's `SELECT`
+on `teacher_busy_slot` is column-level and excludes `source_type` and `source_id`, so "busy,
+nothing more" (defaults row 35) is enforced by grants, not only by `checkClashes`; readers that need
+the source (`app_teacher_timetable`, the sync triggers, `app_leave_request_submit`) are `SECURITY
+DEFINER`. Slots now also come from booked room bookings with a teacher and approved leave parts
+(whole local days, branch of the part). Leave parts follow the 0077 owner-role marker pattern for the
+one branchless read (`app_leave_request_parts`: the whole request for the teacher, the owner and HR of
+the home branch).
+
 ## Context
 
 `0003` decided the mechanism (forced RLS, `iem_owner`/`iem_app`, `withTenant`, composite

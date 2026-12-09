@@ -1288,6 +1288,13 @@ describe("SECURITY DEFINER inventory", () => {
       "app_lead_assign(p_student_id uuid, p_user_id uuid, p_note text)",
       "app_lead_assign_round_robin(p_student_id uuid)",
       "app_lead_move(p_student_id uuid, p_to_stage text, p_lost_reason text, p_note text)",
+      // 0086 (#76): writes a leave request and one part per affected branch, also at branches the
+      // caller does not hold (leave_request_part_submit_insert, TO iem_owner); reads source_type of
+      // teacher_busy_slot (hidden from the app); no RETURNING.
+      // 0086 (#76): every part of a request for the teacher, the owner and HR of the home branch
+      // (leave_request_part_reader, marker on for that query only); the branch policy for others.
+      "app_leave_request_parts(p_leave_request_id uuid)",
+      "app_leave_request_submit(p_teacher_id uuid, p_starts_on date, p_ends_on date, p_reason text)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
       // 0082 (#125 AC1, AC2): called by saveAttendance (owner, branch manager, or the session's
@@ -1366,6 +1373,9 @@ describe("SECURITY DEFINER inventory", () => {
       // TO iem_app teacher restriction on class_enrolment (tenant and branch policies still apply).
       "app_teacher_class_student(p_class_id uuid, p_student_id uuid)",
       "app_teacher_teaches_student(p_student_id uuid)",
+      // 0005, a definer since 0086 (#76): reads teacher_busy_slot.source_type/source_id, which the
+      // app no longer may (defaults row 35); the class_session policies still decide the details.
+      "app_teacher_timetable(p_teacher_id uuid, p_from timestamp with time zone, p_to timestamp with time zone)",
       // 0040_portal_links (#230 item 3): the tenant's subdomain for the portal address (system actor only).
       "app_tenant_subdomain()",
       // 0050 (#122): the only writer of transfer and transfer_amount; creates the new enrolment.
@@ -1380,14 +1390,23 @@ describe("SECURITY DEFINER inventory", () => {
       // (teachers correct marks); returns nothing. Not executable by the app.
       "attendance_makeup_credit_guard()",
       "class_session_busy_sync()",
+      // 0086 (#76): the substitution log row of a session's substitute change (app: SELECT only).
+      "class_session_substitution_log()",
       // 0051_leads_promotions (#75): a discount line's checks raise the promotion's usage count
       // (no app grant on times_used), and its removal gives the use back.
       "enrolment_discount_guard()",
       "enrolment_discount_release()",
       // 0051_leads_promotions (#75): the `created` history row of a new lead.
       "lead_created_event()",
+      // 0086 (#76): busy slots of approved leave parts (whole local days, branch of the part, no
+      // leave details) and their removal when a request is withdrawn; same shape as
+      // class_session_busy_sync (the app cannot write teacher_busy_slot).
+      "leave_request_busy_sync()",
+      "leave_request_part_busy_sync()",
       "lesson_report_relink()",
       "resolve_tenant(p_subdomain text)",
+      // 0086 (#76): the busy slot of a booked room booking's teacher.
+      "room_booking_busy_sync()",
     ]);
     for (const f of r) {
       expect(f.owner, f.name).toBe("iem_owner");

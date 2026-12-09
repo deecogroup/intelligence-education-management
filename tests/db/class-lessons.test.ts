@@ -19,7 +19,8 @@ const [B1] = A.branches.map((b) => b.id);
 const { rooms, teachers, classes: seedClasses } = A.records.schedule;
 const [starters] = A.records.courses;
 const [T1] = teachers;
-const roomB1 = rooms.find((r) => r.branchId === B1 && r.capacity === 12)!;
+// Phòng 102: free on Monday and Wednesday evenings (Phòng 101 holds TN1-A then; no double booking since 0086).
+const roomB1 = rooms.find((r) => r.branchId === B1 && r.capacity === 16)!;
 const tn1a = seedClasses.find((c) => c.code === "TN1-A")!; // branch 1, with taught sessions
 
 function ctx(role: StaffRole): StaffContext {
