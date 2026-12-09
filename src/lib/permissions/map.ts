@@ -78,6 +78,13 @@ export const PERMISSION_RESOURCES = [
    */
   "finance_reports",
   /**
+   * Reports > Students (issue #169): new enrolments, renewals, returning students and leavers
+   * with reasons, per month and branch, as counts, lists and a file. No money anywhere, so sales
+   * read it too (their branches). HR and teachers: none (403); enrolment is readable by them at
+   * the database, so this check is the only guard.
+   */
+  "student_reports",
+  /**
    * Transfers of an enrolment to another course or branch (issue #122). Writes: the owner, and a
    * branch manager holding the branch of the old enrolment and, for a branch transfer, the new
    * one: the caller checks every branch named (can() takes one). Reads: also the accountant
@@ -266,6 +273,9 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { owner: "all", branch_manager: "branch", accountant: "branch" },
     write: {},
   },
+  // Issue #169 "roles allowed" / "roles denied": owner, branch managers, accountants and sales of
+  // the branch (counts only, no amounts in the report); HR and teachers are refused.
+  student_reports: { read: OFFICE, write: {} },
   // Issue #120: the overdue block on enrolments may be overridden by the owner and by a branch
   // manager of the student's branch (enrolment_overdue_guard, 0056). Sales are blocked.
   overdue_override: {

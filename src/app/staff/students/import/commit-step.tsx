@@ -279,7 +279,7 @@ export function ResultStep({
         {(kind === "payments"
           ? (["paymentsCreated", "skipped"] as const)
           : kind === "enrolments"
-            ? (["enrolmentsCreated", "enrolledCount", "pricesUnknown", "skipped"] as const)
+            ? (["enrolmentsCreated", "enrolledCount", "leadsEnrolled", "pricesUnknown", "skipped"] as const)
             : (["created", "filled", "familiesCreated", "familiesReused", "skipped"] as const)
         ).map((key) => (
           <div key={key} className="rounded-md border p-3" data-result={key}>

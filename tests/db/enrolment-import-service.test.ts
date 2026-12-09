@@ -166,7 +166,7 @@ describe("enrolment import in the database", () => {
 
     expect(seen.r).toEqual({
       ok: true,
-      counts: { created: 2, filled: 0, skipped: 3, familiesCreated: 0, familiesReused: 0, enrolmentsCreated: 2, enrolledCount: 2, pricesUnknown: 1 },
+      counts: { created: 2, filled: 0, skipped: 3, familiesCreated: 0, familiesReused: 0, enrolmentsCreated: 2, enrolledCount: 2, leadsEnrolled: 1, pricesUnknown: 1 },
     });
     expect(seen.enrolments).toEqual([
       { student_id: lead.id, course_id: both.id, status: "active", source: "import", sessions_purchased: both.sessionCount, start_date: "2026-11-01", price: "4500000", revision: 1, list_price: String(both.feeVnd) },
@@ -189,7 +189,7 @@ describe("enrolment import in the database", () => {
       previousStudentStatus: { status: "left", leavingReason: left.leavingReason, leavingNote: null },
     });
     expect(seen.audits).toMatchObject([
-      { action: "import.committed", metadata: { kind: "enrolments", created: 2, enrolmentsCreated: 2, enrolledCount: 2, pricesUnknown: 1, skipped: 3 } },
+      { action: "import.committed", metadata: { kind: "enrolments", created: 2, enrolmentsCreated: 2, enrolledCount: 2, enquiriesEnrolled: 1, pricesUnknown: 1, skipped: 3 } },
       { action: "import.student_enrolled", entity_id: lead.id, metadata: { importJobId: jobId, previousStatus: "lead" } },
       { action: "import.student_enrolled", entity_id: left.id, metadata: { importJobId: jobId, previousStatus: "left" } },
     ]);

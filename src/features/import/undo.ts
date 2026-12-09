@@ -12,7 +12,7 @@ import type { ImportKind } from "@/db/schema";
 import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { authorizeImportAnywhere, authorizeImportKind, seesAllImportKinds } from "./rights";
-import type { ImportHistoryItem, PreviousStudentStatus, UndoCounts, UsedRecord } from "./repository";
+import type { ImportHistoryItem, LeadUndoData, PreviousStudentStatus, UndoCounts, UsedRecord } from "./repository";
 import type { ImportDeps } from "./service";
 import { authorizeSyllabusCourse } from "./syllabus-import";
 
@@ -64,6 +64,11 @@ function previousStatus(undoData: Record<string, unknown> | null): PreviousStude
   return p && (p.status === "lead" || p.status === "left") ? p : null;
 }
 
+function leadUndo(undoData: Record<string, unknown> | null): LeadUndoData | null {
+  const l = undoData?.lead as Partial<LeadUndoData> | undefined;
+  return l && typeof l.eventId === "string" && typeof l.fromStage === "string" ? { eventId: l.eventId, fromStage: l.fromStage, lostReason: l.lostReason ?? null } : null;
+}
+
 function filledFields(undoData: Record<string, unknown> | null): ImportFillableField[] {
   const filled = undoData?.filled;
   if (!Array.isArray(filled)) return [];
@@ -106,6 +111,20 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
       if (!(await deps.repo.restoreStudentStatus(ctx.tenantId, r.studentId, previous))) throw new UndoConflict();
       counts.statusesRestored++;
     }
+    // #271: leads the import moved go back, in student id order; one that changed since (or whose
+    // student is still enrolled elsewhere) is left alone and never blocks the undo.
+    const leadRows = rows
+      .flatMap((r) => (r.studentId && leadUndo(r.undoData) ? [{ studentId: r.studentId, undo: leadUndo(r.undoData)! }] : []))
+      .sort((a, b) => (a.studentId < b.studentId ? -1 : a.studentId > b.studentId ? 1 : 0));
+    if (leadRows.length > 0) {
+      counts.leadsRestored = 0;
+      counts.leadsKept = 0;
+      for (const l of leadRows) {
+        const res = await deps.repo.undoLeadEnrolled(l.studentId, l.undo, job.id);
+        if (res.restored) counts.leadsRestored++;
+        else counts.leadsKept++;
+      }
+    }
   } else {
     const expected = rows.filter((r) => r.undoData?.createdStudent === true).length;
     counts.recordsRemoved = await deps.repo.deleteJobStudents(ctx.tenantId, job.id);
@@ -122,7 +141,9 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
 
   if ((await deps.repo.markRowsUndone(ctx.tenantId, job.id)) !== rows.length) throw new UndoConflict();
   if (job.summary) await deps.repo.setUndoSummary(ctx.tenantId, job.id, { ...job.summary, undone: counts });
-  await deps.audit({ action: "import.undone", jobId: job.id, branchId: job.branchId, metadata: { kind: job.kind, ...counts, ...(job.courseId ? { courseId: job.courseId } : {}) } });
+  const { leadsRestored, leadsKept, ...auditCounts } = counts;
+  const enquiries = leadsRestored === undefined ? {} : { enquiriesRestored: leadsRestored, enquiriesKept: leadsKept ?? 0 };
+  await deps.audit({ action: "import.undone", jobId: job.id, branchId: job.branchId, metadata: { kind: job.kind, ...auditCounts, ...enquiries, ...(job.courseId ? { courseId: job.courseId } : {}) } });
   return { ok: true, counts };
 }
 

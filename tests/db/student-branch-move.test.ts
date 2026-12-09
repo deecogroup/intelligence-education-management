@@ -256,9 +256,9 @@ describe("rollback of 0067 (drizzle/down/0067_student_branch_move.sql)", () => {
     try {
       await pg.begin(async (tx) => {
         const before = await state(tx);
-        await tx.unsafe(ROLLBACK_0067); // newest first: 0073, 0072, 0070, 0068, then 0067
+        await tx.unsafe(ROLLBACK_0067); // newest first: 0077, 0075, 0073, 0072, 0070, 0068, then 0067
         const down = await state(tx);
-        await tx.unsafe(REAPPLY_0067); // 0067, 0068, 0070, 0072, then 0073
+        await tx.unsafe(REAPPLY_0067); // 0067, 0068, 0070, 0072, 0073, 0075, then 0077
         out = { before, down, up: await state(tx) };
         throw new Rollback();
       });

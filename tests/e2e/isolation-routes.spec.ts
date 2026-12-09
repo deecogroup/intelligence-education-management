@@ -87,6 +87,7 @@ const LISTING_ROUTES: Record<string, string> = {
   "/api/reports/earned-outstanding/export": "earned and outstanding Excel export (issue #168): figures of the session's tenant and branches",
   "/api/reports/cash-collected/export": "cash collected, refunds, transfers and pauses Excel export (issue #167): figures of the session's tenant and branches",
   "/api/commission/statements/export": "commission statements of a month, Excel export (issue #153): statements of the session's tenant and branches",
+  "/api/reports/students/export": "students report Excel export (issue #169): enrolments and leavers of the session's tenant and branches, no amounts",
 };
 
 const ROUTES = discoverApiRoutes();
@@ -542,6 +543,48 @@ test.describe("commission statements month export: own tenant and branches only"
         const ua = auditMarker();
         const before = await deniedEntriesTagged(SEED.A, user.id, ua);
         const res = await get(caller, `?month=2020-01&branchId=${CENTER_A.branch2}`, ua);
+        expect(res.status()).toBe(403);
+        expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
+        expect(newEntries(before, await deniedEntriesTagged(SEED.A, user.id, ua))).toHaveLength(1);
+      } finally {
+        await caller.close();
+      }
+    });
+  }
+});
+
+// Students report export (issue #169): own tenant and branches only; HR and teachers 403 (sales may read: no money in it).
+test.describe("students report export: own tenant and branches only", () => {
+  const REPORT = "/api/reports/students/export";
+  const get = (c: Caller, query = "", ua = auditMarker()) =>
+    c.api.fetch(`${REPORT}${query}`, { method: "GET", headers: { host: c.host, cookie: c.cookie, "user-agent": ua }, maxRedirects: 0 });
+
+  test("a foreign branch is 403, a malformed branch is 422, and the owner's file holds none of center B's names", async ({ browser, baseURL }, info) => {
+    apiOnly(info);
+    const owner = await callerFor(browser, baseURL, CENTER_A.label, "owner");
+    try {
+      const res = await get(owner);
+      expect(res.status()).toBe(200);
+      const { unzipSync, strFromU8 } = await import("fflate");
+      const text = strFromU8(unzipSync(new Uint8Array(await res.body()))["xl/sharedStrings.xml"]);
+      expect(text).not.toContain(SEED.B.name);
+      for (const b of SEED.B.branches) expect(text).not.toContain(b.name);
+      expect((await get(owner, `?branch=${SEED.B.branches[0].id}`)).status()).toBe(403);
+      expect((await get(owner, "?branch=not-a-uuid")).status()).toBe(422);
+    } finally {
+      await owner.close();
+    }
+  });
+
+  for (const role of ["hr", "teacher"] as const) {
+    test(`${role} gets 403 (audited)`, async ({ browser, baseURL }, info) => {
+      apiOnly(info);
+      const caller = await callerFor(browser, baseURL, CENTER_A.label, role);
+      const user = seedUser(SEED.A, role);
+      try {
+        const ua = auditMarker();
+        const before = await deniedEntriesTagged(SEED.A, user.id, ua);
+        const res = await get(caller, "", ua);
         expect(res.status()).toBe(403);
         expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
         expect(newEntries(before, await deniedEntriesTagged(SEED.A, user.id, ua))).toHaveLength(1);

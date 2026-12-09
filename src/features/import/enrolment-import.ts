@@ -10,7 +10,7 @@ import { can, type PermissionContext } from "@/lib/permissions/map";
 import type { CheckSummary } from "./check";
 import { checkEnrolmentRows, enrolmentValues, summarizeEnrolments, type CheckedEnrolmentRow } from "./enrolment-check";
 import type { SheetRow } from "./parse";
-import type { CommitCounts, ImportJob, JobSummary, NewImportedEnrolment, RowOutcome } from "./repository";
+import type { CommitCounts, ImportJob, JobSummary, LeadUndoData, NewImportedEnrolment, RowOutcome } from "./repository";
 import { allRows, chunks, dateIn, readJobFile, rowView, toStoredRow, type CheckFailure, type ImportDeps } from "./service";
 
 async function checkAgainstRecords(deps: ImportDeps, ctx: PermissionContext, job: ImportJob, rows: readonly SheetRow[]) {
@@ -141,13 +141,19 @@ export async function commitEnrolmentImport(
   );
 
   // AC5: a current enrolment makes its student enrolled (once per student, audited).
+  // #271: each of those students' leads moves to enrolled too (defaults row 147). Students are
+  // handled in id order (lock order: a student, then its lead; as app_import_used_records locks).
   const previousByStudent = new Map<string, Awaited<ReturnType<typeof deps.repo.enrolStudent>>>();
-  for (const { plan } of plans) {
-    if (plan.status !== "active" || previousByStudent.has(plan.studentId)) continue;
+  const leadByStudent = new Map<string, LeadUndoData>();
+  const activePlans = plans.filter((p) => p.plan.status === "active").sort((a, b) => (a.plan.studentId < b.plan.studentId ? -1 : a.plan.studentId > b.plan.studentId ? 1 : 0));
+  for (const { plan } of activePlans) {
+    if (previousByStudent.has(plan.studentId)) continue;
     const previous = await deps.repo.enrolStudent(ctx.tenantId, plan.studentId);
     // Not visible any more (moved branch, deleted) since the check: refuse the whole commit.
     if (previous === null) throw conflict();
     previousByStudent.set(plan.studentId, previous);
+    const moved = await deps.repo.markLeadEnrolled(plan.studentId, job.id);
+    if (moved.moved) leadByStudent.set(plan.studentId, { eventId: moved.eventId, fromStage: moved.fromStage, lostReason: moved.lostReason });
     if (previous.status !== "enrolled") {
       await deps.audit({
         action: "import.student_enrolled",
@@ -159,18 +165,23 @@ export async function commitEnrolmentImport(
     }
   }
   const enrolled = new Set<string>();
+  const leadStored = new Set<string>();
   const outcomes: RowOutcome[] = plans.map(({ rowNumber, plan }) => {
     const previous = previousByStudent.get(plan.studentId);
     // The first row that changed the student keeps the previous status for undo (#31).
     const changedHere = previous && previous.status !== "enrolled" && !enrolled.has(plan.studentId);
     if (changedHere) enrolled.add(plan.studentId);
+    // The first row of the student also keeps the lead's previous stage for undo (#271).
+    const leadUndo = leadByStudent.get(plan.studentId);
+    const leadHere = leadUndo && !leadStored.has(plan.studentId);
+    if (leadHere) leadStored.add(plan.studentId);
     return {
       rowNumber,
       status: "imported",
       studentId: plan.studentId,
       guardianId: null,
       enrolmentId: enrolmentIdByRow.get(rowNumber)!,
-      undoData: { createdEnrolment: true, ...(changedHere ? { previousStudentStatus: previous } : {}) },
+      undoData: { createdEnrolment: true, ...(changedHere ? { previousStudentStatus: previous } : {}), ...(leadHere ? { lead: leadUndo } : {}) },
     };
   });
   for (const r of stored) {
@@ -186,14 +197,17 @@ export async function commitEnrolmentImport(
     familiesReused: 0,
     enrolmentsCreated: plans.length,
     enrolledCount: enrolled.size,
+    leadsEnrolled: leadByStudent.size,
     pricesUnknown: plans.length - priced.length,
   };
   await deps.repo.setCommitSummary(ctx.tenantId, job.id, { ...job.summary, committed: counts });
+  // Audit keys may not name a person ("leads…"), so the count is `enquiriesEnrolled` there.
+  const { leadsEnrolled, ...auditCounts } = counts;
   await deps.audit({
     action: "import.committed",
     jobId: job.id,
     branchId: job.branchId,
-    metadata: { ...counts, enrolmentsCreated: counts.enrolmentsCreated!, lookups: 0, kind: "enrolments" },
+    metadata: { ...auditCounts, enrolmentsCreated: counts.enrolmentsCreated!, enquiriesEnrolled: leadsEnrolled, lookups: 0, kind: "enrolments" },
   });
   return { ok: true, counts };
 }

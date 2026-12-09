@@ -1419,7 +1419,7 @@ describe("rollback of 0045", () => {
       await pg.begin(async (tx) => {
         seen.push(await state(tx));
         await dropAuditRowsOutside(tx, [down56, down50, down49, down47, downSql]);
-        await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would: 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055
+        await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would: 0077, 0075, 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055
         await tx.unsafe(clear50);
         await tx.unsafe(down50);
         await tx.unsafe(down49);
@@ -1438,7 +1438,7 @@ describe("rollback of 0045", () => {
         await tx.unsafe(UP_0061); // 0061's file only
         await tx.unsafe(UP_0063);
         await tx.unsafe(UP_0064);
-        await tx.unsafe(REAPPLY_0068); // 0068, 0070, 0072, then 0073 (none needs 0052, 0053 or 0067); 0056, 0057, 0059, 0061, 0068, 0070 and 0072 add audit actions: back to the state before
+        await tx.unsafe(REAPPLY_0068); // 0068, 0070, 0072, 0073, 0075, then 0077 (none needs 0052, 0053 or 0067); 0056, 0057, 0059, 0061, 0068, 0070, 0072, 0075 and 0077 add audit actions (0073 none): back to the state before
         seen.push(await state(tx));
         throw new Done();
       });

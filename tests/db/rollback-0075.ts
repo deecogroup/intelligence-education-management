@@ -1,19 +1,22 @@
 /**
  * Rolling back a migration older than 0075 inside a test: 0075 (sales targets, #150) replaces
  * audit_log_action_check and app_audit_action_category (0072's plus the sales_target family) and
- * sales_target_guard, so it is rolled back first, as `pnpm db:rollback` would (newest first). Its
- * down script refuses while sales_target.* audit entries exist, so they are cleared first (owner
- * role, inside the test's rolled-back transaction), and restores 0072's definitions and 0055's
- * guard. It is the newest migration (journal idx 65, after 0073_overdue_state):
- * tests/db/rollback-0073.ts folds it in (ROLLBACK_0073 runs ROLLBACK_0075 before 0073's own
- * rollback, REAPPLY_0073 re-applies UP_0075 after UP_0073), ROLLBACK_0072 / REAPPLY_0072 use
+ * sales_target_guard, so it is rolled back before any older one, as `pnpm db:rollback` would
+ * (newest first). Its down script refuses while sales_target.* audit entries exist, so they are
+ * cleared first (owner role, inside the test's rolled-back transaction), and restores 0072's
+ * definitions and 0055's guard. 0077 (students report, #169; tests/db/rollback-0077.ts, idx 66)
+ * is newer and rebuilds the audit action list and function as 0075's plus its own, so
+ * ROLLBACK_0075 runs ROLLBACK_0077 first and REAPPLY_0075 re-applies UP_0077 after UP_0075.
+ * tests/db/rollback-0073.ts folds these in (ROLLBACK_0073 runs ROLLBACK_0075 before 0073's own
+ * rollback, REAPPLY_0073 re-applies REAPPLY_0075 after UP_0073), ROLLBACK_0072 / REAPPLY_0072 use
  * those, and ROLLBACK_0070 / REAPPLY_0070 use those, so every older chain (ROLLBACK_0068,
- * ROLLBACK_0067, ROLLBACK_0064, ... ROLLBACK_0059 and older) rolls 0075 back first and re-applies
- * it last. A test that runs an older down script on its own (DOWN_0073, DOWN_0072, DOWN_0070, ...)
- * runs ROLLBACK_0075 first and UP_0075 last.
- */
-import { readFileSync } from "node:fs";
+ * ROLLBACK_0067, ROLLBACK_0064, ... ROLLBACK_0059 and older) rolls 0077 and 0075 back first and
+ * re-applies them last. DOWN_0075 and UP_0075 are 0075's own files only: a test that runs them on
+ * their own runs ROLLBACK_0077 before and UP_0077 after. A test that runs an older down script on
+ * its own (DOWN_0073, DOWN_0072, DOWN_0070, ...) runs ROLLBACK_0075 first and REAPPLY_0075 last.
+ */import { readFileSync } from "node:fs";
 import path from "node:path";
+import { ROLLBACK_0077, UP_0077 } from "./rollback-0077";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -24,5 +27,7 @@ export const CLEAR_0075 = [
 ].join("\n");
 export const DOWN_0075 = readFileSync(path.join(DIR, "down", "0075_sales_targets.sql"), "utf8");
 export const UP_0075 = readFileSync(path.join(DIR, "0075_sales_targets.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** 0075 is the newest migration (target entries cleared, then its down script). */
-export const ROLLBACK_0075 = `${CLEAR_0075}\n${DOWN_0075}`;
+/** Newest first: 0077 (students report entries cleared), then 0075 (target entries cleared, then its down script). */
+export const ROLLBACK_0075 = `${ROLLBACK_0077}\n${CLEAR_0075}\n${DOWN_0075}`;
+/** Back after ROLLBACK_0075: 0075, then 0077. */
+export const REAPPLY_0075 = `${UP_0075}\n${UP_0077}`;

@@ -4,7 +4,7 @@
  * guardian, promotion and course, so it is rolled back first, as `pnpm db:rollback` would (newest
  * first). Its down script refuses while rows exist, so they are cleared first (owner role, inside
  * the test's rolled-back transaction). The migrations after it are rolled back before it:
- * ROLLBACK_0055 runs 0057's rollback (tests/db/rollback-0057.ts, which rolls 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060
+ * ROLLBACK_0055 runs 0057's rollback (tests/db/rollback-0057.ts, which rolls 0077, 0075, 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060
  * and 0059 back first), then 0056's, then 0055's.
  */
 import { readFileSync } from "node:fs";
@@ -37,7 +37,7 @@ export const UP_0055 = readFileSync(path.join(DIR, "0055_commission_referrals.sq
 export const DOWN_0056 = readFileSync(path.join(DIR, "down", "0056_overdue_enrolment_block.sql"), "utf8");
 export const UP_0056 = readFileSync(path.join(DIR, "0056_overdue_enrolment_block.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
 /**
- * Newest first, as `pnpm db:rollback` would: 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059 and 0057 (their audit entries cleared), 0056, then 0055
+ * Newest first, as `pnpm db:rollback` would: 0077, 0075, 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059 and 0057 (their audit entries cleared), 0056, then 0055
  * (rows cleared). Clear the override entries first (see DOWN_0056).
  */
 export const ROLLBACK_0055 = `${ROLLBACK_0057}
