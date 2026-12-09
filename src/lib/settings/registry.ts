@@ -557,18 +557,18 @@ export const TENANT_SETTINGS = {
     nullable: false,
     default: 1,
   },
-  /** Defaults row 5: an excused absence earns a make-up credit. */
+  /** Defaults row 5: an excused absence earns a make-up credit (app_makeup_credit_for_excused, 0078). */
   "makeup.credit_for_excused": {
     kind: "boolean",
     group: "student_care",
     defaultsRow: 5,
     scope: "center",
     managerVisible: true,
-    usedBy: [],
-    db: null,
+    usedBy: [125],
+    db: "sql",
     default: true,
   },
-  /** Defaults row 5: days a make-up credit stays usable; null = no expiry (value not given in row 5). */
+  /** Defaults row 5: days a make-up credit stays usable after the missed session's local date (app_makeup_credit_valid_days, 0078; defaults row 189); null = no expiry (value not given in row 5). */
   "makeup.credit_valid_days": {
     kind: "integer",
     unit: "days",
@@ -576,14 +576,14 @@ export const TENANT_SETTINGS = {
     defaultsRow: 5,
     scope: "center",
     managerVisible: true,
-    usedBy: [],
-    db: null,
+    usedBy: [125],
+    db: "sql",
     min: 1,
     max: 730,
     nullable: true,
     default: null,
   },
-  /** Defaults row 5: most unused make-up credits per enrolment; null = no limit (value not given in row 5). */
+  /** Defaults row 5: most unused (available or scheduled) make-up credits per enrolment (app_makeup_max_credits_held, 0078); null = no limit (value not given in row 5). */
   "makeup.max_credits_held": {
     kind: "integer",
     unit: "count",
@@ -591,8 +591,8 @@ export const TENANT_SETTINGS = {
     defaultsRow: 5,
     scope: "center",
     managerVisible: true,
-    usedBy: [],
-    db: null,
+    usedBy: [125],
+    db: "sql",
     min: 1,
     max: 50,
     nullable: true,

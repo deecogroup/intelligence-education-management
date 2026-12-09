@@ -470,6 +470,13 @@
       "when": 1796776000000,
       "tag": "0077_student_leaving",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796778000000,
+      "tag": "0078_makeup_credits",
+      "breakpoints": true
     }
   ]
 }

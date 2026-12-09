@@ -1290,6 +1290,11 @@ describe("SECURITY DEFINER inventory", () => {
       "app_lead_move(p_student_id uuid, p_to_stage text, p_lost_reason text, p_note text)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
+      // 0078 (#125 AC1, AC2): called by saveAttendance (owner, branch manager, or the session's
+      // teacher in their window; refuses anyone else first); creates excused make-up credits and
+      // withheld decisions as the system actor (context switched for its writes and put back);
+      // returns ids and outcomes only, never counts or limits.
+      "app_makeup_credit_sync_marks(p_class_session_id uuid, p_student_ids uuid[])",
       // 0033_message_render: the worker's fan-out targets and render values (system actor only).
       "app_message_family_guardians(p_message_id uuid)",
       // 0030_message_queue: recipient resolution and the enqueue checks (architecture.md §4).
@@ -1368,9 +1373,11 @@ describe("SECURITY DEFINER inventory", () => {
       // 0032, replaced by 0038, 0041 and 0048 (#87: no payment_voided request for an imported payment).
       "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
-      // 0063 (#115 review): trigger refusing a status change or delete of an attendance mark a live or
-      // used make-up credit stands on; reads makeup_credit through its owner-role twin (teachers
-      // correct marks); refuses or not, returns nothing. Not executable by the app.
+      // 0063 (#115 review), replaced by 0078 (#125): trigger on a status change or delete of an
+      // attendance mark; refuses while a booked or used make-up credit stands on it (a delete also
+      // for an available one), else cancels the available credit as the system actor (context
+      // switched for that one UPDATE and put back); reads makeup_credit through its owner-role twin
+      // (teachers correct marks); returns nothing. Not executable by the app.
       "attendance_makeup_credit_guard()",
       "class_session_busy_sync()",
       // 0051_leads_promotions (#75): a discount line's checks raise the promotion's usage count

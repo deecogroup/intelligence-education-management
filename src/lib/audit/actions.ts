@@ -475,6 +475,21 @@ export const AUDIT_ACTIONS = [
   "student_report.list_viewed",
   /** Staff downloaded the students report as Excel (#169 AC3): figures and the student lists. One entry per branch. */
   "student_report.exported",
+  // Make-up credits (#125, migration 0078). Entity = the `makeup_credit` (`withheld`: the
+  // `attendance` mark), branch = the credit's branch (the enrolment's). Metadata: ids, dates,
+  // codes and counts; never the exception's reason text (`reasonSet` only). Restricted as
+  // `tuition`, like the renewal entries: its readers (owner, branch manager, accountant and sales of
+  // the branch) are exactly the credit readers, so HR and teachers read none (defaults rows 23, 42).
+  /** An excused absence earned a credit when attendance was saved (actor = who saved; the database creates it as the system). */
+  "makeup_credit.created",
+  /** An excused absence earned no credit (#125 AC2): `reason` disabled | limit_reached (entity = the attendance mark). */
+  "makeup_credit.withheld",
+  /** The owner or a branch manager granted a credit for a plain absence as an exception (#125 AC4). */
+  "makeup_credit.granted",
+  /** The daily job marked an unused credit expired (#125 AC3; it now counts as a used session). Actor = system. */
+  "makeup_credit.expired",
+  /** An unused credit was cancelled because its attendance mark was corrected (actor = who corrected it). */
+  "makeup_credit.cancelled",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -548,6 +563,12 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   // Students report (migration 0077): the same readers as renewals.
   "student_report.list_viewed": "tuition",
   "student_report.exported": "tuition",
+  // Make-up credits (migration 0078): the tuition readers are exactly the credit readers.
+  "makeup_credit.created": "tuition",
+  "makeup_credit.withheld": "tuition",
+  "makeup_credit.granted": "tuition",
+  "makeup_credit.expired": "tuition",
+  "makeup_credit.cancelled": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -594,6 +615,7 @@ export const AUDIT_ENTITY_TYPES = [
   "renewal_rule",
   "commission_statement",
   "sales_target",
+  "makeup_credit",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

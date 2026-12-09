@@ -52,7 +52,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     for (const k of Object.keys(REVIEWED_NON_FIGURE_KEYS)) expect(present.has(k), k).toBe(true);
   });
 
-  it("covers the tuition and commission actions of issues #227, #83, #85, #89, #88, #114, #120, #151 and #270", () => {
+  it("covers the tuition and commission actions of issues #227, #83, #85, #89, #88, #114, #120, #151, #270 and #125", () => {
     expect(Object.keys(AUDIT_RESTRICTED_ACTIONS).sort()).toEqual(
       [
         "course.fee_changed",
@@ -102,6 +102,12 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         // 0077 (#169): the students report's lists and file, read by the same readers as renewals.
         "student_report.list_viewed",
         "student_report.exported",
+        // 0078 (#125): make-up credits are read by the student-records roles, the tuition readers.
+        "makeup_credit.created",
+        "makeup_credit.withheld",
+        "makeup_credit.granted",
+        "makeup_credit.expired",
+        "makeup_credit.cancelled",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();
