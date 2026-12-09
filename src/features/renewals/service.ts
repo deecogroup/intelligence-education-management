@@ -280,6 +280,9 @@ async function linkOptionsFor(tx: Tx, renewalIds: readonly string[]): Promise<Ma
 /** Who may be the credited salesperson of a renewal, per branch (app_renewal_assignable). */
 export async function listRenewalSalespeople(tx: Tx, ctx: PermissionContext, branchIds: readonly string[]): Promise<RenewalSalesperson[]> {
   authorize(ctx, "read", "renewals", null, { entity: { type: "tenant" } });
+  // Only branches the caller may read; a branch passed in by hand is dropped, not queried.
+  const allowed = new Set(allowedBranchIdsFor(ctx, "read", "renewals"));
+  branchIds = branchIds.filter((b) => allowed.has(b));
   if (branchIds.length === 0) return [];
   const rows = (await tx.execute(sql`
     select b.id as branch_id, u.id as user_id, u.full_name as name
@@ -294,6 +297,9 @@ export async function listRenewalSalespeople(tx: Tx, ctx: PermissionContext, bra
 /** Courses the filter and the next-course picker offer: active courses offered at any of the branches. */
 export async function listRenewalCourses(tx: Tx, ctx: PermissionContext, branchIds: readonly string[]): Promise<{ id: string; name: string; branchIds: string[] }[]> {
   authorize(ctx, "read", "renewals", null, { entity: { type: "tenant" } });
+  // Only branches the caller may read; a branch passed in by hand is dropped, not queried.
+  const allowed = new Set(allowedBranchIdsFor(ctx, "read", "renewals"));
+  branchIds = branchIds.filter((b) => allowed.has(b));
   if (branchIds.length === 0) return [];
   const rows = (await tx.execute(sql`
     select c.id, c.name, array_agg(cb.branch_id order by cb.branch_id)::text[] as branch_ids
@@ -419,6 +425,28 @@ export async function recordRenewalContact(deps: RenewalDeps, ctx: PermissionCon
   if (current.version !== input.version) return fail("conflict.stale");
   if (!isOpen(current.status)) return fail(current.status === "closed" ? "renewals.closed" : "renewals.not_open");
 
+  // The task goes first, in a savepoint: a guard refusal then leaves nothing else written.
+  let taskDone = false;
+  if (input.markTaskDone) {
+    // Only the tasks the caller sees (sales: their own); the guard checks the rest.
+    try {
+      const done = await tx.transaction((sp) =>
+        sp
+          .update(followUpTask)
+          .set({ status: "done", ...(input.note ? { outcome: input.note } : {}), version: sql`${followUpTask.version} + 1` })
+          .where(and(eq(followUpTask.tenantId, ctx.tenantId), eq(followUpTask.renewalId, current.id), eq(followUpTask.status, "open")))
+          .returning({ id: followUpTask.id }),
+      );
+      taskDone = done.length > 0;
+    } catch (e) {
+      const c = pgError(e);
+      if (c.constraint_name?.startsWith("follow_up_task_")) {
+        return fail(c.code === "42501" ? "auth.forbidden" : "conflict.stale");
+      }
+      throw e;
+    }
+  }
+
   const result = await updateRenewalRow(
     tx,
     ctx,
@@ -428,16 +456,6 @@ export async function recordRenewalContact(deps: RenewalDeps, ctx: PermissionCon
   );
   if (!result.ok) return result;
 
-  let taskDone = false;
-  if (input.markTaskDone) {
-    // Only the tasks the caller sees (sales: their own); the guard checks the rest.
-    const done = await tx
-      .update(followUpTask)
-      .set({ status: "done", ...(input.note ? { outcome: input.note } : {}), version: sql`${followUpTask.version} + 1` })
-      .where(and(eq(followUpTask.tenantId, ctx.tenantId), eq(followUpTask.renewalId, current.id), eq(followUpTask.status, "open")))
-      .returning({ id: followUpTask.id });
-    taskDone = done.length > 0;
-  }
   await writeAudit(tx, {
     action: "renewal.contacted",
     entityType: "renewal",
@@ -587,10 +605,11 @@ export async function updateRenewal(deps: RenewalDeps, ctx: PermissionContext, r
   if (nextCourseChanged) set.nextCourseId = input.nextCourseId?.toLowerCase() ?? null;
   if (salespersonChanged) set.salespersonUserId = input.salespersonUserId?.toLowerCase() ?? null;
   const result = await updateRenewalRow(tx, ctx, current, set, (c) => {
-    if (c.constraint_name === "renewal_next_course_branch" || (c.code === "23503" && nextCourseChanged && !salespersonChanged)) {
+    const nextCourseFk = c.constraint_name === "renewal_next_course_fk" || (c.code === "23503" && !c.constraint_name && nextCourseChanged && !salespersonChanged);
+    if (c.constraint_name === "renewal_next_course_branch" || nextCourseFk) {
       return fail("renewals.next_course_not_offered", { fields: { nextCourseId: "renewals.next_course_not_offered" } });
     }
-    if (c.constraint_name === "renewal_salesperson" || c.code === "23503") {
+    if (c.constraint_name === "renewal_salesperson" || c.constraint_name === "renewal_salesperson_fk" || (c.code === "23503" && !c.constraint_name)) {
       return fail("renewals.salesperson_not_eligible", { fields: { salespersonUserId: "renewals.salesperson_not_eligible" } });
     }
     return null;

@@ -3,7 +3,7 @@
 // like src/modules/records/overdue-sync.ts. app_renewal_sync (migration 0063) creates the due
 // renewals and their tasks, closes, reopens and renews them; it returns ids and the change only.
 import { sql } from "drizzle-orm";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { followUpTask, renewal, type Tx } from "@/db";
 import { writeAudit } from "@/lib/audit/write";
 import type { AuditActor, AuditRequest } from "@/lib/audit/write";
@@ -46,8 +46,8 @@ export async function auditRenewalSync(
 ): Promise<void> {
   const renewalIds = [...new Set(changes.filter((c) => c.change === "created" || c.change === "renewed").map((c) => c.renewalId))];
   const taskIds = changes.filter((c) => c.change === "task" && c.taskId).map((c) => c.taskId!);
-  const renewals = renewalIds.length ? await tx.select().from(renewal).where(inArray(renewal.id, renewalIds)) : [];
-  const tasks = taskIds.length ? await tx.select().from(followUpTask).where(inArray(followUpTask.id, taskIds)) : [];
+  const renewals = renewalIds.length ? await tx.select().from(renewal).where(and(eq(renewal.tenantId, sql`app_current_tenant_id()`), inArray(renewal.id, renewalIds))) : [];
+  const tasks = taskIds.length ? await tx.select().from(followUpTask).where(and(eq(followUpTask.tenantId, sql`app_current_tenant_id()`), inArray(followUpTask.id, taskIds))) : [];
   const renewalById = new Map(renewals.map((r) => [r.id, r]));
   const taskById = new Map(tasks.map((t) => [t.id, t]));
   const base = { actor: opts.actor, request: opts.request };

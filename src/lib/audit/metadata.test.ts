@@ -394,7 +394,7 @@ describe("renewal metadata (issue #127)", () => {
       enrolmentId: id,
       lostReason: "too_far",
       lostNote: "Gia đình chuyển nhà",
-      studentFullName: "Nguyễn Văn An",
+      studentFullName: "Học Viên Mẫu (mẫu)",
       memoSet: true,
     });
     expect(r.data).toEqual({ enrolmentId: id, memoSet: true });

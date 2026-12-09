@@ -39,6 +39,8 @@ async function shot(page: Page, info: TestInfo, name: string) {
 async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 }
+// The only retry is for a Postgres deadlock: the app's request (a rule save runs a sync) and a
+// fixture insert/cleanup can pick opposite orders on the renewal tables; the victim is retried.
 async function retried<T>(fn: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {

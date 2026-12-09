@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toaster";
 import { RENEWAL_LOST_REASONS, type RenewalLostReason } from "@/db/schema";
-import { formatDate } from "@/lib/format/date";
+import { formatDate, fromLocalInput, toLocalInput } from "@/lib/format/date";
 import type { AppError, Result } from "@/lib/errors";
 import { RENEWAL_NOTE_MAX, type RenewalRow } from "@/features/renewals/types";
 import { linkRenewalAction, markRenewalLostAction, recordRenewalContactAction, reopenRenewalAction, updateRenewalAction } from "./actions";
@@ -23,6 +23,8 @@ export type RenewalChoices = {
   /** What the caller may do: write = contact, lost, link, next course; manage = reopen, salesperson. */
   canWrite: boolean;
   canManage: boolean;
+  /** The center's time zone: the contact time is shown and entered in it. */
+  timeZone: string;
   /** Courses offered at the renewal's branch (for the next course). */
   courses: { id: string; name: string }[];
   /** Who may hold the renewal at its branch. */
@@ -92,6 +94,7 @@ function ActionDialog({ kind, row, choices, name, onClose }: { kind: Kind; row: 
   const [error, setError] = useState<AppError | null>(null);
   const [note, setNote] = useState("");
   const [markTaskDone, setMarkTaskDone] = useState(false);
+  const [contactedAt, setContactedAt] = useState(() => toLocalInput(new Date(), choices.timeZone));
   const [reason, setReason] = useState<RenewalLostReason | "">("");
   const [enrolmentId, setEnrolmentId] = useState(row.linkOptions[0]?.enrolmentId ?? "");
   const [nextCourseId, setNextCourseId] = useState(row.nextCourseId ?? NONE);
@@ -126,7 +129,14 @@ function ActionDialog({ kind, row, choices, name, onClose }: { kind: Kind; row: 
   function onSubmit() {
     switch (kind) {
       case "contact":
-        return submit(() => recordRenewalContactAction({ ...base, note, markTaskDone }), t("contact.saved"));
+      {
+        const at = fromLocalInput(contactedAt, choices.timeZone);
+        if (!at) {
+          setError({ code: "validation.invalid", fields: { contactedAt: "validation.invalid" } });
+          return;
+        }
+        return submit(() => recordRenewalContactAction({ ...base, contactedAt: at.toISOString(), note, markTaskDone }), t("contact.saved"));
+      }
       case "lost":
         return submit(() => markRenewalLostAction({ ...base, reason, note }), t("lost.saved"));
       case "link":
@@ -166,6 +176,14 @@ function ActionDialog({ kind, row, choices, name, onClose }: { kind: Kind; row: 
         >
           {kind === "contact" ? (
             <>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`${ids}-at`}>{t("contact.contactedAt")}</Label>
+                <input id={`${ids}-at`} type="datetime-local" className={nativeSelect} value={contactedAt} onChange={(e) => setContactedAt(e.target.value)} aria-describedby={`${ids}-at-hint`} aria-invalid={fieldError("contactedAt") ? true : undefined} data-testid="renewal-contact-at" />
+                <p className="text-xs text-muted-foreground" id={`${ids}-at-hint`}>
+                  {t("contact.contactedAtHint")}
+                </p>
+                {fieldError("contactedAt") ? <p className="text-sm text-destructive" role="alert">{fieldError("contactedAt")}</p> : null}
+              </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={`${ids}-note`}>{t("contact.note")}</Label>
                 <Textarea id={`${ids}-note`} rows={3} maxLength={RENEWAL_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} aria-describedby={`${ids}-note-hint`} aria-invalid={fieldError("note") ? true : undefined} data-testid="renewal-contact-note" />

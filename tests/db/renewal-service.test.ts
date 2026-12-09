@@ -208,6 +208,19 @@ describe("listRenewals: who sees what, filters, paging (#127 AC3, AC5)", () => {
     });
   });
 
+  it("the salesperson and course choices only cover branches the caller may read", async () => {
+    await inRollback(async (tx) => {
+      const sales = await act(tx, "sales");
+      expect(await listRenewalSalespeople(tx, sales, [B1])).toEqual([]);
+      expect(await listRenewalCourses(tx, sales, [B1])).toEqual([]);
+      // A mix keeps only the caller's own branch.
+      expect((await listRenewalSalespeople(tx, sales, [B1, B2])).every((p) => p.branchId === B2)).toBe(true);
+      expect((await listRenewalCourses(tx, sales, [B1, B2])).every((c) => c.branchIds.every((b) => b === B2))).toBe(true);
+      const owner = await act(tx, "owner");
+      expect((await listRenewalSalespeople(tx, owner, [B1])).length).toBeGreaterThan(0);
+    });
+  });
+
   it("filters by status, salesperson (me, none, an id), course and due range", async () => {
     await inRollback(async (tx) => {
       await rule(tx, B1, STARTERS.id, { next: null });

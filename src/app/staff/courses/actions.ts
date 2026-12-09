@@ -51,8 +51,9 @@ export async function saveRenewalRuleAction(input: unknown): Promise<Result<{ ve
     if (result.ok) {
       try {
         await withTenant(session.ctx, (tx) => syncRenewalsNow({ tx, request }, session));
-      } catch {
-        // The daily job picks the enrolments up; the rule stays saved.
+      } catch (e) {
+        // The daily job picks the enrolments up; the rule stays saved. Class name only is logged.
+        console.error("renewal sync after rule save failed", e instanceof Error ? e.constructor.name : typeof e);
       }
     }
     return result;

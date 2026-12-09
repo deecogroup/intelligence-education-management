@@ -25,6 +25,7 @@ export type RenewalView = {
 const choicesOf = (view: RenewalView, row: RenewalRow): RenewalChoices => ({
   canWrite: view.canWrite,
   canManage: view.canManage,
+  timeZone: view.timeZone,
   courses: view.coursesByBranch[row.branchId] ?? [],
   salespeople: view.salespeopleByBranch[row.branchId] ?? [],
 });
@@ -76,14 +77,14 @@ function StatusCell({ row }: { row: RenewalRow }) {
   );
 }
 
-/** The newest task: who has it. Sales see only their own, so a missing one reads as "someone else's". */
+/** The newest task the caller can see (sales: only their own, so none showing says nothing about others). */
 function TaskLine({ row }: { row: RenewalRow }) {
   const t = useTranslations("renewals");
   const open = row.status === "due" || row.status === "reminded";
   if (!open) return null;
-  if (!row.taskVisible) return <span className="text-xs text-muted-foreground">{t("taskElsewhere")}</span>;
   if (!row.task) return null;
   if (row.task.status === "done") return <span className="text-xs text-muted-foreground">{t("taskDone")}</span>;
+  if (row.task.status === "closed") return <span className="text-xs text-muted-foreground">{t("taskClosed")}</span>;
   return (
     <span className="text-xs text-muted-foreground">
       {row.task.assignedName ? t("taskAssigned", { name: row.task.assignedName }) : t("taskUnassigned")}

@@ -46,6 +46,12 @@ async function asRole<T>(t: SeedCenter, role: "owner" | "sales" | "accountant" |
  * is using any of them the statement fails at once, the transaction rolls back and is retried
  * after a short random pause. Holding every lock and waiting for none, it cannot be part of a
  * deadlock cycle; requests of the app that meet its locks just wait for its commit.
+ *
+ * Exception: with `options.renewalSyncOf` the transaction first WAITS (pg_advisory_xact_lock, not a
+ * try-lock) for the renewal_sync advisory lock of that tenant (RENEWAL_SYNC_LOCK), so it does not
+ * overlap a running renewal sync. That wait comes before any table lock, so it holds nothing a
+ * sync needs while it waits; a sync that holds the lock and wants the renewal table is waited
+ * for, never deadlocked with. lock_timeout (5 s) still bounds every wait.
  */
 async function withRlsLifted<T>(ownerUrl: string, tables: string[], fn: (q: postgres.TransactionSql) => Promise<T>, options: { renewalSyncOf?: string } = {}): Promise<T> {
   const ordered = [...new Set(tables)].sort();
@@ -1291,7 +1297,9 @@ export async function restoreSeedRenewalRule(t: SeedCenter, courseId: string, br
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to restore renewal rules (see .env.example)");
   await withRlsLifted(ownerUrl, ["audit_log", "renewal_rule"], async (q) => {
     await q`update renewal_rule set sessions_left_threshold = 3, days_before_end = 14, next_course_id = null where tenant_id = ${t.id} and course_id = ${courseId} and branch_id in ${q(branchIds)}`;
-    await q`delete from audit_log where tenant_id = ${t.id} and action like 'renewal\_rule.%'`;
+    // Only this course and these branches' rule entries (other tests' entries stay).
+    await q`delete from audit_log where tenant_id = ${t.id} and action like 'renewal\_rule.%'
+      and branch_id in ${q(branchIds)} and data->>'courseId' = ${courseId}`;
   });
 }
 
