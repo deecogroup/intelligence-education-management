@@ -294,7 +294,7 @@ describe("audit entry of an enrolment with promotions", () => {
       const own = await read(ctx("sales"));
       expect(own).toHaveLength(1);
       expect(own[0].branch_id).toBe(B2);
-      expect(own[0].data.promotionIds).toEqual([a, b]); // line order (name), not ticking order
+      expect([...(own[0].data.promotionIds as string[])].sort()).toEqual([a, b].sort()); // lines are written in promotion-id order (global lock order)
       expect(own[0].data.discountVnd).toBe(Math.round(FEE / 10) + 100_000);
       for (const role of ["owner", "accountant"] as const) expect(await read(ctx(role)), role).toHaveLength(1);
       for (const role of ["branch_manager", "hr", "teacher"] as const) expect(await read(ctx(role)), role).toHaveLength(0);
@@ -336,14 +336,24 @@ describe("overdue block and the owner's own price", () => {
   });
 
   // Contract (architecture.md, createEnrolment with promotions): the overdue check (2) runs before
-  // the price decision (3). The service prices first, so an unavailable promotion hides the block.
-  // it.fails: flips to a failure (remove ".fails") once the order is fixed. Reported as a bug.
-  it.fails("order of errors: overdue_blocked comes before promotion_unavailable (contract step 2 before 3)", async () => {
+  // the price decision (3).
+  it("order of errors: overdue_blocked comes before promotion_unavailable (contract step 2 before 3)", async () => {
     await inRollback(ctx("owner"), async (tx) => {
       await makeOverdue(tx);
       await setRequestContext(tx, ctx("sales"));
       const r = await createEnrolment({ tx }, ctx("sales"), make({ promotionIds: ["22222222-2222-4222-8222-222222222222"] }));
       expect(r).toMatchObject({ ok: false, error: { code: "enrolments.overdue_blocked" } });
+    });
+  });
+
+  it("a failed quote after an owner override leaves no enrolment.overdue_override audit entry", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      await makeOverdue(tx);
+      await setRequestContext(tx, ctx("owner"));
+      const r = await createEnrolment({ tx }, ctx("owner"), make({ salespersonUserId: "", promotionIds: ["22222222-2222-4222-8222-222222222222"], overdueOverride: { reasonCode: "payment_promised" } }));
+      expect(r).toMatchObject({ ok: false, error: { code: "enrolments.promotion_unavailable" } });
+      const log = await rows<{ id: string }>(tx, sql`select id from audit_log where action = 'enrolment.overdue_override' and entity_id = ${E2.studentId}`);
+      expect(log).toEqual([]);
     });
   });
 

@@ -402,6 +402,33 @@ export async function createEnrolment(
     return fail("enrolments.already_enrolled", { meta: { courseId: c.id } });
   }
 
+  // Overdue tuition blocks a new enrolment (issue #120, defaults row 143). The database checks it
+  // again (enrolment_overdue_guard, 0056): it wants the override entry written here.
+  let overdueOverridden = false;
+  let overdueFound: Awaited<ReturnType<typeof getStudentOverdue>> = null;
+  if (await getTenantSetting(tx, "payments.overdue_blocks_enrolment")) {
+    const overdue = await getStudentOverdue(tx, s.id);
+    if (overdue) {
+      const canOverride = can(ctx, "write", "overdue_override", s.branchId);
+      if (!input.overdueOverride) {
+        return fail("enrolments.overdue_blocked", {
+          meta: {
+            overdueVnd: overdue.overdueVnd,
+            overdueSince: overdue.overdueSince,
+            overdueCount: overdue.overdueCount,
+            canOverride: canOverride ? 1 : 0,
+          },
+        });
+      }
+      // Not allowed to override: a refusal that is audited (permission.denied) like any other.
+      if (!canOverride) {
+        authorize(ctx, "write", "overdue_override", s.branchId, { entity: { type: "student", id: s.id } });
+      }
+      overdueFound = overdue;
+      overdueOverridden = true;
+    }
+  }
+
   // The price with the ticked promotions, recomputed here from the promotions valid today (#111,
   // defaults rows 194-196), before anything is written (a failed Result does not roll back).
   // The owner's own price (a different agreed price) takes no promotions.
@@ -422,43 +449,23 @@ export async function createEnrolment(
   }
   const discountVnd = lines.reduce((sum, l) => sum + l.amountVnd, 0);
 
-  // Overdue tuition blocks a new enrolment (issue #120, defaults row 143). The database checks it
-  // again (enrolment_overdue_guard, 0056): it wants the override entry written here.
-  let overdueOverridden = false;
-  if (await getTenantSetting(tx, "payments.overdue_blocks_enrolment")) {
-    const overdue = await getStudentOverdue(tx, s.id);
-    if (overdue) {
-      const canOverride = can(ctx, "write", "overdue_override", s.branchId);
-      if (!input.overdueOverride) {
-        return fail("enrolments.overdue_blocked", {
-          meta: {
-            overdueVnd: overdue.overdueVnd,
-            overdueSince: overdue.overdueSince,
-            overdueCount: overdue.overdueCount,
-            canOverride: canOverride ? 1 : 0,
-          },
-        });
-      }
-      // Not allowed to override: a refusal that is audited (permission.denied) like any other.
-      if (!canOverride) {
-        authorize(ctx, "write", "overdue_override", s.branchId, { entity: { type: "student", id: s.id } });
-      }
-      await writeAudit(tx, {
-        action: "enrolment.overdue_override",
-        entityType: "student",
-        entityId: s.id,
-        branchId: s.branchId,
-        metadata: {
-          courseId: c.id,
-          overdueVnd: overdue.overdueVnd,
-          overdueSince: overdue.overdueSince,
-          overdueCount: overdue.overdueCount,
-          reasonCode: input.overdueOverride.reasonCode,
-        },
-        request: deps.request,
-      });
-      overdueOverridden = true;
-    }
+  // The override entry is written only now: a failed quote above must leave no audit entry (fail() does not roll back).
+  if (overdueOverridden && overdueFound && input.overdueOverride) {
+    const overdue = overdueFound;
+    await writeAudit(tx, {
+      action: "enrolment.overdue_override",
+      entityType: "student",
+      entityId: s.id,
+      branchId: s.branchId,
+      metadata: {
+        courseId: c.id,
+        overdueVnd: overdue.overdueVnd,
+        overdueSince: overdue.overdueSince,
+        overdueCount: overdue.overdueCount,
+        reasonCode: input.overdueOverride.reasonCode,
+      },
+      request: deps.request,
+    });
   }
 
   let e: { id: string; sessionsPurchased: number | null };
