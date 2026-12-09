@@ -95,6 +95,16 @@ async function newEnrolment(tx: Tx, branchId: string, salesperson: string | null
                         where x.id = ${e.id}`);
   return e.id;
 }
+/**
+ * As the owner: moves the enrolment's student to `toBranchId` the only way a student changes branch
+ * (0067, #273): a branch transfer of the enrolment, nothing carried over.
+ */
+async function transferTo(tx: Tx, enrolmentId: string, toBranchId: string): Promise<void> {
+  const course = A.records.courses.find((c) => c.branchIds.includes(toBranchId))!;
+  await tx.execute(sql`select * from app_transfer_enrolment(${enrolmentId}::uuid, ${course.id}::uuid, ${toBranchId}::uuid, '2026-02-05'::date,
+        '2026-02-05'::date, null::integer, null::bigint, null::uuid, 0::bigint, 0::bigint, null::integer, 'Chuyển theo nguyện vọng (mẫu)',
+        ${crypto.randomUUID()}::uuid)`);
+}
 async function pay(tx: Tx, enrolmentId: string, amount: number, paidAt?: string): Promise<string> {
   const [p] = await rows<{ payment_id: string }>(
     tx,
@@ -455,7 +465,7 @@ describe("unassigned list edge cases", () => {
       const orphan = await newEnrolment(tx, B1, null);
       const payment = await pay(tx, orphan, 900_000);
       await accrue(tx);
-      await tx.execute(sql`update student set branch_id = ${B2} where id = (select student_id from enrolment where id = ${orphan})`);
+      await transferTo(tx, orphan, B2);
       await as(tx, bm);
       return { payment, list: await unassigned(tx, bm, { month: THIS }) };
     });
@@ -472,7 +482,7 @@ describe("unassigned list edge cases", () => {
       const e = await newEnrolment(tx, B1, SALES);
       await pay(tx, e, 900_000);
       await accrue(tx);
-      await tx.execute(sql`update student set branch_id = ${B2} where id = (select student_id from enrolment where id = ${e})`);
+      await transferTo(tx, e, B2);
       await as(tx, bm);
       const forBm = (await lines(tx, bm, { month: THIS })).find((l) => l.enrolmentId === e);
       await as(tx, ctx("sales"));

@@ -23,19 +23,24 @@ import {
   type TuitionLedgerRow,
 } from "@/modules/records/ledger";
 import { decodeTuitionLedgerCursor, TUITION_LEDGER_EXPORT_MAX, type TuitionLedgerFilter } from "@/modules/records/ledger-params";
-import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { type SeedEnrolment, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { enrolmentsAfterMoves } from "./seed-moves";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
 const userId = (role: StaffRole, t = A) => t.users.find((u) => u.role === role)!.id;
 const ctx = (role: StaffRole, branchIds = [B1, B2]): RequestContext => ({ tenantId: A.id, userId: userId(role), role, branchIds });
 const PAY1 = A.records.payments.find((p) => p.branchId === B1)!;
-const E_ALL = A.records.enrolments;
+/** The seed's enrolments, plus those its branch transfers created (#273; tests/db/seed-moves.ts). */
+let E_ALL: SeedEnrolment[] = [];
+let E_ALL_B: SeedEnrolment[] = [];
 const BOTH: TuitionLedgerFilter = { branchIds: [B1, B2] };
 
 let app: { db: Db; close: () => Promise<void> };
-beforeAll(() => {
+beforeAll(async () => {
   app = createDb(process.env.DATABASE_URL!, { max: 2 });
+  E_ALL = await enrolmentsAfterMoves(A);
+  E_ALL_B = await enrolmentsAfterMoves(B);
 });
 afterAll(async () => {
   await app?.close();
@@ -158,7 +163,9 @@ describe("rows (AC1)", () => {
     expect(r.voided).toMatchObject({ paidVnd: 0, status: "unpaid", nextDueDate: PAY1.instalments[0].dueDate, nextDueVnd: PAY1.instalments[0].amountVnd });
     expect(r.voided.balanceVnd).toBe(r.voided.agreedPriceVnd);
     expect(r.credit).toMatchObject({ status: "paid", balanceVnd: -150_000, nextDueDate: null, nextDueVnd: null });
-    expect(r.totals).toMatchObject({ rowCount: 1, creditVnd: 150_000, outstandingVnd: 0, balanceVnd: -150_000 });
+    // Also paid: the enrolment a seeded branch transfer (#273) left at branch 1, its price released in full.
+    const released = A.records.week4.moves.filter((m) => m.fromBranchId === B1).length;
+    expect(r.totals).toMatchObject({ rowCount: 1 + released, creditVnd: 150_000, outstandingVnd: 0, balanceVnd: -150_000 });
   });
 
   it("an enrolment without a price is no_price with NULL price, balance and next due date, and adds 0 to the due total", async () => {
@@ -287,7 +294,7 @@ describe("who sees what (AC5, AC6)", () => {
       mine: await all(tx, { branchIds: B.branches.map((b) => b.id) }),
     }));
     expect(r.theirs).toEqual([]);
-    expect(ids(r.mine)).toEqual(B.records.enrolments.map((e) => e.id).sort());
+    expect(ids(r.mine)).toEqual(E_ALL_B.map((e) => e.id).sort());
   });
 });
 
@@ -395,7 +402,13 @@ describe("refactored readers (0032 and 0038 rules unchanged)", () => {
       const seed = E_ALL.find((e) => e.branchId === B1 && e.source === "manual")!;
       await tx.execute(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
                            values (${A.id}, ${B1}, ${seed.studentId}, ${seed.courseId}, current_date)`);
-      const status = await rows(tx, sql`select * from app_tuition_status(array(select id from enrolment))`);
+      // 0032 knew no transfers (0050): the enrolments of the seed's branch transfers (#273,
+      // week4.moves: the one left behind with its price released, and the one each created) are
+      // left out; every other enrolment is compared.
+      const moved = `{${A.records.week4.moves.map((m) => m.fromEnrolmentId).join(",")}}`;
+      const notMoved = sql`e.id <> all(${moved}::uuid[])
+                           and e.id not in (select t.to_enrolment_id from transfer t where t.from_enrolment_id = any(${moved}::uuid[]))`;
+      const status = await rows(tx, sql`select * from app_tuition_status(array(select e.id from enrolment e where ${notMoved}))`);
       const status0032 = await rows(
         tx,
         sql`select e.id as enrolment_id, e.branch_id, pr.agreed_price_vnd, pd.paid as paid_vnd, pr.agreed_price_vnd - pd.paid as balance_vnd,
@@ -404,6 +417,7 @@ describe("refactored readers (0032 and 0038 rules unchanged)", () => {
               from enrolment e
               left join lateral (select ep.agreed_price_vnd from enrolment_price ep where ep.enrolment_id = e.id order by ep.revision desc limit 1) pr on true
               cross join lateral (select coalesce(sum(p.amount_vnd), 0)::bigint as paid from payment p where p.enrolment_id = e.id and p.voided_at is null) pd
+             where ${notMoved}
              order by e.id`,
       );
       expect(status).toEqual(status0032);
