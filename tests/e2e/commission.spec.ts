@@ -176,9 +176,7 @@ for (const role of ["owner", "branch_manager", "accountant"] as const) {
     if (role !== "branch_manager") await expect(page.getByTestId("commission-filters").getByLabel("Chi nhánh")).toBeVisible();
     await noOverflow(page);
     await shot(page, info, `commission-team-${role}`);
-    // The seeded salesperson works at branch 2 only, so a branch manager of branch 1 cannot drill into them
-    // (the service answers commission.sales_user_invalid; covered in tests/db/commission-read-service.test.ts).
-    if (role === "branch_manager") return;
+    // The seeded salesperson works at branch 2 only; a branch manager of branch 1 still drills in (the line is at their branch).
     await rows.first().getByRole("link", { name: "Xem chi tiết" }).click();
     await expect(page).toHaveURL(/salesUserId=/);
     await expect(page.getByTestId("commission-drilldown")).toBeVisible();
@@ -190,13 +188,14 @@ for (const role of ["owner", "branch_manager", "accountant"] as const) {
   });
 }
 
-// NOTE (QA): the first half pins the known drill-down bug (a salesperson with a line at the branch but no user_branch
-// there is refused); update it when the builder fixes it (see the it.fails tests in commission-read-service.test.ts).
-test("AC5: a branch manager is refused a salesperson who does not work at their branch", async ({ page, baseURL }, info) => {
+test("AC5: a branch manager can drill into a salesperson with a line at their branch, but is refused another branch", async ({ page, baseURL }, info) => {
   test.skip(!isDesktop(info), "runs once (desktop project)");
+  await paidFixture(info, "Tm", { branchId: A1.id, salesUserId: SALES.id, amountVnd: 1_000_000 });
+  await runCommissionAccrual(A);
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(url(baseURL, `?salesUserId=${SALES.id}`));
-  await expect(page.getByTestId("commission-sales-problem")).toBeVisible();
+  await expect(page.getByTestId("commission-drilldown")).toBeVisible();
+  await expect(page.getByTestId("commission-sales-problem")).toHaveCount(0);
   await page.goto(url(baseURL, `?branch=${A2.id}`));
   await expect(page.getByText(FORBIDDEN)).toBeVisible();
 });

@@ -49,6 +49,8 @@ export type CommissionLineItem = {
   branchId: string;
   enrolmentId: string;
   studentName: string;
+  /** The student moved out of the viewer's branches and no name copy is readable: show a neutral label. */
+  studentMovedAway: boolean;
   courseName: string;
   receiptNumber: string | null;
   baseVnd: number;
@@ -68,6 +70,8 @@ export type UnassignedPayment = {
   enrolmentId: string;
   studentId: string;
   studentName: string;
+  /** See CommissionLineItem.studentMovedAway. */
+  studentMovedAway: boolean;
   courseName: string;
   receiptNumber: string | null;
 };
@@ -178,9 +182,15 @@ export async function listCommissionLines(deps: CommissionDeps, ctx: PermissionC
   if (!scope.ownUserId && requested) {
     const [known] = await run<{ ok: number }>(
       tx,
-      sql`select 1 as ok from app_user u join user_branch ub on ub.tenant_id = u.tenant_id and ub.user_id = u.id
+      // A sales user of the tenant who works at one of the viewer's branches, or who has commission lines at
+      // them (the team table lists by line branch). Both reads run under row-level security.
+      sql`select 1 as ok from app_user u
            where u.tenant_id = ${ctx.tenantId}::uuid and u.id = ${requested}::uuid and u.role = 'sales'
-             and ub.branch_id = any(${uuidArray(scope.branchIds)}) limit 1`,
+             and (exists (select 1 from user_branch ub where ub.tenant_id = u.tenant_id and ub.user_id = u.id
+                             and ub.branch_id = any(${uuidArray(scope.branchIds)}))
+               or exists (select 1 from commission_line l where l.tenant_id = u.tenant_id and l.sales_user_id = u.id
+                             and l.branch_id = any(${uuidArray(scope.branchIds)})))
+           limit 1`,
     );
     if (!known) return fail("commission.sales_user_invalid");
   }
@@ -195,6 +205,7 @@ export async function listCommissionLines(deps: CommissionDeps, ctx: PermissionC
     branch_id: string;
     enrolment_id: string;
     student_name: string | null;
+    moved_away: boolean;
     course_name: string;
     receipt_number: string | null;
     base_vnd: string;
@@ -204,12 +215,13 @@ export async function listCommissionLines(deps: CommissionDeps, ctx: PermissionC
     fixed_vnd: string | null;
   }>(
     tx,
-    sql`select l.id, l.earned_on::text as earned_on, l.kind, l.branch_id, l.enrolment_id, s.full_name as student_name, c.name as course_name,
+    sql`select l.id, l.earned_on::text as earned_on, l.kind, l.branch_id, l.enrolment_id, coalesce(s.full_name, f.full_name) as student_name, (s.id is null) as moved_away, c.name as course_name,
                rc.receipt_number, l.base_vnd, l.amount_vnd, l.enrolment_kind, l.percent_bp, l.fixed_vnd
           from commission_line l
           join enrolment e on e.tenant_id = l.tenant_id and e.id = l.enrolment_id
           join course c on c.tenant_id = e.tenant_id and c.id = e.course_id
           left join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
+          left join student_former_branch f on f.tenant_id = l.tenant_id and f.branch_id = l.branch_id and f.student_id = e.student_id
           left join receipt rc on rc.tenant_id = l.tenant_id and rc.payment_id = l.payment_id
           left join commission_accrual_job j on j.tenant_id = l.tenant_id and j.id = l.accrual_job_id
          where l.tenant_id = ${ctx.tenantId}::uuid and l.branch_id = any(${uuidArray(branchIds)})
@@ -224,6 +236,7 @@ export async function listCommissionLines(deps: CommissionDeps, ctx: PermissionC
       branchId: r.branch_id,
       enrolmentId: r.enrolment_id,
       studentName: r.student_name ?? "",
+      studentMovedAway: r.moved_away && !r.student_name,
       courseName: r.course_name,
       receiptNumber: r.receipt_number,
       baseVnd: vnd(r.base_vnd),
@@ -260,18 +273,20 @@ export async function listUnassignedPayments(deps: CommissionDeps, ctx: Permissi
     enrolment_id: string;
     student_id: string;
     student_name: string | null;
+    moved_away: boolean;
     course_name: string;
     receipt_number: string | null;
   }>(
     tx,
     sql`select p.id as payment_id, p.paid_at, p.amount_vnd, p.branch_id, b.name as branch_name, e.id as enrolment_id, e.student_id,
-               s.full_name as student_name, c.name as course_name, rc.receipt_number
+               coalesce(s.full_name, f.full_name) as student_name, (s.id is null) as moved_away, c.name as course_name, rc.receipt_number
           from commission_accrual_job j
           join payment p on p.tenant_id = j.tenant_id and p.id = j.payment_id and p.voided_at is null
           join branch b on b.tenant_id = p.tenant_id and b.id = p.branch_id
           join enrolment e on e.tenant_id = p.tenant_id and e.id = p.enrolment_id
           join course c on c.tenant_id = e.tenant_id and c.id = e.course_id
           left join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
+          left join student_former_branch f on f.tenant_id = p.tenant_id and f.branch_id = p.branch_id and f.student_id = e.student_id
           left join receipt rc on rc.tenant_id = p.tenant_id and rc.payment_id = p.id
          where j.tenant_id = ${ctx.tenantId}::uuid and j.outcome = 'no_salesperson' and j.event = 'payment_recorded'
            and j.branch_id = any(${uuidArray(allowed)})
@@ -288,6 +303,7 @@ export async function listUnassignedPayments(deps: CommissionDeps, ctx: Permissi
       enrolmentId: r.enrolment_id,
       studentId: r.student_id,
       studentName: r.student_name ?? "",
+      studentMovedAway: r.moved_away && !r.student_name,
       courseName: r.course_name,
       receiptNumber: r.receipt_number,
     })),

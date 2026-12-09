@@ -200,12 +200,8 @@ describe("who reads what (AC5, defaults rows 34 and 161)", () => {
     for (const bad of [r.unknownId, r.notASalesperson]) expect(bad).toMatchObject({ ok: false, error: { code: "commission.sales_user_invalid" } });
   });
 
-  // KNOWN BUG (QA, #152): the team table lists a salesperson by the lines at the viewer's branch, but the
-  // drill-down checks user_branch. The seeded salesperson works at branch 2 only, yet has a branch-1 line,
-  // so a branch manager (or branch-limited accountant) sees the row and gets 422 on "Xem chi tiết".
-  // Remove `.fails` when the builder fixes it (the check should follow the lines, not user_branch).
   for (const role of ["branch_manager", "accountant"] as const) {
-    it.fails(`${role}: a salesperson listed in the team table can be drilled into even without a user_branch at the viewer's branch`, async () => {
+    it(`${role}: a salesperson listed in the team table can be drilled into even without a user_branch at the viewer's branch`, async () => {
       const viewer = ctx(role, [B1]);
       const r = await inRollback(OWNER, async (tx) => {
         const [wb] = await rows<{ n: string }>(tx, sql`select count(*) as n from user_branch where tenant_id = ${A.id} and user_id = ${SALES} and branch_id = ${B1}`);
@@ -453,10 +449,7 @@ describe("unassigned payments (AC4, defaults rows 158 and 161)", () => {
 });
 
 describe("unassigned list edge cases", () => {
-  // KNOWN BUG (QA, #152): a student moved out of the viewer's branches is hidden by row-level security and
-  // the left join gives a blank name (service maps null to ""). Remove `.fails` when the screen shows a
-  // fallback. The payment itself is still listed because the payment and enrolment stay at the branch.
-  it.fails("a student who left the viewer's branches still has a visible name in the unassigned list", async () => {
+  it("a student who left the viewer's branches still has a name or a neutral flag in the unassigned list", async () => {
     const bm = ctx("branch_manager");
     const r = await inRollback(OWNER, async (tx) => {
       const orphan = await newEnrolment(tx, B1, null);
@@ -468,7 +461,26 @@ describe("unassigned list edge cases", () => {
     });
     const row = r.list.find((p) => p.paymentId === r.payment);
     expect(row, "payment still listed").toBeDefined();
-    expect(row!.studentName.trim()).not.toBe("");
+    // The branch manager reads the former-branch copy (app_can_read_finance), so the name is kept.
+    expect(row!.studentName).toBe("Học Viên Đọc Hoa Hồng (Mẫu)");
+    expect(row!.studentMovedAway).toBe(false);
+  });
+
+  it("commission lines of a moved student keep the name for finance roles and are flagged for sales (no copy readable)", async () => {
+    const bm = ctx("branch_manager");
+    const r = await inRollback(OWNER, async (tx) => {
+      const e = await newEnrolment(tx, B1, SALES);
+      await pay(tx, e, 900_000);
+      await accrue(tx);
+      await tx.execute(sql`update student set branch_id = ${B2} where id = (select student_id from enrolment where id = ${e})`);
+      await as(tx, bm);
+      const forBm = (await lines(tx, bm, { month: THIS })).find((l) => l.enrolmentId === e);
+      await as(tx, ctx("sales"));
+      const forSales = (await lines(tx, ctx("sales"), { month: THIS })).find((l) => l.enrolmentId === e);
+      return { forBm, forSales };
+    });
+    expect(r.forBm).toMatchObject({ studentName: "Học Viên Đọc Hoa Hồng (Mẫu)", studentMovedAway: false });
+    if (r.forSales) expect(r.forSales).toMatchObject({ studentName: "", studentMovedAway: true });
   });
 
   it("a branch-limited accountant sees the unassigned payments of their branch only", async () => {

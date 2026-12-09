@@ -89,9 +89,13 @@ async function UnassignedContent({ searchParams }: Pick<PageProps<"/staff/commis
                   <TableRow key={p.paymentId} data-testid="unassigned-row">
                     <TableCell className="whitespace-nowrap">{paidAt(p.paidAt)}</TableCell>
                     <TableCell className="font-medium">
-                      <Link href={`/staff/students/${p.studentId}`} className="underline-offset-4 hover:underline">
-                        {p.studentName}
-                      </Link>
+                      {p.studentMovedAway ? (
+                        t("studentMovedAway")
+                      ) : (
+                        <Link href={`/staff/students/${p.studentId}`} className="underline-offset-4 hover:underline">
+                          {p.studentName}
+                        </Link>
+                      )}
                     </TableCell>
                     <TableCell>{p.courseName}</TableCell>
                     {showBranch ? <TableCell>{p.branchName}</TableCell> : null}
@@ -105,9 +109,13 @@ async function UnassignedContent({ searchParams }: Pick<PageProps<"/staff/commis
           <ul className="flex flex-col gap-3 lg:hidden" data-testid="unassigned-cards">
             {payments.map((p) => (
               <li key={p.paymentId} className="min-w-0 rounded-lg border p-3" data-testid="unassigned-card">
-                <Link href={`/staff/students/${p.studentId}`} className="font-medium break-words underline-offset-4 hover:underline">
-                  {p.studentName}
-                </Link>
+                {p.studentMovedAway ? (
+                  <div className="font-medium break-words">{t("studentMovedAway")}</div>
+                ) : (
+                  <Link href={`/staff/students/${p.studentId}`} className="font-medium break-words underline-offset-4 hover:underline">
+                    {p.studentName}
+                  </Link>
+                )}
                 <div className="text-xs break-words text-muted-foreground">{p.courseName}</div>
                 <dl className="mt-2 grid grid-cols-1 gap-1 text-sm">
                   <div className="flex justify-between gap-3">

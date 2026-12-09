@@ -36,7 +36,7 @@ export function CommissionLines({ lines }: { lines: CommissionLineItem[] }) {
               <TableRow key={l.id} data-testid="commission-line">
                 <TableCell className="whitespace-nowrap">{formatDate(l.earnedOn)}</TableCell>
                 <TableCell>
-                  <div className="font-medium">{l.studentName}</div>
+                  <div className="font-medium">{l.studentName || t("studentMovedAway")}</div>
                   <div className="text-xs text-muted-foreground">
                     {l.courseName} · {t(`enrolmentKinds.${l.enrolmentKind}`)}
                   </div>
@@ -61,7 +61,7 @@ export function CommissionLines({ lines }: { lines: CommissionLineItem[] }) {
           <li key={l.id} className="min-w-0 rounded-lg border p-3" data-testid="commission-line-card">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="font-medium break-words">{l.studentName}</div>
+                <div className="font-medium break-words">{l.studentName || t("studentMovedAway")}</div>
                 <div className="text-xs break-words text-muted-foreground">
                   {l.courseName} · {t(`enrolmentKinds.${l.enrolmentKind}`)}
                 </div>
