@@ -4367,6 +4367,27 @@
       "unfiledLines": "Số khoản chưa vào bảng",
       "provisionalTotal": "Tạm tính (cộng)"
     },
+    "charts": {
+      "approved": "Đã duyệt",
+      "approvedTotal": "Đã duyệt (tổng)",
+      "provisionalTotal": "Tạm tính (tổng)",
+      "provisionalPay": "Tạm tính (bản nháp)",
+      "provisionalCommission": "Tạm tính (bản nháp và chưa vào bảng)",
+      "kpiLabel": "Tổng quan: {section}",
+      "legendLabel": "Chú thích biểu đồ",
+      "monthlyCaption": "{section} theo tháng: đã duyệt và tạm tính",
+      "branchesCaption": "{section} theo chi nhánh: đã duyệt và tạm tính",
+      "cellLabel": "{series}, {scope}: {amount}",
+      "monthTiny": "T{month}/{year}",
+      "compact": {
+        "billion": "{value} tỷ",
+        "million": "{value} triệu",
+        "thousand": "{value} nghìn",
+        "unit": "{value}"
+      },
+      "noFigures": "Chưa có số liệu để vẽ biểu đồ trong khoảng thời gian này.",
+      "showTable": "Xem bảng số liệu"
+    },
     "links": {
       "payroll": "Mở bảng lương",
       "commission": "Mở bảng hoa hồng"

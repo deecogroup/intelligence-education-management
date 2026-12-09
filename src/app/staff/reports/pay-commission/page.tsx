@@ -16,7 +16,7 @@ import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { can } from "@/lib/permissions/map";
-import { CommissionTable, PayTable } from "./pay-commission-tables";
+import { CommissionCharts, PayCharts } from "./pay-commission-charts";
 
 // Reports > Finance > Pay and commission (issue #170): approved teacher pay and commission per month
 // and branch, drafts shown apart as "Tạm tính" and never added to approved figures. Owner, branch
@@ -142,8 +142,8 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
         </p>
       ) : null}
       {hasData ? null : <EmptyState title={t("empty.title")} description={t("empty.description")} />}
-      <PayTable months={report.months} branches={report.branches} pay={report.pay} />
-      {commission !== null ? <CommissionTable months={report.months} branches={report.branches} commission={commission} /> : null}
+      <PayCharts report={report} showBranch={showBranch} />
+      {commission !== null ? <CommissionCharts report={report} showBranch={showBranch} /> : null}
     </div>
   );
 }

@@ -14,7 +14,7 @@ export type { ChartColor, ChartPattern };
 export { SeriesSwatch };
 
 export type ChartSeries = { key: string; label: string; shortLabel: string; color: ChartColor; pattern: ChartPattern };
-export type ChartCell = { seriesKey: string; value: number; href: string | null; ariaLabel: string; testId: string };
+export type ChartCell = { seriesKey: string; value: number; /** Printed instead of the raw value (money in short form); the bar length still follows `value`. */ valueText?: string; href: string | null; ariaLabel: string; testId: string };
 export type ChartGroup = { key: string; label: string; shortLabel?: string; cells: ChartCell[] };
 
 /** Desktop: each value sits just above its own column (absolute, at the column's top edge), only while the chart stays sparse. */
@@ -71,7 +71,7 @@ export function GroupedBars({
                         columns ? (printValues ? "lg:absolute lg:inset-x-0 lg:bottom-[var(--bar)] lg:pb-0.5 lg:text-center lg:text-[10px] lg:leading-none" : "lg:hidden") : "lg:order-3 lg:w-12",
                       )}
                     >
-                      {cell.value}
+                      {cell.valueText ?? cell.value}
                     </span>
                     <span className={cn("max-lg:col-start-1 max-lg:row-start-2 flex h-2 min-w-0 items-center", columns ? "lg:order-2 lg:h-auto lg:min-h-0 lg:flex-1 lg:items-end" : "lg:order-2 lg:h-3")}>
                       <span

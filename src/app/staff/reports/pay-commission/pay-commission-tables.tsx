@@ -5,14 +5,15 @@ import { STACKED_ON_PHONE, Table, TableBody, TableCaption, TableCell, TableHead,
 import type { CommissionCell, PayCell } from "@/features/finance-reports/pay-commission-model";
 import { formatVnd } from "@/lib/format/money";
 
-// Pay and commission per month and branch (issue #170). One table per section; below md every row
+// Pay and commission per month and branch (issue #170), the folded data tables under the charts
+// (pay-commission-charts.tsx owns each section's heading). One table per section; below md every row
 // is a card (STACKED_ON_PHONE) and each cell carries its own label there, since the header is hidden.
 // Provisional amounts sit in their own column with a "Tạm tính" mark and are never added into an
 // approved figure.
 type Row<C> = { key: string; month: string; branchId: string | null; cell: C };
 type Col<C> = { key: string; label: string; right?: boolean; render: (c: C, total: boolean) => ReactNode };
 
-function Section<C>({ id, title, intro, caption, rows, total, cols, monthText, branchName }: { id: string; title: string; intro: string; caption: string; rows: Row<C>[]; total: C; cols: Col<C>[]; monthText: (m: string) => string; branchName: (id: string | null) => string }) {
+function Section<C>({ id, caption, rows, total, cols, monthText, branchName }: { id: string; caption: string; rows: Row<C>[]; total: C; cols: Col<C>[]; monthText: (m: string) => string; branchName: (id: string | null) => string }) {
   const t = useTranslations("payCommissionReport");
   const label = (text: string) => <span className="mr-2 text-xs text-muted-foreground md:hidden">{text}</span>;
   const line = (r: { key: string; title: string; sub?: string; cell: C }, isTotal: boolean) => (
@@ -30,11 +31,7 @@ function Section<C>({ id, title, intro, caption, rows, total, cols, monthText, b
     </TableRow>
   );
   return (
-    <section aria-labelledby={`pc-${id}-title`} className="flex flex-col gap-3" data-testid={`pc-section-${id}`}>
-      <h2 id={`pc-${id}-title`} className="text-lg font-semibold">
-        {title}
-      </h2>
-      <p className="text-sm text-muted-foreground">{intro}</p>
+    <div data-testid={`pc-table-${id}`}>
       <Table className={STACKED_ON_PHONE}>
         <TableCaption className="sr-only">{caption}</TableCaption>
         <TableHeader>
@@ -52,7 +49,7 @@ function Section<C>({ id, title, intro, caption, rows, total, cols, monthText, b
           {line({ key: "total", title: t("totalRow"), cell: total }, true)}
         </TableBody>
       </Table>
-    </section>
+    </div>
   );
 }
 
@@ -95,7 +92,7 @@ export function PayTable({ months, branches, pay }: Shared & { pay: { rows: ({ b
       render: (c) => (c.unpricedLineCount > 0 ? <Badge variant="warning" data-testid="pc-unpriced">{t("unpriced", { count: c.unpricedLineCount })}</Badge> : <span className="text-muted-foreground">0</span>),
     },
   ];
-  return <Section id="pay" title={t("pay.title")} intro={t("pay.intro")} caption={t("pay.title")} rows={build(months, branches, pay.rows, pay.byMonth)} total={pay.total} cols={cols} monthText={monthText} branchName={branchName} />;
+  return <Section id="pay" caption={t("pay.title")} rows={build(months, branches, pay.rows, pay.byMonth)} total={pay.total} cols={cols} monthText={monthText} branchName={branchName} />;
 }
 
 export function CommissionTable({ months, branches, commission }: Shared & { commission: { rows: ({ branchId: string; month: string } & CommissionCell)[]; byMonth: Record<string, CommissionCell>; total: CommissionCell } }) {
@@ -117,5 +114,5 @@ export function CommissionTable({ months, branches, commission }: Shared & { com
     { key: "unfiledLines", label: t("columns.unfiledLines"), right: true, render: (c) => String(c.unfiledLineCount) },
     { key: "provisional", label: t("columns.provisionalTotal"), right: true, render: (c) => mark(c, formatVnd(c.provisionalVnd)) },
   ];
-  return <Section id="commission" title={t("commission.title")} intro={t("commission.intro")} caption={t("commission.title")} rows={build(months, branches, commission.rows, commission.byMonth)} total={commission.total} cols={cols} monthText={monthText} branchName={branchName} />;
+  return <Section id="commission" caption={t("commission.title")} rows={build(months, branches, commission.rows, commission.byMonth)} total={commission.total} cols={cols} monthText={monthText} branchName={branchName} />;
 }

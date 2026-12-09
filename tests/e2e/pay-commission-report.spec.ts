@@ -92,6 +92,29 @@ async function shot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`, fullPage: true });
 }
 
+/** The data tables are folded under each chart: open them (a no-op when there is no such section). */
+async function openTables(page: Page) {
+  for (const id of ["pay", "commission"]) {
+    const d = page.getByTestId(`pc-data-${id}`);
+    if ((await d.count()) && (await d.getAttribute("open")) === null) await d.locator("summary").click();
+  }
+}
+
+/** Every chart is inside the viewport at 375 px (no horizontal overflow) and has labelled bars. */
+async function expectChartsFit(page: Page, info: TestInfo, ids: string[]) {
+  for (const id of ids) {
+    const chart = page.getByTestId(id);
+    await expect(chart).toBeVisible();
+    await expect(chart.locator("[aria-label]").first()).toHaveAttribute("aria-label", /: [\d.]+\s₫/);
+    if (!isDesktop(info)) {
+      const box = await chart.boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    }
+  }
+  if (!isDesktop(info)) expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+}
+
 /** At 375 px every row is a card: no horizontal scrolling and every amount lies inside the viewport. */
 async function expectFitsPhone(page: Page, info: TestInfo) {
   if (isDesktop(info)) return;
@@ -152,6 +175,17 @@ for (const role of ["owner", "accountant"] as const) {
     await expect(page.getByTestId("pc-period")).toContainText(`${month.slice(5)}/${month.slice(0, 4)}`);
     await expect(page.getByTestId("pc-section-pay")).toBeVisible();
     await expect(page.getByTestId("pc-section-commission")).toBeVisible();
+    // The page leads with the charts: KPI tiles (draft apart from approved), the monthly charts, then the folded tables.
+    await expect(page.getByTestId("pc-kpi-pay-provisional")).toContainText(/400\.000/);
+    expect(digits(await page.getByTestId("pc-kpi-pay-approved").textContent())).toBe(0);
+    await expect(page.getByTestId("pc-kpi-pay-unpriced")).toContainText("1 dòng chưa có đơn giá");
+    await expect(page.getByTestId("pc-bar-pay-provisional-" + month)).toHaveAttribute("aria-label", /Tạm tính.*400\.000/);
+    await expect(page.getByTestId("pc-bar-pay-approved-" + month)).toHaveAttribute("aria-label", /Đã duyệt.*: 0/);
+    await expect(page.getByTestId("pc-chart-pay-branches")).toBeVisible(); // two branches: comparison chart
+    await expect(page.getByTestId("pc-kpi-commission-provisional")).toBeVisible();
+    await expectChartsFit(page, info, ["pc-chart-pay", "pc-chart-pay-branches"]);
+    await expect(page.getByTestId("pc-table-pay")).toBeHidden(); // folded
+    await openTables(page);
 
     // Branch 1: 2 priced sessions = 400.000 draft, nothing approved, the draft is marked.
     const b1 = payRow(page, B1.name);
@@ -175,6 +209,7 @@ test("AC1: commission section of the current months is consistent (branches add 
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
   await expect(page.getByTestId("pc-section-commission").getByRole("heading", { level: 2, name: "Hoa hồng" })).toBeVisible();
+  await openTables(page);
   await expect(page.getByTestId("pc-section-commission")).toContainText("Tạm tính");
   const rows = page.getByTestId("pc-row-commission");
   const total = rows.filter({ hasText: "Tổng cộng" });
@@ -194,9 +229,14 @@ test("AC3: HR reaches the report from the menu and sees the pay section only", a
   await expect(page.getByRole("heading", { level: 1, name: "Lương và hoa hồng" })).toBeVisible();
   await page.goto(url(baseURL, monthQuery(month)));
   await expect(page.getByTestId("pc-section-pay")).toBeVisible();
+  await openTables(page);
   await expect(payRow(page, B1.name).getByTestId("pc-cell-pay-draft")).toContainText(/400\.000/);
   await expect(page.getByTestId("pc-section-commission")).toHaveCount(0);
   await expect(page.getByTestId("pc-row-commission")).toHaveCount(0);
+  await expect(page.getByTestId("pc-chart-commission")).toHaveCount(0); // HR: no commission chart or tile
+  await expect(page.getByTestId("pc-kpi-commission-approved")).toHaveCount(0);
+  await expectChartsFit(page, info, ["pc-chart-pay"]);
+  await openTables(page);
   const main = page.locator("main");
   await expect(main).not.toContainText("Hoa hồng");
   await expect(main).not.toContainText("Mở bảng hoa hồng");
@@ -236,10 +276,17 @@ test("AC3: a branch manager sees only their own branch, on the page and in the e
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(url(baseURL, monthQuery(month)));
   const main = page.locator("main");
+  // Charts show the own branch only: no comparison chart, the bars carry the 400.000 of branch 1.
+  await expect(page.getByTestId("pc-chart-pay")).toBeVisible();
+  await expect(page.getByTestId("pc-chart-pay-branches")).toHaveCount(0);
+  await expect(page.getByTestId("pc-kpi-pay-provisional")).toContainText(/400\.000/);
+  await expectChartsFit(page, info, ["pc-chart-pay"]);
+  await openTables(page);
   await expect(payRow(page, B1.name).getByTestId("pc-cell-pay-draft")).toContainText(/400\.000/);
   await expect(main).not.toContainText(B2.name);
   await expect(page.getByTestId("pc-unpriced-warning")).toHaveCount(0); // the unpriced line is at branch 2
   await expect(page.getByTestId("pc-unpriced")).toHaveCount(0);
+  await expect(page.getByTestId("pc-kpi-pay-unpriced")).toHaveCount(0);
   expect(digits(await page.getByTestId("pc-row-pay").filter({ hasText: "Tổng cộng" }).getByTestId("pc-cell-pay-draft").textContent())).toBe(400000);
   await expectFitsPhone(page, info);
   await shot(page, info, "pay-commission-branch-manager");
@@ -274,6 +321,7 @@ for (const role of ["sales", "teacher"] as const) {
 test("AC2: the month range changes the table", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await page.goto(url(baseURL, monthQuery(month)));
+  await openTables(page);
   await expect(payRow(page, B1.name).getByTestId("pc-cell-pay-draft")).toContainText(/400\.000/);
   // Through the form: another month has no draft; the period line follows.
   await page.getByRole("combobox", { name: "Từ tháng" }).selectOption(otherMonth);
@@ -281,11 +329,13 @@ test("AC2: the month range changes the table", async ({ page, baseURL }) => {
   await page.getByRole("button", { name: "Xem báo cáo" }).click();
   await expect(page).toHaveURL(new RegExp(`from=${otherMonth}&to=${otherMonth}`));
   await expect(page.getByTestId("pc-period")).toContainText(`${otherMonth.slice(5)}/${otherMonth.slice(0, 4)}`);
+  await openTables(page);
   await expect(page.getByTestId("pc-row-pay").filter({ hasText: monthText(month) })).toHaveCount(0);
   expect(digits(await page.getByTestId("pc-row-pay").filter({ hasText: "Tổng cộng" }).getByTestId("pc-cell-pay-draft").textContent())).toBe(0);
   // A range covering both months shows the draft again, in the fixture's month only.
   const [a, b] = [month, otherMonth].sort();
   await page.goto(url(baseURL, `?from=${a}&to=${b}`));
+  await openTables(page);
   await expect(payRow(page, B1.name).getByTestId("pc-cell-pay-draft")).toContainText(/400\.000/);
   expect(digits(await page.getByTestId("pc-row-pay").filter({ hasText: "Tổng cộng" }).getByTestId("pc-cell-pay-draft").textContent())).toBe(400000);
 });
