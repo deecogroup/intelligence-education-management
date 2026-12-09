@@ -4,6 +4,7 @@ import type { StaffRole } from "@/db/schema";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { MemoryFileStorage } from "@/lib/storage";
 import { commitImport } from "./commit";
+import { undoImport } from "./undo";
 import { checkEnrolmentRows, parseEnrolmentStatus, summarizeEnrolments, type ActiveCourse, type BranchStudent } from "./enrolment-check";
 import { checkMapping, suggestMapping, type ColumnMapping } from "./mapping";
 import { MemoryImportRepository } from "./repository";
@@ -186,7 +187,7 @@ describe("enrolment import service", () => {
     const result = await commitImport(deps, ctx(), { jobId }, { guardianFallbackName: (x) => x });
     expect(result).toEqual({
       ok: true,
-      counts: { created: 3, filled: 0, skipped: 6, familiesCreated: 0, familiesReused: 0, enrolmentsCreated: 3, enrolledCount: 1, pricesUnknown: 1 },
+      counts: { created: 3, filled: 0, skipped: 6, familiesCreated: 0, familiesReused: 0, enrolmentsCreated: 3, enrolledCount: 1, leadsEnrolled: 0, pricesUnknown: 1 },
     });
     const saved = [...repo.enrolments.values()].sort((a, b) => a.rowNumber - b.rowNumber);
     expect(saved.map((e) => [e.rowNumber, e.studentId, e.courseId, e.status, e.sessionsPurchased])).toEqual([
@@ -207,6 +208,65 @@ describe("enrolment import service", () => {
     expect(outcomes[2]).toMatchObject({ status: "imported", studentId: "s1", undoData: { createdEnrolment: true, previousStudentStatus: { status: "lead" } } });
     expect(outcomes[3].undoData).toEqual({ createdEnrolment: true });
     expect(outcomes[7]).toMatchObject({ status: "skipped" });
+  });
+
+  describe("leads (#271, defaults row 147)", () => {
+    async function commitJob() {
+      const { jobId } = await checkedJob();
+      for (const row of [4, 5, 6, 8, 10]) await chooseRowAction(deps, ctx(), { jobId, rowNumber: row, action: "skip" });
+      const result = await commitImport(deps, ctx(), { jobId }, { guardianFallbackName: (x) => x });
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      return { jobId, result };
+    }
+
+    it("moves the lead of a student with a current enrolment (a lost one too) and keeps its previous stage for undo", async () => {
+      repo.leads.set("s1", { stage: "lost", lostReason: "price", lastEventId: "e0" });
+      // s2 only has a finished enrolment: its lead stays.
+      repo.leads.set("s2", { stage: "trial", lostReason: null, lastEventId: "e0" });
+      const { jobId, result } = await commitJob();
+      expect(result.counts.leadsEnrolled).toBe(1);
+      expect(repo.leads.get("s1")).toMatchObject({ stage: "enrolled", lostReason: null });
+      expect(repo.leads.get("s2")?.stage).toBe("trial");
+      expect(repo.leadCalls).toEqual(["s1"]);
+      expect(audits.at(-1)).toMatchObject({ action: "import.committed", metadata: { enquiriesEnrolled: 1 } });
+      const outcomes = Object.fromEntries((repo.outcomes.get(jobId) ?? []).map((o) => [o.rowNumber, o]));
+      expect(outcomes[2].undoData).toMatchObject({ lead: { fromStage: "lost", lostReason: "price", eventId: repo.leads.get("s1")!.lastEventId } });
+      expect(outcomes[3].undoData).not.toHaveProperty("lead");
+    });
+
+    it("leaves a student without a lead, or with an enrolled lead, alone", async () => {
+      repo.leads.set("s1", { stage: "enrolled", lostReason: null, lastEventId: "e0" });
+      const { jobId, result } = await commitJob();
+      expect(result.counts.leadsEnrolled).toBe(0);
+      expect((repo.outcomes.get(jobId) ?? []).every((o) => !(o.undoData && "lead" in o.undoData))).toBe(true);
+    });
+
+    it("undo puts the lead back with its stage and lost reason", async () => {
+      repo.leads.set("s1", { stage: "lost", lostReason: "price", lastEventId: "e0" });
+      const { jobId } = await commitJob();
+      const r = await undoImport(deps, ctx(), { jobId });
+      expect(r).toMatchObject({ ok: true, counts: { leadsRestored: 1, leadsKept: 0 } });
+      expect(repo.leads.get("s1")).toMatchObject({ stage: "lost", lostReason: "price" });
+      expect(audits.at(-1)).toMatchObject({ action: "import.undone", metadata: { enquiriesRestored: 1, enquiriesKept: 0 } });
+    });
+
+    it("undo leaves a lead a person moved after the import, without failing", async () => {
+      repo.leads.set("s1", { stage: "trial", lostReason: null, lastEventId: "e0" });
+      const { jobId } = await commitJob();
+      repo.leads.set("s1", { stage: "lost", lostReason: "other", lastEventId: "by-hand" });
+      const r = await undoImport(deps, ctx(), { jobId });
+      expect(r).toMatchObject({ ok: true, counts: { leadsRestored: 0, leadsKept: 1 } });
+      expect(repo.leads.get("s1")).toMatchObject({ stage: "lost", lostReason: "other" });
+    });
+
+    it("undo leaves a lead whose student still has another active enrolment", async () => {
+      repo.leads.set("s1", { stage: "trial", lostReason: null, lastEventId: "e0" });
+      const { jobId } = await commitJob();
+      repo.enrolments.set("other", { id: "other", importJobId: "elsewhere", rowNumber: 1, studentId: "s1", courseId: "c1", startDate: "2026-01-01", endDate: null, sessionsPurchased: null, status: "active" });
+      const r = await undoImport(deps, ctx(), { jobId });
+      expect(r).toMatchObject({ ok: true, counts: { leadsRestored: 0, leadsKept: 1 } });
+      expect(repo.leads.get("s1")?.stage).toBe("enrolled");
+    });
   });
 
   it("refuses the commit when a course was added since the check", async () => {

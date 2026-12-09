@@ -56,6 +56,7 @@ export type ImportAuditEntry =
         kind?: ImportKind;
         enrolmentsCreated?: number;
         enrolledCount?: number;
+        enquiriesEnrolled?: number;
         pricesUnknown?: number;
         lessonsCreated?: number;
         lessonsRemoved?: number;
@@ -77,6 +78,8 @@ export type ImportAuditEntry =
         enrolmentsRemoved: number;
         fieldsCleared: number;
         statusesRestored: number;
+        enquiriesRestored?: number;
+        enquiriesKept?: number;
         rows: number;
         lessonsRemoved?: number;
         lessonsRestored?: number;

@@ -139,7 +139,7 @@ describe("import undo in the database", () => {
       };
     });
     expect(seen.enrolled).toEqual([{ status: "enrolled" }]);
-    expect(seen.result).toEqual({ ok: true, counts: { recordsRemoved: 0, familiesRemoved: 0, enrolmentsRemoved: 1, fieldsCleared: 0, statusesRestored: 1, rows: 1 } });
+    expect(seen.result).toEqual({ ok: true, counts: { recordsRemoved: 0, familiesRemoved: 0, enrolmentsRemoved: 1, fieldsCleared: 0, statusesRestored: 1, rows: 1, leadsRestored: 1, leadsKept: 0 } });
     expect(seen.after).toEqual([{ status: "lead" }]);
     expect(seen.enrolments).toEqual([{ n: 0 }]);
   });

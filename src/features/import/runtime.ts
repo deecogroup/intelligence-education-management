@@ -105,7 +105,7 @@ export function importDeps(tx: Tx, headers: Pick<Headers, "get">): ImportDeps {
   const request = auditRequestFromHeaders(headers);
   return {
     storage: fileStorage(),
-    repo: new DbImportRepository(tx),
+    repo: new DbImportRepository(tx, request),
     newId: randomUUID,
     now: () => new Date(),
     audit: (e) =>

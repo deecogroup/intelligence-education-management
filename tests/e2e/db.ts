@@ -1839,6 +1839,22 @@ export async function ensureDraftStatement(t: SeedCenter, branchId: string, mont
   });
 }
 
+/** The id and student code of a student by exact full name (as the owner; RLS applies), for import files that name students by code. */
+export async function studentByName(t: SeedCenter, fullName: string): Promise<{ id: string; code: string }> {
+  const rows = await asOwner(t, async (tx) =>
+    (await tx.execute(sql`select id, student_code from student where tenant_id = ${t.id} and full_name = ${fullName}`)) as unknown as { id: string; student_code: string }[],
+  );
+  if (rows.length !== 1) throw new Error(`expected one student named ${fullName}, found ${rows.length}`);
+  return { id: rows[0].id, code: rows[0].student_code };
+}
+
+/** Moves a lead to a stage as the owner through app_lead_move (a stage change by a person, as the board writes it). */
+export async function moveLeadAsOwner(t: SeedCenter, studentId: string, stage: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`select app_lead_move(${studentId}::uuid, ${stage}::text, null::text, null::text)`);
+  });
+}
+
 /**
  * Removes the sales targets of `month` (`YYYY-MM`) at the seed center, and the audit entries that
  * wrote them (issue #150 end-to-end tests set targets in a month the seed leaves empty).

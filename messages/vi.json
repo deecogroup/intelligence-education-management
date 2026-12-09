@@ -455,6 +455,7 @@
       "doneEnrolments": "Đã nhập xong. Các ghi danh dưới đây đã được lưu vào {branch}.",
       "enrolmentsCreated": "Ghi danh đã tạo",
       "enrolledCount": "Học viên chuyển sang “Đang học”",
+      "leadsEnrolled": "Học viên tiềm năng chuyển sang “Đã ghi danh”",
       "pricesUnknown": "Chưa rõ học phí áp dụng",
       "doneSyllabus": "Đã nhập chương trình học cho khóa học {course}.",
       "lessonsCreated": "Bài học đã nhập",

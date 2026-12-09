@@ -4199,9 +4199,53 @@ error aborts the transaction: catch it, map it, return the failure.
   or already `enrolled` → `{ moved: false }`. Otherwise `app_lead_move(studentId, 'enrolled', null,
   null)` (clears a lost reason) and audit `lead.moved` with `automatic: true`. Lock order: student,
   then lead (`moveLead` never locks the student). Errors are not caught: the enrolment rolls back.
-- Not called by the Excel enrolment import in #108 (defaults row 147: a follow-up issue, because
-  an import undo would leave the lead `enrolled`). Transfers need nothing (a branch transfer already
-  moves the lead with the student, #122).
+- Also called by the Excel enrolment import since #271 (below). Transfers need nothing (a branch
+  transfer already moves the lead with the student, #122).
+
+**Enrolment import and leads (issue #271, no migration; defaults row 147).** Contract:
+- `markLeadEnrolled(deps, studentId, opts?: { importJobId?: string })` now returns
+  `{ moved: false } | { moved: true; eventId; fromStage; lostReason }` (the stage and lost reason
+  read under its `FOR UPDATE`). `importJobId` goes into the `lead.moved` audit (new optional key
+  `importJobId: z.uuid()` in `src/lib/audit/metadata.ts`; `automatic: true` as today).
+  `createEnrolment` is unchanged apart from the wider return type.
+- **Commit** (`commitEnrolmentImport`): in the existing "AC5" loop, for each student with an
+  **active** plan (the set `enrolStudent` handles; `app_lead_move` refuses `enrolled` without an
+  active enrolment), right after `enrolStudent` locks the student, call it through a new repository
+  method `markLeadEnrolled(studentId, importJobId)` (real repo delegates to the leads service with
+  the job's tx/request; the fake keeps leads in memory). Iterate the distinct students in
+  **student id order** (lock order: students in id order, each student before its lead; the same
+  order `app_import_used_records` locks students). Any stage other than `enrolled` moves, `lost`
+  included, exactly as by hand. The first imported row of that student stores
+  `undoData.lead = { eventId, fromStage, lostReason }` (alongside `createdEnrolment` and
+  `previousStudentStatus`). Counts: `CommitCounts.leadsEnrolled` (+ optional `COUNT` key on
+  `import.committed`). Errors are not caught: the commit rolls back.
+- **Permissions.** No definer and no skip path: the import roles (`import` resource: owner, branch
+  manager, sales) are exactly `app_can_write_student_records()`, which `app_lead_move` and the lead
+  policies require; the students are matched in the job's branch and a lead is always at its
+  student's branch (`lead_student_branch`), so the importer can always move them. Moving has no
+  "own lead" rule for sales (only assignment has). Overdue block (#120): checked before the
+  enrolment insert; if it refuses, nothing (lead included) is written.
+- **Undo** (`undoImport`, kind `enrolments`): after `deleteJobEnrolments` and the student status
+  restores, for each row with `undoData.lead`, in student id order, call a new leads-service
+  function `undoLeadEnrolled(deps, studentId, undo: { eventId, fromStage, lostReason },
+  importJobId): Promise<{ restored: true; eventId } | { restored: false; reason: "not_found" |
+  "moved" | "still_enrolled" }>` (via a repository method). It locks the lead `FOR UPDATE`
+  (students are already locked by `app_import_used_records` where restored; the lead is never
+  locked before a student), then **leaves the lead as it is** when: no lead visible
+  (`not_found`); `stage <> 'enrolled'`, or the latest `lead_stage_event` of kind `stage` for the
+  student (order `occurred_at desc, id desc`) is not `undo.eventId` (`moved`: a person, or a later
+  automatic move, changed the stage after the import; assignments, follow-up dates and notes do
+  not count); the student still has an active enrolment after the job's were deleted
+  (`still_enrolled`, the rule `moveLead` applies: `leads.has_active_enrolment`). Otherwise
+  `app_lead_move(studentId, fromStage, lostReason, null)` (history row by the undoing user) and
+  audit `lead.moved` with `fromStage: 'enrolled'`, `toStage: fromStage`, `lostReason`,
+  `automatic: true`, `importJobId`. A lead left alone never blocks or fails the undo (AC3), and is
+  not a `UsedRecord` (`app_import_used_records` is unchanged). Counts: `UndoCounts.leadsRestored`,
+  `leadsKept` (+ optional `COUNT` keys on `import.undone`). Moving back into a stage the center
+  has since disabled is allowed (it restores history; `moveLead`'s enabled-stage check is for
+  moves into a stage by hand).
+- Why no stamp: `lead` has no `last_write_xact`, and `version` also moves on assignment and
+  follow-up edits, which must not stop the undo; the history row id is exact and already exists.
 
 Reads (one statement each, under row security; the accountant included):
 - `listLeads(tx, ctx, params): { items, total, page }`, 50 per page, `stage_changed_at` desc.
