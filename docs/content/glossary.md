@@ -223,7 +223,10 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `attendanceCorrectionReason` | Lý do sửa điểm danh | | Owner or branch manager changing a saved mark after the teacher's window (#41). Reasons: Nhập nhầm, Báo muộn, Theo yêu cầu của gia đình, Quản lý quyết định, Lý do khác. |
 | `pastMembers` | Đã rời lớp | | Students whose left date has passed (#39). |
 | `waitingList` | Danh sách chờ | | |
-| `roomBooking` | Đặt phòng | | |
+| `roomBooking` | Đặt phòng | | A room used outside a class (#107). The button and the dialog title are "Đặt phòng"; one booking is a "lượt đặt phòng". Cancelled with "Hủy đặt phòng"; the booking stays in the history. |
+| `roomCalendar` | Lịch phòng học | Lịch phòng | Rooms by days for one branch and week, with classes and bookings (#107). |
+| `headCount` | Số người | Sĩ số (that is a class's size) | How many people a booking is for; never above `roomCapacity` ("Sức chứa phòng"). |
+| `bookingMove` | Sửa hoặc dời | Đổi lịch | Changes a booking's room, time or details (#107). |
 | `holiday` | Ngày nghỉ | Ngày lễ | Covers public holidays and closures. |
 | `holidayCalendar` | Lịch nghỉ | | |
 | `holidayScope` | Áp dụng cho: Toàn trung tâm / (tên chi nhánh) | | A closure for the whole center or one branch (#35). |
@@ -233,6 +236,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `scheduleChange` | Thay đổi lịch học | | |
 | `moveSession` | Dời buổi học | Đổi lịch | |
 | `cancelSession` | Hủy buổi học | | |
+
+**Room booking purpose** (`roomBookingPurpose`, #107): `placement_test` Kiểm tra đầu vào · `trial` Học thử · `makeup` Học bù · `meeting` Họp · `event` Sự kiện
 
 **Session status** (`sessionStatus`): `scheduled` Đã lên lịch · `moved` Đã dời · `cancelled` Đã hủy · `taught` Đã dạy
 

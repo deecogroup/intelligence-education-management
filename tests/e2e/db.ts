@@ -2452,3 +2452,67 @@ export async function withMakeupSettingLock<T>(mode: "shared" | "exclusive", fn:
     await s.end();
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Room calendar and bookings (issue #107)
+
+/** Adds a room booking (fixture for an end-to-end test; remove with deleteRoomBookingFixtures). The note marks it. */
+export async function insertRoomBookingFixture(
+  t: SeedCenter,
+  input: { branchId: string; roomId: string; startsAt: string; endsAt: string; purpose: string; peopleCount: number; teacherId?: string | null; note: string },
+): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(
+      sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, people_count, teacher_id, note)
+          values (${t.id}, ${input.branchId}, ${input.roomId}, ${input.startsAt}::timestamptz, ${input.endsAt}::timestamptz, ${input.purpose},
+                  ${input.peopleCount}, ${input.teacherId ?? null}, ${input.note}) returning id::text`,
+    )) as unknown as { id: string }[];
+    return row.id;
+  });
+}
+
+/** Adds a class session in a room (fixture; sequence numbers far above the generated ones; remove with deleteRoomBookingFixtures). */
+export async function insertRoomSessionFixture(
+  t: SeedCenter,
+  input: { classId: string; branchId: string; roomId: string; teacherId: string; sequenceNo: number; startsAt: string; endsAt: string },
+): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(
+      sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id)
+          values (${t.id}, ${input.branchId}, ${input.classId}, ${input.sequenceNo}, ${input.startsAt}::timestamptz, ${input.endsAt}::timestamptz, ${input.roomId}, ${input.teacherId})
+          returning id::text`,
+    )) as unknown as { id: string }[];
+    return row.id;
+  });
+}
+
+/** Booking fields as stored, by note prefix (the end-to-end tests mark every booking they make or add). */
+export async function roomBookingsNoted(t: SeedCenter, notePrefix: string): Promise<{ id: string; status: string; room_id: string; starts_at: Date; ends_at: Date; people_count: number; version: number }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(
+      sql`select id::text, status, room_id::text, starts_at, ends_at, people_count, version from room_booking
+          where tenant_id = ${t.id} and note like ${`${notePrefix}%`} order by starts_at`,
+    )) as unknown as { id: string; status: string; room_id: string; starts_at: Date; ends_at: Date; people_count: number; version: number }[],
+  );
+}
+
+/**
+ * Removes the bookings whose note starts with `notePrefix` and their audit entries (the app may
+ * not delete either), and the sessions of `sessions` (class id and sequence numbers added by
+ * insertRoomSessionFixture).
+ */
+export async function deleteRoomBookingFixtures(t: SeedCenter, input: { notePrefix: string; sessions?: { classId: string; sequenceNos: number[] } }): Promise<void> {
+  if (input.sessions) {
+    const { classId, sequenceNos } = input.sessions;
+    await asOwner(t, async (tx) => {
+      for (const n of sequenceNos) await tx.execute(sql`delete from class_session where tenant_id = ${t.id} and class_id = ${classId} and sequence_no = ${n}`);
+    });
+  }
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove room booking fixtures (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log", "room_booking"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and entity_type = 'room_booking'
+            and entity_id in (select id::text from room_booking where tenant_id = ${t.id} and note like ${`${input.notePrefix}%`})`;
+    await q`delete from room_booking where tenant_id = ${t.id} and note like ${`${input.notePrefix}%`}`;
+  });
+}

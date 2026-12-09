@@ -42,6 +42,15 @@ export const ERROR_CODES = [
   // Rooms and holiday calendar (#35)
   "rooms.name_taken",
   "rooms.in_use",
+  // Room bookings (#107)
+  "room_bookings.clash",
+  "room_bookings.over_capacity",
+  "room_bookings.room_inactive",
+  "room_bookings.teacher_unavailable",
+  "room_bookings.cancelled",
+  "room_bookings.in_past",
+  // A warning on a successful save, never returned as an error
+  "room_bookings.teacher_busy",
   "holidays.end_before_start",
   "holidays.too_long",
   // Enrol a student (#34)
@@ -344,6 +353,13 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "courses.offer_has_fee": 422,
   "rooms.name_taken": 409,
   "rooms.in_use": 409,
+  "room_bookings.clash": 409,
+  "room_bookings.over_capacity": 409,
+  "room_bookings.room_inactive": 409,
+  "room_bookings.teacher_unavailable": 409,
+  "room_bookings.cancelled": 409,
+  "room_bookings.in_past": 409,
+  "room_bookings.teacher_busy": 409,
   "holidays.end_before_start": 422,
   "holidays.too_long": 422,
   "enrolments.invalid_date": 422,
@@ -585,6 +601,8 @@ export type AppError = {
   code: ErrorCode;
   fields?: Record<string, ErrorCode>;
   meta?: Record<string, string | number>;
+  /** Structured facts for the screen (e.g. the clashing items of a room booking), never display text. */
+  details?: Record<string, unknown>;
 };
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: AppError };

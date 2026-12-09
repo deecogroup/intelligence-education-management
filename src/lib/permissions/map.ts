@@ -569,7 +569,7 @@ export function listFilter(
 
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
-  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "holiday" | "teacher" | "class" | "class_session";
+  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "room_booking" | "holiday" | "teacher" | "class" | "class_session";
   id?: string | null;
 };
 

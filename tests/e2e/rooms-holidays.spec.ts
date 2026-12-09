@@ -78,7 +78,7 @@ test("the owner adds, edits, deactivates and deletes a room; a room used by a cl
   await expect(used).toContainText("Đang xếp lớp");
   await used.getByRole("button", { name: `Xóa phòng học ${usedRoom.name}` }).click();
   await expect(dialog.getByRole("heading", { name: `Không xóa được phòng học “${usedRoom.name}”` })).toBeVisible();
-  await expect(dialog.getByText("Phòng đang được dùng cho lớp học nên không xóa được.")).toBeVisible();
+  await expect(dialog.getByText("Phòng đang được dùng cho lớp học hoặc lượt đặt phòng nên không xóa được.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Xóa phòng" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Đóng" }).first().click();
   await expect(dialog).toBeHidden();
