@@ -1203,6 +1203,93 @@ export async function deleteFollowUpTasksOf(t: SeedCenter, enrolmentIds: string[
   });
 }
 
+export type RenewalFixture = { studentId: string; enrolmentId: string; renewalId: string };
+
+/**
+ * Renewal fixture (issue #127): a fake student of `branchId` with a manual enrolment of `courseId`
+ * (3 sessions bought, credited to `salespersonUserId`), the course's rule at the branch set to 3
+ * sessions left (no next course), then the daily sync as the system actor, so the enrolment is
+ * due and has its follow-up task. Remove with deleteRenewalFixture.
+ */
+export async function insertRenewalFixture(
+  t: SeedCenter,
+  input: { code: string; fullName: string; branchId: string; courseId: string; salespersonUserId: string },
+): Promise<RenewalFixture> {
+  const created = await asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    await tx.execute(sql`insert into renewal_rule (tenant_id, branch_id, course_id, sessions_left_threshold)
+      values (${t.id}, ${input.branchId}, ${input.courseId}, 3)
+      on conflict (tenant_id, course_id, branch_id) do update set sessions_left_threshold = 3, next_course_id = null`);
+    const s = await one<{ id: string }>(
+      sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${input.code}, ${input.fullName}) returning id`,
+    );
+    const e = await one<{ id: string }>(
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, salesperson_user_id, source)
+          values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, (now() at time zone 'Asia/Ho_Chi_Minh')::date, 3, ${input.salespersonUserId}, 'manual') returning id`,
+    );
+    await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+      values (${t.id}, ${input.branchId}, ${e.id}, 1,
+              (select fee_vnd from course_fee where course_id = ${input.courseId} and branch_id = ${input.branchId}),
+              (select fee_vnd from course_fee where course_id = ${input.courseId} and branch_id = ${input.branchId}))`);
+    return { studentId: s.id, enrolmentId: e.id };
+  });
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const renewalId = await withTenant({ actorType: "system", tenantId: t.id, userId: null, role: null, branchIds: t.branches.map((b) => b.id) }, async (tx) => {
+      await tx.execute(sql`select * from app_renewal_sync(null::date)`);
+      return ((await tx.execute(sql`select id from renewal where enrolment_id = ${created.enrolmentId}`)) as unknown as { id: string }[])[0].id;
+    }, db);
+    return { ...created, renewalId };
+  } finally {
+    await close();
+  }
+}
+
+export type RenewalState = { status: string; last_contact_note: string | null; lost_reason: string | null; lost_note: string | null; version: number };
+
+/** A renewal as stored (as the owner). */
+export async function renewalStateOf(t: SeedCenter, renewalId: string): Promise<RenewalState> {
+  return asOwner(t, async (tx) =>
+    ((await tx.execute(sql`select status, last_contact_note, lost_reason, lost_note, version from renewal where id = ${renewalId}`)) as unknown as RenewalState[])[0],
+  );
+}
+
+/** The sessions-left threshold of a course's rule at a branch (as the owner), or null. */
+export async function renewalRuleOf(t: SeedCenter, courseId: string, branchId: string): Promise<{ sessions_left_threshold: number | null; days_before_end: number | null } | null> {
+  return asOwner(t, async (tx) =>
+    ((await tx.execute(sql`select sessions_left_threshold, days_before_end from renewal_rule where course_id = ${courseId} and branch_id = ${branchId}`)) as unknown as { sessions_left_threshold: number | null; days_before_end: number | null }[])[0] ?? null,
+  );
+}
+
+/** Puts a course's rule back to 14 days / 3 sessions (the seed's) and removes the rule audit entries a test wrote. */
+export async function restoreSeedRenewalRule(t: SeedCenter, courseId: string, branchIds: string[]): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to restore renewal rules (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log", "renewal_rule"], async (q) => {
+    await q`update renewal_rule set sessions_left_threshold = 3, days_before_end = 14, next_course_id = null where tenant_id = ${t.id} and course_id = ${courseId} and branch_id in ${q(branchIds)}`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action like 'renewal\_rule.%'`;
+  });
+}
+
+/** Removes a renewal fixture: audit entries, task, renewal, then the enrolment (price cascades) and student. */
+export async function deleteRenewalFixture(t: SeedCenter, f: RenewalFixture | undefined): Promise<void> {
+  if (!f) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove renewal fixtures (see .env.example)");
+  await withRlsLifted(ownerUrl, ["follow_up_task", "audit_log", "renewal"], async (q) => {
+    const tasks = ((await q`select id from follow_up_task where tenant_id = ${t.id} and renewal_id = ${f.renewalId}`) as unknown as { id: string }[]).map((r) => r.id);
+    await q`delete from audit_log where tenant_id = ${t.id} and (entity_id = ${f.renewalId} or data->>'enrolmentId' = ${f.enrolmentId} ${tasks.length ? q`or entity_id in ${q(tasks)}` : q``})`;
+    await q`delete from follow_up_task where tenant_id = ${t.id} and renewal_id = ${f.renewalId}`;
+    await q`delete from renewal where tenant_id = ${t.id} and id = ${f.renewalId}`;
+  });
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from enrolment where id = ${f.enrolmentId}`);
+    await tx.execute(sql`delete from student where id = ${f.studentId}`);
+  });
+}
+
 const extraEnrolments = new Map<string, string[]>();
 const attendedClasses = new Map<string, { classId: string; roomId: string }>();
 

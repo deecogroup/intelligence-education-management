@@ -53,6 +53,7 @@ async function CoursesPageContent() {
         canCreate={can(session, "write", "courses") && writable.size > 0}
         showFees={can(session, "read", "course_fees")}
         canSetFee={can(session, "write", "course_fees")}
+        showRenewalRules={can(session, "read", "renewal_rules")}
       />
     </div>
   );

@@ -64,6 +64,10 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // (off in the seed, so they are refused here too: see SALES_REFUSED below); HR and teachers are refused.
   "/staff/settings/commission-rules": { action: "read", resource: "commission_rules" },
   "/staff/courses/[courseId]/syllabus": { action: "read", resource: "courses" },
+  // Renewal list and a course's renewal rule (issue #127): owner, branch managers, sales and the accountant
+  // (read; only owner and branch managers set rules); HR and teachers are refused (AC5).
+  "/staff/renewals": { action: "read", resource: "renewals" },
+  "/staff/courses/[courseId]/renewal": { action: "read", resource: "renewal_rules" },
   // Teacher shell (issue #40): the timetable screens are for teachers, the owner and branch
   // managers (who get a pointer to the teacher list); sales, accountant and HR are refused.
   // Teacher pages not listed here (the placeholder sections) are open to all staff.
@@ -107,6 +111,8 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   "/staff/students/[studentId]/enrol": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/absences": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/courses/[courseId]/syllabus": SEED.A.records.courses[0].id,
+  // Offered at both branches (the seed's first course): every renewal reader has a branch where it is offered.
+  "/staff/courses/[courseId]/renewal": SEED.A.records.courses[0].id,
   // Sales (branch 2 only) get the 404 page for this branch-1 enrolment.
   "/staff/students/[studentId]/enrolments/[enrolmentId]": [PAID1.studentId, PAID1.id],
   "/staff/students/[studentId]/enrolments/[enrolmentId]/registration-form": [PAID1.studentId, PAID1.id],

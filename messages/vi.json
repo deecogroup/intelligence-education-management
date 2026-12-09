@@ -81,7 +81,8 @@
         "tuitionTasks": "Việc cần làm",
         "tuitionPauseReturns": "Sắp hết bảo lưu",
         "reportsEarnedOutstanding": "Doanh thu và công nợ",
-        "reportsCash": "Thu tiền và hoàn học phí"
+        "reportsCash": "Thu tiền và hoàn học phí",
+        "renewals": "Gia hạn"
       }
     },
     "teacher": {
@@ -798,6 +799,18 @@
       "assignee_not_eligible": "Người này không thể phụ trách học viên ở chi nhánh này. Vui lòng chọn người khác.",
       "assignee_unchanged": "Học viên đã có người phụ trách này. Vui lòng tải lại trang để xem thông tin mới nhất.",
       "no_active_sales": "Chi nhánh này chưa có tư vấn viên đang làm việc để chia lượt. Vui lòng chọn người phụ trách."
+    },
+    "renewals": {
+      "not_open": "Gia hạn này không còn ở trạng thái cần theo dõi. Vui lòng tải lại trang để xem tình trạng mới nhất.",
+      "closed": "Gia hạn này đã đóng vì ghi danh đã hủy hoặc đã chuyển, nên không thay đổi được.",
+      "lost_reason_required": "Vui lòng chọn lý do không gia hạn.",
+      "lost_note_required": "Vui lòng ghi chú thêm khi chọn lý do “Khác”.",
+      "contact_in_future": "Thời điểm liên hệ không được ở tương lai.",
+      "renewing_enrolment_invalid": "Không gắn được ghi danh này vào gia hạn. Ghi danh phải mới hơn, của cùng học viên tại chi nhánh, chưa hủy và không phải ghi danh do chuyển khóa.",
+      "next_course_not_offered": "Khóa học tiếp theo chưa mở tại chi nhánh này. Vui lòng chọn khóa khác.",
+      "salesperson_not_eligible": "Người này không thể phụ trách gia hạn ở chi nhánh này. Vui lòng chọn người khác.",
+      "rule_trigger_required": "Vui lòng nhập điều kiện đến hạn gia hạn: số ngày trước ngày kết thúc (khóa tính theo tháng) hoặc số buổi còn lại (khóa tính theo buổi).",
+      "course_not_offered": "Khóa học chưa mở tại chi nhánh đã chọn."
     }
   },
   "messageTemplates": {
@@ -1017,6 +1030,46 @@
       "saving": "Đang lưu…",
       "saved": "Đã lưu chương trình học.",
       "lineHint": "Mỗi ý một dòng."
+    },
+    "renewalRule": {
+      "link": "Quy tắc gia hạn",
+      "linkLabel": "Quy tắc gia hạn của khóa {name}",
+      "title": "Quy tắc gia hạn: {name}",
+      "intro": "Cho biết khi nào học viên của khóa này đến hạn gia hạn. Hệ thống tạo gia hạn và giao việc nhắc cho tư vấn viên ghi nhận ghi danh. Thay đổi quy tắc chỉ áp dụng cho ghi danh chưa đến hạn.",
+      "readOnly": "Bạn chỉ có quyền xem quy tắc gia hạn.",
+      "back": "Về danh sách khóa học",
+      "branchHeading": "Chi nhánh {name}",
+      "applyTo": "Áp dụng cho các chi nhánh",
+      "applyToHint": "Chọn nhiều chi nhánh để lưu cùng một quy tắc. Mỗi chi nhánh có một quy tắc riêng.",
+      "months": {
+        "label": "Nhắc trước ngày kết thúc (ngày)",
+        "hint": "Khóa tính theo tháng: đến hạn gia hạn khi còn từng đó ngày nữa là hết khóa."
+      },
+      "sessions": {
+        "label": "Nhắc khi còn lại (buổi)",
+        "hint": "Khóa tính theo buổi: đến hạn gia hạn khi số buổi còn lại bằng hoặc ít hơn số này."
+      },
+      "daysOptional": {
+        "label": "Hoặc nhắc trước ngày kết thúc (ngày, không bắt buộc)",
+        "hint": "Nếu ghi danh có ngày kết thúc, gia hạn đến hạn khi điều kiện nào đến trước."
+      },
+      "nextCourse": "Khóa học tiếp theo",
+      "nextCourseAny": "Khóa nào cũng được",
+      "nextCourseHint": "Khóa học tiếp theo phải đang mở tại chi nhánh.",
+      "noRule": "Chưa có quy tắc",
+      "hasRule": "Đã có quy tắc",
+      "save": "Lưu quy tắc",
+      "saving": "Đang lưu...",
+      "saved": "Đã lưu quy tắc gia hạn.",
+      "delete": "Xóa quy tắc",
+      "deleteLabel": "Xóa quy tắc gia hạn tại {name}",
+      "deleteTitle": "Xóa quy tắc gia hạn?",
+      "deleteBody": "Các gia hạn đã tạo vẫn được giữ. Ghi danh chưa đến hạn sẽ không còn được nhắc gia hạn tại chi nhánh này.",
+      "deleteConfirm": "Xóa quy tắc",
+      "cancel": "Hủy",
+      "deleted": "Đã xóa quy tắc gia hạn.",
+      "noBranches": "Chọn ít nhất một chi nhánh.",
+      "errorBranch": "Chi nhánh {branch}: {message}"
     }
   },
   "rooms": {
@@ -3682,6 +3735,160 @@
       "system": "Hệ thống",
       "reason": "Lý do: {reason}",
       "note": "Ghi chú: {note}"
+    }
+  },
+  "renewals": {
+    "title": "Gia hạn",
+    "intro": "Học viên sắp hết khóa cần liên hệ để gia hạn. Danh sách hiển thị theo ngày đến hạn, sớm nhất trước. Ghi lại mỗi lần liên hệ; chọn “Không gia hạn” kèm lý do khi gia đình không tiếp tục.",
+    "readOnly": "Bạn chỉ có quyền xem danh sách gia hạn.",
+    "filters": {
+      "label": "Bộ lọc gia hạn",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "status": "Trạng thái",
+      "salesperson": "Tư vấn viên",
+      "salespersonAny": "Tất cả",
+      "salespersonMe": "Của tôi",
+      "salespersonNone": "Chưa có người phụ trách",
+      "course": "Khóa học",
+      "courseAny": "Tất cả khóa học",
+      "dueFrom": "Đến hạn từ ngày",
+      "dueTo": "Đến hạn đến ngày",
+      "apply": "Lọc",
+      "clear": "Xóa bộ lọc",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+    },
+    "status": {
+      "open": "Đang theo dõi",
+      "due": "Đến hạn gia hạn",
+      "reminded": "Đã nhắc",
+      "renewed": "Đã gia hạn",
+      "lost": "Không gia hạn",
+      "closed": "Đã đóng",
+      "all": "Tất cả trạng thái"
+    },
+    "dueReason": {
+      "days_before_end": "Sắp đến ngày kết thúc",
+      "sessions_left": "Sắp hết số buổi"
+    },
+    "columns": {
+      "student": "Học viên",
+      "course": "Khóa học",
+      "remaining": "Số buổi còn lại / ngày kết thúc",
+      "nextCourse": "Khóa tiếp theo",
+      "status": "Trạng thái",
+      "salesperson": "Tư vấn viên",
+      "lastContact": "Liên hệ gần nhất",
+      "branch": "Chi nhánh",
+      "dueOn": "Đến hạn"
+    },
+    "caption": "Danh sách gia hạn",
+    "sessionsLeft": "Còn {left}/{bought} buổi",
+    "sessionsLeftOnly": "Còn {left} buổi",
+    "endsOn": "Kết thúc {date}",
+    "dueOn": "Đến hạn ngày {date}",
+    "noEnd": "Chưa có ngày kết thúc",
+    "nextCourseNone": "Khóa nào cũng được",
+    "unassigned": "Chưa có người phụ trách",
+    "salespersonLeft": "Đã nghỉ việc",
+    "taskElsewhere": "Việc nhắc giao cho người khác",
+    "taskAssigned": "Việc nhắc: {name}",
+    "taskUnassigned": "Việc nhắc chưa có người nhận",
+    "taskDone": "Việc nhắc đã hoàn thành",
+    "reminders": "{count, plural, other {Đã nhắc # lần}}",
+    "neverContacted": "Chưa liên hệ",
+    "lastContactBy": "{date} · {name}",
+    "lostWithReason": "Lý do: {reason}",
+    "renewedNote": "Đã ghi danh khóa mới",
+    "lostReasons": {
+      "finished": "Học xong",
+      "moved": "Chuyển nơi ở",
+      "unhappy": "Không hài lòng",
+      "price": "Học phí",
+      "schedule": "Lịch học không phù hợp",
+      "other": "Khác"
+    },
+    "actions": {
+      "contact": "Ghi liên hệ",
+      "contactLabel": "Ghi liên hệ với {name}",
+      "lost": "Không gia hạn",
+      "lostLabel": "Đánh dấu không gia hạn: {name}",
+      "link": "Gắn ghi danh",
+      "linkLabel": "Gắn ghi danh mới cho {name}",
+      "reopen": "Mở lại",
+      "reopenLabel": "Mở lại gia hạn của {name}",
+      "enrol": "Ghi danh khóa tiếp theo",
+      "enrolLabel": "Ghi danh khóa tiếp theo cho {name}",
+      "edit": "Sửa",
+      "editLabel": "Sửa gia hạn của {name}"
+    },
+    "contact": {
+      "title": "Ghi lại liên hệ",
+      "description": "Gia hạn của {name}: ghi lại lần liên hệ gần nhất với gia đình.",
+      "note": "Nội dung liên hệ",
+      "noteHint": "Gia đình nói gì hoặc hứa gì. Không bắt buộc.",
+      "markTaskDone": "Đánh dấu hoàn thành việc nhắc của gia hạn này",
+      "markTaskDoneHint": "Hệ thống sẽ không tạo việc nhắc mới cho gia hạn này nữa.",
+      "submit": "Lưu liên hệ",
+      "submitting": "Đang lưu...",
+      "cancel": "Hủy",
+      "saved": "Đã ghi lại liên hệ."
+    },
+    "lost": {
+      "title": "Không gia hạn",
+      "description": "Gia hạn của {name}: chọn lý do gia đình không tiếp tục học.",
+      "reason": "Lý do",
+      "reasonPlaceholder": "Chọn lý do",
+      "note": "Ghi chú",
+      "noteRequired": "Ghi chú (bắt buộc khi chọn “Khác”)",
+      "noteHint": "Việc nhắc gia hạn sẽ được đóng lại.",
+      "submit": "Lưu",
+      "submitting": "Đang lưu...",
+      "cancel": "Hủy",
+      "saved": "Đã đánh dấu không gia hạn."
+    },
+    "link": {
+      "title": "Gắn ghi danh mới",
+      "description": "Gia hạn của {name}: chọn ghi danh mới của học viên để đánh dấu đã gia hạn.",
+      "enrolment": "Ghi danh mới",
+      "option": "{course} (bắt đầu {date})",
+      "submit": "Gắn ghi danh",
+      "submitting": "Đang lưu...",
+      "cancel": "Hủy",
+      "saved": "Đã đánh dấu đã gia hạn."
+    },
+    "reopen": {
+      "title": "Mở lại gia hạn?",
+      "description": "Gia hạn của {name} sẽ trở lại danh sách đang theo dõi và hệ thống tạo lại việc nhắc. Ghi danh đã gắn sẽ không tự động gắn lại.",
+      "submit": "Mở lại",
+      "submitting": "Đang mở...",
+      "cancel": "Hủy",
+      "saved": "Đã mở lại gia hạn."
+    },
+    "edit": {
+      "title": "Sửa gia hạn",
+      "description": "Gia hạn của {name}.",
+      "nextCourse": "Khóa học tiếp theo",
+      "nextCourseAny": "Khóa nào cũng được",
+      "salesperson": "Tư vấn viên ghi nhận",
+      "salespersonNone": "Chưa có người phụ trách",
+      "salespersonHint": "Đổi người ghi nhận không đổi người nhận việc nhắc; hãy đổi ở danh sách việc cần làm.",
+      "submit": "Lưu",
+      "submitting": "Đang lưu...",
+      "cancel": "Hủy",
+      "saved": "Đã lưu gia hạn."
+    },
+    "empty": {
+      "title": "Chưa có gia hạn nào",
+      "description": "Học viên sẽ xuất hiện ở đây khi đến hạn gia hạn theo quy tắc của khóa học. Quy tắc được đặt ở trang Khóa học."
+    },
+    "noResults": {
+      "title": "Không có gia hạn phù hợp",
+      "description": "Hãy thử bỏ bớt bộ lọc."
+    },
+    "page": {
+      "first": "Về đầu danh sách",
+      "next": "Trang sau"
     }
   }
 }

@@ -11,6 +11,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   leads: { action: "read", resource: "leads" },
   students: { action: "read", resource: "students" },
   enrolments: { action: "read", resource: "enrolments" },
+  // Renewal list (issue #127): owner, branch managers, sales and the accountant (read only); HR and teachers: 403.
+  renewals: { action: "read", resource: "renewals" },
   courses: { action: "read", resource: "courses" },
   classes: { action: "read", resource: "classes" },
   schedule: { action: "read", resource: "classes" },
