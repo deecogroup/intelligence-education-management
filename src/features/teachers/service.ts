@@ -5,7 +5,6 @@
 //   login (an active user with role `teacher`, linked to one profile only).
 // - The owner, HR and branch managers see the teachers who teach at one of their branches
 //   (owner: all). Anyone else with the role but none of the teacher's branches gets
-import { canOpenPayRates } from "@/features/pay-rates/access";
 //   `not_found`: teachers are tenant-level rows, so this is app code (0007 step 4).
 // - Only the owner, HR or a manager of the HOME branch edit a profile (teacher_manage_update).
 //   They add or remove only branches they hold themselves (teacher_branch policies, 0015):
@@ -28,6 +27,7 @@ import { canOpenPayRates } from "@/features/pay-rates/access";
 //   editor manages. Only logins that already work at one of the editor's branches are offered
 //   or accepted (owner: every teacher login of the center).
 // - No pay data here (AC7): pay rates are `pay_rate`, week 4.
+import { canOpenPayRates } from "@/features/pay-rates/access";
 import { and, asc, eq, exists, gt, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { appUser, branch, classSession, EMPLOYMENT_TYPES, schoolClass, teacher, teacherBranch, userBranch, type EmploymentType, type Tx } from "@/db";

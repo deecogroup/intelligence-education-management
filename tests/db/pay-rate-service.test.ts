@@ -460,6 +460,13 @@ describe("listPayTeachers (issue #306)", () => {
     for (const row of r) expect(Object.keys(row).sort()).toEqual(["branchNames", "fullName", "id"]);
   });
 
+  it("limits an accountant who holds only branch 1 to branch-1 teachers (teacher 3, branch 2 only, is absent)", async () => {
+    const narrow: Ctx = { ...ctx("accountant"), branchIds: [B1] };
+    const r = await list(narrow);
+    expect(ids(r)).toContain(T1);
+    expect(ids(r)).not.toContain(T3);
+  });
+
   it("limits a branch manager to teachers at their own branches", async () => {
     const bm = ctx("branch_manager");
     const r = await list(bm);
