@@ -3,9 +3,9 @@
  * replaces app_follow_up_overdue_sync (0050), app_tuition_ledger (0044) and
  * app_tuition_ledger_rows (0067) and changes the follow_up_task owner-role policies (0063), so it
  * is rolled back first, as `pnpm db:rollback` would (newest first). It is the newest migration
- * (journal idx 63, after 0070): ROLLBACK_0070 (tests/db/rollback-0070.ts) runs ROLLBACK_0073 first
- * and REAPPLY_0070 re-applies UP_0073 last; ROLLBACK_0068 / REAPPLY_0068 wrap those, so every older
- * chain does too. Its down script needs no clearing (the state is derived data; no audit action).
+ * (journal idx 64, after 0072): ROLLBACK_0072 (tests/db/rollback-0072.ts) runs ROLLBACK_0073 first
+ * and REAPPLY_0072 re-applies UP_0073 last; ROLLBACK_0070 / REAPPLY_0070 and ROLLBACK_0068 /
+ * REAPPLY_0068 wrap those, so every older chain does too. Its down script needs no clearing (the state is derived data; no audit action).
  * DOWN_0073 and UP_0073 are 0073's own files only.
  */
 import { readFileSync } from "node:fs";

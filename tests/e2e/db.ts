@@ -931,9 +931,17 @@ export async function receiptOfEnrolment(t: SeedCenter, enrolmentId: string): Pr
 export async function recordPaymentFixture(
   t: SeedCenter,
   enrolmentId: string,
-  input: { amountVnd: number; method?: "cash" | "bank_transfer" | "card"; role?: "owner" | "sales" | "accountant" },
+  input: { amountVnd: number; method?: "cash" | "bank_transfer" | "card"; role?: "owner" | "sales" | "accountant"; paidAt?: string },
 ): Promise<{ id: string; number: string; paymentId: string }> {
   await asRole(t, input.role ?? "owner", async (tx) => {
+    // `paidAt` (ISO) backdates the payment: a late entry needs a note and the "late" flag (issue #153 fixtures).
+    if (input.paidAt) {
+      await tx.execute(
+        sql`select * from app_record_payment(${enrolmentId}::uuid, ${input.amountVnd}::bigint, ${input.method ?? "cash"},
+                                             ${input.paidAt}::timestamptz, 'Thu muộn (mẫu)'::text, true, gen_random_uuid())`,
+      );
+      return;
+    }
     await tx.execute(
       sql`select * from app_record_payment(${enrolmentId}::uuid, ${input.amountVnd}::bigint, ${input.method ?? "cash"},
                                            (select greatest(((now() at time zone tn.time_zone)::date + time '00:00') at time zone tn.time_zone, now() - interval '1 hour')
@@ -1766,4 +1774,67 @@ export async function runCommissionAccrual(t: SeedCenter): Promise<number> {
   } finally {
     await close();
   }
+}
+
+/**
+ * An approved, empty commission statement (issue #153) of a far-past month at `branchId`, for the isolation
+ * suites: a statement id that exists in each seed branch. Idempotent and left in place (an approved
+ * statement is locked, and unlike a draft it never blocks building a later month). Credited to the seed's
+ * salesperson where they work at the branch, else to the owner.
+ */
+export async function ensureStatementFixture(t: SeedCenter, branchId: string): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const sales = seedUser(t, "sales");
+    const who = sales.branchIds.includes(branchId) ? sales.id : seedUser(t, "owner").id;
+    await tx.execute(
+      sql`insert into commission_statement (tenant_id, branch_id, sales_user_id, period_month)
+          values (${t.id}, ${branchId}, ${who}, '2020-01-01') on conflict do nothing`,
+    );
+    await tx.execute(
+      sql`update commission_statement set status = 'approved', version = version + 1
+           where tenant_id = ${t.id} and branch_id = ${branchId} and sales_user_id = ${who} and period_month = '2020-01-01' and status = 'draft'`,
+    );
+    const [r] = (await tx.execute(
+      sql`select id from commission_statement where tenant_id = ${t.id} and branch_id = ${branchId} and sales_user_id = ${who} and period_month = '2020-01-01'`,
+    )) as unknown as { id: string }[];
+    return r.id;
+  });
+}
+
+/**
+ * Removes the statements of `branchId` and `month` (`YYYY-MM`) that hold no lines, with their audit entries, after
+ * deletePaymentFixture removed the fixture's lines (issue #153 end-to-end tests). The far-past isolation fixture
+ * (ensureStatementFixture) is another month and stays.
+ */
+export async function deleteStatementsOf(t: SeedCenter, branchId: string, month: string): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove statements (see .env.example)");
+  await withRlsLifted(ownerUrl, ["commission_statement", "commission_line", "audit_log"], async (q) => {
+    const ids = (await q`select s.id from commission_statement s
+                          where s.tenant_id = ${t.id} and s.branch_id = ${branchId} and s.period_month = ${`${month}-01`}::date
+                            and not exists (select 1 from commission_line l where l.tenant_id = s.tenant_id and l.statement_id = s.id)`) as unknown as { id: string }[];
+    if (ids.length === 0) return;
+    const list = ids.map((r) => r.id);
+    await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(list)}`;
+    await q`delete from commission_statement where tenant_id = ${t.id} and id in ${q(list)}`;
+  });
+}
+
+/**
+ * An empty draft commission statement (issue #153) of `month` (`YYYY-MM`) at `branchId`, credited to the owner, for
+ * tests that need a draft in a branch other than the one the main flow builds. Idempotent. Remove it with
+ * deleteStatementsOf(t, branchId, month).
+ */
+export async function ensureDraftStatement(t: SeedCenter, branchId: string, month: string): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const owner = seedUser(t, "owner");
+    await tx.execute(
+      sql`insert into commission_statement (tenant_id, branch_id, sales_user_id, period_month)
+          values (${t.id}, ${branchId}, ${owner.id}, ${`${month}-01`}::date) on conflict do nothing`,
+    );
+    const [r] = (await tx.execute(
+      sql`select id from commission_statement where tenant_id = ${t.id} and branch_id = ${branchId} and sales_user_id = ${owner.id} and period_month = ${`${month}-01`}::date`,
+    )) as unknown as { id: string }[];
+    return r.id;
+  });
 }

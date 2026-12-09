@@ -28,6 +28,9 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   // HR and teachers are refused. The unassigned-payments list: owner, branch managers, accountants.
   commission: { action: "read", resource: "commission" },
   "commission/unassigned": { action: "read", resource: "commission_unassigned" },
+  // Commission statements (issue #153): the commission readers; approvals: the owner.
+  "commission/statements": { action: "read", resource: "commission_statements" },
+  "commission/approvals": { action: "read", resource: "commission_statement_approval" },
   promotions: null,
   reports: null,
   // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
