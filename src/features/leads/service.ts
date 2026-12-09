@@ -575,10 +575,14 @@ export async function assignLead(
 export async function markLeadEnrolled(
   deps: LeadDeps,
   studentId: string,
-): Promise<{ moved: boolean }> {
+  opts?: { importJobId?: string },
+): Promise<
+  | { moved: false }
+  | { moved: true; eventId: string; fromStage: LeadStage; lostReason: LeadLostReason | null }
+> {
   const { tx } = deps;
   const [row] = await tx
-    .select({ stage: lead.stage, branchId: lead.branchId })
+    .select({ stage: lead.stage, branchId: lead.branchId, lostReason: lead.lostReason })
     .from(lead)
     .where(eq(lead.studentId, studentId))
     .for("update");
@@ -599,10 +603,69 @@ export async function markLeadEnrolled(
       automatic: true,
       memoSet: false,
       followUpChanged: false,
+      ...(opts?.importJobId ? { importJobId: opts.importJobId } : {}),
     },
     request: deps.request,
   });
-  return { moved: true };
+  return { moved: true, eventId: r.id, fromStage: row.stage, lostReason: row.lostReason };
+}
+
+/**
+ * #271: undoes markLeadEnrolled for an enrolment import (defaults row 147). Leaves the lead as it
+ * is when someone moved it after the import or the student still has an active enrolment. The
+ * lead is locked here; the caller has already locked the student where it restored it.
+ */
+export async function undoLeadEnrolled(
+  deps: LeadDeps,
+  studentId: string,
+  undo: { eventId: string; fromStage: LeadStage; lostReason: LeadLostReason | null },
+  importJobId: string,
+): Promise<
+  | { restored: true; eventId: string }
+  | { restored: false; reason: "not_found" | "moved" | "still_enrolled" }
+> {
+  const { tx } = deps;
+  const [row] = await tx
+    .select({ stage: lead.stage, branchId: lead.branchId })
+    .from(lead)
+    .where(eq(lead.studentId, studentId))
+    .for("update");
+  if (!row) return { restored: false, reason: "not_found" };
+  if (row.stage !== "enrolled") return { restored: false, reason: "moved" };
+  const [latest] = await tx
+    .select({ id: leadStageEvent.id })
+    .from(leadStageEvent)
+    .where(and(eq(leadStageEvent.studentId, studentId), eq(leadStageEvent.kind, "stage")))
+    .orderBy(desc(leadStageEvent.occurredAt), desc(leadStageEvent.id))
+    .limit(1);
+  if (!latest || latest.id !== undo.eventId) return { restored: false, reason: "moved" };
+  const [active] = await tx
+    .select({ id: enrolment.id })
+    .from(enrolment)
+    .where(and(eq(enrolment.studentId, studentId), eq(enrolment.status, "active")))
+    .limit(1);
+  if (active) return { restored: false, reason: "still_enrolled" };
+  const [r] = (await tx.execute(
+    sql`select app_lead_move(${studentId}::uuid, ${undo.fromStage}::text, ${undo.lostReason}::text, null::text) as id`,
+  )) as unknown as { id: string }[];
+  await writeAudit(tx, {
+    action: "lead.moved",
+    entityType: "student",
+    entityId: studentId,
+    branchId: row.branchId,
+    metadata: {
+      eventId: r.id,
+      fromStage: "enrolled",
+      toStage: undo.fromStage,
+      lostReason: undo.lostReason,
+      automatic: true,
+      memoSet: false,
+      followUpChanged: false,
+      importJobId,
+    },
+    request: deps.request,
+  });
+  return { restored: true, eventId: r.id };
 }
 
 // ----- reads ------------------------------------------------------------------------------------

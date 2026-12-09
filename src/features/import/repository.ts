@@ -24,7 +24,9 @@ import { auditSyncedTasks, syncOverdueFollowUpsFor } from "@/modules/records/ove
 import { relinkSessions, taughtLessonIds } from "@/features/syllabus/service";
 import { getTuitionStatus, importPayment, listEnrolmentPayments, undoImportedPayments } from "@/modules/records";
 import { todayIn } from "@/lib/format/date";
-import { type ImportKind, type LeavingReason, type PaymentMethod, type SyllabusImportMode } from "@/db/schema";
+import { markLeadEnrolled, undoLeadEnrolled } from "@/features/leads/service";
+import type { AuditRequest } from "@/lib/audit";
+import { type ImportKind, type LeadLostReason, type LeadStage, type LeavingReason, type PaymentMethod, type SyllabusImportMode } from "@/db/schema";
 import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
 import type { CheckSummary, EnrolmentStatusValue, ExistingMatch, Problem, RowAction, RowData, StudentStatusValue } from "./check";
 import type { ActiveCourse, BranchStudent } from "./enrolment-check";
@@ -72,6 +74,8 @@ export type CommitCounts = {
   enrolmentsCreated?: number;
   /** Enrolment imports: students set to enrolled. */
   enrolledCount?: number;
+  /** Enrolment imports (#271): leads moved to enrolled. */
+  leadsEnrolled?: number;
   /** Enrolment imports: enrolments saved without an agreed price. */
   pricesUnknown?: number;
   /** Syllabus imports (#91): lessons created (also in `created`) and lessons replaced. */
@@ -114,6 +118,11 @@ export type NewImportedEnrolment = {
 };
 
 /** A student's status before an enrolment import set it to enrolled (kept for undo, #31). */
+/** The lead's stage before an enrolment import moved it to enrolled, and the history row of the move (#271). */
+export type LeadUndoData = { eventId: string; fromStage: LeadStage; lostReason: LeadLostReason | null };
+export type LeadEnrolledResult = { moved: false } | ({ moved: true } & LeadUndoData);
+export type LeadRestoreResult = { restored: true; eventId: string } | { restored: false; reason: "not_found" | "moved" | "still_enrolled" };
+
 export type PreviousStudentStatus = { status: StudentStatusValue; leavingReason: LeavingReason | null; leavingNote: string | null };
 
 /** Why a record created or changed by a job blocks its undo (app_import_used_records, 0019). */
@@ -161,6 +170,9 @@ export type UndoCounts = {
   fieldsCleared: number;
   statusesRestored: number;
   rows: number;
+  /** Enrolment imports (#271): leads moved back, and leads left as they were. */
+  leadsRestored?: number;
+  leadsKept?: number;
   /** Syllabus imports (#91). */
   lessonsRemoved?: number;
   lessonsRestored?: number;
@@ -332,6 +344,13 @@ export interface ImportRepository {
    * status (unchanged when already enrolled), or null when the student is not visible.
    */
   enrolStudent(tenantId: string, studentId: string): Promise<PreviousStudentStatus | null>;
+  /**
+   * #271 (defaults row 147): moves the student's lead to enrolled like a manual enrolment (the
+   * caller has locked the student). Not moved when there is no lead or it is already enrolled.
+   */
+  markLeadEnrolled(studentId: string, importJobId: string): Promise<LeadEnrolledResult>;
+  /** #271: puts a lead the job moved back, unless it changed since (see undoLeadEnrolled). */
+  undoLeadEnrolled(studentId: string, undo: LeadUndoData, importJobId: string): Promise<LeadRestoreResult>;
 
   // Undo (#31), all in the request's one transaction, in the order of undoImport().
   /** Recent committed and undone jobs the caller can see (row-level security: their branches); `kinds` narrows them. */
@@ -713,10 +732,37 @@ export class MemoryImportRepository implements ImportRepository {
     st.status = "enrolled";
     return previous;
   }
+
+  /** Leads by student id and the latest stage-change event id (tests set them; a person's move sets a new event). */
+  leads = new Map<string, { stage: LeadStage; lostReason: LeadLostReason | null; lastEventId: string | null }>();
+  /** Calls made, in order, to check the student id ordering. */
+  leadCalls: string[] = [];
+  async markLeadEnrolled(studentId: string): Promise<LeadEnrolledResult> {
+    this.leadCalls.push(studentId);
+    const l = this.leads.get(studentId);
+    if (!l || l.stage === "enrolled") return { moved: false };
+    const eventId = crypto.randomUUID();
+    const moved: LeadEnrolledResult = { moved: true, eventId, fromStage: l.stage, lostReason: l.lostReason };
+    this.leads.set(studentId, { stage: "enrolled", lostReason: null, lastEventId: eventId });
+    return moved;
+  }
+  async undoLeadEnrolled(studentId: string, undo: LeadUndoData): Promise<LeadRestoreResult> {
+    const l = this.leads.get(studentId);
+    if (!l) return { restored: false, reason: "not_found" };
+    if (l.stage !== "enrolled" || l.lastEventId !== undo.eventId) return { restored: false, reason: "moved" };
+    if ([...this.enrolments.values()].some((e) => e.studentId === studentId && e.status === "active")) return { restored: false, reason: "still_enrolled" };
+    const eventId = crypto.randomUUID();
+    this.leads.set(studentId, { stage: undo.fromStage, lostReason: undo.lostReason, lastEventId: eventId });
+    return { restored: true, eventId };
+  }
 }
 
 export class DbImportRepository implements ImportRepository {
-  constructor(private readonly tx: Tx) {}
+  constructor(
+    private readonly tx: Tx,
+    /** For the audit entries the leads service writes (#271). */
+    private readonly request?: AuditRequest,
+  ) {}
 
   async createJob(job: NewImportJob) {
     await this.tx.insert(importJob).values({
@@ -1358,6 +1404,15 @@ export class DbImportRepository implements ImportRepository {
       if (updated.length !== 1) return null;
     }
     return current;
+  }
+
+  async markLeadEnrolled(studentId: string, importJobId: string): Promise<LeadEnrolledResult> {
+    const r = await markLeadEnrolled({ tx: this.tx, request: this.request }, studentId, { importJobId });
+    return r.moved ? { moved: true, eventId: r.eventId, fromStage: r.fromStage, lostReason: r.lostReason } : { moved: false };
+  }
+
+  async undoLeadEnrolled(studentId: string, undo: LeadUndoData, importJobId: string): Promise<LeadRestoreResult> {
+    return undoLeadEnrolled({ tx: this.tx, request: this.request }, studentId, undo, importJobId);
   }
 
   // ----- Payment imports (#87, migration 0048) --------------------------------------------------

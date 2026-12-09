@@ -139,6 +139,11 @@ export const AUDIT_METADATA_SCHEMAS = {
      * `students…`: person keys must be ids.
      */
     enrolledCount: COUNT,
+    /**
+     * Enrolment imports (#271): enquiries (leads) moved to enrolled. Not `leads…`: person keys
+     * must be ids.
+     */
+    enquiriesEnrolled: COUNT,
     /** Enrolment imports: enrolments saved without an agreed price (unknown, not 0). */
     pricesUnknown: COUNT,
     /** Syllabus imports (#91): lessons created, and the course's lessons replaced (removed). */
@@ -180,6 +185,9 @@ export const AUDIT_METADATA_SCHEMAS = {
     fieldsCleared: COUNT,
     /** Existing records whose status before the job was restored (enrolment imports). */
     statusesRestored: COUNT,
+    /** Enrolment imports (#271): enquiries moved back to their previous stage, and left as they were. */
+    enquiriesRestored: COUNT,
+    enquiriesKept: COUNT,
     /** Import rows marked undone. */
     rows: COUNT,
     /** Syllabus imports (#91): lessons the job created that were deleted, and replaced lessons put back. */
@@ -787,6 +795,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     memoSet: z.boolean(),
     /** The next follow-up date was set, changed or cleared with the move. */
     followUpChanged: z.boolean(),
+    /** The enrolment import (#271) that moved the lead, or whose undo moved it back. */
+    importJobId: z.uuid(),
   },
   "lead.list_viewed": {
     /** Leads shown on the page. */
