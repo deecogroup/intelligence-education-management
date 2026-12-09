@@ -20,6 +20,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { can, type PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { DOWN_0060 } from "./rollback-0060";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -524,6 +525,7 @@ describe("rollback of 0052 (owner role, rolled back)", () => {
     await pg
       .begin(async (tx) => {
         const before = await fns(tx);
+        await tx.unsafe(DOWN_0060); // 0060's policy calls app_can_read_finance: newest first, as `pnpm db:rollback` would
         await tx.unsafe(downSql);
         const down = await fns(tx);
         await tx.unsafe(upSql);

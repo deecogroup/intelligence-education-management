@@ -4,8 +4,9 @@
  * way down, so it is rolled back first, as `pnpm db:rollback` would (newest first). Its down
  * script refuses while commission_rule.* audit entries exist, so they are cleared first (owner
  * role, inside the test's rolled-back transaction). 0059 (lead pipeline, #108) comes after it and
- * is rolled back before it: ROLLBACK_0057 runs ROLLBACK_0059 (tests/db/rollback-0059.ts) first.
- * A test that re-applies UP_0057 to get back to the state before re-applies UP_0059 after it.
+ * is rolled back before it: ROLLBACK_0057 runs ROLLBACK_0059 (tests/db/rollback-0059.ts, which rolls
+ * 0060 back first) first. A test that re-applies UP_0057 to get back to the state before re-applies
+ * UP_0059 and UP_0060 after it.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -20,5 +21,5 @@ export const CLEAR_0057 = [
 ].join("\n");
 export const DOWN_0057 = readFileSync(path.join(DIR, "down", "0057_commission_rule_preview.sql"), "utf8");
 export const UP_0057 = readFileSync(path.join(DIR, "0057_commission_rule_preview.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0059 (entries and notes cleared), then 0057 (entries cleared). */
+/** Newest first: 0060, 0059 (entries and notes cleared), then 0057 (entries cleared). */
 export const ROLLBACK_0057 = `${ROLLBACK_0059}\n${CLEAR_0057}\n${DOWN_0057}`;
