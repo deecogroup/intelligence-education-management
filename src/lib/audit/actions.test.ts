@@ -78,7 +78,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "commission_rule.created",
         "commission_rule.ended",
         "commission_rule.deleted",
-        // 0065 (#127): renewal entries are read by the renewal readers, who are the tuition readers.
+        // 0068 (#127): renewal entries are read by the renewal readers, who are the tuition readers.
         "renewal_rule.saved",
         "renewal_rule.deleted",
         "renewal.list_viewed",
@@ -101,7 +101,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     }
   });
 
-  it("restricts every renewal action of #127 to the tuition readers (= the renewal readers; 0065)", () => {
+  it("restricts every renewal action of #127 to the tuition readers (= the renewal readers; 0068)", () => {
     const renewal = AUDIT_ACTIONS.filter((a) => a.startsWith("renewal.") || a.startsWith("renewal_rule."));
     expect(renewal).toHaveLength(10);
     for (const action of renewal) expect(auditActionCategory(action), action).toBe("tuition");

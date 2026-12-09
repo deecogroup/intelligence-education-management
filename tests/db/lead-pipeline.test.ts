@@ -17,8 +17,6 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0057 } from "./rollback-0057";
 import { DOWN_0059, UP_0059 } from "./rollback-0059";
 import { DOWN_0060, UP_0060 } from "./rollback-0060";
-import { DOWN_0061, UP_0061 } from "./rollback-0061";
-import { ROLLBACK_0065, UP_0065 } from "./rollback-0065";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -249,7 +247,7 @@ describe("rollback of 0059 (drizzle/down/0059_lead_pipeline.sql)", () => {
       await tx.unsafe(CLEAR);
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', 'lead.moved', 'student', ${seedLead(B1)})`;
-      await tx.unsafe(DOWN_0060); // newest first, as `pnpm db:rollback` would: 0060, then 0059
+      await tx.unsafe(DOWN_0060); // newest first, as `pnpm db:rollback` would: 0068, 0067, 0064, 0063, 0061, 0060, then 0059
       await tx.unsafe(DOWN_0059);
       return "ran";
     });
@@ -260,7 +258,7 @@ describe("rollback of 0059 (drizzle/down/0059_lead_pipeline.sql)", () => {
     const err = await ownerRolledBack(async (tx) => {
       await tx.unsafe(CLEAR);
       await tx`update lead set note = 'Ghi chú mẫu' where student_id = ${seedLead(B1)}`;
-      await tx.unsafe(DOWN_0060); // newest first, as `pnpm db:rollback` would: 0060, then 0059
+      await tx.unsafe(DOWN_0060); // newest first, as `pnpm db:rollback` would: 0068, 0067, 0064, 0063, 0061, 0060, then 0059
       await tx.unsafe(DOWN_0059);
       return "ran";
     });
@@ -271,9 +269,7 @@ describe("rollback of 0059 (drizzle/down/0059_lead_pipeline.sql)", () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(CLEAR); // lead.% includes 0061's lead.assigned
       const before = await state(tx);
-      await tx.unsafe(ROLLBACK_0065); // newest first, as `pnpm db:rollback` would: 0065, 0061, 0060, then 0059
-      await tx.unsafe(DOWN_0061);
-      await tx.unsafe(DOWN_0060);
+      await tx.unsafe(DOWN_0060); // newest first, as `pnpm db:rollback` would: 0068, 0067, 0064, 0063, 0061, 0060, then 0059
       await tx.unsafe(DOWN_0059);
       const down = await state(tx);
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`); // reach the CHECK, not the tenant policy
@@ -283,9 +279,7 @@ describe("rollback of 0059 (drizzle/down/0059_lead_pipeline.sql)", () => {
         .then(() => "inserted")
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(UP_0059);
-      await tx.unsafe(UP_0060);
-      await tx.unsafe(UP_0061);
-      await tx.unsafe(UP_0065);
+      await tx.unsafe(UP_0060); // 0060, 0061, 0063, 0064, 0067, then 0068
       const up = await state(tx);
       return { before, down, refused, up };
     });

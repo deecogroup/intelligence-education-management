@@ -16,9 +16,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { anonymousContext, type RequestContext, type UserContext } from "@/db/context";
 import { SEED_SYLLABUS_LESSONS, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { branchScopedTables, listTenantTables } from "./catalog";
-import { ROLLBACK_0063, UP_0063 } from "./rollback-0063";
-import { UP_0064 } from "./rollback-0064";
-import { UP_0065 } from "./rollback-0065";
+import { REAPPLY_0063, ROLLBACK_0063 } from "./rollback-0063";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -712,7 +710,7 @@ describe("rollback of 0022", () => {
         seen.linksBefore = (await tx`select count(*)::int as n from class_session where syllabus_lesson_id is not null`)[0].n;
         await tx`alter table class_session force row level security`;
         seen.before = await state();
-        await tx.unsafe(ROLLBACK_0063); // newest first (0065, 0064, then 0063): 0063's absence_conversation references absence_report
+        await tx.unsafe(ROLLBACK_0063); // newest first (0067, 0064, then 0063): 0063's absence_conversation references absence_report
         await tx.unsafe(down37);
         await tx.unsafe(down25);
         await tx.unsafe(downSql);
@@ -724,9 +722,7 @@ describe("rollback of 0022", () => {
         seen.up = await state();
         await tx.unsafe(up25);
         await tx.unsafe(up37);
-        await tx.unsafe(UP_0063);
-        await tx.unsafe(UP_0064);
-        await tx.unsafe(UP_0065);
+        await tx.unsafe(REAPPLY_0063); // 0063, 0064, 0067, then 0068
         throw new Rollback();
       });
     } catch (e) {

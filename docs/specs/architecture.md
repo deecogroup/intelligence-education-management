@@ -398,7 +398,7 @@ Notes on the hub:
 
 | Table | Scope (RLS) | Extra restriction | App grants |
 |---|---|---|---|
-| `student`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()`; on `student`, writes also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I U D |
+| `student`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()`; on `student`, writes also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`); `student.branch_id` changes only inside `app_transfer_enrolment()` (trigger `student_branch_transfer_only`, `0067`) | S I U D |
 | `import_job` | branch | `app_can_see_student_records()`; life cycle enforced by trigger `import_job_status_guard`; committed or undone jobs deleted by the owner only | S I U D |
 | `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner, the transaction that wrote it, and the undo of the import that created it (`0019`) (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
 | `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I D, U on `relationship`, `is_primary` (`0019`: a link moves only by delete and insert) |
@@ -4268,12 +4268,14 @@ on leaving** and nothing else (defaults row 152, an owner question: name or code
 - Written only by `app_student_former_branch_track()` (SECURITY DEFINER, pinned `search_path`, no
   EXECUTE for anyone), fired `AFTER UPDATE OF branch_id ON student` when the branch changes, in the
   mover's context: upserts the row at the old branch, deletes the row at the new branch (back at a
-  branch they left, the live row is visible again). Covers every way `branch_id` changes, not only
-  `app_transfer_enrolment`.
+  branch they left, the live row is visible again). Since `0067` the only way `branch_id` changes
+  is `app_transfer_enrolment` (see "Migrated: a student changes branch only by a transfer"), and
+  the copy holds the OLD code and name.
 - Read: restrictive `SELECT TO iem_app` on `app_can_read_finance(branch_id)` (owner, branch
   manager, accountant of that branch). The app has SELECT only. Sales, HR, teachers, the portal
   and jobs read nothing (`tests/db/student-former-branch.test.ts`).
-- A deleted student takes their rows (FK `ON DELETE CASCADE`). A later change of name or code at the
+- A deleted student takes their rows (FK `ON DELETE CASCADE`; since `0067` a student with a copy
+  always keeps the transfer's enrolments, so the app cannot delete them). A later change of name or code at the
   new branch does **not** reach the copy (the old branch's view is as on leaving). A future erasure
   or anonymisation feature must clear this table too.
 - Backfill: every (student, branch) where the student has an enrolment at a branch other than their
@@ -4288,9 +4290,71 @@ enrolment would still lose the name.
 **Readers.** `getCashReport` (`src/features/finance-reports/cash-service.ts`): drill-downs
 `left join student` and `left join student_former_branch` on the money row's own branch,
 `coalesce` live first; `movedAway` tells the screen not to link to a profile the user cannot open.
-The tuition ledger (`app_tuition_ledger`, `0044`) left-joins `student`, so an old-branch
-enrolment of a moved student shows there without a name; it can read the copy the same way (open
-item, not changed by `0060`).
+The tuition ledger reads the copy the same way since `0067` (`app_tuition_ledger_rows`).
+
+### Migrated: a student changes branch only by a transfer (issue #273, `drizzle/0067_student_branch_move.sql`)
+
+Journal idx 60, tag `0067_student_branch_move` (`when` 1796763000000, after
+`0064_commission_reversal_fix`; snapshot `0067_snapshot.json` chained after `0064_snapshot.json`;
+number 0062 is retired: this migration first carried it and was renumbered to 0067 so its tag sorts
+above every snapshot on main, with 0065 and 0066 claimed by other work (0065 became 0068, #127); 0061, 0063 and 0064 replace none of the functions, triggers or policies 0067 replaces, so its
+down script restores the 0044/0053/0060 bodies that are still current on main). Follow-ups of the
+#167 review. Rolled back before 0064 and after 0068 (renewal audit actions, #127, idx 61):
+`ROLLBACK_0067` in `tests/db/rollback-0067.ts` runs `ROLLBACK_0068`, then `DOWN_0067`, and
+`REAPPLY_0067` re-applies `UP_0067`, then `UP_0068`; `ROLLBACK_0064` in `tests/db/rollback-0064.ts`
+runs `ROLLBACK_0067` before 0064's down and `REAPPLY_0064` re-applies `REAPPLY_0067` after
+`UP_0064`; `ROLLBACK_0063` / `REAPPLY_0063`, `ROLLBACK_0061` / `REAPPLY_0061`,
+`DOWN_0060` / `UP_0060` (`tests/db/rollback-0060.ts`) and so `ROLLBACK_0059` and every older
+chain include them (`UP_0060_ALONE` for a test that skips 0052/0053 on the way back).
+
+**Problem.** `iem_app` could `UPDATE student.branch_id` wherever `app_can_write_student_records`
+held (owner, branch manager, sales, at both branches through the row policy), moving the student
+while their enrolments, money, lead and messages stayed at the old branch (defaults row 39: to
+study at another branch the student is transferred).
+
+**Decision.**
+
+- Trigger `student_branch_transfer_only` (`BEFORE UPDATE ON student`, `WHEN` the branch changes;
+  function `app_student_branch_transfer_only()`, SECURITY INVOKER, pinned `search_path`) refuses
+  the change (42501, constraint `student_branch_transfer_only`) unless **both** hold:
+  `current_user` is the owner of `student` (the migration owner: the change runs inside a SECURITY
+  DEFINER function, or an owner session), and the transaction-local marker
+  `app.student_branch_move` names this student. Only `app_transfer_enrolment()` sets the marker,
+  just before its `UPDATE`, and clears it just after. The app role can set the marker itself but is
+  never the table owner; no other definer writes `student.branch_id`. Fail closed: a lead (no
+  enrolment) cannot change branch either (owner question below).
+- Not chosen: a column grant (`REVOKE UPDATE (branch_id)`): every later column of `student` would
+  need its own grant, and the definer path would be no tighter.
+- No app path changed: the student form has no branch field after creation, imports and the other
+  services insert students or update other columns only. The transfer service
+  (`src/modules/records/transfers.ts`) moves the lead after the definer, as before.
+- `app_student_former_branch_track()` copies `OLD.student_code` / `OLD.full_name` (as on
+  leaving): with `NEW`, one `UPDATE` that renamed and moved planted, at the branch left, a name the
+  student never had there.
+- `app_tuition_ledger_rows()` (`0044`; `app_tuition_ledger` and `_totals` read it) left-joins
+  `student_former_branch` on the enrolment's branch, live row first (`coalesce`), for the code,
+  the name and the sort key. Read under that table's policy (SECURITY INVOKER): the owner, branch
+  managers and accountants of the old branch see the name; sales of that branch, who read the
+  ledger, still get none. The row still links to the enrolment page, which answers not-found for a
+  user who cannot see the student (as before).
+- Index `transfer_amount_tenant_branch_on_idx (tenant_id, branch_id, transfer_on)` for the cash
+  report's transfers per branch and month (#167).
+- Seed: per center, two more students (one per branch, nothing paid) are moved to the other branch
+  by `app_transfer_enrolment()` itself (`week4.moves`; old price released in full, nothing
+  carried); the seed no longer writes `student_former_branch`. Tests that compare the database
+  with the seed use `studentsAfterMoves` (`scripts/db/seed-data.mts`) and `enrolmentsAfterMoves`
+  (`tests/db/seed-moves.ts`: the transfer creates the new enrolment, so its id is not fixed).
+
+**Tests.** `tests/db/student-branch-move.test.ts` (as `iem_app`: owner, branch manager and sales
+refused, even with the marker set and in one rename-and-move `UPDATE`; tenant B; the transfer
+moves the student, keeps OLD values and clears the marker; the owner role with the marker keeps
+OLD values; the seed's copies are all explained by branch transfers; the ledger names a moved
+student for the old branch's finance roles only; rollback round trip restoring the exact previous
+bodies). `tests/db/branch-isolation.test.ts` counts the guard's refusal as the `student` move check.
+
+**Rollback.** `drizzle/down/0067_student_branch_move.sql` drops the trigger, its function and the
+index and restores the bodies of `app_transfer_enrolment` (`0053`), `app_student_former_branch_track`
+(`0060`) and `app_tuition_ledger_rows` (`0044`). No data changes.
 
 ### Migrated: lead assignment (issue #109, `drizzle/0061_lead_assigned_audit.sql`)
 
@@ -4301,9 +4365,9 @@ not touch `audit_log`). Hand-written: header comment only. `app_audit_action_cat
 unchanged (`lead.assigned` carries ids, a mode and a flag: not restricted). Rollback
 `drizzle/down/0061_lead_assigned_audit.sql` refuses while `audit_log` holds a `lead.assigned`
 entry, then restores 0060's action list (= 0059's) verbatim. Rolling back 0060 or older in a test
-rolls 0061 back first (`ROLLBACK_0061` in `tests/db/rollback-0061.ts`; `ROLLBACK_0059` runs it,
-then `DOWN_0060`, then 0059's down, so every older chain does too; a test that re-applies
-`UP_0059` re-applies `UP_0060` and then `UP_0061` after it).
+rolls 0068, 0067 and then 0061 back first (`ROLLBACK_0061` in `tests/db/rollback-0061.ts`, run by
+`DOWN_0060`; `ROLLBACK_0059` runs `DOWN_0060`, then 0059's down, so every older chain does too;
+a test that re-applies `UP_0059` re-applies `UP_0060`, which is 0060, 0061, 0063, 0064, 0067, then 0068).
 Tested in `tests/db/lead-assignment-schema.test.ts` (audit action, can() against `app_lead_assign` for all six roles, rollback).
 
 **The database layer is 0051's** (see "Migrated: leads, lead sources and promotions"):
@@ -4335,7 +4399,7 @@ branch; keys avoid "lead" and "note"):
 
 | Action | Metadata |
 |---|---|
-| `lead.assigned` | `eventId` (the `lead_stage_event` row of kind `assignment`), `fromUserId` \| null, `toUserId` \| null, `mode` `manual` \| `round_robin` \| `take`, `memoSet` |
+| `lead.assigned` | `eventId` (the `lead_stage_event` row of kind `assignment`), `fromUserId` \| null, `toUserId` \| null, `mode` `manual` \| `round_robin` \| `take` \| `transfer` (a branch transfer cleared a salesperson who does not work at the new branch, #277), `memoSet` |
 
 `lead.created` gains `assignment` (`self` \| `chosen` \| `round_robin` \| `none`), and its
 `assignedUserId` is the final value (after the round-robin). Both are in the allowlist
@@ -4714,25 +4778,28 @@ raw input parsed with zod, returns `Result<T>`. Reads run in the user's own tran
   once the job ran (helper calling `accrueCommissionTenant`); the owner sees an unassigned payment;
   teacher and HR get the 403 page and no nav entry; 375 and 1280 px.
 
-### Migrated: renewal list and renewal rules (issue #127, `drizzle/0065_renewal_audit.sql`)
+### Migrated: renewal list and renewal rules (issue #127, `drizzle/0068_renewal_audit.sql`)
 
-Journal idx 60, tag `0065_renewal_audit` (`when` 1796761000000, after
-`0064_commission_reversal_fix`; snapshot `0065_snapshot.json` chained after `0064_snapshot.json`).
-0064 touches neither the audit action list nor `app_audit_action_category`, so both are 0063's plus
-the renewal actions. 0062 is claimed by another branch: if it merges later, it rechains its journal
-entry and snapshot after this one and regenerates the audit action list as the union of both (the
-list is generated from `AUDIT_ACTIONS`). Drizzle-visible: the audit action list (0063's = 0061's, plus the
-ten renewal actions below). Hand-written: `app_audit_action_category` puts the ten actions in the
-`tuition` family. **No renewal table, column, policy or function changes**: the database layer is
-0063's (see "Migrated: make-up credits, renewals, ..." above), and the list reads it directly under
-row security. Rollback `drizzle/down/0065_renewal_audit.sql` refuses while `audit_log` holds a
-`renewal.*` / `renewal_rule.*` entry, then restores 0057's category function and 0063's action
-list verbatim (= 0064's). It does not depend on 0063 or 0064. Rolling back 0064 or older in a test
-rolls 0065 back first (`ROLLBACK_0065` in `tests/db/rollback-0065.ts`; `ROLLBACK_0064` runs it,
-`ROLLBACK_0063` runs `ROLLBACK_0064` and `ROLLBACK_0061` runs `ROLLBACK_0063`, so every older chain
-does too; a test that re-applies `UP_0061` re-applies `UP_0063`, `UP_0064`, then `UP_0065`). Tested in `tests/db/renewal-audit-schema.test.ts` (actions and
-category, audit visibility = renewal visibility for all six roles, map vs 0063 helpers and
-`renewal_guard` for all six roles, rollback).
+Journal idx 61, tag `0068_renewal_audit` (`when` 1796764000000, after `0067_student_branch_move`;
+snapshot `0068_snapshot.json` chained after `0067_snapshot.json`). This migration first carried
+number 0065 and was renumbered to 0068 so its tag sorts above every snapshot on main (0065 is
+retired). 0063, 0064 and 0067 touch neither the audit action list nor `app_audit_action_category`,
+so both are 0061's (list) and 0057's (categories) plus the renewal actions. A later migration that
+changes either rechains after this one and regenerates the audit action list as the union of both
+(the list is generated from `AUDIT_ACTIONS`). Drizzle-visible: the audit action list (0067's =
+0061's, plus the ten renewal actions below). Hand-written: `app_audit_action_category` puts the ten
+actions in the `tuition` family. **No renewal table, column, policy or function changes**: the
+database layer is 0063's (see "Migrated: make-up credits, renewals, ..." above), and the list reads
+it directly under row security. Rollback `drizzle/down/0068_renewal_audit.sql` refuses while
+`audit_log` holds a `renewal.*` / `renewal_rule.*` entry, then restores 0057's category function and
+0067's action list verbatim (= 0061's). It does not depend on 0063, 0064 or 0067. Rolling back 0067
+or older in a test rolls 0068 back first (`ROLLBACK_0068` in `tests/db/rollback-0068.ts`, which
+clears the renewal entries; `ROLLBACK_0067` in `tests/db/rollback-0067.ts` runs it before
+`DOWN_0067` and `REAPPLY_0067` re-applies `UP_0068` after `UP_0067`; `ROLLBACK_0064` /
+`REAPPLY_0064` fold those in, so `ROLLBACK_0063`, `ROLLBACK_0061`, `DOWN_0060` / `UP_0060`,
+`ROLLBACK_0059` and every older chain do too). Tested in `tests/db/renewal-audit-schema.test.ts`
+(actions and category, audit visibility = renewal visibility for all six roles, map vs 0063 helpers
+and `renewal_guard` for all six roles, rollback).
 
 **Audit** (entity type `renewal` or `renewal_rule`, both added to `AUDIT_ENTITY_TYPES`;
 `branchId` = the row's branch). All ten are `tuition`-restricted: its readers
@@ -4968,7 +5035,13 @@ the course page; HR gets 403.
   branch). Unassign first (`app_lead_assign(student, null)`) when the salesperson does not work
   at the new branch (`lead_assignee` is re-checked on a branch change). History rows have no
   branch and follow the lead. Nothing forces the lead to move with the student: the transfer
-  contract must include this step and its test.
+  contract must include this step and its test. Implemented in `transferEnrolment`
+  (`src/modules/records/transfers.ts`, #122; #277): a salesperson who passes
+  `app_lead_assignee_ok` at the new branch keeps the lead; otherwise the lead becomes unassigned
+  at the new branch, not shared out in turn (defaults row 157), with its history row, a
+  `lead.assigned` entry (`mode` `transfer`, at the new branch) and `enquiryUnassigned: true` on
+  both `enrolment.transferred` entries. A direct call of `app_transfer_enrolment()` (the seed)
+  does not move a lead: the seed moves only students without one.
 
 - **Absence reports follow the student's home branch** (`0022`): after a transfer, staff limited to
   the old class's branch do not see the excused pre-fill (the `system` actor does). Revisit with the

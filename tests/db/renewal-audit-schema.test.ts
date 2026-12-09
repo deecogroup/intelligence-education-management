@@ -1,7 +1,7 @@
-// Renewal list schema (issue #127, drizzle/0065_renewal_audit.sql): the ten renewal audit actions,
+// Renewal list schema (issue #127, drizzle/0068_renewal_audit.sql): the ten renewal audit actions,
 // their `tuition` audit category (read by exactly the renewal readers), the permission map's
 // `renewals`, `renewal_rules` and `renewal_management` entries against the 0063 renewal helpers
-// and renewal_guard for all six roles, and the rollback of 0065. Runs as the APP role (iem_app)
+// and renewal_guard for all six roles, and the rollback of 0068. Runs as the APP role (iem_app)
 // against the seed (scripts/db/seed-data.mts): tenant A, the branch manager works at branch 1,
 // sales at branch 2, accountant, HR and teacher at both. Every case rolls back.
 import { sql } from "drizzle-orm";
@@ -16,10 +16,7 @@ import { can } from "@/lib/permissions";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0059, UP_0059 } from "./rollback-0059";
 import { UP_0060 } from "./rollback-0060";
-import { UP_0061 } from "./rollback-0061";
-import { UP_0063 } from "./rollback-0063";
-import { UP_0064 } from "./rollback-0064";
-import { DOWN_0065, ROLLBACK_0065, UP_0065 } from "./rollback-0065";
+import { DOWN_0068, ROLLBACK_0068, UP_0068 } from "./rollback-0068";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -88,7 +85,7 @@ async function attempt(tx: Tx, q: ReturnType<typeof sql>): Promise<number | PgFa
   }
 }
 
-describe("renewal audit actions (0065)", () => {
+describe("renewal audit actions (0068)", () => {
   it("AUDIT_ACTIONS lists the ten renewal actions", () => {
     expect(AUDIT_ACTIONS.filter((a) => a.startsWith("renewal"))).toEqual([...RENEWAL_ACTIONS]);
   });
@@ -171,7 +168,7 @@ describe("permission map `renewals`, `renewal_rules`, `renewal_management` and t
 
 // ===== Rollback ==================================================================================
 
-describe("rollback of 0065 (drizzle/down/0065_renewal_audit.sql)", () => {
+describe("rollback of 0068 (drizzle/down/0068_renewal_audit.sql)", () => {
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     let out: T | Error = new Error("not run");
@@ -206,17 +203,17 @@ describe("rollback of 0065 (drizzle/down/0065_renewal_audit.sql)", () => {
       await tx.unsafe(CLEAR);
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', ${action}, 'renewal', ${crypto.randomUUID()})`;
-      await tx.unsafe(DOWN_0065);
+      await tx.unsafe(DOWN_0068);
       return "ran";
     });
-    expect((err as Error).message).toMatch(/audit_log has renewal entries; remove them by hand before rolling back 0065/);
+    expect((err as Error).message).toMatch(/audit_log has renewal entries; remove them by hand before rolling back 0068/);
   });
 
-  it("restores 0063's action list and 0057's categories, and the up file restores 0065's", async () => {
+  it("restores 0067's action list (= 0061's) and 0057's categories, and the up file restores 0068's", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(CLEAR);
       const before = await state(tx);
-      await tx.unsafe(DOWN_0065);
+      await tx.unsafe(DOWN_0068);
       const down = await state(tx);
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`); // reach the CHECK, not the tenant policy
       const refused = await tx
@@ -224,7 +221,7 @@ describe("rollback of 0065 (drizzle/down/0065_renewal_audit.sql)", () => {
                               values (${A.id}, 'system', 'renewal.contacted', 'renewal', 'x')`)
         .then(() => "inserted")
         .catch((e: { constraint_name?: string }) => e.constraint_name);
-      await tx.unsafe(UP_0065);
+      await tx.unsafe(UP_0068);
       return { before, down, refused, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -237,7 +234,7 @@ describe("rollback of 0065 (drizzle/down/0065_renewal_audit.sql)", () => {
     expect(out.up).toEqual(out.before);
   });
 
-  it("rolling back 0059 rolls 0065 back first (ROLLBACK_0059 via ROLLBACK_0061, ROLLBACK_0063 and ROLLBACK_0064), and re-applying restores the state", async () => {
+  it("rolling back 0059 rolls 0068 back first (ROLLBACK_0059 via ROLLBACK_0061, ROLLBACK_0063, ROLLBACK_0064 and ROLLBACK_0067), and re-applying restores the state", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx`alter table audit_log no force row level security`;
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
@@ -246,11 +243,7 @@ describe("rollback of 0065 (drizzle/down/0065_renewal_audit.sql)", () => {
       await tx.unsafe(ROLLBACK_0059);
       const down = await state(tx);
       await tx.unsafe(UP_0059);
-      await tx.unsafe(UP_0060);
-      await tx.unsafe(UP_0061);
-      await tx.unsafe(UP_0063);
-      await tx.unsafe(UP_0064);
-      await tx.unsafe(UP_0065);
+      await tx.unsafe(UP_0060); // 0060, 0061, 0063, 0064, 0067, then 0068
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -259,12 +252,12 @@ describe("rollback of 0065 (drizzle/down/0065_renewal_audit.sql)", () => {
     expect(out.up).toEqual(out.before);
   });
 
-  it("ROLLBACK_0065 clears the renewal entries and leaves 0063's list", async () => {
+  it("ROLLBACK_0068 clears the renewal entries and leaves 0067's list (= 0061's)", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx`alter table audit_log no force row level security`;
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', 'renewal_rule.deleted', 'renewal_rule', ${crypto.randomUUID()})`;
-      await tx.unsafe(ROLLBACK_0065);
+      await tx.unsafe(ROLLBACK_0068);
       const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from audit_log where action like 'renewal%'`;
       return { n, down: await state(tx) };
     });

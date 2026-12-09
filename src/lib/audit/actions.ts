@@ -402,7 +402,7 @@ export const AUDIT_ACTIONS = [
    * (`eventId`, the lead_stage_event of kind `assignment`).
    */
   "lead.assigned",
-  // Renewals (#127, migration 0065). Entity = the `renewal` (or the `renewal_rule`), branch = its
+  // Renewals (#127, migration 0068). Entity = the `renewal` (or the `renewal_rule`), branch = its
   // branch. Metadata: ids, enums, dates, thresholds and flags; never names, phones or note text.
   // Restricted as `tuition`: its readers (owner, branch manager, accountant and sales of the
   // branch) are exactly the renewal readers (app_can_read_renewal), so HR and teachers, who read
@@ -485,7 +485,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "commission_rule.created": "commission",
   "commission_rule.ended": "commission",
   "commission_rule.deleted": "commission",
-  // Renewals (migration 0065): the tuition readers are exactly the renewal readers.
+  // Renewals (migration 0068): the tuition readers are exactly the renewal readers.
   "renewal_rule.saved": "tuition",
   "renewal_rule.deleted": "tuition",
   "renewal.list_viewed": "tuition",

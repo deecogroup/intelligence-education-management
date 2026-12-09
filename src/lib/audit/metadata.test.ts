@@ -336,6 +336,7 @@ describe("lead assignment metadata (issue #109)", () => {
       ["lead.assigned", { eventId: id, fromUserId: id, toUserId: null, mode: "manual", memoSet: false }],
       ["lead.assigned", { eventId: id, fromUserId: null, toUserId: id2, mode: "round_robin", memoSet: false }],
       ["lead.assigned", { eventId: id, fromUserId: null, toUserId: id2, mode: "take", memoSet: false }],
+      ["lead.assigned", { eventId: id, fromUserId: id, toUserId: null, mode: "transfer", memoSet: false }],
       ["lead.created", { stage: "enquiry", sourceId: null, assignedUserId: id2, followUpSet: false, memoSet: false, assignment: "round_robin" }],
       ["lead.created", { stage: "enquiry", sourceId: null, assignedUserId: id2, followUpSet: false, memoSet: false, assignment: "self" }],
       ["lead.created", { stage: "enquiry", sourceId: null, assignedUserId: id2, followUpSet: false, memoSet: false, assignment: "chosen" }],
