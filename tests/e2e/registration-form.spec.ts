@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
+import { uniqueFakePhone } from "./fake-phone";
 import {
   addGuardiansTo,
   auditEntriesTagged,
@@ -88,10 +89,9 @@ async function make(
             : undefined,
       });
   fixtures.push(f);
-  const n = String(Math.floor(Math.random() * 90000) + 10000); // 0100 + 5 digits + 1: fake, unique per fixture
   await addGuardiansTo(A, f.studentId, [
-    { fullName: `Phụ Huynh Mẫu ${tag}`, phone: `0100${n}1`, relationship: "mother", isPrimary: true },
-    { fullName: `Phụ Huynh Mẫu Hai ${tag}`, phone: `0100${n}2`, relationship: "father", isPrimary: false },
+    { fullName: `Phụ Huynh Mẫu ${tag}`, phone: uniqueFakePhone(), relationship: "mother", isPrimary: true },
+    { fullName: `Phụ Huynh Mẫu Hai ${tag}`, phone: uniqueFakePhone(), relationship: "father", isPrimary: false },
   ]);
   return { f, name, course, price, tag };
 }

@@ -17,6 +17,7 @@ import {
   seedUser,
 } from "./db";
 import { signIn } from "./sign-in";
+import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #109: new leads are shared out round-robin, managers reassign from a card, sales only take
 // unassigned leads, leads of staff who left show under "unassigned" with a "has left" badge, and
@@ -29,7 +30,7 @@ const isPhone = (info: TestInfo) => info.project.name === "phone";
 const SHOTS = process.env.LEAD_SHOTS_DIR;
 const seedSales = seedUser(A, "sales");
 
-const freshPhone = () => `0100${String(900000 + Math.floor(Math.random() * 99999)).padStart(6, "0")}`;
+const freshPhone = uniqueFakePhone;
 const stamp = (info: TestInfo) => `${info.project.name} ${Date.now() % 1000000}`;
 
 async function shot(page: Page, info: TestInfo, name: string, opts: { fullPage?: boolean } = {}) {

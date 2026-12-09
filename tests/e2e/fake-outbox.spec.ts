@@ -1,13 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
+import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #42: one-time codes go through the fake channel into a dev-only outbox that tests
 // read. The web server runs with DEPLOY_ENV=test (playwright.config.ts). Tests run in
 // parallel against one server, so each uses its own fake number and reads only its entries.
-
-function uniqueFakePhone(): string {
-  return `0100${String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0")}`;
-}
 
 async function sendTestCode(page: Page, phone: string) {
   await page.getByLabel("Số điện thoại").fill(phone);

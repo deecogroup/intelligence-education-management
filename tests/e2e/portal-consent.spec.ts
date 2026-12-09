@@ -2,12 +2,13 @@ import { expect, test, type Page } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { PORTAL_COOKIE, readCodeFromOutbox, requestPortalCode, submitPortalCode } from "./portal";
 import { randomTestIp, signIn } from "./sign-in";
+import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #45: a parent confirms consent at first portal sign-in (FEATURE_PORTAL_CONSENT=on in
 // playwright.config.ts). Each test makes its own family through the staff form with a fresh fake
 // phone (0100 9xx xxx), so it starts with no consent and the seed stays as other specs expect.
 
-const freshPhone = () => `0100${String(900000 + Math.floor(Math.random() * 99999)).padStart(6, "0")}`;
+const freshPhone = uniqueFakePhone;
 
 async function newFamily(page: Page, baseURL: string | undefined): Promise<{ name: string; phone: string; profile: string }> {
   const name = `Học Viên Đồng Ý ${Date.now() % 100000} (Mẫu)`;
