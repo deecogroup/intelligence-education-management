@@ -27,7 +27,7 @@ import { REAPPLY_0089, ROLLBACK_0089 } from "./rollback-0089";
 import { REAPPLY_0090, ROLLBACK_0090 } from "./rollback-0090";
 import { CLEAR_0092, DOWN_0092, REAPPLY_0092, ROLLBACK_0092, UP_0092 } from "./rollback-0092";
 import { ACTIONS_0093, CLEAR_0093, DOWN_0093, REAPPLY_0093, ROLLBACK_0093, UP_0093 } from "./rollback-0093";
-import { REAPPLY_0095, ROLLBACK_0095 } from "./rollback-0095";
+import { REAPPLY_0094, ROLLBACK_0094 } from "./rollback-0094";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -583,16 +583,16 @@ describe("rollback of 0093 (drizzle/down/0093_pay_statement_build.sql)", () => {
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await insertEntry(tx);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
-      const latest = await state(tx);
-      // 0095 (#143) is newer: rolled back first, so DOWN_0093 runs on 0093's own state.
-      await tx.unsafe(ROLLBACK_0095);
       const before = await state(tx);
+      // 0094 (#154) and 0095 (#143) are newer: rolled back first (ROLLBACK_0094 runs ROLLBACK_0095
+      // first), re-applied last (REAPPLY_0094 ends with REAPPLY_0095).
+      await tx.unsafe(ROLLBACK_0094);
       await tx.unsafe(CLEAR_0093);
       await tx.unsafe(DOWN_0093);
       const down = await state(tx);
       await tx.unsafe(UP_0093);
+      await tx.unsafe(REAPPLY_0094);
       const up = await state(tx);
-      await tx.unsafe(REAPPLY_0095);
       await tx.unsafe(ROLLBACK_0093);
       const again = await state(tx);
       await tx.unsafe(REAPPLY_0093);
@@ -608,13 +608,13 @@ describe("rollback of 0093 (drizzle/down/0093_pay_statement_build.sql)", () => {
       await tx.unsafe(ROLLBACK_0087);
       const at0086 = await state(tx);
       await tx.unsafe(REAPPLY_0087);
-      return { latest, before, down, up, again, at0090, at0089, at0087, at0086, last: await state(tx) };
+      return { before, down, up, again, at0090, at0089, at0087, at0086, last: await state(tx) };
     });
     if (out instanceof Error) throw out;
     expect(out.before).toMatchObject({ fns: 1, cat: "pay", rate: "pay", statements: 1 });
     expect(out.before.actions).toContain("'pay_statement.discarded'");
-    expect(out.before.actions).not.toContain("pay_statement.approved");
-    expect(out.latest.actions).toContain("'pay_statement.approved'");
+    expect(out.before.actions).toContain("'pay_statement.approved'");
+    expect(out.before.actions).toContain("'trial.booked'");
     expect(out.down).toMatchObject({ fns: 0, cat: null, rate: "pay", statements: 1 });
     expect(out.down.actions).not.toContain("pay_statement.");
     expect(out.down.actions).not.toContain("payroll_period.");
@@ -631,10 +631,13 @@ describe("rollback of 0093 (drizzle/down/0093_pay_statement_build.sql)", () => {
     expect(out.at0089.actions).toContain("'pay_rate.deleted'");
     expect(out.at0087).toMatchObject({ fns: 0, cat: null, rate: null, statements: 1 });
     expect(out.at0086).toMatchObject({ fns: 0, cat: null, rate: null, statements: 0 });
-    expect(out.last).toEqual(out.latest);
+    expect(out.last).toEqual(out.before);
   });
 
   it("is chained newest first: ROLLBACK_0092 starts with ROLLBACK_0093 and REAPPLY_0092 ends with REAPPLY_0093, and every older chain inherits it", () => {
+    // 0094 (#154) is newer still: ROLLBACK_0093 runs it first, REAPPLY_0093 re-applies it last.
+    expect(ROLLBACK_0093).toBe(`${ROLLBACK_0094}\n${CLEAR_0093}\n${DOWN_0093}`);
+    expect(REAPPLY_0093).toBe(`${UP_0093}\n${REAPPLY_0094}`);
     expect(ROLLBACK_0092).toBe(`${ROLLBACK_0093}\n${CLEAR_0092}\n${DOWN_0092}`);
     expect(REAPPLY_0092).toBe(`${UP_0092}\n${REAPPLY_0093}`);
     expect(ROLLBACK_0090.startsWith(`${ROLLBACK_0093}\n`)).toBe(true);

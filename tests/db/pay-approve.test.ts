@@ -24,6 +24,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0087, ROLLBACK_0087 } from "./rollback-0087";
 import { REAPPLY_0092, ROLLBACK_0092 } from "./rollback-0092";
 import { CLEAR_0093, DOWN_0093, REAPPLY_0093, ROLLBACK_0093 } from "./rollback-0093";
+import { CLEAR_0094, DOWN_0094, REAPPLY_0094, ROLLBACK_0094, UP_0094 } from "./rollback-0094";
 import { ACTIONS_0095, CLEAR_0095, DOWN_0095, REAPPLY_0095, ROLLBACK_0095, UP_0095 } from "./rollback-0095";
 
 const [A, B] = SEED_TENANTS;
@@ -566,7 +567,7 @@ describe("rollback of 0095 (drizzle/down/0095_pay_statement_approve.sql)", () =>
     expect((err as Error).message).toMatch(/audit_log has pay statement approval, adjustment or export entries; remove them by hand before rolling back 0095/);
   });
 
-  it("drops the approve function, restores 0087's guard, 0093's list and category; the up file restores them; older chains roll 0095 back first", async () => {
+  it("drops the approve function, restores 0087's guard, 0094's list and 0093's category; the up file restores them; older chains roll 0095 back first", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await insertEntry(tx);
@@ -581,6 +582,9 @@ describe("rollback of 0095 (drizzle/down/0095_pay_statement_approve.sql)", () =>
       await tx.unsafe(ROLLBACK_0095);
       const again = await state(tx);
       await tx.unsafe(REAPPLY_0095);
+      await tx.unsafe(ROLLBACK_0094);
+      const at0093 = await state(tx);
+      await tx.unsafe(REAPPLY_0094);
       await tx.unsafe(ROLLBACK_0093);
       const at0092 = await state(tx);
       await tx.unsafe(REAPPLY_0093);
@@ -589,7 +593,7 @@ describe("rollback of 0095 (drizzle/down/0095_pay_statement_approve.sql)", () =>
       await tx.unsafe(ROLLBACK_0087);
       const at0086 = await state(tx);
       await tx.unsafe(REAPPLY_0087);
-      return { before, down, guard0087, up, again, at0092, at0086, last: await state(tx) };
+      return { before, down, guard0087, up, again, at0093, at0092, at0086, last: await state(tx) };
     });
     if (out instanceof Error) throw out;
     expect(out.before).toMatchObject({ fns: 1, cat: "pay", built: "pay" });
@@ -597,16 +601,24 @@ describe("rollback of 0095 (drizzle/down/0095_pay_statement_approve.sql)", () =>
     expect(out.down).toMatchObject({ fns: 0, cat: null, built: "pay", guard: out.guard0087 });
     expect(out.down.actions).not.toContain("pay_statement.approved");
     expect(out.down.actions).toContain("'pay_statement.discarded'");
+    // 0094 (#154, trial lessons) is older: its actions stay.
+    expect(out.down.actions).toContain("'trial.cancelled'");
     expect(out.before.guard).not.toBe(out.guard0087);
     expect(out.up).toEqual(out.before);
     expect(out.again).toEqual(out.down);
+    expect(out.at0093).toMatchObject({ fns: 0, cat: null, built: "pay", guard: out.guard0087 });
+    expect(out.at0093.actions).not.toContain("trial.");
+    expect(out.at0093.actions).toContain("'pay_statement.discarded'");
     expect(out.at0092).toMatchObject({ fns: 0, cat: null, built: null });
     expect(out.at0086).toMatchObject({ fns: 0, cat: null, built: null });
     expect(out.last).toEqual(out.before);
   });
 
-  it("is chained newest first: ROLLBACK_0093 starts with ROLLBACK_0095 and REAPPLY_0093 ends with REAPPLY_0095, and every older chain inherits it", () => {
-    expect(ROLLBACK_0093).toBe(`${ROLLBACK_0095}\n${CLEAR_0093}\n${DOWN_0093}`);
+  it("is chained newest first: ROLLBACK_0094 starts with ROLLBACK_0095 and REAPPLY_0094 ends with REAPPLY_0095, and every older chain inherits it", () => {
+    expect(ROLLBACK_0094).toBe(`${ROLLBACK_0095}\n${CLEAR_0094}\n${DOWN_0094}`);
+    expect(REAPPLY_0094).toBe(`${UP_0094}\n${REAPPLY_0095}`);
+    expect(ROLLBACK_0093).toBe(`${ROLLBACK_0094}\n${CLEAR_0093}\n${DOWN_0093}`);
+    expect(ROLLBACK_0093.startsWith(`${ROLLBACK_0095}\n`)).toBe(true);
     expect(REAPPLY_0093.endsWith(`\n${REAPPLY_0095}`)).toBe(true);
     expect(ROLLBACK_0092.startsWith(`${ROLLBACK_0095}\n`)).toBe(true);
     expect(REAPPLY_0092.endsWith(`\n${REAPPLY_0095}`)).toBe(true);

@@ -4,6 +4,7 @@ import { CheckCheckIcon, MessageSquarePlusIcon, RotateCwIcon } from "lucide-reac
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useMemo, useRef, useState, useTransition } from "react";
+import { TrialTag } from "@/components/trial-tag";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -278,6 +279,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                     <span className="flex min-w-0 flex-col">
                       <span className="font-medium break-words" id={`${ids}-name-${i}`}>
                         {r.fullName}
+                        {r.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
                       </span>
                       <span className="text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
                       {missing && <span className="text-xs font-medium text-destructive">{t("unmarkedRow")}</span>}
@@ -560,7 +562,10 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
               {sheet.rows.map((r, i) => (
                 <TableRow key={r.studentId} data-student-id={r.studentId} data-status={r.status ?? "unmarked"}>
                   <TableCell className="text-right tabular-nums">{i + 1}</TableCell>
-                  <TableCell className="font-medium">{r.fullName}</TableCell>
+                  <TableCell className="font-medium">
+                    {r.fullName}
+                    {r.tag === "trial" && <TrialTag className="ml-2" />}
+                  </TableCell>
                   <TableCell className="tabular-nums">{r.studentCode}</TableCell>
                   <TableCell>{r.status ? <Badge variant={BADGE[r.status]}>{t(`status.${r.status}`)}</Badge> : <span className="text-muted-foreground">{t("notRecorded")}</span>}</TableCell>
                   {sheet.notesVisible && <TableCell className="break-words whitespace-normal">{r.note ?? ""}</TableCell>}
@@ -572,7 +577,10 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
             {sheet.rows.map((r) => (
               <li key={r.studentId} className="flex flex-col gap-1 p-3 text-sm" data-student-card={r.studentId}>
                 <div className="flex items-start justify-between gap-2">
-                  <span className="min-w-0 font-medium break-words">{r.fullName}</span>
+                  <span className="min-w-0 font-medium break-words">
+                    {r.fullName}
+                    {r.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
+                  </span>
                   {r.status ? <Badge variant={BADGE[r.status]}>{t(`status.${r.status}`)}</Badge> : <span className="text-muted-foreground">{t("notRecorded")}</span>}
                 </div>
                 <span className="text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>

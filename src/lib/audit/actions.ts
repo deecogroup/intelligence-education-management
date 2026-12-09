@@ -553,6 +553,16 @@ export const AUDIT_ACTIONS = [
   "pay_statement.rebuilt",
   /** A draft was discarded: by a recalculation that left it with no line, or by HR, an accountant or the owner. */
   "pay_statement.discarded",
+  // Trial lessons (#154, migration 0094). Entity = the trial place (`class_enrolment`, tag
+  // `trial`), branch = the class's. Metadata: ids, the local day, the session's UTC start, the
+  // stage move and the confirmation outcome; never a name, a phone or free text. Keys avoid
+  // "lead", "note", "session" and "message" (the sanitiser drops them). Not restricted. The
+  // trial's completion is not an entry of its own: attendance.recorded and the automatic
+  // lead.moved (metadata.trialPlaceId) record it.
+  /** Owner, branch manager or sales booked a lead into a real session as a trial (#154 AC1). */
+  "trial.booked",
+  /** A trial place without attendance was cancelled (the row is deleted; this entry keeps it). */
+  "trial.cancelled",
   // Reviewing, approving and exporting pay statements (#143, migration 0095). Entity = the
   // `pay_statement` (a period export: the `payroll_period`), branch = the statement's branch (a
   // period export writes one entry per branch in the file, like ledger.exported). Metadata: ids,
@@ -766,7 +776,17 @@ export type ClashOverrideReasonCode = (typeof CLASH_OVERRIDE_REASON_CODES)[numbe
 export const OVERRIDABLE_CLASH_KINDS = ["teacher", "student"] as const;
 
 /** What the override was given with (`class.clash_overridden` metadata.via; TypeScript only, later stories add values). */
-export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated"] as const;
+export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked"] as const;
+
+/**
+ * What happened to the family's confirmation when a trial was booked (`trial.booked`
+ * metadata.confirmation, #154 AC3): `queued` (a trial_confirmation request was filed; the worker
+ * still applies the message settings and quiet hours), `no_consent` (no recorded `messages`
+ * consent for the student: nothing filed), `not_sent` (staff chose not to send). TypeScript only.
+ */
+export const TRIAL_CONFIRMATION_OUTCOMES = ["queued", "no_consent", "not_sent"] as const;
+
+export type TrialConfirmationOutcome = (typeof TRIAL_CONFIRMATION_OUTCOMES)[number];
 
 /**
  * Why an agreed price differs from the course fee (`enrolment.created` metadata.reasonCode,

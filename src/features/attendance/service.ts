@@ -29,13 +29,15 @@
 //   the sheet carries `note: null` for every other role (sales, accountant, HR).
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { attendance, classSession, type ClassSessionStatus, type Tx } from "@/db";
+import { attendance, classSession, type ClassEnrolmentTag, type ClassSessionStatus, type Tx } from "@/db";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { toLocal } from "@/features/classes/plan";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format/date";
 import { syncMakeupMarks } from "@/features/makeup-credits/sync";
+import { syncTrialDone } from "@/features/trials/sync";
+import { getTenantSetting } from "@/lib/settings/read";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
@@ -68,6 +70,8 @@ export type AttendanceRow = {
   studentId: string;
   studentCode: string;
   fullName: string;
+  /** `trial` marks a lead's trial place (#154): shown as a tag, no absent notice. */
+  tag: ClassEnrolmentTag;
   /** Stored mark, or null when none is saved yet. */
   status: AttendanceStatus | null;
   note: string | null;
@@ -200,11 +204,11 @@ async function storedMarks(tx: Tx, ctx: PermissionContext, sessionId: string) {
     .where(and(eq(attendance.tenantId, ctx.tenantId), eq(attendance.classSessionId, sessionId)));
 }
 
-type RosterRow = { class_enrolment_id: string; student_id: string; student_code: string; full_name: string };
+type RosterRow = { class_enrolment_id: string; student_id: string; student_code: string; full_name: string; tag: ClassEnrolmentTag };
 
 async function sessionRoster(tx: Tx, sessionId: string): Promise<RosterRow[]> {
   return (await tx.execute(
-    sql`select class_enrolment_id, student_id, student_code, full_name from app_session_roster(${sessionId}::uuid)`,
+    sql`select class_enrolment_id, student_id, student_code, full_name, tag from app_session_roster(${sessionId}::uuid)`,
   )) as unknown as RosterRow[];
 }
 
@@ -229,6 +233,7 @@ export async function getAttendanceSheet(tx: Tx, ctx: PermissionContext, session
       studentId: r.student_id,
       studentCode: r.student_code,
       fullName: r.full_name,
+      tag: r.tag,
       status: m?.status ?? null,
       note: notesVisible ? (m?.note ?? null) : null,
       version: m?.version ?? null,
@@ -471,17 +476,24 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
         changed,
         deps.request,
       );
+      // Trial lessons (#154 AC4, defaults rows 229, 230): a lead marked present or late on its trial
+      // place moves from `trial` to `trial_done` (a narrow definer: the saver is usually a teacher).
+      // Only when a mark was inserted or changed status and the center uses the trial stages.
+      if (changed.length > 0 && (await getTenantSetting(sp, "leads.trial_stages"))) {
+        await syncTrialDone(sp, { sessionId: s.id, classId: s.class_id, branchId: s.branch_id }, deps.request);
+      }
       // Absent notice (#98 AC1, AC2; defaults rows 51, 97): one request per student newly marked
       // absent, in this savepoint. The message's unique key (session, student, type, recipient)
       // makes a repeat a no-op, and a notice already cancelled or sent stays as it is. A change
       // from absent to present or excused needs nothing here: the worker re-checks the mark
       // when it picks the message up and cancels it (0037). The family is the student's choice
       // (student.message_recipient), applied by the worker; a teacher may only file this kind.
+      // A trial place (#154, defaults row 232) gets no absent notice: the family has not enrolled.
       const newlyAbsent = [
         ...plan.inserts.filter((m) => m.status === "absent").map((m) => m.studentId),
         ...plan.corrections.filter((c) => c.status === "absent" && c.previous.status !== "absent").map((c) => c.studentId),
       ];
-      for (const studentId of newlyAbsent) {
+      for (const studentId of newlyAbsent.filter((id) => onRoster.get(id)?.tag !== "trial")) {
         try {
           await enqueueMessage(
             sp,

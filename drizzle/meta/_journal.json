@@ -551,6 +551,13 @@
     {
       "idx": 78,
       "version": "7",
+      "when": 1796794000000,
+      "tag": "0094_trial_booking",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
       "when": 1796795000000,
       "tag": "0095_pay_statement_approve",
       "breakpoints": true

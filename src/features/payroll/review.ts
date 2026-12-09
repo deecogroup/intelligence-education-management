@@ -1,5 +1,5 @@
 // Reviewing and approving pay statements (issue #143, slice C; architecture.md "Migrated: pay statement review and
-// approval"; defaults rows 13, 64, 211 and 227). Rules:
+// approval"; defaults rows 13, 64, 211 and 235). Rules:
 // - Who: adjusting and approving need `write teacher_pay` at the part's branch (owner, accountant and HR of the
 //   branch). Branch managers, teachers and sales are refused (403, audited by the entry point) before anything is
 //   looked up. The database checks the same again (restricted_pay_* policies, app_pay_approve_statements).
@@ -8,7 +8,7 @@
 //   approver who looked at the old figures is refused (`conflict.stale`) and reloads.
 // - AC2: approval locks the parts (all or nothing, one statement) and writes one `pay_statement.approved` entry each.
 //   Defaults row 211: each branch's part is approved by a pay writer of that branch; "Duyệt" approves every part the
-//   approver holds. A negative total can be approved; nothing carries over (row 227).
+//   approver holds. A negative total can be approved; nothing carries over (row 235).
 // - Audit metadata never carries the note text, a name or a line's contents (src/lib/audit/metadata.ts).
 import { sql } from "drizzle-orm";
 import type { PayAdjustmentKind } from "@/db/schema";
@@ -201,7 +201,7 @@ export type ApprovedPart = {
   lineCount: number;
   taughtLineCount: number;
   adjustmentLineCount: number;
-  /** Sum of the lines (may be negative, defaults row 227). */
+  /** Sum of the lines (may be negative, defaults row 235). */
   totalVnd: number;
   /** The version after approval (the version the approver saw + 1). */
   version: number;
