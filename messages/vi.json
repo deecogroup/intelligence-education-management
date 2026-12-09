@@ -791,7 +791,11 @@
       "stage_not_used": "Trung tâm không dùng giai đoạn này. Vui lòng chọn giai đoạn khác.",
       "stage_unchanged": "Học viên đã ở giai đoạn này. Vui lòng tải lại trang để xem giai đoạn mới nhất.",
       "lost_reason_required": "Vui lòng chọn lý do không ghi danh.",
-      "has_active_enrolment": "Học viên đang có ghi danh còn hiệu lực nên chưa chuyển khỏi “Đã ghi danh” được."
+      "has_active_enrolment": "Học viên đang có ghi danh còn hiệu lực nên chưa chuyển khỏi “Đã ghi danh” được.",
+      "auto_assign_off": "Trung tâm đang để quản lý chọn người phụ trách, nên không tự động chia lượt được.",
+      "assignee_not_eligible": "Người này không thể phụ trách học viên ở chi nhánh này. Vui lòng chọn người khác.",
+      "assignee_unchanged": "Học viên đã có người phụ trách này. Vui lòng tải lại trang để xem thông tin mới nhất.",
+      "no_active_sales": "Chi nhánh này chưa có tư vấn viên đang làm việc để chia lượt. Vui lòng chọn người phụ trách."
     }
   },
   "messageTemplates": {
@@ -3404,6 +3408,7 @@
       "any": "Tất cả",
       "assignedMe": "Của tôi",
       "assignedUnassigned": "Chưa có người phụ trách",
+      "assignedUnassignedHint": "Gồm cả học viên của nhân viên đã nghỉ việc hoặc không còn ở chi nhánh.",
       "followUpOptions": {
         "overdue": "Đã quá hạn",
         "today": "Hôm nay",
@@ -3440,6 +3445,11 @@
     "card": {
       "own": "Của tôi",
       "unassigned": "Chưa có người phụ trách",
+      "assigneeLeft": "Đã nghỉ",
+      "assignButton": "Đổi người phụ trách",
+      "assignFor": "Đổi người phụ trách của {name}",
+      "takeButton": "Nhận phụ trách",
+      "takeFor": "Nhận phụ trách {name}",
       "followUp": "Liên hệ tiếp theo: {date}",
       "overdue": "Quá hạn",
       "noFollowUp": "Chưa đặt ngày liên hệ",
@@ -3467,6 +3477,13 @@
       "studentSection": "Học viên",
       "parentSection": "Phụ huynh",
       "contactSection": "Tư vấn",
+      "assignee": "Người phụ trách",
+      "assigneeAuto": "Tự động chia lượt",
+      "assigneeNone": "Chưa chọn người phụ trách",
+      "assigneeMe": "Tôi",
+      "assigneeHintAuto": "Học viên được giao cho tư vấn viên kế tiếp của chi nhánh.",
+      "assigneeHintManual": "Trung tâm đang để quản lý chọn người phụ trách. Để trống thì chọn sau.",
+      "autoAssignEmpty": "Đã thêm học viên tiềm năng. Chi nhánh chưa có tư vấn viên nên chưa có người phụ trách; hãy chọn người phụ trách sau.",
       "studentName": "Họ tên học viên",
       "parentName": "Họ tên phụ huynh",
       "parentPhone": "Số điện thoại phụ huynh",
@@ -3512,8 +3529,31 @@
       "saved": "Đã chuyển giai đoạn.",
       "forbidden": "Bạn không có quyền chuyển giai đoạn của học viên này."
     },
+    "assign": {
+      "title": "Đổi người phụ trách",
+      "takeTitle": "Nhận phụ trách",
+      "description": "Học viên: {name}. Người phụ trách hiện tại: {current}.",
+      "takeDescription": "Học viên: {name}. Bạn sẽ là người phụ trách học viên này.",
+      "current": "Người phụ trách",
+      "none": "Chưa có người phụ trách",
+      "left": "{name} (đã nghỉ)",
+      "auto": "Tự động chia lượt",
+      "unassign": "Bỏ người phụ trách",
+      "note": "Ghi chú",
+      "noteHint": "Không bắt buộc. Lưu trong lịch sử của học viên.",
+      "submit": "Lưu",
+      "submitting": "Đang lưu…",
+      "take": "Nhận phụ trách",
+      "cancel": "Hủy",
+      "saved": "Đã đổi người phụ trách.",
+      "taken": "Bạn đã nhận phụ trách học viên này.",
+      "forbidden": "Bạn không có quyền đổi người phụ trách của học viên này."
+    },
     "history": {
       "title": "Lịch sử tư vấn",
+      "assignee": "Người phụ trách: {name}",
+      "assigneeLeft": "Người phụ trách: {name} (đã nghỉ)",
+      "assigneeNone": "Chưa có người phụ trách",
       "currentNote": "Ghi chú hiện tại: {note}",
       "empty": "Chưa có lịch sử tư vấn.",
       "created": "Thêm vào quy trình tư vấn, giai đoạn {stage}",

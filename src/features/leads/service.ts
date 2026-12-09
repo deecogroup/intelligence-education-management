@@ -31,7 +31,12 @@ import {
 } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
-import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
+import {
+  authorize,
+  can,
+  ForbiddenError,
+  type PermissionContext,
+} from "@/lib/permissions/map";
 import { getTenantSetting } from "@/lib/settings/read";
 import { compareNames, normalizeName } from "@/features/import/check";
 import {
@@ -43,6 +48,7 @@ import {
 } from "@/features/students/service";
 import {
   addDaysIso,
+  assignLeadSchema,
   createLeadSchema,
   fieldErrors,
   moveLeadSchema,
@@ -54,6 +60,7 @@ import {
   LEAD_LIST_PAGE_SIZE,
   type FollowUpFilter,
   type LeadBoard,
+  type LeadAssignment,
   type LeadFormOptions,
   type LeadHistoryEvent,
   type LeadList,
@@ -111,7 +118,13 @@ export async function createLead(
   deps: LeadDeps,
   ctx: PermissionContext,
   raw: unknown,
-): Promise<Result<{ studentId: string }>> {
+): Promise<
+  Result<{
+    studentId: string;
+    assignedUserId: string | null;
+    autoAssignEmpty: boolean;
+  }>
+> {
   authorize(ctx, "write", "leads", null, { entity: { type: "student" } });
   const parsed = createLeadSchema.safeParse(raw);
   if (!parsed.success) return invalid(fieldErrors(parsed.error));
@@ -133,6 +146,43 @@ export async function createLead(
   if (!source) return invalid({ leadSourceId: "validation.invalid" });
   if (source.status !== "active")
     return invalid({ leadSourceId: "leads.source_retired" });
+
+  // Who follows the lead up (#109, defaults rows 7 and 151). Every check runs before the student
+  // is inserted: a Result failure after the inserts would not roll them back.
+  const mode = await getTenantSetting(tx, "leads.assignment_mode");
+  let choice: "auto" | "none" | { userId: string; kind: "self" | "chosen" };
+  if (ctx.role === "sales") {
+    const wanted = input.assignee ?? ctx.userId;
+    if (wanted === "auto") {
+      if (mode !== "round_robin") return fail("leads.auto_assign_off");
+      choice = "auto";
+    } else if (wanted === ctx.userId) {
+      choice = { userId: ctx.userId, kind: "self" };
+    } else {
+      // Sales name only themselves: refuses (403, audited) with reason `own`.
+      authorize(ctx, "write", "lead_assignment", input.branchId, {
+        entity: { type: "branch", id: input.branchId },
+        subjectUserId: wanted,
+      });
+      return fail("auth.forbidden");
+    }
+  } else if (input.assignee === undefined) {
+    choice = mode === "round_robin" ? "auto" : "none";
+  } else if (input.assignee === "auto") {
+    if (mode !== "round_robin") return fail("leads.auto_assign_off");
+    authorize(ctx, "write", "lead_assignment", input.branchId, {
+      entity: { type: "branch", id: input.branchId },
+    });
+    choice = "auto";
+  } else {
+    authorize(ctx, "write", "lead_assignment", input.branchId, {
+      entity: { type: "branch", id: input.branchId },
+      subjectUserId: input.assignee,
+    });
+    if (!(await assigneeOk(tx, input.assignee, input.branchId)))
+      return invalid({ assignee: "leads.assignee_not_eligible" });
+    choice = { userId: input.assignee, kind: "chosen" };
+  }
 
   // Defaults row 16: same phone and same name = likely duplicate, a similar name = possible;
   // at any branch. Different names with the same phone are siblings (no warning).
@@ -185,14 +235,13 @@ export async function createLead(
   );
   if (!created.ok) return created;
   const studentId = created.data.id;
-  // Defaults row 151: a salesperson's lead is theirs; a manager's starts unassigned (#109).
-  const assignedUserId = ctx.role === "sales" ? ctx.userId : null;
+  const insertedUserId = typeof choice === "object" ? choice.userId : null;
   try {
     await tx.insert(lead).values({
       tenantId: ctx.tenantId,
       studentId,
       branchId: input.branchId,
-      assignedUserId,
+      assignedUserId: insertedUserId,
       leadSourceId: input.leadSourceId,
       nextFollowUpDate: input.nextFollowUpDate,
       note: input.note,
@@ -205,6 +254,15 @@ export async function createLead(
     if (isUnique(e, "lead_pkey")) return fail("conflict.stale");
     throw e;
   }
+  // The round-robin is the last data write: it holds the branch's pointer lock until commit, so
+  // two parallel creations at one branch get different users. NULL = no active sales user there.
+  let assignedUserId = insertedUserId;
+  if (choice === "auto") {
+    const [r] = (await tx.execute(
+      sql`select app_lead_assign_round_robin(${studentId}::uuid) as id`,
+    )) as unknown as { id: string | null }[];
+    assignedUserId = r.id;
+  }
   await writeAudit(tx, {
     action: "lead.created",
     entityType: "student",
@@ -216,10 +274,20 @@ export async function createLead(
       assignedUserId,
       followUpSet: input.nextFollowUpDate !== null,
       memoSet: input.note !== null,
+      assignment:
+        typeof choice === "object"
+          ? choice.kind
+          : assignedUserId
+            ? "round_robin"
+            : "none",
     },
     request: deps.request,
   });
-  return ok({ studentId });
+  return ok({
+    studentId,
+    assignedUserId,
+    autoAssignEmpty: choice === "auto" && assignedUserId === null,
+  });
 }
 
 // ----- moveLead (AC2, AC3) ----------------------------------------------------------------------
@@ -334,6 +402,161 @@ export async function moveLead(
   return ok({ eventId, version: after?.version ?? current.version + 1 });
 }
 
+/** Owner and branch managers reassign leads; sales only take an unassigned one (#109 AC6); others nothing. */
+export function leadAssignKind(ctx: PermissionContext): "manage" | "take" | null {
+  if (ctx.role === "sales") return can(ctx, "write", "leads") ? "take" : null;
+  return can(ctx, "write", "lead_assignment") ? "manage" : null;
+}
+
+// ----- assignLead (#109) -------------------------------------------------------------------------
+
+/** `app_lead_assignee_ok`: an active sales user or branch manager of the branch, or the owner. */
+async function assigneeOk(
+  tx: Tx,
+  userId: string,
+  branchId: string,
+): Promise<boolean> {
+  const [r] = (await tx.execute(
+    sql`select app_lead_assignee_ok(${userId}::uuid, ${branchId}::uuid) as ok`,
+  )) as unknown as { ok: boolean }[];
+  return r.ok;
+}
+
+/**
+ * #109 AC1-AC3, AC5, AC6: gives a lead to a salesperson, takes it away, or shares it out in turn.
+ * Owner and branch manager: anyone eligible at the lead's branch, null (unassign) or "auto".
+ * Sales: only themselves, only while nobody has the lead ("take"). The history row (kind
+ * `assignment`, from and to) is written by the database function.
+ */
+export async function assignLead(
+  deps: LeadDeps,
+  ctx: PermissionContext,
+  raw: unknown,
+): Promise<
+  Result<{
+    eventId: string | null;
+    version: number;
+    assignedUserId: string | null;
+  }>
+> {
+  authorize(ctx, "write", "leads", null, { entity: { type: "student" } });
+  const parsed = assignLeadSchema.safeParse(raw);
+  if (!parsed.success) return invalid(fieldErrors(parsed.error));
+  const input = parsed.data;
+  const { tx } = deps;
+  const [current] = await tx
+    .select({
+      branchId: lead.branchId,
+      version: lead.version,
+      assignedUserId: lead.assignedUserId,
+    })
+    .from(lead)
+    .where(eq(lead.studentId, input.studentId))
+    .for("update");
+  if (!current) return fail("not_found");
+  if (current.version !== input.version) return fail("conflict.stale");
+  const entity = { type: "student", id: input.studentId } as const;
+  authorize(ctx, "write", "lead_assignment", current.branchId, {
+    entity,
+    subjectUserId: input.userId === "auto" ? undefined : input.userId,
+  });
+  if (
+    ctx.role === "sales" &&
+    (current.assignedUserId !== null || input.userId !== ctx.userId)
+  ) {
+    // Sales take only an unassigned lead, for themselves (AC6, defaults row 154).
+    throw new ForbiddenError({
+      ctx,
+      action: "write",
+      resource: "lead_assignment",
+      reason: "own",
+      entity,
+      branchId: current.branchId,
+    });
+  }
+  if (input.userId === "auto") {
+    if ((await getTenantSetting(tx, "leads.assignment_mode")) !== "round_robin")
+      return fail("leads.auto_assign_off");
+  } else if (
+    input.userId !== null &&
+    ctx.role !== "sales" &&
+    !(await assigneeOk(tx, input.userId, current.branchId))
+  ) {
+    return invalid({ userId: "leads.assignee_not_eligible" });
+  }
+
+  let eventId: string | null;
+  let toUserId: string | null;
+  try {
+    if (input.userId === "auto") {
+      const [r] = (await tx.execute(
+        sql`select app_lead_assign_round_robin(${input.studentId}::uuid) as id`,
+      )) as unknown as { id: string | null }[];
+      if (r.id === null) return fail("leads.no_active_sales");
+      toUserId = r.id;
+      // No history row when the turn fell on the user who already had the lead.
+      if (toUserId === current.assignedUserId) eventId = null;
+      else {
+        const [e] = await tx
+          .select({ id: leadStageEvent.id })
+          .from(leadStageEvent)
+          .where(
+            and(
+              eq(leadStageEvent.studentId, input.studentId),
+              eq(leadStageEvent.kind, "assignment"),
+            ),
+          )
+          .orderBy(desc(leadStageEvent.occurredAt), desc(leadStageEvent.id))
+          .limit(1);
+        eventId = e?.id ?? null;
+      }
+    } else {
+      const [r] = (await tx.execute(
+        sql`select app_lead_assign(${input.studentId}::uuid, ${input.userId}::uuid, ${input.note}::text) as id`,
+      )) as unknown as { id: string }[];
+      eventId = r.id;
+      toUserId = input.userId;
+    }
+  } catch (e) {
+    // The error aborts the transaction: return at once.
+    const { code, constraint } = pgError(e);
+    if (code === "P0002") return fail("not_found");
+    if (code === "42501") return fail("auth.forbidden");
+    if (code === "23514" && constraint === "lead_assignee_unchanged")
+      return fail("leads.assignee_unchanged");
+    if (code === "23514" && constraint === "lead_assignee")
+      return invalid({ userId: "leads.assignee_not_eligible" });
+    throw e;
+  }
+  const after = await readLead(tx, input.studentId);
+  if (eventId !== null) {
+    await writeAudit(tx, {
+      action: "lead.assigned",
+      entityType: "student",
+      entityId: input.studentId,
+      branchId: current.branchId,
+      metadata: {
+        eventId,
+        fromUserId: current.assignedUserId,
+        toUserId,
+        mode:
+          input.userId === "auto"
+            ? "round_robin"
+            : ctx.role === "sales"
+              ? "take"
+              : "manual",
+        memoSet: input.note !== null,
+      },
+      request: deps.request,
+    });
+  }
+  return ok({
+    eventId,
+    version: after?.version ?? current.version + 1,
+    assignedUserId: toUserId,
+  });
+}
+
 // ----- markLeadEnrolled (AC4) -------------------------------------------------------------------
 
 /**
@@ -403,6 +626,14 @@ const primaryGuardian = (col: "full_name" | "phone") =>
     `guardian_${col}`,
   );
 
+/**
+ * AC4, read time (defaults row 152): an open lead whose salesperson is disabled or no longer at
+ * the branch. Nothing is changed in the data.
+ */
+const assigneeInactiveSql = sql<boolean>`(${lead.assignedUserId} is not null
+  and ${lead.stage} not in ('enrolled', 'lost')
+  and not app_lead_assignee_ok(${lead.assignedUserId}, ${lead.branchId}))`;
+
 const rowColumns = {
   studentId: lead.studentId,
   studentCode: student.studentCode,
@@ -417,6 +648,7 @@ const rowColumns = {
   sourceName: leadSource.name,
   assignedId: lead.assignedUserId,
   assignedName: assignee.fullName,
+  assigneeInactive: assigneeInactiveSql.as("assignee_inactive"),
   nextFollowUpDate: lead.nextFollowUpDate,
   note: lead.note,
   stageChangedAt: lead.stageChangedAt,
@@ -438,6 +670,7 @@ type RawRow = {
   sourceName: string | null;
   assignedId: string | null;
   assignedName: string | null;
+  assigneeInactive: boolean;
   nextFollowUpDate: string | null;
   note: string | null;
   stageChangedAt: Date;
@@ -461,6 +694,7 @@ function toRow(r: RawRow, userId: string): LeadRow {
     assignedUser: r.assignedId
       ? { id: r.assignedId, fullName: r.assignedName ?? "" }
       : null,
+    assigneeInactive: r.assigneeInactive,
     nextFollowUpDate: r.nextFollowUpDate,
     note: r.note,
     stageChangedAt: r.stageChangedAt.toISOString(),
@@ -491,7 +725,10 @@ function conditions(
 ): SQL[] {
   const where: SQL[] = [inArray(lead.branchId, branchIds)];
   if (f.assigned === "unassigned")
-    where.push(sql`${lead.assignedUserId} is null`);
+    // Includes open leads of staff who left (AC4): the second half of the badge's rule.
+    where.push(
+      sql`(${lead.assignedUserId} is null or ${assigneeInactiveSql})`,
+    );
   else if (f.assigned === "me") where.push(eq(lead.assignedUserId, ctx.userId));
   else if (f.assigned) where.push(eq(lead.assignedUserId, f.assigned));
   if (f.sourceId) where.push(eq(lead.leadSourceId, f.sourceId));
@@ -657,22 +894,58 @@ export async function getLeadFormOptions(
     enabledStages(tx),
     visible.length === 0
       ? []
-      : tx
-          .select({ id: appUser.id, fullName: appUser.fullName })
-          .from(appUser)
-          .where(
-            sql`exists (select 1 from unnest(array[${sql.join(
-              visible.map((id) => sql`${id}::uuid`),
-              sql`, `,
-            )}]) as b(id) where app_lead_assignee_ok(${appUser.id}, b.id))`,
-          )
-          .orderBy(asc(appUser.fullName), asc(appUser.id)),
+      : (tx.execute(sql`
+          select u.id, u.full_name as "fullName", array_agg(b.id::text order by b.id) as "branchIds"
+            from app_user u
+           cross join unnest(array[${sql.join(
+             visible.map((id) => sql`${id}::uuid`),
+             sql`, `,
+           )}]) as b(id)
+           where app_lead_assignee_ok(u.id, b.id)
+           group by u.id, u.full_name
+           order by u.full_name, u.id`) as unknown as Promise<
+          { id: string; fullName: string; branchIds: string[] }[]
+        >),
   ]);
   return {
     branches: branches.filter((b) => writable.has(b.id)),
     sources,
     stages,
     salespeople,
+    assignmentMode: await getTenantSetting(tx, "leads.assignment_mode"),
+  };
+}
+
+/** The lead's salesperson for the student profile; null without a lead (or without read access). */
+export async function getLeadAssignment(
+  tx: Tx,
+  studentId: string,
+): Promise<LeadAssignment | null> {
+  const [row] = await tx
+    .select({
+      branchId: lead.branchId,
+      version: lead.version,
+      assignedId: lead.assignedUserId,
+      assignedName: assignee.fullName,
+      assigneeInactive: assigneeInactiveSql,
+    })
+    .from(lead)
+    .leftJoin(
+      assignee,
+      and(
+        eq(assignee.tenantId, lead.tenantId),
+        eq(assignee.id, lead.assignedUserId),
+      ),
+    )
+    .where(eq(lead.studentId, studentId));
+  if (!row) return null;
+  return {
+    branchId: row.branchId,
+    version: row.version,
+    assignedUser: row.assignedId
+      ? { id: row.assignedId, fullName: row.assignedName ?? "" }
+      : null,
+    assigneeInactive: row.assigneeInactive,
   };
 }
 

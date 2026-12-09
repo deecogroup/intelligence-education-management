@@ -5,7 +5,7 @@
 // with a permission.denied audit entry (handleStaffAction).
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
-import { createLead, moveLead, type LeadDeps } from "@/features/leads/service";
+import { assignLead, createLead, moveLead, type LeadDeps } from "@/features/leads/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import type { Result } from "@/lib/errors";
@@ -29,4 +29,9 @@ export async function createLeadAction(input: unknown) {
 /** AC3: move a lead to another stage (a reason is required for "lost"). */
 export async function moveLeadAction(input: unknown) {
   return run(moveLead, input);
+}
+
+/** #109: give a lead to a salesperson, unassign it, share it out in turn, or (sales) take it. */
+export async function assignLeadAction(input: unknown) {
+  return run(assignLead, input);
 }

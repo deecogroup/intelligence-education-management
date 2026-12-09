@@ -1526,3 +1526,84 @@ export async function insertCommissionRuleFixture(t: SeedCenter, v: { branchId: 
     return row.id;
   });
 }
+
+// ----- Lead assignment (issue #109) ---------------------------------------------------------------
+
+/** An extra fake sales user at a branch (so the round-robin and the pickers have someone to offer). */
+export async function insertSalesUserFixture(t: SeedCenter, input: { id: string; fullName: string; branchId: string }): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`insert into app_user (id, tenant_id, email, full_name, role, status)
+      values (${input.id}, ${t.id}, ${`${input.id}@mau-a.example`}, ${input.fullName}, 'sales', 'active')`);
+    await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${t.id}, ${input.id}, ${input.branchId})`);
+  });
+}
+
+/** Deactivates a user (the "has left" case). */
+export async function disableUser(t: SeedCenter, userId: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update app_user set status = 'disabled' where tenant_id = ${t.id} and id = ${userId}`);
+  });
+}
+
+/** Adds a lead (a student in status `lead` and its pipeline row) as the owner; `assignee` null = unassigned. */
+export async function insertLeadFixture(t: SeedCenter, input: { name: string; branchId: string; assignee: string | null }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [{ codes }] = (await tx.execute(sql`select app_next_student_codes(1) as codes`)) as unknown as { codes: string[] }[];
+    const [s] = (await tx.execute(sql`insert into student (tenant_id, branch_id, student_code, full_name, status)
+      values (${t.id}, ${input.branchId}, ${codes[0]}, ${input.name}, 'lead') returning id`)) as unknown as { id: string }[];
+    await tx.execute(sql`insert into lead (tenant_id, student_id, branch_id, assigned_user_id, lead_source_id)
+      values (${t.id}, ${s.id}, ${input.branchId}, ${input.assignee},
+              (select id from lead_source where tenant_id = ${t.id} and system_key = 'facebook'))`);
+    return s.id;
+  });
+}
+
+export async function leadAssigneeOf(t: SeedCenter, studentId: string): Promise<string | null> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select assigned_user_id as id from lead where tenant_id = ${t.id} and student_id = ${studentId}`)) as unknown as { id: string | null }[];
+    return r?.id ?? null;
+  });
+}
+
+/**
+ * Removes what lead-assignment tests made: the named students (and their leads, history, parents
+ * and audit entries) and the extra sales users, and puts the branch's round-robin pointer back.
+ * As the database owner with row-level security lifted on those tables (withRlsLifted).
+ */
+export async function deleteLeadAssignmentFixtures(
+  t: SeedCenter,
+  f: { studentNames: string[]; userIds: string[]; pointer?: { branchId: string; lastUserId: string | null } },
+): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed for clean-up (see .env.example)");
+  const tables = ["audit_log", "lead_stage_event", "lead", "lead_assignment_pointer", "student_guardian", "guardian", "student", "user_branch", "app_user"];
+  await withRlsLifted(ownerUrl, tables, async (q) => {
+    for (const table of ["audit_log", "lead_stage_event"]) await q.unsafe(`alter table ${table} disable trigger user`);
+    const students = f.studentNames.length === 0 ? [] : await q<{ id: string }[]>`select id from student where tenant_id = ${t.id} and full_name in ${q(f.studentNames)}`;
+    const ids = students.map((s) => s.id);
+    if (ids.length > 0) {
+      await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(ids)}`;
+      await q`delete from lead_stage_event where tenant_id = ${t.id} and student_id in ${q(ids)}`;
+      await q`delete from lead where tenant_id = ${t.id} and student_id in ${q(ids)}`;
+      const guardians = await q<{ guardian_id: string }[]>`select guardian_id from student_guardian where tenant_id = ${t.id} and student_id in ${q(ids)}`;
+      await q`delete from student_guardian where tenant_id = ${t.id} and student_id in ${q(ids)}`;
+      if (guardians.length > 0) await q`delete from guardian where tenant_id = ${t.id} and id in ${q(guardians.map((g) => g.guardian_id))}`;
+      await q`delete from student where tenant_id = ${t.id} and id in ${q(ids)}`;
+    }
+    if (f.pointer) await q`update lead_assignment_pointer set last_user_id = ${f.pointer.lastUserId} where tenant_id = ${t.id} and branch_id = ${f.pointer.branchId}`;
+    if (f.userIds.length > 0) {
+      await q`delete from audit_log where tenant_id = ${t.id} and actor_user_id in ${q(f.userIds)}`;
+      await q`delete from user_branch where tenant_id = ${t.id} and user_id in ${q(f.userIds)}`;
+      await q`delete from app_user where tenant_id = ${t.id} and id in ${q(f.userIds)}`;
+    }
+    for (const table of ["audit_log", "lead_stage_event"]) await q.unsafe(`alter table ${table} enable trigger user`);
+  });
+}
+
+/** The round-robin pointer of a branch (to put it back after a test). */
+export async function leadPointerOf(t: SeedCenter, branchId: string): Promise<string | null> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select last_user_id as id from lead_assignment_pointer where tenant_id = ${t.id} and branch_id = ${branchId}`)) as unknown as { id: string | null }[];
+    return r?.id ?? null;
+  });
+}

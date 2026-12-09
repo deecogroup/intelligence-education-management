@@ -55,6 +55,8 @@ export const createLeadSchema = z.strictObject({
   nextFollowUpDate: optionalDate.default(null),
   /** Staff saw the duplicate warning and chose to save anyway (defaults row 16). */
   overrideDuplicate: z.boolean().default(false),
+  /** Omitted = the role's default (#109): sales themselves, managers "auto" in round-robin mode. */
+  assignee: z.union([z.literal("auto"), z.uuid()]).optional(),
 });
 export type CreateLeadInput = z.input<typeof createLeadSchema>;
 export type CreateLeadParsed = z.output<typeof createLeadSchema>;
@@ -75,6 +77,16 @@ export const moveLeadSchema = z.strictObject({
 });
 export type MoveLeadInput = z.input<typeof moveLeadSchema>;
 export type MoveLeadParsed = z.output<typeof moveLeadSchema>;
+
+export const assignLeadSchema = z.strictObject({
+  studentId: z.uuid(),
+  version: z.coerce.number().int().min(1),
+  /** A user, null = unassign, "auto" = the next salesperson in turn. */
+  userId: z.union([z.literal("auto"), z.uuid(), z.null()]),
+  note: optionalNote.default(null),
+});
+export type AssignLeadInput = z.input<typeof assignLeadSchema>;
+export type AssignLeadParsed = z.output<typeof assignLeadSchema>;
 
 /** `YYYY-MM-DD` plus `days` calendar days. */
 export function addDaysIso(date: string, days: number): string {
