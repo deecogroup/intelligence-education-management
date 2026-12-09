@@ -6809,7 +6809,7 @@ advisory lock per room, READ COMMITTED only).
   policies do not apply to them). If the re-read finds nothing (the other writer's row is not yet
   visible or was cancelled meanwhile) the error has an empty list and the dialog says "the room was
   just taken, try again".
-- **Class sessions report a room clash the same way.** Class create/edit, session moves and
+- **Class sessions report a room clash the same way (future work, #100; not part of #107).** Class create/edit, session moves and
   `carryTeacherAndRoom` keep mapping 23P01 `room_double_booking` to `class.room_double_booked` on
   `roomId` (`guardFailure` in `src/features/classes/service.ts`) and may attach `findRoomUse(...)`
   items for the session's time (excluding its own `class_session` id) in `details.clashes`; #100
@@ -6818,9 +6818,9 @@ advisory lock per room, READ COMMITTED only).
   cancelled and booked bookings overlapping the week. Teachers get their own sessions (taught or
   covered) and bookings only; HR and accountants everything at their branches. No pay or tuition
   is read.
-- **Rooms service follow-up:** deleting a room that has bookings now meets
-  `room_booking_room_fk` (23503); `src/features/rooms/service.ts` must treat it like
-  `class_room_fk` (`rooms.in_use`) and count bookings in `inUse`.
+- **Rooms service follow-up (done in #107):** deleting a room that has bookings meets
+  `room_booking_room_fk` (23503); `src/features/rooms/service.ts` treats it like `class_room_fk`
+  (`rooms.in_use`) and counts bookings in `inUse`.
 
 **Service contract** (`src/features/room-bookings/`, slice C; permission resource
 `room_bookings`: read owner all, branch manager / accountant / sales / HR their branches, teacher

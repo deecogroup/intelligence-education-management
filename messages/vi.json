@@ -884,7 +884,8 @@
       "room_inactive": "Phòng này đã ngừng sử dụng nên không đặt được. Vui lòng chọn phòng khác.",
       "teacher_unavailable": "Giáo viên này không còn dạy ở chi nhánh hoặc đã ngừng hoạt động. Vui lòng chọn giáo viên khác.",
       "cancelled": "Lượt đặt phòng này đã hủy nên không thay đổi được. Vui lòng đặt phòng mới.",
-      "in_past": "Không đặt, dời hoặc hủy được lượt đặt phòng đã bắt đầu hoặc đã kết thúc. Vui lòng chọn giờ bắt đầu sau thời điểm hiện tại.",
+      "in_past": "Giờ bắt đầu phải sau thời điểm hiện tại. Lượt đặt phòng đã bắt đầu thì không đổi được phòng hay giờ, chỉ sửa được ghi chú, số người hoặc hủy.",
+      "ended": "Lượt đặt phòng này đã kết thúc nên không sửa hoặc hủy được.",
       "teacher_busy": "Giáo viên đã có lịch vào thời gian này. Lượt đặt phòng vẫn được lưu."
     }
   },
@@ -4755,7 +4756,6 @@
     "caption": "Lịch phòng học, tuần {range}",
     "room": "Phòng học",
     "inactive": "Ngừng sử dụng",
-    "free": "Trống",
     "noItemsDay": "Chưa có lịch",
     "closedDay": "Ngày nghỉ",
     "today": "Hôm nay",
@@ -4766,7 +4766,6 @@
     },
     "session": "Lớp {code}",
     "bookingLabel": "{purpose} · {count} người",
-    "until": "đến {time}",
     "purpose": {
       "placement_test": "Kiểm tra đầu vào",
       "trial": "Học thử",

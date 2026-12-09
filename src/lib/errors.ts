@@ -49,6 +49,7 @@ export const ERROR_CODES = [
   "room_bookings.teacher_unavailable",
   "room_bookings.cancelled",
   "room_bookings.in_past",
+  "room_bookings.ended",
   // A warning on a successful save, never returned as an error
   "room_bookings.teacher_busy",
   "holidays.end_before_start",
@@ -359,6 +360,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "room_bookings.teacher_unavailable": 409,
   "room_bookings.cancelled": 409,
   "room_bookings.in_past": 409,
+  "room_bookings.ended": 409,
   "room_bookings.teacher_busy": 409,
   "holidays.end_before_start": 422,
   "holidays.too_long": 422,

@@ -10,7 +10,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { addDays, localToUtc, mondayOf } from "@/features/classes/plan";
-import { cancelRoomBooking, createRoomBooking, findRoomUse, getRoomCalendar, updateRoomBooking } from "@/features/room-bookings/service";
+import { cancelRoomBooking, createRoomBooking, findRoomUse, guardFailure, getRoomCalendar, updateRoomBooking } from "@/features/room-bookings/service";
 import { deleteRoom, listRooms } from "@/features/rooms/service";
 import type { StaffContext } from "@/lib/auth/session";
 import { todayIn } from "@/lib/format/date";
@@ -293,6 +293,15 @@ describe("updateRoomBooking: change and move (#107 AC4)", () => {
     expect(r.stale).toMatchObject({ ok: false, error: { code: "conflict.stale" } });
   });
 
+  it("a DB over-capacity refusal (race) carries the room's current capacity", async () => {
+    const r = await rolledBack(owner(), async (tx) => {
+      await tx.execute(sql`update room set capacity = 7 where id = ${R101.id}`);
+      const cause = { code: "23514", constraint_name: "room_booking_over_capacity" };
+      return guardFailure(cause, tx, owner(), { roomId: R101.id, startsAt: new Date(), endsAt: new Date() });
+    });
+    expect(r).toMatchObject({ ok: false, error: { code: "room_bookings.over_capacity", meta: { capacity: 7 }, details: { capacity: 7 } } });
+  });
+
   it("moving or giving a new head count checks the room's capacity; a time-only move does not", async () => {
     const r = await rolledBack(owner(), async (tx) => {
       const made = await created(tx, owner(), { roomId: R102.id, peopleCount: 14 });
@@ -329,8 +338,8 @@ describe("updateRoomBooking: change and move (#107 AC4)", () => {
     });
     expect(r.cancelled).toMatchObject({ ok: false, error: { code: "room_bookings.cancelled" } });
     expect(r.intoPast).toMatchObject({ ok: false, error: { code: "room_bookings.in_past" } });
-    expect(r.endedUpdate).toMatchObject({ ok: false, error: { code: "room_bookings.in_past" } });
-    expect(r.endedCancel).toMatchObject({ ok: false, error: { code: "room_bookings.in_past" } });
+    expect(r.endedUpdate).toMatchObject({ ok: false, error: { code: "room_bookings.ended" } });
+    expect(r.endedCancel).toMatchObject({ ok: false, error: { code: "room_bookings.ended" } });
     expect(r.inactive).toMatchObject({ ok: false, error: { code: "room_bookings.room_inactive" } });
   });
 

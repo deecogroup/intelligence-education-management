@@ -306,7 +306,7 @@ async function teacherBusyElsewhere(tx: Tx, ctx: PermissionContext, teacherId: s
 const clash = (clashes: RoomClashItem[]) => fail("room_bookings.clash", { fields: { roomId: "room_bookings.clash" }, details: { clashes } });
 
 /** The refusals the database can raise on a booking, as service errors (null: not one of them). */
-async function guardFailure(e: unknown, tx: Tx, ctx: PermissionContext, where: { roomId: string; startsAt: Date; endsAt: Date; excludeBookingId?: string }): Promise<Result<never> | null> {
+export async function guardFailure(e: unknown, tx: Tx, ctx: PermissionContext, where: { roomId: string; startsAt: Date; endsAt: Date; excludeBookingId?: string }): Promise<Result<never> | null> {
   const c = pgError(e);
   if (c.code === "23P01" && c.constraint_name === "room_double_booking") {
     // A concurrent writer took the room: read what is there now (maybe nothing yet visible).
@@ -319,6 +319,12 @@ async function guardFailure(e: unknown, tx: Tx, ctx: PermissionContext, where: {
       room_booking_teacher_inactive: "room_bookings.teacher_unavailable",
     };
     const code = c.constraint_name ? hit[c.constraint_name] : undefined;
+    if (code === "room_bookings.over_capacity") {
+      // The room shrank between our check and the write. The savepoint is rolled back, so the
+      // transaction is usable: read the capacity it has now.
+      const [r] = await tx.select({ capacity: room.capacity }).from(room).where(and(eq(room.tenantId, ctx.tenantId), eq(room.id, where.roomId)));
+      return r ? overCapacity(r.capacity) : fail("not_found");
+    }
     if (code) return fail(code, { fields: { [code.endsWith("teacher_unavailable") ? "teacherId" : code.endsWith("over_capacity") ? "peopleCount" : "roomId"]: code } });
   }
   if (c.code === "23503" && c.constraint_name === "room_booking_teacher_branch_fk") {
@@ -418,7 +424,7 @@ export async function updateRoomBooking(deps: RoomBookingDeps, ctx: PermissionCo
   if (current.version !== input.version) return fail("conflict.stale");
   if (current.status === "cancelled") return fail("room_bookings.cancelled");
   const now = Date.now();
-  if (current.endsAt.getTime() <= now) return fail("room_bookings.in_past");
+  if (current.endsAt.getTime() <= now) return fail("room_bookings.ended");
 
   const next = {
     roomId: input.roomId,
@@ -440,7 +446,11 @@ export async function updateRoomBooking(deps: RoomBookingDeps, ctx: PermissionCo
   if (changed.length === 0) return ok({ id: current.id, version: current.version, warnings: [] });
 
   const moved = changed.some((f) => f === "roomId" || f === "startsAt" || f === "endsAt");
-  if (moved && next.startsAt.getTime() <= now) return fail("room_bookings.in_past", { fields: { startsAt: "room_bookings.in_past" } });
+  if (moved && next.startsAt.getTime() <= now) {
+    // A booking in progress keeps its room and times (row 220); point at the field being changed.
+    const field = changed.includes("startsAt") ? "startsAt" : changed.includes("endsAt") ? "endsAt" : "roomId";
+    return fail("room_bookings.in_past", { fields: { [field]: "room_bookings.in_past" } });
+  }
 
   // The room the booking will be in (same branch only).
   const r = await loadRoom(tx, ctx, next.roomId, current.branchId);
@@ -506,7 +516,7 @@ export async function cancelRoomBooking(deps: RoomBookingDeps, ctx: PermissionCo
   authorize(ctx, "write", "room_bookings", current.branchId, entity(current.id));
   if (current.version !== parsed.data.version) return fail("conflict.stale");
   if (current.status === "cancelled") return fail("room_bookings.cancelled");
-  if (current.endsAt.getTime() <= Date.now()) return fail("room_bookings.in_past");
+  if (current.endsAt.getTime() <= Date.now()) return fail("room_bookings.ended");
 
   const updated = await tx.transaction((sp) =>
     sp
