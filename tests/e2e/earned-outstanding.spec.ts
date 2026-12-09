@@ -30,7 +30,7 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
     await signIn(page, baseURL, CENTER_A.label, role);
     await page.goto(reportUrl(baseURL));
     await expect(page.getByRole("heading", { level: 1, name: "Doanh thu và công nợ" })).toBeVisible();
-    await expect(page.getByTestId("earned-as-of")).toContainText("Số liệu đến hết ngày");
+    await expect(page.getByTestId("earned-as-of")).toContainText("tính đến hết ngày");
     for (const key of ["earnedInPeriod", "earnedToDate", "paid", "receivedNotEarned", "outstanding"])
       await expect(page.getByTestId(`earned-total-${key}`)).toBeVisible();
     // Desktop shows the table, phones the cards.

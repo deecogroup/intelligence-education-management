@@ -2783,7 +2783,7 @@
   },
   "earnedOutstanding": {
     "title": "Doanh thu và công nợ",
-    "intro": "Doanh thu đã ghi nhận, học phí thu trước và công nợ tính đến hết tháng đã chọn, theo chi nhánh và khóa học. Doanh thu đã ghi nhận là phần học phí tương ứng với các buổi đã học hoặc số ngày đã qua. Học phí thu trước là tiền đã thu nhưng chưa ghi nhận thành doanh thu. Công nợ là phần đã ghi nhận nhưng gia đình chưa đóng.",
+    "intro": "Doanh thu đã ghi nhận, học phí thu trước và công nợ tính đến hết tháng đã chọn, theo chi nhánh và khóa học. Doanh thu đã ghi nhận là phần học phí tương ứng với các buổi đã học hoặc số ngày đã qua. Học phí thu trước là tiền đã thu nhưng chưa ghi nhận thành doanh thu. Công nợ là phần đã ghi nhận nhưng gia đình chưa đóng, chưa chắc đã đến hạn; khoản đã đến hạn mà chưa đóng được tính riêng là quá hạn.",
     "filters": {
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
@@ -2793,7 +2793,7 @@
       "apply": "Xem báo cáo",
       "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
     },
-    "asOf": "Số liệu đến hết ngày {date}.",
+    "asOf": "Doanh thu đã ghi nhận, học phí thu trước và công nợ tính đến hết ngày {date}. Phần quá hạn theo số ngày ở cuối trang tính đến hôm nay.",
     "exportButton": "Xuất Excel",
     "totals": {
       "label": "Tổng của báo cáo",
@@ -2820,7 +2820,7 @@
     },
     "overdue": {
       "title": "Quá hạn theo số ngày",
-      "intro": "Tính đến hôm nay, không phụ thuộc tháng đã chọn. Số ngày tính từ hạn đóng cũ nhất chưa đóng; khoản chỉ tính quá hạn sau thời gian ân hạn của trung tâm. Bấm vào từng nhóm để xem danh sách quá hạn.",
+      "intro": "Tính đến hôm nay, không phụ thuộc tháng đã chọn nên có thể khác phần công nợ ở trên. Số ngày tính từ hạn đóng cũ nhất chưa đóng; khoản chỉ tính quá hạn sau thời gian ân hạn của trung tâm. Bấm vào từng nhóm để xem danh sách quá hạn.",
       "columns": {
         "bucket": "Số ngày quá hạn",
         "amount": "Số tiền quá hạn",
@@ -2843,7 +2843,7 @@
       "overdueSheet": "Quá hạn theo ngày",
       "totals": "Tổng cộng",
       "asOf": "Số liệu đến hết ngày {date}",
-      "overdueAsOfToday": "Quá hạn tính đến ngày xuất file"
+      "overdueAsOfToday": "Quá hạn theo số ngày tính đến ngày xuất file"
     }
   },
   "followUpTasks": {
