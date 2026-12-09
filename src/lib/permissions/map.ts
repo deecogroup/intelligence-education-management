@@ -181,7 +181,7 @@ export const PERMISSION_RESOURCES = [
    */
   "sales_targets",
   /**
-   * Promotions (issue #110, defaults rows 36, 56, 126, 189): the list with state and times used, the
+   * Promotions (issue #110, defaults rows 36, 56, 126, 191): the list with state and times used, the
    * form, activation. Read: owner everywhere; branch managers, accountants and sales at their branches
    * (sales see only the promotions active today: the list service filters, the database never shows
    * them a draft). Write: the owner everywhere; branch managers at their branches, drafts only (the
@@ -190,6 +190,12 @@ export const PERMISSION_RESOURCES = [
    * Same as the promotion policies (app_can_read_promotion / app_can_manage_promotion, migration 0051).
    */
   "promotions",
+  /**
+   * Sales dashboard (issue #164, defaults rows 68, 141, 190): target vs actual, pipeline, conversion and
+   * rank. Read: owner all, branch managers and accountants their branches, sales `own` (pass
+   * `subjectUserId`; they never see another person's figures). Nobody writes. HR and teachers: none.
+   */
+  "sales_dashboard",
   /** Staff accounts, roles and branch assignments. */
   "users",
 ] as const;
@@ -402,6 +408,10 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   },
   // Issue #110: see the resource's comment. Branch managers write drafts only (the service checks the status).
   promotions: { read: OFFICE, write: { owner: "all", branch_manager: "branch" } },
+  sales_dashboard: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
+    write: {},
+  },
   users: { read: OWNER_ONLY, write: OWNER_ONLY },
 };
 
@@ -414,7 +424,7 @@ export type PermissionContext = {
 };
 
 /** Resources where `ownRows` cannot stand in for the row's owner: pay and commission. */
-const OWN_ROWS_FORBIDDEN: ReadonlySet<PermissionResource> = new Set<PermissionResource>(["teacher_pay", "commission", "commission_statements", "sales_targets"]);
+const OWN_ROWS_FORBIDDEN: ReadonlySet<PermissionResource> = new Set<PermissionResource>(["teacher_pay", "commission", "commission_statements", "sales_targets", "sales_dashboard"]);
 
 export type PermissionTarget = {
   /**

@@ -2,7 +2,7 @@
 // 56, 126, 189-191). Rules:
 // - Who: the owner reads, creates, edits, activates, withdraws and deletes; branch managers read and
 //   draft promotions for their own branches (create, edit, delete a draft; never activate); accountants
-//   read; sales read only the promotions that can be applied today (row 189); HR and teachers get 403
+//   read; sales read only the promotions that can be applied today (row 191); HR and teachers get 403
 //   (ForbiddenError, audited by the entry point) before anything is parsed or looked up. The database
 //   (migrations 0051, 0079) refuses the same things again.
 // - AC2: a percent above 100 is refused by the form schema and `promotion_value_check`; an amount above a
@@ -146,7 +146,7 @@ const STATE_ORDER: Record<PromotionState, number> = { active: 0, scheduled: 1, d
 
 /**
  * The promotions the caller may read, with state and times used. Sales get only the promotions that can be
- * applied today (defaults row 189), never drafts; the database hides drafts from them anyway.
+ * applied today (defaults row 191), never drafts; the database hides drafts from them anyway.
  */
 export async function listPromotions(deps: PromotionDeps, ctx: PermissionContext, raw: unknown): Promise<Result<PromotionsScreen>> {
   const { tx } = deps;
@@ -508,7 +508,7 @@ async function changeStatus(deps: PromotionDeps, ctx: PermissionContext, raw: un
         .where(and(eq(promotion.id, id), eq(promotion.version, row.version)))
         .returning();
       if (!saved) return abort("conflict.stale");
-      // Activation re-checks the amount against today's list prices (defaults row 191).
+      // Activation re-checks the amount against today's list prices (defaults row 193).
       await checkFeesNow(sp);
       await writeAudit(sp, {
         action: to === "active" ? "promotion.activated" : "promotion.withdrawn",

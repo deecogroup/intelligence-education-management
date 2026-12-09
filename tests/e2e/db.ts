@@ -774,6 +774,28 @@ export async function insertScheduleFixture(
   });
 }
 
+/**
+ * Fixtures a crashed run left behind: the students whose code matches the LIKE pattern, with their enrolments
+ * (oldest first: the first is the main fixture, the rest are second enrolments). Remove the others with
+ * deleteSecondEnrolmentFixture, then the first with deletePaymentFixture.
+ */
+export async function findScheduleFixtures(t: SeedCenter, codeLike: string): Promise<{ main: ScheduleFixture; others: ScheduleFixture[] }[]> {
+  return asOwner(t, async (tx) => {
+    const students = (await tx.execute(sql`select id from student where tenant_id = ${t.id} and student_code like ${codeLike} order by id`)) as unknown as { id: string }[];
+    const found: { main: ScheduleFixture; others: ScheduleFixture[] }[] = [];
+    for (const s of students) {
+      const rows = (await tx.execute(
+        sql`select e.id, e.start_date::text as start_date, coalesce((select agreed_price_vnd from enrolment_price p where p.enrolment_id = e.id order by revision desc limit 1), 0)::bigint as price
+              from enrolment e where e.tenant_id = ${t.id} and e.student_id = ${s.id} order by e.created_at, e.id`,
+      )) as unknown as { id: string; start_date: string; price: string }[];
+      const all = rows.map((r) => ({ studentId: s.id, enrolmentId: r.id, priceVnd: Number(r.price), startDate: r.start_date }));
+      if (all.length > 0) found.push({ main: all[0], others: all.slice(1) });
+      else found.push({ main: { studentId: s.id, enrolmentId: "00000000-0000-4000-8000-000000000000", priceVnd: 0, startDate: "2025-01-06" }, others: [] });
+    }
+    return found;
+  });
+}
+
 /** A new agreed price for an enrolment (the next revision, as the owner): an approved discount (#83 AC4). */
 export async function changeAgreedPrice(t: SeedCenter, enrolmentId: string, priceVnd: number): Promise<void> {
   await asOwner(t, async (tx) => {
@@ -1985,6 +2007,84 @@ export async function insertSalesTargetFixture(
         values (${t.id}, ${input.branchId}, ${`${input.month}-01`}::date, ${input.personId}, ${input.revenueVnd}, ${input.enrolments}, ${seedUser(t, "owner").id})`,
     );
   });
+}
+
+
+// ----- Sales dashboard (issue #164) ---------------------------------------------------------------
+
+/**
+ * Serialises the test that turns `sales.enrolment_target_counts` to "new only" (exclusive) against tests that
+ * read the enrolment figures with the default (shared): the setting is tenant-wide and the phone and desktop
+ * projects run in parallel. A session advisory lock on a dedicated connection, held while `fn` runs.
+ */
+export async function withEnrolmentSettingLock<T>(mode: "shared" | "exclusive", fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  const KEY = 164164;
+  try {
+    if (mode === "shared") await s`select pg_advisory_lock_shared(${KEY})`;
+    else await s`select pg_advisory_lock(${KEY})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}
+
+/**
+ * A second enrolment of the fixture's student (so it counts as a renewal), priced and credited to
+ * `salespersonUserId`. Remove with deleteSecondEnrolmentFixture, before the first fixture.
+ */
+export async function insertSecondEnrolmentFixture(
+  t: SeedCenter,
+  f: ScheduleFixture,
+  input: { branchId: string; courseId: string; startDate: string; priceVnd: number; salespersonUserId: string | null },
+): Promise<ScheduleFixture> {
+  return asOwner(t, async (tx) => {
+    const [e] = (await tx.execute(
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source, salesperson_user_id)
+          values (${t.id}, ${input.branchId}, ${f.studentId}, ${input.courseId}, ${input.startDate}, 'manual', ${input.salespersonUserId}) returning id`,
+    )) as unknown as { id: string }[];
+    await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+      values (${t.id}, ${input.branchId}, ${e.id}, 1,
+              (select fee_vnd from course_fee where course_id = ${input.courseId} and branch_id = ${input.branchId}), ${input.priceVnd})`);
+    return { studentId: f.studentId, enrolmentId: e.id, priceVnd: input.priceVnd, startDate: input.startDate };
+  });
+}
+
+/** Removes a second enrolment (and its payments, lines and audit entries) but not the student, which the first fixture owns. */
+export async function deleteSecondEnrolmentFixture(t: SeedCenter, f: ScheduleFixture | undefined): Promise<void> {
+  if (!f) return;
+  await deletePaymentFixture(t, { ...f, studentId: "00000000-0000-4000-8000-000000000000" });
+}
+
+/**
+ * A lead (a student in status `lead` and its pipeline row) created and moved at `at` (ISO): the database stamps
+ * `created_at` and `stage_changed_at` with now() and only lets a lead start in the first stage, so the row is
+ * written as the database owner with the lead's triggers off, in one transaction. Remove with
+ * deleteLeadAssignmentFixtures (by student name).
+ */
+export async function insertLeadAtFixture(
+  t: SeedCenter,
+  input: { name: string; branchId: string; assignee: string | null; sourceKey: string; stage: "enquiry" | "trial" | "enrolled" | "lost"; at: string },
+): Promise<string> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed for lead fixtures (see .env.example)");
+  const { studentId, sourceId } = await asOwner(t, async (tx) => {
+    const [{ codes }] = (await tx.execute(sql`select app_next_student_codes(1) as codes`)) as unknown as { codes: string[] }[];
+    const [s] = (await tx.execute(sql`insert into student (tenant_id, branch_id, student_code, full_name, status)
+      values (${t.id}, ${input.branchId}, ${codes[0]}, ${input.name}, 'lead') returning id`)) as unknown as { id: string }[];
+    const [src] = (await tx.execute(sql`select id from lead_source where tenant_id = ${t.id} and system_key = ${input.sourceKey}`)) as unknown as { id: string }[];
+    return { studentId: s.id, sourceId: src.id };
+  });
+  await withRlsLifted(ownerUrl, ["lead"], async (q) => {
+    await q.unsafe("alter table lead disable trigger user");
+    await q`insert into lead (tenant_id, student_id, branch_id, stage, lost_reason, assigned_user_id, lead_source_id, created_at, stage_changed_at)
+      values (${t.id}, ${studentId}, ${input.branchId}, ${input.stage}, ${input.stage === "lost" ? "price" : null}, ${input.assignee},
+              ${sourceId}, ${input.at}::timestamptz, ${input.at}::timestamptz)`;
+    await q.unsafe("alter table lead enable trigger user");
+  });
+  return studentId;
 }
 
 export type StudentReportFixture = {

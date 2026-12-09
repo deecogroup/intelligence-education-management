@@ -18,12 +18,22 @@ import { fail, ok, type Result } from "@/lib/errors";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { tenantToday } from "@/features/students/service";
 import { monthOfDate, parseMonth } from "@/features/commission/form";
-import { getCommissionSummary } from "@/features/commission/service";
+import { getCommissionSummary, type CommissionSummary } from "@/features/commission/service";
 import { authorizeSalesTargetWrite, branchManagersMaySetTargets, salesTargetScope } from "./access";
 import { branchTotals, clearSchema, listSchema, monthInWindow, setSchema, specificCode, type SalesTargetFigures } from "./form";
 
 export type { SalesTargetFigures };
-export type SalesTargetDeps = { tx: Tx; request?: AuditRequest; now?: () => Date };
+/**
+ * `today` and `summary` let a caller that already holds the tenant's date and the month's commission
+ * summary (same month and branch filter as the list) pass them in instead of reading them again.
+ */
+export type SalesTargetDeps = {
+  tx: Tx;
+  request?: AuditRequest;
+  now?: () => Date;
+  today?: { today: string; timeZone: string };
+  summary?: CommissionSummary;
+};
 
 export type SalesTargetRow = SalesTargetFigures & {
   /** null = no row yet (a person without a target). */
@@ -92,7 +102,7 @@ export async function listSalesTargets(deps: SalesTargetDeps, ctx: PermissionCon
   const scope = salesTargetScope(ctx, branchRaw);
   const parsed = listSchema.safeParse(raw ?? {});
   if (!parsed.success) return fail("validation.invalid");
-  const { today } = await tenantToday(deps, ctx.tenantId);
+  const { today } = deps.today ?? (await tenantToday(deps, ctx.tenantId));
   const currentMonth = monthOfDate(today);
   let month = currentMonth;
   if (parsed.data.month !== undefined && parsed.data.month !== "") {
@@ -139,7 +149,9 @@ export async function listSalesTargets(deps: SalesTargetDeps, ctx: PermissionCon
   const personById = new Map(targetPeople.map((p) => [p.id, p]));
 
   // Money credited so far, from the commission read side (sales: their own rows only).
-  const summary = await getCommissionSummary({ tx, now: deps.now }, ctx, { month, ...(parsed.data.branchId ? { branchId: parsed.data.branchId } : {}) });
+  const summary = deps.summary
+    ? ok(deps.summary)
+    : await getCommissionSummary({ tx, now: deps.now, today: deps.today }, ctx, { month, ...(parsed.data.branchId ? { branchId: parsed.data.branchId } : {}) });
   if (!summary.ok) return summary;
   const actualBy = new Map<string, number>();
   const branchActual = new Map<string, number>();

@@ -7,7 +7,7 @@ import { requireStaff } from "@/lib/auth";
 import { checkPageAccess } from "@/lib/permissions";
 import { PromotionsView } from "./promotions-view";
 
-// Promotions: list and form (issue #110, defaults rows 36, 56, 126, 189). The owner creates, edits,
+// Promotions: list and form (issue #110, defaults rows 36, 56, 126, 191). The owner creates, edits,
 // activates and withdraws; branch managers draft for their own branches; accountants read; sales see only
 // what can be applied today; HR and teachers are refused (403, audited). Desktop-first, usable at 375 px.
 export default function PromotionsPage() {

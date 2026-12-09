@@ -5,7 +5,7 @@ import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import { auditEntriesOf, bumpPromotionVersion, deletePromotionsNamed, deniedEntriesOf, insertPromotionFixture, promotionNamed, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
 
-// Promotions (issue #110, defaults rows 36, 56, 126, 189-191) on the seeded fake center A, at 375 px and 1280 px.
+// Promotions (issue #110, defaults rows 36, 56, 126, 191-193) on the seeded fake center A, at 375 px and 1280 px.
 // - AC1, AC3, AC5, AC7: the owner creates a promotion for all courses and branches with a usage limit, saves it as
 //   a draft, activates it; the list shows its state and times used; audit entries are written.
 // - AC2: a percent above 100 and an amount above a course's list price are refused with a Vietnamese message.

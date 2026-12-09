@@ -245,6 +245,9 @@ export const ERROR_CODES = [
   "commission_statement.stale",
   "commission_statement.format_invalid",
   "commission_statement.export_too_large",
+  // Sales dashboard (#164)
+  "sales_dashboard.month_invalid",
+  "sales_dashboard.sales_user_invalid",
   // Sales targets (#150)
   "sales_target.month_invalid",
   "sales_target.figures_required",
@@ -512,6 +515,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "commission_statement.stale": 409,
   "commission_statement.format_invalid": 422,
   "commission_statement.export_too_large": 422,
+  "sales_dashboard.month_invalid": 422,
+  "sales_dashboard.sales_user_invalid": 422,
   "sales_target.month_invalid": 422,
   "sales_target.figures_required": 422,
   "sales_target.figure_out_of_range": 422,
