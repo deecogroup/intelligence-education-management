@@ -287,6 +287,28 @@ describe("a manager grants an exception (AC4)", () => {
     });
   });
 
+  it("an absence whose make-up period is over is not listed and is refused (makeup.expired); no expiry stays grantable", async () => {
+    await rolledBack(async (tx) => {
+      await as(tx, ctx("owner"));
+      await setting(tx, "makeup.credit_valid_days", 30);
+      const old = await fixture(tx, -40 * 24 * 60);
+      const fresh = await fixture(tx, -60);
+      await save(tx, ctx("owner"), old.sessionId, mk(old, "absent"));
+      await save(tx, ctx("owner"), fresh.sessionId, mk(fresh, "absent"));
+      const mOld = await markOf(tx, old);
+      const mFresh = await markOf(tx, fresh);
+      const v = (await listMakeupCredits(tx, ctx("owner"), old.studentId))!;
+      expect(v.grantable).toHaveLength(0);
+      expect(errorCode(await grantMakeupException({ tx }, ctx("owner"), { attendanceId: mOld.id, reason: "lý do" }))).toBe("makeup.expired");
+      expect(await credits(tx, old)).toHaveLength(0);
+      expect(errorCode(await grantMakeupException({ tx }, ctx("owner"), { attendanceId: mFresh.id, reason: "lý do" }))).toBe("ok");
+      await setting(tx, "makeup.credit_valid_days", null);
+      const v2 = (await listMakeupCredits(tx, ctx("owner"), old.studentId))!;
+      expect(v2.grantable).toHaveLength(1);
+      expect(errorCode(await grantMakeupException({ tx }, ctx("owner"), { attendanceId: mOld.id, reason: "lý do" }))).toBe("ok");
+    });
+  });
+
   it("accountant, sales, HR and teacher cannot grant (403)", async () => {
     await rolledBack(async (tx) => {
       const f = await fixture(tx);

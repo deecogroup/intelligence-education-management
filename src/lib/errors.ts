@@ -99,6 +99,7 @@ export const ERROR_CODES = [
   "makeup.not_absent",
   "makeup.already_granted",
   "makeup.reason_required",
+  "makeup.expired",
   // Lesson report (#92)
   "lesson_report.attendance_first",
   "lesson_report.closed",
@@ -373,6 +374,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "makeup.not_absent": 422,
   "makeup.already_granted": 409,
   "makeup.reason_required": 422,
+  "makeup.expired": 422,
   "lesson_report.attendance_first": 409,
   "lesson_report.closed": 409,
   "lesson_report.reason_required": 422,

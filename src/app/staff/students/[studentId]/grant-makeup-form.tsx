@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { normalizeReason } from "@/features/makeup-credits/schemas";
-import { EXCEPTION_REASON_MAX, type GrantableMark } from "@/features/makeup-credits/types";
+import { EXCEPTION_REASON_MAX, GRANTABLE_DAYS, type GrantableMark } from "@/features/makeup-credits/types";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { grantMakeupExceptionAction } from "../actions";
@@ -62,7 +62,7 @@ export function GrantMakeupForm({ marks }: { marks: GrantableMark[] }) {
   if (marks.length === 0) {
     return (
       <p className="text-sm text-muted-foreground" data-testid="makeup-grant-none">
-        {t("none")}
+        {t("none", { days: GRANTABLE_DAYS })}
       </p>
     );
   }

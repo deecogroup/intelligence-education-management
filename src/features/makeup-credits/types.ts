@@ -27,6 +27,8 @@ export type MakeupCreditRow = {
   usedAt: string | null;
   expiredAt: string | null;
   cancelledAt: string | null;
+  /** Local date it was cancelled (`YYYY-MM-DD`). */
+  cancelledOn: string | null;
   /** Owner and branch managers only; null for accountant and sales. */
   exceptionReason: string | null;
   grantedByName: string | null;

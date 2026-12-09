@@ -677,7 +677,8 @@
     "makeup": {
       "not_absent": "Chỉ cấp ngoại lệ cho buổi vắng không phép chưa có lượt học bù.",
       "already_granted": "Buổi vắng này đã có lượt học bù.",
-      "reason_required": "Vui lòng nhập lý do cấp lượt học bù."
+      "reason_required": "Vui lòng nhập lý do cấp lượt học bù.",
+      "expired": "Thời hạn học bù của buổi vắng này đã hết nên không cấp được lượt học bù."
     },
     "syllabus": {
       "lesson_taught": "Có bài học đã được dạy nên không xóa được. Hãy giữ lại bài học đó.",
@@ -4357,13 +4358,6 @@
     "title": "Lượt học bù",
     "intro": "Buổi vắng có phép được cấp lượt học bù. Lượt chưa dùng không làm giảm số buổi còn lại.",
     "empty": "Học viên chưa có lượt học bù nào.",
-    "columns": {
-      "course": "Khóa học",
-      "missed": "Buổi vắng",
-      "status": "Trạng thái",
-      "validUntil": "Dùng đến hết ngày",
-      "kind": "Loại"
-    },
     "missedOn": "Vắng ngày {date} · {className}",
     "validUntil": "Dùng đến hết {date}",
     "noExpiry": "Không giới hạn thời gian dùng",
@@ -4397,7 +4391,7 @@
     "grant": {
       "title": "Cấp lượt học bù ngoại lệ",
       "intro": "Dành cho buổi vắng không phép. Lượt cấp thêm không bị giới hạn số lượt được giữ.",
-      "none": "Không có buổi vắng không phép nào trong 120 ngày qua cần cấp lượt học bù.",
+      "none": "Không có buổi vắng không phép nào trong {days} ngày qua cần cấp lượt học bù.",
       "mark": "Buổi vắng",
       "markPlaceholder": "Chọn buổi vắng",
       "markOption": "{date} · {className} · {course}",

@@ -55,6 +55,7 @@ type CreditDb = {
   used_at: string | Date | null;
   expired_at: string | Date | null;
   cancelled_at: string | Date | null;
+  cancelled_on: string | null;
   exception_reason: string | null;
   granted_by_name: string | null;
 };
@@ -96,6 +97,7 @@ export async function listMakeupCredits(tx: Tx, ctx: PermissionContext, studentI
            to_char(m.used_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as used_at,
            to_char(m.expired_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as expired_at,
            to_char(m.cancelled_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as cancelled_at,
+           (m.cancelled_at at time zone ${tz})::date::text as cancelled_on,
            m.exception_reason, g.full_name as granted_by_name
       from makeup_credit m
       join class_session ms on ms.tenant_id = m.tenant_id and ms.id = m.missed_class_session_id
@@ -138,6 +140,7 @@ export async function listMakeupCredits(tx: Tx, ctx: PermissionContext, studentI
           join course co on co.tenant_id = e.tenant_id and co.id = e.course_id
          where a.tenant_id = ${ctx.tenantId}::uuid and a.student_id = ${s.id}::uuid and a.status = 'absent'
            and cs.starts_at >= now() - make_interval(days => ${GRANTABLE_DAYS}::int)
+           and coalesce(app_makeup_credit_expires_at(a.class_session_id) > now(), true)
            and not exists (
              select 1 from makeup_credit m
               where m.tenant_id = a.tenant_id and m.enrolment_id = ce.enrolment_id
@@ -184,6 +187,7 @@ export async function listMakeupCredits(tx: Tx, ctx: PermissionContext, studentI
       usedAt: iso(r.used_at),
       expiredAt: iso(r.expired_at),
       cancelledAt: iso(r.cancelled_at),
+      cancelledOn: r.cancelled_on,
       exceptionReason: seesReason ? r.exception_reason : null,
       grantedByName: r.granted_by_name,
     })),
@@ -209,7 +213,7 @@ export async function listMakeupCredits(tx: Tx, ctx: PermissionContext, studentI
 /**
  * Grants a make-up credit as an exception for an `absent` mark (AC4): owner or branch manager of
  * the mark's branch, with a reason of 1 to 500 characters. The limit is not applied (defaults row
- * 192). An excused mark earns an excused credit, never an exception (`makeup.not_absent`).
+ * 192). An excused mark earns an excused credit, never an exception (`makeup.not_absent`). An absence whose make-up period is over is refused (`makeup.expired`).
  */
 export async function grantMakeupException(deps: MakeupDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ creditId: string }>> {
   authorize(ctx, "write", "makeup_credits", null, entity());
@@ -242,6 +246,12 @@ export async function grantMakeupException(deps: MakeupDeps, ctx: PermissionCont
   if (!mark) return fail("not_found");
   authorize(ctx, "write", "makeup_credits", mark.branch_id, entity(mark.student_id));
   if (mark.status !== "absent" || mark.session_status === "cancelled") return fail("makeup.not_absent");
+
+  // The make-up period of this absence is over: a credit would be born past its date.
+  const [{ live }] = (await tx.execute(
+    sql`select coalesce(app_makeup_credit_expires_at(${mark.class_session_id}::uuid) > now(), true) as live`,
+  )) as unknown as { live: boolean }[];
+  if (!live) return fail("makeup.expired");
 
   const tz = await tenantTimeZone(tx, ctx.tenantId);
   try {

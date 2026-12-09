@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const writeAudit = vi.fn(async (..._args: unknown[]) => undefined);
+const writeAudit = vi.fn<(...args: unknown[]) => Promise<undefined>>(async () => undefined);
 vi.mock("@/lib/audit", () => ({ writeAudit: (...a: unknown[]) => writeAudit(...a) }));
 
 import { auditMakeupExpiry, auditMakeupSync, syncMakeupMarks, type MakeupSyncRow } from "./sync";

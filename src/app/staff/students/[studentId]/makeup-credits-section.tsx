@@ -6,7 +6,7 @@ import { GrantMakeupForm } from "./grant-makeup-form";
 
 // Student profile → Make-up credits (issue #125 AC2, AC4, AC5): the credits with status and expiry,
 // why an excused absence got none, the held count and sessions left per enrolment, and for the
-// owner and branch managers the exception form. Phone: cards; desktop: a table. Teachers and HR
+// owner and branch managers the exception form. Cards on phone and desktop. Teachers and HR
 // never reach it (403 on the data); the exception reason arrives only for managers.
 const STATUS_VARIANT: Record<MakeupCreditRow["status"], "success" | "secondary" | "outline" | "warning"> = {
   available: "success",
@@ -23,6 +23,7 @@ export async function MakeupCreditsSection({ view }: { view: MakeupCreditsView }
     const lines: string[] = [];
     if (c.status === "scheduled" && c.scheduledOn) lines.push(t("scheduledOn", { date: formatDate(c.scheduledOn) }));
     if (c.status === "used" && c.scheduledOn) lines.push(t("usedOn", { date: formatDate(c.scheduledOn) }));
+    if (c.status === "cancelled" && c.cancelledOn) lines.push(t("cancelledOn", { date: formatDate(c.cancelledOn) }));
     if (c.kind === "exception") {
       if (c.grantedByName) lines.push(t("grantedBy", { name: c.grantedByName }));
       if (c.exceptionReason) lines.push(t("exceptionReason", { reason: c.exceptionReason }));
@@ -72,7 +73,7 @@ export async function MakeupCreditsSection({ view }: { view: MakeupCreditsView }
                     {c.validUntil ? t("expiredOn", { date: formatDate(c.validUntil) }) : t("status.expired")}
                   </span>
                 ) : null}
-                {c.status === "expired" ? <span className="text-xs text-muted-foreground">{t("expiredCounts")}</span> : null}
+                {c.status === "expired" && c.kind === "excused" ? <span className="text-xs text-muted-foreground">{t("expiredCounts")}</span> : null}
                 {detail(c).map((line) => (
                   <span key={line} className="text-sm break-words">
                     {line}
