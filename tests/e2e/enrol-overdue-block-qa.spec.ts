@@ -41,6 +41,7 @@ for (const role of ["hr", "teacher", "accountant"] as const) {
     const { f } = await overdueStudent(SEED.A, info, "sales");
     await signIn(page, baseURL, CENTER_A.label, role);
     await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${f.studentId}/enrol`));
+    await expect(page.getByText("Bạn không có quyền", { exact: false })).toBeVisible();
     await expect(page.getByTestId("enrol-overdue-dialog")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Cho phép ghi danh" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Lưu ghi danh" })).toHaveCount(0);
