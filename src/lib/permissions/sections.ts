@@ -37,6 +37,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   "commission/targets": { action: "read", resource: "sales_targets" },
   // Promotions (issue #110): owner, branch managers, accountants and sales (active only); HR and teachers: 403.
   promotions: { action: "read", resource: "promotions" },
+  // Message log (issue #131): owner and branch managers; accountant, HR, sales and teachers: 403.
+  messages: { action: "read", resource: "message_log" },
   reports: null,
   // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
   "reports/earned-outstanding": { action: "read", resource: "finance_reports" },

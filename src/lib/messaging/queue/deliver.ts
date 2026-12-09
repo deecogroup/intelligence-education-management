@@ -29,6 +29,7 @@ import { PORTAL_LINK_PLACEHOLDER_TOKEN, portalLinkUrl, redactPortalLinkTokens } 
 import type { MessageSendResolvedOutcome } from "@/lib/audit/actions";
 import { writeAudit } from "@/lib/audit/write";
 import { env } from "@/lib/env";
+import { maskPhone } from "@/lib/phone";
 import { placeholders } from "@/lib/messaging/templates/render";
 
 type Db = NonNullable<Parameters<typeof withSystemActor>[2]>;
@@ -245,14 +246,15 @@ async function setFailed(tx: Tx, id: string, error: MessageError) {
   await tx.execute(sql`update message set status = 'failed', last_error_code = ${error} where id = ${id}`);
 }
 
-async function setSending(tx: Tx, id: string, a: Attempt, attempts: number, now: Date) {
+async function setSending(tx: Tx, id: string, a: Attempt, attempts: number, now: Date, phone: string) {
   await tx.execute(
     sql`update message
            set status = 'sending', channel = ${a.channel.name},
                template_id = ${a.template.source === "tenant" ? a.template.id : null},
                default_template_id = ${a.template.source === "default" ? a.template.id : null},
                template_revision = ${a.template.revision}, rendered_text = ${a.storedText},
-               attempts = ${attempts}, last_attempt_at = ${ts(now)}
+               attempts = ${attempts}, last_attempt_at = ${ts(now)},
+               recipient_phone_masked = ${maskPhone(phone)}
          where id = ${id}`,
   );
 }
@@ -445,7 +447,7 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           }
         }
         const attemptNo = row.attempts + 1;
-        await setSending(tx, messageId, attempts[0], attemptNo, at);
+        await setSending(tx, messageId, attempts[0], attemptNo, at, phone);
         return { attempts, attemptNo, phone };
       },
       deps.db,
@@ -515,7 +517,7 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
         if (fallback) {
           // Permanent Zalo failure: the SMS text, once, within the same attempt.
           await tx.execute(sql`update message set last_error_code = ${result.error} where id = ${messageId}`);
-          await setSending(tx, messageId, fallback, attemptNo, at);
+          await setSending(tx, messageId, fallback, attemptNo, at, phone);
           return "fallback";
         }
         const retryAt = PERMANENT_CHANNEL_ERRORS.has(result.error) ? null : nextRetryAt(attemptNo, at);

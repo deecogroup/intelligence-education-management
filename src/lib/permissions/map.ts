@@ -65,6 +65,13 @@ export const PERMISSION_RESOURCES = [
    * none (403, audited). Same as makeup_credit_select / makeup_credit_insert (0063, 0082).
    */
   "makeup_credits",
+  /**
+   * The message log (issue #131, migration 0088): every message sent, held, skipped or failed
+   * with its cost, its text and related record, and the one retry by hand of a failed message.
+   * Owner and branch managers of the branch (read and write); accountant, HR, sales and teachers:
+   * none (403, audited). Same as message_select / message_update (0030, 0088).
+   */
+  "message_log",
   /** Enrolments without prices (who studies which course, at which branch). */
   "enrolments",
   /**
@@ -264,6 +271,12 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // Issue #125: tests/db/makeup-credits.test.ts keeps this entry and makeup_credit_select /
   // makeup_credit_insert (makeup_credit_exception_role) in agreement for all six roles.
   makeup_credits: { read: OFFICE, write: { owner: "all", branch_manager: "branch" } },
+  // Issue #131: tests/db/message-log.test.ts keeps this entry and message_select / message_update
+  // (0088) in agreement for all six roles.
+  message_log: {
+    read: { owner: "all", branch_manager: "branch" },
+    write: { owner: "all", branch_manager: "branch" },
+  },
   // Enrolments carry no money (0006 §2): every staff role may list them in its branches.
   // Creating one (issue #34 AC7): owner, branch manager, sales; the database checks it again
   // (enrolment_records_insert, 0021). The accountant reads enrolments and prices only.

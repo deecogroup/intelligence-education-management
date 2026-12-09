@@ -31,6 +31,9 @@ import { LeadHistory } from "./lead-history";
 import { listMakeupCredits } from "@/features/makeup-credits/service";
 import type { MakeupCreditsView } from "@/features/makeup-credits/types";
 import { MakeupCreditsSection } from "./makeup-credits-section";
+import { MessagesSection } from "./messages-section";
+import { listStudentMessages } from "@/features/message-log/service";
+import type { StudentMessagesPage } from "@/features/message-log/types";
 import { getStudentProfile, type StudentProfile } from "@/modules/records/students";
 import { STATUS_BADGE } from "../status-badge";
 import { PaymentList } from "../payment-list";
@@ -97,7 +100,9 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     }
     // Make-up credits (issue #125): the student-records readers; the exception reason and form only for managers.
     const makeup = can(session, "read", "makeup_credits", p.branchId) ? await listMakeupCredits(tx, session, p.id) : null;
-    return { p, timeZone, makeup, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView };
+    // Messages (issue #131): owner and branch managers only; for everyone else the section is absent.
+    const messages = can(session, "read", "message_log", p.branchId) ? await listStudentMessages(session, p.id, null, undefined, { tx }) : null;
+    return { p, timeZone, makeup, messages, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView };
   });
   if (!profile) notFound();
   return (
@@ -105,6 +110,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       profile={profile.p}
       timeZone={profile.timeZone}
       makeup={profile.makeup}
+      messages={profile.messages}
       schedules={profile.schedules}
       payments={profile.payments}
       paymentItems={profile.paymentItems}
@@ -147,6 +153,7 @@ function Profile({
   profile: p,
   timeZone,
   makeup,
+  messages,
   schedules,
   payments,
   paymentItems,
@@ -168,6 +175,8 @@ function Profile({
   timeZone: string;
   /** Make-up credits (issue #125); null for roles that read none. */
   makeup: MakeupCreditsView | null;
+  /** The student's latest messages (issue #131); null for roles that read no message log. */
+  messages: StudentMessagesPage | null;
   schedules: Map<string, PaymentSchedule>;
   /** Payment recording settings (issue #84); null when no schedule section is shown. */
   payments: PaymentSettings | null;
@@ -457,9 +466,11 @@ function Profile({
             <MakeupCreditsSection view={makeup} />
           </Section>
         ) : null}
-        <Section title={t("profile.messages")} testId="profile-messages">
-          <p className="text-sm text-muted-foreground">{t("profile.comingSoon")}</p>
-        </Section>
+        {messages ? (
+          <Section title={t("profile.messages")} testId="profile-messages" className="lg:col-span-2">
+            <MessagesSection studentId={p.id} page={messages} timeZone={timeZone} />
+          </Section>
+        ) : null}
       </div>
     </div>
   );
