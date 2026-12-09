@@ -2443,6 +2443,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "paid_before_vnd": {
+          "name": "paid_before_vnd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2582,6 +2588,10 @@
         "commission_accrual_job_outcome_check": {
           "name": "commission_accrual_job_outcome_check",
           "value": "(\"commission_accrual_job\".\"outcome\" is null or \"commission_accrual_job\".\"outcome\" in ('accrued', 'no_salesperson', 'nothing_to_reverse', 'reversal_off'))\n          and (\"commission_accrual_job\".\"status\" = 'done' or \"commission_accrual_job\".\"outcome\" is null)"
+        },
+        "commission_accrual_job_paid_before_check": {
+          "name": "commission_accrual_job_paid_before_check",
+          "value": "\"commission_accrual_job\".\"paid_before_vnd\" is null\n          or (\"commission_accrual_job\".\"event\" = 'refund_recorded' and \"commission_accrual_job\".\"paid_before_vnd\" between 1 and 999999999999)"
         }
       },
       "isRLSEnabled": false

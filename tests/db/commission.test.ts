@@ -131,6 +131,20 @@ async function price(tx: Tx, branchId: string, enrolmentId: string, agreed: numb
                         where e.id = ${enrolmentId}`);
 }
 
+/** As the owner: an approved refund of `amount` on the enrolment, paid back now. */
+async function refundNow(tx: Tx, enrolmentId: string, amount: number): Promise<string> {
+  const [refund] = await rows<{ refund_id: string; status: string }>(
+    tx,
+    sql`select refund_id, status from app_request_refund(${enrolmentId}::uuid, ${amount}::bigint, 0::bigint, null::integer, false,
+          current_date, 'Hoàn một phần (mẫu)', 'cash', now(), ${crypto.randomUUID()}::uuid)`,
+  );
+  if (refund.status !== "approved") {
+    await setting(tx, "refunds.allow_self_approval", true);
+    await tx.execute(sql`select * from app_decide_refund(${refund.refund_id}::uuid, true, 'cash', now(), null::text)`);
+  }
+  return refund.refund_id;
+}
+
 // ===== Tenancy and roles across the new tables (AC1, AC3, AC6) ====================================
 
 describe("every new table: tenant and branch scoped, restricted by family", () => {
@@ -443,7 +457,7 @@ describe("discount_request (AC2, #147, defaults row 36)", () => {
     }
   });
 
-  it("only the owner approves (possibly another amount) or declines with a note; the proposer withdraws; decisions are final", async () => {
+  it("only the owner approves (the requested amount or less) or declines with a note; the proposer withdraws; decisions are final", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const e1 = await newEnrolment(tx, B1, SALES);
       await as(tx, ctx("branch_manager"));
@@ -456,6 +470,7 @@ describe("discount_request (AC2, #147, defaults row 36)", () => {
       const changeAmount = await fails(tx, sql`update discount_request set requested_amount_vnd = 1 where id = ${req.id}`);
       await as(tx, ctx("owner"));
       const noNote = await fails(tx, sql`update discount_request set status = 'declined' where id = ${req.id}`);
+      const more = await fails(tx, sql`update discount_request set status = 'approved', decided_amount_vnd = 400001 where id = ${req.id}`);
       const [approved] = await rows<{ status: string; decided_amount_vnd: string; decided_by: string; stamped: boolean }>(
         tx,
         sql`update discount_request set status = 'approved', decided_amount_vnd = 300000, decision_note = 'Giảm một phần'
@@ -481,11 +496,12 @@ describe("discount_request (AC2, #147, defaults row 36)", () => {
         sql`update discount_request set status = 'withdrawn' where id = ${req2.id} returning status, decided_by`,
       );
       const deleted = await fails(tx, sql`delete from discount_request where id = ${req2.id}`);
-      return { bmDecides, changeAmount, noNote, approved, reopen, priced, twice, withdrawn, deleted };
+      return { bmDecides, changeAmount, noNote, more, approved, reopen, priced, twice, withdrawn, deleted };
     });
     expect(r.bmDecides).toMatchObject({ code: "42501", constraint: "discount_request_decide_role" });
     expect(r.changeAmount).toMatchObject(DENIED);
     expect(r.noNote).toMatchObject({ code: "23514", constraint: "discount_request_decision_check" });
+    expect(r.more).toMatchObject({ code: "23514", constraint: "discount_request_decided_exceeds_requested" });
     expect(r.approved).toEqual({ status: "approved", decided_amount_vnd: "300000", decided_by: OWNER, stamped: true });
     expect(r.reopen).toMatchObject({ code: "23514", constraint: "discount_request_final" });
     expect(r.priced).toEqual({ price_revision: 1 });
@@ -660,6 +676,27 @@ describe("commission_statement (AC3, #153)", () => {
     expect(r.bm).toBe(1); // the branch manager's own branch only (the seed's draft at branch 1)
   });
 
+  it("a statement's tier bonus names a tier_bonus rule only", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const percent = g.commissionRules.find((x) => x.branchId === B2)!.id;
+      const [tier] = await rows<{ id: string }>(
+        tx,
+        sql`insert into commission_rule (tenant_id, branch_id, kind, threshold_vnd, amount_vnd, from_month)
+            values (${A.id}, ${B2}, 'tier_bonus', 50000000, 1000000, '2026-01-01') returning id`,
+      );
+      const insertWith = (ruleId: string) =>
+        sql`insert into commission_statement (tenant_id, branch_id, sales_user_id, period_month, tier_bonus_vnd, tier_rule_id)
+            values (${A.id}, ${B2}, ${SALES}, '2027-03-01', 1000000, ${ruleId}) returning id`;
+      const wrongKind = await fails(tx, insertWith(percent));
+      const [s] = await rows<{ id: string }>(tx, insertWith(tier.id));
+      const moved = await fails(tx, sql`update commission_statement set tier_rule_id = ${percent} where id = ${s.id}`);
+      return { wrongKind, ok: !!s.id, moved };
+    });
+    expect(r.wrongKind).toMatchObject({ code: "23514", constraint: "commission_statement_tier_rule_kind" });
+    expect(r.ok).toBe(true);
+    expect(r.moved).toMatchObject({ code: "23514", constraint: "commission_statement_tier_rule_kind" });
+  });
+
   it("branch managers, sales, HR and teachers cannot build statements", async () => {
     for (const role of ["branch_manager", "sales", "hr", "teacher"] as const) {
       const branchId = role === "branch_manager" ? B1 : B2;
@@ -826,6 +863,116 @@ describe("commission accrual (AC4, #152, defaults rows 9, 120, 140)", () => {
     ]);
     // 20 % renewal rule for the course; no fixed amount (that rule is for new enrolments only).
     expect(r.l).toEqual([["payment", "renewal", 2000, "200000", null]]);
+  });
+
+  it("a refund's share is fixed when the refund is approved: payments and voids before the job runs change nothing", async () => {
+    // 10 000 000 paid on a new enrolment at branch 2 earns 5 % + the fixed 100 000 = 600 000.
+    // A refund of 5 000 000 takes back half of it, however much is paid or voided before the job runs.
+    const scenario = (between: boolean) =>
+      inRollback(ctx("owner"), async (tx) => {
+        const e = await newEnrolment(tx, B2, SALES);
+        await price(tx, B2, e, 40_000_000);
+        await tx.execute(record(e, 10_000_000, new Date(Date.now() - 3 * 3600_000).toISOString()));
+        await as(tx, SYSTEM);
+        await accrue(tx);
+        await as(tx, ctx("owner"));
+        const refundId = await refundNow(tx, e, 5_000_000);
+        if (between) {
+          await tx.execute(record(e, 10_000_000, new Date(Date.now() - 2 * 3600_000).toISOString()));
+          const [p3] = await rows<{ payment_id: string }>(tx, record(e, 3_000_000, new Date(Date.now() - 3600_000).toISOString()));
+          await tx.execute(sql`select * from app_void_payment(${p3.payment_id}::uuid, 'Nhập sai (mẫu)')`);
+        }
+        const [job] = await rows<{ paid_before_vnd: string }>(
+          tx,
+          sql`select paid_before_vnd from commission_accrual_job where refund_id = ${refundId}`,
+        );
+        await as(tx, SYSTEM);
+        const run = await accrue(tx);
+        const refundLine = await rows<{ base_vnd: string; amount_vnd: string }>(
+          tx,
+          sql`select base_vnd, amount_vnd from commission_line where refund_id = ${refundId}`,
+        );
+        const net = await rows<{ base: string; amount: string }>(
+          tx,
+          sql`select sum(base_vnd) as base, sum(amount_vnd) as amount from commission_line where enrolment_id = ${e}`,
+        );
+        return { paidBefore: job.paid_before_vnd, run: run.map((x) => [x.event, x.outcome]), refundLine, net: net[0] };
+      });
+    const now = await scenario(false);
+    const later = await scenario(true);
+    expect(now.paidBefore).toBe("10000000");
+    expect(later.paidBefore).toBe("10000000");
+    expect(now.refundLine).toEqual([{ base_vnd: "-5000000", amount_vnd: "-300000" }]);
+    expect(later.refundLine).toEqual(now.refundLine);
+    expect(later.run).toEqual([
+      ["refund_recorded", "accrued"],
+      ["payment_recorded", "accrued"],
+      ["payment_recorded", "accrued"],
+      ["payment_voided", "accrued"],
+    ]);
+    expect(now.net).toEqual({ base: "5000000", amount: "300000" });
+    // Later: + 10 000 000 at 5 % (the fixed amount is earned once); the 3 000 000 paid and voided nets to zero.
+    expect(later.net).toEqual({ base: "15000000", amount: "800000" });
+  });
+
+  it("a void after a refund takes back only what is still held: the net never goes below zero", async () => {
+    const scenario = (accrueBetween: boolean) =>
+      inRollback(ctx("owner"), async (tx) => {
+        const e = await newEnrolment(tx, B2, SALES);
+        await price(tx, B2, e, 40_000_000);
+        const [p1] = await rows<{ payment_id: string }>(tx, record(e, 10_000_000, new Date(Date.now() - 3 * 3600_000).toISOString()));
+        const step = async () => {
+          if (!accrueBetween) return;
+          await as(tx, SYSTEM);
+          await accrue(tx);
+          await as(tx, ctx("owner"));
+        };
+        await step();
+        await refundNow(tx, e, 5_000_000);
+        await step();
+        await tx.execute(sql`select * from app_void_payment(${p1.payment_id}::uuid, 'Nhập sai (mẫu)')`);
+        await as(tx, SYSTEM);
+        await accrue(tx);
+        const all = await lines(tx, sql`enrolment_id = ${e}`);
+        return all.map((l) => [l.kind, l.base_vnd, l.amount_vnd, l.fixed_vnd]).sort();
+      });
+    const expected = [
+      ["payment", "10000000", "600000", "100000"],
+      ["payment_void", "-5000000", "-300000", "-100000"],
+      ["refund", "-5000000", "-300000", null],
+    ];
+    expect(await scenario(true)).toEqual(expected);
+    expect(await scenario(false)).toEqual(expected);
+  });
+
+  it("an invalid commission setting reads as its default: accrual goes on and rule reads do not fail", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      await setting(tx, "commission.refund_reversal", "sometimes");
+      await setting(tx, "commission.sales_see_rules", "yes");
+      await setting(tx, "sales.targets_branch_manager_edit", 1);
+      const e = await newEnrolment(tx, B2, SALES);
+      await price(tx, B2, e, 40_000_000);
+      await tx.execute(record(e, 10_000_000, new Date(Date.now() - 3600_000).toISOString()));
+      await refundNow(tx, e, 5_000_000);
+      await as(tx, SYSTEM);
+      const run = await accrue(tx);
+      const refundLines = await rows<{ amount_vnd: string }>(tx, sql`select amount_vnd from commission_line where enrolment_id = ${e} and kind = 'refund'`);
+      await as(tx, ctx("sales"));
+      const salesRules = await count(tx, "commission_rule");
+      await as(tx, ctx("branch_manager"));
+      const bmTarget = await fails(
+        tx,
+        sql`insert into sales_target (tenant_id, branch_id, month, revenue_target_vnd) values (${A.id}, ${B1}, '2027-05-01', 1000000)`,
+      );
+      return { run: run.map((x) => [x.event, x.outcome]), refundLines, salesRules, bmTarget };
+    });
+    expect(r.run).toEqual([
+      ["payment_recorded", "accrued"],
+      ["refund_recorded", "accrued"], // proportional, the default
+    ]);
+    expect(r.refundLines).toEqual([{ amount_vnd: "-300000" }]);
+    expect(r.salesRules).toBe(0); // sales_see_rules: default false
+    expect(r.bmTarget).toMatchObject(RLS); // targets_branch_manager_edit: default false
   });
 
   it("a job for tenant A never touches tenant B's requests; the worker wrapper counts outcomes only", async () => {

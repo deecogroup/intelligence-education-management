@@ -95,8 +95,8 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
 
   // Commission accrual (issue #117): pending requests from payments, voids and refunds become lines.
   await boss.work(COMMISSION_ACCRUAL_QUEUE, async () => {
-    const total = await accrueCommissionTenants(await listActiveTenantIds(), (tenantId, name) =>
-      log(`commission.accrue: tenant ${tenantId} failed (${name}), next tenant`),
+    const total = await accrueCommissionTenants(await listActiveTenantIds(), (tenantId, error) =>
+      log(`commission.accrue: tenant ${tenantId} failed (${error}), next tenant`),
     );
     if (total.handled > 0) {
       log(`commission.accrue: ${total.handled} request(s) handled, ${total.accrued} accrued, ${total.unassigned} without a salesperson`);

@@ -1662,7 +1662,9 @@ export const refund = pgTable(
  * by app_record_payment() / app_void_payment() in the payment's transaction, processed later by
  * a job running as the `system` actor (#117), never in the user's transaction. A stub outbox
  * until #117 decides whether the worker reads it directly or turns rows into pg-boss jobs.
- * Ids only, no amounts. Owned by slice D (consumer); written only by slice A's functions.
+ * Ids only, except `paid_before_vnd` of a refund request (0055; read like tuition: the select
+ * policy admits tuition readers and the system actor only). Owned by slice D (consumer); written
+ * only by slice A's functions.
  */
 export const commissionAccrualJob = pgTable(
   "commission_accrual_job",
@@ -1684,6 +1686,12 @@ export const commissionAccrualJob = pgTable(
     processedAt: timestamp("processed_at", { withTimezone: true }),
     /** Set by the accrual job with `done` (0055); NULL while pending. */
     outcome: text("outcome").$type<CommissionAccrualOutcome>(),
+    /** A `refund_recorded` request only (0055): the money paid on the enrolment just before the
+     *  refund (paid then + the refund), stamped by commission_accrual_job_guard when the request
+     *  is queued. The job's refund share is refund / this, so it does not depend on when the job
+     *  runs (defaults row 140). NULL for payment events and for refund requests queued before
+     *  0055 (the job then falls back to the paid total when it runs). */
+    paidBeforeVnd: bigint("paid_before_vnd", { mode: "number" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1724,6 +1732,11 @@ export const commissionAccrualJob = pgTable(
       "commission_accrual_job_outcome_check",
       sql`(${t.outcome} is null or ${t.outcome} in (${inList(COMMISSION_ACCRUAL_OUTCOMES)}))
           and (${t.status} = 'done' or ${t.outcome} is null)`,
+    ),
+    check(
+      "commission_accrual_job_paid_before_check",
+      sql`${t.paidBeforeVnd} is null
+          or (${t.event} = 'refund_recorded' and ${t.paidBeforeVnd} between 1 and 999999999999)`,
     ),
   ],
 );

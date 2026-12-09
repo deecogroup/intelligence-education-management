@@ -4,8 +4,10 @@
 // void and refund functions) into commission lines: one per payment for the credited
 // salesperson, a mirror line per void, a share per refund. The rule lives in SQL; this file only
 // runs it per tenant. Idempotent: a done request is never handled again, and the lines' unique
-// keys make a repeat a no-op. One tenant's failure does not stop the next (class name only is
-// logged). Returns counts only: no amounts leave the database here.
+// keys make a repeat a no-op. One tenant's failure does not stop the next; what is logged is the
+// tenant id, the error class, SQLSTATE, constraint and the failing request's id and seq (from
+// app_commission_accrue_pending's re-raised message), never the error text, which may carry
+// figures. Returns counts only: no amounts leave the database here.
 import { sql } from "drizzle-orm";
 import { TenantNotActiveError, withSystemActor } from "@/db";
 import { COMMISSION_ACCRUAL_BATCH } from "@/lib/messaging/queue/queues";
@@ -40,10 +42,36 @@ export async function accrueCommissionTenant(
   }
 }
 
-/** Every tenant in turn; a failing tenant is reported (class name only) and the next one runs. */
+const REQUEST_RE = /^commission accrual request ([0-9a-f-]{36}) \(seq (\d+)\) failed$/;
+
+/**
+ * A log-safe summary of a failure: the error class, then SQLSTATE, constraint and the failing
+ * request (id and seq) when the database error carries them. Walks `cause` (drizzle wraps the
+ * driver's error). Never the message text or detail of any other error.
+ */
+export function describeAccrualError(e: unknown): string {
+  const parts = [e instanceof Error ? e.constructor.name : typeof e];
+  let cur: unknown = e;
+  for (let depth = 0; depth < 4 && cur && typeof cur === "object"; depth++) {
+    const err = cur as { code?: unknown; constraint_name?: unknown; message?: unknown; cause?: unknown };
+    if (typeof err.code === "string" && /^[0-9A-Z]{5}$/.test(err.code)) {
+      parts.push(`sqlstate=${err.code}`);
+      if (typeof err.constraint_name === "string" && /^[a-z0-9_]{1,63}$/.test(err.constraint_name)) {
+        parts.push(`constraint=${err.constraint_name}`);
+      }
+      const m = typeof err.message === "string" ? REQUEST_RE.exec(err.message) : null;
+      if (m) parts.push(`request=${m[1]}`, `seq=${m[2]}`);
+      break;
+    }
+    cur = err.cause;
+  }
+  return parts.join(" ");
+}
+
+/** Every tenant in turn; a failing tenant is reported (describeAccrualError) and the next one runs. */
 export async function accrueCommissionTenants(
   tenantIds: readonly string[],
-  onError: (tenantId: string, errorName: string) => void,
+  onError: (tenantId: string, error: string) => void,
   accrueOne: (tenantId: string) => Promise<CommissionAccrualResult> = (id) => accrueCommissionTenant(id),
 ): Promise<CommissionAccrualResult> {
   const total: CommissionAccrualResult = { handled: 0, accrued: 0, unassigned: 0 };
@@ -54,7 +82,7 @@ export async function accrueCommissionTenants(
       total.accrued += r.accrued;
       total.unassigned += r.unassigned;
     } catch (e) {
-      onError(tenantId, e instanceof Error ? e.constructor.name : typeof e);
+      onError(tenantId, describeAccrualError(e));
     }
   }
   return total;

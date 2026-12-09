@@ -3813,11 +3813,12 @@ is before `starts_on`. DB errors: 42501 by row security (role or branch) -> 403;
 
 Journal idx 52, tag `0055_commission_referrals` (`when` 1796748000000, after `0054_pause_rosters`;
 snapshot `0055_snapshot.json` chained after `0054_snapshot.json`). Drizzle-visible: the eight
-tables, their checks, foreign keys and indexes, and two new columns on `commission_accrual_job`
-(`outcome`, `seq`) with the key `(tenant_id, id, branch_id)`. Everything else is hand-written.
-Rollback `drizzle/down/0055_commission_referrals.sql` refuses while any row of the eight tables
-exists (tested), restores 0050's `commission_accrual_job_guard` verbatim and drops `outcome` and
-`seq`. Rolling back an older migration in a test now rolls 0055 back first
+tables, their checks, foreign keys and indexes, and three new columns on `commission_accrual_job`
+(`outcome`, `seq`, `paid_before_vnd` with `commission_accrual_job_paid_before_check`) with the key
+`(tenant_id, id, branch_id)`. Everything else is hand-written. Rollback
+`drizzle/down/0055_commission_referrals.sql` refuses while any row of the eight tables exists
+(tested), restores 0050's `commission_accrual_job_guard` verbatim and drops `outcome`, `seq` and
+`paid_before_vnd`. Rolling back an older migration in a test now rolls 0055 back first
 (`tests/db/rollback-0055.ts`). No audit action is added: #147-#153 add theirs, and the ones that
 carry figures go into the restricted categories of `app_audit_action_category`. Tested as `iem_app`
 per role in `tests/db/commission.test.ts`. Defaults rows 9, 10, 36, 120 and 140-142.
@@ -3827,10 +3828,10 @@ per role in `tests/db/commission.test.ts`. Defaults rows 9, 10, 36, 120 and 140-
 | `referral` (one per referred lead; FK to `lead`) | tuition-like | `app_can_read_tuition` or `system` | insert `app_can_write_student_records()`; update the same or `system`; delete owner or branch manager while `recorded` | S I D, U on `referring_guardian_id`, `status`, `reward_*`, `version`, `updated_at` |
 | `voucher` (code unique per center, stored in capitals) | tuition-like | `app_can_read_tuition` | insert owner; update `app_can_write_tuition` (a use = `used_count + 1`; everything else owner only, `voucher_guard`); delete owner while unused | S I D, U on `expires_on`, `usage_limit`, `used_count`, `status`, `version`, `updated_at` |
 | `enrolment_gift` (cascades with the enrolment) | tuition-like | `app_can_read_tuition` | insert/update `app_can_write_tuition AND app_can_write_student_records()` (owner, branch manager, sales); delete owner or branch manager while not given | S I D, U on `given_at`, `version`, `updated_at` |
-| `discount_request` (cascades with the enrolment) | own (row 36) | `app_can_read_discount_request(branch, enrolment)`: owner, branch manager, accountant of the branch; sales only on enrolments credited to them | insert/update a user who is owner or branch manager; deciding is owner only (`discount_request_decide_role`); delete false | S I, U on `status`, `decided_amount_vnd`, `decision_note`, `price_revision`, `version`, `updated_at` |
+| `discount_request` (cascades with the enrolment) | own (row 36) | `app_can_read_discount_request(branch, enrolment)`: owner, branch manager, accountant of the branch; sales only on enrolments credited to them | insert/update a user who is owner or branch manager; deciding is owner only (`discount_request_decide_role`), never above the requested amount (`discount_request_decided_exceeds_requested`); delete false | S I, U on `status`, `decided_amount_vnd`, `decision_note`, `price_revision`, `version`, `updated_at` |
 | `sales_target` (branch target when `sales_user_id` is NULL) | commission | `app_can_read_commission(branch, sales_user_id)`: sales read only their own targets, not the branch target (see §5) | `app_can_set_sales_target(branch)`: owner, or branch manager when `sales.targets_branch_manager_edit` is on | S I D, U on `revenue_target_vnd`, `enrolment_target`, `version`, `updated_at` |
 | `commission_rule` (a tenant setting as rows) | commission | `app_can_read_commission_rule(branch)`: owner, branch manager, accountant, `system`; sales only when `commission.sales_see_rules` is on | owner only (`app_can_write_commission AND role = owner`); immutable but for `to_month` (`commission_rule_guard`); a used rule cannot be deleted (FKs) | S I D, U on `to_month`, `version`, `updated_at` |
-| `commission_statement` (per salesperson, branch and month) | commission | `app_can_read_commission`; sales only once `approved` | `app_can_write_commission` (owner, accountant, `system`); approving is owner only; an approved statement is locked; delete while `draft` | S I D, U on `status`, `tier_bonus_vnd`, `tier_rule_id`, `version`, `updated_at` |
+| `commission_statement` (per salesperson, branch and month) | commission | `app_can_read_commission`; sales only once `approved` | `app_can_write_commission` (owner, accountant, `system`); approving is owner only; an approved statement is locked; `tier_rule_id` names a `tier_bonus` rule only (`commission_statement_tier_rule_kind`); delete while `draft` | S I D, U on `status`, `tier_bonus_vnd`, `tier_rule_id`, `version`, `updated_at` |
 | `commission_line` (append-only) | commission | `app_can_read_commission` (TO iem_app); owner-role twin adds sales users for the leaderboard definer | insert: `system` only (`commission_line_system_only`, 42501; and no INSERT grant, so only the definer writes); update: only `statement_id`, by `app_can_write_commission`, never out of an approved statement or into a statement of another month; delete false | S, U on `statement_id` |
 
 **Commission helpers** (closes the §5 item): `app_can_read_commission(branch, sales_user_id)` =
@@ -3845,7 +3846,9 @@ set them, and the system has no reason to).
 false; row 36), `sales.targets_branch_manager_edit` (boolean, default false; row 141),
 `commission.refund_reversal` (`proportional` | `none`, default `proportional`; row 120). Readers
 `app_commission_sales_see_rules()`, `app_sales_targets_branch_manager_edit()` (EXECUTE to the app,
-used by policies) and `app_commission_refund_reversal()` (definer-internal).
+used by policies) and `app_commission_refund_reversal()` (definer-internal). A missing or invalid
+stored value reads as the registry default instead of raising: a raise inside a policy would refuse
+every read of the table, and inside the job would stall the tenant's accrual on every run.
 
 **The accrual job (AC4).** `app_commission_accrue_pending(p_limit integer) → (accrual_job_id,
 event, outcome)`: SECURITY DEFINER, pinned `search_path`, `system` actor only
@@ -3860,8 +3863,15 @@ sales_user_id)` turn a second write into a no-op. The worker's `commission.accru
 per active tenant under `withSystemActor`; the seed calls it once. The rules it applies are
 defaults row 140: credited salesperson when the job runs, most specific rule of the payment's
 branch for the payment's month (tenant time zone), percent rounded half up to the đồng, fixed
-amount once per enrolment, voids mirrored on the void date, refunds reversed in proportion
-(setting). The unassigned list (#152 AC4) is `commission_accrual_job` with `outcome =
+amount once per enrolment, voids reversed on the void date (capped at what the salesperson still
+holds on the enrolment, so a void after a refund never leaves a negative net), refunds reversed in
+proportion (setting): held base and amount × refund / `paid_before_vnd`, the money paid just before
+the refund, stamped on the request by `commission_accrual_job_guard` when the refund is approved;
+"held" counts the lines of earlier requests (lower `seq`) only, so the result does not depend on
+when the job runs or on payments, voids and transfers after the refund. A failing request rolls
+the tenant's batch back and is re-raised with its SQLSTATE and constraint and a message naming only
+the request id and `seq`; the worker logs tenant id, error class, SQLSTATE, constraint and request
+(no message text, no figures). The unassigned list (#152 AC4) is `commission_accrual_job` with `outcome =
 'no_salesperson'`.
 
 **The leaderboard (AC5).** `app_sales_leaderboard(p_month date, p_branch_ids uuid[]) →
@@ -3890,8 +3900,13 @@ branch policy still applies inside, so nobody ranks a branch they do not hold.
 **Known limits.** Voucher codes are unique per center, so a branch user learns that a code exists at
 another branch when theirs is refused. A referral stays at the branch where it was recorded. A
 guardian who referred someone cannot be removed by an import undo (raw foreign key error until the
-undo lists it as a reason). The refund reversal's denominator is the money paid when the job runs,
-not when the refund was approved (the job runs within minutes).
+undo lists it as a reason). A refund request queued before 0055 has no `paid_before_vnd`; the job
+falls back to the money paid when it runs plus the refund (the pre-0055 rule). Requests
+are ordered by `seq`, drawn at insert: two concurrent transactions can commit out of `seq` order,
+so a request with a lower `seq` can become visible after a later one was handled; the fixed
+amount may then go to the other payment of the enrolment, and a refund handled first does not
+count that payment's line. Accepted (payments of one enrolment are recorded one at a time by
+people) rather than serialising every payment on a lock.
 
 ## 5. Open items
 

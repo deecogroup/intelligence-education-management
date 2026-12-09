@@ -2,8 +2,9 @@
 -- Refuses while any referral, voucher, gift, discount request, sales target, commission rule,
 -- statement or line exists: money rows, rules a center set and pipeline history are never deleted
 -- by a rollback; remove them by hand (an owner decision) first. Then restores 0050's
--- commission_accrual_job_guard verbatim, drops the outcome and seq columns of commission_accrual_job (the
--- requests stay done; which ones had no salesperson is lost, which is why lines are checked first)
+-- commission_accrual_job_guard verbatim, drops the outcome, seq and paid_before_vnd columns of
+-- commission_accrual_job (the requests stay done; which ones had no salesperson is lost, which is
+-- why lines are checked first; a pending refund request falls back to 0050's handling)
 -- and its new unique key, and drops the functions, policies, triggers and the eight tables.
 -- FORCE RLS applies to the owner too; lifted for the check only.
 ALTER TABLE "referral" NO FORCE ROW LEVEL SECURITY;
@@ -71,9 +72,11 @@ DROP TABLE IF EXISTS "voucher";
 DROP TABLE IF EXISTS "referral";
 
 ALTER TABLE "commission_accrual_job" DROP CONSTRAINT IF EXISTS "commission_accrual_job_outcome_check";
+ALTER TABLE "commission_accrual_job" DROP CONSTRAINT IF EXISTS "commission_accrual_job_paid_before_check";
 ALTER TABLE "commission_accrual_job" DROP CONSTRAINT IF EXISTS "commission_accrual_job_tenant_id_id_branch_id_key";
 ALTER TABLE "commission_accrual_job" DROP COLUMN IF EXISTS "outcome";
 ALTER TABLE "commission_accrual_job" DROP COLUMN IF EXISTS "seq";
+ALTER TABLE "commission_accrual_job" DROP COLUMN IF EXISTS "paid_before_vnd";
 
 DROP FUNCTION IF EXISTS commission_line_guard();
 DROP FUNCTION IF EXISTS commission_statement_guard();

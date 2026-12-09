@@ -216,6 +216,9 @@ ALTER TABLE "commission_accrual_job" ADD COLUMN "outcome" text;--> statement-bre
 -- Existing requests are numbered in storage order; all of them are pending-or-done requests of
 -- 0050 that the first run processes in that order (ties of one transaction are rare there).
 ALTER TABLE "commission_accrual_job" ADD COLUMN "seq" bigint NOT NULL GENERATED ALWAYS AS IDENTITY (sequence name "commission_accrual_job_seq_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1);--> statement-breakpoint
+-- A refund request's money paid before the refund (stamped on insert, section 10); NULL for every
+-- existing request (the job falls back to the paid total for those).
+ALTER TABLE "commission_accrual_job" ADD COLUMN "paid_before_vnd" bigint;--> statement-breakpoint
 ALTER TABLE "commission_accrual_job" ADD CONSTRAINT "commission_accrual_job_tenant_id_id_branch_id_key" UNIQUE("tenant_id","id","branch_id");--> statement-breakpoint
 ALTER TABLE "commission_line" ADD CONSTRAINT "commission_line_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "commission_line" ADD CONSTRAINT "commission_line_enrolment_fk" FOREIGN KEY ("tenant_id","enrolment_id","branch_id") REFERENCES "public"."enrolment"("tenant_id","id","branch_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -293,6 +296,8 @@ CREATE INDEX "voucher_tenant_branch_status_idx" ON "voucher" USING btree ("tenan
 CREATE INDEX "voucher_tenant_created_by_idx" ON "voucher" USING btree ("tenant_id","created_by") WHERE "voucher"."created_by" is not null;--> statement-breakpoint
 ALTER TABLE "commission_accrual_job" ADD CONSTRAINT "commission_accrual_job_outcome_check" CHECK (("commission_accrual_job"."outcome" is null or "commission_accrual_job"."outcome" in ('accrued', 'no_salesperson', 'nothing_to_reverse', 'reversal_off'))
           and ("commission_accrual_job"."status" = 'done' or "commission_accrual_job"."outcome" is null));--> statement-breakpoint
+ALTER TABLE "commission_accrual_job" ADD CONSTRAINT "commission_accrual_job_paid_before_check" CHECK ("commission_accrual_job"."paid_before_vnd" is null
+          or ("commission_accrual_job"."event" = 'refund_recorded' and "commission_accrual_job"."paid_before_vnd" between 1 and 999999999999));--> statement-breakpoint
 -- ===== Schema v4 part 4, hand-written part (issue #117) ========================================
 -- Referrals, vouchers, gifts, manual discount requests, sales targets and commission (slice D;
 -- defaults rows 9, 10, 34, 36, 120, 140-142). The tables, indexes, foreign keys and checks above
@@ -300,7 +305,7 @@ ALTER TABLE "commission_accrual_job" ADD CONSTRAINT "commission_accrual_job_outc
 -- SET NULL ("statement_id") column list is hand-edited, architecture.md §1). Everything below is
 -- hand-written. Journal idx 52, after 0054_pause_rosters (snapshot chained after 0054's).
 -- Rollback: drizzle/down/0055_commission_referrals.sql (refuses while any row of the new tables
--- exists; the requests' outcome and seq columns are dropped). architecture.md §4 "Migrated: referrals,
+-- exists; the requests' outcome, seq and paid_before_vnd columns are dropped). architecture.md §4 "Migrated: referrals,
 -- vouchers, discount requests, targets and commission".
 --
 -- Families (ADR 0006 §2, roles.md, defaults rows 34 and 36):
@@ -341,6 +346,11 @@ REVOKE ALL ON FUNCTION app_can_read_commission(uuid, uuid), app_can_write_commis
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app_can_read_commission(uuid, uuid), app_can_write_commission(uuid) TO iem_app;
 --> statement-breakpoint
+-- Setting readers of this migration: a missing or invalid value reads as the registry default
+-- (src/lib/settings/registry.ts) instead of raising. Two of them run inside row policies and the
+-- third inside the accrual job, where an error would refuse every read of the table or stall every
+-- request of the tenant on each run; the settings screen validates what it writes.
+--
 -- commission.sales_see_rules: JSON boolean, default false (defaults row 36: may sales see the
 -- commission rules?). Called by the commission_rule read policy, so EXECUTE for the app role.
 CREATE FUNCTION app_commission_sales_see_rules() RETURNS boolean
@@ -352,12 +362,8 @@ DECLARE
 BEGIN
   SELECT s.value INTO v_value FROM public.tenant_setting s
    WHERE s.tenant_id = public.app_current_tenant_id() AND s.key = 'commission.sales_see_rules';
-  IF v_value IS NULL THEN
+  IF v_value IS NULL OR pg_catalog.jsonb_typeof(v_value) <> 'boolean' THEN
     RETURN false;
-  END IF;
-  IF pg_catalog.jsonb_typeof(v_value) <> 'boolean' THEN
-    RAISE EXCEPTION 'tenant setting commission.sales_see_rules must be true or false'
-      USING ERRCODE = 'invalid_parameter_value';
   END IF;
   RETURN (v_value #>> '{}')::boolean;
 END
@@ -374,12 +380,8 @@ DECLARE
 BEGIN
   SELECT s.value INTO v_value FROM public.tenant_setting s
    WHERE s.tenant_id = public.app_current_tenant_id() AND s.key = 'sales.targets_branch_manager_edit';
-  IF v_value IS NULL THEN
+  IF v_value IS NULL OR pg_catalog.jsonb_typeof(v_value) <> 'boolean' THEN
     RETURN false;
-  END IF;
-  IF pg_catalog.jsonb_typeof(v_value) <> 'boolean' THEN
-    RAISE EXCEPTION 'tenant setting sales.targets_branch_manager_edit must be true or false'
-      USING ERRCODE = 'invalid_parameter_value';
   END IF;
   RETURN (v_value #>> '{}')::boolean;
 END
@@ -396,12 +398,9 @@ DECLARE
 BEGIN
   SELECT s.value INTO v_value FROM public.tenant_setting s
    WHERE s.tenant_id = public.app_current_tenant_id() AND s.key = 'commission.refund_reversal';
-  IF v_value IS NULL THEN
+  IF v_value IS NULL OR pg_catalog.jsonb_typeof(v_value) <> 'string'
+     OR (v_value #>> '{}') NOT IN ('proportional', 'none') THEN
     RETURN 'proportional';
-  END IF;
-  IF pg_catalog.jsonb_typeof(v_value) <> 'string' OR (v_value #>> '{}') NOT IN ('proportional', 'none') THEN
-    RAISE EXCEPTION 'tenant setting commission.refund_reversal must be "proportional" or "none"'
-      USING ERRCODE = 'invalid_parameter_value';
   END IF;
   RETURN v_value #>> '{}';
 END
@@ -742,7 +741,8 @@ CREATE TRIGGER discount_request_touch_updated_at BEFORE UPDATE ON discount_reque
 -- Insert: pending, proposed_by = the user, no decision; the enrolment must be active
 -- (discount_request_enrolment_not_active). Update: the request itself never changes
 -- (discount_request_immutable); pending -> approved / declined by the owner only (42501
--- discount_request_decide_role; approved without an amount takes the requested one); pending ->
+-- discount_request_decide_role; approved without an amount takes the requested one, and never
+-- more than was requested: discount_request_decided_exceeds_requested); pending ->
 -- withdrawn by the proposer or the owner (42501 discount_request_withdraw_role); decided_by and
 -- decided_at are stamped; afterwards only an approved request's price_revision may be set, once,
 -- by the owner (discount_request_final).
@@ -788,6 +788,12 @@ BEGIN
     END IF;
     IF NEW.status = 'approved' THEN
       NEW.decided_amount_vnd := coalesce(NEW.decided_amount_vnd, OLD.requested_amount_vnd);
+      -- The owner may grant less than was asked, not more: a larger discount is a new request
+      -- (its reason is what the owner approves).
+      IF NEW.decided_amount_vnd > OLD.requested_amount_vnd THEN
+        RAISE EXCEPTION 'an approved discount is at most the requested amount'
+          USING ERRCODE = 'check_violation', CONSTRAINT = 'discount_request_decided_exceeds_requested';
+      END IF;
     ELSE
       NEW.decided_amount_vnd := NULL;
     END IF;
@@ -994,12 +1000,20 @@ CREATE TRIGGER commission_statement_touch_updated_at BEFORE UPDATE ON commission
 -- Insert: draft, created_by the user (NULL for the system actor). Update: branch, person and
 -- month never change (commission_statement_immutable); an approved statement never changes
 -- (commission_statement_locked); draft -> approved by the owner only (42501
--- commission_statement_approve_role), stamping approved_by / approved_at.
+-- commission_statement_approve_role), stamping approved_by / approved_at. On both, tier_rule_id
+-- names a tier_bonus rule only (commission_statement_tier_rule_kind; the foreign key already
+-- holds it to the statement's branch).
 CREATE FUNCTION commission_statement_guard() RETURNS trigger
   LANGUAGE plpgsql
   SET search_path = pg_catalog, public, pg_temp
   AS $$
 BEGIN
+  IF NEW.tier_rule_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.tier_rule_id IS DISTINCT FROM OLD.tier_rule_id)
+     AND EXISTS (SELECT 1 FROM public.commission_rule r
+                  WHERE r.tenant_id = NEW.tenant_id AND r.id = NEW.tier_rule_id AND r.kind <> 'tier_bonus') THEN
+    RAISE EXCEPTION 'a statement''s tier bonus comes from a tier bonus rule'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'commission_statement_tier_rule_kind';
+  END IF;
   IF TG_OP = 'INSERT' THEN
     NEW.status := 'draft';
     NEW.approved_by := NULL;
@@ -1142,22 +1156,44 @@ CREATE TRIGGER commission_line_guard BEFORE INSERT OR UPDATE ON commission_line
 
 -- ===== 10. commission_accrual_job: the outcome =================================================
 -- As 0050, with outcome kept on every update but the pending -> done move (it is set by the job
--- in that same update, and NULL while pending).
+-- in that same update, and NULL while pending), and paid_before_vnd stamped on insert and never
+-- changed. paid_before_vnd of a refund_recorded request = the enrolment's paid total in the
+-- inserting transaction (app_enrolment_money_rows, read as the caller: app_refund_approve's
+-- context, which has just read the same figure to check the refund) plus the refund when it is
+-- already approved there (it is: app_refund_approve queues after approving), i.e. the money paid
+-- just before the refund (defaults row 140). Fixed at the event, so the job's share does not
+-- depend on when it runs. NULL when the caller cannot read the enrolment's money.
 CREATE OR REPLACE FUNCTION commission_accrual_job_guard() RETURNS trigger
   LANGUAGE plpgsql
   SET search_path = pg_catalog, public, pg_temp
   AS $$
+DECLARE
+  v_refund public.refund%ROWTYPE;
+  v_paid bigint;
 BEGIN
   IF TG_OP = 'INSERT' THEN
     NEW.status := 'pending';
     NEW.processed_at := NULL;
     NEW.outcome := NULL;
+    NEW.paid_before_vnd := NULL;
+    IF NEW.event = 'refund_recorded' THEN
+      SELECT * INTO v_refund FROM public.refund r WHERE r.tenant_id = NEW.tenant_id AND r.id = NEW.refund_id;
+      IF FOUND THEN
+        SELECT m.paid_vnd INTO v_paid FROM public.app_enrolment_money_rows(ARRAY[v_refund.enrolment_id]) m;
+        IF v_paid IS NOT NULL THEN
+          v_paid := v_paid + CASE WHEN v_refund.status = 'approved' THEN v_refund.amount_vnd ELSE 0 END;
+          NEW.paid_before_vnd := NULLIF(GREATEST(v_paid, 0), 0);
+        END IF;
+      END IF;
+    END IF;
     NEW.created_at := now();
     NEW.updated_at := now();
     RETURN NEW;
   END IF;
-  IF (NEW.id, NEW.tenant_id, NEW.branch_id, NEW.payment_id, NEW.refund_id, NEW.event, NEW.created_at)
-     IS DISTINCT FROM (OLD.id, OLD.tenant_id, OLD.branch_id, OLD.payment_id, OLD.refund_id, OLD.event, OLD.created_at) THEN
+  IF (NEW.id, NEW.tenant_id, NEW.branch_id, NEW.payment_id, NEW.refund_id, NEW.event, NEW.paid_before_vnd,
+      NEW.created_at)
+     IS DISTINCT FROM (OLD.id, OLD.tenant_id, OLD.branch_id, OLD.payment_id, OLD.refund_id, OLD.event,
+                       OLD.paid_before_vnd, OLD.created_at) THEN
     RAISE EXCEPTION 'a commission accrual request only changes its status'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'commission_accrual_job_immutable';
   END IF;
@@ -1193,14 +1229,28 @@ $$;
 --   latest from_month). No rule: a line with amount 0 (the revenue still counts for targets and
 --   the leaderboard). No salesperson: no line, outcome no_salesperson (the owner's unassigned
 --   list, #152 AC4).
--- payment_voided: the payment's line (if any) is mirrored by a `payment_void` line for the same
---   salesperson, on the day of the void. No line: nothing_to_reverse (imported payments never
+-- payment_voided: the payment's line (if any) is reversed by a `payment_void` line for the same
+--   salesperson, on the day of the void: its base and amount, each capped at what that
+--   salesperson still holds on the enrolment (net of the lines of earlier requests), so a refund
+--   that already took part of it back is not taken back twice and the net never goes below zero.
+--   fixed_vnd is mirrored in full (the payment that earned the fixed amount is gone, so the next
+--   payment of the enrolment may earn it). No line: nothing_to_reverse (imported payments never
 --   had a request, 0048).
 -- refund_recorded: with commission.refund_reversal = 'proportional' (default), each salesperson
 --   with lines on the enrolment gets a `refund` line taking back the refunded share: base and
---   amount × refund / the money paid on the enrolment before the refund (paid now + this refund,
---   app_enrolment_money_rows), rounded half up, never more than what they still hold for it; on
---   the refund's payment day. 'none': reversal_off.
+--   amount held (net of the lines of earlier requests, by seq) × refund / the money paid on the
+--   enrolment just before the refund (the request's paid_before_vnd, stamped when the refund was
+--   approved, section 10; for a request queued before this migration, paid now + this refund),
+--   rounded half up, never more than what they still hold; on the refund's payment day. Payments,
+--   voids and transfers after the refund do not change it, whenever the job runs. 'none':
+--   reversal_off (an invalid value reads as the default, section 1).
+-- "Earlier requests" = lower seq. Requests are handled in seq order under the tenant's lock, so
+-- the lines present are those of earlier requests except in one known limit: seq is drawn at
+-- insert, so two concurrent transactions can commit in the other order, and a request with a
+-- lower seq may become visible after a later one was handled. Then a payment's fixed amount may go
+-- to the later payment, and a refund handled before the earlier payment's line exists does not
+-- count that line. Payments of one enrolment are recorded by people one at a time, so this is
+-- accepted rather than serialising every payment on a lock (architecture.md §4).
 -- "New or renewal" (defaults row 140): renewal when the student has another enrolment that is not
 -- cancelled, started earlier (or the same day and was created earlier), and is not the one this
 -- enrolment was transferred from.
@@ -1243,6 +1293,8 @@ DECLARE
   v_pct_vnd bigint := 0;
   v_fixed_vnd bigint;
   v_paid numeric;
+  v_held_base bigint;
+  v_held_amount bigint;
   v_s record;
   v_base bigint;
   v_amount bigint;
@@ -1318,13 +1370,21 @@ BEGIN
     IF NOT FOUND THEN
       v_outcome := 'nothing_to_reverse';
     ELSE
+      -- What the salesperson still holds on the enrolment (earlier requests' lines, the payment's
+      -- own included): a refund may already have taken part of this payment back.
+      SELECT coalesce(pg_catalog.sum(l.base_vnd), 0), coalesce(pg_catalog.sum(l.amount_vnd), 0)
+        INTO v_held_base, v_held_amount
+        FROM public.commission_line l
+        JOIN public.commission_accrual_job j ON j.tenant_id = l.tenant_id AND j.id = l.accrual_job_id
+       WHERE l.tenant_id = v_tenant AND l.enrolment_id = v_line.enrolment_id
+         AND l.sales_user_id = v_line.sales_user_id AND j.seq < v_job.seq;
       INSERT INTO public.commission_line (tenant_id, branch_id, sales_user_id, enrolment_id, kind, payment_id,
                                           accrual_job_id, earned_on, base_vnd, amount_vnd, enrolment_kind,
                                           percent_rule_id, percent_bp, fixed_rule_id, fixed_vnd)
       VALUES (v_tenant, v_line.branch_id, v_line.sales_user_id, v_line.enrolment_id, 'payment_void',
               v_line.payment_id, v_job.id, (coalesce(v_payment.voided_at, pg_catalog.now()) AT TIME ZONE v_tz)::date,
-              -v_line.base_vnd, -v_line.amount_vnd, v_line.enrolment_kind, v_line.percent_rule_id, v_line.percent_bp,
-              v_line.fixed_rule_id, -v_line.fixed_vnd)
+              -LEAST(v_line.base_vnd, GREATEST(v_held_base, 0)), -LEAST(v_line.amount_vnd, GREATEST(v_held_amount, 0)),
+              v_line.enrolment_kind, v_line.percent_rule_id, v_line.percent_bp, v_line.fixed_rule_id, -v_line.fixed_vnd)
       ON CONFLICT DO NOTHING;
       v_outcome := 'accrued';
     END IF;
@@ -1334,15 +1394,21 @@ BEGIN
       v_outcome := 'reversal_off';
     ELSE
       SELECT * INTO v_refund FROM public.refund r WHERE r.tenant_id = v_tenant AND r.id = v_job.refund_id;
-      SELECT m.paid_vnd INTO v_paid FROM public.app_enrolment_money_rows(ARRAY[v_refund.enrolment_id]) m;
-      v_paid := coalesce(v_paid, 0) + v_refund.amount_vnd;
+      -- The money paid just before the refund, fixed when it was approved (section 10). Only a
+      -- request queued before 0055 lacks it; for those, the paid total now plus this refund.
+      v_paid := v_job.paid_before_vnd;
+      IF v_paid IS NULL THEN
+        SELECT m.paid_vnd INTO v_paid FROM public.app_enrolment_money_rows(ARRAY[v_refund.enrolment_id]) m;
+        v_paid := coalesce(v_paid, 0) + v_refund.amount_vnd;
+      END IF;
       v_outcome := 'nothing_to_reverse';
       IF v_paid > 0 AND v_refund.amount_vnd > 0 THEN
         v_kind := public.app_commission_enrolment_kind(v_refund.enrolment_id);
         FOR v_s IN
           SELECT l.sales_user_id, pg_catalog.sum(l.base_vnd) AS base_vnd, pg_catalog.sum(l.amount_vnd) AS amount_vnd
             FROM public.commission_line l
-           WHERE l.tenant_id = v_tenant AND l.enrolment_id = v_refund.enrolment_id
+            JOIN public.commission_accrual_job j ON j.tenant_id = l.tenant_id AND j.id = l.accrual_job_id
+           WHERE l.tenant_id = v_tenant AND l.enrolment_id = v_refund.enrolment_id AND j.seq < v_job.seq
            GROUP BY l.sales_user_id
           HAVING pg_catalog.sum(l.base_vnd) > 0
            ORDER BY l.sales_user_id
@@ -1373,7 +1439,10 @@ REVOKE ALL ON FUNCTION app_commission_accrue_job(uuid) FROM PUBLIC;
 -- every actor but `system`). SECURITY DEFINER because the system actor reads no payment, refund
 -- or enrolment money through the app role: inside, the owner role reads them through the tuition
 -- owner twins (0050, which admit `system`) and writes lines through the commission policies (which
--- name `system`). Returns ids, events and outcomes only, never an amount.
+-- name `system`). Returns ids, events and outcomes only, never an amount. A request that fails
+-- rolls the batch back and is re-raised with the same SQLSTATE and constraint and a message naming
+-- only the request (id and seq), so the worker's log says which one (src/jobs/commission-accrual.ts;
+-- the original message and detail, which may carry figures, are not passed on).
 CREATE FUNCTION app_commission_accrue_pending(p_limit integer)
   RETURNS TABLE (accrual_job_id uuid, event text, outcome text)
   LANGUAGE plpgsql
@@ -1384,6 +1453,10 @@ CREATE FUNCTION app_commission_accrue_pending(p_limit integer)
 DECLARE
   v_tenant uuid := public.app_current_tenant_id();
   v_job record;
+  v_current uuid;
+  v_current_seq bigint;
+  v_state text;
+  v_constraint text;
 BEGIN
   IF v_tenant IS NULL OR public.app_current_actor_type() IS DISTINCT FROM 'system' THEN
     RAISE EXCEPTION 'commission is accrued by the system job only'
@@ -1393,19 +1466,30 @@ BEGIN
     RAISE EXCEPTION 'the batch size must be 1 to 10000' USING ERRCODE = 'invalid_parameter_value';
   END IF;
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('commission_accrual:' || v_tenant::text, 0));
-  FOR v_job IN
-    SELECT j.id, j.event FROM public.commission_accrual_job j
-     WHERE j.tenant_id = v_tenant AND j.status = 'pending'
-     -- Insertion order (seq), not created_at: requests of one transaction share created_at, and the
-     -- order decides which payment of an enrolment earns its fixed amount.
-     ORDER BY j.seq
-     LIMIT p_limit
-  LOOP
-    accrual_job_id := v_job.id;
-    event := v_job.event;
-    outcome := public.app_commission_accrue_job(v_job.id);
-    RETURN NEXT;
-  END LOOP;
+  BEGIN
+    FOR v_job IN
+      SELECT j.id, j.seq, j.event FROM public.commission_accrual_job j
+       WHERE j.tenant_id = v_tenant AND j.status = 'pending'
+       -- Insertion order (seq), not created_at: requests of one transaction share created_at, and
+       -- the order decides which payment of an enrolment earns its fixed amount.
+       ORDER BY j.seq
+       LIMIT p_limit
+    LOOP
+      v_current := v_job.id;
+      v_current_seq := v_job.seq;
+      accrual_job_id := v_job.id;
+      event := v_job.event;
+      outcome := public.app_commission_accrue_job(v_job.id);
+      RETURN NEXT;
+    END LOOP;
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_constraint = CONSTRAINT_NAME;
+    IF v_current IS NULL THEN
+      RAISE;
+    END IF;
+    RAISE EXCEPTION 'commission accrual request % (seq %) failed', v_current, v_current_seq
+      USING ERRCODE = v_state, CONSTRAINT = coalesce(v_constraint, '');
+  END;
 END
 $$;
 --> statement-breakpoint
