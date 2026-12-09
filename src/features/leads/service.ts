@@ -464,7 +464,7 @@ export async function assignLead(
     ctx.role === "sales" &&
     (current.assignedUserId !== null || input.userId !== ctx.userId)
   ) {
-    // Sales take only an unassigned lead, for themselves (AC6, defaults row 154).
+    // Sales take only an unassigned lead, for themselves (AC6, defaults row 155).
     throw new ForbiddenError({
       ctx,
       action: "write",
@@ -627,7 +627,7 @@ const primaryGuardian = (col: "full_name" | "phone") =>
   );
 
 /**
- * AC4, read time (defaults row 152): an open lead whose salesperson is disabled or no longer at
+ * AC4, read time (defaults row 153): an open lead whose salesperson is disabled or no longer at
  * the branch. Nothing is changed in the data.
  */
 const assigneeInactiveSql = sql<boolean>`(${lead.assignedUserId} is not null

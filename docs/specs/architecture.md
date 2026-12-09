@@ -371,7 +371,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommission` (restricted), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
@@ -409,6 +409,7 @@ Notes on the hub:
 | `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
+| `student_former_branch` | branch (the branch left) | `app_can_read_finance(branch_id)` (owner, branch manager, accountant of that branch; restrictive SELECT `TO iem_app`, `0060`). Written only by the trigger `student_former_branch_track` on `student.branch_id` (SECURITY DEFINER, in the mover's context) | S |
 | `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`, inserts also `app_can_write_student_records()` (restrictive, `TO iem_app`, `0021`: not the accountant); DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1 and the row is unedited (`0019`); must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
 | `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only; revision 1 of a manual enrolment: list price = current fee, agreed price = fee unless owner (`0021`) | S I |
 | `portal_account` | tenant | `anonymous` actor: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible; `system` none. Inserts by the app need a staff role (`TO iem_app`, `0009`); accounts are created at sign-in by `app_portal_open_account` (owner role), which may also move an account to its holder's current phone or detach (phone NULL, `0010`) an account whose holder no longer has its phone | S I U D |
@@ -4107,7 +4108,7 @@ instead"). Approved statements never change: lines keep their rule ids and rates
 
 Journal idx 55, tag `0059_lead_pipeline` (`when` 1796752000000, after
 `0057_commission_rule_preview`; snapshot `0059_snapshot.json` chained after `0057_snapshot.json`;
-0058 is claimed by another branch: whichever merges second re-chains its snapshot and `when`).
+0058 is unused).
 Drizzle-visible: the audit action list (0057's plus `lead.created`, `lead.moved`,
 `lead.list_viewed`), `lead.note` (text, NULL) and `lead_note_check` (NULL, or 1..1000 characters
 after `btrim`; 23514). Hand-written: `GRANT UPDATE (note) ON lead TO iem_app` (the 0051
@@ -4247,19 +4248,62 @@ by the route isolation suite, so the service gets isolation tests in `tests/db/l
 (other tenant's ids → `not_found`; unheld branch → `auth.forbidden` and one `permission.denied`;
 each with an own-branch control).
 
+### Migrated: students who left a branch (issue #167 QA, `drizzle/0060_student_former_branch.sql`)
+
+Journal idx 56, tag `0060_student_former_branch` (`when` 1796753000000, after `0059_lead_pipeline`;
+snapshot `0060_snapshot.json` chained after `0059_snapshot.json`). Rolled back before 0059 and
+after 0061: `ROLLBACK_0059` (`tests/db/rollback-0059.ts`) runs `ROLLBACK_0061`, then `DOWN_0060`.
+
+**Problem.** A branch transfer moves `student.branch_id` to the new branch; the old enrolment, its
+refunds, pauses and its `out` `transfer_amount` row stay at the old branch. `student` is visible
+at its current branch only, so a finance user holding only the old branch counted that money but
+the cash report drill-downs (#167), which joined `student`, dropped the rows. The `in` side was
+never affected (the new enrolment and the student are both at the new branch).
+
+**Decision.** Per the rule above (a fact needed at a second branch is stored on a row of that
+branch): `student_former_branch` keeps, at the branch left, the student's **code and full name as
+on leaving** and nothing else (defaults row 152, an owner question: name or code only).
+
+- Written only by `app_student_former_branch_track()` (SECURITY DEFINER, pinned `search_path`, no
+  EXECUTE for anyone), fired `AFTER UPDATE OF branch_id ON student` when the branch changes, in the
+  mover's context: upserts the row at the old branch, deletes the row at the new branch (back at a
+  branch they left, the live row is visible again). Covers every way `branch_id` changes, not only
+  `app_transfer_enrolment`.
+- Read: restrictive `SELECT TO iem_app` on `app_can_read_finance(branch_id)` (owner, branch
+  manager, accountant of that branch). The app has SELECT only. Sales, HR, teachers, the portal
+  and jobs read nothing (`tests/db/student-former-branch.test.ts`).
+- A deleted student takes their rows (FK `ON DELETE CASCADE`). A later change of name or code at the
+  new branch does **not** reach the copy (the old branch's view is as on leaving). A future erasure
+  or anonymisation feature must clear this table too.
+- Backfill: every (student, branch) where the student has an enrolment at a branch other than their
+  current one.
+
+**Not chosen.** Widening the `student` policy (the whole profile would become visible at the old
+branch). A SECURITY DEFINER reader of `student`: definers run as `iem_owner`, which is bound by
+`tenant_branch_isolation` too, so it would need a new owner-role policy on `student` that every
+definer would inherit. A snapshot on `transfer_amount` only: refunds and pauses of the old
+enrolment would still lose the name.
+
+**Readers.** `getCashReport` (`src/features/finance-reports/cash-service.ts`): drill-downs
+`left join student` and `left join student_former_branch` on the money row's own branch,
+`coalesce` live first; `movedAway` tells the screen not to link to a profile the user cannot open.
+The tuition ledger (`app_tuition_ledger`, `0044`) left-joins `student`, so an old-branch
+enrolment of a moved student shows there without a name; it can read the copy the same way (open
+item, not changed by `0060`).
+
 ### Migrated: lead assignment (issue #109, `drizzle/0061_lead_assigned_audit.sql`)
 
-Journal idx 56, tag `0061_lead_assigned_audit` (`when` 1796756000000, after `0059_lead_pipeline`;
-snapshot `0061_snapshot.json` chained after `0059_snapshot.json`; 0058 and 0060 are claimed by
-other branches: whichever merges later re-chains its snapshot, `when` and audit list).
-Drizzle-visible: the audit action list (0059's plus `lead.assigned`). Hand-written: header comment
-only. `app_audit_action_category` is unchanged (`lead.assigned` carries ids, a mode and a flag:
-not restricted). Rollback `drizzle/down/0061_lead_assigned_audit.sql` refuses while `audit_log`
-holds a `lead.assigned` entry, then restores 0059's action list verbatim. Rolling back 0059 or
-older in a test rolls 0061 back first (`ROLLBACK_0061` in `tests/db/rollback-0061.ts`;
-`ROLLBACK_0059` runs it first, so every older chain does too; a test that re-applies `UP_0059`
-re-applies `UP_0061` after it). Tested in `tests/db/lead-assignment-schema.test.ts` (audit
-action, can() against `app_lead_assign` for all six roles, rollback).
+Journal idx 57, tag `0061_lead_assigned_audit` (`when` 1796756000000, after
+`0060_student_former_branch`; snapshot `0061_snapshot.json` chained after `0060_snapshot.json`;
+0058 is unused). Drizzle-visible: the audit action list (0059's plus `lead.assigned`; 0060 does
+not touch `audit_log`). Hand-written: header comment only. `app_audit_action_category` is
+unchanged (`lead.assigned` carries ids, a mode and a flag: not restricted). Rollback
+`drizzle/down/0061_lead_assigned_audit.sql` refuses while `audit_log` holds a `lead.assigned`
+entry, then restores 0060's action list (= 0059's) verbatim. Rolling back 0060 or older in a test
+rolls 0061 back first (`ROLLBACK_0061` in `tests/db/rollback-0061.ts`; `ROLLBACK_0059` runs it,
+then `DOWN_0060`, then 0059's down, so every older chain does too; a test that re-applies
+`UP_0059` re-applies `UP_0060` and then `UP_0061` after it).
+Tested in `tests/db/lead-assignment-schema.test.ts` (audit action, can() against `app_lead_assign` for all six roles, rollback).
 
 **The database layer is 0051's** (see "Migrated: leads, lead sources and promotions"):
 `lead_assignment_pointer`; `app_lead_assign(student, user | NULL, note)` (owner and branch

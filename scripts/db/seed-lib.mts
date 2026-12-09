@@ -59,6 +59,7 @@ import {
   schoolClass,
   student,
   studentCodeCounter,
+  studentFormerBranch,
   studentGuardian,
   syllabus,
   syllabusLesson,
@@ -443,6 +444,14 @@ async function seedWeek4(tx: Tx, t: SeedTenant): Promise<void> {
       assignedUserId: x.task.assignedUserId,
       dueOn: x.task.dueOn,
     });
+  }
+  // Students who left a branch (0060, #167 QA): each transferred student is recorded as having
+  // been at the other branch earlier (as a lead; no enrolment there), so every branch has a row.
+  // Written as the student_former_branch_track trigger writes them: code and name at the branch left.
+  for (const x of t.records.week4.transfers) {
+    const s = t.records.students.find((st) => st.id === t.records.enrolments.find((e) => e.id === x.fromEnrolmentId)!.studentId)!;
+    const left = t.branches.find((b) => b.id !== s.branchId)!.id;
+    await tx.insert(studentFormerBranch).values({ tenantId, branchId: left, studentId: s.id, studentCode: s.studentCode, fullName: s.fullName });
   }
   for (const x of t.records.week4.refunds) {
     await tx.execute(

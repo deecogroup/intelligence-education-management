@@ -170,7 +170,7 @@ describe("rollback of 0061 (drizzle/down/0061_lead_assigned_audit.sql)", () => {
     expect((err as Error).message).toMatch(/audit_log has lead.assigned entries; remove them by hand before rolling back 0061/);
   });
 
-  it("restores 0059's action list, and the up file restores 0061's", async () => {
+  it("restores 0060's (= 0059's) action list, and the up file restores 0061's", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(CLEAR);
       const before = await actions(tx);

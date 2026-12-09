@@ -1,6 +1,6 @@
 /**
  * Rolling back a migration older than 0061 inside a test: 0061 (lead assignment, #109) adds the
- * lead.assigned audit action, and its down script restores 0059's audit action list, so it is
+ * lead.assigned audit action, and its down script restores 0060's audit action list (= 0059's), so it is
  * rolled back first, as `pnpm db:rollback` would (newest first). Its down script refuses while
  * lead.assigned entries exist, so they are cleared first (owner role, inside the test's
  * rolled-back transaction).

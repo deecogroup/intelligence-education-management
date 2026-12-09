@@ -48,7 +48,7 @@ export type LeadRow = {
   assignedUser: { id: string; fullName: string } | null;
   /**
    * The lead is open and its salesperson can no longer take it (disabled, or no longer at the
-   * branch): it shows under "unassigned" with a "has left" badge (#109 AC4, defaults row 152).
+   * branch): it shows under "unassigned" with a "has left" badge (#109 AC4, defaults row 153).
    */
   assigneeInactive: boolean;
   nextFollowUpDate: string | null;

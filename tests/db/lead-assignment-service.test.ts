@@ -131,7 +131,7 @@ describe("createLead: who gets the lead (#109 AC1, AC2, AC5)", () => {
       const c = ctx("sales");
       const mine = await createLead({ tx }, c, await form(tx));
       expect(mine).toMatchObject({ ok: true, data: { assignedUserId: SALES, autoAssignEmpty: false } });
-      // The default does not move the turn (defaults row 155): the pointer still names the seed's sales user.
+      // The default does not move the turn (defaults row 156): the pointer still names the seed's sales user.
       const auto = await createLead({ tx }, c, await form(tx, { assignee: "auto" }));
       // The next user after the seeded pointer (the seed's sales user, lower id) is the new one.
       expect(auto.ok && auto.data.assignedUserId).toBe(x);
