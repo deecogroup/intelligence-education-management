@@ -1,7 +1,7 @@
 /**
  * The seed's branch transfers (#273, `week4.moves` in scripts/db/seed-data.mts): two students per
  * center are moved to the other branch by app_transfer_enrolment() itself, the only way a student
- * changes branch (0062). The transfer creates the new enrolment, so its id is not fixed and it is
+ * changes branch (0067). The transfer creates the new enrolment, so its id is not fixed and it is
  * not in `records.enrolments`. Tests that compare the database with the seed's enrolments use
  * `enrolmentsAfterMoves`: the seed's list plus the enrolments the moves created, read back from
  * the database (the tenant's owner, both branches).

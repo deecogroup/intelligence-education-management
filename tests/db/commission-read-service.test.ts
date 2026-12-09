@@ -97,7 +97,7 @@ async function newEnrolment(tx: Tx, branchId: string, salesperson: string | null
 }
 /**
  * As the owner: moves the enrolment's student to `toBranchId` the only way a student changes branch
- * (0062, #273): a branch transfer of the enrolment, nothing carried over.
+ * (0067, #273): a branch transfer of the enrolment, nothing carried over.
  */
 async function transferTo(tx: Tx, enrolmentId: string, toBranchId: string): Promise<void> {
   const course = A.records.courses.find((c) => c.branchIds.includes(toBranchId))!;

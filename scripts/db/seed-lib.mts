@@ -470,7 +470,7 @@ async function seedWeek4(tx: Tx, t: SeedTenant): Promise<void> {
     });
   }
   // Students who change branch (#273): moved by app_transfer_enrolment() itself, the only way
-  // student.branch_id changes (0062). Its trigger keeps the code and name as on leaving at the
+  // student.branch_id changes (0067). Its trigger keeps the code and name as on leaving at the
   // branch left (student_former_branch, 0060), so every branch has a row. Nothing was paid: the
   // old enrolment's price is released in full and nothing is carried.
   for (const x of t.records.week4.moves) {

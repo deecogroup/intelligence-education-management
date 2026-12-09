@@ -185,7 +185,7 @@ describe("student_former_branch: who the old branch's money was for (#167 QA, 00
 
   it("a deleted student would take the copy along; a moved student keeps enrolments, so the app cannot delete them", async () => {
     await movedStudent(async (tx, s) => {
-      // Since 0062 a copy exists only after a branch transfer, which leaves enrolments behind.
+      // Since 0067 a copy exists only after a branch transfer, which leaves enrolments behind.
       expect(await code(tx, sql`delete from student where id = ${s.studentId}::uuid`)).not.toBe("ok");
       expect(await copies(tx, s.studentId)).toHaveLength(1);
     });

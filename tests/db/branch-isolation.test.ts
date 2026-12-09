@@ -356,7 +356,7 @@ const PRIVILEGE_ERROR = "42501";
 // teacher (seed: the part-time teachers) varies with the heap order other tests and e2e runs leave
 // behind, so a row refused this way is skipped and the next candidate row is tried.
 const GUARD_FIRST = /does not teach at this branch/;
-// A student changes branch only inside app_transfer_enrolment (0062, #273): the app role is refused
+// A student changes branch only inside app_transfer_enrolment (0067, #273): the app role is refused
 // every move by student_branch_transfer_only, before row-level security; that refusal is the check.
 const BRANCH_FIXED = /a student changes branch only by a branch transfer/;
 

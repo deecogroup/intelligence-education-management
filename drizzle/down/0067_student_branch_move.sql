@@ -1,4 +1,4 @@
--- Rollback of 0062_student_branch_move (#273). Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0067_student_branch_move (#273). Applied by `pnpm db:rollback` as the owner role.
 -- Drops the branch-change guard and the transfer_amount index; restores the previous bodies of
 -- app_transfer_enrolment (0053), app_student_former_branch_track (0060, copies NEW values) and
 -- app_tuition_ledger_rows (0044, no name for a moved student). No data changes; after a rollback

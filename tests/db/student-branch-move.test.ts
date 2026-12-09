@@ -1,4 +1,4 @@
-// A student changes branch only by a branch transfer (issue #273, drizzle/0062_student_branch_move.sql;
+// A student changes branch only by a branch transfer (issue #273, drizzle/0067_student_branch_move.sql;
 // defaults row 39). Runs against the seed (scripts/db/seed-data.mts): tenant A, the branch manager
 // works at branch 1, sales at branch 2, the accountant at both. Every case rolls back.
 // * The app role (iem_app) cannot change student.branch_id, whatever the role (owner, branch
@@ -9,7 +9,7 @@
 //   UPDATE renames and moves (owner role with the marker, the only session that can).
 // * The tuition ledger names a moved student on the old branch's rows for the finance roles of
 //   that branch (owner, branch manager, accountant) only.
-// * transfer_amount (tenant_id, branch_id, transfer_on) index; rollback of 0062 round trip.
+// * transfer_amount (tenant_id, branch_id, transfer_on) index; rollback of 0067 round trip.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -22,7 +22,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import type { StaffContext } from "@/lib/auth/session";
 import { listTuitionLedger } from "@/modules/records/ledger";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { DOWN_0062, UP_0062 } from "./rollback-0062";
+import { DOWN_0067, UP_0067 } from "./rollback-0067";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -100,7 +100,7 @@ const copies = (tx: Tx, studentId: string) =>
     sql`select branch_id, student_code, full_name from student_former_branch where student_id = ${studentId}::uuid order by branch_id`,
   );
 
-describe("student.branch_id changes only inside app_transfer_enrolment (#273, 0062)", () => {
+describe("student.branch_id changes only inside app_transfer_enrolment (#273, 0067)", () => {
   it("owner, branch manager and sales cannot move a student directly, even with the marker set; other fields still change", async () => {
     for (const [role, from] of [
       ["owner", B1],
@@ -184,7 +184,7 @@ describe("student.branch_id changes only inside app_transfer_enrolment (#273, 00
   });
 });
 
-describe("the tuition ledger names a moved student at the branch left (#273, 0062)", () => {
+describe("the tuition ledger names a moved student at the branch left (#273, 0067)", () => {
   const seedRow = async (c: StaffContext) =>
     inRollback(c, async (tx) => (await listTuitionLedger(tx, { branchIds: c.branchIds }, null, 200)).items.find((x) => x.enrolmentId === SEED_MOVE.fromEnrolmentId));
 
@@ -226,7 +226,7 @@ describe("the tuition ledger names a moved student at the branch left (#273, 006
   });
 });
 
-describe("rollback of 0062 (drizzle/down/0062_student_branch_move.sql)", () => {
+describe("rollback of 0067 (drizzle/down/0067_student_branch_move.sql)", () => {
   const DIR = path.resolve(import.meta.dirname, "../../drizzle");
   /** A function's body as written in a migration file. */
   const bodyIn = (file: string, header: string) => {
@@ -256,9 +256,9 @@ describe("rollback of 0062 (drizzle/down/0062_student_branch_move.sql)", () => {
     try {
       await pg.begin(async (tx) => {
         const before = await state(tx);
-        await tx.unsafe(DOWN_0062);
+        await tx.unsafe(DOWN_0067);
         const down = await state(tx);
-        await tx.unsafe(UP_0062);
+        await tx.unsafe(UP_0067);
         out = { before, down, up: await state(tx) };
         throw new Rollback();
       });

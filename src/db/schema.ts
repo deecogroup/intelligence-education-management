@@ -1918,7 +1918,7 @@ export const transferAmount = pgTable(
       foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId],
     }),
     index("transfer_amount_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
-    // The cash report's transfers per branch and month (#167, 0062).
+    // The cash report's transfers per branch and month (#167, 0067).
     index("transfer_amount_tenant_branch_on_idx").on(t.tenantId, t.branchId, t.transferOn),
     check("transfer_amount_direction_check", sql`${t.direction} in (${inList(TRANSFER_DIRECTIONS)})`),
     check("transfer_amount_amount_vnd_check", sql`${t.amountVnd} >= 0 and ${t.amountVnd} < 1000000000000`),

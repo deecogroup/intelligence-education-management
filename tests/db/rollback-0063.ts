@@ -5,10 +5,10 @@
  * `pnpm db:rollback` would (newest first). Its down script refuses while rows of its six tables
  * exist, so they are cleared first with the renewal tasks that name them (owner role, inside the
  * test's rolled-back transaction). 0064 (commission reversal fix, #264; tests/db/rollback-0064.ts)
- * and 0062 (a student changes branch only by a transfer, #273) come after it and are rolled back
- * before it: ROLLBACK_0063 runs ROLLBACK_0064 (0062, then 0064) first. ROLLBACK_0061 runs
- * ROLLBACK_0063, so every older chain rolls back 0062, 0064, then 0063. A test that re-applies an
- * older migration re-applies REAPPLY_0063 (0063, 0064, then 0062) last.
+ * and 0067 (a student changes branch only by a transfer, #273) come after it and are rolled back
+ * before it: ROLLBACK_0063 runs ROLLBACK_0064 (0067, then 0064) first. ROLLBACK_0061 runs
+ * ROLLBACK_0063, so every older chain rolls back 0067, 0064, then 0063. A test that re-applies an
+ * older migration re-applies REAPPLY_0063 (0063, 0064, then 0067) last.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -30,7 +30,7 @@ export const CLEAR_0063 = [
 ].join("\n");
 export const DOWN_0063 = readFileSync(path.join(DIR, "down", "0063_student_care_renewals.sql"), "utf8");
 export const UP_0063 = readFileSync(path.join(DIR, "0063_student_care_renewals.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0062, 0064, then 0063 (rows cleared). */
+/** Newest first: 0067, 0064, then 0063 (rows cleared). */
 export const ROLLBACK_0063 = `${ROLLBACK_0064}\n${CLEAR_0063}\n${DOWN_0063}`;
-/** Back after ROLLBACK_0063: 0063, 0064, then 0062. */
+/** Back after ROLLBACK_0063: 0063, 0064, then 0067. */
 export const REAPPLY_0063 = `${UP_0063}\n${REAPPLY_0064}`;

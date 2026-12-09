@@ -33,7 +33,7 @@ CREATE INDEX "transfer_amount_tenant_branch_on_idx" ON "transfer_amount" USING b
 --    (SECURITY INVOKER): the owner, branch managers and accountants of that branch; others, as
 --    before, get no name. Only the body changes (same signature, grants kept).
 --
--- Rollback: drizzle/down/0062_student_branch_move.sql drops the trigger, its function and the
+-- Rollback: drizzle/down/0067_student_branch_move.sql drops the trigger, its function and the
 -- index, and restores the previous bodies of app_transfer_enrolment (0053),
 -- app_student_former_branch_track (0060) and app_tuition_ledger_rows (0044). No data changes.
 
@@ -59,7 +59,7 @@ CREATE TRIGGER student_branch_transfer_only BEFORE UPDATE ON student
   FOR EACH ROW WHEN (OLD.branch_id IS DISTINCT FROM NEW.branch_id)
   EXECUTE FUNCTION app_student_branch_transfer_only();
 --> statement-breakpoint
--- The only writer of student.branch_id: as 0053, plus the marker around its UPDATE (marked 0062).
+-- The only writer of student.branch_id: as 0053, plus the marker around its UPDATE (marked 0067).
 CREATE OR REPLACE FUNCTION app_transfer_enrolment(p_from_enrolment_id uuid, p_to_course_id uuid, p_to_branch_id uuid,
                                        p_transfer_on date, p_start_date date, p_sessions_purchased integer,
                                        p_agreed_price_vnd bigint, p_salesperson_user_id uuid,
@@ -238,7 +238,7 @@ BEGIN
       RAISE EXCEPTION 'the student has other active enrolments at this branch; transfer or end them first'
         USING ERRCODE = 'check_violation', CONSTRAINT = 'transfer_other_active_enrolments';
     END IF;
-    -- 0062: the one place student.branch_id may change (student_branch_transfer_only): marked for this
+    -- 0067: the one place student.branch_id may change (student_branch_transfer_only): marked for this
     -- student, for this statement only.
     PERFORM pg_catalog.set_config('app.student_branch_move', v_e.student_id::text, true);
     UPDATE public.student s SET branch_id = v_to_branch WHERE s.tenant_id = v_tenant AND s.id = v_e.student_id;
@@ -289,7 +289,7 @@ CREATE OR REPLACE FUNCTION app_student_former_branch_track() RETURNS trigger
   SET search_path = pg_catalog, public, pg_temp
   AS $$
 BEGIN
-  -- 0062: the code and name as on leaving (OLD), even when the same UPDATE renames the student.
+  -- 0067: the code and name as on leaving (OLD), even when the same UPDATE renames the student.
   -- Back at a branch they left: the student's own row is visible there again.
   DELETE FROM public.student_former_branch f
    WHERE f.tenant_id = NEW.tenant_id AND f.branch_id = NEW.branch_id AND f.student_id = NEW.id;
@@ -360,7 +360,7 @@ BEGIN
     FROM c
     JOIN ts ON ts.eid = c.id
     LEFT JOIN public.student s ON s.tenant_id = c.tenant_id AND s.id = c.student_id
-    -- 0062: a student who moved away: the code and name kept at this row's branch (0060), read
+    -- 0067: a student who moved away: the code and name kept at this row's branch (0060), read
     -- only by the finance roles of that branch (its row policy).
     LEFT JOIN public.student_former_branch f
       ON f.tenant_id = c.tenant_id AND f.branch_id = c.branch_id AND f.student_id = c.student_id

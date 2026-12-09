@@ -226,7 +226,7 @@ describe("branch-scoped tables (criterion 2): a branch-1 user and branch 2", () 
         ),
         // enrolment.branch_id is not updatable at all (column-level grant); the branch-1 import
         // job is committed, so its guard answers before the row policy; a student changes branch
-        // only by a branch transfer (0062, #273), so its guard answers before the row policy too.
+        // only by a branch transfer (0067, #273), so its guard answers before the row policy too.
       ).toMatch(
         t === "enrolment"
           ? /permission denied/

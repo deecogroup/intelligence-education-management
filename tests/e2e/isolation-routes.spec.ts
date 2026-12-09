@@ -404,7 +404,7 @@ test.describe("listing routes: own tenant and branches only", () => {
       const text = await textOf(await own.body());
       // Students now at branch 2 (two moved by the seed's branch transfers, #273). One who left
       // branch 1 is named on branch 1's own old enrolment, as on leaving (student_former_branch,
-      // 0062): that is branch 1's record, not a branch-2 row.
+      // 0067): that is branch 1's record, not a branch-2 row.
       const leftBranch1 = SEED.A.records.week4.moves.filter((m) => m.fromBranchId !== CENTER_A.branch2).map((m) => m.studentId);
       const branch2 = studentsAfterMoves(SEED.A).filter((x) => x.branchId === CENTER_A.branch2 && !leftBranch1.includes(x.id));
       expect(branch2.length).toBeGreaterThan(0);

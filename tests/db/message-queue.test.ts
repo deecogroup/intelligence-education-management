@@ -108,7 +108,7 @@ function recipientIn(branchId: string, t = A, enrolled?: boolean) {
 
 /**
  * A student of branch 2 with no enrolment at branch 1, never moved: not branch 1's to message. A
- * student who moved away keeps their old enrolment there (a branch transfer is the only move, 0062).
+ * student who moved away keeps their old enrolment there (a branch transfer is the only move, 0067).
  */
 function awayFromB1() {
   const r = A.records;
@@ -406,7 +406,7 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
 
   it("after a transfer, the old branch may still message the student about its enrolment there", async () => {
     // A student of branch 1 with one enrolment there moves to branch 2 by a branch transfer (the
-    // only way, 0062; enrolments keep their branch). Not the student the seed already sent a
+    // only way, 0067; enrolments keep their branch). Not the student the seed already sent a
     // consent request (seedMessages: the first link), nor one of the seed's own transfers.
     const r1 = A.records;
     const moved = r1.studentGuardians.find(
@@ -939,7 +939,7 @@ describe("app_message_recipient (system actor only)", () => {
 
   it("reports a student who left the message's branch, and gives no phone", async () => {
     // A student of branch 1 without an enrolment there (else that enrolment keeps them in it). Since
-    // 0062 a student changes branch only by a branch transfer, which leaves an enrolment behind, so
+    // 0067 a student changes branch only by a branch transfer, which leaves an enrolment behind, so
     // the app cannot reach this state; it is made as the owner role, with the transfer's marker
     // (app_message_recipient is a definer: it answers the same for either role).
     const { got } = await recipientsAfter(

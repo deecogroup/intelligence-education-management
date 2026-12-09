@@ -366,7 +366,7 @@ export type SeedWeek4 = {
   /**
    * Branch transfers (#273): two more students (one per branch, appended after the transfer
    * students, in no class, nothing paid) are moved to the other branch by app_transfer_enrolment()
-   * itself, the only way a student changes branch (0062). Each leaves a finished enrolment and a
+   * itself, the only way a student changes branch (0067). Each leaves a finished enrolment and a
    * student_former_branch row (code and name as on leaving) at the branch left, so every branch
    * has one. The new enrolment is created by the transfer (its id is not fixed).
    */
