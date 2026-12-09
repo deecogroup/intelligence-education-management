@@ -147,6 +147,19 @@ describe("createEnrolment with overdue tuition", () => {
     }
   });
 
+  it("answers enrolments.overdue_setting_invalid, not a 500, when the stored setting is malformed (22023 from the guard)", async () => {
+    const c = seeded("sales");
+    await inRollback(c, async (tx) => {
+      await setRequestContext(tx, seeded("owner"));
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'payments.overdue_blocks_enrolment', '"yes"'::jsonb)
+                           on conflict (tenant_id, key) do update set value = excluded.value`);
+      await setRequestContext(tx, c);
+      // The lead has nothing overdue, so the service reaches the insert and the guard's reader raises.
+      const r = await createEnrolment({ tx }, c, make({ studentId: LEAD2.id, branchId: B2, courseId: "" }, "sales"));
+      expect(r).toMatchObject({ ok: false, error: { code: "enrolments.overdue_setting_invalid" } });
+    });
+  });
+
   it("needs a valid reason code (validation)", async () => {
     const c = seeded("branch_manager");
     await inRollback(c, async (tx) => {

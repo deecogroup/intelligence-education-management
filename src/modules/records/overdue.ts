@@ -82,6 +82,33 @@ export async function getStudentOverdue(tx: Tx, studentId: string): Promise<Stud
   return { overdueVnd: Number(r.overdue_vnd), overdueSince: r.overdue_since, overdueCount: Number(r.overdue_count) };
 }
 
+/**
+ * app_student_overdue for many students in one query (the enrolment import, #120): the same rule
+ * (active enrolments of the student, app_tuition_overdue_rows as of today, read with the caller's
+ * rights) summed per student. Students with nothing overdue are absent. Up to 1000 unique students per call (duplicates are ignored).
+ */
+export async function getStudentsOverdue(tx: Tx, ids: readonly string[]): Promise<Map<string, StudentOverdue>> {
+  const out = new Map<string, StudentOverdue>();
+  const studentIds = [...new Set(ids)];
+  if (studentIds.length === 0) return out;
+  if (studentIds.length > 1000) throw new RangeError("at most 1000 students per call");
+  const rows = (await tx.execute(
+    sql`select e.student_id::text as student_id, sum(o.overdue_vnd)::bigint as overdue_vnd,
+               min(o.overdue_since)::text as overdue_since, count(*)::integer as overdue_count
+          from app_tuition_overdue_rows(
+                 array(select e2.id from enrolment e2
+                        where e2.tenant_id = app_current_tenant_id()
+                          and e2.student_id = any(${uuidArray(studentIds)}) and e2.status = 'active'),
+                 null::date) o
+          join enrolment e on e.tenant_id = app_current_tenant_id() and e.id = o.enrolment_id
+         group by e.student_id`,
+  )) as unknown as { student_id: string; overdue_vnd: string; overdue_since: string; overdue_count: number }[];
+  for (const r of rows) {
+    out.set(r.student_id, { overdueVnd: Number(r.overdue_vnd), overdueSince: r.overdue_since, overdueCount: Number(r.overdue_count) });
+  }
+  return out;
+}
+
 export type OverdueRow = {
   enrolmentId: string;
   studentId: string;
