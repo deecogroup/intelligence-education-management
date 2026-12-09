@@ -2869,6 +2869,8 @@ export type LeavePartStatus = (typeof LEAVE_PART_STATUSES)[number];
 export const ROOM_BOOKING_PURPOSES = ["placement_test", "trial", "makeup", "meeting", "event"] as const;
 export type RoomBookingPurpose = (typeof ROOM_BOOKING_PURPOSES)[number];
 export const ROOM_BOOKING_STATUSES = ["booked", "cancelled"] as const;
+/** Largest head count of a room booking (= the rooms service's MAX_ROOM_CAPACITY; migration 0090). */
+export const ROOM_BOOKING_PEOPLE_MAX = 500;
 export type RoomBookingStatus = (typeof ROOM_BOOKING_STATUSES)[number];
 /** Longest leave reason and booking or decision note, in characters. */
 export const LEAVE_REASON_MAX = 1000;
@@ -3657,6 +3659,8 @@ export const substitution = pgTable(
  * in the same room (trigger + advisory lock per room, not an exclusion constraint: 0086). An
  * optional teacher (who must teach at the branch) is busy for the booking (teacher_busy_slot).
  * Planned by the owner, branch managers and sales; teachers read only bookings they lead.
+ * Never deleted by the app (0090): a booking is cancelled (`status`), and every create, move and
+ * cancel is an audit entry (room_booking.*, #107).
  */
 export const roomBooking = pgTable(
   "room_booking",
@@ -3672,6 +3676,12 @@ export const roomBooking = pgTable(
     purpose: text("purpose").$type<RoomBookingPurpose>().notNull(),
     teacherId: uuid("teacher_id"),
     note: text("note"),
+    /**
+     * How many people the booking is for (#107 AC3, migration 0090): never above the room's
+     * capacity when the booking is made, given another room or a new count (room_booking_guard,
+     * 23514 room_booking_over_capacity). Bookings made before 0090 got 1.
+     */
+    peopleCount: smallint("people_count").notNull(),
     status: text("status").$type<RoomBookingStatus>().notNull().default("booked"),
     createdBy: uuid("created_by"),
     version: version(),
@@ -3708,6 +3718,7 @@ export const roomBooking = pgTable(
     check("room_booking_times_check", sql`${t.endsAt} > ${t.startsAt} and ${t.endsAt} - ${t.startsAt} <= interval '24 hours'`),
     check("room_booking_purpose_check", sql`${t.purpose} in (${inList(ROOM_BOOKING_PURPOSES)})`),
     check("room_booking_status_check", sql`${t.status} in (${inList(ROOM_BOOKING_STATUSES)})`),
+    check("room_booking_people_count_check", sql`${t.peopleCount} between 1 and ${sql.raw(String(ROOM_BOOKING_PEOPLE_MAX))}`),
     check(
       "room_booking_note_check",
       sql`${t.note} is null or (btrim(${t.note}) <> '' and char_length(${t.note}) <= ${sql.raw(String(SCHEDULE_NOTE_MAX))})`,

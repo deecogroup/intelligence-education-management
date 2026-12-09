@@ -592,7 +592,11 @@ describe("rollback of 0082 (drizzle/down/0082_makeup_credits.sql)", () => {
     expect(out.at0077.actions).not.toContain("promotion.");
     expect(out.at0077.actions).toContain("'student_report.exported'"); // 0077's list
     expect(out.again0079).toEqual(out.before);
-    expect(out.up).toEqual(out.before);
+    // UP_0082 on its own sets 0082's action list: 0090's room_booking.* actions (a newer
+    // migration, re-applied by the chains above) are not in it. Everything else is as before.
+    expect({ ...out.up, actions: null }).toEqual({ ...out.before, actions: null });
+    expect(out.up.actions).toBe(out.before.actions.replace(/, 'room_booking\.[a-z_]+'::text/g, ""));
+    expect(out.up.actions).not.toContain("room_booking");
     expect(out.at0075.actions).not.toContain("student_report");
     expect(out.at0075.tbl).toBe(false);
     expect(out.again).toEqual(out.before);

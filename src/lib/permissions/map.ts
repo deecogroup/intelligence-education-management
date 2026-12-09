@@ -120,6 +120,14 @@ export const PERMISSION_RESOURCES = [
   "course_fees",
   /** Rooms of a branch: name, capacity, equipment note, active or not (issue #35). */
   "rooms",
+  /**
+   * Room bookings outside classes (issue #107, defaults row 41): placement tests, trials, make-up
+   * sessions, meetings and events. Owner, branch managers and sales book, move and cancel at their
+   * branches; accountants and HR read their branches; a teacher reads only bookings they lead
+   * (`own`: room_booking.teacher_id = the login's teacher profile, room_booking_teacher_select).
+   * Same as app_can_plan_schedule() and the room_booking policies (0086, 0090).
+   */
+  "room_bookings",
   /** Closures of one branch in the holiday calendar (issue #35, defaults row 20). */
   "holidays",
   /** Center-wide closures in the holiday calendar (no branch): the owner's (defaults row 20). */
@@ -348,6 +356,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // closure is written by the owner or a branch manager of that branch, a center-wide closure
   // (no branch) by the owner only. Same as app_can_write_holiday() in the database. The page
   // shows the closures of the branches in the switcher's scope.
+  // Room bookings (issue #107; see the resource's comment).
+  room_bookings: {
+    read: { ...OFFICE, hr: "branch", teacher: "own" },
+    write: { owner: "all", branch_manager: "branch", sales: "branch" },
+  },
   holidays: {
     read: { ...OFFICE, hr: "branch", teacher: "branch" },
     write: { owner: "all", branch_manager: "branch" },

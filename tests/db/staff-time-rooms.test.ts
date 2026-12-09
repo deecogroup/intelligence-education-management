@@ -100,8 +100,8 @@ const insertAvailability = (teacherId: string, branchId: string, weekday = 3, t 
   sql`insert into teacher_availability (tenant_id, teacher_id, branch_id, weekday, kind, start_time, end_time, valid_from)
       values (${t.id}, ${teacherId}, ${branchId}, ${weekday}, 'available', '13:00', '17:00', '2027-01-01') returning id`;
 const book = (roomId: string, branchId: string, startsAt: string, endsAt: string, teacherId: string | null = null) =>
-  sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, teacher_id)
-      values (${A.id}, ${branchId}, ${roomId}, ${startsAt}::timestamptz, ${endsAt}::timestamptz, 'placement_test', ${teacherId})
+  sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, teacher_id, people_count)
+      values (${A.id}, ${branchId}, ${roomId}, ${startsAt}::timestamptz, ${endsAt}::timestamptz, 'placement_test', ${teacherId}, 1)
       returning id::text`;
 const submit = (teacherId: string, from: string, to: string, reason: string | null = "Khám sức khoẻ (mẫu)") =>
   sql`select leave_request_id::text, leave_request_part_id::text, branch_id::text
@@ -742,8 +742,9 @@ describe("room bookings and double bookings (#76 AC5)", () => {
         expect(res.ok, second).toBe(false);
         expect(res.at, second).toBeGreaterThanOrEqual(firstDone);
         if (!res.ok) expect(res.err, second).toMatchObject({ code: "23P01", constraint_name: "room_double_booking" });
-        // Clear the committed booking before the next round.
-        await withTenant(owner(), (tx) => tx.execute(sql`delete from room_booking where id = ${made.at(-1)!}`), app.db);
+        // Clear the committed booking before the next round (owner role: the app may not delete
+        // bookings since 0090, it cancels them).
+        await withTenant(owner(), (tx) => tx.execute(sql`delete from room_booking where id = ${made.at(-1)!}`), ownerDb.db);
       }
     } finally {
       await withTenant(
@@ -752,7 +753,7 @@ describe("room bookings and double bookings (#76 AC5)", () => {
           for (const id of made) await tx.execute(sql`delete from room_booking where id = ${id}`);
           for (const id of sessions) await tx.execute(sql`delete from class_session where id = ${id}`);
         },
-        app.db,
+        ownerDb.db,
       );
     }
     expect(sessions).toEqual([]);
@@ -946,10 +947,10 @@ describe("tenant isolation of the new tables (ADR 0006 §6.3)", () => {
       decide: (await rows(tx, sql`update leave_request_part set status = 'approved' where id = ${leave.part_b1} returning 1`)).length,
       submitForA: (await failsTx(tx, submit(T1.id, "2027-01-24", "2027-01-24"))).constraint,
       availabilityForA: (await failsTx(tx, insertAvailability(T1.id, bB1, 3, B))).constraint,
-      bookAsA: (await failsTx(tx, sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose)
-          values (${A.id}, ${B1}, ${R101.id}, '2026-12-13T02:00Z', '2026-12-13T03:00Z', 'meeting')`)).message,
-      bookARoom: (await failsTx(tx, sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose)
-          values (${B.id}, ${bB1}, ${R101.id}, '2026-12-13T02:00Z', '2026-12-13T03:00Z', 'meeting')`)).constraint,
+      bookAsA: (await failsTx(tx, sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, people_count)
+          values (${A.id}, ${B1}, ${R101.id}, '2026-12-13T02:00Z', '2026-12-13T03:00Z', 'meeting', 1)`)).message,
+      bookARoom: (await failsTx(tx, sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, people_count)
+          values (${B.id}, ${bB1}, ${R101.id}, '2026-12-13T02:00Z', '2026-12-13T03:00Z', 'meeting', 1)`)).constraint,
     }));
     expect(r).toEqual({
       read: 0,
