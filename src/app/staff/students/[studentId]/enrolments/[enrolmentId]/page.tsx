@@ -1,5 +1,4 @@
 import { ArrowLeftIcon, PrinterIcon } from "lucide-react";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -20,7 +19,7 @@ import { getPauseScreen, getPlannedEnd } from "@/features/pauses/service";
 import { getRefundScreen } from "@/features/refunds/service";
 import { getTransferScreen } from "@/features/transfers/service";
 import { listEnrolmentPayments } from "@/modules/records";
-import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
+import { auditPageView, beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
@@ -64,18 +63,17 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
   const studentId = z.uuid().safeParse(p.studentId);
   const enrolmentId = z.uuid().safeParse(p.enrolmentId);
   if (!studentId.success || !enrolmentId.success) notFound();
-  const request = auditRequestFromHeaders(await headers());
+  const request = await beginPageView();
   const view = await withTenant(session.ctx, async (tx) => {
     const v = await getEnrolmentSchedule(tx, session, studentId.data.toLowerCase(), enrolmentId.data.toLowerCase());
     if (!v) return null;
     const payments = await readPaymentSettings(tx, session.ctx.tenantId);
-    await writeAudit(tx, {
+    await auditPageView(tx, request, {
       action: "student.viewed",
       entityType: "student",
       entityId: v.enrolment.studentId,
       branchId: v.enrolment.branchId,
       metadata: { tuitionShown: true },
-      request,
     });
     const lines = (await listEnrolmentPayments(tx, [v.enrolment.id])).get(v.enrolment.id) ?? [];
     const refund = await getRefundScreen(tx, session, v.enrolment);

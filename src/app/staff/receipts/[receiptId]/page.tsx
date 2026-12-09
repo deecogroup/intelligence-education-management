@@ -1,5 +1,4 @@
 import { ArrowLeftIcon, DownloadIcon } from "lucide-react";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -11,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
 import { receiptDisplay } from "@/features/receipts/display";
 import { makeReceiptLabels } from "@/features/receipts/labels";
-import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
+import { auditPageView, beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess } from "@/lib/permissions";
 import { safeLogoUrl } from "@/lib/tenancy/brand";
@@ -47,18 +46,17 @@ async function Receipt({ params }: Pick<PageProps<"/staff/receipts/[receiptId]">
   }
   const receiptId = z.uuid().safeParse((await params).receiptId);
   if (!receiptId.success) notFound();
-  const request = auditRequestFromHeaders(await headers());
+  const request = await beginPageView();
   const view = await withTenant(session.ctx, async (tx) => {
     const v = await getReceipt(tx, receiptId.data.toLowerCase());
     if (!v) return null;
     // The page shows the student's name and tuition figures: audited like the enrolment page (ADR 0007).
-    await writeAudit(tx, {
+    await auditPageView(tx, request, {
       action: "student.viewed",
       entityType: "student",
       entityId: v.student.id,
       branchId: v.branch.id,
       metadata: { tuitionShown: true },
-      request,
     });
     return v;
   });

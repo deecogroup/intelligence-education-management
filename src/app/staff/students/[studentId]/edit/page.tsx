@@ -5,10 +5,9 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { z } from "zod";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
-import { headers } from "next/headers";
 import { withTenant } from "@/db";
 import { loadStudentForEdit, tenantToday } from "@/features/students/service";
-import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
+import { auditPageView, beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format/date";
 import { authorize, checkPageAccess } from "@/lib/permissions";
@@ -41,20 +40,19 @@ async function EditStudent({ params }: Pick<PageProps<"/staff/students/[studentI
   }
   const id = z.uuid().safeParse((await params).studentId);
   if (!id.success) notFound();
-  const request = auditRequestFromHeaders(await headers());
+  const request = await beginPageView();
   const data = await withTenant(session.ctx, async (tx) => {
     const s = await loadStudentForEdit({ tx }, session, id.data.toLowerCase());
     if (!s) return null;
     // The row is visible, so it is in the user's branches; the write right is per branch.
     authorize(session, "write", "students", s.branchId, { entity: { type: "student", id: s.id } });
     // The edit page shows the student's personal data, so opening it is a view (#32 AC8).
-    await writeAudit(tx, {
+    await auditPageView(tx, request, {
       action: "student.viewed",
       entityType: "student",
       entityId: s.id,
       branchId: s.branchId,
       metadata: { tuitionShown: false },
-      request,
     });
     const { today, timeZone } = await tenantToday({ tx }, session.ctx.tenantId);
     return { s, timeZone, today };

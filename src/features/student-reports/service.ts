@@ -1,7 +1,7 @@
 import "server-only";
 import { inArray, sql, type SQL } from "drizzle-orm";
 import { branch, type LeavingReason, type StudentReportKind, type Tx } from "@/db";
-import { writeAudit, type AuditRequest } from "@/lib/audit";
+import { auditPageView, writeAudit, type AuditRequest, type PageViewRequest } from "@/lib/audit";
 import type { StaffContext } from "@/lib/auth/session";
 import { todayIn } from "@/lib/format/date";
 import { allowedBranchIdsFor, authorize, type PermissionContext } from "@/lib/permissions/map";
@@ -198,17 +198,16 @@ export async function listStudentReportItems(tx: Tx, ctx: StaffContext, q: Stude
 }
 
 /** `student_report.list_viewed` per load of a drill-down: one entry per branch in scope, with that branch's rows. Never names. */
-export async function recordStudentReportListView(tx: Tx, ctx: StaffContext, q: StudentReportListQuery, items: { branchId: string }[], request?: AuditRequest): Promise<void> {
+export async function recordStudentReportListView(tx: Tx, ctx: StaffContext, q: StudentReportListQuery, items: { branchId: string }[], request?: PageViewRequest): Promise<void> {
   const branchIds = [...new Set(q.branchIds)];
   if (branchIds.length === 0) return;
   for (const branchId of branchIds) {
-    await writeAudit(tx, {
+    await auditPageView(tx, request, {
       action: "student_report.list_viewed",
       entityType: "branch",
       entityId: branchId,
       branchId,
       metadata: { kind: q.kind, ...(q.month ? { month: q.month } : {}), ...(q.kind === "left" && q.leavingReason ? { leavingReason: q.leavingReason } : {}), rows: items.filter((x) => x.branchId === branchId).length, branchCount: branchIds.length },
-      request,
     });
   }
 }

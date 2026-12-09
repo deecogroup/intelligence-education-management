@@ -1,5 +1,4 @@
 import { ArrowLeftIcon } from "lucide-react";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -14,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { tenant, withTenant } from "@/db";
 import type { StaffRole } from "@/db/schema";
 import { requireStaff } from "@/lib/auth";
-import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
+import { auditPageView, beginPageView } from "@/lib/audit";
 import { formatDate, formatDateRange, formatDateTime, todayIn } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { can, checkPageAccess } from "@/lib/permissions";
@@ -65,18 +64,17 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
   if (!(await checkPageAccess(session, "read", "students"))) return <ForbiddenState />;
   const id = z.uuid().safeParse((await params).studentId);
   if (!id.success) notFound();
-  const request = auditRequestFromHeaders(await headers());
+  const request = await beginPageView();
   const profile = await withTenant(session.ctx, async (tx) => {
     const p = await getStudentProfile(tx, id.data.toLowerCase(), (branchId) => can(session, "read", "tuition", branchId));
     // Re-read row, then the branch check (0007 step 3); RLS already limits it to the branches.
     if (!p || !can(session, "read", "students", p.branchId)) return null;
-    await writeAudit(tx, {
+    await auditPageView(tx, request, {
       action: "student.viewed",
       entityType: "student",
       entityId: p.id,
       branchId: p.branchId,
       metadata: { tuitionShown: p.enrolments.some((e) => "agreedPriceVnd" in e) },
-      request,
     });
     const [{ timeZone }] = await tx
       .select({ timeZone: tenant.timeZone })

@@ -149,9 +149,8 @@ test("owner opens a message: text, related record, and a message.viewed audit en
   await shot(page, "detail");
 
   const viewed = (await auditEntriesOf(A, OWNER.id, "message.viewed", since)).filter((e) => e.entity_id === m.sent);
-  // At least one entry. The production build writes two per page load for every audited detail page (student.viewed
-  // does too, issue reported in #131 QA), so the count is not asserted exactly here.
-  expect(viewed.length).toBeGreaterThanOrEqual(1);
+  // Exactly one entry per view (issue #314): the page body rendered twice in the production build before.
+  expect(viewed).toHaveLength(1);
   expect(viewed[0].entity_type).toBe("message");
   expect(viewed[0].branch_id).toBe(CENTER_A.branch1);
   expect(JSON.stringify(viewed[0].data)).toContain("log");
@@ -188,6 +187,26 @@ test("owner retries a failed message once; the button goes and a second retry is
   await page.reload();
   await expect(page.getByTestId("message-retry")).toHaveCount(0);
   expect(await noOverflow(page)).toBe(true);
+  // Views: the first open, the stale copy, the reload. The refresh after the retry is not a view (issue #314).
+  expect((await auditEntriesOf(A, OWNER.id, "message.viewed", since)).filter((e) => e.entity_id === m.retry)).toHaveLength(3);
+});
+
+const tagOf = (info: { project: { name: string } }) => (info.project.name === "phone" ? "P" : "D");
+
+test("opening a student profile writes exactly one student.viewed entry, by direct navigation and by link click", async ({ page, baseURL }) => {
+  const since = new Date(Date.now() - 2000);
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  const count = async () => (await auditEntriesOf(A, OWNER.id, "student.viewed", since)).filter((e) => e.entity_id === s2.sf.studentId).length;
+  await page.goto(url(baseURL, `/staff/students/${s2.sf.studentId}`));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await count()).toBe(1);
+  // From the list: a link click (soft navigation, after the list's prefetching).
+  await page.goto(url(baseURL, `/staff/students?q=${encodeURIComponent(`Tin Hai ${tagOf(test.info())}`)}`));
+  await page.getByRole("link", { name: /Học Viên Tin Hai/ }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/staff/students/${s2.sf.studentId}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await count()).toBe(2); // the direct visit and the click: one entry each
 });
 
 test("a branch manager sees only the own branch's messages; another branch's message is not found", async ({ page, baseURL }) => {

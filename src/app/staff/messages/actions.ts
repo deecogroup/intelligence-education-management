@@ -25,7 +25,10 @@ export async function retryMessageAction(raw: unknown): Promise<RetryActionResul
     if (!parsed.success) return { ok: false, reason: "not_found" };
     const request = auditRequestFromHeaders(await headers());
     const result = await retryMessage(session, parsed.data.id, undefined, { request });
-    if (result.ok) {
+    // The revalidation refreshes the open screen in this same round trip (no router.refresh() needed on
+    // the client). A refusal other than "not found" means the screen is stale (already retried), so it
+    // refreshes too. That render happens inside this action request and is not a view (issue #314).
+    if (result.ok || (!("error" in result) && result.reason !== "not_found")) {
       revalidatePath("/staff/messages");
       revalidatePath(`/staff/messages/${parsed.data.id}`);
     }

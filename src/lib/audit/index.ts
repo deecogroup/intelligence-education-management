@@ -18,3 +18,5 @@ export {
   auditSignInFailed,
   auditSignOut,
 } from "./events";
+export { beginPageView } from "./page-view";
+export { auditPageView, type PageViewRequest } from "./view";
