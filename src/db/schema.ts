@@ -6457,7 +6457,7 @@ export type PayrollPeriodStatus = (typeof PAYROLL_PERIOD_STATUSES)[number];
 export const PAY_STATEMENT_STATUSES = ["draft", "approved"] as const;
 export type PayStatementStatus = (typeof PAY_STATEMENT_STATUSES)[number];
 /**
- * What app_pay_build_statements (migration 0091, #142) did to a statement, one row each:
+ * What app_pay_build_statements (migration 0093, #142) did to a statement, one row each:
  * `created` (a new draft), `rebuilt` (a draft's session lines rebuilt, adjustments kept),
  * `discarded` (a draft left with no line was deleted), `approved` (untouched; reported for its
  * unpaid sessions).

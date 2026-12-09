@@ -1,12 +1,12 @@
 // Payroll periods and monthly pay statements (issue #142, slice C; architecture.md "Migrated: pay statement
-// build"; defaults rows 8, 13, 33, 40 and 222). Rules:
+// build"; defaults rows 8, 13, 33, 40 and 226). Rules:
 // - Who (AC6): the owner, accountants and HR (of at least one branch) open and calculate periods; a branch manager
 //   reads their branches' parts; teachers and sales are refused (403, audited by the entry point) before anything is
 //   looked up. The database checks the same again (restricted_pay_* policies, app_pay_build_statements).
 // - AC1/AC4: calculatePayrollPeriod runs app_pay_build_statements: one draft statement per teacher and branch with
 //   one line per taught session (substitutes included, cancelled and untaught sessions never), priced by the rate
 //   the pay-rate pick chooses; a session with no rate is an unpriced line, flagged on every screen (AC2).
-// - AC3: recalculation rebuilds the drafts' session lines (adjustments stay, row 222); approved statements are
+// - AC3: recalculation rebuilds the drafts' session lines (adjustments stay, row 226); approved statements are
 //   never touched. This service never changes a period in the build's transaction (0087 lock rule).
 // - AC5: totals are sums of the lines' `amount_vnd`, rounded per line by the shared function (row 33); nothing
 //   stored, so the teacher's total is the sum of the parts.
@@ -287,7 +287,7 @@ const BUILD_ACTION = { created: "pay_statement.built", rebuilt: "pay_statement.r
 /**
  * AC1, AC3, AC4: builds the period's draft statements for the caller's branches (all teachers, or one), in one
  * transaction, then writes one audit entry per statement the build touched (not the approved ones left alone).
- * Open and in-review periods are calculated alike (row 222); an approved period is refused (`payroll.period_locked`).
+ * Open and in-review periods are calculated alike (row 226); an approved period is refused (`payroll.period_locked`).
  */
 export async function calculatePayrollPeriod(deps: PayrollDeps, ctx: PermissionContext, raw: unknown): Promise<Result<PayrollCalculation>> {
   const { tx } = deps;

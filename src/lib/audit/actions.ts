@@ -526,7 +526,15 @@ export const AUDIT_ACTIONS = [
   "room_booking.updated",
   /** A booking was cancelled (#107 AC4); the row stays with status `cancelled`. */
   "room_booking.cancelled",
-  // Payroll periods and pay statements (#142, migration 0091). Periods: entity = the
+  // Clash checks (#100, migration 0092). Entity = the `class`, branch = the class's. Written in the
+  // same transaction as the class save when an owner or branch manager (setting
+  // `schedule.clash_override_roles`, defaults row 222) saves despite teacher or student clashes.
+  // Metadata: the reason code, which kinds were overridden, counts, teacher and student ids and the
+  // first and last session start (UTC); never a class name, a student name or free text. Not
+  // restricted: no figure of a restricted family.
+  /** A planner saved a class although its sessions clash for a teacher or a student (#100 AC4). */
+  "class.clash_overridden",
+  // Payroll periods and pay statements (#142, migration 0093). Periods: entity = the
   // `payroll_period`, branch = none (periods are center-wide and carry no figures; the pay family
   // with no branch is read by the owner, branch managers, accountants and HR holding a branch).
   // Statements: entity = the `pay_statement` (one part per branch), branch = the statement's branch,
@@ -636,7 +644,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "pay_rate.created": "pay",
   "pay_rate.changed": "pay",
   "pay_rate.deleted": "pay",
-  // Payroll periods and pay statements (migration 0091): the pay readers (statements: of the
+  // Payroll periods and pay statements (migration 0093): the pay readers (statements: of the
   // statement's branch; periods have no branch).
   "payroll_period.created": "pay",
   "payroll_period.status_changed": "pay",
@@ -725,6 +733,21 @@ export const OVERRIDE_REASON_CODES = [
 ] as const;
 
 export type OverrideReasonCode = (typeof OVERRIDE_REASON_CODES)[number];
+
+/**
+ * Why an owner or branch manager saved a class despite teacher or student clashes
+ * (`class.clash_overridden` metadata.reasonCode, issue #100 AC4). A code, never free text;
+ * TypeScript only (no migration to change it); labels come from the glossary (ux-content).
+ */
+export const CLASH_OVERRIDE_REASON_CODES = ["teacher_agreed", "family_agreed", "temporary_arrangement", "manager_decision", "other"] as const;
+
+export type ClashOverrideReasonCode = (typeof CLASH_OVERRIDE_REASON_CODES)[number];
+
+/** Which clash kinds an override covers (`class.clash_overridden` metadata.kinds; #100). */
+export const OVERRIDABLE_CLASH_KINDS = ["teacher", "student"] as const;
+
+/** What the override was given with (`class.clash_overridden` metadata.via; TypeScript only, later stories add values). */
+export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated"] as const;
 
 /**
  * Why an agreed price differs from the course fee (`enrolment.created` metadata.reasonCode,

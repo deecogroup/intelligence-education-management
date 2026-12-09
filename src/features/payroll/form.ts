@@ -1,6 +1,6 @@
-// Payroll periods and pay statements (issue #142, slice C; defaults rows 13 and 222): the input schemas of the
+// Payroll periods and pay statements (issue #142, slice C; defaults rows 13 and 226): the input schemas of the
 // server actions and the pure date rules the screen and the service share. No I/O: imported by the client views
-// and the service. The database (migrations 0087 and 0091) is the real control.
+// and the service. The database (migrations 0087 and 0093) is the real control.
 //
 // A period is a run of calendar days of the center, both ends included, stored as dates (monthly by default,
 // row 13; a different start day later is a tenant setting with no migration). Periods never overlap.

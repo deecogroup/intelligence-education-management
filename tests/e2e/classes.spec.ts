@@ -30,7 +30,8 @@ const WEEKLY = [
   { days: [1, 3], start: "20:00", end: "21:30", clashStart: "20:30", clashEnd: "21:30" },
   { days: [2, 4], start: "18:00", end: "19:30", clashStart: "19:00", clashEnd: "20:00" },
   { days: [2, 4], start: "20:00", end: "21:30", clashStart: "20:30", clashEnd: "21:30" },
-  { days: [5, 6], start: "18:00", end: "19:30", clashStart: "19:00", clashEnd: "20:00" },
+  // Teacher 1 also teaches TN1-B at branch 2 on Fridays until 19:00 (#100: an hour is more than the travel buffer).
+  { days: [5, 6], start: "20:00", end: "21:30", clashStart: "20:30", clashEnd: "21:30" },
 ];
 const SATURDAY = [
   { start: "10:30", end: "12:30" },

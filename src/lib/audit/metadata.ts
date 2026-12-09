@@ -50,6 +50,9 @@ import {
   LESSON_REPORT_AUDIT_FIELDS,
   MESSAGE_SEND_RESOLVED_OUTCOMES,
   OVERRIDE_REASON_CODES,
+  CLASH_OVERRIDE_REASON_CODES,
+  CLASH_OVERRIDE_VIA,
+  OVERRIDABLE_CLASH_KINDS,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   PRICE_OVERRIDE_REASON_CODES,
   PROMOTION_AUDIT_FIELDS,
@@ -130,7 +133,7 @@ const PROMOTION_TERMS = {
   usageLimit: COUNT.nullable(),
 };
 
-/** pay_statement.built / .rebuilt (#142, migration 0091): a row of app_pay_build_statements. */
+/** pay_statement.built / .rebuilt (#142, migration 0093): a row of app_pay_build_statements. */
 const PAY_STATEMENT_BUILD_METADATA = {
   periodId: z.uuid(),
   teacherId: z.uuid(),
@@ -1122,7 +1125,24 @@ export const AUDIT_METADATA_SCHEMAS = {
     endsAt: INSTANT,
     purpose: z.enum(ROOM_BOOKING_PURPOSES),
   },
-  // Payroll periods and pay statements (#142, migration 0091): restricted as pay. Days are the
+  // Clash override (#100, migration 0092): codes, counts, ids and UTC instants only; never a class
+  // or person name, the other branch's class, or free text.
+  "class.clash_overridden": {
+    reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES),
+    via: z.enum(CLASH_OVERRIDE_VIA),
+    /** Which overridable kinds were present (teacher, student). */
+    kinds: z.array(z.enum(OVERRIDABLE_CLASH_KINDS)).min(1).max(OVERRIDABLE_CLASH_KINDS.length),
+    /** Overridden clashes in all (one per proposed session and clashing item). */
+    clashCount: COUNT,
+    /** Teachers with an overridden clash (ids only). */
+    teacherIds: z.array(z.uuid()).max(50),
+    /** Students with an overridden clash (ids only). */
+    studentIds: z.array(z.uuid()).max(500),
+    /** Start (UTC) of the first and the last proposed session with an overridden clash. */
+    firstStartsAt: INSTANT,
+    lastStartsAt: INSTANT,
+  },
+  // Payroll periods and pay statements (#142, migration 0093): restricted as pay. Days are the
   // tenant's local dates; amounts whole đồng (a statement total may be negative: deductions);
   // counts of lines and sessions. Never names, notes or the lines themselves.
   "payroll_period.created": {

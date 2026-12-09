@@ -475,7 +475,7 @@ describe("pay_rate.* metadata (#141, migration 0089)", () => {
   });
 });
 
-describe("payroll_period.* and pay_statement.* metadata (#142, migration 0091)", () => {
+describe("payroll_period.* and pay_statement.* metadata (#142, migration 0093)", () => {
   const periodId = "3f2a1c4e-0000-4000-8000-000000000021";
   const teacherId = "3f2a1c4e-0000-4000-8000-000000000022";
   const built = {

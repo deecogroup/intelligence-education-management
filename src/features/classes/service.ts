@@ -43,15 +43,18 @@ import {
   type ClassStatus,
   type Tx,
 } from "@/db";
+import { checkClashes } from "@/features/clashes/service";
+import type { Clash, ClashDraft, ClashKind, ClashReport, ClassClashesDetails, ClassClashPreview } from "@/features/clashes/types";
 import { listTeacherChoices } from "@/features/teachers/service";
 import type { AuditRequest } from "@/lib/audit";
-import { writeAudit } from "@/lib/audit";
+import { CLASH_OVERRIDE_REASON_CODES, writeAudit, type ClashOverrideReasonCode } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
+import { getTenantSettings } from "@/lib/settings";
 import { toLocal } from "./plan";
 import { MAX_SLOTS, samePattern, slotProblems, sortSlots, toHhMm, type Slot } from "./pattern";
-import { classSessionHooks, ScheduleLockedError, scheduleLockingSessionCount, taughtSessionCount, type ClassSessionHooks } from "./sessions";
+import { classSessionHooks, planClassSessions, ScheduleLockedError, scheduleLockingSessionCount, taughtSessionCount, type ClassSessionHooks } from "./sessions";
 
 /** Largest class maximum accepted (class.max_students is a smallint; rooms hold at most 500). */
 export const MAX_CLASS_SIZE = 500;
@@ -123,7 +126,10 @@ const common = {
   minStudents: optionalWholeNumber(MAX_CLASS_SIZE),
 };
 
-export const classInputSchema = z.strictObject({ branchId: z.uuid(), courseId: z.uuid(), ...common });
+/** Issue #100 AC4: the reason an owner or branch manager saves despite teacher or student clashes. */
+const clashOverride = z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish();
+
+export const classInputSchema = z.strictObject({ branchId: z.uuid(), courseId: z.uuid(), ...common, clashOverride });
 export type ClassInput = z.input<typeof classInputSchema>;
 
 export const classUpdateSchema = z.strictObject({
@@ -131,6 +137,7 @@ export const classUpdateSchema = z.strictObject({
   version: z.coerce.number().int().min(1),
   status: z.enum(CLASS_STATUSES),
   ...common,
+  clashOverride,
 });
 export type ClassUpdateInput = z.input<typeof classUpdateSchema>;
 
@@ -351,6 +358,8 @@ export type ClassSaved = {
   id: string;
   /** AC2: the maximum is above the room capacity, which is the effective limit. */
   overRoomCapacity: boolean;
+  /** The `warning` clashes of the save (a teacher's day off, a closed day, ...): shown, never blocking (#100). */
+  clashWarnings: Clash[];
 };
 
 /** The teacher (any branch of the center; RLS: tenant) and the room (in `branchId`, RLS: user's branches), or not found. */
@@ -396,6 +405,168 @@ const patternRows = (ctx: PermissionContext, c: { id: string; branchId: string }
     timeZone,
   }));
 
+// -------------------------------------------------------------------------------------------
+// Clashes (issue #100). The save runs `checkClashes` before it writes, on the sessions it will
+// create or change; the form's preview runs the same code, read only.
+
+/** What a save with the given changes puts to the check (the architect's table, issue #100). */
+type EditFlags = { schedule: boolean; teacher: boolean; room: boolean; max: boolean };
+type Proposal = { draft: ClashDraft; plannedEndDate: string | null } | null;
+
+async function createProposal(
+  tx: Tx,
+  ctx: PermissionContext,
+  input: { branchId: string; courseId: string; startDate: string; slots: Slot[]; teacherId: string; roomId: string; maxStudents: number | null },
+): Promise<Proposal> {
+  const plan = await planClassSessions(tx, ctx, input);
+  if (plan.sessions.length === 0) return null;
+  return { draft: { branchId: input.branchId, sessions: plan.sessions, maxStudents: input.maxStudents }, plannedEndDate: plan.plannedEndDate };
+}
+
+async function editProposal(
+  tx: Tx,
+  ctx: PermissionContext,
+  current: { id: string; branchId: string; courseId: string; teacherId: string | null; roomId: string | null; plannedEndDate: string | null },
+  input: { startDate: string; slots: Slot[]; teacherId: string; roomId: string; maxStudents: number | null },
+  flags: EditFlags,
+  now: Date,
+): Promise<Proposal> {
+  if (flags.schedule) {
+    // Regeneration replaces the untaught sessions: the plan it would create (after the kept ones).
+    const plan = await planClassSessions(tx, ctx, { classId: current.id, branchId: current.branchId, courseId: current.courseId, ...input });
+    if (plan.sessions.length === 0) return null;
+    return { draft: { branchId: current.branchId, classId: current.id, sessions: plan.sessions, maxStudents: input.maxStudents }, plannedEndDate: plan.plannedEndDate };
+  }
+  if (!flags.teacher && !flags.room && !flags.max) return null;
+  // Teacher or room only: the future scheduled sessions carryTeacherAndRoom would change, with the
+  // new values; a maximum change looks at every future session that is not cancelled.
+  const rows = await tx
+    .select({
+      id: classSession.id,
+      startsAt: classSession.startsAt,
+      endsAt: classSession.endsAt,
+      status: classSession.status,
+      teacherId: classSession.teacherId,
+      substituteTeacherId: classSession.substituteTeacherId,
+      roomId: classSession.roomId,
+    })
+    .from(classSession)
+    .where(
+      and(
+        eq(classSession.tenantId, ctx.tenantId),
+        eq(classSession.classId, current.id),
+        gte(classSession.startsAt, now),
+        sql`${classSession.status} <> 'cancelled'`,
+      ),
+    )
+    .orderBy(asc(classSession.startsAt));
+  const sessions = rows.flatMap((r) => {
+    const carried = r.status === "scheduled";
+    const teacherMoves = flags.teacher && carried && r.teacherId === current.teacherId;
+    const roomMoves = flags.room && carried && r.roomId === current.roomId;
+    if (!flags.max && !teacherMoves && !roomMoves) return [];
+    return [
+      {
+        key: r.id,
+        startsAt: r.startsAt,
+        endsAt: r.endsAt,
+        // Whoever is teaching it (a substitute stays); null when the teacher does not change.
+        teacherId: teacherMoves ? (r.substituteTeacherId && r.substituteTeacherId !== input.teacherId ? null : input.teacherId) : null,
+        roomId: roomMoves ? input.roomId : r.roomId,
+      },
+    ];
+  });
+  if (sessions.length === 0) return null;
+  const kinds = new Set<ClashKind>();
+  if (flags.teacher) ["teacher", "teacher_unavailable"].forEach((k) => kinds.add(k as ClashKind));
+  if (flags.room) ["room", "capacity"].forEach((k) => kinds.add(k as ClashKind));
+  if (flags.max) kinds.add("capacity");
+  return {
+    draft: { branchId: current.branchId, classId: current.id, sessions, maxStudents: input.maxStudents, kinds: [...kinds] },
+    plannedEndDate: current.plannedEndDate,
+  };
+}
+
+type Gate = { failure: Result<never> | null; warnings: Clash[]; overridden: Clash[]; reasonCode: ClashOverrideReasonCode | null };
+
+/** Runs the check and applies the table of the contract: blocked, override needed, not allowed, or fine. */
+async function gateClashes(
+  tx: Tx,
+  ctx: PermissionContext,
+  proposal: Proposal,
+  override: { reasonCode: ClashOverrideReasonCode } | null | undefined,
+): Promise<Gate> {
+  if (!proposal) return { failure: null, warnings: [], overridden: [], reasonCode: null };
+  const report = await checkClashes(tx, ctx, proposal.draft);
+  if (report.blocked || (report.needsOverride && !override)) {
+    const details: ClassClashesDetails = { clashes: report.clashes, canOverride: report.canOverride, timeZone: await tenantTimeZone(tx, ctx.tenantId) };
+    return { failure: fail("classes.clashes", { details }), warnings: [], overridden: [], reasonCode: null };
+  }
+  if (report.needsOverride && !report.canOverride) {
+    return {
+      failure: fail("classes.clash_override_not_allowed", { fields: { clashOverride: "classes.clash_override_not_allowed" } }),
+      warnings: [],
+      overridden: [],
+      reasonCode: null,
+    };
+  }
+  return {
+    failure: null,
+    warnings: report.clashes.filter((c) => c.severity === "warning"),
+    overridden: report.needsOverride ? report.clashes.filter((c) => c.severity === "override") : [],
+    reasonCode: report.needsOverride ? (override?.reasonCode ?? null) : null,
+  };
+}
+
+/** `class.clash_overridden`, in the save's savepoint, after the class entry (ids, codes, counts, instants only). */
+async function auditClashOverride(
+  sp: Tx,
+  gate: Gate,
+  c: { id: string; branchId: string },
+  via: "class_created" | "class_updated",
+  request: AuditRequest | undefined,
+) {
+  if (gate.overridden.length === 0 || !gate.reasonCode) return;
+  const starts = gate.overridden.map((x) => x.startsAt).sort();
+  const teacherIds = [...new Set(gate.overridden.flatMap((x) => (x.kind === "teacher" ? [x.teacherId] : [])))].slice(0, 50);
+  const studentIds = [...new Set(gate.overridden.flatMap((x) => (x.kind === "student" ? [x.studentId] : [])))].slice(0, 500);
+  await writeAudit(sp, {
+    action: "class.clash_overridden",
+    entityType: "class",
+    entityId: c.id,
+    branchId: c.branchId,
+    metadata: {
+      reasonCode: gate.reasonCode,
+      via,
+      kinds: [...(teacherIds.length > 0 ? ["teacher" as const] : []), ...(studentIds.length > 0 ? ["student" as const] : [])],
+      clashCount: gate.overridden.length,
+      teacherIds,
+      studentIds,
+      firstStartsAt: starts[0],
+      lastStartsAt: starts[starts.length - 1],
+    },
+    request,
+  });
+}
+
+/** A concurrent writer took the room between the check and the write (23P01): name what is in the way now. */
+async function roomTakenFailure(tx: Tx, ctx: PermissionContext, proposal: Proposal): Promise<Result<never>> {
+  let clashes: Clash[] = [];
+  if (proposal) {
+    try {
+      clashes = (await checkClashes(tx, ctx, { ...proposal.draft, kinds: ["room"] })).clashes;
+    } catch {
+      clashes = [];
+    }
+  }
+  return fail("class.room_double_booked", { fields: { roomId: "class.room_double_booked" }, details: { clashes } });
+}
+
+const isRoomTaken = (e: unknown) => {
+  const c = pgError(e);
+  return c.code === "23P01" && c.constraint_name === "room_double_booking";
+};
+
 /** Creates a class with its weekly pattern at one of the user's branches (AC1-AC3, AC6). */
 export async function createClass(deps: ClassDeps, ctx: PermissionContext, raw: unknown): Promise<Result<ClassSaved>> {
   authorize(ctx, "write", "classes", null, entity());
@@ -417,6 +588,11 @@ export async function createClass(deps: ClassDeps, ctx: PermissionContext, raw: 
   const refs = await references(tx, ctx, input.branchId, input.teacherId, input.roomId);
   if (!refs) return fail("not_found");
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
+
+  // Issue #100: teacher, room and closed-day clashes of every planned session, before anything is written.
+  const proposal = await createProposal(tx, ctx, input);
+  const gate = await gateClashes(tx, ctx, proposal, input.clashOverride);
+  if (gate.failure) return gate.failure;
 
   let id: string;
   try {
@@ -454,16 +630,18 @@ export async function createClass(deps: ClassDeps, ctx: PermissionContext, raw: 
         },
         request: deps.request,
       });
+      await auditClashOverride(sp, gate, { id: row.id, branchId: input.branchId }, "class_created", deps.request);
       // #38 AC1-AC3: the sessions and the planned end date, in the same transaction (audited after the class).
       await (deps.sessions ?? classSessionHooks).regenerate(sp, ctx, { classId: row.id, reason: "created", request: deps.request });
       return row.id;
     });
   } catch (e) {
+    if (isRoomTaken(e)) return roomTakenFailure(tx, ctx, proposal);
     const known = guardFailure(e);
     if (known) return known;
     throw e;
   }
-  return ok({ id, overRoomCapacity: refs.roomCapacity !== null && input.maxStudents > refs.roomCapacity });
+  return ok({ id, overRoomCapacity: refs.roomCapacity !== null && input.maxStudents > refs.roomCapacity, clashWarnings: gate.warnings });
 }
 
 type UpdateField = "name" | "code" | "teacherId" | "roomId" | "startDate" | "maxSize" | "minToOpen" | "status" | "pattern";
@@ -532,13 +710,25 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
   const refs = await references(tx, ctx, current.branchId, input.teacherId, input.roomId);
   if (!refs) return fail("not_found");
   const overRoomCapacity = refs.roomCapacity !== null && input.maxStudents > refs.roomCapacity;
-  if (changed.length === 0) return ok({ id: current.id, overRoomCapacity });
+  if (changed.length === 0) return ok({ id: current.id, overRoomCapacity, clashWarnings: [] });
   // New sessions are given the class's teacher and room, which class_session_guard checks even
   // when the class keeps them (class_guard checks only changed ones): refuse before writing.
   if (scheduleChanged) {
     const notReady = await sessionReadiness(tx, ctx, current.branchId, input.teacherId, input.roomId);
     if (notReady) return notReady;
   }
+
+  const now = deps.now?.() ?? new Date();
+  const proposal = await editProposal(
+    tx,
+    ctx,
+    current,
+    input,
+    { schedule: scheduleChanged, teacher: changed.includes("teacherId"), room: changed.includes("roomId"), max: changed.includes("maxSize") },
+    now,
+  );
+  const gate = await gateClashes(tx, ctx, proposal, input.clashOverride);
+  if (gate.failure) return gate.failure;
 
   try {
     await tx.transaction(async (sp) => {
@@ -569,7 +759,6 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
       // In the savepoint too: when regeneration refuses (a session was taught or given
       // attendance meanwhile), the class edit is rolled back with it.
       const hooks = deps.sessions ?? classSessionHooks;
-      const now = deps.now?.() ?? new Date();
       if (changed.includes("teacherId") || changed.includes("roomId")) {
         await hooks.carryTeacherAndRoom(sp, ctx, {
           classId: current.id,
@@ -593,15 +782,105 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
         },
         request: deps.request,
       });
+      await auditClashOverride(sp, gate, current, "class_updated", deps.request);
       if (scheduleChanged) await hooks.regenerate(sp, ctx, { classId: current.id, reason: "schedule_changed", request: deps.request });
     });
   } catch (e) {
     if (e instanceof ScheduleLockedError) return scheduleLocked();
+    if (isRoomTaken(e)) return roomTakenFailure(tx, ctx, proposal);
     const known = guardFailure(e);
     if (known) return known;
     throw e;
   }
-  return ok({ id: current.id, overRoomCapacity });
+  return ok({ id: current.id, overRoomCapacity, clashWarnings: gate.warnings });
+}
+
+const previewFields = {
+  startDate: z.iso.date(),
+  slots: z.array(slotSchema).min(1).max(MAX_SLOTS),
+  teacherId: z.uuid(),
+  roomId: z.uuid(),
+  maxStudents: optionalWholeNumber(MAX_CLASS_SIZE),
+};
+const previewCreateSchema = z.strictObject({ branchId: z.uuid(), courseId: z.uuid(), ...previewFields });
+const previewUpdateSchema = z.strictObject({ id: z.uuid(), ...previewFields });
+
+/**
+ * What saving would find (issue #100 AC2): the clashes of the sessions a new class (create fields)
+ * or an edit (the same fields with `id`) would put, without writing anything. The form calls it,
+ * debounced, when the pattern, dates, teacher or room change. Same validation and checks as the save.
+ */
+export async function previewClassClashes(tx: Tx, ctx: PermissionContext, raw: unknown, now: Date = new Date()): Promise<Result<ClassClashPreview>> {
+  authorize(ctx, "write", "classes", null, entity());
+  const timeZone = await tenantTimeZone(tx, ctx.tenantId);
+  const empty = async (plannedEndDate: string | null): Promise<ClassClashPreview> => {
+    const s = await getTenantSettings(tx, ["schedule.travel_buffer_minutes", "schedule.clash_override_roles"]);
+    return {
+      clashes: [],
+      blocked: false,
+      needsOverride: false,
+      canOverride: (s["schedule.clash_override_roles"] as readonly string[]).includes(ctx.role),
+      travelBufferMinutes: s["schedule.travel_buffer_minutes"],
+      sessionCount: 0,
+      plannedEndDate,
+      timeZone,
+    };
+  };
+  const done = (report: ClashReport, sessionCount: number, plannedEndDate: string | null) => ok({ ...report, sessionCount, plannedEndDate, timeZone });
+
+  const isEdit = typeof raw === "object" && raw !== null && "id" in raw;
+  if (!isEdit) {
+    const parsed = previewCreateSchema.safeParse(raw);
+    if (!parsed.success) return fail("validation.invalid", { fields: fieldErrors(parsed.error) });
+    const input = parsed.data;
+    authorize(ctx, "write", "classes", input.branchId, entity());
+    const problems = planProblems({ slots: input.slots, maxStudents: input.maxStudents ?? MAX_CLASS_SIZE, minStudents: null });
+    if (problems) return problems;
+    const [b] = await tx.select({ status: branch.status }).from(branch).where(and(eq(branch.tenantId, ctx.tenantId), eq(branch.id, input.branchId)));
+    if (b?.status !== "active") return fail("validation.invalid", { fields: { branchId: "validation.invalid" } });
+    const [c] = await tx.select({ id: course.id }).from(course).where(and(eq(course.tenantId, ctx.tenantId), eq(course.id, input.courseId)));
+    if (!c) return fail("not_found");
+    if (!(await references(tx, ctx, input.branchId, input.teacherId, input.roomId))) return fail("not_found");
+    const notReady = await sessionReadiness(tx, ctx, input.branchId, input.teacherId, input.roomId);
+    if (notReady) return notReady;
+    const proposal = await createProposal(tx, ctx, input);
+    if (!proposal) return ok(await empty(null));
+    return done(await checkClashes(tx, ctx, proposal.draft), proposal.draft.sessions.length, proposal.plannedEndDate);
+  }
+
+  const parsed = previewUpdateSchema.safeParse(raw);
+  if (!parsed.success) return fail("validation.invalid", { fields: fieldErrors(parsed.error) });
+  const input = parsed.data;
+  const [current] = await tx.select().from(schoolClass).where(and(eq(schoolClass.tenantId, ctx.tenantId), eq(schoolClass.id, input.id)));
+  if (!current) return fail("not_found");
+  authorize(ctx, "write", "classes", current.branchId, entity(current.id));
+  const problems = planProblems({ slots: input.slots, maxStudents: input.maxStudents ?? MAX_CLASS_SIZE, minStudents: null });
+  if (problems) return problems;
+  const currentSlots = (
+    await tx
+      .select({ weekday: classPattern.weekday, startTime: classPattern.startTime, endTime: classPattern.endTime })
+      .from(classPattern)
+      .where(and(eq(classPattern.tenantId, ctx.tenantId), eq(classPattern.classId, current.id)))
+  ).map((s) => ({ weekday: s.weekday, startTime: toHhMm(s.startTime), endTime: toHhMm(s.endTime) }));
+  const schedule = !samePattern(input.slots, currentSlots) || input.startDate !== current.startDate;
+  if (schedule && (await scheduleLockingSessionCount(tx, ctx, current.id)) > 0) {
+    return fail("classes.schedule_locked", { fields: { slots: "classes.schedule_locked" } });
+  }
+  if (!(await references(tx, ctx, current.branchId, input.teacherId, input.roomId))) return fail("not_found");
+  if (schedule) {
+    const notReady = await sessionReadiness(tx, ctx, current.branchId, input.teacherId, input.roomId);
+    if (notReady) return notReady;
+  }
+  const proposal = await editProposal(
+    tx,
+    ctx,
+    current,
+    input,
+    { schedule, teacher: input.teacherId !== current.teacherId, room: input.roomId !== current.roomId, max: input.maxStudents !== null && input.maxStudents !== current.maxStudents },
+    now,
+  );
+  if (!proposal) return ok(await empty(current.plannedEndDate));
+  return done(await checkClashes(tx, ctx, proposal.draft), proposal.draft.sessions.length, proposal.plannedEndDate);
 }
 
 /** One session of a class for the class detail (#38 AC6): times in the tenant's zone. */
