@@ -4776,6 +4776,35 @@ raw input parsed with zod, returns `Result<T>`. Reads run in the user's own tran
   once the job ran (helper calling `accrueCommissionTenant`); the owner sees an unassigned payment;
   teacher and HR get the 403 page and no nav entry; 375 and 1280 px.
 
+### Migrated: finance report exports get their own audit action (issue #270, `drizzle/0070_finance_report_audit.sql`)
+
+Journal idx 61, tag `0070_finance_report_audit` (`when` 1796766000000, after
+`0067_student_branch_move`; snapshot `0070_snapshot.json` chained after `0067_snapshot.json`;
+0068 and 0069 are claimed by other work). Follow-up of the #168 review (issue #270 item 1).
+Drizzle-visible: the audit action list (0061's plus `finance_report.exported`; 0063, 0064 and
+0067 do not touch `audit_log`). Hand-written: `app_audit_action_category` (0057's body plus
+`finance_report.exported` → `'tuition'`; same signature, IMMUTABLE, grants kept, no index uses it).
+
+- **Why.** The "Earned and outstanding" (#168) and "Cash collected" (#167) Excel exports wrote
+  `ledger.exported` and were told apart from the tuition ledger only by `metadata.report`.
+- **Now.** `recordFinanceReportExport` (`src/features/finance-reports/service.ts`) and
+  `recordCashExport` (`cash-service.ts`) write `finance_report.exported`: one entry per exported
+  branch, entity = the branch, `branch_id` set. Metadata allowlist (`src/lib/audit/metadata.ts`):
+  `report` (`earned_outstanding` | `cash_collected`), `month`, `toMonth` (cash only), `rows`,
+  `truncated`, `branchCount`. These keys moved off `ledger.exported`, which is the tuition ledger
+  only again. Entries written before 0070 keep `ledger.exported` with their `report` key (audit
+  history is never rewritten).
+- **Restriction.** Tuition, like `ledger.exported`: `AUDIT_RESTRICTED_ACTIONS` and the database
+  function agree (`tests/db/audit-restricted.test.ts`), so `audit_log_restricted_read` hides the
+  entries from teachers, HR, portal and system contexts.
+- **Rollback.** `drizzle/down/0070_finance_report_audit.sql` refuses while `audit_log` holds a
+  `finance_report.exported` entry, then restores 0057's `app_audit_action_category` and 0067's
+  (= 0061's) action list verbatim. No data changes. In tests, `tests/db/rollback-0070.ts`
+  (`ROLLBACK_0070` clears the entries first) is the head of every chain: `ROLLBACK_0067` /
+  `REAPPLY_0067` (`tests/db/rollback-0067.ts`) wrap it, `ROLLBACK_0064` / `REAPPLY_0064` use those,
+  and so every older chain rolls back 0070 first and re-applies it last. Tested in
+  `tests/db/finance-report-audit.test.ts`.
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says

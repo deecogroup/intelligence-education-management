@@ -361,3 +361,39 @@ describe("lead assignment metadata (issue #109)", () => {
     expect(validateAuditMetadata("lead.created", { assignment: "auto" }).dropped).toEqual(["assignment"]);
   });
 });
+
+describe("finance report export metadata (issue #270, migration 0070)", () => {
+  const branch = "3f2a1c4e-0000-4000-8000-000000000003";
+
+  it("keeps both reports' keys through both layers", async () => {
+    const { sanitizeAuditMetadata } = await import("./sanitize");
+    const cases = [
+      { report: "earned_outstanding", month: "2026-01", rows: 4, truncated: false, branchCount: 2 },
+      { report: "cash_collected", month: "2026-01", toMonth: "2026-03", rows: 0, truncated: true, branchCount: 1 },
+    ] as const;
+    for (const input of cases) {
+      const v = validateAuditMetadata("finance_report.exported", input);
+      expect(v).toEqual({ data: input, dropped: [] });
+      expect(sanitizeAuditMetadata(v.data)).toEqual({ data: input, dropped: [] });
+    }
+  });
+
+  it("drops amounts, names, ledger filters and unknown reports", () => {
+    const r = validateAuditMetadata("finance_report.exported", {
+      report: "payroll",
+      month: "2026-13",
+      totalVnd: 1000000,
+      branchName: "Chi nhánh 1",
+      courseId: branch,
+      rows: 3,
+    });
+    expect(r.data).toEqual({ rows: 3 });
+    expect(r.dropped.sort()).toEqual(["branchName", "courseId", "month", "report", "totalVnd"]);
+  });
+
+  it("no longer takes the report keys on ledger.exported (the tuition ledger only)", () => {
+    const r = validateAuditMetadata("ledger.exported", { report: "earned_outstanding", month: "2026-01", toMonth: "2026-02", rows: 1 });
+    expect(r.data).toEqual({ rows: 1 });
+    expect(r.dropped.sort()).toEqual(["month", "report", "toMonth"]);
+  });
+});

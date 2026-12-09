@@ -233,11 +233,11 @@ describe("overdue by age (AC2)", () => {
 });
 
 describe("Excel export (AC3)", () => {
-  it("builds both sheets and writes one ledger.exported entry per branch with the report and month, no amounts", async () => {
+  it("builds both sheets and writes one finance_report.exported entry per branch with the report and month, no amounts", async () => {
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const c = ctx("accountant");
       const file = await buildEarnedOutstandingFile(tx, c, { branchIds: c.branchIds, month: "2026-01" }, labels, undefined, new Date("2026-12-07T10:00:00Z"));
-      const entries = await rows<{ branch_id: string; data: Record<string, unknown> }>(tx, sql`select branch_id::text as branch_id, data from audit_log where action = 'ledger.exported' order by branch_id`);
+      const entries = await rows<{ branch_id: string; data: Record<string, unknown> }>(tx, sql`select branch_id::text as branch_id, data from audit_log where action = 'finance_report.exported' order by branch_id`);
       return { file, entries, branchIds: c.branchIds };
     });
     expect(r.file.fileName).toBe("doanh-thu-cong-no-2026-01-20261207.xlsx");

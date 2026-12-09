@@ -960,7 +960,7 @@ describe("rollback of 0051 (drizzle/down/0051_leads_promotions.sql)", () => {
   it("refuses while a center changed its sources, and drops everything once they are gone", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, DOWN_0056); // 0056's down refuses while override entries exist
-      await tx.unsafe(ROLLBACK_0055); // 0055 references lead and promotion: newest first (0067, 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055)
+      await tx.unsafe(ROLLBACK_0055); // 0055 references lead and promotion: newest first (0070, 0067, 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055)
       await tx.unsafe(`ALTER TABLE lead_stage_event NO FORCE ROW LEVEL SECURITY; ALTER TABLE lead_stage_event DISABLE TRIGGER USER;
         ALTER TABLE enrolment_discount NO FORCE ROW LEVEL SECURITY; ALTER TABLE enrolment_discount DISABLE TRIGGER USER;
         ALTER TABLE lead NO FORCE ROW LEVEL SECURITY; ALTER TABLE promotion NO FORCE ROW LEVEL SECURITY;

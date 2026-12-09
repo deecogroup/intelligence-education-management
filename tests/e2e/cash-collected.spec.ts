@@ -9,7 +9,7 @@ import { signIn } from "./sign-in";
 // at 375 px and 1280 px.
 // - AC1: month range picker; cash by method per month and branch, combined; totals.
 // - AC2: refunds, transfers and pauses per month with the lists behind them.
-// - AC3: the export downloads an .xlsx and writes ledger.exported (report cash_collected).
+// - AC3: the export downloads an .xlsx and writes finance_report.exported (report cash_collected).
 // - AC5: sales, HR and teachers: not in the menu, 403 on the page.
 const A = SEED.A;
 const isDesktop = (info: TestInfo) => info.project.name === "desktop";
@@ -66,7 +66,7 @@ test("AC1: the range picker changes the period, a reversed or bad range is repai
   await expect(page.getByRole("combobox", { name: "Đến tháng" })).toBeVisible();
 });
 
-test("AC3: the export downloads an Excel file and writes ledger.exported per exported branch", async ({ page, baseURL }) => {
+test("AC3: the export downloads an Excel file and writes finance_report.exported per exported branch", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   const user = seedUser(A, "accountant");
   const since = new Date();
@@ -76,7 +76,7 @@ test("AC3: the export downloads an Excel file and writes ledger.exported per exp
   const text = strFromU8(unzipSync(new Uint8Array(readFileSync(await download.path())))["xl/sharedStrings.xml"]);
   expect(text).toContain("Chuyển khoản");
   expect(text).toContain("Thu sau hoàn");
-  const entries = (await auditEntriesOf(A, user.id, "ledger.exported", since)).filter((e) => (e.data as { report?: string }).report === "cash_collected");
+  const entries = (await auditEntriesOf(A, user.id, "finance_report.exported", since)).filter((e) => (e.data as { report?: string }).report === "cash_collected");
   expect(new Set(entries.map((e) => e.branch_id))).toEqual(new Set(user.branchIds));
   for (const e of entries) expect(e.data).toMatchObject({ report: "cash_collected", month: "2026-01", toMonth: "2026-03" });
 });

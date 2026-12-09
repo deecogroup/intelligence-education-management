@@ -16,7 +16,7 @@ import { readBranchCookie } from "@/lib/permissions/branch-cookie";
 // Cash collected, refunds, transfers and pauses as an Excel file (issue #167 AC3). Same filters as the screen,
 // in the query string. Owner, branch managers and accountants of their branches; sales, HR and
 // teachers get 403 (audited) before anything is read, and a branch that is not the user's is 403
-// too. "All branches" means only the user's. Each download writes `ledger.exported` (with
+// too. "All branches" means only the user's. Each download writes `finance_report.exported` (with
 // `report: cash_collected`) in the transaction that reads the figures. Private, never cached.
 export async function GET(request: Request) {
   const answer = await handleStaffRoute(request, async () => {

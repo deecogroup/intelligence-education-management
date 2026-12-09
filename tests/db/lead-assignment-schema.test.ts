@@ -16,6 +16,7 @@ import { can } from "@/lib/permissions";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0059 } from "./rollback-0059";
 import { DOWN_0061, UP_0061 } from "./rollback-0061";
+import { ROLLBACK_0070, UP_0070 } from "./rollback-0070";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -173,6 +174,7 @@ describe("rollback of 0061 (drizzle/down/0061_lead_assigned_audit.sql)", () => {
   it("restores 0060's (= 0059's) action list, and the up file restores 0061's", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(CLEAR);
+      await tx.unsafe(ROLLBACK_0070); // newest first: 0070's list is 0061's plus finance_report.exported
       const before = await actions(tx);
       await tx.unsafe(DOWN_0061);
       const down = await actions(tx);
@@ -183,7 +185,9 @@ describe("rollback of 0061 (drizzle/down/0061_lead_assigned_audit.sql)", () => {
         .then(() => "inserted")
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(UP_0061);
-      return { before, down, refused, up: await actions(tx) };
+      const up = await actions(tx);
+      await tx.unsafe(UP_0070);
+      return { before, down, refused, up };
     });
     if (out instanceof Error) throw out;
     expect(out.before).toContain("'lead.assigned'");

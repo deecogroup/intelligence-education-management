@@ -52,7 +52,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     for (const k of Object.keys(REVIEWED_NON_FIGURE_KEYS)) expect(present.has(k), k).toBe(true);
   });
 
-  it("covers the tuition and commission actions of issues #227, #83, #85, #89, #88, #114, #120 and #151", () => {
+  it("covers the tuition and commission actions of issues #227, #83, #85, #89, #88, #114, #120, #151 and #270", () => {
     expect(Object.keys(AUDIT_RESTRICTED_ACTIONS).sort()).toEqual(
       [
         "course.fee_changed",
@@ -62,6 +62,8 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "payment_schedule.changed",
         "receipt.downloaded",
         "ledger.exported",
+        // 0070 (#270): finance report exports, row counts under a tuition report.
+        "finance_report.exported",
         "registration_form.printed",
         // 0050 (#114): refunds, transfers and follow-up tasks carry amounts or reveal debts;
         // pauses (enrolment.paused / pause_changed) carry dates only and stay unrestricted.
