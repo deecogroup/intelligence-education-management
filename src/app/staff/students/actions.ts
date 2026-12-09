@@ -18,6 +18,7 @@ import {
   type StudentDeps,
 } from "@/features/students/service";
 import { createEnrolment } from "@/features/enrolments/service";
+import { quotePrice } from "@/features/pricing/service";
 import { savePaymentSchedule } from "@/features/payment-schedules/service";
 import { inputEnrolment, runThenSyncOverdue } from "@/features/follow-ups/after-payment";
 import { correctEnrolmentPayment, recordEnrolmentPayment, voidEnrolmentPayment } from "@/features/payments/service";
@@ -83,6 +84,14 @@ export async function recordConsentAction(input: unknown) {
 /** Enrol a student in a course (issue #34). */
 export async function createEnrolmentAction(input: unknown) {
   return run(createEnrolment, input);
+}
+
+/**
+ * Issue #111: the price calculator of the enrol form (fee, promotions valid today with amounts). Called
+ * when the course changes and after a refused save; ticking recomputes in the browser (computeQuote).
+ */
+export async function quotePriceAction(input: unknown) {
+  return run(quotePrice, input);
 }
 
 /**

@@ -443,6 +443,10 @@ export const AUDIT_METADATA_SCHEMAS = {
     priceOverridden: z.boolean(),
     /** Present when priceOverridden. */
     reasonCode: z.enum(PRICE_OVERRIDE_REASON_CODES),
+    /** The promotions applied (#111), in line order; [] when none. */
+    promotionIds: z.array(z.uuid()).max(10),
+    /** Total of the promotion lines (list price - agreed price); 0 when none. */
+    discountVnd: VND,
     /** The student's status before; a lead becomes enrolled. Not `previousStudentStatus`: person keys must be ids. */
     previousStatus: z.enum(STUDENT_STATUSES),
     /** Saved although the student already had an active enrolment in the course (AC5). */
