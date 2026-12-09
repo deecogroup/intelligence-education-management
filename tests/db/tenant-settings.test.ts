@@ -327,6 +327,30 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
+  it("makeup.credit_for_excused, makeup.credit_valid_days and makeup.max_credits_held (0082)", async () => {
+    agree(
+      await probe(
+        "makeup.credit_for_excused",
+        [true, false, "true", 1, 0, null, [], {}],
+        sql`select app_makeup_credit_for_excused()`,
+      ),
+    );
+    agree(
+      await probe(
+        "makeup.credit_valid_days",
+        [1, 30, 730, null, 0, 731, -1, 1.5, "30", true],
+        sql`select app_makeup_credit_valid_days()`,
+      ),
+    );
+    agree(
+      await probe(
+        "makeup.max_credits_held",
+        [1, 5, 50, null, 0, 51, 2.5, "3", false],
+        sql`select app_makeup_max_credits_held()`,
+      ),
+    );
+  });
+
   // These three (0055) never raise: two run inside row policies and one inside the accrual job,
   // where an error would refuse every read or stall the tenant's accrual. A value the registry
   // accepts reads as itself; any other value reads as the registry default.

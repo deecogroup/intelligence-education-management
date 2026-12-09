@@ -17,7 +17,8 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { writeAudit } from "@/lib/audit";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
-import { CLEAR_0079, DOWN_0079, ROLLBACK_0079, UP_0079 } from "./rollback-0079";
+import { CLEAR_0079, DOWN_0079, REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
+import { DOWN_0082 } from "./rollback-0082";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -669,9 +670,9 @@ describe("rollback of 0079 (drizzle/down/0079_promotions.sql)", () => {
     expect((err as Error).message).toMatch(/audit_log has promotion entries; remove them by hand before rolling back 0079/);
   });
 
-  it("drops the helpers and triggers, restores 0077's lists and 0034's read rule; promotions stay; the up file restores 0079", async () => {
+  it("drops the helpers and triggers, restores 0077's lists and 0034's read rule; promotions stay; REAPPLY_0079 restores 0079 and 0082", async () => {
     const out = await ownerRolledBack(async (tx) => {
-      await dropAuditRowsOutside(tx, DOWN_0079);
+      await dropAuditRowsOutside(tx, [DOWN_0082, DOWN_0079]);
       const before = await state(tx);
       const [{ n: promos }] = await tx<{ n: number }[]>`select count(*)::int as n from promotion`;
       await tx.unsafe(ROLLBACK_0079);
@@ -684,7 +685,7 @@ describe("rollback of 0079 (drizzle/down/0079_promotions.sql)", () => {
         .then(() => "inserted")
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
-      await tx.unsafe(UP_0079);
+      await tx.unsafe(REAPPLY_0079); // 0079, then 0082 (make-up credits, #125)
       return { before, down, refused, promos, promosAfter, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

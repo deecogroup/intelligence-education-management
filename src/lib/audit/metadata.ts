@@ -28,6 +28,8 @@ import {
   RENEWAL_LOST_REASONS,
   LEAVING_REASONS,
   STUDENT_REPORT_KINDS,
+  MAKEUP_CREDIT_KINDS,
+  MAKEUP_WITHHELD_REASONS,
   STAFF_ROLES,
   STUDENT_STATUSES,
   TRANSFER_KINDS,
@@ -983,6 +985,50 @@ export const AUDIT_METADATA_SCHEMAS = {
     truncated: z.boolean(),
     /** Branches the export covered; one entry per branch, the branch is the entry's entity. */
     branchCount: COUNT,
+  },
+  // Make-up credits (#125, migration 0082). Entity = the credit (`withheld`: the attendance mark).
+  // Keys avoid "session" and "note" (sanitiser): the missed lesson is `classId` + `missedOn`.
+  "makeup_credit.created": {
+    enrolmentId: z.uuid(),
+    studentId: z.uuid(),
+    classId: z.uuid(),
+    /** Local date of the missed session (tenant calendar). */
+    missedOn: DATE,
+    /** Last local day the credit can be used; null = no expiry. */
+    validUntil: DATE.nullable(),
+  },
+  "makeup_credit.withheld": {
+    enrolmentId: z.uuid(),
+    studentId: z.uuid(),
+    classId: z.uuid(),
+    missedOn: DATE,
+    reason: z.enum(MAKEUP_WITHHELD_REASONS),
+    /** limit_reached only: unused credits held, and the limit then. */
+    heldCount: COUNT.nullable(),
+    maxHeld: COUNT.nullable(),
+  },
+  "makeup_credit.granted": {
+    enrolmentId: z.uuid(),
+    studentId: z.uuid(),
+    classId: z.uuid(),
+    missedOn: DATE,
+    validUntil: DATE.nullable(),
+    /** A reason was given (its text stays on the credit, never in the log). */
+    reasonSet: z.boolean(),
+  },
+  "makeup_credit.expired": {
+    enrolmentId: z.uuid(),
+    studentId: z.uuid(),
+    kind: z.enum(MAKEUP_CREDIT_KINDS),
+    /** The last local day it could be used. */
+    validUntil: DATE,
+  },
+  "makeup_credit.cancelled": {
+    enrolmentId: z.uuid(),
+    studentId: z.uuid(),
+    classId: z.uuid(),
+    missedOn: DATE,
+    kind: z.enum(MAKEUP_CREDIT_KINDS),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
