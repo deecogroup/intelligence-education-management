@@ -229,6 +229,16 @@ export const ERROR_CODES = [
   "commission_rule.duplicate",
   "commission_rule.in_use",
   "commission_rule.immutable",
+  // Lead pipeline (#108)
+  "leads.possible_duplicate",
+  "leads.source_retired",
+  "leads.follow_up_in_past",
+  "leads.follow_up_too_far",
+  "leads.enrolled_automatic",
+  "leads.stage_not_used",
+  "leads.stage_unchanged",
+  "leads.lost_reason_required",
+  "leads.has_active_enrolment",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -440,6 +450,15 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "commission_rule.duplicate": 409,
   "commission_rule.in_use": 409,
   "commission_rule.immutable": 409,
+  "leads.possible_duplicate": 409,
+  "leads.source_retired": 422,
+  "leads.follow_up_in_past": 422,
+  "leads.follow_up_too_far": 422,
+  "leads.enrolled_automatic": 422,
+  "leads.stage_not_used": 422,
+  "leads.stage_unchanged": 409,
+  "leads.lost_reason_required": 422,
+  "leads.has_active_enrolment": 409,
 };
 
 export type AppError = {

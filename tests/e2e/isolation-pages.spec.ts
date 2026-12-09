@@ -23,6 +23,9 @@ const BRANCH_COOKIE = "__Host-iem_branch";
 const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff": null,
   "/staff/[section]": "per-section",
+  // Lead pipeline (issue #108): the student-records roles read (the accountant read-only); owner, branch managers and sales add.
+  "/staff/leads": { action: "read", resource: "leads" },
+  "/staff/leads/new": { action: "write", resource: "leads" },
   "/staff/students/import": { action: "write", resource: "import" },
   "/staff/courses": { action: "read", resource: "courses" },
   "/staff/rooms": { action: "read", resource: "rooms" },

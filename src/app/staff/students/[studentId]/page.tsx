@@ -24,6 +24,9 @@ import { toPaymentItems, type PaymentItem } from "@/features/payments/list";
 import { canRecordPayment, readPaymentSettings, type PaymentSettings } from "@/features/payments/service";
 import { listEnrolmentPayments, type PaymentSchedule } from "@/modules/records";
 import { TuitionSummary } from "@/components/payments/tuition-summary";
+import { getLeadHistory } from "@/features/leads/service";
+import type { LeadHistoryEvent } from "@/features/leads/types";
+import { LeadHistory } from "./lead-history";
 import { getStudentProfile, type StudentProfile } from "@/modules/records/students";
 import { STATUS_BADGE } from "../status-badge";
 import { PaymentList } from "../payment-list";
@@ -77,7 +80,9 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     const lines = payments ? await listEnrolmentPayments(tx, [...schedules.keys()]) : new Map();
     const paymentItems = new Map<string, PaymentItem[]>();
     if (payments) for (const [id, l] of lines) paymentItems.set(id, toPaymentItems(l, session, payments, schedules.get(id)?.paidVnd ?? null));
-    return { p, timeZone, schedules, payments, paymentItems };
+    // Pipeline history of a lead (issue #108 AC4): empty for a student who was never a lead.
+    const leadHistory = await getLeadHistory(tx, p.id);
+    return { p, timeZone, schedules, payments, paymentItems, leadHistory };
   });
   if (!profile) notFound();
   return (
@@ -87,6 +92,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       schedules={profile.schedules}
       payments={profile.payments}
       paymentItems={profile.paymentItems}
+      leadHistory={profile.leadHistory}
       canRecord={(branchId) => profile.payments !== null && canRecordPayment(session, branchId, profile.payments)}
       showSchedules={can(session, "read", "tuition", profile.p.branchId)}
       canEdit={can(session, "write", "students", profile.p.branchId)}
@@ -94,6 +100,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       t={t}
       ts={await getTranslations("paymentSchedule")}
       tp={await getTranslations("payments.list")}
+      tl={await getTranslations("leads")}
     />
   );
 }
@@ -122,6 +129,7 @@ function Profile({
   schedules,
   payments,
   paymentItems,
+  leadHistory,
   canRecord,
   showSchedules,
   canEdit,
@@ -129,6 +137,7 @@ function Profile({
   t,
   ts,
   tp,
+  tl,
 }: {
   profile: StudentProfile;
   timeZone: string;
@@ -137,6 +146,8 @@ function Profile({
   payments: PaymentSettings | null;
   /** Payments per enrolment (issue #86), for the enrolments in `schedules`. */
   paymentItems: Map<string, PaymentItem[]>;
+  /** The lead's pipeline history (issue #108 AC4), newest first. */
+  leadHistory: LeadHistoryEvent[];
   /** Whether the user may record payments at an enrolment's branch (issue #84). */
   canRecord: (branchId: string) => boolean;
   /** Tuition readers only (issue #83 AC6): HR and teachers get no schedule section at all. */
@@ -146,6 +157,7 @@ function Profile({
   t: T;
   ts: TS;
   tp: TP;
+  tl: Awaited<ReturnType<typeof getTranslations<"leads">>>;
 }) {
   const showPrice = p.enrolments.some((e) => "agreedPriceVnd" in e);
   const today = todayIn(timeZone);
@@ -313,6 +325,12 @@ function Profile({
             </>
           )}
         </Section>
+
+        {leadHistory.length > 0 ? (
+          <Section title={tl("history.title")} testId="profile-lead-history" className="lg:col-span-2">
+            <LeadHistory events={leadHistory} timeZone={timeZone} />
+          </Section>
+        ) : null}
 
         {/* Payment schedules (issue #83 AC5); attendance (slice B) and messages come later. */}
         {showSchedules ? (

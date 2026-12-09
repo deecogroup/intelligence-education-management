@@ -59,14 +59,14 @@ async function primaryClashIsStale<R>(fn: () => Promise<Result<R>>): Promise<Res
 
 // A unique violation aborts the transaction: callers return straight away (the request's
 // transaction then rolls back), never run more statements after catching one.
-const isUnique = (e: unknown, constraint: string) => {
+export const isUnique = (e: unknown, constraint: string) => {
   const err = e as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
   const c = err.cause ?? err;
   return c.code === "23505" && c.constraint_name === constraint;
 };
 
 /** Students linked to a parent phone anywhere in the center (app_import_match_students, 0011). */
-type PhoneMatch = {
+export type PhoneMatch = {
   guardianId: string;
   studentId: string | null;
   studentBranchId: string | null;
@@ -74,7 +74,7 @@ type PhoneMatch = {
   studentCode: string | null;
 };
 
-async function matchPhone(tx: Tx, phone: string): Promise<PhoneMatch[]> {
+export async function matchPhone(tx: Tx, phone: string): Promise<PhoneMatch[]> {
   // Its own statement: the function widens the branch list for its one query (0011).
   const rows = (await tx.execute(sql`select * from app_import_match_students(array[${phone}]::text[])`)) as unknown as {
     guardian_id: string;
@@ -169,7 +169,43 @@ export async function createStudent(deps: StudentDeps, ctx: PermissionContext, r
     });
   }
 
-  const existingGuardianId = matches[0]?.guardianId ?? null;
+  return insertStudentWithParent(deps, ctx, input, {
+    duplicateLevel: duplicate ? "same" : null,
+    existingGuardianId: matches[0]?.guardianId ?? null,
+  });
+}
+
+/** The student and parent fields both entry points (student form, lead form) save. */
+export type NewStudentWithParent = {
+  branchId: string;
+  fullName: string;
+  dateOfBirth?: string | null;
+  school?: string | null;
+  grade?: string | null;
+  level?: string | null;
+  learningGoal?: string | null;
+  leadSource?: string | null;
+  messageRecipient?: "parent" | "student" | "both";
+  phone?: string | null;
+  guardian: { fullName: string; phone: string; relationship: GuardianRelationship };
+};
+
+/**
+ * Inserts a student (status `lead`, the table default) with one primary parent: an existing
+ * parent of the center when `existingGuardianId` is given (siblings, defaults row 38), else a new
+ * one. Writes `student.created` and `student.guardian_linked`. The caller has authorized the
+ * branch and run the duplicate check; `duplicateLevel` says what it found and the user
+ * overrode (null: nothing). A concurrent save of the same phone or code is `conflict.stale`: the
+ * error aborts the transaction, so the caller returns straight away.
+ */
+export async function insertStudentWithParent(
+  deps: StudentDeps,
+  ctx: PermissionContext,
+  input: NewStudentWithParent,
+  opts: { duplicateLevel: "same" | "similar" | null; existingGuardianId: string | null },
+): Promise<Result<{ id: string }>> {
+  const { tx } = deps;
+  const existingGuardianId = opts.existingGuardianId;
   const [code] = (await tx.execute(sql`select app_next_student_codes(1) as codes`)) as unknown as { codes: string[] }[];
   try {
     let guardianId = existingGuardianId;
@@ -187,14 +223,14 @@ export async function createStudent(deps: StudentDeps, ctx: PermissionContext, r
         branchId: input.branchId,
         studentCode: code.codes[0],
         fullName: input.fullName,
-        dateOfBirth: input.dateOfBirth,
-        school: input.school,
-        grade: input.grade,
-        level: input.level,
-        learningGoal: input.learningGoal,
-        leadSource: input.leadSource,
-        messageRecipient: input.messageRecipient,
-        phone: input.phone,
+        dateOfBirth: input.dateOfBirth ?? null,
+        school: input.school ?? null,
+        grade: input.grade ?? null,
+        level: input.level ?? null,
+        learningGoal: input.learningGoal ?? null,
+        leadSource: input.leadSource ?? null,
+        ...(input.messageRecipient ? { messageRecipient: input.messageRecipient } : {}),
+        phone: input.phone ?? null,
       })
       .returning({ id: student.id });
     await tx.insert(studentGuardian).values({
@@ -209,7 +245,7 @@ export async function createStudent(deps: StudentDeps, ctx: PermissionContext, r
       entityType: "student",
       entityId: s.id,
       branchId: input.branchId,
-      metadata: { familyReused: existingGuardianId !== null, duplicateOverridden: Boolean(duplicate) },
+      metadata: { familyReused: existingGuardianId !== null, duplicateOverridden: opts.duplicateLevel !== null },
       request: deps.request,
     });
     await writeAudit(tx, {
