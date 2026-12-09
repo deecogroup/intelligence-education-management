@@ -72,6 +72,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/commission/statements/[statementId]": { action: "read", resource: "commission_statements" },
   // Approvals (issue #153): the owner only.
   "/staff/commission/approvals": { action: "read", resource: "commission_statement_approval" },
+  // Monthly sales targets (issue #150): owner, branch managers, accountants and sales (own target); HR and teachers are refused.
+  "/staff/commission/targets": { action: "read", resource: "sales_targets" },
   "/staff/courses/[courseId]/syllabus": { action: "read", resource: "courses" },
   // Renewal list and a course's renewal rule (issue #127): owner, branch managers, sales and the accountant
   // (read; only owner and branch managers set rules); HR and teachers are refused (AC5).

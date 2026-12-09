@@ -764,6 +764,27 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** A draft (not yet approved) statement was in the file. */
     includesDraft: z.boolean(),
   },
+  // Sales targets (#150, migration 0075): restricted as commission. A month is its first day.
+  // salesUserId null = the branch target. A figure that is not set is null (the other one is set).
+  "sales_target.set": {
+    month: DATE,
+    salesUserId: z.uuid().nullable(),
+    /** The row was created (false: an existing target was changed). */
+    created: z.boolean(),
+    revenueTargetVnd: VND.nullable(),
+    enrolmentTarget: COUNT.nullable(),
+    /** The figures before the change (both null when created). */
+    previousRevenueTargetVnd: VND.nullable(),
+    previousEnrolmentTarget: COUNT.nullable(),
+    /** The row's version after the write. */
+    version: COUNT,
+  },
+  "sales_target.cleared": {
+    month: DATE,
+    salesUserId: z.uuid().nullable(),
+    previousRevenueTargetVnd: VND.nullable(),
+    previousEnrolmentTarget: COUNT.nullable(),
+  },
   // Lead pipeline (#108, migration 0059). Key names avoid "lead" and "note": the generic sanitiser
   // drops keys naming a person (unless they end in Id) or free text.
   "lead.created": {
