@@ -1346,8 +1346,10 @@ describe("SECURITY DEFINER inventory", () => {
       // the table's tenant and branch policy in the mover's context. Not executable by the app.
       "app_student_former_branch_track()",
       // 0074 (#169): trigger on student.status / leaving_reason; the only writer of student_leaving
-      // (when, where and why a student left; the app has SELECT only), bound by the table's tenant
-      // and branch policy in the writer's context. Not executable by the app.
+      // (when, where and why a student left; the app has SELECT only). Inserts are bound by the
+      // table's tenant and branch policy in the writer's context; closing a leaving or changing its
+      // reason reaches the student's open row at any branch of the tenant through the owner-role
+      // policies gated on app.student_leaving_writer, which it turns on around its UPDATEs. Not executable by the app.
       "app_student_leaving_track()",
       // 0063 (#115 AC3): true/false only; the signed-in teacher's class and its roster, past the
       // TO iem_app teacher restriction on class_enrolment (tenant and branch policies still apply).

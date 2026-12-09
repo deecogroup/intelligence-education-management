@@ -100,14 +100,14 @@ function enrolmentKinds(tenantId: string, ids: SQL, startDate: string, endExclus
 
 /** One row per student, branch and month: the last leaving of that month. */
 function leaversOfRange(tenantId: string, ids: SQL, zone: string, startDate: string, endExclusiveDate: string): SQL {
-  return sql`select distinct on (m.branch_id, m.month, m.student_id) m.id, m.tenant_id, m.branch_id, m.student_id, m.leaving_reason, m.left_at, m.returned_at, m.month
-               from (select l.id, l.tenant_id, l.branch_id, l.student_id, l.leaving_reason, l.left_at, l.returned_at,
+  return sql`select distinct on (m.branch_id, m.month, m.student_id) m.id, m.seq, m.tenant_id, m.branch_id, m.student_id, m.leaving_reason, m.left_at, m.returned_at, m.month
+               from (select l.id, l.seq, l.tenant_id, l.branch_id, l.student_id, l.leaving_reason, l.left_at, l.returned_at,
                             to_char(l.left_at at time zone ${zone}::text, 'YYYY-MM') as month
                        from student_leaving l
                       where l.tenant_id = ${tenantId}::uuid and l.branch_id = any(${ids})
                         and l.left_at >= ((${startDate}::date)::timestamp at time zone ${zone}::text)
                         and l.left_at < ((${endExclusiveDate}::date)::timestamp at time zone ${zone}::text)) m
-              order by m.branch_id, m.month, m.student_id, m.left_at desc, m.id desc`;
+              order by m.branch_id, m.month, m.student_id, m.left_at desc, m.seq desc`;
 }
 
 export async function getStudentReport(tx: Tx, ctx: StaffContext, q: StudentReportQuery): Promise<StudentReport> {
@@ -156,7 +156,7 @@ export async function listStudentReportItems(tx: Tx, ctx: StaffContext, q: Stude
             from (${leaversOfRange(ctx.tenantId, ids, zone, startDate, endExclusiveDate)}) x
             left join student s on s.tenant_id = x.tenant_id and s.id = x.student_id
            where true ${reasonFilter}
-           order by x.left_at, x.id limit ${max + 1}`,
+           order by x.left_at, x.seq limit ${max + 1}`,
     );
     return {
       items: rows.slice(0, max).map((r): StudentReportLeaverItem => ({ kind: "left", month: r.month, branchId: r.branch_id, branchName: name.get(r.branch_id) ?? "", studentId: r.student_id, studentCode: r.student_code, studentName: r.student_name, leftOn: r.left_on, leavingReason: r.leaving_reason, returnedOn: r.returned_on })),

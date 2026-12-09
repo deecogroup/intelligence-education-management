@@ -2,7 +2,8 @@
 -- Refuses while audit_log holds a students report entry (student_report.*; audit history is never
 -- deleted or rewritten: remove them by hand, an owner decision, first). Then restores 0072's
 -- app_audit_action_category and audit action list verbatim, and drops the triggers, their
--- function, student_leaving and enrolment_tenant_branch_start_idx. The leaving rows are lost (the day each student left is not kept
+-- function, student_leaving (with its policies, including the writer's TO iem_owner pair, and
+-- its seq identity sequence) and enrolment_tenant_branch_start_idx. The leaving rows are lost (the day each student left is not kept
 -- anywhere else; student.status and leaving_reason stay). Deploy the previous app first: the
 -- students report reads the table.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).

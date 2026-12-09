@@ -2060,7 +2060,9 @@ export const studentFormerBranch = pgTable(
  * rows by the month of `left_at` (tenant time zone), so a later return does not rewrite history.
  * Written only by the `student_leaving_track` trigger on `student` (SECURITY DEFINER; the app has
  * SELECT only): a move to `left` inserts the open row, a reason change while still left updates
- * it, a move away from `left` closes it (`returned_at`). Students saved as left by an Excel import
+ * it, a move away from `left` closes it (`returned_at`). The updates reach the open row at any
+ * branch of the tenant (the student may have changed branch since) through owner-role policies
+ * gated on `app.student_leaving_writer` (migration 0074). Students saved as left by an Excel import
  * get no row (the day they left is unknown, defaults row 44). Read by the student-records roles of
  * the branch (owner, branch manager, accountant, sales); HR and teachers read nothing.
  */
@@ -2084,6 +2086,11 @@ export const studentLeaving = pgTable(
      * reopen the row its commit closed instead of recording a second leaving.
      */
     returnedXact: xid8("returned_xact"),
+    /**
+     * Write order (identity): the tie-break after `left_at` wherever "the last leaving" is picked,
+     * so two leavings with the same `left_at` still have one fixed order.
+     */
+    seq: bigint("seq", { mode: "number" }).notNull().generatedAlwaysAsIdentity(),
   },
   (t) => [
     unique("student_leaving_tenant_id_id_key").on(t.tenantId, t.id),

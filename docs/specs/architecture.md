@@ -5146,13 +5146,23 @@ enrolment import and its undo).
 
 **`student_leaving`** (slice A; branch-scoped): `branch_id` (the student's branch when they left),
 `student_id`, `leaving_reason` (NULL = none recorded), `left_at`, `returned_at` (NULL = still
-left), `returned_xact`. At most one open row per student (`student_leaving_tenant_student_open_key`).
-Written only by `app_student_leaving_track()` (SECURITY DEFINER, triggers
-`student_leaving_track_insert` / `student_leaving_track_update` on `student`), in the writer's
-context (tenant and branch policy): a move to `left` opens a row; a reason change while left
-updates the open row; leaving `left` closes it (`returned_at`, `returned_xact`). Times are
-`clock_timestamp()`, not `now()`, so leaving, coming back and leaving again in one transaction
-gives ordered rows and "the last leaving of the month" is never a tie; a student
+left), `returned_xact`, `seq` (bigint identity: write order). At most one open row per student
+(`student_leaving_tenant_student_open_key`). Written only by `app_student_leaving_track()`
+(SECURITY DEFINER as `iem_owner`, triggers `student_leaving_track_insert` /
+`student_leaving_track_update` on `student`), in the writer's context: a move to `left` opens a row
+at the student's branch now (INSERT bound by the tenant and branch policy); a reason change while
+left updates the open row; leaving `left` closes it (`returned_at`, `returned_xact`). A row never
+changes branch, but the student can (a branch transfer of an active enrolment while `left`,
+`app_transfer_enrolment`, does not look at the status), so the UPDATEs must reach the open row at
+any branch of the tenant: two permissive policies `TO iem_owner`, `student_leaving_writer_read`
+(SELECT) and `student_leaving_writer_update` (UPDATE), are tenant-only and gated on
+`current_setting('app.student_leaving_writer', true) = 'on'`, which the function turns on around
+each of its UPDATEs and puts back right after (allowlisted in `BRANCHLESS_PERMISSIVE_POLICIES`,
+`tests/db/catalog.ts`). They never apply to `iem_app` (which has no UPDATE grant either), the
+tenant predicate holds, and the trigger only touches rows of the student the caller just updated
+under `student`'s own row security (review B1 on PR #284; regression test in
+`tests/db/student-leaving.test.ts`). Times are `clock_timestamp()`; "the last leaving" is ordered
+by `left_at`, then `seq`, never by the random `id`; a student
 INSERTed with `import_job_id` set and status `left` gets no row (defaults row 44: the day is
 unknown); an enrolment import's undo (the job's `undone_xact` is the current transaction and the
 student is on one of its rows) reopens the row the commit closed and writes no new one. The app
@@ -5164,11 +5174,12 @@ by import, or before the audit log) get none. Seed: the seeded leaver is at bran
 student leaves and comes back during the seed, so each branch has a row.
 
 **Audit** (`tuition`-restricted, like `renewal.*`: the readers are the report's readers, and
-leaving reasons are about a family; entity = the branch, or the tenant for several branches).
+leaving reasons are about a family; entity = the branch, always: one entry per branch of the
+query, never a tenant-level entry, see the Excel paragraph below).
 
 | Action | Written by | Metadata |
 |---|---|---|
-| `student_report.list_viewed` | each load of a drill-down list | `kind` (`new` \| `renewal` \| `returning` \| `left`), `month` (absent = whole range), `leavingReason` (leavers only; `none` = no reason), `rows` |
+| `student_report.list_viewed` | each load of a drill-down list, one entry per branch of the query | `kind` (`new` \| `renewal` \| `returning` \| `left`), `month` (absent = whole range), `leavingReason` (leavers only; `none` = no reason), `rows` (this branch's rows), `branchCount` |
 | `student_report.exported` | each Excel download, one entry per branch exported | `month` (first), `toMonth` (last), `rows` (list rows of this branch), `truncated`, `branchCount` |
 
 The summary page itself (counts only) is not audited.
@@ -5218,7 +5229,7 @@ export type StudentReportListQuery = StudentReportQuery & {
 };
 export type StudentReportEnrolmentItem = {
   kind: "new" | "renewal" | "returning"; month: string; branchId: string; branchName: string;
-  studentId: string; studentCode: string; studentName: string;
+  studentId: string; studentCode: string | null; studentName: string | null; // null: not visible (moved branch)
   enrolmentId: string; courseName: string; startDate: string; salespersonName: string | null;
 };
 export type StudentReportLeaverItem = {
@@ -5249,33 +5260,44 @@ export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: Stude
   not cancelled and started earlier, `(o.start_date, o.created_at, o.id) < (e.start_date,
   e.created_at, e.id)` (the "renewal" test of `app_commission_enrolment_kind`, 0055 / defaults row
   140, which commission uses).
-- *New* (Đăng ký mới): every other counted enrolment. New + renewal + returning = enrolments counted.
+- *New* (Ghi danh mới): every other counted enrolment. New + renewal + returning = enrolments counted.
 - *Leavers* (Nghỉ học): `student_leaving` rows of the query's branches with
   `left_at >= ($start::timestamp at time zone $tz) and left_at < ($end::timestamp at time zone $tz)`;
   month = `to_char(left_at at time zone $tz, 'YYYY-MM')`. Per branch and month a student counts
   once, with the reason of their last leaving that month (`distinct on (branch_id, month,
-  student_id) ... order by left_at desc`). A student who came back still counts in the month they
+  student_id) ... order by left_at desc, seq desc`). A student who came back still counts in the month they
   left (defaults row 182); the list shows the return date. Reason NULL is the column "none"
   (Chưa ghi lý do). Imported leavers have no row and never count (defaults row 183).
 - *Branch*: the enrolment's `branch_id`; the leaving row's `branch_id` (the student's branch on the
   day they left). Combined = sum of the branch rows (a student can only be in one branch's leavers
   for one leaving).
 - *Drill-down*: same filters; enrolments ordered by start date, branch, student name; leavers by
-  `left_at`. Names come from `student` (left join for leavers: a student now at a branch the user
-  does not hold shows without name; no fallback to `student_former_branch`, which only finance
-  roles read). The leaving note is not shown (the profile has it). Course name from `course`,
+  `left_at`, `seq`. Names come from `student` by a left join, for leavers **and enrolments**
+  (amended after review of PR #284: an enrolment stays at the branch where it was sold, while a
+  branch transfer moves the student, so a counted enrolment's student can be at a branch the user
+  does not hold). `studentCode` / `studentName` are then null and the screen and the file show
+  `studentReport...notVisible` ("Hồ sơ ở chi nhánh khác"), as for leavers; the row still counts.
+  No fallback to `student_former_branch`, which only finance roles read. The leaving note is not shown (the profile has it). Course name from `course`,
   salesperson from `app_user.full_name` (enrolment's `salesperson_user_id`). Each list load writes
   `student_report.list_viewed`.
 
 **Excel** (`buildStudentReportFile`, `xlsx` helper as the cash report; texts from the i18n file):
-sheet 1 *Tổng hợp*: Tháng, Chi nhánh, Đăng ký mới, Gia hạn, Học lại (returning), Nghỉ học (total),
-then one column per reason in `LEAVING_REASONS` order and Chưa ghi lý do; rows per month and
-branch, a combined row per month when more than one branch, a range total. Sheet 2 *Đăng ký*:
+sheet 1 *Tổng hợp*: Tháng, Chi nhánh, Ghi danh mới, Gia hạn, Quay lại học (returning), Nghỉ học
+(total), then one column per reason in `LEAVING_REASONS` order and Chưa ghi lý do; rows per month
+and branch, a combined row per month when more than one branch, a range total. Sheet 2 *Ghi danh*
+(glossary `studentReportSheets`, `newEnrolments`, `returningStudents`; enrolment = Ghi danh, Q5):
 Tháng, Chi nhánh, Loại (new/renewal/returning), Mã học viên, Họ tên, Khóa học, Ngày bắt đầu,
 Nhân viên tư vấn. Sheet 3 *Nghỉ học*: Tháng, Chi nhánh, Mã học viên, Họ tên, Ngày nghỉ, Lý do,
 Ngày quay lại. Lists capped at `STUDENT_REPORT_EXPORT_MAX` each (`truncated` in the audit). File
 name `hoc-vien-<from>[-<to>]-<yyyymmdd>.xlsx`. One `student_report.exported` per branch exported,
-in the transaction that reads the data; response `private, no-store`.
+in the transaction that reads the data; response `private, no-store`. An export over an empty
+branch scope (nothing read, an empty file) writes **no** entry, as the tuition ledger export (§4
+"ledger"): these actions are `tuition`-restricted, and under `0034` an entry without a branch is
+readable by the tuition readers of every branch, so the report never writes one (decided on the
+review of PR #284, which suggested a tenant-level entry). For the same reason
+`student_report.list_viewed` over several branches is written **once per branch of the query**
+(entity = that branch, `rows` = that branch's rows, plus `branchCount`), not as one tenant entry
+(amended; the builder implements both).
 
 **Indexes used**: `enrolment_tenant_branch_start_idx` (0074), `enrolment_tenant_student_idx`,
 `renewal_tenant_renewed_enrolment_idx`, `transfer_amount_tenant_enrolment_idx`,

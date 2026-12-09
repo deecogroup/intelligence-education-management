@@ -3,7 +3,8 @@
 // (scripts/db/seed-data.mts): tenant A, the branch manager works at branch 1, sales at branch 2,
 // accountant, HR and teacher at both. Every case rolls back; nothing is committed.
 // * The trigger: a move to `left` opens a row at the student's branch with the reason, a reason
-//   change while left follows, a return closes the row and leaving again opens a second one.
+//   change while left follows, a return closes the row and leaving again opens a second one; after
+//   a branch transfer while left, a user of the new branch still reaches the row at the old one.
 // * Students saved as left by an Excel import get no row; an enrolment import's undo reopens the
 //   row its commit closed and writes no new one.
 // * Who reads the rows: the student-records roles of the branch; nobody writes them from the app.
@@ -115,6 +116,65 @@ describe("student_leaving: the trigger (#169, 0074)", () => {
       expect(await leavings(tx, lead)).toEqual([{ branch_id: B2, leaving_reason: null, open: true, xact: false }]);
       const added = await newStudent(tx, B2, { status: "left" });
       expect(await leavings(tx, added)).toEqual([{ branch_id: B2, leaving_reason: "other", open: true, xact: false }]);
+    });
+  });
+
+  it("after a branch transfer while left, a user of the new branch re-reasons and closes the row at the old branch, then leaves again", async () => {
+    // Review B1 on PR #284: the open row stays at branch 1 when a left student's active enrolment
+    // moves them to branch 2 (app_transfer_enrolment does not look at the status).
+    await inRollback(ctx("owner"), async (tx) => {
+      const s = await newStudent(tx, B1);
+      const [e] = await rows<{ id: string }>(
+        tx,
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased)
+            values (${A.id}, ${B1}, ${s}, ${COURSE.id}, '2026-01-05', ${COURSE.sessionCount}) returning id`,
+      );
+      await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+                           select ${A.id}, ${B1}, ${e.id}, 1, f.fee_vnd, 20000000
+                             from enrolment x left join course_fee f on f.tenant_id = x.tenant_id and f.course_id = x.course_id and f.branch_id = x.branch_id
+                            where x.id = ${e.id}`);
+      await setStatus(tx, s, "left", "price");
+      const to = A.records.courses.find((c) => c.branchIds.includes(B2))!;
+      await tx.execute(sql`select * from app_transfer_enrolment(${e.id}::uuid, ${to.id}::uuid, ${B2}::uuid, '2026-02-05'::date,
+            '2026-02-05'::date, null::integer, null::bigint, null::uuid, 0::bigint, 0::bigint, null::integer, 'Chuyển theo nguyện vọng (mẫu)',
+            ${crypto.randomUUID()}::uuid)`);
+      const [moved] = await rows<{ branch_id: string; status: string }>(tx, sql`select branch_id, status from student where id = ${s}::uuid`);
+      expect(moved).toEqual({ branch_id: B2, status: "left" });
+
+      // A branch-2-only user: a reason change reaches the open row at branch 1 ...
+      await setRequestContext(tx, ctx("branch_manager", [B2]));
+      await setStatus(tx, s, "left", "schedule");
+      // ... a return closes it ...
+      await setStatus(tx, s, "enrolled", null);
+      // ... and leaving again opens a second row at branch 2 (no unique violation).
+      await setStatus(tx, s, "left", "moved");
+      await setRequestContext(tx, ctx("owner"));
+      expect(await leavings(tx, s)).toEqual([
+        { branch_id: B1, leaving_reason: "schedule", open: false, xact: true },
+        { branch_id: B2, leaving_reason: "moved", open: true, xact: false },
+      ]);
+      // The branch-2 user still reads only the branch-2 row (the writer's reach is not theirs).
+      await setRequestContext(tx, ctx("branch_manager", [B2]));
+      expect(await leavings(tx, s)).toEqual([{ branch_id: B2, leaving_reason: "moved", open: true, xact: false }]);
+      // Setting the writer's flag by hand gives the app role nothing: its policies are TO iem_owner.
+      await tx.execute(sql`select set_config('app.student_leaving_writer', 'on', true)`);
+      expect(await leavings(tx, s)).toHaveLength(1);
+      expect(await code(tx, sql`update student_leaving set leaving_reason = 'price' where student_id = ${s}::uuid`)).toBe("42501");
+    });
+  });
+
+  it("orders leavings by seq when left_at ties", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const s = await newStudent(tx, B1);
+      await setStatus(tx, s, "left", "price");
+      await setStatus(tx, s, "enrolled", null);
+      await setStatus(tx, s, "left", "moved");
+      const r = await rows<{ seq: number; reason: string }>(
+        tx,
+        sql`select seq::int as seq, leaving_reason as reason from student_leaving where student_id = ${s}::uuid order by seq`,
+      );
+      expect(r.map((x) => x.reason)).toEqual(["price", "moved"]);
+      expect(r[1].seq).toBeGreaterThan(r[0].seq);
     });
   });
 

@@ -7,6 +7,7 @@ CREATE TABLE "student_leaving" (
 	"left_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"returned_at" timestamp with time zone,
 	"returned_xact" "xid8",
+	"seq" bigint NOT NULL GENERATED ALWAYS AS IDENTITY (sequence name "student_leaving_seq_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	CONSTRAINT "student_leaving_tenant_id_id_key" UNIQUE("tenant_id","id"),
 	CONSTRAINT "student_leaving_reason_check" CHECK ("student_leaving"."leaving_reason" is null or "student_leaving"."leaving_reason" in ('finished', 'moved', 'unhappy', 'price', 'schedule', 'other')),
 	CONSTRAINT "student_leaving_returned_check" CHECK (("student_leaving"."returned_at" is null) = ("student_leaving"."returned_xact" is null) and ("student_leaving"."returned_at" is null or "student_leaving"."returned_at" >= "student_leaving"."left_at"))
@@ -38,9 +39,29 @@ ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_lo
 -- (returned_at) and does not delete it, so a month's figure does not change when someone comes
 -- back.
 --
--- * student_leaving: written only by the trigger student_leaving_track (SECURITY DEFINER), in
---   the writer's context (tenant_branch_isolation WITH CHECK: the writer holds the student's
---   branch, or could not have updated the student). The app has SELECT only.
+-- * student_leaving: written only by the trigger student_leaving_track (SECURITY DEFINER, runs as
+--   iem_owner under FORCE RLS), in the writer's context. The app has SELECT only.
+--     - Its INSERT is bound by tenant_branch_isolation WITH CHECK: the row goes to the student's
+--       branch now, which the writer holds (or could not have updated the student).
+--     - Its UPDATEs (reason change, close, reopen) must reach the student's open row wherever it
+--       is: a student can change branch while left (a branch transfer of an active enrolment,
+--       app_transfer_enrolment, 0050/0067, does not look at the status), and the row stays at the
+--       branch they left from. Under tenant_branch_isolation alone, a user of the new branch would
+--       close nothing (and the next leaving would hit student_leaving_tenant_student_open_key)
+--       and a reason change would be lost. So two permissive policies TO iem_owner (SELECT, and
+--       UPDATE: an UPDATE with a WHERE also needs the row to be readable) are tenant-only, and
+--       gated on app.student_leaving_writer = 'on', a setting the function turns on around its
+--       own UPDATEs only (and puts back). Why this is safe: they apply only to the owner role, never to iem_app
+--       (permissive policies are per role; the app has no UPDATE grant either); the tenant
+--       predicate still holds, so no definer reads or writes across tenants; the gate keeps any
+--       other owner-role function (e.g. a later definer that reads student_leaving) at the
+--       caller's branches; and the trigger only touches rows of NEW.id, a student the caller has
+--       just updated (student RLS), so it changes nothing the caller could not already change on
+--       the student row. Rows never change branch: a leaving stays counted where it happened.
+--       The alternative (closing or rebranching the open row in app_transfer_enrolment) was not
+--       taken: it would move a past leaving to another branch, or miss other future paths that
+--       change student.branch_id.
+--     - seq (identity): the write order, the tie-break after left_at for "the last leaving".
 --     - status becomes `left` (insert, or update from lead/enrolled): a new open row, with the
 --       student's leaving reason (NULL when none was given, e.g. a status edit on the profile).
 --       Not for a student INSERTed by an Excel import (import_job_id set): the day they left is
@@ -82,6 +103,19 @@ CREATE POLICY tenant_branch_isolation ON student_leaving
 CREATE POLICY student_leaving_select ON student_leaving AS RESTRICTIVE FOR SELECT TO iem_app
   USING (app_can_see_student_records());
 --> statement-breakpoint
+-- The writer's reach across branches (see the header): owner role only, tenant-only, and only
+-- while app_student_leaving_track runs one of its UPDATEs (it turns the setting on around them). No INSERT or DELETE policy: an insert
+-- stays branch-checked, and nothing deletes.
+CREATE POLICY student_leaving_writer_read ON student_leaving FOR SELECT TO iem_owner
+  USING (tenant_id = app_current_tenant_id()
+         AND pg_catalog.current_setting('app.student_leaving_writer', true) = 'on');
+--> statement-breakpoint
+CREATE POLICY student_leaving_writer_update ON student_leaving FOR UPDATE TO iem_owner
+  USING (tenant_id = app_current_tenant_id()
+         AND pg_catalog.current_setting('app.student_leaving_writer', true) = 'on')
+  WITH CHECK (tenant_id = app_current_tenant_id()
+              AND pg_catalog.current_setting('app.student_leaving_writer', true) = 'on');
+--> statement-breakpoint
 GRANT SELECT ON student_leaving TO iem_app;
 --> statement-breakpoint
 
@@ -94,7 +128,11 @@ CREATE FUNCTION app_student_leaving_track() RETURNS trigger
 DECLARE
   v_was_left boolean := TG_OP = 'UPDATE' AND OLD.status = 'left';
   v_commit_xact xid8;
+  v_writer text := pg_catalog.current_setting('app.student_leaving_writer', true);
 BEGIN
+  -- The writer policies' gate (section 1), on around each UPDATE only and put back right after.
+  -- Not a SET clause: a role without superuser cannot attach an unregistered setting to a function.
+  -- A failing UPDATE aborts its (sub)transaction, which undoes the set_config too.
   IF NEW.status = 'left' AND NOT v_was_left THEN
     -- Saved as left by an Excel import: the day they left is unknown (defaults row 44).
     IF TG_OP = 'INSERT' AND NEW.import_job_id IS NOT NULL THEN
@@ -109,24 +147,31 @@ BEGIN
        AND r.student_id = NEW.id
      LIMIT 1;
     IF FOUND THEN
+      PERFORM pg_catalog.set_config('app.student_leaving_writer', 'on', true);
       UPDATE public.student_leaving l
          SET returned_at = NULL, returned_xact = NULL, leaving_reason = NEW.leaving_reason
        WHERE l.tenant_id = NEW.tenant_id AND l.student_id = NEW.id AND l.returned_xact = v_commit_xact;
+      PERFORM pg_catalog.set_config('app.student_leaving_writer', coalesce(v_writer, ''), true);
       RETURN NULL;
     END IF;
     -- clock_timestamp(), not now(): two leavings in one transaction (leave, come back, leave
-    -- again) get distinct, ordered times, so "the last leaving of the month" is never a tie.
+    -- again) get their real times, and the close in between (GREATEST below) stays after its
+    -- left_at. Ties are still possible (clock resolution): readers order by left_at, then seq.
     INSERT INTO public.student_leaving (tenant_id, branch_id, student_id, leaving_reason, left_at)
     VALUES (NEW.tenant_id, NEW.branch_id, NEW.id, NEW.leaving_reason, pg_catalog.clock_timestamp());
   ELSIF NEW.status = 'left' THEN
+    PERFORM pg_catalog.set_config('app.student_leaving_writer', 'on', true);
     UPDATE public.student_leaving l
        SET leaving_reason = NEW.leaving_reason
      WHERE l.tenant_id = NEW.tenant_id AND l.student_id = NEW.id AND l.returned_at IS NULL
        AND l.leaving_reason IS DISTINCT FROM NEW.leaving_reason;
+    PERFORM pg_catalog.set_config('app.student_leaving_writer', coalesce(v_writer, ''), true);
   ELSIF v_was_left THEN
+    PERFORM pg_catalog.set_config('app.student_leaving_writer', 'on', true);
     UPDATE public.student_leaving l
        SET returned_at = GREATEST(pg_catalog.clock_timestamp(), l.left_at), returned_xact = pg_catalog.pg_current_xact_id()
      WHERE l.tenant_id = NEW.tenant_id AND l.student_id = NEW.id AND l.returned_at IS NULL;
+    PERFORM pg_catalog.set_config('app.student_leaving_writer', coalesce(v_writer, ''), true);
   END IF;
   RETURN NULL;
 END
