@@ -108,8 +108,8 @@ async function checkedJob(c: StaffContext) {
 describe("enrolment import in the database", () => {
   it("matches seed students and courses of the job's branch (branch 2)", async () => {
     // The owner imports here: the seed student who left has overdue tuition, which blocks sales (see the overdue tests below).
-    const sales = ctx("owner");
-    const { jobId, summary } = await checkedJob(sales);
+    const owner = ctx("owner");
+    const { jobId, summary } = await checkedJob(owner);
     expect(summary.enrolments).toEqual({
       toCreate: 2,
       current: 2,
@@ -118,7 +118,7 @@ describe("enrolment import in the database", () => {
       studentsToEnrol: 2,
       unknownCourses: [{ name: "Khóa Không Tồn Tại", rows: 1 }],
     });
-    const rows = await run(sales, (d) => listImportRows(d, sales, { jobId, afterRow: 0, limit: 50, problemsOnly: false }));
+    const rows = await run(owner, (d) => listImportRows(d, owner, { jobId, afterRow: 0, limit: 50, problemsOnly: false }));
     if (!rows.ok) throw new Error("rows");
     expect(rows.items.map((r) => [r.rowNumber, r.result, r.problems.map((p) => p.code)])).toEqual([
       [2, "ready", []],
@@ -128,18 +128,18 @@ describe("enrolment import in the database", () => {
       [6, "error", ["courseNotFound"]],
     ]);
     // The job keeps its kind, and the mapping is saved for enrolment files only.
-    const [job] = (await withTenant(sales, (tx) => tx.execute(sql`select kind from import_job where id = ${jobId}`), app.db)) as unknown as { kind: string }[];
+    const [job] = (await withTenant(owner, (tx) => tx.execute(sql`select kind from import_job where id = ${jobId}`), app.db)) as unknown as { kind: string }[];
     expect(job.kind).toBe("enrolments");
   });
 
   it("commits enrolments, a price only where the file has one, and enrols the students", async () => {
     // The owner imports here: the seed student who left has overdue tuition, which blocks sales (see the overdue tests below).
-    const sales = ctx("owner");
-    const { jobId } = await checkedJob(sales);
-    for (const rowNumber of [4, 5, 6]) await run(sales, (d) => chooseRowAction(d, sales, { jobId, rowNumber, action: "skip" }));
+    const owner = ctx("owner");
+    const { jobId } = await checkedJob(owner);
+    for (const rowNumber of [4, 5, 6]) await run(owner, (d) => chooseRowAction(d, owner, { jobId, rowNumber, action: "skip" }));
 
-    const seen = await rolledBack(sales, async (d, tx) => {
-      const r = await commitImport(d, sales, { jobId }, labels);
+    const seen = await rolledBack(owner, async (d, tx) => {
+      const r = await commitImport(d, owner, { jobId }, labels);
       const q = <T>(s: ReturnType<typeof sql>) => tx.execute(s) as unknown as Promise<T[]>;
       return {
         r,
@@ -160,7 +160,7 @@ describe("enrolment import in the database", () => {
                where action in ('import.committed', 'import.student_enrolled') and (entity_id = ${jobId} or data->>'importJobId' = ${jobId}::text)
                order by action, entity_id = ${lead.id} desc`,
         ),
-        result: await getImportResult(d, sales, { jobId, afterRow: 0, limit: 50 }),
+        result: await getImportResult(d, owner, { jobId, afterRow: 0, limit: 50 }),
       };
     });
 
@@ -205,18 +205,18 @@ describe("enrolment import in the database", () => {
 
   it("sees the price-less enrolment as a duplicate on a second import of the same file", async () => {
     // The owner imports here: the seed student who left has overdue tuition, which blocks sales (see the overdue tests below).
-    const sales = ctx("owner");
-    const first = await checkedJob(sales);
-    for (const rowNumber of [4, 5, 6]) await run(sales, (d) => chooseRowAction(d, sales, { jobId: first.jobId, rowNumber, action: "skip" }));
-    const codes = await rolledBack(sales, async (d) => {
-      expect((await commitImport(d, sales, { jobId: first.jobId }, labels)).ok).toBe(true);
-      const second = await uploadImportFile(d, sales, { branchId: B2, kind: "enrolments", fileName: "e.csv", contentType: "text/csv", bytes: csv() });
+    const owner = ctx("owner");
+    const first = await checkedJob(owner);
+    for (const rowNumber of [4, 5, 6]) await run(owner, (d) => chooseRowAction(d, owner, { jobId: first.jobId, rowNumber, action: "skip" }));
+    const codes = await rolledBack(owner, async (d) => {
+      expect((await commitImport(d, owner, { jobId: first.jobId }, labels)).ok).toBe(true);
+      const second = await uploadImportFile(d, owner, { branchId: B2, kind: "enrolments", fileName: "e.csv", contentType: "text/csv", bytes: csv() });
       if (!second.ok) throw new Error("upload");
       // The mapping saved for this branch and kind is offered again.
       expect(second).toMatchObject({ mappingSource: "saved", mapping: MAPPING });
-      await saveImportMapping(d, sales, { jobId: second.jobId, mapping: MAPPING });
-      await runImportCheck(d, sales, { jobId: second.jobId });
-      const rows = await listImportRows(d, sales, { jobId: second.jobId, afterRow: 0, limit: 2, problemsOnly: false });
+      await saveImportMapping(d, owner, { jobId: second.jobId, mapping: MAPPING });
+      await runImportCheck(d, owner, { jobId: second.jobId });
+      const rows = await listImportRows(d, owner, { jobId: second.jobId, afterRow: 0, limit: 2, problemsOnly: false });
       if (!rows.ok) throw new Error("rows");
       return rows.items.map((r) => [r.action, r.problems.map((p) => p.code)]);
     });
@@ -224,6 +224,41 @@ describe("enrolment import in the database", () => {
       ["skip", ["existingEnrolment"]],
       ["skip", ["priceMissing", "existingEnrolment"]],
     ]);
+  });
+
+  // #120: sales skip the overdue student's row and the rest of the file is imported.
+  it("lets sales skip the row of a student with overdue tuition and commit the other rows", async () => {
+    const sales = ctx("sales");
+    const { jobId } = await checkedJob(sales);
+    // Row 3 (overdue) cannot be committed by sales; the rows that cannot be matched are skipped too.
+    for (const rowNumber of [3, 4, 5, 6]) {
+      expect(await run(sales, (d) => chooseRowAction(d, sales, { jobId, rowNumber, action: "skip" }))).toMatchObject({ ok: true });
+    }
+    const seen = await rolledBack(sales, async (d, tx) => {
+      const r = await commitImport(d, sales, { jobId }, labels);
+      const enrolled = (await tx.execute(sql`select student_id from enrolment where import_job_id = ${jobId}`)) as unknown as { student_id: string }[];
+      return { r, students: enrolled.map((e) => e.student_id) };
+    });
+    expect(seen.r).toMatchObject({ ok: true, counts: { enrolmentsCreated: 1, skipped: 4 } });
+    expect(seen.students).toEqual([lead.id]);
+  });
+
+  it("surfaces a malformed payments.overdue_blocks_enrolment as SQLSTATE 22023 from the commit (the route maps it to import.overdue_setting_invalid)", async () => {
+    const owner = ctx("owner");
+    const { jobId } = await checkedJob(owner);
+    for (const rowNumber of [4, 5, 6]) await run(owner, (d) => chooseRowAction(d, owner, { jobId, rowNumber, action: "skip" }));
+    const err = await rolledBack(owner, async (d, tx) => {
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'payments.overdue_blocks_enrolment', '"yes"'::jsonb)
+                           on conflict (tenant_id, key) do update set value = excluded.value`);
+      // The failed statement aborts the transaction: a savepoint keeps the rollback clean.
+      await tx.execute(sql`savepoint s`);
+      const e = await commitImport(d, owner, { jobId }, labels).catch((x: unknown) => x);
+      await tx.execute(sql`rollback to savepoint s`);
+      return e;
+    });
+    const cause = (err as { cause?: { code?: string; message?: string } }).cause ?? (err as { code?: string; message?: string });
+    expect(cause.code).toBe("22023");
+    expect(cause.message).toContain("payments.overdue_blocks_enrolment");
   });
 
   // #120: the seed student who left (branch 2) has overdue tuition. The check flags their row for

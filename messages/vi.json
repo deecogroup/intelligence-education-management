@@ -565,6 +565,7 @@
       "not_editable": "Lần nhập này đã kết thúc (đã lưu hoặc không thành công) nên không thay đổi được nữa. Để nhập tiếp, vui lòng tải file lên lại.",
       "check_first": "Dữ liệu chưa được kiểm tra theo cách ghép cột hiện tại. Vui lòng kiểm tra lại trước khi nhập.",
       "overdue_blocked": "Có học viên vừa quá hạn học phí kể từ lúc kiểm tra nên chưa nhập được ghi danh. Vui lòng kiểm tra lại trước khi nhập.",
+      "overdue_setting_invalid": "Cài đặt chặn ghi danh khi quá hạn học phí của trung tâm đang không hợp lệ nên chưa nhập được ghi danh. Chủ trung tâm cần lưu lại cài đặt này trong mục Quy định của trung tâm.",
       "check_changed": "Dữ liệu của trung tâm đã thay đổi kể từ lúc kiểm tra (ví dụ có người vừa nhập cùng học viên). Vui lòng kiểm tra lại trước khi nhập.",
       "no_mapping": "Chưa ghép cột cho file này. Vui lòng ghép cột trước khi kiểm tra.",
       "file_missing": "Không tìm thấy file đã tải lên. Vui lòng tải file lên lại.",
@@ -646,7 +647,8 @@
       "reason_required": "Vui lòng chọn lý do đổi học phí.",
       "price_required": "Khóa học chưa có học phí niêm yết: vui lòng nhập học phí áp dụng.",
       "already_enrolled": "Học viên đang học khóa này. Kiểm tra lại, rồi bấm Lưu lần nữa nếu vẫn muốn ghi danh thêm.",
-      "overdue_blocked": "Học viên đang có học phí quá hạn nên chưa ghi danh được. Tải lại trang để xem số tiền."
+      "overdue_blocked": "Học viên đang có học phí quá hạn nên chưa ghi danh được. Tải lại trang để xem số tiền.",
+      "overdue_setting_invalid": "Cài đặt chặn ghi danh khi quá hạn học phí của trung tâm đang không hợp lệ nên chưa ghi danh được. Chủ trung tâm cần lưu lại cài đặt này trong mục Quy định của trung tâm."
     },
     "absences": {
       "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
