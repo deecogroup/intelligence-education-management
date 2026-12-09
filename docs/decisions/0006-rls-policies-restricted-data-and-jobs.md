@@ -38,6 +38,15 @@ a tenant-level header because one promotion spans branches; its visibility comes
 so the write helper can see every branch of a draft). Splitting it per branch like `course_fee`
 would split usage limits and counts that are center-wide.
 
+2026-12-09, `drizzle/0073_overdue_state.sql` (issue #257; details in `architecture.md` §4
+"Migrated: stored overdue state"). §2: `enrolment_overdue_state` (per enrolment, the oldest
+unpaid due date) is in the **tuition family**: branch-scoped, `restricted_tuition_select` TO
+`iem_app`, an owner-role twin for its writers (a tuition reader of the branch or `system`), no app
+write. It is derived data, written only by statement triggers on the money tables and the
+overdue definers, never by the app. The owner-role `follow_up_task` policies admit an overdue
+task at a branch where the caller writes tuition, so the per-enrolment sync of a salesperson's
+payment reaches a task assigned to someone else; the app-role policies are unchanged.
+
 ## Context
 
 `0003` decided the mechanism (forced RLS, `iem_owner`/`iem_app`, `withTenant`, composite

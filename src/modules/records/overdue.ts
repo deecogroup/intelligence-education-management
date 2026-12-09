@@ -13,7 +13,7 @@ import {
   type TaskFilter,
 } from "./overdue-params";
 import type { OverdueFigure } from "./earned-outstanding-model";
-export { syncOverdueFollowUps, type SyncChange, type SyncedTask } from "./overdue-sync";
+export { syncOverdueFollowUps, syncOverdueFollowUpsFor, type SyncChange, type SyncedTask } from "./overdue-sync";
 
 // Slice A overdue contract (issue #118, migration 0050; architecture.md §4 "Migrated: refunds,
 // transfers, pauses and follow-up tasks"). Thin wrappers over the database's overdue readers and
@@ -21,7 +21,10 @@ export { syncOverdueFollowUps, type SyncChange, type SyncedTask } from "./overdu
 // - an instalment is overdue when it is not covered and due date + payments.overdue_grace_days is
 //   before today in the tenant time zone (app_tuition_overdue_rows);
 // - tasks are opened and closed only by app_follow_up_overdue_sync (the daily job as `system`, or
-//   an owner, branch manager or accountant for their branches);
+//   an owner, branch manager or accountant for their branches) and, for the enrolments a payment
+//   command changed, app_follow_up_overdue_sync_enrolments (#257, any tuition writer);
+// - the overdue list pages from the stored state enrolment_overdue_state (0073), kept by the
+//   database on every money write and repaired by the daily job;
 // - follow_up_task policies: tuition roles of the branch, sales only tasks assigned to them. The
 //   overdue list applies the same limit to sales through a task check, so a salesperson never
 //   sees a family that is not theirs.
@@ -150,9 +153,11 @@ type OverdueDbRow = {
 
 /**
  * One page of the overdue list (AC3): active enrolments with something overdue, oldest unpaid
- * due date first (then enrolment id; keyset, ADR 0007), optionally one age bucket. Computed live
- * from the allocation rule, so it never lags behind a payment. Sales get only the enrolments
- * with a follow-up task assigned to them (the database's task policy decides which).
+ * due date first (then enrolment id; keyset, ADR 0007), optionally one age bucket. The page is
+ * picked from the stored overdue state (app_tuition_overdue_page, #257: no computation of every
+ * enrolment first; the state is kept by the database on every money write) and its figures come
+ * from the allocation rule, so it never lags behind a payment. Sales get only the enrolments with
+ * a follow-up task assigned to them (the database's task policy decides which).
  */
 export async function listOverdue(
   tx: Tx,
@@ -166,21 +171,14 @@ export async function listOverdue(
   if (filter.branchIds.length === 0) return { items: [], nextCursor: null };
   const range = filter.bucket ? OVERDUE_BUCKET_RANGE[filter.bucket] : null;
   const rows = (await tx.execute(sql`
-    with ids as (
-      select coalesce(array_agg(e.id), '{}'::uuid[]) as a
-        from enrolment e
-       where e.tenant_id = app_current_tenant_id() and e.status = 'active'
-         and e.branch_id = any (${uuidArray(filter.branchIds)})
-         and app_can_read_tuition(e.branch_id)
-    ), od as (
-      select o.* from ids cross join lateral app_tuition_overdue_rows(ids.a, null::date) o
-    )
     select od.enrolment_id, e.student_id, s.student_code, s.full_name as student_name, co.name as course_name,
            e.branch_id, b.name as branch_name, u.full_name as salesperson_name,
            od.overdue_vnd, od.overdue_since::text as overdue_since, od.days_overdue, od.instalment_count,
            lc.outcome as contact_note,
            (lc.outcome_at at time zone (select tz.time_zone from tenant tz where tz.id = e.tenant_id))::date::text as contact_on, cb.full_name as contact_by_name
-      from od
+      from app_tuition_overdue_page(${uuidArray(filter.branchIds)}, ${range?.min ?? null}::integer, ${range?.max ?? null}::integer,
+                                    ${cursor?.overdueSince ?? null}::date, ${cursor?.enrolmentId ?? null}::uuid,
+                                    ${pageSize + 1}::integer) od
       join enrolment e on e.tenant_id = app_current_tenant_id() and e.id = od.enrolment_id
       left join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
       left join course co on co.tenant_id = e.tenant_id and co.id = e.course_id
@@ -194,15 +192,7 @@ export async function listOverdue(
          limit 1
       ) lc on true
       left join app_user cb on cb.tenant_id = e.tenant_id and cb.id = lc.outcome_by
-     where (${range ? sql`od.days_overdue >= ${range.min}` : sql`true`})
-       and (${range && range.max !== null ? sql`od.days_overdue <= ${range.max}` : sql`true`})
-       and (${cursor ? sql`(od.overdue_since, od.enrolment_id) > (${cursor.overdueSince}::date, ${cursor.enrolmentId}::uuid)` : sql`true`})
-       and (app_current_role() is distinct from 'sales'
-            or exists (select 1 from follow_up_task t2
-                        where t2.tenant_id = e.tenant_id and t2.enrolment_id = e.id
-                          and t2.kind = 'overdue' and t2.status <> 'closed'))
-     order by od.overdue_since, od.enrolment_id
-     limit ${pageSize + 1}`)) as unknown as OverdueDbRow[];
+     order by od.overdue_since, od.enrolment_id`)) as unknown as OverdueDbRow[];
   const more = rows.length > pageSize;
   const page = more ? rows.slice(0, pageSize) : rows;
   const last = page.at(-1);
@@ -230,16 +220,18 @@ export async function listOverdue(
  * Every overdue enrolment of the branches (the same rule and filter as listOverdue, no paging, no
  * names): the input of the finance report "overdue by age" (issue #168). Callers authorise the
  * finance report first; the database still limits rows to branches where the role reads tuition.
+ * The candidates come from the stored overdue state (#257), the figures from the rule.
  */
 export async function listOverdueFigures(tx: Tx, branchIds: readonly string[]): Promise<OverdueFigure[]> {
   if (branchIds.length === 0) return [];
   const rows = (await tx.execute(sql`
     with ids as (
-      select coalesce(array_agg(e.id), '{}'::uuid[]) as a
-        from enrolment e
-       where e.tenant_id = app_current_tenant_id() and e.status = 'active'
-         and e.branch_id = any (${uuidArray(branchIds)})
-         and app_can_read_tuition(e.branch_id)
+      select coalesce(array_agg(st.enrolment_id), '{}'::uuid[]) as a
+        from enrolment_overdue_state st
+       where st.tenant_id = app_current_tenant_id() and st.enrolment_status = 'active'
+         and st.branch_id = any (${uuidArray(branchIds)})
+         and st.oldest_unpaid_due_date < app_tuition_overdue_before(null::date)
+         and app_can_read_tuition(st.branch_id)
     )
     select od.enrolment_id, e.student_id, e.branch_id, od.overdue_vnd, od.days_overdue
       from ids

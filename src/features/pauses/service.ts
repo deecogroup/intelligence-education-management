@@ -108,7 +108,9 @@ function mapPauseError(err: unknown, refuse: () => ForbiddenError): Result<never
   return null;
 }
 
-export type PauseDone = { pauseId: string; version: number; days: number; sessionsFrozen: number | null };
+export type PauseDone = { pauseId: string; enrolmentId: string; version: number; days: number; sessionsFrozen: number | null };
+/** A pause's new end or its cancellation; enrolmentId names the enrolment for the overdue sync (#257). */
+export type PauseChanged = { pauseId: string; enrolmentId: string; version: number; cancelled: boolean };
 
 /** Pauses an enrolment from `startsOn` to `endsOn` (AC1, AC2, AC4, AC5). */
 export async function pauseEnrolment(deps: PauseDeps, ctx: PermissionContext, raw: unknown): Promise<Result<PauseDone>> {
@@ -148,7 +150,7 @@ export async function pauseEnrolment(deps: PauseDeps, ctx: PermissionContext, ra
     const row = await tx.transaction((sp) =>
       insertPause(sp, { tenantId: ctx.tenantId, enrolmentId: e.id, branchId: e.branchId, startsOn: input.startsOn, endsOn: input.endsOn, reason, sessionsFrozen }, deps.request),
     );
-    return ok({ pauseId: row.id, version: row.version, days, sessionsFrozen });
+    return ok({ pauseId: row.id, enrolmentId: e.id, version: row.version, days, sessionsFrozen });
   } catch (err) {
     const mapped = mapPauseError(err, refuse);
     if (mapped) return mapped;
@@ -182,7 +184,7 @@ async function applyChange(
   version: number,
   change: { endsOn: string } | { cancel: true },
   refuse: () => ForbiddenError,
-): Promise<Result<{ pauseId: string; version: number; cancelled: boolean }>> {
+): Promise<Result<PauseChanged>> {
   const { tx } = deps;
   if (row.status === "cancelled") return fail("pause.cancelled");
   if (row.version !== version) return fail("conflict.stale");
@@ -192,7 +194,7 @@ async function applyChange(
       const again = await getPause(tx, row.id);
       return again?.status === "cancelled" ? fail("pause.cancelled") : fail("conflict.stale");
     }
-    return ok({ pauseId: row.id, version: next, cancelled: "cancel" in change });
+    return ok({ pauseId: row.id, enrolmentId: row.enrolmentId, version: next, cancelled: "cancel" in change });
   } catch (err) {
     const mapped = mapPauseError(err, refuse);
     if (mapped) return mapped;
@@ -201,7 +203,7 @@ async function applyChange(
 }
 
 /** Sets a new end date, longer or shorter (a branch manager may always shorten; longer than the limit is the owner's). */
-export async function changePauseEnd(deps: PauseDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ pauseId: string; version: number; cancelled: boolean }>> {
+export async function changePauseEnd(deps: PauseDeps, ctx: PermissionContext, raw: unknown): Promise<Result<PauseChanged>> {
   authorize(ctx, "write", "pauses", null, entity());
   const parsed = changePauseEndSchema.safeParse(raw);
   if (!parsed.success) return invalid(parsed.error);
@@ -218,7 +220,7 @@ export async function changePauseEnd(deps: PauseDeps, ctx: PermissionContext, ra
 }
 
 /** Cancels a pause (it stays in the list as cancelled; every reader treats the student as expected again at once). */
-export async function cancelPause(deps: PauseDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ pauseId: string; version: number; cancelled: boolean }>> {
+export async function cancelPause(deps: PauseDeps, ctx: PermissionContext, raw: unknown): Promise<Result<PauseChanged>> {
   authorize(ctx, "write", "pauses", null, entity());
   const parsed = cancelPauseSchema.safeParse(raw);
   if (!parsed.success) return fail("validation.invalid");
@@ -231,7 +233,7 @@ export async function cancelPause(deps: PauseDeps, ctx: PermissionContext, raw: 
  * Ends the pause today: the last paused day becomes yesterday (changePauseEnd), or the pause is
  * cancelled when it has not started yet. The student is expected again from today.
  */
-export async function endPauseToday(deps: PauseDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ pauseId: string; version: number; cancelled: boolean }>> {
+export async function endPauseToday(deps: PauseDeps, ctx: PermissionContext, raw: unknown): Promise<Result<PauseChanged>> {
   authorize(ctx, "write", "pauses", null, entity());
   const parsed = endPauseTodaySchema.safeParse(raw);
   if (!parsed.success) return fail("validation.invalid");

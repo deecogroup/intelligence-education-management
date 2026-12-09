@@ -54,9 +54,16 @@ describe("tuitionLedgerFilterSchema", () => {
     expect(
       tuitionLedgerFilterSchema.safeParse({
         branchIds: [U1],
-        statuses: ["overdue"],
+        statuses: ["late"],
       }).success,
     ).toBe(false);
+    // `overdue` is a filter value since #257 (overdue today, OR with the tuition statuses).
+    expect(
+      tuitionLedgerFilterSchema.safeParse({
+        branchIds: [U1],
+        statuses: ["overdue", "unpaid"],
+      }).success,
+    ).toBe(true);
     expect(
       tuitionLedgerFilterSchema.safeParse({ branchIds: ["x"] }).success,
     ).toBe(false);

@@ -4,9 +4,9 @@
 import { z } from "zod";
 import {
   ENROLMENT_STATUSES,
-  TUITION_STATUSES,
+  LEDGER_STATUS_FILTERS,
   type EnrolmentStatus,
-  type TuitionStatus,
+  type LedgerStatusFilter,
 } from "@/db/schema";
 
 /** Rows per screen page. */
@@ -23,13 +23,14 @@ export const TUITION_LEDGER_EXPORT_MAX = 10_000;
  *   branch of the user's). Empty = no rows. The database limits rows to the context's branches
  *   whatever is passed.
  * - `statuses`: tuition status; an overpaid enrolment (credit) is `paid` with a negative balance.
+ *   `overdue` (#257) also matches the rows overdue today; several values match any of them.
  * - `enrolmentStatuses`: enrolment status (active, finished, cancelled).
  * - `dueFrom` / `dueTo`: calendar dates `YYYY-MM-DD`, inclusive; the row's NEXT instalment due
  *   date is in the range. With either set, rows without a next due date are left out.
  */
 export type TuitionLedgerFilter = {
   branchIds: readonly string[];
-  statuses?: readonly TuitionStatus[] | null;
+  statuses?: readonly LedgerStatusFilter[] | null;
   enrolmentStatuses?: readonly EnrolmentStatus[] | null;
   courseId?: string | null;
   salespersonId?: string | null;
@@ -51,7 +52,7 @@ const uniqueList = <T extends readonly [string, ...string[]]>(values: T) =>
 export const tuitionLedgerFilterSchema = z
   .strictObject({
     branchIds: z.array(z.uuid()).max(1000),
-    statuses: uniqueList(TUITION_STATUSES).nullish(),
+    statuses: uniqueList(LEDGER_STATUS_FILTERS).nullish(),
     enrolmentStatuses: uniqueList(ENROLMENT_STATUSES).nullish(),
     courseId: z.uuid().nullish(),
     salespersonId: z.uuid().nullish(),

@@ -107,6 +107,7 @@ export {
   listFollowUpTasks,
   listOverdue,
   syncOverdueFollowUps,
+  syncOverdueFollowUpsFor,
   type AssignableUser,
   type FollowUpTaskPage,
   type FollowUpTaskRow,

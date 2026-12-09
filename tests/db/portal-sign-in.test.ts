@@ -1264,11 +1264,17 @@ describe("SECURITY DEFINER inventory", () => {
       "app_decide_refund(p_refund_id uuid, p_approve boolean, p_method text, p_paid_at timestamp with time zone, p_note text)",
       // 0054_pause_rosters (#123): active pause dates (no reason) of enrolments in the caller's
       // branches, for any signed-in staff role (pause rows themselves are owner/manager/accountant).
+      // 0073_overdue_state (#257): the statement trigger of the money tables; refreshes the stored
+      // overdue state of the enrolments a statement touched (owner-role policies), returns nothing.
+      "app_enrolment_overdue_state_sync()",
       "app_enrolment_pause_periods(p_enrolment_ids uuid[])",
       "app_find_guardian_by_phone(p_phone text)",
       // 0050 (#118): creates and closes overdue follow-up tasks (system actor, or owner / branch
       // manager / accountant for their branches); reads overdue amounts through the owner policies.
       "app_follow_up_overdue_sync(p_as_of date)",
+      // 0073_overdue_state (#257): the overdue task of the enrolments a payment changed (system actor
+      // or a tuition writer of their branches); returns task ids and changes only.
+      "app_follow_up_overdue_sync_enrolments(p_enrolment_ids uuid[])",
       "app_guardian_is_unlinked(p_guardian_id uuid)",
       "app_import_match_students(p_phones text[])",
       // 0048_payment_import (#87): the writer of a payment-history import and its undo (the app has

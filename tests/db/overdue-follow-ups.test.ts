@@ -238,25 +238,36 @@ describe("follow-up tasks and the daily job (#118 AC2, AC4, AC5)", () => {
     });
   });
 
-  it("payment closes the open task: the manager's sync right after it, or the job; audited as closed", async () => {
+  it("payment closes the open task of that enrolment only, by the user's sync right after it (sales too, #257); audited as closed", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       await makeOverdue(tx);
       await syncOverdueTenant(A.id, { db: tx as unknown as Db });
       const t1 = await taskOf(tx, E1.id);
+      const t2 = await taskOf(tx, E2.id);
       await as(tx, "owner");
       await tx.execute(sql`select * from app_record_payment(${E1.id}::uuid, ${SECOND1}::bigint, 'cash', ${new Date(Date.now() - 3600_000).toISOString()}::timestamptz, null::text, false, ${randomUUID()}::uuid)`);
-      const closedBySync = await syncOverdueAfterPayment({ tx }, ctx("owner"));
+      // E2 is still overdue: syncing it changes nothing.
+      const closedBySync = await syncOverdueAfterPayment({ tx }, ctx("owner"), [E1.id, E2.id]);
       const status = (await rows<{ status: string }>(tx, sql`select status from follow_up_task where id = ${t1.id}`))[0].status;
       const closedAudit = await audits(tx, "follow_up_task.closed");
-      // Sales cannot run the sync; the daily job closes their tasks.
+      // Sales pay E2 (their branch): their own sync closes its task at once.
       await as(tx, "sales");
-      const bySales = await syncOverdueAfterPayment({ tx }, ctx("sales"));
-      return { closedBySync, status, closedAudit, bySales, t1 };
+      await tx.execute(sql`select * from app_record_payment(${E2.id}::uuid, ${SECOND2}::bigint, 'cash', ${new Date(Date.now() - 3600_000).toISOString()}::timestamptz, null::text, false, ${randomUUID()}::uuid)`);
+      const bySales = await syncOverdueAfterPayment({ tx }, ctx("sales"), [E2.id]);
+      await as(tx, "owner");
+      const status2 = (await rows<{ status: string }>(tx, sql`select status from follow_up_task where id = ${t2.id}`))[0].status;
+      const salesAudit = (await audits(tx, "follow_up_task.closed")).filter((a) => a.entity_id === t2.id);
+      // HR and teachers never run it.
+      const byHr = await syncOverdueAfterPayment({ tx }, ctx("hr"), [E1.id]);
+      return { closedBySync, status, closedAudit, bySales, status2, salesAudit, byHr, t1, t2 };
     });
     expect(r.closedBySync).toBe(1);
     expect(r.status).toBe("closed");
     expect(r.closedAudit).toEqual([expect.objectContaining({ entity_id: r.t1.id, actor_type: "user", metadata: { enrolmentId: E1.id, kind: "overdue", automatic: true } })]);
-    expect(r.bySales).toBe(0);
+    expect(r.bySales).toBe(1);
+    expect(r.status2).toBe("closed");
+    expect(r.salesAudit).toEqual([expect.objectContaining({ actor_type: "user", branch_id: B2, metadata: { enrolmentId: E2.id, kind: "overdue", automatic: true } })]);
+    expect(r.byHr).toBe(0);
   });
 
   it("a salesperson records an outcome with its date, then marks done; overdue stays and the list shows the note (AC4)", async () => {

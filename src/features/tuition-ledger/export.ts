@@ -21,6 +21,9 @@ export type LedgerExportLabels = {
     status: string;
     nextDue: string;
     nextDueAmount: string;
+    /** Overdue today (#257): the amount and the due date of the oldest overdue instalment. */
+    overdueAmount: string;
+    overdueSince: string;
   };
   totals: string;
   /** Text of the truncation note. */
@@ -39,7 +42,7 @@ const dateCell = (iso: string | null): XlsxCell => {
 
 export function ledgerSheet(data: TuitionLedgerExport, l: LedgerExportLabels): XlsxSheet {
   const c = l.columns;
-  const header = [c.student, c.code, c.course, c.branch, c.salesperson, c.enrolmentStatus, c.agreedPrice, c.paid, c.balance, c.credit, c.status, c.nextDue, c.nextDueAmount];
+  const header = [c.student, c.code, c.course, c.branch, c.salesperson, c.enrolmentStatus, c.agreedPrice, c.paid, c.balance, c.credit, c.status, c.nextDue, c.nextDueAmount, c.overdueAmount, c.overdueSince];
   const vnd = (n: number | null): XlsxCell => (n === null ? null : { vnd: n });
   const rows: XlsxCell[][] = data.items.map((r) => [
     r.studentName ?? "",
@@ -56,9 +59,11 @@ export function ledgerSheet(data: TuitionLedgerExport, l: LedgerExportLabels): X
     l.tuitionStatus(r.status),
     dateCell(r.nextDueDate),
     vnd(r.nextDueVnd),
+    vnd(r.overdueVnd),
+    dateCell(r.overdueSince),
   ]);
   const t = data.totals;
-  const out: XlsxCell[][] = [header, ...rows, [l.totals, null, null, null, null, null, vnd(t.agreedPriceVnd), vnd(t.paidVnd), vnd(t.outstandingVnd), vnd(t.creditVnd), null, null, null]];
+  const out: XlsxCell[][] = [header, ...rows, [l.totals, null, null, null, null, null, vnd(t.agreedPriceVnd), vnd(t.paidVnd), vnd(t.outstandingVnd), vnd(t.creditVnd), null, null, null, null, null]];
   if (data.truncated) out.push([l.truncated(TUITION_LEDGER_EXPORT_MAX, t.rowCount)]);
-  return { name: l.sheet, rows: out, widths: [28, 14, 24, 22, 22, 14, 16, 16, 16, 16, 20, 14, 16] };
+  return { name: l.sheet, rows: out, widths: [28, 14, 24, 22, 22, 14, 16, 16, 16, 16, 20, 14, 16, 16, 14] };
 }

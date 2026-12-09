@@ -20,6 +20,8 @@ export function makeLedgerExportLabels(t: T): LedgerExportLabels {
       status: t("columns.status"),
       nextDue: t("columns.nextDue"),
       nextDueAmount: t("columns.nextDueAmount"),
+      overdueAmount: t("columns.overdueAmount"),
+      overdueSince: t("columns.overdueSince"),
     },
     totals: t("export.totals"),
     truncated: (max, total) => t("export.truncated", { max, total }),
