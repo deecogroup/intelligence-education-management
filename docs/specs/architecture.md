@@ -376,7 +376,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -1242,7 +1242,8 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
   is left to the row policy. Errors, with `constraint_name` set so the app can tell them apart:
   `23514` `enrolment_price_list_price_fee` (list price is not the current fee), `42501`
   `enrolment_price_fee_required` (non-owner, no fee) and `42501`
-  `enrolment_price_owner_override` (non-owner, agreed price other than the fee). The fee is read
+  `enrolment_price_owner_override` (non-owner, agreed price other than the fee; since `0084`:
+  above the fee at the insert, below it without discount lines at commit). The fee is read
   without a lock, so the price is the fee as the inserting statement saw it.
 - Audit: `enrolment.created` (entity type `enrolment`), metadata ids, start date,
   `purchasedCount` (not `sessionsPurchased`: the sanitiser drops keys containing `session`),
@@ -3368,7 +3369,8 @@ definer that reads tuition since `0050`), then refuses with 23514 and a constrai
 `enrolment_discount_price_decision` (revision not written by this transaction),
 `enrolment_discount_no_list_price` (the revision has no list price),
 `enrolment_discount_promotion_unavailable` (not active, not valid today in the tenant zone, not at
-the branch or not for the course, or not readable by the caller), `enrolment_discount_usage_limit`,
+the branch or not for the course, or not readable by the caller; since `0084` also a kind other
+than `standard`, for every role, until #112), `enrolment_discount_usage_limit`,
 `enrolment_discount_over_promotion_value` (DETAIL `amount_vnd=<n> max_vnd=<n>`: an amount
 promotion gives at most `least(amount_vnd, list)`; a percent promotion at most
 `ceil(list × percent_bp / 10000)` capped at the list, i.e. the exact value rounded up to whole
@@ -3386,13 +3388,15 @@ discounts_vnd=<n>`) when a price revision that has discount lines does not satis
 `agreed_price_vnd = list_price_vnd − Σ amount_vnd`. Revisions without lines are not checked (the
 owner's override, imports). Services that want the error at the statement run
 `SET CONSTRAINTS enrolment_discount_agreed_price IMMEDIATE` after the last line.
-- **Who records discount lines today: the owner only, as a consequence.** `enrolment_price_fee_guard`
+- **Who records discount lines (until `0084`): the owner only, as a consequence.** Since `0084`
+  (#111) owner, branch manager and sales do; see "Migrated: price decisions with promotions". `enrolment_price_fee_guard`
   (`0021`) is unchanged: a non-owner's revision 1 of a manual enrolment must equal the fee, so with
   a line it fails the commit check, and `agreed = list − lines` fails the fee guard
   (`enrolment_price_owner_override`). Chosen over a separate "owner only" rule because the
   invariant then holds for every role, including the owner, and #111 only has to relax the fee
   guard (tested both ways).
-- **Follow-up for #111 (price calculator):** the deferred check (`enrolment_discount_agreed_price`)
+- **Follow-up for #111 (price calculator), done in `0084`** for (1) and (2) (the cap uses a fixed
+  1,000-đồng unit instead of reading the setting); (3) is still open. The deferred check (`enrolment_discount_agreed_price`)
   is in place since `0051`. #111 needs a migration that (1) relaxes `enrolment_price_fee_guard`
   (`0021`) so a non-owner's revision 1 may have `agreed = fee − Σ lines` when the same transaction
   adds discount lines. A BEFORE INSERT guard cannot see lines inserted after the price, so the
@@ -5715,8 +5719,10 @@ and the category function. No backfill: excused marks saved before 0082 never ea
 (defaults row 195). Rollback `drizzle/down/0082_makeup_credits.sql` refuses while `audit_log` holds
 a `makeup_credit.*` entry or a credit is `cancelled`; withheld rows do not block (each decision is
 also an audit entry) and are dropped with the table. `ROLLBACK_0082` (`tests/db/rollback-0082.ts`)
-clears both first; `ROLLBACK_0079` now runs it before 0079's own rollback and `REAPPLY_0079`
-(= `UP_0079` + `REAPPLY_0082`; 0083 rolls back first and re-applies last, see #290 below) re-applies it; `ROLLBACK_0077` runs `ROLLBACK_0079` and `REAPPLY_0077`
+clears both first (after `ROLLBACK_0083`, which rolls back the newer 0084, #111, and 0083, #290,
+first; `REAPPLY_0082` = `UP_0082` + `REAPPLY_0083`, i.e. 0083 then 0084, see both sections below);
+`ROLLBACK_0079` now runs it before 0079's own rollback and `REAPPLY_0079`
+(= `UP_0079` + `REAPPLY_0082`) re-applies it; `ROLLBACK_0077` runs `ROLLBACK_0079` and `REAPPLY_0077`
 (= `UP_0077` + `REAPPLY_0079`), so every older chain inherits it (`REAPPLY_0075` uses
 `REAPPLY_0077`). Tests: `tests/db/makeup-credits.test.ts`; `tests/db/student-care-v4.test.ts`
 (frozen-mark case revised); settings probes in `tests/db/tenant-settings.test.ts`; definer
@@ -5978,8 +5984,9 @@ SELECT l.tenant_id, l.id, l.enrolment_id, l.enrolment_kind, l.statement_id
 
 Rollback `drizzle/down/0083_commission_kind_tiebreak.sql` (no precondition) restores 0055's
 function verbatim; lines stamped meanwhile keep their kind. In tests, `ROLLBACK_0083` /
-`REAPPLY_0083` (`tests/db/rollback-0083.ts`); `ROLLBACK_0082` runs `ROLLBACK_0083` first and
-`REAPPLY_0082` (= `UP_0082` + `UP_0083`) re-applies it last; `REAPPLY_0079` uses `REAPPLY_0082`,
+`REAPPLY_0083` (`tests/db/rollback-0083.ts`; since #111 `ROLLBACK_0083` runs `ROLLBACK_0084`
+first and `REAPPLY_0083` = `UP_0083` + `UP_0084`, see the next section); `ROLLBACK_0082` runs
+`ROLLBACK_0083` first and `REAPPLY_0082` (= `UP_0082` + `REAPPLY_0083`) re-applies it last; `REAPPLY_0079` uses `REAPPLY_0082`,
 `ROLLBACK_0077` / `REAPPLY_0077` use `ROLLBACK_0079` / `REAPPLY_0079`, and `REAPPLY_0075` uses
 `REAPPLY_0077`, so every older chain rolls 0083 back first and re-applies it last. Tested in
 `tests/db/commission-kind.test.ts` (both payment orders, a void, an earlier start, a cancelled
@@ -5987,6 +5994,212 @@ sibling, neither paid, an import undone between two desk payments, the report as
 branch manager, and the rollback showing 0055's rule got it wrong). The test backdates a payment by
 replacing `payment_guard` inside its own rolled-back transaction (no table lock, nothing other
 sessions can see).
+
+### Migrated: price decisions with promotions (issue #111, `drizzle/0084_promotion_price_decisions.sql`)
+
+Journal idx 70, tag `0084_promotion_price_decisions` (`when` 1796782000000, after
+`0083_commission_kind_tiebreak`, idx 69, `when` 1796781000000; snapshot `0084_snapshot.json`
+chained after `0083_snapshot.json`, identical schema: nothing is Drizzle-visible). First written as
+0081 at idx 68, renumbered to 0084 when 0082 merged first, then moved after 0083 (#290) when that
+merged first; 0080 and 0081 are not used. Neither 0082 nor 0083 touches the price or discount
+guards or the audit functions (0083 replaces only `app_commission_enrolment_kind`); 0084 does not
+touch the audit functions or 0083's function. A migration that merges after this
+one takes a `when` above 1796782000000, the next idx and a snapshot chained after
+`0084_snapshot.json`. No table, column, policy or audit action changes; no new audit action.
+Rollback `drizzle/down/0084_promotion_price_decisions.sql` refuses while a revision-1 price of a
+manual enrolment that has discount lines was created by anyone but an owner (`created_by` not an
+`owner` app user), then drops the commit check and restores 0021's `enrolment_price_fee_guard`
+and 0051's `enrolment_discount_guard` verbatim (existing lines are not re-checked; the owner may
+again apply sibling and early-renewal promotions, as before). The creator is classified by their
+`app_user` role at rollback time (no table keeps the role at insert time): a salesperson promoted
+to owner since is missed, a demoted owner is refused (conservative); check role changes by hand.
+`ROLLBACK_0083` (`tests/db/rollback-0083.ts`) runs `ROLLBACK_0084` first and `REAPPLY_0083`
+re-applies `UP_0083`, then `UP_0084`; `ROLLBACK_0082` runs `ROLLBACK_0083` first and
+`REAPPLY_0082` re-applies `UP_0082`, then `REAPPLY_0083`; `ROLLBACK_0079` runs `ROLLBACK_0082` first and
+`REAPPLY_0079` re-applies `UP_0079`, then `REAPPLY_0082`; `REAPPLY_0077` uses `REAPPLY_0079`, so
+every older chain rolls 0084 back first and re-applies it last. Tested as `iem_app` in
+`tests/db/manual-enrolment.test.ts` (role matrix, commit-time refusals including a real commit,
+rollback) and `tests/db/leads-promotions.test.ts` (cap with the 1,000-đồng unit, non-owner lines,
+two salespeople racing for the last use on two connections). Defaults rows 21, 33, 36, 56,
+199-203.
+
+**What changed in the database.**
+
+| Object | Before (0021 / 0051) | 0084 |
+|---|---|---|
+| `enrolment_price_fee_guard` (BEFORE INSERT, invoker) | non-owner revision 1 of a manual enrolment: agreed = fee, else 42501 `enrolment_price_owner_override` | non-owner: 0 ≤ agreed ≤ fee at the insert (above the fee or below 0: same 42501); every other rule unchanged (`enrolment_price_list_price_fee`, `enrolment_price_fee_required`) |
+| `enrolment_price_agreed_fee` (new constraint trigger, `DEFERRABLE INITIALLY DEFERRED`, AFTER INSERT, `WHEN revision = 1 AND list_price_vnd IS NOT NULL AND agreed_price_vnd <> list_price_vnd`; function `enrolment_price_agreed_fee_check()`, invoker) | – | at commit: a manual enrolment's revision 1 priced by a caller other than the owner, below its list price, must have discount lines on that revision; otherwise 42501 `enrolment_price_owner_override` (DETAIL `list_price_vnd=<n> agreed_price_vnd=<n>`). Skipped for the owner, imports, a caller without `app_can_write_tuition(branch)` and a price no longer visible (enrolment deleted later in the transaction) |
+| `enrolment_discount_agreed_price` (0051, deferred) | unchanged | with lines, agreed = list − Σ lines (23514) |
+| `enrolment_discount_guard` (0051, definer) | percent cap `least(ceil(list × bp / 10000), list)` (whole đồng); any kind of promotion | percent cap `least(ceil(list × bp / (10000 × 1000)) × 1000, list)`; amount cap unchanged `least(amount_vnd, list)`; a promotion whose `kind` is not `standard` (`sibling`, `early_renewal`) is refused for every role, the owner included, with 23514 `enrolment_discount_promotion_unavailable` (their conditions are #112's and checked nowhere yet; without this a non-owner tuition writer could apply one through SQL now that non-owners record lines; #112 relaxes it); every other check unchanged |
+
+Together: a non-owner's first price is the fee, or the fee less valid promotion lines (each
+a standard promotion, active today, at the branch, for the course, within its usage limit,
+combinable, within its cap),
+and nothing else. The owner keeps the free override (no lines). The cap unit is fixed at
+1,000 đồng, not read from the setting: `money.rounding_unit_vnd` allows 1, 100, 500 or 1,000, all
+divisors of 1,000, so any unit and mode of the shared rounding stays within it (portable: the
+database does not parse the JSON setting). A percent line may therefore be up to 999 đồng above
+the exact value; the total is still held by `enrolment_discount_agreed_price`, and the app rounds
+with the center's rule (below). Transfers (`app_transfer_enrolment`) insert a revision 1 with no
+lines: a non-owner's price other than the fee is now refused at commit instead of at the insert
+(the transfer service refuses it first, unchanged). The accountant is a tuition writer: the
+database lets them add lines to a revision 1 they insert (an unpriced manual enrolment), but no
+app path offers it (they do not enrol, and `quotePrice` is 403 for them).
+
+**Error codes the app maps (createEnrolment).** Statement errors abort the transaction: return
+the failure at once (the action rolls back), as the service does today for the fee guard.
+
+| Postgres error | When | `Result` |
+|---|---|---|
+| 23514 `enrolment_discount_promotion_unavailable` | expired, withdrawn, not at the branch / course since the quote (AC5); a sibling / early-renewal promotion (never offered by the app) | `enrolments.promotion_unavailable` (409; UI refreshes the quote) |
+| 23514 `enrolment_discount_usage_limit` | last use taken by someone else | `enrolments.promotion_used_up` (409; refresh) |
+| 23514 `enrolment_discount_not_combinable` | combinable flag changed since the quote | `enrolments.promotions_not_combinable` (409; refresh) |
+| 23514 `enrolment_price_list_price_fee` | fee changed since the read (unchanged) | `conflict.stale` |
+| 23514 `enrolment_discount_over_promotion_value`, `enrolment_discount_over_list_price`, `enrolment_discount_agreed_price`; 42501 `enrolment_price_owner_override`, `enrolment_price_fee_required` | the app's arithmetic disagrees with the database (a bug, or terms edited between reads) | `conflict.stale` (and the error is logged) |
+| 42501 `enrolment_discount_actor`, row security | not a signed-in user / not allowed | rethrow (500 / audited 403 already raised by `authorize`) |
+
+The service runs `SET CONSTRAINTS enrolment_price_agreed_fee, enrolment_discount_agreed_price
+IMMEDIATE` after the last line, so the commit-time errors surface at that statement and are
+mapped like the others.
+
+#### Contract for slice D: the quote (#111)
+
+**Pure rule, `src/features/pricing/quote.ts`** (no database, no `server-only`; imported by the
+service and by the enrol form for live updates, AC2). It rounds with the shared `roundVnd`; the
+builder moves `roundVnd` and `VndRoundingRule` into a module without `server-only` (e.g.
+`src/lib/money/round-core.ts`, re-exported from `src/lib/money/round.ts`, behaviour unchanged).
+
+```ts
+export type QuotePromotion = {
+  promotionId: string; name: string; kind: PromotionKind;
+  discountType: PromotionDiscountType; percentBp: number | null; amountVnd: number | null;
+  combinable: boolean; validTo: string | null; usageLimit: number | null; timesUsed: number;
+};
+export type QuoteDisabledReason =
+  | "not_combinable"      // another selected promotion, or this one, is not combinable (AC2)
+  | "no_value"            // its value on this list price rounds to 0 đồng
+  | "nothing_left"        // the promotions already selected take the price to 0
+  | "needs_conditions";   // sibling / early_renewal: conditions are #112's, not offered yet
+export type QuoteOption = QuotePromotion & {
+  valueVnd: number;                     // what it gives on the list price alone
+  selected: boolean;
+  disabledReason: QuoteDisabledReason | null;   // null = can be ticked / unticked
+};
+export type QuoteLine = { promotionId: string; amountVnd: number };  // > 0
+export type Quote = {
+  listPriceVnd: number; options: QuoteOption[]; lines: QuoteLine[];
+  discountVnd: number; agreedPriceVnd: number;  // list − discount, ≥ 0
+};
+export type QuoteError = "promotion_unavailable" | "not_combinable" | "no_value" | "nothing_left" | "needs_conditions";
+export function computeQuote(input: {
+  listPriceVnd: number;                 // integer VND ≥ 0
+  promotions: readonly QuotePromotion[];  // app_promotions_applicable order
+  selectedIds: readonly string[];
+  rounding: VndRoundingRule;
+}): { ok: true; quote: Quote } | { ok: false; error: QuoteError; promotionId: string };
+```
+
+Rules (defaults rows 33, 56, 199-202):
+1. Value of each promotion on the **list price** (not compounding, row 199): amount →
+   `min(amountVnd, list)`, not rounded (a fixed amount is already whole đồng); percent →
+   `min(roundVnd(list × percentBp, 10000, rounding), list)` (row 200, AC3).
+2. Lines follow the order of `promotions` (ending soonest, then name), not the order of ticking,
+   so the same selection always gives the same lines. Line = `min(value, list − Σ earlier lines)`;
+   a selected promotion whose line would be 0 is an error (`no_value` / `nothing_left`).
+3. A selection is valid when it has at most one promotion, or all are combinable (row 56). For an
+   unselected option: `not_combinable` when something is selected and it or any selected one is
+   not combinable.
+4. `kind` other than `standard`: listed with `needs_conditions`, never selectable, until #112.
+5. A selected id not in `promotions` → `promotion_unavailable` (the caller refreshes).
+6. `agreedPriceVnd = list − Σ lines`, an integer ≥ 0 (AC3). All arithmetic in integers
+   (`bigint` inside `roundVnd`); no floats.
+
+Unit tests (`quote.test.ts`): rounding in each unit and mode, the 999-đồng worst case against the
+database cap formula, amount larger than the list, two combinable lines reaching 0, ordering,
+disabled reasons, unknown id.
+
+**Service, `src/features/pricing/service.ts`** (slice D):
+
+```ts
+export type PriceQuote = {
+  studentId: string; branchId: string; courseId: string;
+  today: string;                       // tenant zone; promotions valid today (row 201)
+  feeVnd: number | null;               // null: no fee, no promotions (owner types a price)
+  rounding: VndRoundingRule;           // for computeQuote on the client
+  promotions: QuotePromotion[];        // empty when feeVnd is null
+  quote: Quote | null;                 // computeQuote(fee, promotions, valid part of the selection)
+  selectionError: { error: QuoteError; promotionId: string } | null;
+};
+export async function quotePrice(
+  deps: { tx: Tx }, ctx: PermissionContext,
+  input: { studentId: string; courseId: string; selectedPromotionIds?: string[] },
+): Promise<Result<PriceQuote>>;
+/** For slice A's createEnrolment, inside its transaction (no authorize of its own). */
+export async function priceDecision(
+  tx: Tx,
+  input: { branchId: string; courseId: string; listPriceVnd: number; promotionIds: string[] },
+): Promise<{ ok: true; quote: Quote } | { ok: false; error: QuoteError; promotionId: string }>;
+```
+
+- AC1's `(student, course, branch, date)`: the branch is the student's (enrolments are made at
+  the student's branch) and the date is today in the tenant zone, decided by the server; the
+  client sends neither.
+- `quotePrice`: read the student under row security (hidden → `not_found`), then
+  `authorize(ctx, "write", "enrolments", student.branchId)`: owner, branch manager and sales of
+  the branch pass; accountant, HR and teacher get the audited 403 (AC6, row 203). The course must
+  be active and offered at the branch (`enrolments.course_not_offered`). Fee from `course_fee`;
+  promotions only through `app_promotions_applicable(branch, course)` (via
+  `listApplicablePromotions`' query, without its `read promotions` check, already covered);
+  rounding from `getVndRoundingRule(tx)`. Read-only, no locks, no audit entry (a quote changes
+  nothing; the saved enrolment is audited). An invalid `selectedPromotionIds` returns the quote
+  of the selection without the offending promotion plus `selectionError`, so the form can show
+  the reason.
+- Server action `quotePriceAction` next to `createEnrolmentAction`
+  (`src/app/staff/students/actions.ts`): called when the course changes and after a refused
+  save; ticking recomputes on the client with `computeQuote`.
+
+#### Contract for slice A: `createEnrolment` with promotions (#111 AC4, AC5)
+
+- Schema additions: `promotionIds: z.array(z.uuid()).max(10).default([])` (distinct; duplicates
+  → `validation.invalid`) and `expectedAgreedPriceVnd` (VND integer, optional: the price the form
+  showed).
+- `agreedPriceVnd` (owner override) together with a non-empty `promotionIds` →
+  `invalid({ agreedPriceVnd: "enrolments.override_with_promotions" })` (row 202). A course
+  without a fee and promotions → `invalid({ courseId: "enrolments.course_has_no_fee" })`.
+- **Order and locks** (unchanged prefix, then): (1) student `FOR NO KEY UPDATE`; (2) reads and
+  the overdue check as today; (3) `priceDecision(tx, {branchId, courseId, listPriceVnd: fee,
+  promotionIds})`; an error → `enrolments.promotion_unavailable` (or the matching code) with
+  `meta.promotionId`, nothing written; (4) when `expectedAgreedPriceVnd` is given and differs
+  from `quote.agreedPriceVnd` → `fail("enrolments.quote_changed", { meta: { agreedPriceVnd } })`
+  (409; the form refreshes and the user confirms the new price; never save a price the user did
+  not see); (5) insert `enrolment`; (6) insert `enrolment_price` revision 1 (list = fee, agreed =
+  `quote.agreedPriceVnd`); (7) insert one `enrolment_discount (branch_id, enrolment_id,
+  price_revision 1, promotion_id, amount_vnd)` per `quote.lines`, **in ascending
+  `promotion_id` order** (each insert locks its promotion row `FOR UPDATE` inside
+  `enrolment_discount_guard` and raises `times_used`, AC4; one global order means two
+  enrolments sharing promotions never deadlock); (8) `SET CONSTRAINTS enrolment_price_agreed_fee,
+  enrolment_discount_agreed_price IMMEDIATE`; (9) student status, `markLeadEnrolled`, audit, as
+  today. The promotion rows are locked from (7) to commit, so a concurrent use of the last place
+  waits and then gets `enrolment_discount_usage_limit` (tested on two connections).
+- Errors from (5)-(8): the table above.
+- Audit `enrolment.created`: metadata adds `promotionIds` (array of uuid, line order, at most 10;
+  `[]` when none) and `discountVnd` (Σ lines, VND; 0 when none). `listPriceVnd` = fee,
+  `agreedPriceVnd` = fee − discount; `priceOverridden` stays the owner's manual price only (false
+  with promotions). Allowlist in `src/lib/audit/metadata.ts`; no new action (the family stays
+  `tuition`). The promotion's `times_used` is the database's counter; no promotion audit entry.
+- `enrolOptions`: add `canApplyPromotions: true` for every role that reaches it (owner, branch
+  manager, sales); `canChangePrice` stays owner-only.
+- New error codes (`src/lib/errors.ts`, Vietnamese in the i18n files from the glossary):
+  `enrolments.promotion_unavailable` (409), `enrolments.promotion_used_up` (409),
+  `enrolments.promotions_not_combinable` (409), `enrolments.quote_changed` (409),
+  `enrolments.override_with_promotions` (422).
+
+**Not in 0084 (follow-ups).** `app_registration_form_detail` (0049) does not list the discount
+lines yet (the form shows list and agreed price); itemising them needs a migration, request it
+when the registration form story wants it. `enrolment_discount` policies are PUBLIC with no
+owner-role twin: portal and system definers cannot read lines (0051 note in #111), unchanged.
+Manual discounts and vouchers (week 4) and sibling / early-renewal conditions (#112) are out of
+scope.
 
 ## 5. Open items
 
@@ -5996,9 +6209,9 @@ sessions can see).
 - **Renewal leaving reasons** (`0063`, #127): a fixed `CHECK` list (`renewal_lost_check`), while
   the glossary says the reasons are a tenant setting. Same fix as lead lost reasons if the owner
   wants per-center reasons.
-- **Price decisions with promotions** (`0051`, #111): see "Migrated: leads, lead sources and
-  promotions", follow-up for `enrolment_price_fee_guard`. Until then only the owner records
-  discount lines.
+- **Price decisions with promotions** (`0051`, #111): done in `0084` (§ "Migrated: price
+  decisions with promotions"). Still open: itemised discounts on the registration form
+  (`app_registration_form_detail`), and portal reads of discount lines.
 - **Draft promotions' branch rows** (`0051`): accountants and sales read every `promotion_branch`
   row, drafts' included (promotion id, branch, time; never a name or value). Hiding a draft's
   rows from sales needs the promotion's status in that policy, and a `promotion_branch` policy
