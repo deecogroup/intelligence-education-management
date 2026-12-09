@@ -5012,6 +5012,41 @@ enrolment in the next course marks the renewal renewed (trigger; separate transa
 at 375 and 1280 px: sales record a contact and mark lost from the list; a manager edits the rule on
 the course page; HR gets 403.
 
+### Migrated: finance report exports get their own audit action (issue #270, `drizzle/0070_finance_report_audit.sql`)
+
+Journal idx 62, tag `0070_finance_report_audit` (`when` 1796766000000, after
+`0068_renewal_audit`; snapshot `0070_snapshot.json` chained after `0068_snapshot.json`; 0069 is
+claimed by other work). Follow-up of the #168 review (issue #270 item 1). Drizzle-visible: the
+audit action list (0068's plus `finance_report.exported`). Hand-written: `app_audit_action_category`
+(0068's body plus `finance_report.exported` → `'tuition'`; same signature, IMMUTABLE, grants kept,
+no index uses it).
+
+- **Why.** The "Earned and outstanding" (#168) and "Cash collected" (#167) Excel exports wrote
+  `ledger.exported` and were told apart from the tuition ledger only by `metadata.report`.
+- **Now.** `recordFinanceReportExport` (`src/features/finance-reports/service.ts`) and
+  `recordCashExport` (`cash-service.ts`) write `finance_report.exported`: one entry per exported
+  branch, entity = the branch, `branch_id` set. Metadata allowlist (`src/lib/audit/metadata.ts`):
+  `report` (`earned_outstanding` | `cash_collected`), `month`, `toMonth` (cash only), `rows`,
+  `truncated`, `branchCount`. These keys moved off `ledger.exported`, which is the tuition ledger
+  only again. Entries written before 0070 keep `ledger.exported` with their `report` key (audit
+  history is never rewritten).
+- **Restriction.** Tuition, like `ledger.exported`: `AUDIT_RESTRICTED_ACTIONS` and the database
+  function agree (`tests/db/audit-restricted.test.ts`), so `audit_log_restricted_read` hides the
+  entries from teachers, HR, portal and system contexts.
+- **Rollback.** `drizzle/down/0070_finance_report_audit.sql` refuses while `audit_log` holds a
+  `finance_report.exported` entry, then restores 0068's `app_audit_action_category` and 0068's
+  action list verbatim. No data changes. In tests, `tests/db/rollback-0070.ts` (`ROLLBACK_0070`
+  clears the entries first) is the head of every chain: `ROLLBACK_0068` runs it before 0068's down
+  script and `REAPPLY_0068` re-applies `UP_0070` after `UP_0068` (`tests/db/rollback-0068.ts`);
+  `ROLLBACK_0067` / `REAPPLY_0067` wrap those, `ROLLBACK_0064` / `REAPPLY_0064` use those, and so
+  every older chain rolls back 0070 first and re-applies it last. Tested in
+  `tests/db/finance-report-audit.test.ts`.
+- **Concurrent migration.** Open PR #281 (`0069_commission_statements`) also rewrites the audit
+  action list and `app_audit_action_category`. Whichever of #281 and this one merges second
+  rebuilds its migration from the other: rechain its snapshot and journal entry after the merged
+  one, take the merged list and function body verbatim and add only its own actions, and make its
+  down script restore the merged one's list and function.
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says

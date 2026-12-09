@@ -888,7 +888,7 @@ describe("rollback of 0032 (drizzle/down/0032_payments.sql)", () => {
                 ('payment_schedule', 'payment', 'receipt', 'receipt_counter', 'commission_accrual_job') and relkind = 'r'`)[0].n;
     const r = await ownerRolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, [DOWN_0056, down0048, downSql]);
-      await tx.unsafe(ROLLBACK_0055); // newest first: 0068, 0067, 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055
+      await tx.unsafe(ROLLBACK_0055); // newest first: 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055
       await tx.unsafe(`ALTER TABLE commission_accrual_job NO FORCE ROW LEVEL SECURITY; DELETE FROM commission_accrual_job;
                        ALTER TABLE receipt NO FORCE ROW LEVEL SECURITY; DELETE FROM receipt;
                        ALTER TABLE payment NO FORCE ROW LEVEL SECURITY; DELETE FROM payment;`);
