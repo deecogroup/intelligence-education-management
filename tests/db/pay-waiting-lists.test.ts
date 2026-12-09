@@ -1,5 +1,5 @@
 // Teacher pay and waiting lists (issue #116, drizzle/0087_pay_and_waiting_lists.sql; defaults rows
-// 8, 13, 40, 64, 204-207): who reads and writes pay_rate, payroll_period, pay_statement,
+// 8, 13, 40, 64, 207-210): who reads and writes pay_rate, payroll_period, pay_statement,
 // pay_statement_line and waiting_list_entry, exactly as roles.md says (AC1, AC2, AC4, AC6); a
 // teacher's own approved statements from a branch no longer theirs (AC3, the definers); approved
 // statements and their lines never change, corrections go on a later period (AC5); the guards on
@@ -23,6 +23,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0087, DOWN_0087, REAPPLY_0087, ROLLBACK_0087, UP_0087 } from "./rollback-0087";
 import { REAPPLY_0083, ROLLBACK_0083 } from "./rollback-0083";
 import { REAPPLY_0084, ROLLBACK_0084 } from "./rollback-0084";
+import { REAPPLY_0085, ROLLBACK_0085 } from "./rollback-0085";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -310,7 +311,7 @@ describe("pay and waiting list visibility per role (AC2, AC4, AC6; roles.md)", (
 
 // ===== AC3: own statements from a former branch ===================================================
 
-describe("a teacher's own approved statements from a branch no longer theirs (AC3, defaults row 204)", () => {
+describe("a teacher's own approved statements from a branch no longer theirs (AC3, defaults row 207)", () => {
   it("the app role shows only current branches; app_my_pay_statements / _lines return every branch, own and approved only", async () => {
     const r = await inRollback(ctx("teacher", [B1]), async (tx) => {
       const appRole = await seen(tx); // branch 2 left: its rows are not readable directly
@@ -1038,13 +1039,18 @@ describe("rollback of 0087 (drizzle/down/0087_pay_and_waiting_lists.sql)", () =>
     expect(out.up).toEqual(out.before);
   });
 
-  it("ROLLBACK_0087 clears and rolls back; ROLLBACK_0084 / ROLLBACK_0083 roll 0087 back first and REAPPLY_0084 / REAPPLY_0083 re-apply it last", async () => {
+  it("ROLLBACK_0087 clears and rolls back; ROLLBACK_0085 / ROLLBACK_0084 / ROLLBACK_0083 roll 0087 back first and REAPPLY_0085 / REAPPLY_0084 / REAPPLY_0083 re-apply it last", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
       await tx.unsafe(ROLLBACK_0087);
-      const at0084 = await state(tx);
+      const at0085 = await state(tx);
       await tx.unsafe(REAPPLY_0087);
       const again = await state(tx);
+      await tx.unsafe(ROLLBACK_0085);
+      const at0084 = await state(tx);
+      const [{ n: portal }] = await tx<{ n: number }[]>`select count(*)::int as n from pg_proc where proname = 'app_portal_student_attendance'`;
+      await tx.unsafe(REAPPLY_0085);
+      const again0 = await state(tx);
       await tx.unsafe(ROLLBACK_0084);
       const at0083 = await state(tx);
       const [{ n: fee }] = await tx<{ n: number }[]>`select count(*)::int as n from pg_trigger where tgname = 'enrolment_price_agreed_fee'`;
@@ -1054,11 +1060,14 @@ describe("rollback of 0087 (drizzle/down/0087_pay_and_waiting_lists.sql)", () =>
       const at0082 = await state(tx);
       const [{ fn }] = await tx<{ fn: string }[]>`select prosrc as fn from pg_proc where proname = 'app_commission_enrolment_kind'`;
       await tx.unsafe(REAPPLY_0083);
-      return { before, at0084, again, at0083, fee, again2, at0082, fn, up: await state(tx) };
+      return { before, at0085, again, at0084, portal, again0, at0083, fee, again2, at0082, fn, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
-    expect(out.at0084).toEqual({ tables: 0, fns: 0, policies: 0 });
+    expect(out.at0085).toEqual({ tables: 0, fns: 0, policies: 0 });
     expect(out.again).toEqual(out.before);
+    expect(out.at0084).toEqual({ tables: 0, fns: 0, policies: 0 });
+    expect(out.portal).toBe(0); // 0085's definer: 0085 is rolled back too
+    expect(out.again0).toEqual(out.before);
     expect(out.at0083).toEqual({ tables: 0, fns: 0, policies: 0 });
     expect(out.fee).toBe(0); // 0084's commit check: 0084 is rolled back too
     expect(out.again2).toEqual(out.before);
@@ -1067,7 +1076,11 @@ describe("rollback of 0087 (drizzle/down/0087_pay_and_waiting_lists.sql)", () =>
     expect(out.up).toEqual(out.before);
   });
 
-  it("is chained newest first: ROLLBACK_0084 starts with ROLLBACK_0087 and REAPPLY_0084 ends with REAPPLY_0087", () => {
+  it("is chained newest first: ROLLBACK_0085 starts with ROLLBACK_0087 and REAPPLY_0085 ends with REAPPLY_0087", () => {
+    expect(ROLLBACK_0085.startsWith(`${ROLLBACK_0087}\n`)).toBe(true);
+    expect(REAPPLY_0085.endsWith(`\n${REAPPLY_0087}`)).toBe(true);
+    expect(ROLLBACK_0084.startsWith(`${ROLLBACK_0085}\n`)).toBe(true);
+    expect(REAPPLY_0084.endsWith(`\n${REAPPLY_0085}`)).toBe(true);
     expect(ROLLBACK_0084.startsWith(`${ROLLBACK_0087}\n`)).toBe(true);
     expect(REAPPLY_0084.endsWith(`\n${REAPPLY_0087}`)).toBe(true);
     expect(ROLLBACK_0083.startsWith(`${ROLLBACK_0084}\n`)).toBe(true);

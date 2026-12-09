@@ -6,9 +6,10 @@
  * and adds makeup_credit_withheld, so it is rolled back first, as `pnpm db:rollback` would (newest
  * first). Journal idx 68, after 0079_promotions; 0083 (commission new/renewal tie-break, #290;
  * tests/db/rollback-0083.ts, idx 69), 0084 (price decisions with promotions, #111;
- * tests/db/rollback-0084.ts, idx 70) and 0087 (pay and waiting lists, #116; idx 71) are newer, so
- * ROLLBACK_0082 runs ROLLBACK_0083 first (which rolls 0087, then 0084 back before 0083) and
- * REAPPLY_0082 re-applies REAPPLY_0083 (0083, then 0084, then 0087) after
+ * tests/db/rollback-0084.ts, idx 70), 0085 (portal attendance, #133; idx 71) and 0087 (pay and
+ * waiting lists, #116; idx 72) are newer, so ROLLBACK_0082 runs ROLLBACK_0083 first (which rolls
+ * 0087, 0085, then 0084 back before 0083) and REAPPLY_0082 re-applies REAPPLY_0083 (0083, then
+ * 0084, 0085, then 0087) after
  * UP_0082 (neither touches 0082's objects, so a test may still run DOWN_0082 / UP_0082 on their own). Its down script
  * restores 0079's list and function and 0063's functions verbatim: ROLLBACK_0079
  * (tests/db/rollback-0079.ts) runs ROLLBACK_0082 first and REAPPLY_0079 re-applies REAPPLY_0082 after

@@ -21,6 +21,7 @@ import { REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
 import { REAPPLY_0082, ROLLBACK_0082 } from "./rollback-0082";
 import { DOWN_0083, REAPPLY_0083, ROLLBACK_0083, UP_0083 } from "./rollback-0083";
 import { DOWN_0084, REAPPLY_0084, ROLLBACK_0084, UP_0084 } from "./rollback-0084";
+import { DOWN_0085, REAPPLY_0085, ROLLBACK_0085, UP_0085 } from "./rollback-0085";
 import { REAPPLY_0087, ROLLBACK_0087 } from "./rollback-0087";
 
 const [A] = SEED_TENANTS;
@@ -465,9 +466,9 @@ describe("rollback of 0084 (drizzle/down/0084_promotion_price_decisions.sql)", (
   it("restores 0021's and 0051's guards and drops the commit check; the up file restores 0084", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await tx.unsafe(ROLLBACK_0084); // 0087 first (#116); the seed's discounted prices are the owner's
+      await tx.unsafe(ROLLBACK_0084); // 0087 (#116) and 0085 (#133) first; the seed's discounted prices are the owner's
       const down = await state(tx);
-      await tx.unsafe(REAPPLY_0084);
+      await tx.unsafe(REAPPLY_0084); // 0084, then 0085 (#133) and 0087 (#116), which ROLLBACK_0084 rolled back first
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -483,10 +484,13 @@ describe("rollback of 0084 (drizzle/down/0084_promotion_price_decisions.sql)", (
   });
 
   it("is rolled back first by ROLLBACK_0083 / ROLLBACK_0082 (newest first) and re-applied last by REAPPLY_0083 / REAPPLY_0082", () => {
-    // 0084 (idx 70) is newer than 0083 (idx 69, #290) and older than 0087 (idx 71, #116): 0087 down,
-    // 0084 down, then 0083 down; 0083 up, 0084 up, then 0087 up.
-    expect(ROLLBACK_0084).toBe(`${ROLLBACK_0087}\n${DOWN_0084}`);
-    expect(REAPPLY_0084).toBe(`${UP_0084}\n${REAPPLY_0087}`);
+    // 0084 (idx 70) is newer than 0083 (idx 69, #290), 0085 (idx 71, #133) newer than 0084 and 0087
+    // (idx 72, #116) newer than 0085: 0087 down, 0085 down, 0084 down, then 0083 down; 0083 up,
+    // 0084 up, 0085 up, then 0087 up.
+    expect(ROLLBACK_0085).toBe(`${ROLLBACK_0087}\n${DOWN_0085}`);
+    expect(REAPPLY_0085).toBe(`${UP_0085}\n${REAPPLY_0087}`);
+    expect(ROLLBACK_0084).toBe(`${ROLLBACK_0085}\n${DOWN_0084}`);
+    expect(REAPPLY_0084).toBe(`${UP_0084}\n${REAPPLY_0085}`);
     expect(ROLLBACK_0083).toBe(`${ROLLBACK_0084}\n${DOWN_0083}`);
     expect(REAPPLY_0083).toBe(`${UP_0083}\n${REAPPLY_0084}`);
     expect(ROLLBACK_0082.startsWith(`${ROLLBACK_0083}\n`)).toBe(true);
