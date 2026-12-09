@@ -1356,6 +1356,10 @@ describe("SECURITY DEFINER inventory", () => {
       // 0032, replaced by 0038, 0041 and 0048 (#87: no payment_voided request for an imported payment).
       "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
+      // 0063 (#115 review): trigger refusing a status change or delete of an attendance mark a live or
+      // used make-up credit stands on; reads makeup_credit through its owner-role twin (teachers
+      // correct marks); refuses or not, returns nothing. Not executable by the app.
+      "attendance_makeup_credit_guard()",
       "class_session_busy_sync()",
       // 0051_leads_promotions (#75): a discount line's checks raise the promotion's usage count
       // (no app grant on times_used), and its removal gives the use back.

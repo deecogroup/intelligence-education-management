@@ -438,7 +438,8 @@ export const RENEWAL_LOST_REASONS = ["finished", "moved", "unhappy", "price", "s
 export type RenewalLostReason = (typeof RENEWAL_LOST_REASONS)[number];
 /**
  * Make-up credit lifecycle (spec 01, migration 0063): `available` -> `scheduled` -> `used`, or
- * `expired` (from available or scheduled; counts as a used session). A scheduled credit may go
+ * `expired` (from available or scheduled; counts as a used session while its missed session is
+ * still marked excused and not cancelled). A scheduled credit may go
  * back to `available` (slot cancelled, or the student was absent at the make-up). `used` and
  * `expired` are final. Allowed moves: app_makeup_credit_transition_ok(from, to).
  */
@@ -2142,6 +2143,12 @@ export const renewal = pgTable(
     lostAt: timestamp("lost_at", { withTimezone: true }),
     lostBy: uuid("lost_by"),
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    /**
+     * Last time staff (owner or branch manager) reopened it from renewed or lost; stamped by
+     * renewal_guard. The renewal sync then links it only to an enrolment saved after this moment,
+     * so an enrolment staff unlinked is not linked again.
+     */
+    reopenedAt: timestamp("reopened_at", { withTimezone: true }),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -5439,6 +5446,8 @@ export const commissionLine = pgTable(
  * sales) and the `system` actor; inserted by the owner, branch managers and the `system` actor;
  * scheduled by them and sales. Status moves only along the lifecycle (makeup_credit_guard with
  * app_makeup_credit_transition_ok). HR and teachers read nothing (teachers see the roster tag).
+ * While a credit is available, scheduled or used, the attendance mark it stands on does not
+ * change or go (attendance_makeup_credit_guard); a manager expires the credit first.
  */
 export const makeupCredit = pgTable(
   "makeup_credit",
@@ -5545,7 +5554,9 @@ export const makeupCredit = pgTable(
  * class. Branch-scoped (the student's branch when entered). Read by the student-records roles and
  * by teachers for students of the classes they teach (defaults row 23); written by the owner and
  * branch managers, sales (placement only) and the teachers of the class (class tests of students
- * on its roster). `entered_by` is stamped. Scores are exact decimals (not money).
+ * on its roster, never a placement); a teacher or salesperson changes or deletes only what they
+ * entered (app_can_change_assessment). `entered_by` is stamped. Scores are exact decimals (not
+ * money).
  */
 export const assessment = pgTable(
   "assessment",

@@ -142,6 +142,7 @@ CREATE TABLE "renewal" (
 	"lost_at" timestamp with time zone,
 	"lost_by" uuid,
 	"closed_at" timestamp with time zone,
+	"reopened_at" timestamp with time zone,
 	"version" integer DEFAULT 1 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -262,8 +263,9 @@ CREATE INDEX "follow_up_task_tenant_renewal_idx" ON "follow_up_task" USING btree
 --
 -- Rollback: drizzle/down/0063_student_care_renewals.sql. It refuses while any row of the six new
 -- tables exists (renewals backfilled from older renewal tasks included), restores verbatim the
--- 0050 versions of follow_up_task_guard and of the follow_up_task SELECT/UPDATE policies, and
--- drops everything else this migration adds.
+-- 0050 versions of follow_up_task_guard and of the follow_up_task SELECT/UPDATE policies, the 0052
+-- app_earned_tuition_inputs and the 0051 app_import_used_records, and drops everything else this
+-- migration adds (attendance_makeup_credit_guard on attendance included).
 
 -- ===== 1. Older renewal tasks get a renewal ====================================================
 -- Since 0050 staff could insert follow_up_task rows of kind 'renewal' without any renewal record
@@ -273,7 +275,9 @@ CREATE INDEX "follow_up_task_tenant_renewal_idx" ON "follow_up_task" USING btree
 -- not known and recorded as days_before_end; the credited salesperson is the enrolment's. RLS is
 -- forced on follow_up_task and enrolment, so it is lifted for the owner in this transaction only
 -- (as 0052, 0060); the new tables have no RLS yet. follow_up_task_guard (0050) refuses any change
--- to a done or closed task, so it is disabled for the one backfill UPDATE.
+-- to a done or closed task, so it is disabled for the one backfill UPDATE, which also closes the
+-- open tasks of a renewal created 'closed' (as app_renewal_close_tasks would; closed_at stamped
+-- here because the guard is off).
 ALTER TABLE "follow_up_task" NO FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE "enrolment" NO FORCE ROW LEVEL SECURITY;
@@ -290,7 +294,10 @@ SELECT t.tenant_id, t.branch_id, t.enrolment_id, t.student_id, min(t.due_on), 'd
 --> statement-breakpoint
 ALTER TABLE "follow_up_task" DISABLE TRIGGER follow_up_task_guard;
 --> statement-breakpoint
-UPDATE follow_up_task t SET renewal_id = r.id
+UPDATE follow_up_task t
+   SET renewal_id = r.id,
+       status = CASE WHEN r.status = 'closed' AND t.status = 'open' THEN 'closed' ELSE t.status END,
+       closed_at = CASE WHEN r.status = 'closed' AND t.status = 'open' THEN now() ELSE t.closed_at END
   FROM renewal r
  WHERE t.kind = 'renewal' AND r.tenant_id = t.tenant_id AND r.enrolment_id = t.enrolment_id;
 --> statement-breakpoint
@@ -354,12 +361,24 @@ GRANT SELECT, INSERT, DELETE ON renewal_rule TO iem_app;
 --> statement-breakpoint
 GRANT UPDATE (days_before_end, sessions_left_threshold, next_course_id, version, updated_at) ON renewal_rule TO iem_app;
 --> statement-breakpoint
--- Stamps the last writer. The course and branch never change (no UPDATE grant on them).
+-- Stamps the last writer. The course and branch never change (no UPDATE grant on them). The next
+-- course is offered at the rule's branch (course_branch), since the renewing enrolment is made
+-- there: else 23514 renewal_rule_next_course_branch. Checked when it is set, not by a foreign key,
+-- so the owner can still stop offering that course at the branch later (the courses page deletes
+-- the course_branch row); the rule then keeps naming it until a manager changes it.
 CREATE FUNCTION renewal_rule_stamp() RETURNS trigger
   LANGUAGE plpgsql
   SET search_path = pg_catalog, public, pg_temp
   AS $$
 BEGIN
+  IF NEW.next_course_id IS NOT NULL
+     AND (TG_OP = 'INSERT' OR NEW.next_course_id IS DISTINCT FROM OLD.next_course_id)
+     AND NOT EXISTS (SELECT 1 FROM public.course_branch cb
+                      WHERE cb.tenant_id = NEW.tenant_id AND cb.course_id = NEW.next_course_id
+                        AND cb.branch_id = NEW.branch_id) THEN
+    RAISE EXCEPTION 'the next course is offered at the rule''s branch'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'renewal_rule_next_course_branch';
+  END IF;
   NEW.updated_by := public.app_current_user_id();
   RETURN NEW;
 END
@@ -451,7 +470,12 @@ GRANT EXECUTE ON FUNCTION app_renewal_assignable(uuid, uuid) TO iem_app;
 --   renewal_close_role).
 -- * lost or renewed -> open again: the owner or a branch manager, or a definer (the sync reopens a
 --   renewal whose renewing enrolment was cancelled) (42501 renewal_reopen_role); the lost or
---   renewed fields are cleared.
+--   renewed fields are cleared. A reopening by staff stamps reopened_at (kept otherwise; NULL on
+--   insert): the sync's re-match (app_renewal_sync step 4) then considers only enrolments created
+--   after it, so an enrolment staff unlinked is not linked again.
+-- * next_course_id, when staff change it, is a course offered at the renewal's branch (23514
+--   renewal_next_course_branch). Not checked on insert: the sync copies the rule's next course,
+--   checked when the rule was saved (renewal_rule_stamp).
 -- * Anything else (e.g. lost -> renewed, or another renewing enrolment while renewed) is 23514
 --   renewal_transition.
 -- * The credited salesperson is changed by the owner or a branch manager only (42501
@@ -485,6 +509,7 @@ BEGIN
     NEW.lost_note := NULL;
     NEW.lost_at := NULL;
     NEW.lost_by := NULL;
+    NEW.reopened_at := NULL;
     IF NEW.status = 'renewed' THEN
       NEW.renewed_at := pg_catalog.now();
     ELSIF NEW.status = 'closed' THEN
@@ -511,6 +536,14 @@ BEGIN
   IF OLD.status = 'closed' THEN
     RAISE EXCEPTION 'a closed renewal does not change'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'renewal_final';
+  END IF;
+  NEW.reopened_at := OLD.reopened_at;
+  IF NEW.next_course_id IS NOT NULL AND NEW.next_course_id IS DISTINCT FROM OLD.next_course_id
+     AND NOT EXISTS (SELECT 1 FROM public.course_branch cb
+                      WHERE cb.tenant_id = NEW.tenant_id AND cb.course_id = NEW.next_course_id
+                        AND cb.branch_id = NEW.branch_id) THEN
+    RAISE EXCEPTION 'the next course is offered at the renewal''s branch'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'renewal_next_course_branch';
   END IF;
 
   IF NEW.reminders_sent IS DISTINCT FROM OLD.reminders_sent OR NEW.last_reminded_at IS DISTINCT FROM OLD.last_reminded_at THEN
@@ -579,6 +612,9 @@ BEGIN
       NEW.lost_note := NULL;
       NEW.lost_at := NULL;
       NEW.lost_by := NULL;
+      IF NOT v_definer THEN
+        NEW.reopened_at := pg_catalog.now();
+      END IF;
     ELSE
       RAISE EXCEPTION 'renewal status % cannot become %', OLD.status, NEW.status
         USING ERRCODE = 'check_violation', CONSTRAINT = 'renewal_transition';
@@ -777,9 +813,15 @@ $$;
 -- staff change. Rule: the enrolment is still there, not cancelled, saved by staff (source
 -- 'manual'; imports are history and may be undone), not a transfer target; the renewal is open,
 -- of the same student at the same branch, for an earlier enrolment, and names this course as its
--- next course or names none. One renewal per new enrolment (next-course matches first, then the
--- oldest). A refusal (check or privilege) only leaves the renewal open with a warning: saving an
--- enrolment never fails because of renewal bookkeeping (the sync or staff fix it).
+-- next course or names none, and was not reopened by staff after this enrolment was created
+-- (reopened_at). One renewal per new enrolment (next-course matches first, then the oldest). A
+-- refusal by renewal_guard or row security (check_violation or insufficient_privilege) only
+-- leaves the renewal open with a warning, so those refusals never undo the enrolment; the daily
+-- sync's re-match (app_renewal_sync step 4) or staff link it later. Other errors (e.g. a lock
+-- timeout) still fail the commit, as for any constraint trigger.
+-- Takes the renewal sync's per-tenant advisory lock ('renewal_sync:' || tenant) before it looks
+-- for the renewal, so a sync running at the same time either has committed the renewal (seen
+-- here) or starts after this commit (its step 3 then sees this enrolment).
 -- Tests that roll back must run SET CONSTRAINTS enrolment_renewal_match IMMEDIATE to see it.
 CREATE FUNCTION app_renewal_match_enrolment() RETURNS trigger
   LANGUAGE plpgsql
@@ -793,12 +835,14 @@ BEGIN
   IF NOT FOUND OR e.status = 'cancelled' OR e.source <> 'manual' OR public.app_enrolment_is_transfer_target(e.id) THEN
     RETURN NULL;
   END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('renewal_sync:' || e.tenant_id::text, 0));
   SELECT r.id INTO v_renewal
     FROM public.renewal r
     JOIN public.enrolment o ON o.tenant_id = r.tenant_id AND o.id = r.enrolment_id
    WHERE r.tenant_id = e.tenant_id AND r.branch_id = e.branch_id AND r.student_id = e.student_id
      AND r.enrolment_id <> e.id AND r.status IN ('due', 'reminded')
      AND (r.next_course_id IS NULL OR r.next_course_id = e.course_id)
+     AND (r.reopened_at IS NULL OR e.created_at > r.reopened_at)
      AND (o.start_date, o.created_at, o.id) < (e.start_date, e.created_at, e.id)
    ORDER BY (r.next_course_id IS NULL), r.due_on, r.id
    LIMIT 1;
@@ -825,13 +869,20 @@ CREATE CONSTRAINT TRIGGER enrolment_renewal_match AFTER INSERT ON enrolment
 -- ===== 7. Sessions left and the renewal sync (#127 AC2, AC3) ===================================
 -- app_enrolment_sessions_left(ids): per enrolment, sessions bought, used and left. Used = the
 -- enrolment's attendance marked present, late or absent (on any roster place of it, make-up places
--- included) on sessions not cancelled + its expired make-up credits of kind 'excused' (spec 01: an
--- expired credit counts as a used session; an 'exception' credit stands for an unexcused absence,
--- which already counts, so it is not added twice); an excused absence with a live credit is not
--- used. Same rule as app_earned_tuition_inputs (below). Left = greatest(0, bought - used); NULL for
--- courses sold by months. Invoker (the caller's row security): the student-records roles and the
--- system actor (inside a definer); anyone else 42501 sessions_left_role, since a teacher or HR
--- would get a wrong count from rows they cannot see. Not capped: the list pages its ids.
+-- included) on sessions not cancelled + its expired make-up credits whose missed session is still
+-- marked excused, through a place of the same enrolment, and not cancelled (spec 01: an expired
+-- credit counts as a used session). The count keys on that attendance mark, not on the credit's
+-- kind, so each missed session counts at most once whatever happened later: corrected to present
+-- (already in the first count), absent (idem; an 'exception' credit stands on an absent mark, row
+-- 157) or the session cancelled (not used at all). An excused absence with a live credit is not
+-- used. Same rule as app_earned_tuition_inputs (below). Bought = the enrolment's sessions
+-- purchased, else the course's session count (an enrolment saved or imported without it, as
+-- app_earned_tuition_inputs does); NULL for courses sold by months. Left = greatest(0, bought -
+-- used), NULL for courses sold by months. Invoker (the caller's row security): the
+-- student-records roles, or the system actor inside a definer (current_user iem_owner, where
+-- attendance_owner_select admits it); anyone else, including a direct system call through the app
+-- role (which reads no attendance), 42501 sessions_left_role, since they would get a wrong count
+-- from rows they cannot see. Not capped: the list pages its ids.
 CREATE FUNCTION app_enrolment_sessions_left(p_enrolment_ids uuid[])
   RETURNS TABLE (enrolment_id uuid, sessions_purchased integer, sessions_used integer, sessions_left integer)
   LANGUAGE plpgsql STABLE
@@ -839,23 +890,32 @@ CREATE FUNCTION app_enrolment_sessions_left(p_enrolment_ids uuid[])
   AS $$
 #variable_conflict use_column
 BEGIN
-  IF NOT (public.app_can_see_student_records() OR coalesce(public.app_current_actor_type() = 'system', false)) THEN
+  IF NOT (public.app_can_see_student_records()
+          OR (coalesce(public.app_current_actor_type() = 'system', false) AND current_user = 'iem_owner')) THEN
     RAISE EXCEPTION 'sessions left are read by the student-records roles'
       USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'sessions_left_role';
   END IF;
   RETURN QUERY
   SELECT u.id, u.bought, u.used,
          CASE WHEN u.bought IS NULL THEN NULL ELSE GREATEST(0, u.bought - u.used) END
-    FROM (SELECT e.id, e.sessions_purchased::integer AS bought,
+    FROM (SELECT e.id,
+                 CASE WHEN c.billing_unit = 'sessions'
+                      THEN coalesce(e.sessions_purchased::integer, c.session_count::integer) END AS bought,
                  ((SELECT count(*) FROM public.attendance a
                      JOIN public.class_enrolment ce ON ce.tenant_id = a.tenant_id AND ce.id = a.class_enrolment_id
                      JOIN public.class_session cs ON cs.tenant_id = a.tenant_id AND cs.id = a.class_session_id
                     WHERE ce.tenant_id = e.tenant_id AND ce.enrolment_id = e.id
                       AND a.status IN ('present', 'late', 'absent') AND cs.status <> 'cancelled')
                   + (SELECT count(*) FROM public.makeup_credit m
-                      WHERE m.tenant_id = e.tenant_id AND m.enrolment_id = e.id
-                        AND m.status = 'expired' AND m.kind = 'excused'))::integer AS used
+                      WHERE m.tenant_id = e.tenant_id AND m.enrolment_id = e.id AND m.status = 'expired'
+                        AND EXISTS (SELECT 1 FROM public.attendance a
+                                      JOIN public.class_enrolment ce ON ce.tenant_id = a.tenant_id AND ce.id = a.class_enrolment_id
+                                      JOIN public.class_session cs ON cs.tenant_id = a.tenant_id AND cs.id = a.class_session_id
+                                     WHERE a.tenant_id = m.tenant_id AND a.class_session_id = m.missed_class_session_id
+                                       AND ce.enrolment_id = m.enrolment_id AND a.status = 'excused'
+                                       AND cs.status <> 'cancelled')))::integer AS used
             FROM public.enrolment e
+            JOIN public.course c ON c.tenant_id = e.tenant_id AND c.id = e.course_id
            WHERE e.tenant_id = public.app_current_tenant_id() AND e.id = ANY (p_enrolment_ids)) u;
 END
 $$;
@@ -876,8 +936,15 @@ GRANT EXECUTE ON FUNCTION app_enrolment_sessions_left(uuid[]) TO iem_app;
 --    date, else start + the course's months - 1 day; or sessions left <= sessions_left_threshold),
 --    gets a renewal due as of least(as_of, today), with the rule's next course and the enrolment's
 --    salesperson ('created'). A student who already enrolled again (as the match trigger would
---    count it) gets it as 'renewed' at once ('renewed');
--- 4. every open renewal without an open or done task gets a renewal task due that day, assigned
+--    count it, with an enrolment that renews no other renewal) gets it as 'renewed' at once
+--    ('renewed');
+-- 4. every open renewal for which such an enrolment exists becomes 'renewed' ('renewed'): the
+--    same match as step 3 and the trigger (one renewal per enrolment, next-course renewals first,
+--    then by due date), limited to enrolments created after a reopening by staff (reopened_at).
+--    It catches an enrolment saved while this sync was creating the renewal (the trigger's
+--    advisory lock makes that rare), one whose trigger was refused, and a renewal reopened by the
+--    sync in step 2 when another later enrolment exists;
+-- 5. every open renewal without an open or done task gets a renewal task due that day, assigned
 --    to the credited salesperson when app_renewal_assignable() accepts them, else to the first
 --    active branch manager of the branch (by id), else unassigned ('task'; follow_up_task_id set).
 -- Returns one row per change for the job's audit entries (follow_up_task.created for 'task').
@@ -973,6 +1040,8 @@ BEGIN
            AND (d.next_course_id IS NULL OR o.course_id = d.next_course_id)
            AND (o.start_date, o.created_at, o.id) > (d.start_date, d.created_at, d.id)
            AND NOT public.app_enrolment_is_transfer_target(o.id)
+           AND NOT EXISTS (SELECT 1 FROM public.renewal x
+                            WHERE x.tenant_id = v_tenant AND x.renewed_enrolment_id = o.id)
          ORDER BY o.start_date, o.created_at, o.id
          LIMIT 1) n ON true
      WHERE d.reason IS NOT NULL
@@ -982,7 +1051,36 @@ BEGIN
   SELECT c.id, NULL::uuid, c.enrolment_id, c.branch_id, CASE WHEN c.status = 'renewed' THEN 'renewed' ELSE 'created' END
     FROM created c;
 
-  -- 4. Tasks for open renewals without an open or done one.
+  -- 4. Open renewals whose student enrolled again (the match the trigger makes, re-run).
+  RETURN QUERY
+  WITH cand AS (
+    SELECT r.id AS rid, n.id AS nid, (r.next_course_id IS NULL) AS any_course, r.due_on
+      FROM public.renewal r
+      JOIN public.enrolment d ON d.tenant_id = r.tenant_id AND d.id = r.enrolment_id
+      CROSS JOIN LATERAL (
+        SELECT o.id FROM public.enrolment o
+         WHERE o.tenant_id = v_tenant AND o.branch_id = r.branch_id AND o.student_id = r.student_id
+           AND o.id <> r.enrolment_id AND o.status <> 'cancelled' AND o.source = 'manual'
+           AND (r.next_course_id IS NULL OR o.course_id = r.next_course_id)
+           AND (r.reopened_at IS NULL OR o.created_at > r.reopened_at)
+           AND (o.start_date, o.created_at, o.id) > (d.start_date, d.created_at, d.id)
+           AND NOT public.app_enrolment_is_transfer_target(o.id)
+           AND NOT EXISTS (SELECT 1 FROM public.renewal x
+                            WHERE x.tenant_id = v_tenant AND x.renewed_enrolment_id = o.id)
+         ORDER BY o.start_date, o.created_at, o.id
+         LIMIT 1) n
+     WHERE r.tenant_id = v_tenant AND r.status IN ('due', 'reminded') AND public.app_can_write_renewal(r.branch_id)
+  ), pick AS (
+    SELECT DISTINCT ON (c.nid) c.rid, c.nid FROM cand c ORDER BY c.nid, c.any_course, c.due_on, c.rid
+  ), matched AS (
+    UPDATE public.renewal r SET status = 'renewed', renewed_enrolment_id = p.nid
+      FROM pick p
+     WHERE r.tenant_id = v_tenant AND r.id = p.rid
+    RETURNING r.id, r.enrolment_id, r.branch_id
+  )
+  SELECT m.id, NULL::uuid, m.enrolment_id, m.branch_id, 'renewed' FROM matched m;
+
+  -- 5. Tasks for open renewals without an open or done one.
   RETURN QUERY
   WITH task AS (
     INSERT INTO public.follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, renewal_id,
@@ -1018,17 +1116,23 @@ GRANT EXECUTE ON FUNCTION app_renewal_sync(date) TO iem_app;
 -- tuition counts expired credits) and the system actor; inserted by the owner, branch managers
 -- (exceptions) and the system actor; updated (scheduling, expiry, use) by them and sales. HR and
 -- teachers nothing (defaults rows 23, 42; teachers see the roster tag only). No DELETE.
--- Not TO iem_app: the definers #125/#126 add (credits from saved attendance, "used" when the
--- make-up is attended) are bound by the same rules in their caller's context unless that story's
--- migration adds owner-role twins, reviewed by the architect.
+-- INSERT/UPDATE not TO iem_app: the definers #125/#126 add (credits from saved attendance, "used"
+-- when the make-up is attended) are bound by the same rules in their caller's context unless that
+-- story's migration adds owner-role twins, reviewed by the architect. SELECT is TO iem_app, with an
+-- owner-role twin that also admits a teacher, so attendance_makeup_credit_guard (a definer run when
+-- a teacher corrects a mark) sees the credits standing on the mark; it answers yes or no only.
 ALTER TABLE "makeup_credit" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 CREATE POLICY tenant_branch_isolation ON makeup_credit
   USING (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id))
   WITH CHECK (tenant_id = app_current_tenant_id() AND app_branch_allowed(branch_id));
 --> statement-breakpoint
-CREATE POLICY makeup_credit_select ON makeup_credit AS RESTRICTIVE FOR SELECT
+CREATE POLICY makeup_credit_select ON makeup_credit AS RESTRICTIVE FOR SELECT TO iem_app
   USING (app_can_see_student_records() OR coalesce(app_current_actor_type() = 'system', false));
+--> statement-breakpoint
+CREATE POLICY makeup_credit_owner_select ON makeup_credit AS RESTRICTIVE FOR SELECT TO iem_owner
+  USING (app_can_see_student_records() OR coalesce(app_current_actor_type() = 'system', false)
+         OR coalesce(app_current_role() = 'teacher', false));
 --> statement-breakpoint
 CREATE POLICY makeup_credit_insert ON makeup_credit AS RESTRICTIVE FOR INSERT
   WITH CHECK (coalesce(app_current_actor_type() = 'system', false)
@@ -1074,6 +1178,8 @@ GRANT EXECUTE ON FUNCTION app_makeup_credit_transition_ok(text, text) TO iem_app
 -- * Stamps: scheduled_at/by when (re)scheduled, cleared when back to available; used_at;
 --   expired_at (an expired credit loses its slot).
 -- * The make-up session is not cancelled (23514 makeup_credit_session_cancelled).
+-- * expires_at, when set (insert) or changed, is not before the missed session's start (23514
+--   makeup_credit_expires_before_session).
 CREATE FUNCTION makeup_credit_guard() RETURNS trigger
   LANGUAGE plpgsql
   SET search_path = pg_catalog, public, pg_temp
@@ -1084,6 +1190,13 @@ DECLARE
   v_definer boolean := current_user = 'iem_owner';
   v_manager boolean := coalesce(v_role IN ('owner', 'branch_manager'), false);
 BEGIN
+  IF NEW.expires_at IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.expires_at IS DISTINCT FROM OLD.expires_at)
+     AND EXISTS (SELECT 1 FROM public.class_session s
+                  WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.missed_class_session_id
+                    AND NEW.expires_at < s.starts_at) THEN
+    RAISE EXCEPTION 'a make-up credit does not expire before the session it makes up for'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'makeup_credit_expires_before_session';
+  END IF;
   IF TG_OP = 'INSERT' THEN
     IF NEW.status IS DISTINCT FROM 'available' THEN
       RAISE EXCEPTION 'a make-up credit starts available'
@@ -1176,22 +1289,29 @@ CREATE TRIGGER makeup_credit_guard BEFORE INSERT OR UPDATE ON makeup_credit
   FOR EACH ROW EXECUTE FUNCTION makeup_credit_guard();
 --> statement-breakpoint
 -- makeup_credit_missed (AFTER INSERT, so row security refuses another branch first): the student
--- was on the missed session's roster through this enrolment and marked excused (an excused credit)
--- or absent or excused (an exception); else 23514 makeup_credit_not_missed. The attendance is read
--- with the writer's rights: the owner and branch managers read it; the system actor only inside a
--- definer (attendance_owner_select admits it, 0033), so a job creates credits through #125's
--- definer, not by a direct insert.
+-- was on the missed session's roster through this enrolment, the session is not cancelled, and
+-- the mark is 'excused' for an excused credit or 'absent' for an exception (an excused absence
+-- earns an excused credit, never an exception: row 157); else 23514 makeup_credit_not_missed. The
+-- attendance is read with the writer's rights: the owner and branch managers read it; the system
+-- actor only inside a definer (attendance_owner_select admits it, 0033), so a job creates credits
+-- through #125's definer, not by a direct insert. It first takes the advisory lock
+-- 'makeup_mark:' || tenant || ':' || session || ':' || student that attendance_makeup_credit_guard
+-- takes too, so a mark corrected at the same time is either seen here or sees this credit.
 CREATE FUNCTION makeup_credit_missed() RETURNS trigger
   LANGUAGE plpgsql
   SET search_path = pg_catalog, public, pg_temp
   AS $$
 BEGIN
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'makeup_mark:' || NEW.tenant_id::text || ':' || NEW.missed_class_session_id::text || ':' || NEW.student_id::text, 0));
   IF NOT EXISTS (SELECT 1 FROM public.attendance a
                    JOIN public.class_enrolment ce ON ce.tenant_id = a.tenant_id AND ce.id = a.class_enrolment_id
+                   JOIN public.class_session cs ON cs.tenant_id = a.tenant_id AND cs.id = a.class_session_id
                   WHERE a.tenant_id = NEW.tenant_id AND a.class_session_id = NEW.missed_class_session_id
                     AND a.student_id = NEW.student_id AND ce.enrolment_id = NEW.enrolment_id
-                    AND (a.status = 'excused' OR (NEW.kind = 'exception' AND a.status = 'absent'))) THEN
-    RAISE EXCEPTION 'the student missed this session through this enrolment (excused, or absent for an exception)'
+                    AND cs.status <> 'cancelled'
+                    AND a.status = CASE NEW.kind WHEN 'exception' THEN 'absent' ELSE 'excused' END) THEN
+    RAISE EXCEPTION 'the student missed this session through this enrolment (excused for an excused credit, absent for an exception)'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'makeup_credit_not_missed';
   END IF;
   RETURN NULL;
@@ -1205,6 +1325,46 @@ CREATE TRIGGER makeup_credit_missed AFTER INSERT ON makeup_credit
 --> statement-breakpoint
 CREATE TRIGGER makeup_credit_touch_updated_at BEFORE UPDATE ON makeup_credit
   FOR EACH ROW EXECUTE FUNCTION app_touch_updated_at();
+--> statement-breakpoint
+-- attendance_makeup_credit_guard (BEFORE UPDATE OF status, BEFORE DELETE on attendance): the mark
+-- a make-up credit stands on (same tenant, session and student) does not change status and is not
+-- deleted while that credit is available, scheduled or used (23514 attendance_makeup_credit).
+-- Otherwise a student would keep a make-up for a session they attended, or have made one up for
+-- it. To correct such a mark, a manager first expires the credit (an expired credit counts as a
+-- used session only while its mark is still 'excused', so the correction is then counted once).
+-- Expired credits do not block. A delete cascading from another (attendance's only cascading
+-- foreign key is the tenant's: offboarding, the seed) is not checked. SECURITY DEFINER: the teacher who corrects a mark cannot read
+-- makeup_credit through the app role (makeup_credit_owner_select admits them; tenant and branch
+-- policies still apply); it answers by refusing or not. Same advisory lock as
+-- makeup_credit_missed, so a credit created at the same time is seen.
+CREATE FUNCTION attendance_makeup_credit_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.status IS NOT DISTINCT FROM OLD.status THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'DELETE' AND pg_catalog.pg_trigger_depth() > 1 THEN
+    RETURN OLD; -- a cascade: the only one onto attendance is the tenant's own deletion
+  END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'makeup_mark:' || OLD.tenant_id::text || ':' || OLD.class_session_id::text || ':' || OLD.student_id::text, 0));
+  IF EXISTS (SELECT 1 FROM public.makeup_credit m
+              WHERE m.tenant_id = OLD.tenant_id AND m.missed_class_session_id = OLD.class_session_id
+                AND m.student_id = OLD.student_id AND m.status IN ('available', 'scheduled', 'used')) THEN
+    RAISE EXCEPTION 'this mark has a make-up credit; expire the credit before changing the mark'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'attendance_makeup_credit';
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION attendance_makeup_credit_guard() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER attendance_makeup_credit_guard BEFORE UPDATE OF status OR DELETE ON attendance
+  FOR EACH ROW EXECUTE FUNCTION attendance_makeup_credit_guard();
 --> statement-breakpoint
 
 -- ===== 8b. Earned tuition counts expired make-up credits (#124 contract, 0052) =================
@@ -1300,20 +1460,31 @@ BEGIN
        AND (ev.end_on IS NULL OR s.local_day < ev.end_on)
      GROUP BY ce.enrolment_id
   ),
-  -- Expired make-up credits (defaults rows 5, 29): kind 'excused' only (an 'exception' credit
-  -- stands for an unexcused absence, already in att), dated by the earlier of the planned expiry
-  -- and the moment it was marked expired, in the tenant calendar. The credit is at the
-  -- enrolment's branch (makeup_credit_enrolment_fk), so a home-branch-only caller sees it.
+  -- Expired make-up credits (defaults rows 5, 29, 157): counted only while the missed session is
+  -- still marked 'excused' through a place of the same enrolment and is not cancelled, whatever
+  -- the credit's kind, so a missed session is in att or here, never both and never neither
+  -- (same rule as app_enrolment_sessions_left). Dated by expired_at, the moment it was marked
+  -- expired, in the tenant calendar: never earlier than that, so a late expiry job does not move
+  -- earned tuition into a month already reported (a credit planned to expire on the last day of a
+  -- month and marked the next day counts in the next month). The credit and its missed session are
+  -- at the enrolment's branch (makeup_credit_enrolment_fk, makeup_credit_missed_session_fk), so a
+  -- home-branch-only caller sees both.
   ex AS (
     SELECT mc.enrolment_id,
            pg_catalog.count(*) FILTER (WHERE x.local_day <= v_open)::integer AS expired_open,
            pg_catalog.count(*)::integer AS expired_close
       FROM public.makeup_credit mc
-      CROSS JOIN LATERAL (SELECT (LEAST(mc.expires_at, mc.expired_at) AT TIME ZONE v_tz)::date AS local_day) x
+      CROSS JOIN LATERAL (SELECT (mc.expired_at AT TIME ZONE v_tz)::date AS local_day) x
       CROSS JOIN ids
       LEFT JOIN ev ON ev.enrolment_id = mc.enrolment_id
      WHERE mc.tenant_id = v_tenant AND mc.enrolment_id = ANY (ids.a)
-       AND mc.status = 'expired' AND mc.kind = 'excused'
+       AND mc.status = 'expired'
+       AND EXISTS (SELECT 1 FROM public.attendance a
+                     JOIN public.class_enrolment ce ON ce.tenant_id = a.tenant_id AND ce.id = a.class_enrolment_id
+                     JOIN public.class_session cs ON cs.tenant_id = a.tenant_id AND cs.id = a.class_session_id
+                    WHERE a.tenant_id = v_tenant AND a.class_session_id = mc.missed_class_session_id
+                      AND ce.enrolment_id = mc.enrolment_id AND a.status = 'excused'
+                      AND cs.status <> 'cancelled')
        AND x.local_day <= p_to
        AND (ev.end_on IS NULL OR x.local_day < ev.end_on)
      GROUP BY mc.enrolment_id
@@ -1388,6 +1559,296 @@ END
 $$;
 --> statement-breakpoint
 
+-- ===== 8c. Import undo reports renewals (app_import_used_records, 0051) ========================
+-- app_renewal_sync creates renewals (and renewal tasks) for active enrolments whatever their
+-- source, imports included: the pilot center's current students arrive by import and must be
+-- followed up for renewal. A renewal (and its task) references the enrolment with NO ACTION, so
+-- the undo of that enrolment import would fail on renewal_enrolment_fk (23503). Decision: the undo
+-- is refused cleanly instead, like any other use of the record: an enrolment the job created
+-- that has a renewal, or that staff linked as the renewing enrolment of a renewal, returns
+-- ('enrolment', id, student, 'renewal') (UNDO_BLOCK_REASONS in src/features/import). Renewal
+-- tasks always name their renewal, so the renewal covers them. Not chosen: skipping imported
+-- enrolments in the sync (they would never get a renewal) or deleting untouched renewals in the
+-- undo (more moving parts for a short undo window). Students jobs need nothing: a created student
+-- with an enrolment is already 'enrolment'. The callers (owner, branch manager, sales) read
+-- renewals of every branch here, as the function widens app.branch_ids. Everything else is 0051's
+-- definition unchanged (marked "0063"); the rollback restores it.
+CREATE OR REPLACE FUNCTION app_import_used_records(p_job_id uuid)
+  RETURNS TABLE (record_kind text, record_id uuid, student_id uuid, reason text)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+#variable_conflict use_column
+DECLARE
+  v_tenant uuid := public.app_current_tenant_id();
+  v_role text := public.app_current_role();
+  v_caller_branches text := pg_catalog.current_setting('app.branch_ids', true);
+  v_all_branches text;
+  v_kind text;
+  v_xact xid8;
+  v_course uuid;
+  v_branch uuid;
+  v_enrolment uuid;
+BEGIN
+  IF v_tenant IS NULL THEN
+    RETURN;
+  END IF;
+  IF public.app_current_actor_type() IS DISTINCT FROM 'user'
+     OR v_role IS NULL OR v_role NOT IN ('owner', 'branch_manager', 'sales', 'accountant') THEN
+    RAISE EXCEPTION 'imports are undone by the owner, branch managers and sales only'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- The job, under the caller's own branches (and tuition rights for a payment import, 0048).
+  SELECT j.kind, j.committed_xact, j.course_id, j.branch_id INTO v_kind, v_xact, v_course, v_branch
+    FROM public.import_job j WHERE j.tenant_id = v_tenant AND j.id = p_job_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'import job not found' USING ERRCODE = 'no_data_found';
+  END IF;
+  -- Payment imports (#87): the importer's rights (a tuition writer of the job's branch whose role
+  -- is in payments.record_roles); the accountant for this kind only.
+  IF v_kind = 'payments' THEN
+    IF NOT public.app_can_write_tuition(v_branch)
+       OR NOT (v_role = ANY (public.app_payment_roles_setting('payments.record_roles',
+                                                             ARRAY['owner', 'branch_manager', 'accountant', 'sales']))) THEN
+      RAISE EXCEPTION 'a payment import is undone by the roles that may import payments at its branch'
+        USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'payment_import_role';
+    END IF;
+  ELSIF v_role = 'accountant' THEN
+    RAISE EXCEPTION 'imports are undone by the owner, branch managers and sales only'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- A syllabus job is checked (and so undone) only by its course's syllabus editors (#91 AC5),
+  -- judged with the caller's own branches, before the widening below.
+  IF v_kind = 'syllabus' AND NOT coalesce(public.app_can_manage_course(v_course), false) THEN
+    RAISE EXCEPTION 'a syllabus import is undone only by a user who may edit the course''s syllabus'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  SELECT pg_catalog.string_agg(b.id::text, ',') INTO v_all_branches
+    FROM public.branch b WHERE b.tenant_id = v_tenant;
+  PERFORM pg_catalog.set_config('app.branch_ids', coalesce(v_all_branches, ''), true);
+
+  IF v_kind = 'students' THEN
+    PERFORM 1 FROM public.student s
+      WHERE s.tenant_id = v_tenant
+        AND (s.import_job_id = p_job_id
+             OR s.id IN (SELECT r.student_id FROM public.import_row r
+                         WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+                           AND r.student_id IS NOT NULL
+                           AND pg_catalog.jsonb_typeof(r.undo_data -> 'filled') = 'array'
+                           AND pg_catalog.jsonb_array_length(r.undo_data -> 'filled') > 0))
+      ORDER BY s.id FOR UPDATE;
+    PERFORM 1 FROM public.guardian g
+      WHERE g.tenant_id = v_tenant AND g.import_job_id = p_job_id ORDER BY g.id FOR UPDATE;
+
+    RETURN QUERY
+    WITH
+    created AS (
+      SELECT s.id, s.last_write_xact FROM public.student s
+       WHERE s.tenant_id = v_tenant AND s.import_job_id = p_job_id
+    ),
+    filled AS (
+      SELECT DISTINCT s.id, s.last_write_xact FROM public.import_row r
+        JOIN public.student s ON s.tenant_id = r.tenant_id AND s.id = r.student_id
+       WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+         AND pg_catalog.jsonb_typeof(r.undo_data -> 'filled') = 'array'
+         AND pg_catalog.jsonb_array_length(r.undo_data -> 'filled') > 0
+    ),
+    -- Guardians the undo deletes: created by the job, linked to no student outside it.
+    doomed AS (
+      SELECT g.id, g.last_write_xact FROM public.guardian g
+       WHERE g.tenant_id = v_tenant AND g.import_job_id = p_job_id
+         AND NOT EXISTS (SELECT 1 FROM public.student_guardian sg
+                         WHERE sg.tenant_id = g.tenant_id AND sg.guardian_id = g.id
+                           AND sg.student_id NOT IN (SELECT c.id FROM created c))
+    ),
+    doomed_students AS (
+      SELECT d.id AS guardian_id, sg.student_id FROM doomed d
+        LEFT JOIN public.student_guardian sg ON sg.tenant_id = v_tenant AND sg.guardian_id = d.id
+    ),
+    used AS (
+      SELECT 'student'::text AS k, c.id AS rid, c.id AS sid, 'edited'::text AS why
+        FROM created c
+       WHERE v_xact IS NULL
+          OR NOT public.app_import_student_stamp_excused(v_tenant, p_job_id, c.id, c.last_write_xact)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'edited' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.student_guardian sg
+                     WHERE sg.tenant_id = v_tenant AND sg.student_id = c.id
+                       AND (sg.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL))
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'enrolment' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.enrolment e WHERE e.tenant_id = v_tenant AND e.student_id = c.id)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'class' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.class_enrolment ce WHERE ce.tenant_id = v_tenant AND ce.student_id = c.id)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'attendance' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.attendance a WHERE a.tenant_id = v_tenant AND a.student_id = c.id)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'consent' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.consent_record cr WHERE cr.tenant_id = v_tenant AND cr.student_id = c.id)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'portal_account' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.portal_account pa WHERE pa.tenant_id = v_tenant AND pa.student_id = c.id)
+          OR EXISTS (SELECT 1 FROM public.portal_account_student ps WHERE ps.tenant_id = v_tenant AND ps.student_id = c.id)
+      UNION ALL
+      SELECT 'student', c.id, c.id, 'lead' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.lead l WHERE l.tenant_id = v_tenant AND l.student_id = c.id)
+      UNION ALL
+      SELECT 'student', f.id, f.id, 'edited' FROM filled f
+       WHERE v_xact IS NULL
+          OR NOT public.app_import_student_stamp_excused(v_tenant, p_job_id, f.id, f.last_write_xact)
+      UNION ALL
+      SELECT 'guardian', ds.guardian_id, ds.student_id, 'edited' FROM doomed d JOIN doomed_students ds ON ds.guardian_id = d.id
+       WHERE d.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL OR ds.student_id IS NULL
+      UNION ALL
+      SELECT 'guardian', ds.guardian_id, ds.student_id, 'consent' FROM doomed_students ds
+       WHERE EXISTS (SELECT 1 FROM public.consent_record cr WHERE cr.tenant_id = v_tenant AND cr.guardian_id = ds.guardian_id)
+      UNION ALL
+      SELECT 'guardian', ds.guardian_id, ds.student_id, 'portal_account' FROM doomed_students ds
+       WHERE EXISTS (SELECT 1 FROM public.portal_account pa WHERE pa.tenant_id = v_tenant AND pa.guardian_id = ds.guardian_id)
+    )
+    SELECT DISTINCT u.k, u.rid, u.sid, u.why FROM used u ORDER BY 1, 2, 3, 4;
+
+  ELSIF v_kind = 'enrolments' THEN
+    PERFORM 1 FROM public.enrolment e
+      WHERE e.tenant_id = v_tenant AND e.import_job_id = p_job_id ORDER BY e.id FOR UPDATE;
+    PERFORM 1 FROM public.student s
+      WHERE s.tenant_id = v_tenant
+        AND s.id IN (SELECT r.student_id FROM public.import_row r
+                     WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+                       AND r.student_id IS NOT NULL AND r.undo_data ? 'previousStudentStatus')
+      ORDER BY s.id FOR UPDATE;
+
+    RETURN QUERY
+    WITH
+    created AS (
+      SELECT e.id, e.student_id, e.last_write_xact FROM public.enrolment e
+       WHERE e.tenant_id = v_tenant AND e.import_job_id = p_job_id
+    ),
+    restored AS (
+      SELECT DISTINCT s.id, s.last_write_xact FROM public.import_row r
+        JOIN public.student s ON s.tenant_id = r.tenant_id AND s.id = r.student_id
+       WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id AND r.undo_data ? 'previousStudentStatus'
+    ),
+    used AS (
+      SELECT 'enrolment'::text AS k, c.id AS rid, c.student_id AS sid, 'edited'::text AS why
+        FROM created c WHERE c.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL
+      UNION ALL
+      SELECT 'enrolment', c.id, c.student_id, 'price_changed' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.enrolment_price p
+                     WHERE p.tenant_id = v_tenant AND p.enrolment_id = c.id
+                       AND (p.revision > 1 OR p.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL))
+      UNION ALL
+      SELECT 'enrolment', c.id, c.student_id, 'class' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.class_enrolment ce WHERE ce.tenant_id = v_tenant AND ce.enrolment_id = c.id)
+      UNION ALL
+      SELECT 'enrolment', c.id, c.student_id, 'payment' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.payment p WHERE p.tenant_id = v_tenant AND p.enrolment_id = c.id)
+      UNION ALL
+      SELECT 'enrolment', c.id, c.student_id, 'attendance' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.attendance a
+                       JOIN public.class_enrolment ce ON ce.tenant_id = a.tenant_id AND ce.id = a.class_enrolment_id
+                      WHERE a.tenant_id = v_tenant AND ce.enrolment_id = c.id)
+      UNION ALL
+      SELECT 'enrolment', c.id, c.student_id, 'renewal' FROM created c -- 0063
+       WHERE EXISTS (SELECT 1 FROM public.renewal rn
+                     WHERE rn.tenant_id = v_tenant AND (rn.enrolment_id = c.id OR rn.renewed_enrolment_id = c.id))
+      UNION ALL
+      SELECT 'student', r.id, r.id, 'edited' FROM restored r
+       WHERE v_xact IS NULL
+          OR NOT public.app_import_student_stamp_excused(v_tenant, p_job_id, r.id, r.last_write_xact)
+      UNION ALL
+      SELECT 'student', r.id, r.id, 'enrolment' FROM restored r
+       WHERE EXISTS (SELECT 1 FROM public.enrolment e
+                     WHERE e.tenant_id = v_tenant AND e.student_id = r.id AND e.status = 'active'
+                       AND e.import_job_id IS DISTINCT FROM p_job_id)
+    )
+    SELECT DISTINCT u.k, u.rid, u.sid, u.why FROM used u ORDER BY 1, 2, 3, 4;
+
+  ELSIF v_kind = 'syllabus' THEN
+    -- The syllabus row first (the lock the editor takes too), then the job's lessons.
+    PERFORM 1 FROM public.syllabus s
+      WHERE s.tenant_id = v_tenant AND s.course_id = v_course FOR UPDATE;
+    PERFORM 1 FROM public.syllabus_lesson l
+      WHERE l.tenant_id = v_tenant
+        AND l.id IN (SELECT r.syllabus_lesson_id FROM public.import_row r
+                     WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+                       AND r.syllabus_lesson_id IS NOT NULL)
+      ORDER BY l.id FOR UPDATE;
+
+    RETURN QUERY
+    WITH
+    syl AS (
+      SELECT s.id, s.last_write_xact FROM public.syllabus s
+       WHERE s.tenant_id = v_tenant AND s.course_id = v_course
+    ),
+    created AS (
+      SELECT l.id, l.last_write_xact FROM public.import_row r
+        JOIN public.syllabus_lesson l ON l.tenant_id = r.tenant_id AND l.id = r.syllabus_lesson_id
+       WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+    ),
+    used AS (
+      SELECT 'syllabus'::text AS k, s.id AS rid, NULL::uuid AS sid, 'edited'::text AS why
+        FROM syl s WHERE s.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL
+      UNION ALL
+      SELECT 'syllabus', s.id, NULL, 'edited' FROM syl s
+       WHERE EXISTS (SELECT 1 FROM public.import_row r
+                     WHERE r.tenant_id = v_tenant AND r.import_job_id = p_job_id
+                       AND r.status = 'imported' AND r.syllabus_lesson_id IS NULL)
+      UNION ALL
+      SELECT 'course', v_course, NULL, 'edited' WHERE NOT EXISTS (SELECT 1 FROM syl)
+      UNION ALL
+      SELECT 'syllabus_lesson', c.id, NULL, 'edited' FROM created c
+       WHERE c.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL
+      UNION ALL
+      SELECT 'syllabus_lesson', c.id, NULL, 'taught' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.class_session cs
+                     WHERE cs.tenant_id = v_tenant AND cs.syllabus_lesson_id = c.id AND cs.status = 'taught')
+      UNION ALL
+      SELECT 'syllabus_lesson', c.id, NULL, 'lesson_report' FROM created c
+       WHERE EXISTS (SELECT 1 FROM public.lesson_report lr
+                     WHERE lr.tenant_id = v_tenant AND lr.syllabus_lesson_id = c.id)
+    )
+    SELECT DISTINCT u.k, u.rid, u.sid, u.why FROM used u ORDER BY 1, 2, 3, 4;
+
+  ELSIF v_kind = 'payments' THEN
+    -- The enrolment locks of 0038 first, in enrolment order (the order every multi-enrolment
+    -- caller uses), then the job's payments, so a concurrent void or correction either finished
+    -- before (and is reported) or waits for the undo.
+    FOR v_enrolment IN SELECT DISTINCT p.enrolment_id FROM public.payment p
+                        WHERE p.tenant_id = v_tenant AND p.import_job_id = p_job_id
+                        ORDER BY p.enrolment_id LOOP
+      PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('payment_schedule:' || v_tenant::text || ':' || v_enrolment::text, 0));
+    END LOOP;
+    PERFORM 1 FROM public.payment p
+      WHERE p.tenant_id = v_tenant AND p.import_job_id = p_job_id ORDER BY p.id FOR UPDATE;
+
+    RETURN QUERY
+    WITH
+    created AS (
+      SELECT p.id, e.student_id, p.voided_at, p.last_write_xact FROM public.payment p
+        JOIN public.enrolment e ON e.tenant_id = p.tenant_id AND e.id = p.enrolment_id
+       WHERE p.tenant_id = v_tenant AND p.import_job_id = p_job_id
+    ),
+    used AS (
+      SELECT 'payment'::text AS k, c.id AS rid, c.student_id AS sid, 'voided'::text AS why
+        FROM created c WHERE c.voided_at IS NOT NULL
+      UNION ALL
+      SELECT 'payment', c.id, c.student_id, 'edited' FROM created c
+       WHERE c.last_write_xact IS DISTINCT FROM v_xact OR v_xact IS NULL
+    )
+    SELECT DISTINCT u.k, u.rid, u.sid, u.why FROM used u ORDER BY 1, 2, 3, 4;
+  END IF;
+
+  PERFORM pg_catalog.set_config('app.branch_ids', coalesce(v_caller_branches, ''), true);
+  RETURN;
+END
+$$;
+--> statement-breakpoint
+
 -- ===== 9. assessment (#115 AC3; #173, #165; defaults row 23) ==================================
 -- app_teacher_teaches_class(class): the signed-in teacher is the class teacher, or teaches or
 -- substitutes a session of it. Invoker (a teacher sees those classes and sessions).
@@ -1432,9 +1893,13 @@ CREATE FUNCTION app_teacher_teaches_student(p_student_id uuid) RETURNS boolean
                                  AND public.app_current_teacher_id() IN (s.teacher_id, s.substitute_teacher_id)))), false) $$;
 --> statement-breakpoint
 -- Readers: the student-records roles of the branch; a teacher for students of their classes.
--- Writers: the owner and branch managers (any kind); sales (placement only, #165); a teacher for a
--- class test of a class they teach and a student of its roster (#173). HR, the portal and jobs
--- nothing (the portal reads come with #174 through a definer).
+-- Writers (insert, app_can_write_assessment): the owner and branch managers (any kind); sales
+-- (placement only, #165); a teacher for a class test (mid_course or end_of_course, never a
+-- placement) of a class they teach and a student of its roster (#173). Changing or deleting a
+-- result (app_can_change_assessment): the owner and branch managers any; a teacher or salesperson
+-- only a result they entered themselves and could still insert (so a teacher never edits a result
+-- the owner or another teacher entered). HR, the portal and jobs nothing (the portal reads come
+-- with #174 through a definer).
 CREATE FUNCTION app_can_read_assessment(p_student_id uuid) RETURNS boolean
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, public, pg_temp
@@ -1446,14 +1911,24 @@ CREATE FUNCTION app_can_write_assessment(p_kind text, p_class_id uuid, p_student
   SET search_path = pg_catalog, public, pg_temp
   AS $$ SELECT coalesce(public.app_current_role() IN ('owner', 'branch_manager')
                         OR (public.app_current_role() = 'sales' AND p_kind = 'placement')
-                        OR (public.app_current_role() = 'teacher' AND p_class_id IS NOT NULL
+                        OR (public.app_current_role() = 'teacher' AND p_kind <> 'placement' AND p_class_id IS NOT NULL
                             AND public.app_teacher_class_student(p_class_id, p_student_id)), false) $$;
 --> statement-breakpoint
+CREATE FUNCTION app_can_change_assessment(p_kind text, p_class_id uuid, p_student_id uuid, p_entered_by uuid) RETURNS boolean
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$ SELECT coalesce(public.app_current_role() IN ('owner', 'branch_manager')
+                        OR (public.app_current_role() IN ('teacher', 'sales')
+                            AND p_entered_by = public.app_current_user_id()
+                            AND public.app_can_write_assessment(p_kind, p_class_id, p_student_id)), false) $$;
+--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_teacher_teaches_class(uuid), app_teacher_class_student(uuid, uuid),
-  app_teacher_teaches_student(uuid), app_can_read_assessment(uuid), app_can_write_assessment(text, uuid, uuid) FROM PUBLIC;
+  app_teacher_teaches_student(uuid), app_can_read_assessment(uuid), app_can_write_assessment(text, uuid, uuid),
+  app_can_change_assessment(text, uuid, uuid, uuid) FROM PUBLIC;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app_teacher_teaches_class(uuid), app_teacher_class_student(uuid, uuid),
-  app_teacher_teaches_student(uuid), app_can_read_assessment(uuid), app_can_write_assessment(text, uuid, uuid) TO iem_app;
+  app_teacher_teaches_student(uuid), app_can_read_assessment(uuid), app_can_write_assessment(text, uuid, uuid),
+  app_can_change_assessment(text, uuid, uuid, uuid) TO iem_app;
 --> statement-breakpoint
 ALTER TABLE "assessment" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -1468,11 +1943,11 @@ CREATE POLICY assessment_insert ON assessment AS RESTRICTIVE FOR INSERT
   WITH CHECK (app_can_write_assessment(kind, class_id, student_id));
 --> statement-breakpoint
 CREATE POLICY assessment_update ON assessment AS RESTRICTIVE FOR UPDATE
-  USING (app_can_write_assessment(kind, class_id, student_id))
-  WITH CHECK (app_can_write_assessment(kind, class_id, student_id));
+  USING (app_can_change_assessment(kind, class_id, student_id, entered_by))
+  WITH CHECK (app_can_change_assessment(kind, class_id, student_id, entered_by));
 --> statement-breakpoint
 CREATE POLICY assessment_delete ON assessment AS RESTRICTIVE FOR DELETE
-  USING (app_can_write_assessment(kind, class_id, student_id));
+  USING (app_can_change_assessment(kind, class_id, student_id, entered_by));
 --> statement-breakpoint
 GRANT SELECT, INSERT, DELETE ON assessment TO iem_app;
 --> statement-breakpoint

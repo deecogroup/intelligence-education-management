@@ -109,8 +109,10 @@ async function enrol(tx: Tx, branchId: string, courseId = STARTERS.id, sessions 
                                (select f.fee_vnd from course_fee f where f.course_id = ${courseId} and f.branch_id = ${branchId}), ${userId("owner")})`);
   return { enrolmentId: e.id, studentId: sid };
 }
-/** A renewal rule for STARTERS at `branchId` (3 sessions left; next course `next`). */
-const rule = (tx: Tx, branchId: string, next: string | null = OTHER_COURSE.id) =>
+/** A course other than STARTERS offered at the branch (a rule's next course must be, 0063). */
+const nextAt = (branchId: string) => (branchId === B1 ? OTHER_COURSE : rec.courses.find((c) => c.id !== STARTERS.id && c.branchIds.includes(branchId))!).id;
+/** A renewal rule for STARTERS at `branchId` (3 sessions left; next course `next`, default one offered there). */
+const rule = (tx: Tx, branchId: string, next: string | null = nextAt(branchId)) =>
   tx.execute(sql`insert into renewal_rule (tenant_id, branch_id, course_id, sessions_left_threshold, days_before_end, next_course_id)
                  values (${A.id}, ${branchId}, ${STARTERS.id}, 3, null, ${next})
                  on conflict (tenant_id, course_id, branch_id) do update
@@ -420,6 +422,92 @@ describe("renewed by the next enrolment (#127 AC4; trigger enrolment_renewal_mat
     expect(r.changes).toEqual(["reopened", "task"]);
     expect(r.r).toMatchObject({ status: "due", renewed_enrolment_id: null });
     expect(r.tasks).toEqual(["closed", "open"]);
+  });
+});
+
+describe("the sync re-matches open renewals (review of #275: deferred trigger and sync could miss each other)", () => {
+  it("an enrolment saved while the renewal was being created is linked by the next sync; one enrolment renews one renewal", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const s = await dueAtB1(tx);
+      // Not yet committed, so its deferred trigger has not run: as if it had run before the renewal existed.
+      const n = await enrol(tx, B1, OTHER_COURSE.id, 10, s.studentId);
+      await as(tx, SYSTEM);
+      const changes = (await sync(tx)).filter((c) => c.renewal_id === s.renewalId).map((c) => c.change);
+      const again = (await sync(tx)).filter((c) => c.renewal_id === s.renewalId).map((c) => c.change);
+      await as(tx, ctx("owner"));
+      await matchNow(tx); // the trigger finds no open renewal any more and changes nothing
+      return { changes, again, r: await renewalOf(tx, s.enrolmentId), n: n.enrolmentId, tasks: (await tasksOf(tx, s.renewalId)).map((t) => t.status) };
+    });
+    expect(r.changes).toEqual(["renewed"]);
+    expect(r.again).toEqual([]);
+    expect(r.r).toMatchObject({ status: "renewed", renewed_enrolment_id: r.n });
+    expect(r.tasks).toEqual(["closed"]);
+  });
+
+  it("after the renewing enrolment is cancelled, the sync reopens it and links another later enrolment", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const s = await dueAtB1(tx);
+      const n1 = await enrol(tx, B1, OTHER_COURSE.id, 10, s.studentId);
+      await matchNow(tx);
+      const n2 = await enrol(tx, B1, OTHER_COURSE.id, 10, s.studentId); // matches nothing: the renewal is renewed
+      await matchNow(tx);
+      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${n1.enrolmentId}`);
+      await as(tx, SYSTEM);
+      const changes = (await sync(tx)).filter((c) => c.renewal_id === s.renewalId).map((c) => c.change);
+      await as(tx, ctx("owner"));
+      return { changes, r: await renewalOf(tx, s.enrolmentId), n2: n2.enrolmentId };
+    });
+    expect(r.changes).toEqual(["reopened", "renewed"]);
+    expect(r.r).toMatchObject({ status: "renewed", renewed_enrolment_id: r.n2 });
+  });
+
+  it("a renewal staff reopened is not linked again to the enrolment they unlinked, only to one saved later", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const s = await dueAtB1(tx, null); // any course renews
+      const n1 = await enrol(tx, B1, STARTERS.id, 10, s.studentId);
+      await matchNow(tx);
+      const linked = (await renewalOf(tx, s.enrolmentId)).renewed_enrolment_id === n1.enrolmentId;
+      await as(tx, ctx("branch_manager"));
+      await tx.execute(sql`update renewal set status = 'due' where id = ${s.renewalId}`);
+      const stamped = (await one<{ ok: boolean }>(tx, sql`select reopened_at is not null as ok from renewal where id = ${s.renewalId}`)).ok;
+      await as(tx, SYSTEM);
+      const first = (await sync(tx)).filter((c) => c.renewal_id === s.renewalId).map((c) => c.change);
+      await as(tx, ctx("owner"));
+      // An enrolment saved after the reopening (a later transaction: created_at after reopened_at),
+      // whose deferred trigger has not run yet (matchNow above made it immediate; back to deferred).
+      await tx.execute(sql`set constraints enrolment_renewal_match deferred`);
+      const later = await one<{ id: string }>(
+        tx,
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, salesperson_user_id, created_at)
+            values (${A.id}, ${B1}, ${s.studentId}, ${STARTERS.id}, current_date + 100, 10, ${userId("owner")}, now() + interval '1 minute') returning id`,
+      );
+      await as(tx, SYSTEM);
+      const second = (await sync(tx)).filter((c) => c.renewal_id === s.renewalId).map((c) => c.change);
+      await as(tx, ctx("owner"));
+      return { linked, stamped, first, second, r: await renewalOf(tx, s.enrolmentId), later: later.id };
+    });
+    expect(r).toMatchObject({ linked: true, stamped: true, first: ["task"], second: ["renewed"] });
+    expect(r.r).toMatchObject({ status: "renewed", renewed_enrolment_id: r.later });
+  });
+
+  it("the next course is one offered at the branch (rule and renewal)", async () => {
+    const notAtB2 = rec.courses.find((c) => !c.branchIds.includes(B2))?.id ?? null;
+    const notAtB1 = rec.courses.find((c) => !c.branchIds.includes(B1))?.id ?? null;
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      // A course offered at branch 1 only (made here if the seed has none).
+      let only1 = notAtB2;
+      if (!only1) {
+        only1 = (await one<{ id: string }>(tx, sql`insert into course (tenant_id, name, billing_unit, session_count, session_minutes) values (${A.id}, 'Khóa chỉ cơ sở 1 (mẫu)', 'sessions', 10, 90) returning id`)).id;
+        await tx.execute(sql`insert into course_branch (tenant_id, course_id, branch_id) values (${A.id}, ${only1}, ${B1})`);
+      }
+      const f1 = await attempt(tx, sql`insert into renewal_rule (tenant_id, branch_id, course_id, days_before_end, next_course_id) values (${A.id}, ${B2}, ${STARTERS.id}, 30, ${only1}::uuid)`);
+      const s = await dueAtB1(tx);
+      const elsewhere = notAtB1 ?? (await one<{ id: string }>(tx, sql`select id from course where tenant_id = ${A.id} and id not in (select course_id from course_branch where branch_id = ${B1}) limit 1`))?.id;
+      const f2 = elsewhere ? await attempt(tx, sql`update renewal set next_course_id = ${elsewhere}::uuid where id = ${s.renewalId}`) : { constraint: "renewal_next_course_branch" };
+      const ok = await attempt(tx, sql`update renewal set next_course_id = ${only1}::uuid where id = ${s.renewalId}`);
+      return { rule: f1 === "ok" ? "ok" : f1.constraint, renewal: f2 === "ok" ? "ok" : f2.constraint, offered: ok };
+    });
+    expect(r).toEqual({ rule: "renewal_rule_next_course_branch", renewal: "renewal_next_course_branch", offered: "ok" });
   });
 });
 
@@ -779,6 +867,164 @@ describe("expired make-up credits in sessions left and earned tuition (#124 cont
   });
 });
 
+describe("each missed session counts once, whatever happens to its mark or session (review of #275, blocker 1)", () => {
+  type Mark = { id: string; enrolment_id: string; student_id: string; class_session_id: string };
+  /** Present marks at branch 1 on active sessions courses without a make-up credit, on different enrolments. */
+  const freshMarks = (tx: Tx, n: number, recent = false) =>
+    rows<Mark>(
+      tx,
+      sql`select distinct on (ce.enrolment_id) a.id, ce.enrolment_id, a.student_id, a.class_session_id
+            from attendance a
+            join class_enrolment ce on ce.tenant_id = a.tenant_id and ce.id = a.class_enrolment_id
+            join enrolment e on e.tenant_id = ce.tenant_id and e.id = ce.enrolment_id
+            join class_session cs on cs.tenant_id = a.tenant_id and cs.id = a.class_session_id
+           where a.branch_id = ${B1} and a.status = 'present' and e.status = 'active' and cs.status <> 'cancelled'
+             and (${recent}::boolean is false or cs.starts_at > now() - interval '25 days')
+             and not exists (select 1 from makeup_credit m where m.missed_class_session_id = a.class_session_id and m.student_id = a.student_id)
+           order by ce.enrolment_id, a.id limit ${n}`,
+    );
+  const addCredit = (tx: Tx, x: Mark, kind: "excused" | "exception", expiresAt = sql`null`) =>
+    one<{ id: string }>(
+      tx,
+      sql`insert into makeup_credit (tenant_id, branch_id, enrolment_id, student_id, missed_class_session_id, kind, exception_reason, expires_at)
+          values (${A.id}, ${B1}, ${x.enrolment_id}, ${x.student_id}, ${x.class_session_id}, ${kind}, ${kind === "exception" ? "Ngoại lệ (mẫu)" : null}, ${expiresAt}) returning id`,
+    );
+  const expire = async (tx: Tx, id: string) => {
+    await as(tx, SYSTEM);
+    await tx.execute(sql`update makeup_credit set status = 'expired' where id = ${id}`);
+    await as(tx, ctx("owner"));
+  };
+  const today = sql`(now() at time zone (select time_zone from tenant where id = ${A.id}))::date`;
+  /** Sessions used (app_enrolment_sessions_left) and earned-tuition counts (attended + expired, open and close) for today onwards. */
+  async function counts(tx: Tx, enrolmentId: string) {
+    await as(tx, ctx("accountant", [B1]));
+    const used = (await one<{ sessions_used: number }>(tx, sql`select sessions_used from app_enrolment_sessions_left(array[${enrolmentId}]::uuid[])`)).sessions_used;
+    const e = await one<{ attended_open: number; attended_close: number; expired_credits_open: number; expired_credits_close: number }>(
+      tx,
+      sql`select attended_open, attended_close, expired_credits_open, expired_credits_close
+            from app_earned_tuition_inputs(array[${B1}]::uuid[], ${today}, ${today} + 365) where enrolment_id = ${enrolmentId}`,
+    );
+    await as(tx, ctx("owner"));
+    return { used, earned: e.attended_close + e.expired_credits_close, expiredOpen: e.expired_credits_open, expiredClose: e.expired_credits_close };
+  }
+
+  it("excused credit expired, then the mark corrected to present: the session is counted once", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const [m] = await freshMarks(tx, 1);
+      const present = await counts(tx, m.enrolment_id);
+      await tx.execute(sql`update attendance set status = 'excused' where id = ${m.id}`);
+      const credit = await addCredit(tx, m, "excused");
+      const live = await counts(tx, m.enrolment_id);
+      await expire(tx, credit.id);
+      const expired = await counts(tx, m.enrolment_id);
+      await tx.execute(sql`update attendance set status = 'present' where id = ${m.id}`); // allowed: the credit is final
+      const corrected = await counts(tx, m.enrolment_id);
+      return { present, live, expired, corrected };
+    });
+    expect(r.live.used).toBe(r.present.used - 1);
+    expect(r.expired.used).toBe(r.present.used);
+    expect(r.corrected.used).toBe(r.present.used);
+    expect(r.live.earned).toBe(r.present.earned - 1);
+    expect(r.expired.earned).toBe(r.present.earned);
+    expect(r.corrected.earned).toBe(r.present.earned);
+  });
+
+  it("an exception needs an unexcused absence; expired, it adds nothing, and the mark corrected to excused is still counted once", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const [m, n] = await freshMarks(tx, 2);
+      await tx.execute(sql`update attendance set status = 'excused' where id = ${n.id}`);
+      const f = await attempt(tx, sql`insert into makeup_credit (tenant_id, branch_id, enrolment_id, student_id, missed_class_session_id, kind, exception_reason)
+                                      values (${A.id}, ${B1}, ${n.enrolment_id}, ${n.student_id}, ${n.class_session_id}, 'exception', 'Ngoại lệ (mẫu)')`);
+      await tx.execute(sql`update attendance set status = 'absent' where id = ${m.id}`);
+      const absent = await counts(tx, m.enrolment_id);
+      const credit = await addCredit(tx, m, "exception");
+      await expire(tx, credit.id);
+      const expired = await counts(tx, m.enrolment_id);
+      await tx.execute(sql`update attendance set status = 'excused' where id = ${m.id}`);
+      const excused = await counts(tx, m.enrolment_id);
+      return { refused: f === "ok" ? "ok" : f.constraint, absent, expired, excused };
+    });
+    expect(r.refused).toBe("makeup_credit_not_missed");
+    expect(r.expired.used).toBe(r.absent.used);
+    expect(r.excused.used).toBe(r.absent.used);
+    expect(r.expired.earned).toBe(r.absent.earned);
+    expect(r.excused.earned).toBe(r.absent.earned);
+  });
+
+  it("a session cancelled after the credit expired is not counted at all", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const [m] = await freshMarks(tx, 1);
+      await tx.execute(sql`update attendance set status = 'excused' where id = ${m.id}`);
+      const credit = await addCredit(tx, m, "excused");
+      await expire(tx, credit.id);
+      const expired = await counts(tx, m.enrolment_id);
+      await tx.execute(sql`update class_session set status = 'cancelled' where id = ${m.class_session_id}`);
+      return { expired, cancelled: await counts(tx, m.enrolment_id) };
+    });
+    expect(r.cancelled.used).toBe(r.expired.used - 1);
+    expect(r.cancelled.earned).toBe(r.expired.earned - 1);
+  });
+
+  it("a mark with a live or used credit cannot be changed or deleted, also by the session's teacher; expiring the credit first allows it", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const [m] = await freshMarks(tx, 1, true);
+      await tx.execute(sql`update attendance set status = 'excused' where id = ${m.id}`);
+      const credit = await addCredit(tx, m, "excused");
+      const out: Record<string, unknown> = {};
+      const f1 = await attempt(tx, sql`update attendance set status = 'present' where id = ${m.id}`);
+      out.ownerUpdate = f1 === "ok" ? "ok" : f1.constraint;
+      const f2 = await attempt(tx, sql`delete from attendance where id = ${m.id}`);
+      out.ownerDelete = f2 === "ok" ? "ok" : f2.constraint;
+      out.noteOnly = await attempt(tx, sql`update attendance set note = 'Đã báo nghỉ (mẫu)' where id = ${m.id}`);
+      // The session's teacher (as its substitute), inside the attendance window (widened for the test).
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'attendance.teacher_edit_days_after', '31'::jsonb)
+                           on conflict (tenant_id, key) do update set value = excluded.value`);
+      out.moveSession = await attempt(tx, sql`update class_session set substitute_teacher_id = ${TEACHER_PROFILE.id}
+                                                  where id = ${m.class_session_id} and coalesce(substitute_teacher_id, teacher_id) <> ${TEACHER_PROFILE.id}`);
+      await as(tx, ctx("teacher"));
+      out.canWrite = (await one<{ ok: boolean }>(tx, sql`select app_attendance_teacher_may_write(${m.class_session_id}::uuid) as ok`)).ok;
+      const f3 = await attempt(tx, sql`update attendance set status = 'present' where id = ${m.id}`);
+      out.teacher = f3 === "ok" ? "ok" : f3.constraint;
+      await as(tx, ctx("owner"));
+      await expire(tx, credit.id);
+      out.afterExpiry = await attempt(tx, sql`update attendance set status = 'present' where id = ${m.id}`);
+      return out;
+    });
+    expect(r).toEqual({ ownerUpdate: "attendance_makeup_credit", ownerDelete: "attendance_makeup_credit", noteOnly: "ok", moveSession: "ok", canWrite: true, teacher: "attendance_makeup_credit", afterExpiry: "ok" });
+  });
+
+  it("an expired credit counts on the day it was marked expired, never earlier; expiry is not before the missed session", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const [m] = await freshMarks(tx, 1);
+      await tx.execute(sql`update attendance set status = 'excused' where id = ${m.id}`);
+      const f = await attempt(tx, sql`insert into makeup_credit (tenant_id, branch_id, enrolment_id, student_id, missed_class_session_id, kind, expires_at)
+                                      values (${A.id}, ${B1}, ${m.enrolment_id}, ${m.student_id}, ${m.class_session_id}, 'excused',
+                                              (select starts_at - interval '1 minute' from class_session where id = ${m.class_session_id}))`);
+      // Planned to expire just after the (past) session; the job marks it today.
+      const credit = await addCredit(tx, m, "excused", sql`(select starts_at + interval '1 minute' from class_session where id = ${m.class_session_id})`);
+      const f2 = await attempt(tx, sql`update makeup_credit set expires_at = (select starts_at - interval '1 day' from class_session where id = ${m.class_session_id}) where id = ${credit.id}`);
+      const before = await counts(tx, m.enrolment_id);
+      await expire(tx, credit.id);
+      const after = await counts(tx, m.enrolment_id);
+      const past = (await one<{ ok: boolean }>(tx, sql`select starts_at < now() - interval '1 day' as ok from class_session where id = ${m.class_session_id}`)).ok;
+      return { insert: f === "ok" ? "ok" : f.constraint, update: f2 === "ok" ? "ok" : f2.constraint, before, after, past };
+    });
+    expect(r.insert).toBe("makeup_credit_expires_before_session");
+    expect(r.update).toBe("makeup_credit_expires_before_session");
+    expect(r.after.expiredOpen - r.before.expiredOpen).toBe(0); // not moved into the period before today
+    expect(r.after.expiredClose - r.before.expiredClose).toBe(1);
+  });
+
+  it("sessions left refuses a direct system call (no attendance through the app role); the sync's definer still counts", async () => {
+    const r = await inRollback(SYSTEM, async (tx) => {
+      const e = rec.enrolments.find((x) => x.branchId === B1)!;
+      const f = await attempt(tx, sql`select * from app_enrolment_sessions_left(array[${e.id}]::uuid[])`);
+      return f === "ok" ? "ok" : f.constraint;
+    });
+    expect(r).toBe("sessions_left_role");
+  });
+});
+
 // ===== Assessments ==================================================================================
 describe("assessment: teachers for their classes, sales for placements (#115 AC3, defaults row 23)", () => {
   const inClass = sc.classEnrolments.find((ce) => ce.classId === TEACHER_CLASS.id)!;
@@ -864,6 +1110,48 @@ describe("assessment: teachers for their classes, sales for placements (#115 AC3
       return out;
     });
     expect(r).toEqual({ placement: "ok", mid: "42501", otherBranch: "42501", hr: "42501", accountant: "42501", system: "42501", wrongBranch: "assessment_student_branch" });
+  });
+});
+
+describe("assessment changes: only the entering teacher or salesperson, never a teacher's placement (review of #275)", () => {
+  const inClass = sc.classEnrolments.find((ce) => ce.classId === TEACHER_CLASS.id)!;
+  const pupil2 = rec.students.find((s) => s.branchId === B2)!;
+  const ins = (kind: string, classId: string | null, studentId: string, branchId: string) =>
+    sql`insert into assessment (tenant_id, branch_id, student_id, kind, class_id, assessed_on, level)
+        values (${A.id}, ${branchId}, ${studentId}, ${kind}, ${classId}::uuid, current_date, 'B1') returning id`;
+
+  it("a teacher inserts no placement, even with a class; changes and deletes only their own class tests", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const out: Record<string, unknown> = {};
+      const byOwner = (await one<{ id: string }>(tx, ins("mid_course", TEACHER_CLASS.id, inClass.studentId, TEACHER_CLASS.branchId))).id;
+      await as(tx, ctx("teacher"));
+      const f = await attempt(tx, ins("placement", TEACHER_CLASS.id, inClass.studentId, TEACHER_CLASS.branchId));
+      out.placement = f === "ok" ? "ok" : f.code;
+      const own = (await one<{ id: string }>(tx, ins("end_of_course", TEACHER_CLASS.id, inClass.studentId, TEACHER_CLASS.branchId))).id;
+      out.updateOwners = await changed(tx, sql`update assessment set level = 'C1' where id = ${byOwner} returning 1`);
+      out.deleteOwners = await changed(tx, sql`delete from assessment where id = ${byOwner} returning 1`);
+      out.updateOwn = await changed(tx, sql`update assessment set level = 'C1' where id = ${own} returning 1`);
+      out.deleteOwn = await changed(tx, sql`delete from assessment where id = ${own} returning 1`);
+      await as(tx, ctx("branch_manager"));
+      out.bmUpdate = await changed(tx, sql`update assessment set level = 'B2' where id = ${byOwner} returning 1`);
+      return out;
+    });
+    expect(r).toEqual({ placement: "42501", updateOwners: 0, deleteOwners: 0, updateOwn: 1, deleteOwn: 1, bmUpdate: 1 });
+  });
+
+  it("sales change and delete only placements they entered", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const byOwner = (await one<{ id: string }>(tx, ins("placement", null, pupil2.id, B2))).id;
+      await as(tx, ctx("sales"));
+      const own = (await one<{ id: string }>(tx, ins("placement", null, pupil2.id, B2))).id;
+      return {
+        updateOwners: await changed(tx, sql`update assessment set level = 'A1' where id = ${byOwner} returning 1`),
+        deleteOwners: await changed(tx, sql`delete from assessment where id = ${byOwner} returning 1`),
+        updateOwn: await changed(tx, sql`update assessment set level = 'A1' where id = ${own} returning 1`),
+        deleteOwn: await changed(tx, sql`delete from assessment where id = ${own} returning 1`),
+      };
+    });
+    expect(r).toEqual({ updateOwners: 0, deleteOwners: 0, updateOwn: 1, deleteOwn: 1 });
   });
 });
 
@@ -1073,7 +1361,7 @@ describe("0063 down and up (owner role, rolled back)", () => {
     expect(r.up).toEqual(r.before);
   });
 
-  it("gives every older renewal task a renewal (due while the enrolment is active, else closed)", async () => {
+  it("gives every older renewal task a renewal (due while the enrolment is active, else closed with its open task)", async () => {
     const r = await rolledBack(async (tx) => {
       await tx.unsafe(CLEAR_0063);
       await tx.unsafe(DOWN_0063);
@@ -1088,14 +1376,16 @@ describe("0063 down and up (owner role, rolled back)", () => {
       await tx.unsafe(`ALTER TABLE follow_up_task FORCE ROW LEVEL SECURITY; ALTER TABLE enrolment FORCE ROW LEVEL SECURITY;`);
       await tx.unsafe(UP_0063);
       await tx.unsafe(`ALTER TABLE follow_up_task NO FORCE ROW LEVEL SECURITY; ALTER TABLE renewal NO FORCE ROW LEVEL SECURITY;`);
-      const got = await tx`select r.enrolment_id, r.status, r.due_on::text as due_on, (select count(*)::int from follow_up_task t where t.renewal_id = r.id) as tasks
+      const got = await tx`select r.enrolment_id, r.status, r.due_on::text as due_on, (select count(*)::int from follow_up_task t where t.renewal_id = r.id) as tasks,
+                                  (select string_agg(t.status, ',') from follow_up_task t where t.renewal_id = r.id) as task_status
                              from renewal r where r.enrolment_id in (${active.id}, ${finished.id})`;
       return { got, activeId: active.id as string, finishedId: finished.id as string };
     });
-    const byId = Object.fromEntries(r.got.map((g) => [g.enrolment_id, { status: g.status, due_on: g.due_on, tasks: g.tasks }]));
+    const byId = Object.fromEntries(r.got.map((g) => [g.enrolment_id, { status: g.status, due_on: g.due_on, tasks: g.tasks, taskStatus: g.task_status }]));
+    // The open task of a renewal created closed is closed with it.
     expect(byId).toEqual({
-      [r.activeId]: { status: "due", due_on: "2027-01-10", tasks: 1 },
-      [r.finishedId]: { status: "closed", due_on: "2027-01-10", tasks: 1 },
+      [r.activeId]: { status: "due", due_on: "2027-01-10", tasks: 1, taskStatus: "open" },
+      [r.finishedId]: { status: "closed", due_on: "2027-01-10", tasks: 1, taskStatus: "closed" },
     });
   });
 });

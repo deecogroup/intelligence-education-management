@@ -4297,8 +4297,10 @@ Journal idx 57, tag `0063_student_care_renewals` (`when` 1796755000000, after
 Rolled back before 0060 or 0022: test helpers run `ROLLBACK_0063` (`tests/db/rollback-0063.ts`)
 first. The down file refuses while any row of the six tables exists (student-care history is never
 deleted by a rollback) and restores verbatim `follow_up_task_guard` (0050),
-`app_earned_tuition_inputs` (0052) and the `follow_up_task_select` / `_update` policies for every
-role. Tests: `tests/db/student-care-v4.test.ts`.
+`app_earned_tuition_inputs` (0052), `app_import_used_records` (0051) and the
+`follow_up_task_select` / `_update` policies for every role; it drops
+`attendance_makeup_credit_guard` from `attendance`. Tests: `tests/db/student-care-v4.test.ts`,
+`tests/db/import-undo-service.test.ts` (undo blocked by a renewal).
 
 **New tables** (all with `tenant_id`, `version`, `updated_at` touch trigger, composite FKs on
 `(tenant_id, ...)`, an index led by `tenant_id` for every FK, forced RLS):
@@ -4308,7 +4310,7 @@ role. Tests: `tests/db/student-care-v4.test.ts`.
 | `renewal_rule` | branch; one per (course, branch) | owner, branch manager, sales, accountant of the branch | owner, branch manager (`app_can_manage_renewal_rule`) |
 | `renewal` | branch (the enrolment's) | owner, branch manager, sales, accountant (`app_can_read_renewal`) | UPDATE only, owner, branch manager, sales (`app_can_write_renewal`); no INSERT or DELETE grant |
 | `makeup_credit` | branch (the enrolment's) | student-records roles, `system` | INSERT `system`, owner, branch manager (exceptions); UPDATE also sales; no DELETE |
-| `assessment` | branch (the student's at entry) | owner, branch manager, sales, accountant; teachers for students of their classes | class teacher (class tests), sales (placement), owner, branch manager |
+| `assessment` | branch (the student's at entry) | owner, branch manager, sales, accountant; teachers for students of their classes | INSERT: class teacher (class tests only), sales (placement only), owner, branch manager; UPDATE/DELETE: owner, branch manager any, a teacher or salesperson only what they entered (`app_can_change_assessment`) |
 | `inbound_message` | tenant (branch unknown before matching) | `app_can_see_family_message` | INSERT `system` only; UPDATE (match, status) by readers |
 | `absence_conversation` | tenant | same | INSERT `system` only; staff resolve (state, student, report) |
 
@@ -4316,7 +4318,12 @@ HR and teachers read no renewal, rule or credit (defaults rows 23, 42).
 
 **Renewals (#127).**
 - `renewal_rule`: `days_before_end` (month courses) or `sessions_left_threshold` (session
-  courses), optional `next_course_id`. Stamped `updated_by` by `renewal_rule_stamp`.
+  courses), optional `next_course_id`. Stamped `updated_by` by `renewal_rule_stamp`. **One row
+  per (course, branch)**: #127's rule screen sets a rule for a course at several branches by
+  writing one row per branch (in one transaction), each checked against that branch's rights.
+  The next course must be offered at the rule's branch (`course_branch`; checked when set, by
+  the trigger, not a foreign key, so the courses page can still stop offering it later); the
+  same check applies when staff change `renewal.next_course_id`.
 - `renewal` statuses: `due`, `reminded`, `renewed`, `lost`, `closed`. Due vs reminded is derived
   from `reminders_sent` (the system only increments it; it never goes down). `lost` needs
   `lost_reason` (`finished`, `moved`, `unhappy`, `price`, `schedule`, `other`; `other` needs a
@@ -4331,20 +4338,30 @@ HR and teachers read no renewal, rule or credit (defaults rows 23, 42).
   `app_transfer_enrolment` inserts the new enrolment before its transfer row; transfer targets
   (`app_enrolment_is_transfer_target`) never renew. Rule: source `manual`, not cancelled; an open
   renewal of the same student at the same branch for an earlier enrolment, whose next course is
-  this course or NULL (next-course match first, then oldest). A refusal leaves the renewal open
-  with a WARNING; saving an enrolment never fails on renewal bookkeeping. Staff may also link a
-  later enrolment by hand (`renewed_enrolment_id`). Tests that roll back run `SET CONSTRAINTS
-  enrolment_renewal_match IMMEDIATE`.
+  this course or NULL (next-course match first, then oldest), not reopened by staff after the
+  enrolment was created. A refusal by `renewal_guard` or row security (check or privilege error)
+  leaves the renewal open with a WARNING instead of undoing the enrolment; other errors still fail
+  the commit. It takes the sync's per-tenant advisory lock (`'renewal_sync:' || tenant`) before
+  it looks, so a sync running at the same time is either seen or sees the enrolment. Staff may
+  also link a later enrolment by hand (`renewed_enrolment_id`). Tests that roll back run `SET
+  CONSTRAINTS enrolment_renewal_match IMMEDIATE`.
+- `renewal.reopened_at`: stamped by `renewal_guard` when the owner or a branch manager reopens a
+  renewed or lost renewal. Automatic matching (trigger and sync) then only considers enrolments
+  created after it, so an enrolment staff unlinked is not linked again.
 - `app_renewal_sync(p_as_of date)` (SECURITY DEFINER, like `app_follow_up_overdue_sync`): the
   daily job as `system` (any date) or the owner / a branch manager (today only, their branches).
   Steps: close renewals of cancelled or transferred-away enrolments; reopen renewals whose
   renewing enrolment was cancelled; create due renewals for active enrolments that reached their
-  rule (or `renewed` at once when the student already enrolled again); give every open renewal
+  rule (or `renewed` at once when the student already enrolled again); **re-match every open
+  renewal** against later enrolments with the trigger's rule (one renewal per enrolment;
+  catches an enrolment saved while the renewal was being created, a refused trigger, and a
+  renewal reopened in step 2 when another later enrolment exists); give every open renewal
   without a task a `renewal` follow-up task (credited salesperson if `app_renewal_assignable`,
   else the first active branch manager, else unassigned). Returns ids and the change only.
 - `follow_up_task.renewal_id` (FK `(tenant_id, renewal_id, branch_id, enrolment_id)`;
   `follow_up_task_renewal_check`: set exactly for `kind = 'renewal'`). Older renewal tasks were
-  backfilled with a renewal (`due` while the enrolment is active, else `closed`).
+  backfilled with a renewal (`due` while the enrolment is active, else `closed`, its open
+  tasks closed with it).
   `follow_up_task_select` / `_update` are now `TO iem_app`, with owner-role twins limited to
   renewal tasks, so the definers act on them. Restrictive `follow_up_task_renewal_insert` /
   `_update` keep the accountant read-only on renewal tasks; `follow_up_task_guard` refuses a
@@ -4358,19 +4375,45 @@ manager for an unexcused absence; reason required). Lifecycle `available -> sche
 `available | scheduled -> expired`, `scheduled -> available | scheduled` (unbook, move); `used`
 and `expired` final (`app_makeup_credit_transition_ok`, `makeup_credit_guard`). Sales may
 schedule and unbook; only the system, owner or a branch manager mark used, expire or change the
-expiry. `makeup_credit_missed` (AFTER INSERT) checks the attendance mark.
+expiry. `makeup_credit_missed` (AFTER INSERT) checks the attendance mark: `excused` for an
+excused credit, `absent` for an exception (never an exception on an excused absence), on a
+session not cancelled, through a place of the credit's enrolment. `expires_at` is never before
+the missed session's start.
 - **Used sessions** (`app_enrolment_sessions_left` and `app_earned_tuition_inputs`, same rule):
-  present, late and absent marks on sessions not cancelled + expired credits of kind `excused`.
-  An `exception` credit stands for an unexcused absence that already counts, so it is never added
-  twice. `0063` replaces `app_earned_tuition_inputs` (same signature, the 0052 contract) so
-  `expired_credits_open/close` count expired excused credits dated by the earlier of `expires_at`
-  and `expired_at` (tenant calendar), before `end_on`. The credit is at the enrolment's branch, so
-  a home-branch-only finance user sees it (test with an accountant of branch 1 only).
+  present, late and absent marks on sessions not cancelled + expired credits **whose missed
+  session is still marked `excused` (through a place of the same enrolment) and not cancelled,
+  whatever the credit's kind**. Keyed on the mark, so each missed session counts exactly once
+  (or not at all when cancelled) whatever happened after the credit: an excused mark corrected to
+  present, an exception credit (it stands on an absent mark, which already counts; row 157), a
+  session cancelled after expiry. `0063` replaces `app_earned_tuition_inputs` (same signature,
+  the 0052 contract) so `expired_credits_open/close` count those credits **dated by
+  `expired_at`** (the moment it was marked expired, tenant calendar), before `end_on`: a late
+  expiry job never moves earned tuition into a month already reported; a credit planned to
+  expire on the 31st and marked on the 1st counts in the new month. The credit and its missed
+  session are at the enrolment's branch, so a home-branch-only finance user sees both (test with
+  an accountant of branch 1 only). Sessions bought falls back to the course's session count when
+  the enrolment has none (as earned tuition does). A direct `system` call of
+  `app_enrolment_sessions_left` through the app role is refused (it reads no attendance there);
+  the system counts only inside a definer such as `app_renewal_sync`.
+- **Marks with a credit are frozen** (`attendance_makeup_credit_guard`, BEFORE UPDATE OF status
+  OR DELETE on `attendance`, SECURITY DEFINER so it sees credits when a teacher corrects a mark;
+  `makeup_credit_owner_select` admits teachers for the owner role only): the mark of a session
+  and student with an `available`, `scheduled` or `used` credit does not change status and is
+  not deleted (23514 `attendance_makeup_credit`; defaults row 158). The fix path: a manager expires the credit,
+  then corrects the mark (the rule above counts the session once). Expired credits never block.
+  `makeup_credit_missed` and this guard share the advisory lock `'makeup_mark:' || tenant ||
+  ':' || session || ':' || student`, so a credit and a correction made at the same time cannot
+  both pass. **#125 contract:** the service that corrects attendance maps 23514
+  `attendance_makeup_credit` to "this absence has a make-up; expire it first"; the credits
+  service never creates an exception for an excused mark.
 
 **Assessments (#173, #165; defaults row 23).** `kind` `placement`, `mid_course`,
 `end_of_course`; score / max score or a level. Class tests name the class; the class teacher (or a
 substitute of one of its sessions) writes them for a student holding a place in that class
-(`app_can_write_assessment`). Teachers read assessments of students of any class they teach
+(`app_can_write_assessment`; never a placement, even with a class). Changing or deleting a
+result: the owner and branch managers any; a teacher or salesperson only a result they entered
+and could still insert (`app_can_change_assessment(kind, class, student, entered_by)`), so a
+teacher never edits the owner's or another teacher's result. Teachers read assessments of students of any class they teach
 (`app_teacher_teaches_student`, definer returning a boolean). Sales write placements only. HR, the
 accountant and the system write none. `assessment_stamp` sets `entered_by`;
 `assessment_student` refuses a student of another branch.
@@ -4395,6 +4438,8 @@ app_can_read_renewal(branch) / app_can_write_renewal(branch) / app_can_manage_re
 app_renewal_assignable(user, branch)   -- follow-up assignable and not an accountant
 app_makeup_credit_transition_ok(from, to)
 app_can_read_assessment(student) / app_can_write_assessment(kind, class, student)
+app_can_change_assessment(kind, class, student, entered_by)   -- UPDATE/DELETE policies
+app_import_used_records(job)       -- 0051 contract; also ('enrolment', id, student, 'renewal')
 app_can_see_family_message(guardian, student)
 ```
 
@@ -4403,15 +4448,26 @@ app_can_see_family_message(guardian, student)
 `0063`). `app_renewal_sync` is on the system-definer allowlist
 (`tests/db/tuition-definers.test.ts`): it returns ids only and reads no amount.
 
+**Import undo and renewals.** The sync opens renewals for imported enrolments too (the pilot
+center's current students arrive by import). `app_import_used_records` therefore reports an
+enrolment the job created that has a renewal, or renews one, as `('enrolment', id, student,
+'renewal')`, so the undo is refused cleanly (409, `UNDO_BLOCK_REASONS` gains `renewal`, copy in
+`messages/vi.json`) instead of failing on `renewal_enrolment_fk` (23503). In practice an
+enrolment import can be undone until the first nightly sync after it reaches a renewal rule
+(defaults row 159). A
+sync running during an undo of the same enrolments waits for the undo and then fails on the
+foreign key; the job retries the next day.
+
 **Errors** (constraint names): `renewal_insert`, `renewal_immutable`, `renewal_final`,
 `renewal_reminder_role`, `renewal_reminders_sent`, `renewal_transition`,
 `renewal_renewed_enrolment`, `renewal_lost_role`, `renewal_lost_reason`, `renewal_close_role`,
 `renewal_reopen_role`, `renewal_salesperson_role`, `renewal_salesperson`,
-`renewal_last_contact_future`; `renewal_sync_role`, `renewal_sync_as_of`, `sessions_left_role`
-(42501); `follow_up_task_renewal_closed`; `makeup_credit_initial_status`,
-`makeup_credit_exception_role`, `makeup_credit_immutable`, `makeup_credit_final`,
-`makeup_credit_transition`, `makeup_credit_role`, `makeup_credit_session_cancelled`,
-`makeup_credit_not_missed`; `assessment_student_branch`; `absence_conversation_staff`,
+`renewal_last_contact_future`, `renewal_next_course_branch`, `renewal_rule_next_course_branch`;
+`renewal_sync_role`, `renewal_sync_as_of`, `sessions_left_role` (42501);
+`follow_up_task_renewal_closed`; `makeup_credit_initial_status`, `makeup_credit_exception_role`,
+`makeup_credit_immutable`, `makeup_credit_final`, `makeup_credit_transition`,
+`makeup_credit_role`, `makeup_credit_session_cancelled`, `makeup_credit_not_missed`,
+`makeup_credit_expires_before_session`, `attendance_makeup_credit`; `assessment_student_branch`; `absence_conversation_staff`,
 `absence_conversation_follow_ups`, `absence_conversation_student`, `absence_conversation_report`.
 
 ## 5. Open items
