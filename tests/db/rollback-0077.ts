@@ -2,10 +2,12 @@
  * Rolling back an older migration inside a test: 0077 (student_leaving and the students report
  * audit actions, #169) sets the audit action list (0075's plus student_report.*) and
  * app_audit_action_category (0075's plus student_report.* in `tuition`), and adds a trigger on
- * `student`, so it is rolled back first, as `pnpm db:rollback` would (newest first). It is the
- * newest migration (journal idx 66, after 0075_sales_targets) and its down script restores 0075's
- * list and function verbatim: ROLLBACK_0075 (tests/db/rollback-0075.ts) runs ROLLBACK_0077 first
- * and REAPPLY_0075 re-applies UP_0077 after UP_0075; ROLLBACK_0073 / REAPPLY_0073 wrap those,
+ * `student`, so it is rolled back first, as `pnpm db:rollback` would (newest first). Journal idx
+ * 66, after 0075_sales_targets; 0080 (commission new/renewal tie-break, #290;
+ * tests/db/rollback-0080.ts, idx 67) is newer, so ROLLBACK_0077 runs ROLLBACK_0080 first and
+ * REAPPLY_0077 re-applies UP_0080 after UP_0077. Its down script restores 0075's list and function
+ * verbatim: ROLLBACK_0075 (tests/db/rollback-0075.ts) runs ROLLBACK_0077 first and REAPPLY_0075
+ * re-applies REAPPLY_0077 after UP_0075; ROLLBACK_0073 / REAPPLY_0073 wrap those,
  * ROLLBACK_0072 / REAPPLY_0072, ROLLBACK_0070 / REAPPLY_0070 and ROLLBACK_0068 / REAPPLY_0068 use
  * those, so every older chain (ROLLBACK_0067, ROLLBACK_0064, ...) rolls it back too. Its down
  * script refuses while students report audit entries exist, so they are cleared first (owner
@@ -13,6 +15,7 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { ROLLBACK_0080, UP_0080 } from "./rollback-0080";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -23,5 +26,7 @@ export const CLEAR_0077 = [
 ].join("\n");
 export const DOWN_0077 = readFileSync(path.join(DIR, "down", "0077_student_leaving.sql"), "utf8");
 export const UP_0077 = readFileSync(path.join(DIR, "0077_student_leaving.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** 0077 is the newest migration (students report entries cleared, then its down script). */
-export const ROLLBACK_0077 = `${CLEAR_0077}\n${DOWN_0077}`;
+/** Newest first: 0080, then 0077 (students report entries cleared, then its down script). */
+export const ROLLBACK_0077 = `${ROLLBACK_0080}\n${CLEAR_0077}\n${DOWN_0077}`;
+/** Back after ROLLBACK_0077: 0077, then 0080. */
+export const REAPPLY_0077 = `${UP_0077}\n${UP_0080}`;

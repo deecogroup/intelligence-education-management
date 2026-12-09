@@ -20,7 +20,7 @@ import { dropAuditRowsOutside } from "./audit-rollback";
 import { REAPPLY_0070, ROLLBACK_0070 } from "./rollback-0070";
 import { REAPPLY_0072, ROLLBACK_0072 } from "./rollback-0072";
 import { CLEAR_0075, DOWN_0075, REAPPLY_0075, ROLLBACK_0075, UP_0075 } from "./rollback-0075";
-import { DOWN_0077, ROLLBACK_0077, UP_0077 } from "./rollback-0077";
+import { DOWN_0077, REAPPLY_0077, ROLLBACK_0077 } from "./rollback-0077";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -382,7 +382,7 @@ describe("rollback of 0075 (drizzle/down/0075_sales_targets.sql)", () => {
   it("refuses while a sales_target audit entry exists", async () => {
     const err = await ownerRolledBack(async (tx) => {
       await insertEntry(tx);
-      await tx.unsafe(ROLLBACK_0077); // newest first: 0077 (students report, #169) restores 0075's list and function
+      await tx.unsafe(ROLLBACK_0077); // newest first: 0080 (#290), then 0077 (students report, #169), which restores 0075's list and function
       await tx.unsafe(DOWN_0075); // the down script alone (ROLLBACK_0075 clears the entries first)
       return "ran";
     });
@@ -394,7 +394,7 @@ describe("rollback of 0075 (drizzle/down/0075_sales_targets.sql)", () => {
       await dropAuditRowsOutside(tx, [DOWN_0077, DOWN_0075]);
       const before = await state(tx);
       const [{ n: targets }] = await tx<{ n: number }[]>`select count(*)::int as n from sales_target`;
-      await tx.unsafe(ROLLBACK_0077); // newest first: 0077 (students report, #169) restores 0075's list and function
+      await tx.unsafe(ROLLBACK_0077); // newest first: 0080 (#290), then 0077 (students report, #169), which restores 0075's list and function
       const at0075 = await state(tx);
       await tx.unsafe(DOWN_0075);
       const down = await state(tx);
@@ -407,7 +407,7 @@ describe("rollback of 0075 (drizzle/down/0075_sales_targets.sql)", () => {
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       await tx.unsafe(UP_0075);
-      await tx.unsafe(UP_0077);
+      await tx.unsafe(REAPPLY_0077); // 0077, then 0080 (#290)
       return { before, at0075, down, refused, targets, targetsAfter, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

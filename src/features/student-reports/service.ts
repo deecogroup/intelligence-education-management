@@ -15,8 +15,9 @@ export type { StudentReport, StudentReportFigures, StudentReportRow } from "./mo
 
 // Reports > Students (issue #169): new enrolments, renewals, returning students and leavers with
 // reasons per month and branch. Reads `enrolment`, `renewal`, `transfer_amount` (only whether an
-// `in` row exists, never an amount), `student`, `student_leaving`, `course`, `app_user` directly as
-// the caller, under row security. authorize(read, student_reports) comes first: enrolment is
+// `in` row exists, never an amount), `payment` (only when an enrolment's first payment was recorded,
+// never an amount, #290), `student`, `student_leaving`, `course`, `app_user` directly as the
+// caller, under row security. authorize(read, student_reports) comes first: enrolment is
 // readable by HR and teachers at the database, so this check is the only guard for them.
 // Nothing here is money. Definitions: docs/specs/architecture.md section 4 (#169).
 
@@ -83,17 +84,30 @@ async function loadBranches(tx: Tx, ids: string[]) {
   return rows.sort((a, b) => a.name.localeCompare(b.name, "vi") || (a.id < b.id ? -1 : 1));
 }
 
-/** The enrolments counted, with their kind, in `[startDate, endExclusiveDate)` at the branches `ids`. */
+/**
+ * The enrolments counted, with their kind, in `[startDate, endExclusiveDate)` at the branches `ids`.
+ * "Returning" uses the commission's order of a student's enrolments (defaults row 140,
+ * app_commission_enrolment_kind since migration 0080, #290): start date, then when it was saved,
+ * then when its first payment was recorded (none yet: last), then id. Read as the signed-in user:
+ * every role that reads this report reads the payments of its branches (a sibling enrolment at a
+ * branch the reader cannot see counts as unpaid; it only matters for two enrolments saved in one
+ * transaction at two branches).
+ */
 function enrolmentKinds(tenantId: string, ids: SQL, startDate: string, endExclusiveDate: string): SQL {
   return sql`select e.id, e.tenant_id, e.branch_id, e.student_id, e.course_id, e.start_date, e.salesperson_user_id,
                     to_char(e.start_date, 'YYYY-MM') as month,
                     case
                       when exists (select 1 from renewal r where r.tenant_id = e.tenant_id and r.renewed_enrolment_id = e.id and r.status = 'renewed') then 'renewal'
-                      when exists (select 1 from enrolment o where o.tenant_id = e.tenant_id and o.student_id = e.student_id and o.id <> e.id and o.status <> 'cancelled'
-                                      and (o.start_date, o.created_at, o.id) < (e.start_date, e.created_at, e.id)) then 'returning'
+                      when exists (select 1 from enrolment o
+                                     cross join lateral (select coalesce(min(p.created_at), 'infinity'::timestamptz) as at from payment p
+                                                          where p.tenant_id = o.tenant_id and p.enrolment_id = o.id) op
+                                    where o.tenant_id = e.tenant_id and o.student_id = e.student_id and o.id <> e.id and o.status <> 'cancelled'
+                                      and (o.start_date, o.created_at, op.at, o.id) < (e.start_date, e.created_at, ep.at, e.id)) then 'returning'
                       else 'new'
                     end as kind
                from enrolment e
+              cross join lateral (select coalesce(min(p.created_at), 'infinity'::timestamptz) as at from payment p
+                                   where p.tenant_id = e.tenant_id and p.enrolment_id = e.id) ep
               where e.tenant_id = ${tenantId}::uuid and e.branch_id = any(${ids}) and e.status <> 'cancelled'
                 and e.start_date >= ${startDate}::date and e.start_date < ${endExclusiveDate}::date
                 and not exists (select 1 from transfer_amount ta where ta.tenant_id = e.tenant_id and ta.enrolment_id = e.id and ta.direction = 'in')`;

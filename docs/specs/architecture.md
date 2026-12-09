@@ -5519,9 +5519,11 @@ export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: Stude
   `status = 'renewed'` (the #127 list's meaning, defaults row 158; month = the new enrolment's start
   month, not `renewed_at`).
 - *Returning* (other re-enrolment): not a renewal, and the student has another enrolment that is
-  not cancelled and started earlier, `(o.start_date, o.created_at, o.id) < (e.start_date,
-  e.created_at, e.id)` (the "renewal" test of `app_commission_enrolment_kind`, 0055 / defaults row
-  140, which commission uses).
+  not cancelled and comes earlier in the commission's order (the "renewal" test of
+  `app_commission_enrolment_kind`, defaults row 140): `(o.start_date, o.created_at, o_first_paid,
+  o.id) < (e.start_date, e.created_at, e_first_paid, e.id)`, where `first_paid` is the earliest
+  `payment.created_at` of the enrolment, voided and imported payments included, `'infinity'` when it
+  has none (0080, #290; was `(start_date, created_at, id)` in 0055 and 0077).
 - *New* (Ghi danh mới): every other counted enrolment. New + renewal + returning = enrolments counted.
 - *Leavers* (Nghỉ học): `student_leaving` rows of the query's branches with
   `left_at >= ($start::timestamp at time zone $tz) and left_at < ($end::timestamp at time zone $tz)`;
@@ -5572,6 +5574,63 @@ zone for leavers, a returned leaver still counted, distinct per student, reason 
 matrix (owner, branch manager, accountant, sales of the branch: 200; HR, teacher: 403 audited;
 another branch: 403); sales and the accountant see the same numbers as the owner for the same
 branch; tenant isolation; Playwright at 375 and 1280 px (summary, drill-down, download).
+
+### Migrated: commission new/renewal tie-break (issue #290, `drizzle/0080_commission_kind_tiebreak.sql`)
+
+Journal idx 67, tag `0080_commission_kind_tiebreak` (`when` 1796780000000, after
+`0077_student_leaving`; snapshot `0080_snapshot.json` chained after `0077_snapshot.json`, identical
+apart from `id` / `prevId`: the change is one function). Found in the PR #289 review (#164 sales
+dashboard), which shows the stamped kind.
+
+**The problem.** `app_commission_enrolment_kind` (0055, defaults row 140) ordered a student's
+enrolments by `(start_date, created_at, id)`. Two enrolments saved in one transaction (one
+`created_at`, since `now()` is the transaction's start) were ordered by their random uuids, so the
+enrolment paid first could be stamped `renewal` and the other `new`, depending on the ids.
+
+**The order now** ("earlier" for row 140; total, and stable once a line is stamped):
+1. `start_date`;
+2. `created_at` of the enrolment (as before: of two enrolments saved at different times, the one
+   saved first is the earlier, whatever is paid first);
+3. when its first payment was recorded: `min(payment.created_at)` of the enrolment (set by
+   `payment_guard`), voided and imported payments included, `'infinity'` when it has none;
+4. `id`, only when enrolments were saved together and first paid in one transaction.
+
+Stable for the accrual: a line is only stamped once its enrolment has a payment. A same-day sibling
+saved in the same transaction with no payment yet is after it then, and its first payment comes
+later (a later `created_at`), so it stays after; a sibling already paid stays as it was. A void
+does not move an enrolment back (voided payments count). Known limit, as for the accrual `seq`:
+`payment.created_at` is the recording transaction's start, so two payments recorded concurrently
+on two same-day siblings can commit in the other order and both lines may be stamped `new`.
+
+**Who uses it.** The accrual job (via the helper; the job itself is unchanged) and the students
+report's *returning* kind (`src/features/student-reports/service.ts`, row 181), which runs the same
+order as the signed-in user (every report role reads the payments of its branches; a sibling at a
+branch the reader cannot see counts as unpaid, which only matters for two enrolments saved in one
+transaction at two branches). The renewal list (0063, `src/features/renewals/service.ts`, row 158)
+keeps `(start_date, created_at, id)` on purpose: it links a later enrolment to one that is
+finishing, usually before any payment, so payments do not belong in its order.
+
+**No backfill.** `commission_line` is append-only (`commission_line_guard`, 0055 / 0072), and the
+kind chose the rule and therefore the amount: rewriting the kind of a stamped line would leave its
+amount from the other rule, and correcting it means reversal and re-accrual lines, an owner
+decision. Only lines whose enrolment shared `start_date` and `created_at` with a non-cancelled
+sibling of the same student can differ; to list them (as the owner role):
+
+```sql
+SELECT l.tenant_id, l.id, l.enrolment_id, l.enrolment_kind, l.statement_id
+  FROM commission_line l JOIN enrolment e ON e.tenant_id = l.tenant_id AND e.id = l.enrolment_id
+ WHERE EXISTS (SELECT 1 FROM enrolment o
+                WHERE o.tenant_id = e.tenant_id AND o.student_id = e.student_id AND o.id <> e.id
+                  AND o.status <> 'cancelled' AND o.start_date = e.start_date AND o.created_at = e.created_at);
+```
+
+Rollback `drizzle/down/0080_commission_kind_tiebreak.sql` (no precondition) restores 0055's
+function verbatim; lines stamped meanwhile keep their kind. In tests, `ROLLBACK_0080` /
+`REAPPLY_0080` (`tests/db/rollback-0080.ts`); `ROLLBACK_0077` runs `ROLLBACK_0080` first and
+`REAPPLY_0077` re-applies `UP_0080` after `UP_0077`, and `REAPPLY_0075` uses `REAPPLY_0077`, so
+every older chain rolls 0080 back first and re-applies it last. Tested in
+`tests/db/commission-kind.test.ts` (both payment orders, a void, an earlier start, a cancelled
+sibling, neither paid, the report, and the rollback showing 0055's rule got it wrong).
 
 ## 5. Open items
 
