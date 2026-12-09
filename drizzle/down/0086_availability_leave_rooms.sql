@@ -1,13 +1,14 @@
 -- Rollback of 0086_availability_leave_rooms (#76). Applied by `pnpm db:rollback` as the owner role.
--- Refuses while a make-up or trial roster place exists (the 0084 schema cannot hold a place
+-- Refuses while a make-up or trial roster place exists (the 0085 schema cannot hold a place
 -- without an enrolment or a second place of an enrolment in one class): attendance may refer to
 -- them, so they are removed by hand (an owner decision), never by a rollback. Then drops
 -- teacher_availability, leave_request, leave_request_part, substitution and room_booking WITH
 -- THEIR ROWS (export leave requests and bookings first if they matter), the busy slots of
 -- bookings and leave parts, and every 0086 function and trigger; restores verbatim 0005's
 -- app_teacher_timetable (SECURITY INVOKER) and the app's table-level SELECT on teacher_busy_slot,
--- 0015's class_enrolment_course_guard and its trigger, 0082's app_makeup_credit_sync_marks, and
--- the 0084 class_enrolment shape
+-- 0015's class_enrolment_course_guard and its trigger, 0082's app_makeup_credit_sync_marks,
+-- 0085's app_portal_student_attendance and app_portal_student_sessions, and the 0085
+-- class_enrolment shape
 -- (enrolment_id NOT NULL, tag `regular` only, the unique key on (tenant, class, enrolment)).
 -- Deploy the previous app first. No audit actions to check: 0086 adds none.
 -- FORCE RLS applies to the owner too; lifted for the check and the deletes only (same transaction).
@@ -19,6 +20,131 @@ BEGIN
   END IF;
 END $$;
 ALTER TABLE "class_enrolment" FORCE ROW LEVEL SECURITY;
+
+-- Portal attendance and timetable: 0085's app_portal_student_attendance and
+-- app_portal_student_sessions, verbatim (CREATE OR REPLACE keeps the grants).
+CREATE OR REPLACE FUNCTION app_portal_student_attendance(p_portal_account_id uuid, p_student_id uuid,
+                                              p_before_starts_at timestamptz, p_before_session_id uuid,
+                                              p_limit integer)
+  RETURNS TABLE (class_session_id uuid, class_id uuid, class_code text, class_name text,
+                 starts_at timestamptz, ends_at timestamptz, session_day date, session_status text,
+                 attendance_status text, is_makeup boolean, has_report boolean, teacher_note text)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+DECLARE
+  v_tenant uuid := public.app_current_tenant_id();
+  -- Raises 42501 unless the context is the anonymous actor of a tenant.
+  v_ids uuid[] := public.app_portal_account_student_ids(p_portal_account_id);
+  v_tz text;
+BEGIN
+  IF p_limit > 50 THEN
+    RAISE EXCEPTION 'at most 50 sessions per call'
+      USING ERRCODE = 'program_limit_exceeded';
+  END IF;
+  IF p_student_id IS NULL OR p_limit IS NULL OR p_limit < 1 OR NOT p_student_id = ANY (v_ids) THEN
+    RETURN;
+  END IF;
+  SELECT t.time_zone INTO v_tz FROM public.tenant t WHERE t.id = v_tenant;
+  RETURN QUERY
+    WITH expected AS (
+      SELECT s.id AS session_id
+        FROM public.class_enrolment ce
+        JOIN public.class_session s ON s.tenant_id = ce.tenant_id AND s.class_id = ce.class_id
+       WHERE ce.tenant_id = v_tenant AND ce.student_id = p_student_id
+         AND s.starts_at <= pg_catalog.now()
+         AND ce.joined_on <= (s.starts_at AT TIME ZONE v_tz)::date
+         AND (ce.left_on IS NULL OR ce.left_on >= (s.starts_at AT TIME ZONE v_tz)::date)
+         AND NOT public.app_enrolment_paused_on(ce.enrolment_id, (s.starts_at AT TIME ZONE v_tz)::date)
+      UNION
+      SELECT m.scheduled_class_session_id
+        FROM public.makeup_credit m
+       WHERE m.tenant_id = v_tenant AND m.student_id = p_student_id
+         AND m.status IN ('scheduled', 'used') AND m.scheduled_class_session_id IS NOT NULL
+    )
+    SELECT s.id, c.id, c.code, c.name, s.starts_at, s.ends_at, (s.starts_at AT TIME ZONE v_tz)::date,
+           s.status, a.status,
+           EXISTS (SELECT 1 FROM public.makeup_credit m
+                    WHERE m.tenant_id = s.tenant_id AND m.student_id = p_student_id
+                      AND m.scheduled_class_session_id = s.id AND m.status IN ('scheduled', 'used')),
+           lr.id IS NOT NULL, lr.teacher_note
+      FROM expected x
+      JOIN public.class_session s ON s.tenant_id = v_tenant AND s.id = x.session_id
+      JOIN public.class c ON c.tenant_id = s.tenant_id AND c.id = s.class_id
+      LEFT JOIN public.attendance a
+        ON a.tenant_id = s.tenant_id AND a.class_session_id = s.id AND a.student_id = p_student_id
+      CROSS JOIN LATERAL (
+        SELECT EXISTS (SELECT 1 FROM public.class_enrolment ce
+                        WHERE ce.tenant_id = s.tenant_id AND ce.class_id = s.class_id
+                          AND ce.student_id = p_student_id
+                          AND ce.joined_on <= (s.starts_at AT TIME ZONE v_tz)::date
+                          AND (ce.left_on IS NULL OR ce.left_on >= (s.starts_at AT TIME ZONE v_tz)::date))
+          AS on_roster) r
+      LEFT JOIN public.lesson_report lr
+        ON lr.tenant_id = s.tenant_id AND lr.class_session_id = s.id AND r.on_roster
+     WHERE s.starts_at <= pg_catalog.now()
+       AND (p_before_starts_at IS NULL
+            OR (s.starts_at, s.id) < (p_before_starts_at,
+                                      coalesce(p_before_session_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+     ORDER BY s.starts_at DESC, s.id DESC
+     LIMIT p_limit;
+END
+$$;
+CREATE OR REPLACE FUNCTION app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)
+  RETURNS TABLE (class_session_id uuid, class_id uuid, class_name text, starts_at timestamptz,
+                 ends_at timestamptz, status text, branch_name text, room_name text,
+                 teacher_display_name text, is_makeup boolean)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+  AS $$
+DECLARE
+  v_tenant uuid := public.app_current_tenant_id();
+  -- Raises 42501 unless the context is the anonymous actor of a tenant.
+  v_ids uuid[] := public.app_portal_account_student_ids(p_portal_account_id);
+BEGIN
+  IF p_limit > 50 THEN
+    RAISE EXCEPTION 'at most 50 sessions per call'
+      USING ERRCODE = 'program_limit_exceeded';
+  END IF;
+  IF p_student_id IS NULL OR p_limit IS NULL OR p_limit < 1 OR NOT p_student_id = ANY (v_ids) THEN
+    RETURN;
+  END IF;
+  RETURN QUERY
+    WITH upcoming AS (
+      SELECT s.id AS session_id
+        FROM public.class_enrolment ce
+        JOIN public.tenant t ON t.id = ce.tenant_id
+        JOIN public.class c ON c.tenant_id = ce.tenant_id AND c.id = ce.class_id
+        JOIN public.class_session s ON s.tenant_id = ce.tenant_id AND s.class_id = ce.class_id
+       WHERE ce.tenant_id = v_tenant AND ce.student_id = p_student_id
+         AND s.ends_at > pg_catalog.now()
+         AND c.status IN ('planned', 'open')
+         AND (ce.left_on IS NULL OR ce.left_on >= (pg_catalog.now() AT TIME ZONE t.time_zone)::date)
+         AND ce.joined_on <= (s.starts_at AT TIME ZONE t.time_zone)::date
+         AND (ce.left_on IS NULL OR ce.left_on >= (s.starts_at AT TIME ZONE t.time_zone)::date)
+         AND NOT public.app_enrolment_paused_on(ce.enrolment_id, (s.starts_at AT TIME ZONE t.time_zone)::date)
+      UNION
+      SELECT m.scheduled_class_session_id
+        FROM public.makeup_credit m
+       WHERE m.tenant_id = v_tenant AND m.student_id = p_student_id
+         AND m.status IN ('scheduled', 'used') AND m.scheduled_class_session_id IS NOT NULL
+    )
+    SELECT s.id, c.id, c.name, s.starts_at, s.ends_at, s.status, b.name, r.name, tc.display_name,
+           EXISTS (SELECT 1 FROM public.makeup_credit m
+                    WHERE m.tenant_id = s.tenant_id AND m.student_id = p_student_id
+                      AND m.scheduled_class_session_id = s.id AND m.status IN ('scheduled', 'used'))
+      FROM upcoming x
+      JOIN public.class_session s ON s.tenant_id = v_tenant AND s.id = x.session_id
+      JOIN public.class c ON c.tenant_id = s.tenant_id AND c.id = s.class_id
+      JOIN public.branch b ON b.tenant_id = s.tenant_id AND b.id = s.branch_id
+      LEFT JOIN public.room r ON r.tenant_id = s.tenant_id AND r.id = s.room_id
+      LEFT JOIN public.teacher tc
+        ON tc.tenant_id = s.tenant_id AND tc.id = coalesce(s.substitute_teacher_id, s.teacher_id)
+     WHERE s.ends_at > pg_catalog.now()
+     ORDER BY s.starts_at, s.id
+     LIMIT p_limit;
+END
+$$;
 
 -- Make-up credits: 0082's app_makeup_credit_sync_marks, verbatim (CREATE OR REPLACE keeps the grants).
 CREATE OR REPLACE FUNCTION app_makeup_credit_sync_marks(p_class_session_id uuid, p_student_ids uuid[])
@@ -260,7 +386,7 @@ CREATE OR REPLACE FUNCTION app_teacher_timetable(p_teacher_id uuid, p_from times
 ALTER TABLE "teacher_busy_slot" DROP CONSTRAINT "teacher_busy_slot_source_type_check";
 ALTER TABLE "teacher_busy_slot" ADD CONSTRAINT "teacher_busy_slot_source_type_check" CHECK ("teacher_busy_slot"."source_type" in ('class_session'));
 
--- class_enrolment as in 0084 (every row is a regular place with an enrolment, checked above).
+-- class_enrolment as in 0085 (every row is a regular place with an enrolment, checked above).
 ALTER TABLE "class_enrolment" DROP CONSTRAINT "class_enrolment_trial_check";
 ALTER TABLE "class_enrolment" DROP CONSTRAINT "class_enrolment_one_day_check";
 ALTER TABLE "class_enrolment" DROP CONSTRAINT "class_enrolment_tag_check";

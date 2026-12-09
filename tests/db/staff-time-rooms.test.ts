@@ -11,6 +11,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { anonymousContext, type RequestContext, type UserContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { DOWN_0085, UP_0085 } from "./rollback-0085";
 import { DOWN_0086, REAPPLY_0086, ROLLBACK_0086 } from "./rollback-0086";
 
 const [A, B] = SEED_TENANTS;
@@ -530,6 +531,53 @@ describe("leave: the reader marker and concurrency (PR #298 review N1, B2)", () 
           expect(state).toEqual({ request: "withdrawn", part: "pending", slots: 0 });
         }
       }
+
+      // Multi-part round: a week with sessions at both branches gives one part per branch. Branch 1's
+      // manager approves first and holds the request's lock; the teacher's withdrawal and branch 2's
+      // approval both wait for it. Whatever order the waiters get the lock in, the withdrawal succeeds,
+      // branch 2's decision either lands before it (approved, slot then removed) or is refused
+      // (leave_request_part_withdrawn), and no slot of either part outlives the request.
+      const parts = await withTenant(teacherCtx(), (tx) => rows<Part>(tx, submit(T1.id, "2027-01-18", "2027-01-22", null)), app.db);
+      made.push(parts[0].leave_request_id);
+      const partAt = (b: string) => parts.find((p) => p.branch_id === b)!.leave_request_part_id;
+      expect(parts.map((p) => p.branch_id).sort()).toEqual([B1, B2].sort());
+      const g = gate();
+      let firstDone = 0;
+      const firstTx = withTenant(
+        bmB1(),
+        async (tx) => {
+          await tx.execute(approve(partAt(B1)));
+          g.open();
+          await sleep(400);
+          firstDone = Date.now();
+        },
+        app.db,
+      );
+      await g.opened;
+      const withdrawal = settle(withTenant(teacherCtx(), (tx) => tx.execute(withdraw(parts[0].leave_request_id)), app.db));
+      await sleep(50);
+      const decisionB2 = settle(withTenant(bmB2(), (tx) => tx.execute(approve(partAt(B2))), app.db));
+      await firstTx;
+      const [w, d2] = await Promise.all([withdrawal, decisionB2]);
+      expect(w).toMatchObject({ ok: true });
+      expect(w.at).toBeGreaterThanOrEqual(firstDone);
+      expect(d2.at).toBeGreaterThanOrEqual(firstDone);
+      if (!d2.ok) expect(d2).toMatchObject({ code: "23514", constraint: "leave_request_part_withdrawn" });
+      const multi = await withTenant(
+        owner(),
+        async (tx) => ({
+          request: (await rows<{ s: string }>(tx, sql`select status as s from leave_request where id = ${parts[0].leave_request_id}`))[0].s,
+          b1: (await rows<{ s: string }>(tx, sql`select status as s from leave_request_part where id = ${partAt(B1)}`))[0].s,
+          b2: (await rows<{ s: string }>(tx, sql`select status as s from leave_request_part where id = ${partAt(B2)}`))[0].s,
+          slots: await n(
+            tx,
+            sql`select count(*)::int as n from teacher_busy_slot where teacher_id = ${T1.id}
+                 and starts_at = '2027-01-17T17:00Z'::timestamptz and ends_at = '2027-01-22T17:00Z'::timestamptz`,
+          ),
+        }),
+        app.db,
+      );
+      expect(multi).toEqual({ request: "withdrawn", b1: "approved", b2: d2.ok ? "approved" : "pending", slots: 0 });
     } finally {
       // The app cannot delete leave; the owner role removes the requests (parts and slots follow).
       await withTenant(
@@ -708,6 +756,22 @@ describe("room bookings and double bookings (#76 AC5)", () => {
       );
     }
     expect(sessions).toEqual([]);
+  });
+
+  it("app_room_clash_check stays executable by the app (its invoker triggers need it) but reads only what the caller's policies show", async () => {
+    // The triggers run as the writer, so the nested call needs EXECUTE (revoking it breaks every
+    // room write: checked by hand, see the 0086 comment). Called directly it answers no more than a
+    // SELECT would: another center's busy room looks free, the caller's own busy room clashes.
+    const sB = B.records.schedule.sessions.find((x) => x.status !== "cancelled" && x.roomId)!;
+    const sA = sc.sessions.find((x) => x.status !== "cancelled" && x.roomId)!;
+    const call = (t: string, room: string, from: string, to: string) =>
+      sql`select app_room_clash_check(${t}::uuid, ${room}::uuid, ${from}::timestamptz, ${to}::timestamptz, null, null)`;
+    const r = await inRolledBack(owner(), async (tx) => ({
+      other: await tx.execute(call(B.id, sB.roomId, sB.startsAt, sB.endsAt)).then(() => "free"),
+      own: await failsTx(tx, call(A.id, sA.roomId, sA.startsAt, sA.endsAt)),
+    }));
+    expect(r.other).toBe("free");
+    expect(r.own).toMatchObject({ code: "23P01", constraint: "room_double_booking" });
   });
 
   it("refused outside READ COMMITTED (N2): a booking or a session at REPEATABLE READ or SERIALIZABLE", async () => {
@@ -901,7 +965,7 @@ describe("tenant isolation of the new tables (ADR 0006 §6.3)", () => {
 // ---------------------------------------------------------------------------------------------
 describe("rollback of 0086 (drizzle/down/0086_availability_leave_rooms.sql)", () => {
   const ownerCtx = owner;
-  it("refuses while a make-up or trial place exists; after clearing them it restores 0083 and the up file re-applies", async () => {
+  it("refuses while a make-up or trial place exists; after clearing them it restores the 0085 state and the up file re-applies", async () => {
     const lead = A.records.students.find((s) => s.status === "lead" && s.branchId === B1)!;
     const r = await inRolledBack(
       ownerCtx(),
@@ -909,7 +973,23 @@ describe("rollback of 0086 (drizzle/down/0086_availability_leave_rooms.sql)", ()
         await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, student_id, joined_on, left_on, tag)
             values (${A.id}, ${B1}, ${C1.id}, ${lead.id}, ${localDay(S1.startsAt)}, ${localDay(S1.startsAt)}, 'trial')`);
         const refused = await failsTx(tx, sql.raw(DOWN_0086));
+        const portalFns = async () =>
+          (
+            await rows<{ md5: string }>(
+              tx,
+              sql`select md5(string_agg(pg_get_functiondef(p.oid) || coalesce(p.proacl::text, ''), '|' order by p.proname)) as md5
+                    from pg_proc p where p.pronamespace = 'public'::regnamespace
+                     and p.proname in ('app_portal_student_attendance', 'app_portal_student_sessions')`,
+            )
+          )[0].md5;
+        const portalBefore = await portalFns();
         await tx.execute(sql.raw(ROLLBACK_0086));
+        // 0086's down restores 0085's portal functions verbatim: running 0085's own down and up
+        // files again gives the same definitions and grants.
+        const portalDown = await portalFns();
+        await tx.execute(sql.raw(DOWN_0085));
+        await tx.execute(sql.raw(UP_0085));
+        const portal0085 = await portalFns();
         const down = await rows<{ tables: number; nullable: string; definer: boolean; grants: string }>(
           tx,
           sql`select (select count(*)::int from pg_class where relname in ('teacher_availability', 'leave_request', 'leave_request_part', 'substitution', 'room_booking')) as tables,
@@ -923,12 +1003,16 @@ describe("rollback of 0086 (drizzle/down/0086_availability_leave_rooms.sql)", ()
           sql`select (select count(*)::int from pg_class where relname in ('teacher_availability', 'leave_request', 'leave_request_part', 'substitution', 'room_booking')) as tables,
                      (select prosecdef from pg_proc where proname = 'app_teacher_timetable') as definer`,
         );
-        return { refused: refused.message, down: down[0], up: up[0] };
+        const portalUp = await portalFns();
+        return { refused: refused.message, down: down[0], up: up[0], portal: { portalBefore, portalDown, portal0085, portalUp } };
       },
       ownerDb.db,
     );
     expect(r.refused).toMatch(/make-up or trial roster places exist/);
     expect(r.down).toEqual({ tables: 0, nullable: "NO", definer: false, grants: "SELECT" });
     expect(r.up).toEqual({ tables: 5, definer: true });
+    expect(r.portal.portalDown).toBe(r.portal.portal0085);
+    expect(r.portal.portalDown).not.toBe(r.portal.portalBefore);
+    expect(r.portal.portalUp).toBe(r.portal.portalBefore);
   });
 });

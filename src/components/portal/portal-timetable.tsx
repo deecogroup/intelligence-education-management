@@ -1,8 +1,10 @@
-import { CalendarClockIcon, SchoolIcon, UserRoundXIcon } from "lucide-react";
+import { CalendarClockIcon, ChevronRightIcon, SchoolIcon, UserRoundXIcon } from "lucide-react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ChildSwitcher } from "@/components/shells/child-switcher";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { childHref } from "@/features/portal-timetable/selection";
 import type { PortalSessionView } from "@/features/portal-timetable/format";
 import type { PortalClassView, PortalTimetable } from "@/features/portal-timetable/service";
 import { formatTimeRange } from "@/lib/format/date";
@@ -60,6 +62,15 @@ export function PortalTimetableView({ data, upcoming }: { data: Ready; upcoming:
           </ul>
         )}
       </section>
+
+      <Link
+        href={childHref("/portal/attendance", data.child.studentId)}
+        className="inline-flex min-h-touch items-center justify-between gap-2 rounded-lg border bg-card px-4 text-sm font-medium text-card-foreground hover:bg-accent"
+        data-testid="portal-attendance-link"
+      >
+        {t("attendanceLink")}
+        <ChevronRightIcon aria-hidden className="size-5 text-muted-foreground" />
+      </Link>
 
       {data.classes.length > 0 && (
         <section aria-labelledby="portal-sessions" className="flex flex-col gap-3">
@@ -124,6 +135,8 @@ function SessionItem({ item }: { item: PortalSessionView }) {
       )}
       data-testid="portal-session"
       data-cancelled={item.cancelled || undefined}
+      data-makeup={item.makeup || undefined}
+      data-moved={item.moved || undefined}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-semibold">{t("sessions.date", { weekday: tw(String(item.weekday)), date: item.date })}</span>
@@ -131,6 +144,8 @@ function SessionItem({ item }: { item: PortalSessionView }) {
           {formatTimeRange(item.startTime, item.endTime)}
         </span>
         {item.cancelled && <Badge variant="destructive">{t("sessions.cancelled")}</Badge>}
+        {item.moved && !item.cancelled && <Badge variant="warning">{t("sessions.moved")}</Badge>}
+        {item.makeup && <Badge variant="secondary">{t("sessions.makeup")}</Badge>}
       </div>
       <span className="text-sm break-words">{item.className}</span>
       <span className="text-sm break-words text-muted-foreground">

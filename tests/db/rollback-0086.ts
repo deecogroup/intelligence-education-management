@@ -1,11 +1,12 @@
 /**
  * Rolling back an older migration inside a test: 0086 (availability, leave requests,
- * substitutions and room bookings, #76) is the newest migration (journal idx 71, after
- * 0084_promotion_price_decisions), so it is rolled back first, as `pnpm db:rollback` would (newest
- * first). ROLLBACK_0084 (tests/db/rollback-0084.ts) runs ROLLBACK_0086 first and REAPPLY_0084
- * re-applies UP_0086 after UP_0084; every older chain (ROLLBACK_0083, ROLLBACK_0082, ...) uses
- * those, so it rolls 0086 back first and re-applies it last. 0086 adds no audit action and touches
- * none of 0084's objects. Its down script refuses while a make-up or trial roster place exists, so
+ * substitutions and room bookings, #76) is the newest migration (journal idx 72, after
+ * 0085_portal_attendance), so it is rolled back first, as `pnpm db:rollback` would (newest
+ * first). ROLLBACK_0085 (tests/db/rollback-0085.ts) runs ROLLBACK_0086 first and REAPPLY_0085
+ * re-applies REAPPLY_0086 after UP_0085; every older chain (ROLLBACK_0084, ROLLBACK_0083,
+ * ROLLBACK_0082, ...) uses those, so it rolls 0086 back first and re-applies it last. 0086 adds no
+ * audit action; it redefines 0085's app_portal_student_attendance and app_portal_student_sessions
+ * (make-up and trial places) and its down script restores 0085's text verbatim. Its down script refuses while a make-up or trial roster place exists, so
  * those places (and attendance on them) are cleared first (owner role, inside the test's
  * rolled-back transaction). The five new tables are dropped with their rows (seed rows included);
  * REAPPLY_0086 recreates them empty.

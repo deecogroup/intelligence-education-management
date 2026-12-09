@@ -234,6 +234,17 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
       "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
   },
+  "makeup_credit.makeup_credit_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal attendance (0085, #133): same shape as attendance_portal_read; read only by the definer " +
+      "functions app_portal_student_makeup_credits / app_portal_student_attendance / " +
+      "app_portal_student_sessions, which filter to the account's linked students and return no " +
+      "exception reason, staff name or money; never applies to iem_app or any staff context",
+  },
   "pause.pause_portal_read": {
     roles: ["iem_owner"],
     cmd: "SELECT",

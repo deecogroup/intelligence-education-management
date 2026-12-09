@@ -502,7 +502,14 @@
     {
       "idx": 71,
       "version": "7",
-      "when": 1796783000000,
+      "when": 1796785000000,
+      "tag": "0085_portal_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796786000000,
       "tag": "0086_availability_leave_rooms",
       "breakpoints": true
     }

@@ -1326,12 +1326,15 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
       "app_portal_sign_in_eligible(p_phone text)",
+      // 0085_portal_attendance (#133): a child's attendance history and make-up credits, read-only.
+      "app_portal_student_attendance(p_portal_account_id uuid, p_student_id uuid, p_before_starts_at timestamp with time zone, p_before_session_id uuid, p_limit integer)",
       "app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)",
       // 0031_portal_lessons: lesson detail and list, syllabus progress (read-only, #95).
       // 0050 (#114 AC5): a child's tuition, instalments and payment history, read-only.
       "app_portal_student_instalments(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_lesson(p_portal_account_id uuid, p_student_id uuid, p_class_session_id uuid)",
       "app_portal_student_lessons(p_portal_account_id uuid, p_student_id uuid, p_before_starts_at timestamp with time zone, p_before_session_id uuid, p_limit integer)",
+      "app_portal_student_makeup_credits(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_payments(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_sessions(p_portal_account_id uuid, p_student_id uuid, p_limit integer)",
       "app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)",
@@ -1431,12 +1434,15 @@ describe("SECURITY DEFINER inventory", () => {
       // 0020_portal_consent: writes consent_record.
       ["app_portal_record_consent", pinned, true, "v"],
       ["app_portal_sign_in_eligible", pinned, true, "s"],
+      // 0085_portal_attendance: attendance history and make-up credits, read-only.
+      ["app_portal_student_attendance", pinned, true, "s"],
       ["app_portal_student_classes", pinned, true, "s"],
       // 0031_portal_lessons: lesson reports, exercises and syllabus progress, read-only.
       // 0050_refunds_transfers_pauses: tuition, instalments and payment history, read-only.
       ["app_portal_student_instalments", pinned, true, "s"],
       ["app_portal_student_lesson", pinned, true, "s"],
       ["app_portal_student_lessons", pinned, true, "s"],
+      ["app_portal_student_makeup_credits", pinned, true, "s"],
       ["app_portal_student_payments", pinned, true, "s"],
       ["app_portal_student_sessions", pinned, true, "s"],
       // 0022_student_care: a child's course syllabus, read-only.

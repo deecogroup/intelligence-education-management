@@ -61,6 +61,7 @@ type SessionRow = {
   branch_name: string;
   room_name: string | null;
   teacher_display_name: string | null;
+  is_makeup: boolean;
 };
 
 /** The students the account may see now, ordered by name (AC1, AC3). */
@@ -94,7 +95,7 @@ export async function portalStudentSessions(
   limit = UPCOMING_SESSIONS,
 ): Promise<PortalSessionView[]> {
   const rows = (await tx.execute(
-    sql`select class_session_id, class_name, starts_at, ends_at, status, branch_name, room_name, teacher_display_name
+    sql`select class_session_id, class_name, starts_at, ends_at, status, branch_name, room_name, teacher_display_name, is_makeup
           from app_portal_student_sessions(${portalAccountId}::uuid, ${studentId}::uuid, ${limit}::integer)`,
   )) as unknown as SessionRow[];
   return rows.map((r) =>
@@ -108,6 +109,7 @@ export async function portalStudentSessions(
         branchName: r.branch_name,
         roomName: r.room_name,
         teacherDisplayName: r.teacher_display_name,
+        isMakeup: r.is_makeup,
       },
       timeZone,
     ),
