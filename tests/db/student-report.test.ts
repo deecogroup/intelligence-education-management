@@ -16,6 +16,7 @@ import type { RequestContext } from "@/db/context";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { runRenewalSync } from "@/features/renewals/sync";
 import { makeStudentReportExportLabels } from "@/features/student-reports/labels";
+import { figureChanges, previousRange } from "@/features/student-reports/model";
 import {
   buildStudentReportFile,
   getStudentReport,
@@ -191,6 +192,22 @@ describe("enrolment definitions", () => {
       const [n] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from enrolment e where e.branch_id = ${B1} and e.status <> 'cancelled' and e.start_date >= '2026-01-01' and e.start_date < '2026-04-01'
         and not exists (select 1 from transfer_amount ta where ta.enrolment_id = e.id and ta.direction = 'in')`);
       expect(after.total.newCount + after.total.renewalCount + after.total.returningCount).toBe(n.n);
+    });
+  });
+
+  it("the previous period is the same number of months just before, and the change compares the totals (#300)", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const prev = previousRange("2026-02", "2026-03");
+      expect(prev).toEqual({ from: "2025-12", to: "2026-01" });
+      const before = [await report(tx, ctx("owner"), [B1], "2026-02", "2026-03"), await report(tx, ctx("owner"), [B1], prev.from, prev.to)] as const;
+      await enrol(tx, B1, "2026-01-10");
+      await enrol(tx, B1, "2026-02-10");
+      await enrol(tx, B1, "2026-03-10");
+      const after = [await report(tx, ctx("owner"), [B1], "2026-02", "2026-03"), await report(tx, ctx("owner"), [B1], prev.from, prev.to)] as const;
+      expect(after[0].total.newCount - before[0].total.newCount).toBe(2);
+      expect(after[1].total.newCount - before[1].total.newCount).toBe(1);
+      const c = figureChanges(after[0].total, after[1].total).new;
+      expect(c.change).toBe(after[0].total.newCount - after[1].total.newCount);
     });
   });
 

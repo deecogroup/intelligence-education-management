@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio, ensureContrast, isHexColor, meetsAA, normalizeHex, readableOn } from "./contrast";
+import { contrastRatio, ensureContrast, hueOf, isHexColor, meetsAA, normalizeHex, readableOn, saturationOf } from "./contrast";
 
 describe("contrast", () => {
   it("normalises hex colors", () => {
@@ -26,5 +26,15 @@ describe("contrast", () => {
     const fixed = ensureContrast("#fbbf24", "#ffffff");
     expect(meetsAA(fixed, "#ffffff")).toBe(true);
     expect(ensureContrast("#1d4ed8", "#ffffff")).toBe("#1d4ed8");
+  });
+
+  it("computes hue and saturation", () => {
+    expect(hueOf("#ff0000")).toBe(0);
+    expect(hueOf("#00ff00")).toBe(120);
+    expect(hueOf("#0000ff")).toBe(240);
+    expect(hueOf("#808080")).toBe(0);
+    expect(saturationOf("#808080")).toBe(0);
+    expect(saturationOf("#ff0000")).toBe(1);
+    expect(saturationOf("#e8edfb")).toBeGreaterThan(0.5);
   });
 });

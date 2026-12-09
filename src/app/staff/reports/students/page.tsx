@@ -3,20 +3,21 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { Label } from "@/components/ui/label";
 import { withTenant } from "@/db";
+import { previousRange } from "@/features/student-reports/model";
 import { monthOf, parseStudentReportParams, reportMonths, studentReportQuery } from "@/features/student-reports/params";
 import { getStudentReport, studentReportBranchIds } from "@/features/student-reports/service";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
 import { checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
-import { StudentReportTables } from "./student-tables";
+import { StudentReportCharts } from "./student-charts";
 
-// Reports > Students (issue #169): per month and branch (and combined) the new enrolments,
-// renewals, returning students and leavers by reason, each count opening the student list behind
-// it, with an Excel export. Office staff screen, desktop-first (tables), cards below lg. Owner,
+// Reports > Students (issue #169, chart-first since #300 and ADR 0014): new enrolments, renewals,
+// returning students and leavers by reason as summary cards with the change against the previous
+// period, monthly trend charts, a branch comparison and (folded away) the tables, each figure and
+// bar opening the student list behind it, with an Excel export. Office staff screen, desktop-first. Owner,
 // branch managers, accountants and sales of their branches (no money in it); HR and teachers see a
 // refusal (403, audited) before anything is looked up. Filters live in the URL (a plain GET form).
 export default function StudentReportPage({ searchParams }: PageProps<"/staff/reports/students">) {
@@ -50,24 +51,22 @@ async function StudentReportContent({ searchParams }: Pick<PageProps<"/staff/rep
   }
   const scope = await getBranchScope();
   const branchIds = studentReportBranchIds(session, params.branchId, scope.branchIds);
-  const [branches, report] = await Promise.all([
+  const prevRange = previousRange(params.from, params.to);
+  const [branches, [report, previous]] = await Promise.all([
     listAllowedBranches(session),
-    withTenant(session.ctx, (tx) => getStudentReport(tx, session.ctx, { branchIds, from: params.from, to: params.to })),
+    // Only the previous period's totals are used (the comparison on the summary cards).
+    withTenant(session.ctx, (tx) =>
+      Promise.all([
+        getStudentReport(tx, session.ctx, { branchIds, from: params.from, to: params.to }),
+        getStudentReport(tx, session.ctx, { branchIds, ...prevRange }),
+      ]),
+    ),
   ]);
   const showBranch = session.branchIds.length > 1;
   const exportHref = `/api/reports/students/export${studentReportQuery({ branchId: params.branchId, from: params.from, to: params.to })}`;
   const monthLabel = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const shortMonth = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });
   const months = reportMonths(currentMonth);
-  const tot = report.total;
-  const totalItems = [
-    { key: "new", label: t("totals.new"), value: tot.newCount },
-    { key: "renewal", label: t("totals.renewal"), value: tot.renewalCount },
-    { key: "returning", label: t("totals.returning"), value: tot.returningCount },
-    { key: "left", label: t("totals.left"), value: tot.leftCount },
-  ];
-  const hasData = tot.newCount + tot.renewalCount + tot.returningCount + tot.leftCount > 0;
-
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -106,6 +105,7 @@ async function StudentReportContent({ searchParams }: Pick<PageProps<"/staff/rep
             </select>
           </div>
         ))}
+        {params.hidden.length > 0 ? <input type="hidden" name="hide" value={params.hidden.join(",")} /> : null}
         <div className="col-span-2 flex items-end gap-2 lg:col-span-1">
           <Button type="submit">{t("filters.apply")}</Button>
         </div>
@@ -119,21 +119,19 @@ async function StudentReportContent({ searchParams }: Pick<PageProps<"/staff/rep
         {t("period", { from: shortMonth(params.from), to: shortMonth(params.to) })}
       </p>
 
-      <section aria-label={t("totals.label")} data-testid="student-report-totals">
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {totalItems.map((i) => (
-            <div key={i.key} className="min-w-0 rounded-lg border p-3">
-              <dt className="text-xs text-muted-foreground">{i.label}</dt>
-              <dd className="text-base font-semibold tabular-nums" data-testid={`student-report-total-${i.key}`}>
-                {i.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {hasData ? null : <EmptyState title={t("empty.title")} description={t("empty.description")} />}
-      <StudentReportTables report={report} from={params.from} to={params.to} selectedBranchId={params.branchId} showBranch={showBranch} />
+      <StudentReportCharts
+        report={report}
+        previousTotal={previous.total}
+        from={params.from}
+        to={params.to}
+        previousFrom={prevRange.from}
+        previousTo={prevRange.to}
+        currentMonth={currentMonth}
+        selectedBranchId={params.branchId}
+        selectedBranchName={params.branchId ? (branches.find((b) => b.id === params.branchId)?.name ?? null) : null}
+        showBranch={showBranch}
+        hidden={params.hidden}
+      />
     </div>
   );
 }

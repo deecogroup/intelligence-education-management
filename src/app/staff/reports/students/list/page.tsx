@@ -42,7 +42,7 @@ async function StudentReportListContent({ searchParams }: Pick<PageProps<"/staff
     );
   }
   const back = (
-    <Link href={`/staff/reports/students${studentReportQuery({ branchId: params.branchId, from: params.from, to: params.to })}`} className="inline-flex items-center gap-1 text-sm underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none" data-testid="student-report-back">
+    <Link href={`/staff/reports/students${studentReportQuery({ branchId: params.branchId, from: params.from, to: params.to, hide: params.hidden })}`} className="inline-flex items-center gap-1 text-sm underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none" data-testid="student-report-back">
       <ArrowLeftIcon className="size-4" aria-hidden />
       {t("list.back")}
     </Link>

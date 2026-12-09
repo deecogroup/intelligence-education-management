@@ -1,0 +1,60 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { GroupedBars, type ChartGroup, type ChartSeries } from "./grouped-bars";
+
+const series: ChartSeries[] = [
+  { key: "a", label: "Loại A", shortLabel: "A", color: "chart-1", pattern: "solid" },
+  { key: "b", label: "Loại B", shortLabel: "B", color: "chart-2", pattern: "diagonal" },
+];
+const group = (key: string, a: number, b: number): ChartGroup => ({
+  key,
+  label: `Tháng ${key}`,
+  shortLabel: `T${key}`,
+  cells: [
+    { seriesKey: "a", value: a, href: `/x?m=${key}&s=a`, ariaLabel: `Mở A ${key}`, testId: `bar-a-${key}` },
+    { seriesKey: "b", value: b, href: `/x?m=${key}&s=b`, ariaLabel: `Mở B ${key}`, testId: `bar-b-${key}` },
+  ],
+});
+const html = (groups: ChartGroup[], layout: "columns-from-lg" | "rows" = "columns-from-lg", s = series) =>
+  renderToStaticMarkup(<GroupedBars series={s} groups={groups} layout={layout} caption="Theo tháng" testId="chart" />);
+
+describe("GroupedBars", () => {
+  it("links each non-zero cell with aria-label, title, test id and series", () => {
+    const out = html([group("1", 5, 10)]);
+    expect(out).toContain('href="/x?m=1&amp;s=a"');
+    expect(out).toContain('aria-label="Mở A 1"');
+    expect(out).toContain('title="Mở A 1"');
+    expect(out).toContain('data-testid="bar-b-1"');
+    expect(out).toContain('data-series="b"');
+    expect(out.match(/<a /g)).toHaveLength(2);
+    expect(out).toContain("<figcaption");
+  });
+  it("renders zero cells as spans, not links", () => {
+    const out = html([group("1", 0, 3)]);
+    expect(out.match(/<a /g)).toHaveLength(1);
+    expect(out).toContain('data-testid="bar-a-1"');
+  });
+  it("scales all series against one shared maximum", () => {
+    const out = html([group("1", 5, 10)]);
+    expect(out).toContain("--bar:50%");
+    expect(out).toContain("--bar:100%");
+  });
+  it("uses a colour and pattern class per series", () => {
+    const out = html([group("1", 5, 10)]);
+    expect(out).toContain("bg-chart-1");
+    expect(out).toContain("bg-chart-2");
+    expect(out).toContain("repeating-linear-gradient(45deg");
+  });
+  it("prints desktop values only while groups x series <= 48", () => {
+    expect(html([group("1", 5, 10)])).toContain("lg:text-[10px]");
+    const many = Array.from({ length: 25 }, (_, i) => group(String(i), 1, 2));
+    const out = html(many);
+    expect(out).not.toContain("lg:text-[10px]");
+    expect(out).toContain('aria-label="Mở A 3"');
+  });
+  it("renders the group label once per group in the rows layout", () => {
+    const out = html([group("1", 5, 10), group("2", 1, 1)], "rows");
+    expect(out.match(/Tháng 1</g)).toHaveLength(1);
+    expect(out.match(/Tháng 2</g)).toHaveLength(1);
+  });
+});

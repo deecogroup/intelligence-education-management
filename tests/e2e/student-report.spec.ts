@@ -19,6 +19,9 @@ import { signIn } from "./sign-in";
 // enrolment, one returning student, one renewal and one leaver (reason Học phí) each. Parallel
 // tests (phone, desktop, other specs) add to the same month, so figures are checked as "at least
 // the fixture" and the lists by the fixture's own names. Each test removes its rows afterwards.
+// Chart-first since #300 (ADR 0014): summary cards, monthly trend charts, leavers by reason and, for a
+// multi-branch user, a branch comparison, every bar a real link; the tables sit in a folded
+// "Xem bảng số liệu" section.
 // - AC1: owner sees the summary, with the fixture's counts, per kind and reason.
 // - AC2: a count opens the student list behind it (the right students, nobody of the wrong kind).
 // - AC3: the Excel export (file name, sheets Tổng hợp / Ghi danh / Nghỉ học, no amounts, audited).
@@ -30,6 +33,10 @@ const FORBIDDEN_TEXT = "Bạn không có quyền xem trang này";
 const isDesktop = (info: TestInfo) => info.project.name === "desktop";
 const url = (baseURL: string | undefined, path: string, query = "") =>
   centerUrl(baseURL, CENTER_A.label, `${path}${query}`);
+const addMonth = (m: string, n: number) => {
+  const idx = Number(m.slice(0, 4)) * 12 + Number(m.slice(5)) - 1 + n;
+  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
+};
 const digits = (s: string | null) => Number((s ?? "").replace(/[^\d-]/g, ""));
 
 async function noOverflow(page: Page) {
@@ -55,6 +62,12 @@ async function api(page: Page, baseURL: string | undefined, path: string) {
 }
 const seen = (page: Page, name: string) =>
   page.locator("main").getByText(name).locator("visible=true");
+// The tables are folded away; open them before reading a table link.
+async function openData(page: Page) {
+  const details = page.getByTestId("student-report-data");
+  if ((await details.getAttribute("open")) === null)
+    await details.locator("summary").click();
+}
 const totalLink = (page: Page, set: "enrolments" | "leavers", key: string) =>
   page
     .locator(`[data-testid="student-report-link-${set}-${key}"]:visible`)
@@ -107,8 +120,11 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
   await expect(page.getByTestId("student-report-period")).toContainText(
     "Từ tháng",
   );
-  // The headline: two branches' fixtures, so at least 2 new + 2 returning... (the renewal student's first enrolment is "new").
+  // The summary: two branches' fixtures, so at least 2 new + 2 returning... (the renewal student's first enrolment is "new").
   const totals = page.getByTestId("student-report-totals");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Tổng quan", exact: true }),
+  ).toBeVisible();
   await expect(totals).toContainText("Ghi danh mới");
   await expect(totals).toContainText("Gia hạn");
   await expect(totals).toContainText("Quay lại học");
@@ -129,6 +145,53 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
   expect(
     digits(await page.getByTestId("student-report-total-left").textContent()),
   ).toBeGreaterThanOrEqual(2);
+  // The change against the previous period (the month before) and what it is compared with.
+  const prevMonth = addMonth(month, -1);
+  await expect(
+    page.getByTestId("student-report-previous-period"),
+  ).toContainText(
+    `So với: tháng ${prevMonth.slice(5)}/${prevMonth.slice(0, 4)} đến tháng ${prevMonth.slice(5)}/${prevMonth.slice(0, 4)}`,
+  );
+  await expect(
+    page.getByTestId("student-report-current-month-note"),
+  ).toHaveText("Tháng hiện tại chưa kết thúc");
+  await expect(page.getByTestId("student-report-change-new")).toContainText(
+    /▲ \+\d+ \(\+\d+%\) so với kỳ trước|▼ −\d+ \(−\d+%\) so với kỳ trước|= Không đổi so với kỳ trước|Kỳ trước: 0/,
+  );
+  // The charts: one combined trend chart with a bar per measure for this month, a legend with all four
+  // measures shown, leavers by reason, both branches compared in one chart.
+  const trend = page.getByTestId("student-report-chart-trend");
+  await expect(trend).toBeVisible();
+  for (const kind of ["new", "renewal", "returning", "left"])
+    await expect(
+      trend.getByTestId(`student-report-bar-${kind}-${month}`),
+    ).toHaveCount(1);
+  const legend = page.getByTestId("student-report-legend");
+  await expect(legend.locator("[data-state]")).toHaveCount(4);
+  await expect(legend.locator('[data-state="shown"]')).toHaveCount(4);
+  const bar = page.getByTestId(`student-report-bar-new-${month}`);
+  expect(digits(await bar.textContent())).toBeGreaterThanOrEqual(4);
+  await expect(page.getByTestId("student-report-chart-reasons")).toBeVisible();
+  const priceBar = page.getByTestId("student-report-bar-reason-price");
+  await expect(priceBar).toContainText("Học phí");
+  await expect(priceBar).toContainText(/\d+ \(\d+%\)/);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "So sánh chi nhánh" }),
+  ).toBeVisible();
+  const branches = page.getByTestId("student-report-chart-branches");
+  await expect(branches).toBeVisible();
+  for (const kind of ["new", "renewal", "returning", "left"])
+    for (const br of [B1, B2])
+      await expect(
+        branches.getByTestId(`student-report-bar-branch-${kind}-${br.id}`),
+      ).toHaveCount(1);
+  // The data tables are folded away, and the text alternative once opened.
+  const data = page.getByTestId("student-report-data");
+  await expect(data).not.toHaveAttribute("open", "");
+  await expect(
+    page.getByTestId("student-report-section-enrolments").locator("table"),
+  ).toBeHidden();
+  await openData(page);
   for (const set of ["enrolments", "leavers"]) {
     if (isDesktop(info))
       await expect(
@@ -145,8 +208,8 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
   ).toBeGreaterThanOrEqual(2);
   await noOverflow(page);
 
-  // Drill-down: new enrolments of the month list the new students (not the returning or the leaver).
-  await totalLink(page, "enrolments", "new").click();
+  // Drill-down from the summary: new enrolments of the month list the new students (not the returning or the leaver).
+  await page.getByTestId("student-report-summary-link-new").click();
   await expect(page).toHaveURL(/\/staff\/reports\/students\/list\?/);
   await expect(
     page.getByRole("heading", { level: 1, name: "Danh sách: Ghi danh mới" }),
@@ -166,8 +229,8 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
     `${month.slice(5)}/${month.slice(0, 4)}`,
   );
 
-  // Renewals: the renewal students only.
-  await totalLink(page, "enrolments", "renewal").click();
+  // Renewals: the renewal students only (this month's bar of the trend chart).
+  await page.getByTestId(`student-report-bar-renewal-${month}`).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Danh sách: Gia hạn" }),
   ).toBeVisible();
@@ -178,7 +241,7 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
 
   // Returning.
   await page.goBack();
-  await totalLink(page, "enrolments", "returning").click();
+  await page.getByTestId("student-report-summary-link-returning").click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Danh sách: Quay lại học" }),
   ).toBeVisible();
@@ -189,7 +252,7 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
 
   // Leavers by reason: Học phí lists the fixture leavers, with the reason and "Chưa quay lại".
   await page.goBack();
-  await totalLink(page, "leavers", "reason-price").click();
+  await page.getByTestId("student-report-bar-reason-price").click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Danh sách: Nghỉ học" }),
   ).toBeVisible();
@@ -208,6 +271,131 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
     await expect(seen(page, f.names.new)).toHaveCount(0);
   }
   await noOverflow(page);
+
+  // The tables' own links still work (the data table is the text alternative).
+  await page.goBack();
+  await openData(page);
+  await totalLink(page, "enrolments", "new").click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Danh sách: Ghi danh mới" }),
+  ).toBeVisible();
+});
+
+test("a chart bar is a link that opens with the keyboard", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(120_000);
+  const { b1, month } = await makeFixtures(info);
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(
+    url(
+      baseURL,
+      "/staff/reports/students",
+      `?branch=${B1.id}&from=${month}&to=${month}`,
+    ),
+  );
+  const bar = page.getByTestId(`student-report-bar-new-${month}`);
+  await expect(bar).toHaveAttribute(
+    "href",
+    /\/staff\/reports\/students\/list\?kind=new/,
+  );
+  await expect(bar).toHaveAttribute("aria-label", /Xem danh sách Ghi danh mới/);
+  await expect(bar).toHaveAttribute("title", /Xem danh sách Ghi danh mới/);
+  await page.waitForLoadState("networkidle");
+  await bar.focus();
+  await expect(bar).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Danh sách: Ghi danh mới" }),
+  ).toBeVisible();
+  await expect(seen(page, b1.names.new)).toHaveCount(1);
+});
+
+test("the legend hides and shows a series through the URL", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(120_000);
+  const { month } = await makeFixtures(info);
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(
+    url(baseURL, "/staff/reports/students", `?from=${month}&to=${month}`),
+  );
+  const left = page.getByTestId("student-report-legend-left");
+  await expect(left).toHaveAttribute("data-state", "shown");
+  await expect(page.getByTestId(`student-report-bar-left-${month}`)).toHaveCount(1);
+  await page.waitForLoadState("networkidle");
+  await left.click();
+  await expect(page).toHaveURL(/hide=left/);
+  await expect(page.getByTestId("student-report-legend-left")).toHaveAttribute("data-state", "hidden");
+  // Gone from both charts, still in the summary cards.
+  await expect(page.getByTestId(`student-report-bar-left-${month}`)).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid^="student-report-bar-branch-left-"]'),
+  ).toHaveCount(0);
+  await expect(page.getByTestId("student-report-bar-new-" + month)).toHaveCount(1);
+  await expect(page.getByTestId("student-report-total-left")).toBeVisible();
+  // Applying the filter keeps the toggle.
+  await page.getByRole("button", { name: "Xem báo cáo", exact: true }).click();
+  await expect(page).toHaveURL(/hide=left/);
+  await expect(page.getByTestId(`student-report-bar-left-${month}`)).toHaveCount(0);
+  // A drill-down and the back link keep the toggle.
+  await page.getByTestId("student-report-summary-link-new").click();
+  await expect(page).toHaveURL(/hide=left/);
+  await page.getByTestId("student-report-back").click();
+  await expect(page).toHaveURL(/hide=left/);
+  await expect(page.getByTestId("student-report-legend-left")).toHaveAttribute("data-state", "hidden");
+  // Hide two more: the last visible series is not a link.
+  await page.getByTestId("student-report-legend-renewal").click();
+  await expect(page).toHaveURL(/hide=renewal%2Cleft|hide=renewal,left/);
+  await page.getByTestId("student-report-legend-returning").click();
+  await expect(page.getByTestId("student-report-legend-returning")).toHaveAttribute("data-state", "hidden");
+  const last = page.getByTestId("student-report-legend-new");
+  await expect(last).toHaveAttribute("data-state", "shown");
+  expect(await last.evaluate((el) => el.tagName)).toBe("SPAN");
+  // Show it again: no hide in the URL once nothing is hidden.
+  for (const kind of ["left", "renewal", "returning"]) {
+    await page.getByTestId(`student-report-legend-${kind}`).click();
+    await expect(page.getByTestId(`student-report-legend-${kind}`)).toHaveAttribute("data-state", "shown");
+  }
+  await expect(page).not.toHaveURL(/hide=/);
+  await expect(page.getByTestId(`student-report-bar-left-${month}`)).toHaveCount(1);
+});
+
+test("the combined trend chart fits the viewport and keeps a month's bars on one line", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(120_000);
+  const { month } = await makeFixtures(info);
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(
+    url(baseURL, "/staff/reports/students", `?from=${addMonth(month, -11)}&to=${month}`),
+  );
+  const trend = page.getByTestId("student-report-chart-trend");
+  await expect(trend).toBeVisible();
+  expect(
+    await trend.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(0);
+  await noOverflow(page);
+  const bars = ["new", "renewal", "returning", "left"].map((k) =>
+    page.getByTestId(`student-report-bar-${k}-${month}`),
+  );
+  if (isDesktop(info)) {
+    const bottoms: number[] = [];
+    for (const b of bars) {
+      const box = await b.boundingBox();
+      bottoms.push(Math.round(box!.y + box!.height));
+    }
+    expect(new Set(bottoms).size).toBe(1);
+  } else {
+    // Phone: every cell names its series in text and is a comfortable tap target.
+    for (const [i, label] of ["Mới", "Gia hạn", "Quay lại", "Nghỉ"].entries()) {
+      await expect(bars[i]).toContainText(label);
+      expect((await bars[i].boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  }
 });
 
 test("AC3: the Excel download has the file name pattern, the three sheets and no amounts, and is audited", async ({
@@ -294,11 +482,21 @@ for (const [role, own] of [
     expect(
       digits(await page.getByTestId("student-report-total-new").textContent()),
     ).toBeGreaterThanOrEqual(2);
-    // No amounts anywhere on the page.
+    // One branch: the charts are there, the branch comparison is not, and no amounts anywhere.
+    await expect(
+      page.getByTestId("student-report-chart-trend"),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("student-report-chart-branches"),
+    ).toHaveCount(0);
+    await expect(
+      page.locator('[data-testid^="student-report-bar-branch-"]'),
+    ).toHaveCount(0);
+    await expect(page.getByTestId("student-report-branches")).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText(
       /₫|VND|Số tiền|Hoa hồng/,
     );
-    await totalLink(page, "enrolments", "new").click();
+    await page.getByTestId("student-report-summary-link-new").click();
     await expect(
       page.getByRole("heading", { level: 1, name: "Danh sách: Ghi danh mới" }),
     ).toBeVisible();
@@ -306,7 +504,7 @@ for (const [role, own] of [
     await expect(seen(page, theirs.names.new)).toHaveCount(0);
     await noOverflow(page);
     await page.goBack();
-    await totalLink(page, "leavers", "reason-price").click();
+    await page.getByTestId("student-report-bar-reason-price").click();
     await expect(seen(page, mine.names.left)).toHaveCount(1);
     await expect(seen(page, theirs.names.left)).toHaveCount(0);
 
@@ -385,7 +583,17 @@ test("the owner's branch filter limits the summary to one branch; a malformed li
     ),
   );
   await expect(page.locator("#student-report-branch")).toHaveValue(B1.id);
-  await totalLink(page, "enrolments", "new").click();
+  // One branch picked: the branch comparison is hidden, the trend stays.
+  await expect(
+    page.getByTestId("student-report-chart-trend"),
+  ).toBeVisible();
+  await expect(
+    page.getByTestId("student-report-chart-branches"),
+  ).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid^="student-report-bar-branch-"]'),
+  ).toHaveCount(0);
+  await page.getByTestId("student-report-summary-link-new").click();
   await expect(seen(page, b1.names.new)).toHaveCount(1);
   await page.goto(
     url(baseURL, "/staff/reports/students/list", "?kind=nonsense"),
