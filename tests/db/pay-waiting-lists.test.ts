@@ -25,6 +25,7 @@ import { REAPPLY_0083, ROLLBACK_0083 } from "./rollback-0083";
 import { REAPPLY_0084, ROLLBACK_0084 } from "./rollback-0084";
 import { REAPPLY_0085, ROLLBACK_0085 } from "./rollback-0085";
 import { REAPPLY_0086, ROLLBACK_0086 } from "./rollback-0086";
+import { REAPPLY_0089, ROLLBACK_0089 } from "./rollback-0089";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -1112,11 +1113,13 @@ describe("rollback of 0087 (drizzle/down/0087_pay_and_waiting_lists.sql)", () =>
   it("drops the five tables, the guards, the helpers and the definers; the up file restores them", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
+      await tx.unsafe(ROLLBACK_0089); // newest first, as `pnpm db:rollback` would: 0089 (#141) returns the pay_rate row type
       await tx.unsafe(CLEAR_0087);
       await tx.unsafe(DOWN_0087);
       const down = await state(tx);
       await tx.unsafe(UP_0087);
       const up = await state(tx);
+      await tx.unsafe(REAPPLY_0089);
       return { before, down, up };
     });
     if (out instanceof Error) throw out;

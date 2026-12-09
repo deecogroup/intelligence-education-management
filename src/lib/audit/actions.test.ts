@@ -114,6 +114,10 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "makeup_credit.granted",
         "makeup_credit.expired",
         "makeup_credit.cancelled",
+        // 0089 (#141): pay rates carry a teacher's rate (pay family).
+        "pay_rate.created",
+        "pay_rate.changed",
+        "pay_rate.deleted",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();
@@ -130,6 +134,12 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     const renewal = AUDIT_ACTIONS.filter((a) => a.startsWith("renewal.") || a.startsWith("renewal_rule."));
     expect(renewal).toHaveLength(10);
     for (const action of renewal) expect(auditActionCategory(action), action).toBe("tuition");
+  });
+
+  it("restricts every pay rate action of #141 to the `pay` family (0089)", () => {
+    const pay = AUDIT_ACTIONS.filter((a) => a.startsWith("pay_rate."));
+    expect(pay).toEqual(["pay_rate.created", "pay_rate.changed", "pay_rate.deleted"]);
+    for (const action of pay) expect(auditActionCategory(action), action).toBe("pay");
   });
 
   it("restricts every promotion action of #110 to the `promotion` family (owner only; 0079)", () => {

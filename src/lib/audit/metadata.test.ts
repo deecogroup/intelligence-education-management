@@ -440,3 +440,37 @@ describe("renewal metadata (issue #127)", () => {
     expect(validateAuditMetadata("renewal.updated", { fields: ["status"] }).dropped).toEqual(["fields"]);
   });
 });
+
+describe("pay_rate.* metadata (#141, migration 0089)", () => {
+  const teacherId = "3f2a1c4e-0000-4000-8000-000000000011";
+  const courseId = "3f2a1c4e-0000-4000-8000-000000000012";
+
+  it("keeps scope, ids, units, whole-đồng amounts and days", async () => {
+    const { sanitizeAuditMetadata } = await import("./sanitize");
+    const cases = [
+      ["pay_rate.created", { teacherId, scope: "course", courseId, unit: "per_hour", amountVnd: 250000, effectiveFrom: "2027-01-01", allBranches: true, branchCount: 2 }],
+      ["pay_rate.changed", { teacherId, scope: "general", courseId: null, previousUnit: "per_session", unit: "per_hour", previousAmountVnd: 200000, amountVnd: 210000, previousEffectiveFrom: "2027-01-01", effectiveFrom: "2027-02-01" }],
+      ["pay_rate.deleted", { teacherId, scope: "level", courseId: null, unit: "per_session", amountVnd: 300000, effectiveFrom: "2027-03-01" }],
+    ] as const;
+    for (const [action, input] of cases) {
+      const v = validateAuditMetadata(action, input);
+      expect(v, action).toEqual({ data: input, dropped: [] });
+      expect(sanitizeAuditMetadata(v.data), action).toEqual({ data: input, dropped: [] });
+    }
+  });
+
+  it("drops the level's text, names, fractional amounts and unknown units or scopes", () => {
+    const r = validateAuditMetadata("pay_rate.created", {
+      teacherId,
+      scope: "level",
+      level: "IELTS 6.5",
+      teacherName: "Giáo Viên Mẫu (mẫu)",
+      unit: "per_month",
+      amountVnd: 1500.5,
+      effectiveFrom: "2027-01-01",
+    });
+    expect(r.data).toEqual({ teacherId, scope: "level", effectiveFrom: "2027-01-01" });
+    expect(r.dropped.sort()).toEqual(["amountVnd", "level", "teacherName", "unit"]);
+    expect(validateAuditMetadata("pay_rate.deleted", { scope: "branch" }).dropped).toEqual(["scope"]);
+  });
+});

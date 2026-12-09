@@ -504,6 +504,18 @@ export const AUDIT_ACTIONS = [
   "makeup_credit.expired",
   /** An unused credit was cancelled because its attendance mark was corrected (actor = who corrected it). */
   "makeup_credit.cancelled",
+  // Teacher pay rates (#141, migration 0089). Entity = the `pay_rate`, branch = the rate's branch
+  // (one row per branch: "all branches" writes one entry per row, so the branch rule of the pay
+  // family applies). Metadata: the teacher's id, scope, course id, unit, amounts in VND and dates;
+  // never the level's text (`scope` says a level rate) or names. Restricted as `pay`: read by the
+  // owner, branch managers, accountants and HR of the branch; never sales, teachers, the portal or
+  // jobs.
+  /** HR, an accountant or the owner added a rate (#141 AC1; a raise is a new rate from a later day, AC3). */
+  "pay_rate.created",
+  /** A rate's unit, amount or start day was corrected while no approved statement used it (pay_rate_locked). */
+  "pay_rate.changed",
+  /** A rate no statement line uses was deleted. Metadata: what the rate was. */
+  "pay_rate.deleted",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -591,6 +603,10 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "makeup_credit.granted": "tuition",
   "makeup_credit.expired": "tuition",
   "makeup_credit.cancelled": "tuition",
+  // Teacher pay rates (migration 0089): the pay readers of the rate's branch.
+  "pay_rate.created": "pay",
+  "pay_rate.changed": "pay",
+  "pay_rate.deleted": "pay",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -639,6 +655,7 @@ export const AUDIT_ENTITY_TYPES = [
   "sales_target",
   "promotion",
   "makeup_credit",
+  "pay_rate",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
