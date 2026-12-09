@@ -1,8 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import path from "node:path";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import { uniqueFakePhone } from "./fake-phone";
-import { deleteEnrolmentsOf, deniedEntriesOf, SEED, seedUser } from "./db";
+import { auditEntriesOf, deleteEnrolmentsOf, deniedEntriesOf, SEED, moveLeadAsOwner, seedUser, studentByName } from "./db";
 import { signIn } from "./sign-in";
 
 // Staff pages live on a center subdomain (#4), behind sign-in (#5), with role × branch checks
@@ -426,4 +426,128 @@ test("roles that do not import cannot save a mapping or commit (403); another ce
   expect((await put(owner.headers)).status()).toBe(200);
   await otherCenter.context.close();
   await owner.context.close();
+});
+
+// ----- Issue #271: an enrolment import moves the student's lead to "enrolled"; undo moves it back -----
+// Fresh lead students have no enrolments, so no overdue tuition blocks the import. Leads are made by
+// sales (branch 2) through the form, imported through the wizard, and checked on the lead board.
+
+/** Signs in as another role on the same page (drops the old session first). */
+async function signInAs(page: Page, baseURL: string | undefined, role: string) {
+  await page.context().clearCookies();
+  await signIn(page, baseURL, CENTER_A.label, role);
+}
+
+const localToday = () => new Date().toLocaleDateString("sv", { timeZone: "Asia/Ho_Chi_Minh" });
+const isPhoneProject = (info: TestInfo) => info.project.name === "phone";
+
+async function addLeadAs(page: Page, baseURL: string | undefined, role: string, name: string): Promise<{ id: string; code: string }> {
+  await signInAs(page, baseURL, role);
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/leads/new"));
+  const phone = uniqueFakePhone();
+  await page.getByLabel("Họ tên học viên").fill(name);
+  await page.getByLabel("Số điện thoại phụ huynh").fill(`${phone.slice(0, 4)} ${phone.slice(4, 7)} ${phone.slice(7)}`);
+  await page.getByLabel("Nguồn").selectOption({ label: "Facebook" });
+  await page.getByLabel("Mục tiêu học").fill("Giao tiếp cơ bản");
+  await page.getByLabel("Họ tên phụ huynh").fill("Phụ Huynh Mẫu");
+  await page.getByTestId("lead-save").click();
+  await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff/leads"));
+  return studentByName(SEED.A, name);
+}
+
+/** The lead's card in a stage column (on a phone the stage tab is opened first). */
+async function leadCardIn(page: Page, info: TestInfo, baseURL: string | undefined, stage: string, name: string) {
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/leads"));
+  if (isPhoneProject(info)) await page.getByTestId(`lead-tab-${stage}`).click();
+  return page.getByTestId(`lead-column-${stage}`).getByTestId("lead-card").filter({ hasText: name });
+}
+
+/** Imports one active enrolment for the student code at branch 2 as `role`; returns the file name. */
+async function importEnrolment(page: Page, baseURL: string | undefined, role: string, code: string, tag: string): Promise<{ fileName: string; jobId: string }> {
+  const course = SEED.A.records.courses.find((c) => c.branchIds.includes(BRANCH_2.id))!;
+  const [y, m, d] = localToday().split("-");
+  await signInAs(page, baseURL, role);
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
+  const step = page.getByRole("region", { name: "Bước 1: Tải file lên" });
+  if (role === "owner") {
+    await step.getByLabel("Chi nhánh").click();
+    await page.getByRole("option", { name: BRANCH_2.name, exact: true }).click();
+  }
+  await step.getByLabel("Loại dữ liệu").click();
+  await page.getByRole("option", { name: "Ghi danh (khóa học đang học và đã học)" }).click();
+  const fileName = `ghi-danh-${tag}.csv`;
+  const rows = ["Mã HV,Khóa học,Ngày bắt đầu,Học phí,Trạng thái", `${code},${course.name},${d}/${m}/${y},"4.500.000",đang học`];
+  await page.getByLabel("File Excel hoặc CSV").setInputFiles({ name: fileName, mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
+  const uploaded = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/import/files");
+  await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
+  const { jobId } = (await (await uploaded).json()) as { jobId: string };
+  await page.getByRole("button", { name: "Lưu và kiểm tra dữ liệu" }).click();
+  await expect(page.getByRole("heading", { name: "Bước 3: Kiểm tra dữ liệu" })).toBeVisible();
+  await expect(page.locator('[data-summary="errors"] dd')).toHaveText("0");
+  await page.getByRole("button", { name: "Nhập vào hệ thống" }).click();
+  await page.getByRole("button", { name: "Xác nhận nhập" }).click();
+  await expect(page.getByRole("heading", { name: "Bước 5: Kết quả" })).toBeVisible();
+  await expect(page.locator('[data-result="enrolmentsCreated"] dd')).toHaveText("1");
+  return { fileName, jobId };
+}
+
+async function undoImport(page: Page, baseURL: string | undefined, fileName: string) {
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
+  const job = page.locator("[data-history-job]").filter({ hasText: fileName }).filter({ visible: true });
+  await job.getByRole("button", { name: `Hoàn tác lần nhập file ${fileName}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Hoàn tác lần nhập" });
+  await expect(dialog.locator("[data-undo-ready]")).toContainText("Hệ thống sẽ xóa 1 ghi danh");
+  await dialog.getByRole("button", { name: "Hoàn tác lần nhập" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(job).toContainText("Đã hoàn tác");
+}
+
+for (const role of ["owner", "sales"]) {
+  test(`${role}: enrolment import moves the lead to enrolled (tile, board) and undo puts it back (#271)`, async ({ page, baseURL }, info) => {
+    const since = new Date(Date.now() - 1000);
+    const tag = `${info.project.name.replace(/\D/g, "")}${role[0]}${Date.now().toString(36).slice(-4).toUpperCase()}`;
+    const name = `Bé Tiềm Năng Nhập ${tag} (mẫu)`;
+    const { id, code } = await addLeadAs(page, baseURL, "sales", name);
+    const before = await leadCardIn(page, info, baseURL, "enquiry", name);
+    await expect(before).toHaveCount(1);
+
+    const { fileName, jobId } = await importEnrolment(page, baseURL, role, code, tag);
+    await expect(page.locator('[data-result="leadsEnrolled"] dd')).toHaveText("1");
+    const importer = seedUser(SEED.A, role);
+    const committed = (await auditEntriesOf(SEED.A, importer.id, "import.committed", since)).find((e) => e.entity_id === jobId);
+    expect(committed?.data?.enquiriesEnrolled).toBe(1);
+    const moved = (await auditEntriesOf(SEED.A, importer.id, "lead.moved", since)).filter((e) => e.entity_id === id);
+    expect(moved).toHaveLength(1);
+    expect(moved[0].data).toMatchObject({ fromStage: "enquiry", toStage: "enrolled", automatic: true });
+    expect(moved[0].data?.importJobId).toEqual(expect.any(String));
+
+    await expect(await leadCardIn(page, info, baseURL, "enrolled", name)).toHaveCount(1);
+    await expect(await leadCardIn(page, info, baseURL, "enquiry", name)).toHaveCount(0);
+
+    await undoImport(page, baseURL, fileName);
+    await expect(await leadCardIn(page, info, baseURL, "enquiry", name)).toHaveCount(1);
+    await expect(await leadCardIn(page, info, baseURL, "enrolled", name)).toHaveCount(0);
+    const undone = (await auditEntriesOf(SEED.A, importer.id, "import.undone", since)).find((e) => e.entity_id === jobId);
+    expect(undone?.data).toMatchObject({ enquiriesRestored: 1, enquiriesKept: 0 });
+  });
+}
+
+test("a lead a person moved after the import stays where they put it when the import is undone (#271)", async ({ page, baseURL }, info) => {
+  const since = new Date(Date.now() - 1000);
+  const tag = `${info.project.name.replace(/\D/g, "")}k${Date.now().toString(36).slice(-4).toUpperCase()}`;
+  const name = `Bé Tiềm Năng Giữ ${tag} (mẫu)`;
+  const { id, code } = await addLeadAs(page, baseURL, "sales", name);
+  const { fileName, jobId } = await importEnrolment(page, baseURL, "owner", code, tag);
+  await expect(page.locator('[data-result="leadsEnrolled"] dd')).toHaveText("1");
+
+  // A person moves it on. The board refuses this while the student has an active enrolment (the
+  // dialog says so), so the stage change is written directly, the same way the board writes it.
+  await moveLeadAsOwner(SEED.A, id, "placement_test");
+
+  await signInAs(page, baseURL, "owner");
+  await undoImport(page, baseURL, fileName);
+  await expect(await leadCardIn(page, info, baseURL, "placement_test", name)).toHaveCount(1);
+  await expect(await leadCardIn(page, info, baseURL, "enquiry", name)).toHaveCount(0);
+  const undone = (await auditEntriesOf(SEED.A, seedUser(SEED.A, "owner").id, "import.undone", since)).find((e) => e.entity_id === jobId);
+  expect(undone?.data).toMatchObject({ enquiriesRestored: 0, enquiriesKept: 1 });
 });
