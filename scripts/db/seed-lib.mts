@@ -46,6 +46,7 @@ import {
   lessonReport,
   loginAttempt,
   makeupCredit,
+  makeupCreditWithheld,
   message,
   messageSendLog,
   messageSetting,
@@ -162,6 +163,9 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
     // The Zalo webhook's and the AI worker's part (#135, #136; 0063): inbound messages and an
     // absence conversation, written by the system actor as they will be.
     await withSystemActor(t.id, (tx) => seedInbound(tx, t), db);
+    // The attendance save's part (#125; 0082): a withheld make-up decision per branch, written as
+    // the system actor (as app_makeup_credit_sync_marks writes it, run here as the owner role).
+    await withSystemActor(t.id, (tx) => seedMakeupWithheld(tx, t), db);
     // Sign-in rows are written as the sign-in flow writes them: before anyone is signed in
     // (one_time_code is closed to signed-in contexts, session to other users' contexts).
     await withTenant(
@@ -581,6 +585,36 @@ async function seedStudentCare(tx: Tx, t: SeedTenant): Promise<void> {
  * one message from a guardian of a branch-1 student, linked to a conversation still collecting,
  * and one from an unknown Zalo user, waiting for review. Fake ids and text.
  */
+/**
+ * One withheld make-up decision per branch (#125 AC2, 0082): an excused mark (or, when a branch has
+ * a single excused mark, which holds the seeded credit, an absent one) of a place whose enrolment is
+ * at the branch, recorded as earning no credit because make-ups were off (`disabled`). The profile
+ * shows it only while the mark is excused and no live credit stands on it.
+ */
+async function seedMakeupWithheld(tx: Tx, t: SeedTenant): Promise<void> {
+  const sc = t.records.schedule;
+  for (const b of t.branches) {
+    const atBranch = (a: (typeof sc.attendance)[number]) => {
+      const place = sc.classEnrolments.find((ce) => ce.id === a.classEnrolmentId);
+      const e = place && t.records.enrolments.find((x) => x.id === place.enrolmentId);
+      return a.branchId === b.id && e?.branchId === b.id ? place : undefined;
+    };
+    const marks = sc.attendance.filter((a) => atBranch(a));
+    const excused = marks.filter((a) => a.status === "excused");
+    const mark = excused[1] ?? marks.find((a) => a.status === "absent") ?? marks.find((a) => a !== excused[0]);
+    if (!mark) throw new Error(`seed: no attendance mark at ${b.code} for a withheld make-up`);
+    const place = atBranch(mark)!;
+    await tx.insert(makeupCreditWithheld).values({
+      tenantId: t.id,
+      branchId: b.id,
+      enrolmentId: place.enrolmentId,
+      studentId: mark.studentId,
+      missedClassSessionId: mark.classSessionId,
+      reason: "disabled",
+    });
+  }
+}
+
 async function seedInbound(tx: Tx, t: SeedTenant): Promise<void> {
   const tenantId = t.id;
   const { link } = sentMessageSeed(t);

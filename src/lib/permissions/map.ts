@@ -57,6 +57,14 @@ export const PERMISSION_RESOURCES = [
    * cannot. Same as renewal_guard's renewal_reopen_role / renewal_salesperson_role (migration 0063).
    */
   "renewal_management",
+  /**
+   * Make-up credits (issue #125, migration 0082): the credits earned by excused absences, the
+   * "why no credit" rows and the managers' exceptions. Read by the owner, branch managers,
+   * accountants and sales of the branch (the exception reason only by the owner and branch
+   * managers); written (grant an exception) by the owner and branch managers. HR and teachers:
+   * none (403, audited). Same as makeup_credit_select / makeup_credit_insert (0063, 0082).
+   */
+  "makeup_credits",
   /** Enrolments without prices (who studies which course, at which branch). */
   "enrolments",
   /**
@@ -181,6 +189,16 @@ export const PERMISSION_RESOURCES = [
    */
   "sales_targets",
   /**
+   * Promotions (issue #110, defaults rows 36, 56, 126, 191): the list with state and times used, the
+   * form, activation. Read: owner everywhere; branch managers, accountants and sales at their branches
+   * (sales see only the promotions active today: the list service filters, the database never shows
+   * them a draft). Write: the owner everywhere; branch managers at their branches, drafts only (the
+   * caller sets `status = 'draft'`; the database refuses anything else). Activating and withdrawing
+   * are the owner's alone (checked in the service; the database refuses too). HR and teachers: none.
+   * Same as the promotion policies (app_can_read_promotion / app_can_manage_promotion, migration 0051).
+   */
+  "promotions",
+  /**
    * Sales dashboard (issue #164, defaults rows 68, 141, 190): target vs actual, pipeline, conversion and
    * rank. Read: owner all, branch managers and accountants their branches, sales `own` (pass
    * `subjectUserId`; they never see another person's figures). Nobody writes. HR and teachers: none.
@@ -243,6 +261,9 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { owner: "all", branch_manager: "branch" },
     write: { owner: "all", branch_manager: "branch" },
   },
+  // Issue #125: tests/db/makeup-credits.test.ts keeps this entry and makeup_credit_select /
+  // makeup_credit_insert (makeup_credit_exception_role) in agreement for all six roles.
+  makeup_credits: { read: OFFICE, write: { owner: "all", branch_manager: "branch" } },
   // Enrolments carry no money (0006 §2): every staff role may list them in its branches.
   // Creating one (issue #34 AC7): owner, branch manager, sales; the database checks it again
   // (enrolment_records_insert, 0021). The accountant reads enrolments and prices only.
@@ -396,6 +417,8 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
     write: { owner: "all", branch_manager: "branch" },
   },
+  // Issue #110: see the resource's comment. Branch managers write drafts only (the service checks the status).
+  promotions: { read: OFFICE, write: { owner: "all", branch_manager: "branch" } },
   sales_dashboard: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
     write: {},

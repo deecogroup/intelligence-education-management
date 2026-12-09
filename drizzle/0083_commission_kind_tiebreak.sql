@@ -1,8 +1,10 @@
 -- ===== #290 hand-written ========================================================================
 -- Commission new/renewal tie-break (issue #290, found in the PR #289 review; defaults row 140).
--- Function-only: no table, column or index changes, so the snapshot (meta/0080_snapshot.json) is
--- 0077's with a new id. Journal idx 67 (`when` 1796780000000), after 0077_student_leaving.
--- Rollback: drizzle/down/0080_commission_kind_tiebreak.sql (restores 0055's definition verbatim;
+-- Function-only: no table, column or index changes, so the snapshot (meta/0083_snapshot.json) is
+-- 0082's with a new id. Journal idx 69 (`when` 1796781000000), after 0082_makeup_credits (first
+-- written as 0080 before 0079 and 0082 merged, renumbered). Neither 0079 nor 0082 redefines
+-- app_commission_enrolment_kind or touches payment, enrolment or transfer.
+-- Rollback: drizzle/down/0083_commission_kind_tiebreak.sql (restores 0055's definition verbatim;
 -- no precondition). architecture.md §4 "Migrated: commission new/renewal tie-break".
 --
 -- The problem: 0055's rule orders a student's enrolments by (start_date, created_at, id). Two

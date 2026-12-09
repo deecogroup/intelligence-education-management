@@ -29,6 +29,14 @@ export const RENEWAL_SYNC_QUEUE = "renewal.sync";
 export const RENEWAL_SYNC_CRON = "45 0 * * *";
 export const RENEWAL_SYNC_TZ = "Asia/Ho_Chi_Minh";
 /**
+ * Scheduled daily (issue #125): expires available make-up credits past their date
+ * (app_makeup_credit_expire_due), per active tenant, as the system actor. No job data.
+ */
+export const MAKEUP_EXPIRE_QUEUE = "makeup.expire";
+/** 00:40 in MAKEUP_EXPIRE_TZ: after the overdue sync (00:30), before the renewal sync (00:45), so sessions left count the day's expiries. */
+export const MAKEUP_EXPIRE_CRON = "40 0 * * *";
+export const MAKEUP_EXPIRE_TZ = "Asia/Ho_Chi_Minh";
+/**
  * Scheduled every five minutes (issue #117, architecture.md §4 "Migrated: referrals, vouchers,
  * discount requests, targets and commission"): per active tenant, as the system actor, turns
  * pending commission accrual requests (written with payments, voids and refunds) into commission
@@ -76,6 +84,14 @@ export const QUEUES = {
     policy: "singleton",
     // Like the overdue sync: one retry after 5 minutes. The sync is idempotent (a second run the
     // same day changes nothing), so a retry is safe.
+    retryLimit: 1,
+    retryDelay: 300,
+    expireInSeconds: 1800,
+    deleteAfterSeconds: 7 * 24 * 3600,
+  },
+  [MAKEUP_EXPIRE_QUEUE]: {
+    policy: "singleton",
+    // Like the renewal sync: one retry after 5 minutes; the expiry is idempotent.
     retryLimit: 1,
     retryDelay: 300,
     expireInSeconds: 1800,

@@ -52,7 +52,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     for (const k of Object.keys(REVIEWED_NON_FIGURE_KEYS)) expect(present.has(k), k).toBe(true);
   });
 
-  it("covers the tuition and commission actions of issues #227, #83, #85, #89, #88, #114, #120, #151 and #270", () => {
+  it("covers the tuition and commission actions of issues #227, #83, #85, #89, #88, #114, #120, #151, #270 and #125", () => {
     expect(Object.keys(AUDIT_RESTRICTED_ACTIONS).sort()).toEqual(
       [
         "course.fee_changed",
@@ -102,6 +102,18 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         // 0077 (#169): the students report's lists and file, read by the same readers as renewals.
         "student_report.list_viewed",
         "student_report.exported",
+        // 0079 (#110): promotion entries carry a promotion's value; the owner reads them.
+        "promotion.created",
+        "promotion.updated",
+        "promotion.activated",
+        "promotion.withdrawn",
+        "promotion.deleted",
+        // 0082 (#125): make-up credits are read by the student-records roles, the tuition readers.
+        "makeup_credit.created",
+        "makeup_credit.withheld",
+        "makeup_credit.granted",
+        "makeup_credit.expired",
+        "makeup_credit.cancelled",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();
@@ -118,5 +130,11 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     const renewal = AUDIT_ACTIONS.filter((a) => a.startsWith("renewal.") || a.startsWith("renewal_rule."));
     expect(renewal).toHaveLength(10);
     for (const action of renewal) expect(auditActionCategory(action), action).toBe("tuition");
+  });
+
+  it("restricts every promotion action of #110 to the `promotion` family (owner only; 0079)", () => {
+    const promotion = AUDIT_ACTIONS.filter((a) => a.startsWith("promotion."));
+    expect(promotion).toHaveLength(5);
+    for (const action of promotion) expect(auditActionCategory(action), action).toBe("promotion");
   });
 });

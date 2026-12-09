@@ -1,6 +1,6 @@
 // New or renewal for commission (defaults row 140) when a student has two enrolments with the same
-// start date, saved in one transaction (issue #290, drizzle/0080_commission_kind_tiebreak.sql).
-// Before 0080 the random enrolment id decided which one was "earlier", so the enrolment paid first
+// start date, saved in one transaction (issue #290, drizzle/0083_commission_kind_tiebreak.sql).
+// Before 0083 the random enrolment id decided which one was "earlier", so the enrolment paid first
 // could be stamped renewal. Now: start date, then created_at, then when the first desk payment was
 // recorded (imported payments left out: an import undo deletes them; none yet: last), then id. The
 // students report's "returning" kind (row 181) uses the same order.
@@ -21,7 +21,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { listStudentReportItems } from "@/features/student-reports/service";
 import type { StaffContext } from "@/lib/auth/session";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { REAPPLY_0080, ROLLBACK_0080 } from "./rollback-0080";
+import { REAPPLY_0083, ROLLBACK_0083 } from "./rollback-0083";
 
 const [A] = SEED_TENANTS;
 const B2 = A.branches[1].id;
@@ -303,19 +303,19 @@ describe("new or renewal: two enrolments with the same start date, saved togethe
   });
 });
 
-describe("rollback of 0080 (drizzle/down/0080_commission_kind_tiebreak.sql)", () => {
+describe("rollback of 0083 (drizzle/down/0083_commission_kind_tiebreak.sql)", () => {
   const src = (tx: Tx) => rows<{ s: string }>(tx, sql`select prosrc as s from pg_proc where proname = 'app_commission_enrolment_kind'`);
 
-  it("restores 0055's function (ordered by id after created_at, payments ignored); the up file restores 0080's", async () => {
+  it("restores 0055's function (ordered by id after created_at, payments ignored); the up file restores 0083's", async () => {
     const r = await inRollback(async (tx) => {
       const [before] = await src(tx);
       const { ids } = await twins(tx);
       const sorted = [...ids].sort();
       await pay(tx, sorted[1], true); // the higher id is paid first
-      await tx.execute(sql.raw(ROLLBACK_0080));
+      await tx.execute(sql.raw(ROLLBACK_0083));
       const [down] = await src(tx);
       const old = { lower: await kindOf(tx, sorted[0]), higher: await kindOf(tx, sorted[1]) };
-      await tx.execute(sql.raw(REAPPLY_0080));
+      await tx.execute(sql.raw(REAPPLY_0083));
       const [up] = await src(tx);
       const now = { lower: await kindOf(tx, sorted[0]), higher: await kindOf(tx, sorted[1]) };
       return { before: before.s, down: down.s, up: up.s, old, now };

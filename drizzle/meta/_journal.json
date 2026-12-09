@@ -474,8 +474,22 @@
     {
       "idx": 67,
       "version": "7",
+      "when": 1796779000000,
+      "tag": "0079_promotions",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
       "when": 1796780000000,
-      "tag": "0080_commission_kind_tiebreak",
+      "tag": "0082_makeup_credits",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796781000000,
+      "tag": "0083_commission_kind_tiebreak",
       "breakpoints": true
     }
   ]

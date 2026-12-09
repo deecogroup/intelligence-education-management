@@ -94,6 +94,12 @@ export const ERROR_CODES = [
   "attendance.roster_changed",
   "attendance.reason_required",
   "attendance.session_cancelled",
+  "attendance.makeup_booked",
+  // Make-up credits (#125)
+  "makeup.not_absent",
+  "makeup.already_granted",
+  "makeup.reason_required",
+  "makeup.expired",
   // Lesson report (#92)
   "lesson_report.attendance_first",
   "lesson_report.closed",
@@ -279,6 +285,17 @@ export const ERROR_CODES = [
   "renewals.salesperson_not_eligible",
   "renewals.rule_trigger_required",
   "renewals.course_not_offered",
+  // Promotion setup (#110)
+  "promotion.percent_over",
+  "promotion.dates_invalid",
+  "promotion.courses_required",
+  "promotion.branches_required",
+  "promotion.amount_over_fee",
+  "promotion.usage_below_used",
+  "promotion.in_use",
+  "promotion.not_editable",
+  "promotion.status_unchanged",
+  "promotion.ended_before_today",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -367,6 +384,11 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "attendance.roster_changed": 409,
   "attendance.reason_required": 422,
   "attendance.session_cancelled": 409,
+  "attendance.makeup_booked": 409,
+  "makeup.not_absent": 422,
+  "makeup.already_granted": 409,
+  "makeup.reason_required": 422,
+  "makeup.expired": 422,
   "lesson_report.attendance_first": 409,
   "lesson_report.closed": 409,
   "lesson_report.reason_required": 422,
@@ -534,6 +556,16 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "renewals.salesperson_not_eligible": 422,
   "renewals.rule_trigger_required": 422,
   "renewals.course_not_offered": 422,
+  "promotion.percent_over": 422,
+  "promotion.dates_invalid": 422,
+  "promotion.courses_required": 422,
+  "promotion.branches_required": 422,
+  "promotion.amount_over_fee": 422,
+  "promotion.usage_below_used": 422,
+  "promotion.in_use": 409,
+  "promotion.not_editable": 409,
+  "promotion.status_unchanged": 409,
+  "promotion.ended_before_today": 422,
 };
 
 export type AppError = {

@@ -672,7 +672,14 @@
       "incomplete": "Còn {count} học viên chưa điểm danh. Vui lòng chọn trạng thái cho từng học viên rồi lưu lại.",
       "roster_changed": "Danh sách học viên của buổi học vừa thay đổi. Vui lòng tải lại trang rồi điểm danh lại.",
       "reason_required": "Vui lòng chọn lý do sửa điểm danh rồi lưu lại.",
-      "session_cancelled": "Buổi học này đã hủy nên không điểm danh được."
+      "session_cancelled": "Buổi học này đã hủy nên không điểm danh được.",
+      "makeup_booked": "Buổi vắng này đã có lượt học bù được xếp lịch hoặc đã học bù nên chưa đổi được điểm danh. Vui lòng nhờ nhân viên văn phòng hủy lịch học bù trước."
+    },
+    "makeup": {
+      "not_absent": "Chỉ cấp ngoại lệ cho buổi vắng không phép chưa có lượt học bù.",
+      "already_granted": "Buổi vắng này đã có lượt học bù.",
+      "reason_required": "Vui lòng nhập lý do cấp lượt học bù.",
+      "expired": "Thời hạn học bù của buổi vắng này đã hết nên không cấp được lượt học bù."
     },
     "syllabus": {
       "lesson_taught": "Có bài học đã được dạy nên không xóa được. Hãy giữ lại bài học đó.",
@@ -848,6 +855,19 @@
       "salesperson_not_eligible": "Người này không thể phụ trách gia hạn ở chi nhánh này. Vui lòng chọn người khác.",
       "rule_trigger_required": "Vui lòng nhập điều kiện đến hạn gia hạn: số ngày trước ngày kết thúc (khóa tính theo tháng) hoặc số buổi còn lại (khóa tính theo buổi).",
       "course_not_offered": "Khóa học chưa mở tại chi nhánh đã chọn."
+    },
+    "promotion": {
+      "percent_over": "Phần trăm giảm phải từ 0,01 đến 100.",
+      "dates_invalid": "Ngày kết thúc không được trước ngày bắt đầu. Vui lòng chọn lại ngày kết thúc.",
+      "courses_required": "Vui lòng chọn ít nhất một khóa học, hoặc chọn tất cả khóa học.",
+      "branches_required": "Vui lòng chọn ít nhất một chi nhánh, hoặc chọn tất cả chi nhánh.",
+      "amount_over_fee": "Số tiền giảm lớn hơn học phí niêm yết của khóa học áp dụng. Vui lòng giảm số tiền hoặc bỏ khóa học đó khỏi ưu đãi.",
+      "usage_below_used": "Giới hạn lượt dùng không được thấp hơn số lượt đã dùng. Vui lòng nhập số lớn hơn hoặc để trống.",
+      "in_use": "Ưu đãi này đã được dùng cho học viên nên không xóa được. Vui lòng chọn ngừng áp dụng thay vì xóa.",
+      "not_editable": "Ưu đãi này không sửa được nữa. Vui lòng tạo ưu đãi mới.",
+      "status_unchanged": "Ưu đãi đã thay đổi trạng thái trước đó. Vui lòng tải lại trang để xem mới nhất.",
+      "ended_before_today": "Ngày kết thúc của ưu đãi đã qua. Vui lòng sửa ngày kết thúc trước khi kích hoạt.",
+      "amount_over_fee_named": "Số tiền giảm lớn hơn học phí niêm yết của khóa học “{course}” tại {branch}. Vui lòng giảm số tiền hoặc bỏ khóa học hoặc chi nhánh đó khỏi ưu đãi."
     }
   },
   "messageTemplates": {
@@ -4453,6 +4473,162 @@
         "branch": "Chi nhánh"
       },
       "count": "{count} khoản thu"
+    }
+  },
+  "promotions": {
+    "title": "Ưu đãi",
+    "intro": "Tạo ưu đãi giảm theo phần trăm hoặc giảm số tiền cho từng khóa học, chi nhánh và thời gian. Ưu đãi tự hết hiệu lực khi qua ngày kết thúc hoặc hết lượt dùng, không cần thao tác gì thêm.",
+    "introManager": "Bạn soạn bản nháp ưu đãi cho chi nhánh của mình. Bản nháp chưa có hiệu lực cho đến khi chủ trung tâm kích hoạt.",
+    "introReadOnly": "Các ưu đãi đang áp dụng tại chi nhánh của bạn. Chỉ xem, không sửa được.",
+    "introAccountant": "Các ưu đãi tại chi nhánh của bạn. Chỉ xem, không sửa được.",
+    "add": "Thêm ưu đãi",
+    "addDraft": "Soạn bản nháp",
+    "addTitle": "Thêm ưu đãi",
+    "editTitle": "Sửa ưu đãi",
+    "addIntro": "Nhập các thông tin của ưu đãi. Ưu đãi có thể lưu thành bản nháp hoặc kích hoạt ngay.",
+    "addIntroManager": "Ưu đãi được lưu thành bản nháp cho chi nhánh của bạn. Chủ trung tâm sẽ xem và kích hoạt.",
+    "filters": {
+      "label": "Lọc ưu đãi",
+      "all": "Tất cả"
+    },
+    "states": {
+      "active": "Đang áp dụng",
+      "scheduled": "Sắp áp dụng",
+      "draft": "Bản nháp",
+      "expired": "Hết hạn",
+      "used_up": "Hết lượt dùng",
+      "withdrawn": "Đã ngừng áp dụng"
+    },
+    "columns": {
+      "name": "Tên ưu đãi",
+      "discount": "Mức giảm",
+      "courses": "Khóa học",
+      "branches": "Chi nhánh",
+      "period": "Thời gian",
+      "used": "Đã dùng",
+      "combinable": "Cộng dồn",
+      "state": "Trạng thái",
+      "actions": "Thao tác"
+    },
+    "percentOff": "Giảm {percent}%",
+    "amountOff": "Giảm {amount}",
+    "allCourses": "Tất cả khóa học",
+    "allBranches": "Tất cả chi nhánh",
+    "periodFrom": "Từ {date}",
+    "periodTo": "đến {date}",
+    "noEnd": "Không giới hạn",
+    "usedWithLimit": "{used} / {limit}",
+    "usedNoLimit": "{used}",
+    "combinableYes": "Được cộng dồn",
+    "combinableNo": "Không cộng dồn",
+    "kinds": {
+      "sibling": "Ưu đãi anh chị em",
+      "early_renewal": "Ưu đãi gia hạn sớm"
+    },
+    "empty": {
+      "title": "Chưa có ưu đãi nào",
+      "description": "Bấm “Thêm ưu đãi” để tạo ưu đãi đầu tiên.",
+      "descriptionReadOnly": "Hiện chưa có ưu đãi nào áp dụng tại chi nhánh của bạn.",
+      "filtered": "Không có ưu đãi nào ở trạng thái này."
+    },
+    "form": {
+      "name": "Tên ưu đãi",
+      "nameHint": "Ví dụ: Ưu đãi đăng ký sớm (mẫu)",
+      "type": "Loại giảm",
+      "percent": "Phần trăm giảm (%)",
+      "percentHint": "Từ 0,01 đến 100, tối đa hai chữ số thập phân.",
+      "amount": "Số tiền giảm (₫)",
+      "amountHint": "Không được lớn hơn học phí niêm yết của khóa học áp dụng.",
+      "courses": "Khóa học",
+      "allCourses": "Tất cả khóa học (kể cả khóa mở sau này)",
+      "chooseCourses": "Chọn khóa học",
+      "branches": "Chi nhánh",
+      "allBranches": "Tất cả chi nhánh hiện có",
+      "allBranchesHint": "Chi nhánh mở sau này không tự thêm vào ưu đãi.",
+      "chooseBranches": "Chọn chi nhánh",
+      "validFrom": "Từ ngày",
+      "validTo": "Đến ngày",
+      "validToHint": "Để trống nếu không có ngày kết thúc. Ngày kết thúc được tính hết ngày đó.",
+      "combinable": "Được cộng dồn với ưu đãi khác",
+      "combinableHint": "Ưu đãi chỉ cộng dồn với ưu đãi khác khi được đánh dấu.",
+      "usageLimit": "Giới hạn lượt dùng",
+      "usageLimitHint": "Để trống nếu không giới hạn. Hết lượt, ưu đãi tự ngừng áp dụng.",
+      "saveDraft": "Lưu bản nháp",
+      "saveActive": "Lưu và kích hoạt",
+      "saveChanges": "Lưu thay đổi",
+      "saveDraftManager": "Lưu bản nháp"
+    },
+    "edit": "Sửa",
+    "activate": "Kích hoạt",
+    "withdraw": "Ngừng áp dụng",
+    "delete": "Xóa",
+    "created": "Đã lưu ưu đãi.",
+    "updated": "Đã lưu thay đổi.",
+    "activated": "Đã kích hoạt ưu đãi.",
+    "withdrawn": "Đã ngừng áp dụng ưu đãi.",
+    "deleted": "Đã xóa ưu đãi.",
+    "confirm": {
+      "activateTitle": "Kích hoạt ưu đãi?",
+      "activateBody": "Từ ngày bắt đầu, nhân viên có thể áp dụng ưu đãi “{name}” cho học viên.",
+      "withdrawTitle": "Ngừng áp dụng ưu đãi?",
+      "withdrawBody": "Ưu đãi “{name}” sẽ không còn xuất hiện khi tính học phí. Các học viên đã được giảm không bị thay đổi.",
+      "deleteTitle": "Xóa ưu đãi?",
+      "deleteBody": "Ưu đãi “{name}” sẽ bị xóa. Chưa có học viên nào dùng ưu đãi này.",
+      "deleteUsed": "Ưu đãi này đã được dùng nên không xóa được. Hãy chọn Ngừng áp dụng.",
+      "cancel": "Hủy",
+      "working": "Đang xử lý…"
+    },
+    "percentType": "Giảm theo phần trăm",
+    "amountType": "Giảm số tiền"
+  },
+  "makeupCredits": {
+    "title": "Lượt học bù",
+    "intro": "Buổi vắng có phép được cấp lượt học bù. Lượt chưa dùng không làm giảm số buổi còn lại.",
+    "empty": "Học viên chưa có lượt học bù nào.",
+    "missedOn": "Vắng ngày {date} · {className}",
+    "validUntil": "Dùng đến hết {date}",
+    "noExpiry": "Không giới hạn thời gian dùng",
+    "status": {
+      "available": "Chưa dùng",
+      "scheduled": "Đã xếp lịch",
+      "used": "Đã học bù",
+      "expired": "Hết hạn",
+      "cancelled": "Đã hủy"
+    },
+    "kind": {
+      "excused": "Vắng có phép",
+      "exception": "Ngoại lệ"
+    },
+    "scheduledOn": "Học bù ngày {date}",
+    "usedOn": "Đã học bù ngày {date}",
+    "expiredOn": "Hết hạn ngày {date}",
+    "cancelledOn": "Đã hủy ngày {date}",
+    "grantedBy": "Cấp bởi {name}",
+    "exceptionReason": "Lý do: {reason}",
+    "expiredCounts": "Lượt hết hạn được tính là đã học một buổi.",
+    "withheldTitle": "Vắng có phép nhưng chưa có lượt học bù",
+    "withheldRow": "{course} · ngày {date} · {className}",
+    "withheld": {
+      "disabled": "Trung tâm không cấp lượt học bù cho buổi vắng có phép",
+      "limit_reached": "Đã giữ tối đa {max} lượt học bù"
+    },
+    "held": "{course}: đang giữ {unused} lượt chưa dùng",
+    "heldMax": "{course}: đang giữ {unused} trên {max} lượt chưa dùng",
+    "sessionsLeft": "Còn {left} buổi",
+    "grant": {
+      "title": "Cấp lượt học bù ngoại lệ",
+      "intro": "Dành cho buổi vắng không phép. Lượt cấp thêm không bị giới hạn số lượt được giữ.",
+      "none": "Không có buổi vắng không phép nào trong {days} ngày qua cần cấp lượt học bù.",
+      "mark": "Buổi vắng",
+      "markPlaceholder": "Chọn buổi vắng",
+      "markOption": "{date} · {className} · {course}",
+      "reason": "Lý do cấp lượt học bù",
+      "reasonHint": "Bắt buộc, tối đa 500 ký tự.",
+      "submit": "Cấp lượt học bù",
+      "submitting": "Đang cấp…",
+      "done": "Đã cấp lượt học bù.",
+      "markRequired": "Vui lòng chọn buổi vắng.",
+      "forbidden": "Bạn không có quyền cấp lượt học bù."
     }
   }
 }

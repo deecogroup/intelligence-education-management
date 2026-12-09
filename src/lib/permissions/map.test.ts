@@ -301,6 +301,17 @@ describe("other resources", () => {
     expect(() => authorize(ctx("sales"), "write", "renewal_management", X)).toThrow(ForbiddenError);
   });
 
+  it("make-up credits (issue #125): office roles read, the owner and branch managers grant, HR and teachers nothing", () => {
+    expect(allowed("makeup_credits", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("makeup_credits", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of STAFF_ROLES) {
+      expect(can(ctx(role), "read", "makeup_credits", Y), `${role} read Y`).toBe(role === "owner");
+      expect(can(ctx(role), "write", "makeup_credits", Y), `${role} write Y`).toBe(role === "owner");
+    }
+    for (const role of ["hr", "teacher"] as const) expect(() => authorize(ctx(role), "read", "makeup_credits", X), role).toThrow(ForbiddenError);
+    for (const role of ["accountant", "sales"] as const) expect(() => authorize(ctx(role), "write", "makeup_credits", X), role).toThrow(ForbiddenError);
+  });
+
   it("commission rules (issue #151, defaults row 36): the owner edits, accountants and branch managers read, sales may be allowed by a setting, HR and teachers 403", () => {
     expect(allowed("commission_rules", "write")).toEqual(["owner"]);
     // Sales are in the map's read list; authorizeCommissionRules() then needs `commission.sales_see_rules`.
@@ -314,6 +325,22 @@ describe("other resources", () => {
     expect(can(ctx("owner"), "write", "commission_rules", Y)).toBe(true);
     // The section follows the read permission.
     expect(STAFF_SECTION_PERMISSIONS["settings/commission-rules"]).toEqual({ action: "read", resource: "commission_rules" });
+  });
+
+  it("promotions (issue #110, defaults rows 36, 191): office roles read, owner and branch managers write, HR and teachers 403", () => {
+    expect(allowed("promotions", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("promotions", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of ["hr", "teacher"] as const) {
+      expect(can(ctx(role), "read", "promotions", X)).toBe(false);
+      expect(() => authorize(ctx(role), "read", "promotions", X)).toThrow(ForbiddenError);
+      expect(can(ctx(role), "write", "promotions", X)).toBe(false);
+    }
+    for (const role of ["accountant", "sales"] as const) expect(can(ctx(role), "write", "promotions", X)).toBe(false);
+    for (const role of ["branch_manager", "accountant", "sales"] as const) expect(can(ctx(role), "read", "promotions", Y)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "promotions", Y)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "promotions", X)).toBe(true);
+    expect(can(ctx("owner"), "write", "promotions", Y)).toBe(true);
+    expect(STAFF_SECTION_PERMISSIONS.promotions).toEqual({ action: "read", resource: "promotions" });
   });
 
   it("commission statements (issue #153, rows 34, 179, 180): read by the commission readers, build and discard by owner and accountant, approval by the owner only", () => {

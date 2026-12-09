@@ -87,7 +87,7 @@ async function loadBranches(tx: Tx, ids: string[]) {
 /**
  * The enrolments counted, with their kind, in `[startDate, endExclusiveDate)` at the branches `ids`.
  * "Returning" uses the commission's order of a student's enrolments (defaults row 140,
- * app_commission_enrolment_kind since migration 0080, #290): start date, then when it was saved,
+ * app_commission_enrolment_kind since migration 0083, #290): start date, then when it was saved,
  * then when its first desk payment was recorded (imported payments left out, since an import undo
  * deletes them; none yet: last), then id. Read as the signed-in user under row security: a sibling
  * enrolment at a branch the reader cannot see is not seen at all (as before #290), and the payments

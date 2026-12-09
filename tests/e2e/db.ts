@@ -280,6 +280,7 @@ export async function insertRosterFixture(
 export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | undefined): Promise<void> {
   if (!f) return;
   await deleteMessagesOf(t, f.students.map((s) => s.id));
+  await deleteMakeupRowsOf(t, f.classId, f.students.map((s) => s.id));
   await asOwner(t, async (tx) => {
     // Attendance taken in the tests (#41) blocks deleting the roster rows and sessions, and so
     // do lesson reports (#92).
@@ -2163,4 +2164,123 @@ export async function deleteStudentReportFixture(t: SeedCenter, f: StudentReport
       await tx.execute(sql`delete from student where id = ${id}`);
     }
   });
+}
+
+// --- Promotions (#110) -------------------------------------------------------------------------
+
+/** Removes promotions an end-to-end test made (exact names; unused ones), with their branch and course rows, as the owner. */
+export async function deletePromotionsNamed(t: SeedCenter, names: string[]): Promise<void> {
+  if (names.length === 0) return;
+  await asOwner(t, async (tx) => {
+    for (const name of names) await tx.execute(sql`delete from promotion where tenant_id = ${t.id} and name = ${name} and times_used = 0`);
+  });
+}
+
+/** A fake percent promotion at the given branches, written as the owner (the app role, row security applies). Dates are inclusive days. */
+export async function insertPromotionFixture(
+  t: SeedCenter,
+  input: { name: string; status: "draft" | "active"; branchIds: string[]; validFrom: string; validTo?: string | null; percentBp?: number },
+): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(sql`insert into promotion (tenant_id, name, discount_type, percent_bp, all_courses, valid_from, valid_to, status)
+      values (${t.id}, ${input.name}, 'percent', ${input.percentBp ?? 500}, true, ${input.validFrom}::date, ${input.validTo ?? null}::date, ${input.status}) returning id`)) as unknown as { id: string }[];
+    for (const b of input.branchIds) await tx.execute(sql`insert into promotion_branch (tenant_id, promotion_id, branch_id) values (${t.id}, ${row.id}, ${b})`);
+    return row.id;
+  });
+}
+
+/** The stored row of a promotion by exact name (status, percent, amount, dates, limit), as the owner; null when none. */
+export async function promotionNamed(
+  t: SeedCenter,
+  name: string,
+): Promise<{ id: string; status: string; percent_bp: number | null; amount_vnd: string | null; valid_to: string | null; usage_limit: number | null; branch_ids: string[] } | null> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(sql`select p.id, p.status, p.percent_bp, p.amount_vnd, p.valid_to::text as valid_to, p.usage_limit,
+        coalesce((select json_agg(pb.branch_id order by pb.branch_id) from promotion_branch pb where pb.promotion_id = p.id), '[]'::json) as branch_ids
+      from promotion p where p.tenant_id = ${t.id} and p.name = ${name}`)) as unknown as {
+      id: string; status: string; percent_bp: number | null; amount_vnd: string | null; valid_to: string | null; usage_limit: number | null; branch_ids: string[];
+    }[];
+    return rows[0] ?? null;
+  });
+}
+
+/** Another session saved the promotion first: bumps its version (and nothing else), as the owner. */
+export async function bumpPromotionVersion(t: SeedCenter, id: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update promotion set version = version + 1 where id = ${id}`);
+  });
+}
+
+// ---- Make-up credits (issue #125) ----
+
+export type MakeupCreditRowOf = { id: string; status: string; kind: string; exception_reason: string | null; expires_at: Date | null; missed_class_session_id: string };
+
+/** The make-up credits of a student (the owner's context, RLS applies), oldest first. */
+export async function makeupCreditsOf(t: SeedCenter, studentId: string): Promise<MakeupCreditRowOf[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select id, status, kind, exception_reason, expires_at, missed_class_session_id from makeup_credit
+      where tenant_id = ${t.id} and student_id = ${studentId} order by created_at, id`)) as unknown as MakeupCreditRowOf[],
+  );
+}
+
+/** What the attendance save does for newly excused marks, called as the owner (no audit entry; for read-side fixtures). */
+export async function syncMakeupMarks(t: SeedCenter, sessionId: string, studentIds: string[]): Promise<{ outcome: string }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select outcome from app_makeup_credit_sync_marks(${sessionId}::uuid, ${sql.raw(`ARRAY[${studentIds.map((i) => `'${i}'`).join(",")}]`)}::uuid[])`)) as unknown as { outcome: string }[],
+  );
+}
+
+/** An exception credit on an absent mark, as the owner would grant it (fixture for the read-side screens). */
+export async function insertMakeupException(t: SeedCenter, sessionId: string, studentId: string, reason: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`insert into makeup_credit (tenant_id, branch_id, enrolment_id, student_id, missed_class_session_id, kind, exception_reason, expires_at)
+      select a.tenant_id, a.branch_id, ce.enrolment_id, a.student_id, a.class_session_id, 'exception', ${reason}, app_makeup_credit_expires_at(a.class_session_id)
+        from attendance a join class_enrolment ce on ce.id = a.class_enrolment_id
+       where a.class_session_id = ${sessionId} and a.student_id = ${studentId}`);
+  });
+}
+
+/**
+ * Removes the make-up rows of a roster fixture's students: credits (they block deleting marks), the
+ * withheld decisions and the makeup_credit.* audit entries (committed entries would block the 0082
+ * rollback test). Owner with FORCE RLS lifted, like the other clean-ups; does nothing when there are none.
+ */
+async function deleteMakeupRowsOf(t: SeedCenter, classId: string, studentIds: string[]): Promise<void> {
+  if (studentIds.length === 0) return;
+  const any = await asOwner(t, async (tx) => {
+    const [c] = (await tx.execute(sql`select count(*)::int as n from makeup_credit where student_id in ${studentIds}`)) as unknown as { n: number }[];
+    const [w] = (await tx.execute(sql`select count(*)::int as n from makeup_credit_withheld where student_id in ${studentIds}`)) as unknown as { n: number }[];
+    return c.n + w.n;
+  });
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove make-up fixture rows (see .env.example)");
+  if (any > 0) {
+    await withRlsLifted(ownerUrl, ["makeup_credit", "makeup_credit_withheld"], async (q) => {
+      await q`delete from makeup_credit_withheld where tenant_id = ${t.id} and student_id in ${q(studentIds)}`;
+      await q`delete from makeup_credit where tenant_id = ${t.id} and student_id in ${q(studentIds)}`;
+    });
+  }
+  // The audit entries of the fixture's class (written by the attendance save and the exception form).
+  await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and action like 'makeup_credit.%' and data->>'classId' = ${classId}`;
+  });
+}
+
+/**
+ * Serialises tests that change the tenant-wide make-up settings (exclusive) against tests that rely on
+ * their defaults (shared): the phone and desktop projects run in parallel. A session advisory lock on a
+ * dedicated connection, held while `fn` runs.
+ */
+export async function withMakeupSettingLock<T>(mode: "shared" | "exclusive", fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  const KEY = 150125;
+  try {
+    if (mode === "shared") await s`select pg_advisory_lock_shared(${KEY})`;
+    else await s`select pg_advisory_lock(${KEY})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
 }

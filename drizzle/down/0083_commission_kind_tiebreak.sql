@@ -1,7 +1,8 @@
--- Rollback of 0080_commission_kind_tiebreak (#290). Applied by `pnpm db:rollback` as the owner role.
--- No precondition: restores 0055's app_commission_enrolment_kind verbatim (order by start_date,
--- created_at, id; the random id decides between enrolments saved in one transaction again).
--- Commission lines stamped while 0080 was in place keep their kind (lines are never edited).
+-- Rollback of 0083_commission_kind_tiebreak (#290). Applied by `pnpm db:rollback` as the owner role.
+-- No precondition: restores 0055's app_commission_enrolment_kind verbatim, the latest earlier
+-- definition (no migration from 0056 to 0082 redefines it): order by start_date, created_at, id;
+-- the random id decides between enrolments saved in one transaction again.
+-- Commission lines stamped while 0083 was in place keep their kind (lines are never edited).
 -- CREATE OR REPLACE keeps the function's grants (EXECUTE revoked from PUBLIC by 0055).
 CREATE OR REPLACE FUNCTION app_commission_enrolment_kind(p_enrolment_id uuid) RETURNS text
   LANGUAGE sql STABLE
