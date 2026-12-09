@@ -21,6 +21,7 @@ import { validateAuditMetadata } from "@/lib/audit/metadata";
 import { isForbiddenMetadataKey } from "@/lib/audit/sanitize";
 import { writeAudit } from "@/lib/audit/write";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -533,6 +534,8 @@ describe("rollback of 0027", () => {
     try {
       await owner.begin(async (tx) => {
         seen.before = await state(tx);
+        // Rows other test files committed with later actions (portal.*, auth.*) would fail the restored CHECK.
+        await dropAuditRowsOutside(tx, downSql);
         await tx.unsafe(downSql);
         seen.down = await state(tx);
         await tx.unsafe(upSql);

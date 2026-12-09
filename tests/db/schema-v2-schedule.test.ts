@@ -267,7 +267,19 @@ describe("branch-scoped tables (criterion 9): a branch-1 user and branch 2", () 
     });
 
     it(`${t}: cannot move a row to another branch or touch the other branch's rows`, async () => {
-      const move = sql`update ${sql.identifier(t)} set branch_id = ${B2} where branch_id = ${B1}`;
+      // class_session_guard checks the teacher teaches at the new branch BEFORE the row-level security
+      // check, and its message would come first for whichever row the scan meets first (heap order,
+      // which other tests and e2e runs change). Only move sessions of a teacher at both branches
+      // (teacher 1, the substitute likewise), so the refusal is the one this test is about.
+      const rowFilter = t === "class_session"
+        ? sql` and teacher_id = ${T1.id} and (substitute_teacher_id is null or substitute_teacher_id = ${T1.id})`
+        : sql``;
+      const move = sql`update ${sql.identifier(t)} set branch_id = ${B2} where branch_id = ${B1}${rowFilter}`;
+      const [{ n }] = await read<{ n: number }>(
+        branchOneOnly(),
+        sql`select count(*)::int as n from ${sql.identifier(t)} where branch_id = ${B1}${rowFilter}`,
+      );
+      expect(n).toBeGreaterThan(0); // the update below must have a row to refuse
       expect(await failsIn(branchOneOnly(), move)).toMatch(/row-level security|permission denied/);
       const touched = await inRolledBack(branchOneOnly(), async (tx) => ({
         updated: (await rows(tx, sql`update ${sql.identifier(t)} set updated_at = updated_at where branch_id = ${B2} returning 1`))

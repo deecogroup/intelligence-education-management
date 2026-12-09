@@ -27,6 +27,7 @@ import {
   replacePaymentSchedule,
 } from "@/modules/records/payments";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -789,6 +790,7 @@ describe("rollback of 0036 (drizzle/down/0036_payment_schedule_edit.sql)", () =>
 
   it("runs down (0032 behaviour back) and up again", async () => {
     const r = await ownerRolledBack(async (tx) => {
+      await dropAuditRowsOutside(tx, [down38, downSql]);
       await tx.unsafe(down38);
       const before = await state(tx);
       await tx.unsafe(downSql);

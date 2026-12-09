@@ -15,6 +15,7 @@ import { anonymousContext, type RequestContext } from "@/db/context";
 import { generatePortalLinkToken, hashPortalLinkToken, isPortalLinkTargetPath, redactPortalLinkTokens } from "@/lib/auth/portal/link-contract";
 import { ipRateLimitBucket } from "@/lib/auth/rate-limit";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 
 const [A, B] = SEED_TENANTS;
 const portal = A.records.portalAccount;
@@ -722,6 +723,7 @@ describe("rollback of 0040 (drizzle/down/0040_portal_links.sql)", () => {
   it("runs down and up again", async () => {
     const r = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
+      await dropAuditRowsOutside(tx, downSql);
       await tx.unsafe(downSql);
       const down = await state(tx);
       await tx.unsafe(upSql);

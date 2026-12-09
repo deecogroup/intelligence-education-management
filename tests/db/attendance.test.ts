@@ -162,7 +162,9 @@ describe("the teacher takes attendance inside the window (AC1-AC4)", () => {
     expect(out.sheet.window.state).toBe("open");
     expect(out.sheet.session.kind).toBe("teacher");
     expect(out.sheet.rows.map((r) => [r.studentId, r.status]).sort()).toEqual(out.f.students.map((id) => [id, null]).sort());
-    expect(JSON.stringify(out.sheet)).not.toMatch(/price|fee|tuition|vnd/i);
+    // UUIDs are hex and can contain "fee" by chance (a flake): strip them before looking for money words.
+    const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+    expect(JSON.stringify(out.sheet).replace(UUID, "")).not.toMatch(/price|fee|tuition|vnd/i);
 
     expect(out.incomplete.ok).toBe(false);
     if (!out.incomplete.ok) {

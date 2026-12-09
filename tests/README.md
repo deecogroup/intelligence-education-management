@@ -10,6 +10,15 @@ All data is generated and obviously fake (`scripts/db/seed-data.mts`): centers `
 
 End-to-end fixtures clean up after themselves where foreign keys allow. The portal family fixture (`insertPortalFamilyFixture` in `tests/e2e/db.ts`) removes its classes, sessions, enrolments, parent-student links and unused portal accounts, but leaves its students (marked as left), its parents, and any portal account that recorded a consent or an absence report, because consent records are kept by design. Re-seed (`pnpm db:seed`) for a clean database.
 
+## Writing DB tests that stay order-independent (issue #248)
+
+`pnpm test:db` runs its files one after another against one database, which the previous run, other files and Playwright runs may have written to. A DB test must not depend on what ran before it:
+
+- Prefer rolled-back transactions. Files that commit rows (for example `portal-links`, `portal-link-route` and `message-worker` commit `portal.link_sign_in` audit rows; sign-in tests commit `auth.*` and `permission.denied`) must clean up in `afterAll`, and no test may rely on the audit log, or any table, being empty.
+- Migration rollback tests (down, then up, in one rolled-back transaction) restore an older `audit_log_action_check`, which fails if the log holds an action only a later migration allows. Call `dropAuditRowsOutside(tx, downSql)` (`tests/db/audit-rollback.ts`; pass the chain of down scripts, newest first, when the test rolls back several) first: it deletes those rows inside the transaction that is rolled back. Production protections are untouched.
+- Never depend on physical row order (no unordered `limit`, no "the first row updated"). Order by a key; order audit rows by `id` (identity column = insertion order).
+- Do not match money words such as `fee` in raw JSON: UUIDs are hex and can contain it. Strip UUIDs first.
+
 ## Tenant-isolation and permission suite (issue #7)
 
 Runs in CI on every pull request (`.github/workflows/ci.yml`, jobs "Migrations and tenant-isolation tests" and "Playwright end-to-end"). To block merging, mark both as required status checks on `main` (repository settings).
