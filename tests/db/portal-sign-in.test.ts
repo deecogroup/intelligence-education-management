@@ -1288,6 +1288,13 @@ describe("SECURITY DEFINER inventory", () => {
       "app_lead_assign(p_student_id uuid, p_user_id uuid, p_note text)",
       "app_lead_assign_round_robin(p_student_id uuid)",
       "app_lead_move(p_student_id uuid, p_to_stage text, p_lost_reason text, p_note text)",
+      // 0086 (#76): writes a leave request and one part per affected branch, also at branches the
+      // caller does not hold (leave_request_part_submit_insert, TO iem_owner); reads source_type of
+      // teacher_busy_slot (hidden from the app); no RETURNING.
+      // 0086 (#76): every part of a request for the teacher, the owner and HR of the home branch
+      // (leave_request_part_reader, marker on for that query only); the branch policy for others.
+      "app_leave_request_parts(p_leave_request_id uuid)",
+      "app_leave_request_submit(p_teacher_id uuid, p_starts_on date, p_ends_on date, p_reason text)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
       // 0082 (#125 AC1, AC2): called by saveAttendance (owner, branch manager, or the session's
@@ -1304,6 +1311,11 @@ describe("SECURITY DEFINER inventory", () => {
       "app_message_recipient_rate(p_message_id uuid, p_at timestamp with time zone)",
       "app_message_related_belongs(p_related_type text, p_related_id uuid, p_student_id uuid, p_branch_id uuid)",
       "app_message_render_values(p_message_id uuid)",
+      // 0087_pay_and_waiting_lists (#116 AC3, defaults row 210): a signed-in teacher's own approved
+      // pay statements and their lines at every branch, also branches no longer theirs (refuses
+      // anyone but a teacher with a linked active profile; reads through the pay owner-role policies).
+      "app_my_pay_statement_lines(p_period_id uuid)",
+      "app_my_pay_statements()",
       // 0029_next_session_day: the exercise due date default (same gate and switch as the pre-fill).
       "app_next_session_day(p_class_session_id uuid)",
       "app_next_student_codes(p_count integer)",
@@ -1369,10 +1381,20 @@ describe("SECURITY DEFINER inventory", () => {
       // TO iem_app teacher restriction on class_enrolment (tenant and branch policies still apply).
       "app_teacher_class_student(p_class_id uuid, p_student_id uuid)",
       "app_teacher_teaches_student(p_student_id uuid)",
+      // 0005, a definer since 0086 (#76): reads teacher_busy_slot.source_type/source_id, which the
+      // app no longer may (defaults row 35); the class_session policies still decide the details.
+      // Signed-in staff (`user` actor) only: the owner role passes class_session_portal_read.
+      "app_teacher_timetable(p_teacher_id uuid, p_from timestamp with time zone, p_to timestamp with time zone)",
       // 0040_portal_links (#230 item 3): the tenant's subdomain for the portal address (system actor only).
       "app_tenant_subdomain()",
       // 0050 (#122): the only writer of transfer and transfer_amount; creates the new enrolment.
       "app_transfer_enrolment(p_from_enrolment_id uuid, p_to_course_id uuid, p_to_branch_id uuid, p_transfer_on date, p_start_date date, p_sessions_purchased integer, p_agreed_price_vnd bigint, p_salesperson_user_id uuid, p_amount_carried_vnd bigint, p_price_released_vnd bigint, p_sessions_carried integer, p_reason text, p_idempotency_key uuid)",
+      // 0094 (#154 AC4): called by saveAttendance (owner, branch manager, or the session's teacher
+      // in their window; refuses anyone else first); moves leads whose trial place on the session
+      // is marked present or late from trial to trial_done with their history row, through the
+      // lead policies' owner-role twins (app.trial_done_writer on around its writes, put back);
+      // returns ids only.
+      "app_trial_sync_done(p_class_session_id uuid)",
       // 0032, replaced by 0038, 0041 and 0048 (#87: no payment_voided request for an imported payment).
       "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
@@ -1383,14 +1405,23 @@ describe("SECURITY DEFINER inventory", () => {
       // (teachers correct marks); returns nothing. Not executable by the app.
       "attendance_makeup_credit_guard()",
       "class_session_busy_sync()",
+      // 0086 (#76): the substitution log row of a session's substitute change (app: SELECT only).
+      "class_session_substitution_log()",
       // 0051_leads_promotions (#75): a discount line's checks raise the promotion's usage count
       // (no app grant on times_used), and its removal gives the use back.
       "enrolment_discount_guard()",
       "enrolment_discount_release()",
       // 0051_leads_promotions (#75): the `created` history row of a new lead.
       "lead_created_event()",
+      // 0086 (#76): busy slots of approved leave parts (whole local days, branch of the part, no
+      // leave details) and their removal when a request is withdrawn; same shape as
+      // class_session_busy_sync (the app cannot write teacher_busy_slot).
+      "leave_request_busy_sync()",
+      "leave_request_part_busy_sync()",
       "lesson_report_relink()",
       "resolve_tenant(p_subdomain text)",
+      // 0086 (#76): the busy slot of a booked room booking's teacher.
+      "room_booking_busy_sync()",
     ]);
     for (const f of r) {
       expect(f.owner, f.name).toBe("iem_owner");
@@ -1482,6 +1513,10 @@ describe("SECURITY DEFINER inventory", () => {
     expect(r.filter((x) => /^app_(commission_accrue_pending|sales_leaderboard)\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
       ["app_commission_accrue_pending", pinned, true, "v"],
       ["app_sales_leaderboard", pinned, true, "s"],
+    ]);
+    // Added by 0094_trial_booking: pinned, callable by the app, writing (volatile).
+    expect(r.filter((x) => x.name.startsWith("app_trial_sync_done(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
+      [pinned, true, "v"],
     ]);
     // Trigger functions are not callable by the app.
     for (const f of r.filter((x) => x.name.endsWith("_guard()") || x.name.endsWith("_sync()"))) {

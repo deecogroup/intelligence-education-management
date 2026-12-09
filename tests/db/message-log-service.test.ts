@@ -2,7 +2,7 @@
 // (403 from the service before any query), branch scoping, filters and totals, keyset paging with
 // microsecond ties, `message.viewed`, and the retry by hand (once; send_unknown and non-failed
 // refused; one audit entry; one job). Every case runs in one transaction that is rolled back, so
-// no retried message or new audit entry stays (a retried row would block ROLLBACK_0088 elsewhere).
+// no retried message or new audit entry stays (a retried row would block ROLLBACK_0096 elsewhere).
 // The services run inside the test's transaction (`deps.tx`); `as(ctx)` sets the request context.
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

@@ -19,7 +19,7 @@ Read `CLAUDE.md`, the issue, `docs/specs/` for your module, `docs/decisions/defa
 4. **Build** server logic, permissions checks, screens (using the design system components only), Vietnamese strings in the i18n files, and unit tests.
 5. **Self-check against the definition of done** in `CLAUDE.md`, including phone and desktop widths and the permission rules for every role in the issue.
 6. **Open a PR** that links the issue, lists acceptance criteria with how each is met, notes any default you used from `defaults.md`, and includes screenshots at 375 px and 1280 px.
-7. **Respond to review** from ux-content, qa and reviewer until approved.
+7. **Respond to the architect's review** until it approves; the architect is the only reviewer.
 
 ## Rules
 

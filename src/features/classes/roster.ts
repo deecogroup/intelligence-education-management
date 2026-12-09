@@ -30,7 +30,7 @@
 //   24, 41 and 88.
 import { and, asc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
-import { classEnrolment, enrolment, room, schoolClass, student, tenant, type Tx } from "@/db";
+import { classEnrolment, enrolment, room, schoolClass, student, tenant, type ClassEnrolmentTag, type Tx } from "@/db";
 import { OVERRIDE_REASON_CODES, writeAudit, type AuditRequest, type OverrideReasonCode } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
@@ -58,6 +58,8 @@ export type RosterMember = {
   /** Null for a teacher (names and codes only, defaults row 23). */
   joinedOn: string | null;
   leftOn: string | null;
+  /** `trial` marks a lead's trial place (one day, #154); office roles only (a teacher's class roster leaves them out). */
+  tag: ClassEnrolmentTag;
 };
 
 export type ClassRoster = {
@@ -137,7 +139,7 @@ export async function getClassRoster(
   // Definer: student-records roles and a teacher of the class; filtered by the tenant and
   // branch policies. p_on NULL = not left by today, future joiners included.
   const rows = (await tx.execute(sql`select class_enrolment_id::text as id, student_id::text as "studentId",
-      student_code as "studentCode", full_name as "fullName", joined_on::text as "joinedOn", left_on::text as "leftOn"
+      student_code as "studentCode", full_name as "fullName", joined_on::text as "joinedOn", left_on::text as "leftOn", tag
     from app_class_roster(${cls.id}::uuid, null)`)) as unknown as RosterMember[];
   const current = rows.map((r) => (namesOnly ? { ...r, joinedOn: null, leftOn: null } : r));
   let past: RosterMember[] = [];
@@ -150,6 +152,7 @@ export async function getClassRoster(
         fullName: student.fullName,
         joinedOn: classEnrolment.joinedOn,
         leftOn: classEnrolment.leftOn,
+        tag: classEnrolment.tag,
       })
       .from(classEnrolment)
       .innerJoin(student, and(eq(student.tenantId, classEnrolment.tenantId), eq(student.id, classEnrolment.studentId)))
@@ -316,7 +319,8 @@ export async function addStudentsToClass(deps: RosterDeps, ctx: PermissionContex
     });
   }
 
-  let inserted: { id: string; enrolmentId: string; studentId: string }[];
+  // enrolment_id is NULL only on trial places (0086); the regular places added here always have one.
+  let inserted: { id: string; enrolmentId: string | null; studentId: string }[];
   try {
     inserted = await tx.transaction((sp) =>
       sp

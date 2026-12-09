@@ -223,16 +223,25 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `attendanceCorrectionReason` | Lý do sửa điểm danh | | Owner or branch manager changing a saved mark after the teacher's window (#41). Reasons: Nhập nhầm, Báo muộn, Theo yêu cầu của gia đình, Quản lý quyết định, Lý do khác. |
 | `pastMembers` | Đã rời lớp | | Students whose left date has passed (#39). |
 | `waitingList` | Danh sách chờ | | |
-| `roomBooking` | Đặt phòng | | |
+| `roomBooking` | Đặt phòng | | A room used outside a class (#107). The button and the dialog title are "Đặt phòng"; one booking is a "lượt đặt phòng". Cancelled with "Hủy đặt phòng"; the booking stays in the history. |
+| `roomCalendar` | Lịch phòng học | Lịch phòng | Rooms by days for one branch and week, with classes and bookings (#107). |
+| `headCount` | Số người | Sĩ số (that is a class's size) | How many people a booking is for; never above `roomCapacity` ("Sức chứa phòng"). |
+| `bookingMove` | Sửa hoặc dời | Đổi lịch | Changes a booking's room, time or details (#107). |
 | `holiday` | Ngày nghỉ | Ngày lễ | Covers public holidays and closures. |
 | `holidayCalendar` | Lịch nghỉ | | |
 | `holidayScope` | Áp dụng cho: Toàn trung tâm / (tên chi nhánh) | | A closure for the whole center or one branch (#35). |
 | `publicHoliday` | Ngày lễ | | Suggested public holidays ("Thêm ngày lễ"); a closure in general is `holiday` (Ngày nghỉ). |
 | `clash` | Trùng lịch | Xung đột | |
 | `travelBuffer` | Thời gian di chuyển | | |
+| `clashOverride` | Vẫn lưu lớp | Bỏ qua cảnh báo | Saving a class despite a teacher or student clash; owner and branch manager only, with a reason (#100). Label of the reason picker: "Lý do vẫn lưu lớp". |
+| `clashBusy` | Giáo viên bận | | What a teacher's time at another branch (or on leave) is called: never the class, branch or reason (#100, defaults row 35). |
 | `scheduleChange` | Thay đổi lịch học | | |
 | `moveSession` | Dời buổi học | Đổi lịch | |
 | `cancelSession` | Hủy buổi học | | |
+
+**Clash override reason** (`clashOverrideReason`, #100): `teacher_agreed` Giáo viên đồng ý · `family_agreed` Phụ huynh đồng ý · `temporary_arrangement` Sắp xếp tạm thời · `manager_decision` Quyết định của quản lý · `other` Lý do khác
+
+**Room booking purpose** (`roomBookingPurpose`, #107): `placement_test` Kiểm tra đầu vào · `trial` Học thử · `makeup` Học bù · `meeting` Họp · `event` Sự kiện
 
 **Session status** (`sessionStatus`): `scheduled` Đã lên lịch · `moved` Đã dời · `cancelled` Đã hủy · `taught` Đã dạy
 
@@ -241,6 +250,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 **Room status** (`roomStatus`, #35): `active` Hoạt động · `inactive` Ngừng sử dụng. A room used by a class shows "Đang xếp lớp".
 
 **Roster tag** (`rosterTag`): `regular` Chính thức · `make_up` Học bù · `trial` Học thử
+
+**Trial lesson** (#154): book a lead into a real session = **Đặt học thử** (button) / **Đặt lịch học thử** (dialog title) · trial state `booked` Đã đặt lịch · `done` Đã học thử · `missed` Không đến học thử · `session_cancelled` Buổi học đã hủy · cancel = **Hủy lịch học thử**. Avoid "học thử miễn phí" (price is not part of the product) and "buổi thử".
 
 ## 5. Attendance, absences and make-up
 
@@ -366,12 +377,20 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `availability` | Lịch rảnh | Thời gian trống | |
 | `leaveRequest` | Đơn xin nghỉ | Đơn nghỉ phép | Teacher leave. Not used for students. |
 | `busy` | Bận | | What other branches see. |
-| `payRate` | Đơn giá dạy | Lương | |
+| `payRate` | Đơn giá dạy | Lương, Thù lao | Pay rate of a teacher (#141): per session (`perSession`) or per hour (`hourly`), from a date (`effectiveFrom`), by branch, optionally for one level or one course. |
 | `perSession` / `hourly` | Theo buổi / Theo giờ | | |
 | `effectiveFrom` | Áp dụng từ | | |
+| `payRateScope` | Chung / Cấp độ / Khóa học | | Scope of a pay rate (#141): "Chung (mọi khóa học)", "Cấp độ {level}", "Khóa học {course}". The most specific applies. |
+| `payRatePhase` | Sắp áp dụng / Đang áp dụng / Đã thay thế | Hết hạn, Đã kết thúc | Status of a pay rate (#141). A rate has no end date: a newer rate of the same scope replaces it ("Đã thay thế"). |
+| `allBranchesTaught` | Tất cả chi nhánh giáo viên dạy | | "All branches" choice when adding a pay rate: one rate per branch the teacher teaches at and the user manages (#141). |
 | `payrollPeriod` | Kỳ lương | | |
 | `payStatement` | Phiếu lương | Bảng lương | One per teacher per month. "Bảng lương" is the payroll list. |
-| `payroll` | Bảng lương | | |
+| `payroll` | Bảng lương | | Menu entry and screen listing the payroll periods (#142). |
+| `openPayrollPeriod` | Mở kỳ lương | Tạo kỳ lương | Creates a payroll period; the form proposes the next calendar month (defaults row 13). |
+| `payrollPeriodStatus` | Đang mở / Đang xem xét / Đã duyệt | Nháp, Đã khóa | Status of a payroll period (#142). Approval is #143. |
+| `calculatePayroll` | Tính lương | Chạy lương | Builds the draft pay statements of a period from the sessions taught. "Tính lại" for one teacher or a second run; approved statements never change. |
+| `unpricedLine` | Chưa có đơn giá | Chưa có mức lương, Thiếu lương | A statement line for a session with no pay rate; the statement cannot be approved until a rate is added and the period is recalculated (#142). |
+| `substituteLine` | Dạy thay | | Mark on a statement line for a session the teacher covered for another (`substituteTeacher`, defaults row 40). |
 | `adjustment` | Điều chỉnh | | |
 | `bonus` / `deduction` | Thưởng / Khấu trừ | Phạt | |
 | `fullTime` / `partTime` | Toàn thời gian / Bán thời gian | | |
@@ -418,6 +437,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `renewalRate` | Tỷ lệ gia hạn | | |
 | `fillRate` | Tỷ lệ lấp đầy | | |
 | `attendanceRate` | Tỷ lệ chuyên cần | | |
+| `previousPeriod` | Kỳ trước | | Same number of months immediately before the selected range (cùng số tháng ngay trước khoảng đã chọn). |
 
 ## 11. Common actions
 
@@ -433,6 +453,7 @@ Buttons use these verbs. See `copy-guidelines.md` for how to write them.
 | `send` | Gửi | `print` | In |
 | `undo` | Hoàn tác | `close` | Đóng |
 | `viewAll` | Xem tất cả | `retry` | Thử lại |
+| `showTable` | Xem bảng số liệu | | |
 
 "Hủy" means cancel the current action. To cancel a session or an enrolment, name the object: "Hủy buổi học".
 

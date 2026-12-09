@@ -31,9 +31,17 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/students/import": { action: "write", resource: "import" },
   "/staff/courses": { action: "read", resource: "courses" },
   "/staff/rooms": { action: "read", resource: "rooms" },
+  "/staff/rooms/calendar": { action: "read", resource: "room_bookings" },
   "/staff/holidays": { action: "read", resource: "holidays" },
   "/staff/teachers": { action: "read", resource: "teachers" },
   "/staff/teachers/[teacherId]/timetable": { action: "read", resource: "teacher_timetable" },
+  // Teacher pay rates (issue #141): owner, accountants, HR and branch managers of the branch; a teacher only their
+  // own (the page opened here is the teacher login's own profile); sales are refused.
+  "/staff/teachers/[teacherId]/pay-rates": { action: "read", resource: "teacher_pay" },
+  // Payroll (issue #142): owner, accountants, HR and branch managers (their branches); teachers and sales are refused.
+  "/staff/payroll": { action: "read", resource: "teacher_pay" },
+  "/staff/payroll/[periodId]": { action: "read", resource: "teacher_pay" },
+  "/staff/payroll/[periodId]/teachers/[teacherId]": { action: "read", resource: "teacher_pay" },
   "/staff/classes": { action: "read", resource: "classes" },
   "/staff/classes/[classId]": { action: "read", resource: "classes" },
   "/staff/students": { action: "read", resource: "students" },
@@ -94,6 +102,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // Teacher pages not listed here (the placeholder sections) are open to all staff.
   "/teacher": { action: "read", resource: "teacher_timetable" },
   "/teacher/timetable": { action: "read", resource: "teacher_timetable" },
+  // A teacher's own pay rates, read-only (issue #141): same permission as the staff page; sales are refused.
+  "/teacher/pay-rates": { action: "read", resource: "teacher_pay" },
   "/teacher/sessions/[sessionId]": { action: "read", resource: "teacher_timetable" },
   // Attendance (issue #41): the teacher's sheet sits with the session page; a session's
   // attendance from the class detail is read by every role with attendance (writes by role).
@@ -121,6 +131,10 @@ const TN1A_SESSION = SEED.A.records.schedule.sessions.find((s) => s.classId === 
 const DYNAMIC_FILLS: Record<string, string | string[]> = {
   // Teacher 1 (the teacher login, branches 1 and 2): the teacher's own; a branch-1 manager's.
   "/staff/teachers/[teacherId]/timetable": SEED.A.records.schedule.teachers[0].id,
+  "/staff/teachers/[teacherId]/pay-rates": SEED.A.records.schedule.teachers[0].id,
+  // The seeded open period (2020-02, drafts of teachers 1 and 3) and teacher 1, who has a draft part in it (#142).
+  "/staff/payroll/[periodId]": SEED.A.records.pay.periods[1].id,
+  "/staff/payroll/[periodId]/teachers/[teacherId]": [SEED.A.records.pay.periods[1].id, SEED.A.records.schedule.teachers[0].id],
   // A session of TN1-A (teacher 1, branch 1).
   "/teacher/sessions/[sessionId]": TN1A_SESSION.id,
   "/teacher/sessions/[sessionId]/attendance": TN1A_SESSION.id,
@@ -208,6 +222,12 @@ const desktopOnly = (info: TestInfo) => test.skip(info.project.name !== "desktop
 /** Pages the map lets sales open but a tenant setting closes (off in the seed): sales are refused and it is audited. */
 const SALES_REFUSED = new Set(["/staff/settings/commission-rules"]);
 
+/**
+ * Payroll pages (issue #142): the map gives a teacher `own` pay, but these staff screens have no "own" rows (a
+ * teacher's view of their pay is #143's), so a teacher is refused here and it is audited.
+ */
+const TEACHER_REFUSED = (path: string) => path === "/staff/payroll" || path.startsWith("/staff/payroll/");
+
 const ctxOf = (role: string): PermissionContext => {
   const u = seedUser(SEED.A, role);
   return {
@@ -269,7 +289,7 @@ for (const role of STAFF_ROLES) {
         // The import page also opens for tuition writers (payment history import, #87).
         const allowed =
           p.permission === null ||
-          (can(ctx, p.permission.action, p.permission.resource) && !(role === "sales" && SALES_REFUSED.has(p.path))) ||
+          (can(ctx, p.permission.action, p.permission.resource) && !(role === "sales" && SALES_REFUSED.has(p.path)) && !(role === "teacher" && TEACHER_REFUSED(p.path))) ||
           (p.path === "/staff/students/import" && can(ctx, "write", "tuition"));
         await page.goto(centerUrl(baseURL, CENTER_A.label, p.path));
         await settled(page);

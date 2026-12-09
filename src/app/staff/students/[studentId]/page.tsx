@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { tenant, withTenant } from "@/db";
+import type { StaffRole } from "@/db/schema";
 import { requireStaff } from "@/lib/auth";
 import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
 import { formatDate, formatDateRange, formatDateTime, todayIn } from "@/lib/format/date";
@@ -28,6 +29,11 @@ import { getLeadAssignment, getLeadFormOptions, getLeadHistory, getLeadNote, lea
 import { salespeopleAt, type LeadAssignment, type LeadHistoryEvent } from "@/features/leads/types";
 import { AssignLeadControl, type LeadAssignView } from "@/app/staff/leads/assign-lead-dialog";
 import { LeadHistory } from "./lead-history";
+import { LeadTrials } from "./lead-trials";
+import { BookTrialDialog } from "@/app/staff/leads/book-trial-dialog";
+import { leadClosed } from "@/features/trials/rules";
+import { listLeadTrials, messagesConsentGranted } from "@/features/trials/service";
+import type { LeadTrial } from "@/features/trials/types";
 import { listMakeupCredits } from "@/features/makeup-credits/service";
 import type { MakeupCreditsView } from "@/features/makeup-credits/types";
 import { MakeupCreditsSection } from "./makeup-credits-section";
@@ -98,11 +104,18 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       const options = await getLeadFormOptions(tx, session);
       assignView = { kind, mode: options.assignmentMode, userId: session.userId, people: salespeopleAt(options.salespeople, leadAssignment.branchId) };
     }
+    // Trial lessons (issue #154): the lead's trials, and the booking button for a lead writer of its branch.
+    const trials = leadAssignment ? await listLeadTrials(tx, session, p.id) : [];
+    const leadStage = leadHistory.find((e) => e.kind !== "assignment")?.toStage ?? null;
+    const trialBooking =
+      leadAssignment && leadStage && !leadClosed(leadStage) && can(session, "write", "leads", leadAssignment.branchId)
+        ? { branchId: leadAssignment.branchId, role: session.role, consentGranted: await messagesConsentGranted(tx, session, p.id) }
+        : null;
     // Make-up credits (issue #125): the student-records readers; the exception reason and form only for managers.
     const makeup = can(session, "read", "makeup_credits", p.branchId) ? await listMakeupCredits(tx, session, p.id) : null;
     // Messages (issue #131): owner and branch managers only; for everyone else the section is absent.
     const messages = can(session, "read", "message_log", p.branchId) ? await listStudentMessages(session, p.id, null, undefined, { tx }) : null;
-    return { p, timeZone, makeup, messages, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView };
+    return { p, timeZone, makeup, messages, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking };
   });
   if (!profile) notFound();
   return (
@@ -118,6 +131,8 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       leadNote={profile.leadNote}
       leadAssignment={profile.leadAssignment}
       assignView={profile.assignView}
+      trials={profile.trials}
+      trialBooking={profile.trialBooking}
       canRecord={(branchId) => profile.payments !== null && canRecordPayment(session, branchId, profile.payments)}
       showSchedules={can(session, "read", "tuition", profile.p.branchId)}
       canEdit={can(session, "write", "students", profile.p.branchId)}
@@ -126,6 +141,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       ts={await getTranslations("paymentSchedule")}
       tp={await getTranslations("payments.list")}
       tl={await getTranslations("leads")}
+      tt={await getTranslations("trials")}
       tm={await getTranslations("makeupCredits")}
     />
   );
@@ -161,6 +177,8 @@ function Profile({
   leadNote,
   leadAssignment,
   assignView,
+  trials,
+  trialBooking,
   canRecord,
   showSchedules,
   canEdit,
@@ -169,6 +187,7 @@ function Profile({
   ts,
   tp,
   tl,
+  tt,
   tm,
 }: {
   profile: StudentProfile;
@@ -190,6 +209,10 @@ function Profile({
   leadAssignment: LeadAssignment | null;
   /** The salesperson control for this viewer; null = none. */
   assignView: LeadAssignView | null;
+  /** The lead's trial lessons (issue #154); empty for roles that read no leads. */
+  trials: LeadTrial[];
+  /** The booking button's inputs; null unless the viewer may book a trial for this lead now. */
+  trialBooking: { branchId: string; role: StaffRole; consentGranted: boolean } | null;
   /** Whether the user may record payments at an enrolment's branch (issue #84). */
   canRecord: (branchId: string) => boolean;
   /** Tuition readers only (issue #83 AC6): HR and teachers get no schedule section at all. */
@@ -200,6 +223,7 @@ function Profile({
   ts: TS;
   tp: TP;
   tl: Awaited<ReturnType<typeof getTranslations<"leads">>>;
+  tt: Awaited<ReturnType<typeof getTranslations<"trials">>>;
   tm: Awaited<ReturnType<typeof getTranslations<"makeupCredits">>>;
 }) {
   const showPrice = p.enrolments.some((e) => "agreedPriceVnd" in e);
@@ -392,6 +416,26 @@ function Profile({
               </div>
             ) : null}
             <LeadHistory events={leadHistory} note={leadNote} timeZone={timeZone} />
+          </Section>
+        ) : null}
+
+        {leadHistory.length > 0 ? (
+          <Section title={tt("section.title")} testId="profile-lead-trials" className="lg:col-span-2">
+            <div className="flex flex-col gap-3">
+              {trialBooking ? (
+                <div>
+                  <BookTrialDialog
+                    studentId={p.id}
+                    studentName={p.fullName}
+                    branchId={trialBooking.branchId}
+                    role={trialBooking.role}
+                    consentGranted={trialBooking.consentGranted}
+                    timeZone={timeZone}
+                  />
+                </div>
+              ) : null}
+              <LeadTrials trials={trials} timeZone={timeZone} />
+            </div>
           </Section>
         ) : null}
 

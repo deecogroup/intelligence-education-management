@@ -7,8 +7,9 @@
 // the class's report note but never the attendance note, keyset paging and limits; credits by status with valid-until and booked dates,
 // effective expiry, cancelled credits hidden, never the exception reason; the timetable's is_makeup;
 // another family's child, a student account and another center (no rows: the page answers 404);
-// staff contexts refused (42501); the app role's anonymous context reads no credit directly; and
-// the rollback chain. Fixtures are written as the seeded owner inside a rolled-back transaction.
+// staff contexts refused (42501); the app role's anonymous context reads no credit directly;
+// make-up and trial one-day places (0086, #76: that day's session, is_makeup for a make-up place,
+// paused days left out, the class's report as 0031's lesson page); and the rollback chain. Fixtures are written as the seeded owner inside a rolled-back transaction.
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
@@ -405,6 +406,127 @@ describe("app_portal_student_sessions marks make-up sessions (#133 AC3)", () => 
   });
 });
 
+describe("make-up and trial places in the portal (0086, #76; defaults row 209)", () => {
+  const MAKEUP_NOTE = "Buổi học bù: cả lớp học tốt (mẫu)";
+  const TRIAL_NOTE = "Buổi học thử: cả lớp học tốt (mẫu)";
+  /**
+   * On top of the fixture: An has one-day make-up places in the other class on 2020-01-13,
+   * 2020-01-16 (a paused day of An's enrolment) and 2099-05-01, no credit points at any; Binh has
+   * one-day trial places there on 2020-01-14 and 2099-05-02. The other class also meets on
+   * 2020-01-15 and 2099-05-03 (neither child has a place those days). Reports with notes on the
+   * 13th and 14th.
+   */
+  const places = async (tx: Tx, f: Fixture) => {
+    await setRequestContext(tx, ownerCtx());
+    const other = (await one<{ id: string }>(tx, sql`select class_id as id from class_session where id = ${f.s["x-past"]}`)).id;
+    const anEnrolment = (
+      await one<{ id: string }>(
+        tx,
+        sql`select ce.enrolment_id as id from class_enrolment ce join class_session s on s.class_id = ce.class_id
+             where s.id = ${f.s["01"]} and ce.student_id = ${f.an}`,
+      )
+    ).id;
+    let seq = 100;
+    const session = async (at: string) =>
+      (
+        await one<{ id: string }>(
+          tx,
+          sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, status)
+              values (${A.id}, ${B1}, ${other}, ${++seq}, ${at}::timestamptz, ${at}::timestamptz + interval '90 minutes',
+                      ${at.startsWith("2020") ? "taught" : "scheduled"}) returning id`,
+        )
+      ).id;
+    const mk = { past: await session("2020-01-13 03:00Z"), future: await session("2099-05-01 03:00Z") };
+    const tr = { past: await session("2020-01-14 03:00Z"), future: await session("2099-05-02 03:00Z") };
+    const later = { past: await session("2020-01-15 03:00Z"), future: await session("2099-05-03 03:00Z") };
+    const paused = await session("2020-01-16 03:00Z");
+    const place = async (student: string, enrolment: string | null, day: string, tag: "makeup" | "trial") =>
+      (
+        await one<{ id: string }>(
+          tx,
+          sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, left_on, tag)
+              values (${A.id}, ${B1}, ${other}, ${enrolment}, ${student}, ${day}::date, ${day}::date, ${tag}) returning id`,
+        )
+      ).id;
+    const mkPlace = await place(f.an, anEnrolment, "2020-01-13", "makeup");
+    await place(f.an, anEnrolment, "2099-05-01", "makeup");
+    await place(f.an, anEnrolment, "2020-01-16", "makeup");
+    const trPlace = await place(f.binh, null, "2020-01-14", "trial");
+    await place(f.binh, null, "2099-05-02", "trial");
+    await tx.execute(sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason)
+                         values (${A.id}, ${B1}, ${anEnrolment}, '2020-01-16', '2020-01-16', 'Gia đình đi xa (mẫu)')`);
+    await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status, note)
+                         values (${A.id}, ${B1}, ${mk.past}, ${other}, ${mkPlace}, ${f.an}, 'present', ${NOTE}),
+                                (${A.id}, ${B1}, ${tr.past}, ${other}, ${trPlace}, ${f.binh}, 'late', ${NOTE})`);
+    await tx.execute(sql`insert into lesson_report (tenant_id, branch_id, class_session_id, class_id, coverage, topic, teacher_note)
+                         values (${A.id}, ${B1}, ${mk.past}, ${other}, 'full', 'Bài 13 (mẫu)', ${MAKEUP_NOTE}),
+                                (${A.id}, ${B1}, ${tr.past}, ${other}, 'full', 'Bài 14 (mẫu)', ${TRIAL_NOTE})`);
+    await setRequestContext(tx, anon());
+    return { mk, tr, later, paused };
+  };
+
+  it("history: a make-up place shows that day's session as a make-up with the class's report; not on a paused day; nothing else of that class", async () => {
+    await inRolledBack(async (tx) => {
+      const f = await fixture(tx);
+      const p = await places(tx, f);
+      const r = await history(tx, f.guardianAccount, f.an);
+      expect(r[0]).toMatchObject({
+        class_session_id: p.mk.past,
+        session_day: "2020-01-13",
+        attendance_status: "present",
+        is_makeup: true,
+        has_report: true,
+        teacher_note: MAKEUP_NOTE,
+      });
+      // The credit-booked make-up of 2020-01-12 is unchanged (no place: no report), and the
+      // other class's later session (no place that day) is not listed.
+      expect(r[1]).toMatchObject({ class_session_id: f.s["x-past"], is_makeup: true, has_report: false, teacher_note: null });
+      expect(r.map((x) => x.class_session_id)).not.toContain(p.later.past);
+      // A paused day of the enrolment: not expected, as for the child's own class (the attendance
+      // guard refuses a mark there too).
+      expect(r.map((x) => x.class_session_id)).not.toContain(p.paused);
+      expect(r).toHaveLength(11);
+      expect(JSON.stringify(r)).not.toContain(NOTE);
+      // has_report true means the lesson page answers for the same session (0031's rule).
+      const lesson = await rows(tx, sql`select * from app_portal_student_lesson(${f.guardianAccount}, ${f.an}, ${p.mk.past})`);
+      expect(lesson).toHaveLength(1);
+    });
+  });
+
+  it("history: a trial place shows that day's session as an ordinary lesson (no make-up mark), its mark and the class's report", async () => {
+    await inRolledBack(async (tx) => {
+      const f = await fixture(tx);
+      const p = await places(tx, f);
+      const r = await history(tx, f.guardianAccount, f.binh);
+      expect(r.map((x) => [x.class_session_id, x.session_day, x.attendance_status, x.is_makeup, x.has_report, x.teacher_note])).toEqual([
+        [p.tr.past, "2020-01-14", "late", false, true, TRIAL_NOTE],
+        [f.s["02"], "2020-01-02", null, false, false, null],
+      ]);
+      // Neither child's place leaks to the other or to another family.
+      expect((await history(tx, f.guardianAccount, f.an)).map((x) => x.class_session_id)).not.toContain(p.tr.past);
+      expect(await history(tx, f.studentAccount, f.binh)).toEqual([]);
+    });
+  });
+
+  it("timetable: the make-up place's session is marked is_makeup, the trial's is listed unmarked; other days of that class are not listed", async () => {
+    await inRolledBack(async (tx) => {
+      const f = await fixture(tx);
+      const p = await places(tx, f);
+      const an = await timetable(tx, f.guardianAccount, f.an);
+      expect(an.map((x) => [x.class_session_id, x.is_makeup])).toEqual([
+        [f.s.f1, false],
+        [f.s.f2, false],
+        [f.s.c2, false],
+        [f.s["x-future"], true],
+        [p.mk.future, true],
+      ]);
+      const binh = await timetable(tx, f.guardianAccount, f.binh);
+      expect(binh.map((x) => [x.class_session_id, x.is_makeup])).toEqual([[p.tr.future, false]]);
+      expect(JSON.stringify([an, binh])).not.toContain(p.later.future);
+    });
+  });
+});
+
 describe("portal attendance functions: who may call them (#133 AC4)", () => {
   it("another family's child, another account's student and another center get no rows", async () => {
     await inRolledBack(async (tx) => {
@@ -466,7 +588,7 @@ describe("rollback of 0085", () => {
         seen.before = await state(tx);
         await tx.unsafe(ROLLBACK_0085);
         seen.down = await state(tx);
-        await tx.unsafe(REAPPLY_0085); // 0085, then 0088 (#131)
+        await tx.unsafe(REAPPLY_0085); // 0085, then 0086 (#76) and 0087 (#116), which ROLLBACK_0085 rolled back first
         seen.up = await state(tx);
         await dropAuditRowsOutside(tx, [DOWN_0085, DOWN_0082]);
         await tx.unsafe(ROLLBACK_0082);

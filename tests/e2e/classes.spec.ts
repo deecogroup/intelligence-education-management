@@ -16,9 +16,42 @@ const room101 = rooms.find((r) => r.branchId === B1.id && r.capacity === 12)!;
 const room201 = rooms.find((r) => r.branchId !== B1.id && r.capacity === 12)!;
 
 const created: string[] = [];
-test.afterAll(async () => {
-  await deleteClassesCoded(SEED.A, created);
+// Each class is removed when its test ends, so a repeated run finds the room free again.
+test.afterEach(async () => {
+  await deleteClassesCoded(SEED.A, created.splice(0));
 });
+
+// Since 0086 (#76) a room cannot be double booked. Phòng 101 holds TN1-A on Monday and Wednesday
+// 18:00-19:30 and Phòng 201 holds LT-T on Saturday 08:00-10:00 until the end of March 2027, and the
+// phone and desktop projects (and repeated runs) run this file in parallel. So each project and
+// repeat creates its classes in its own window of the same two rooms, free of seeded sessions.
+const windowIndex = (info: TestInfo) => (info.project.name === "phone" ? 0 : 1) + 2 * info.repeatEachIndex;
+const WEEKLY = [
+  { days: [1, 3], start: "20:00", end: "21:30", clashStart: "20:30", clashEnd: "21:30" },
+  { days: [2, 4], start: "18:00", end: "19:30", clashStart: "19:00", clashEnd: "20:00" },
+  { days: [2, 4], start: "20:00", end: "21:30", clashStart: "20:30", clashEnd: "21:30" },
+  // Teacher 1 also teaches TN1-B at branch 2 on Fridays until 19:00 (#100: an hour is more than the travel buffer).
+  { days: [5, 6], start: "20:00", end: "21:30", clashStart: "20:30", clashEnd: "21:30" },
+];
+const SATURDAY = [
+  { start: "10:30", end: "12:30" },
+  { start: "13:00", end: "15:00" },
+  { start: "15:30", end: "17:30" },
+  { start: "18:00", end: "20:00" },
+];
+const DAY_NAME: Record<number, string> = { 1: "Thứ Hai", 2: "Thứ Ba", 3: "Thứ Tư", 4: "Thứ Năm", 5: "Thứ Sáu", 6: "Thứ Bảy" };
+const DAY_SHORT: Record<number, string> = { 1: "T2", 2: "T3", 3: "T4", 4: "T5", 5: "T6", 6: "T7" };
+/** The n-th session date (dd/mm/yyyy) of a weekly pattern starting on Monday 4 January 2027 (no closures then). */
+function nthSessionDate(days: number[], n: number): string {
+  const d = new Date(Date.UTC(2027, 0, 4));
+  let seen = 0;
+  for (;;) {
+    const iso = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
+    if (days.includes(iso) && ++seen === n) break;
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
+}
 
 /** Optional screenshots for the PR (SHOTS_DIR=/tmp/shots/37). */
 async function shot(page: Page, info: TestInfo, name: string) {
@@ -31,7 +64,7 @@ async function shot(page: Page, info: TestInfo, name: string) {
 
 const rowOf = (page: Page, info: TestInfo, code: string) =>
   info.project.name === "desktop" ? page.locator(`[data-class="${code}"]`) : page.locator(`[data-class-card="${code}"]`);
-const codeFor = (info: TestInfo, who: string) => `E2E-${who}-${info.project.name}-${Date.now().toString(36)}`.slice(0, 30);
+const codeFor = (info: TestInfo, who: string) => `E2E-${who}-${info.project.name}${info.repeatEachIndex}-${Date.now().toString(36)}`.slice(0, 30);
 
 async function pick(page: Page, scope: ReturnType<Page["getByRole"]>, label: string, option: string) {
   await scope.getByRole("combobox", { name: label }).click();
@@ -40,6 +73,9 @@ async function pick(page: Page, scope: ReturnType<Page["getByRole"]>, label: str
 
 test("a branch manager creates a class: room smaller than the maximum warns, overlapping slots are refused", async ({ page, baseURL }, info) => {
   const code = codeFor(info, "bm");
+  const w = WEEKLY[windowIndex(info)];
+  const [d1, d2] = w.days;
+  const label = `${DAY_SHORT[d1]}, ${DAY_SHORT[d2]} ${w.start}–${w.end}`;
   created.push(code);
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/classes"));
@@ -55,15 +91,15 @@ test("a branch manager creates a class: room smaller than the maximum warns, ove
   await dialog.getByLabel("Tên lớp").fill("Lớp Kiểm Thử E2E");
   await dialog.getByLabel("Ngày khai giảng").fill("2027-01-04");
   const slot1 = dialog.getByRole("group", { name: "Khung giờ 1" });
-  await pick(page, slot1, "Thứ", "Thứ Hai");
-  await slot1.getByLabel("Giờ bắt đầu").fill("18:00");
-  await slot1.getByLabel("Giờ kết thúc").fill("19:30");
+  await pick(page, slot1, "Thứ", DAY_NAME[d1]);
+  await slot1.getByLabel("Giờ bắt đầu").fill(w.start);
+  await slot1.getByLabel("Giờ kết thúc").fill(w.end);
   await dialog.getByRole("button", { name: "Thêm khung giờ" }).click();
   const slot2 = dialog.getByRole("group", { name: "Khung giờ 2" });
-  // A second slot on the same Monday that overlaps the first.
-  await pick(page, slot2, "Thứ", "Thứ Hai");
-  await slot2.getByLabel("Giờ bắt đầu").fill("19:00");
-  await slot2.getByLabel("Giờ kết thúc").fill("20:00");
+  // A second slot on the same day that overlaps the first.
+  await pick(page, slot2, "Thứ", DAY_NAME[d1]);
+  await slot2.getByLabel("Giờ bắt đầu").fill(w.clashStart);
+  await slot2.getByLabel("Giờ kết thúc").fill(w.clashEnd);
   await pick(page, dialog, "Giáo viên", T1.fullName);
   await pick(page, dialog, "Phòng học", `${room101.name} (12 chỗ)`);
   await dialog.getByLabel("Sĩ số tối đa").fill("14");
@@ -79,10 +115,10 @@ test("a branch manager creates a class: room smaller than the maximum warns, ove
   await overlap.scrollIntoViewIfNeeded();
   await shot(page, info, "validation");
 
-  // Move the second slot to Wednesday, same times as the first.
-  await pick(page, slot2, "Thứ", "Thứ Tư");
-  await slot2.getByLabel("Giờ bắt đầu").fill("18:00");
-  await slot2.getByLabel("Giờ kết thúc").fill("19:30");
+  // Move the second slot to the pattern's other day, same times as the first.
+  await pick(page, slot2, "Thứ", DAY_NAME[d2]);
+  await slot2.getByLabel("Giờ bắt đầu").fill(w.start);
+  await slot2.getByLabel("Giờ kết thúc").fill(w.end);
   await dialog.getByRole("button", { name: "Lưu" }).click();
   await expect(dialog).toBeHidden();
 
@@ -91,7 +127,7 @@ test("a branch manager creates a class: room smaller than the maximum warns, ove
   await expect(row).toContainText(starters.name);
   await expect(row).toContainText(T1.fullName);
   await expect(row).toContainText(room101.name);
-  await expect(row).toContainText("T2, T4 18:00–19:30");
+  await expect(row).toContainText(label);
   await expect(row).toContainText("04/01/2027");
   await expect(row).toContainText("0/12");
   await expect(row).toContainText("Chờ mở lớp");
@@ -100,8 +136,8 @@ test("a branch manager creates a class: room smaller than the maximum warns, ove
 
   // AC6: the user sets the class open.
   await row.getByRole("button", { name: `Sửa lớp học ${code}` }).click();
-  // #38: sessions were generated on save; 24 Mondays and Wednesdays from 04/01/2027.
-  await expect(dialog.getByText("24/03/2027")).toBeVisible();
+  // #38: sessions were generated on save; the 24th one is on this date.
+  await expect(dialog.getByText(nthSessionDate(w.days, 24))).toBeVisible();
   await pick(page, dialog, "Trạng thái", "Đã mở lớp");
   await dialog.getByRole("button", { name: "Lưu" }).click();
   await expect(dialog).toBeHidden();
@@ -110,6 +146,7 @@ test("a branch manager creates a class: room smaller than the maximum warns, ove
 
 test("sales create a class at their branch", async ({ page, baseURL }, info) => {
   const code = codeFor(info, "sales");
+  const sat = SATURDAY[windowIndex(info)];
   created.push(code);
   await signIn(page, baseURL, CENTER_A.label, "sales");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/classes"));
@@ -121,15 +158,15 @@ test("sales create a class at their branch", async ({ page, baseURL }, info) => 
   await dialog.getByLabel("Ngày khai giảng").fill("2027-01-09");
   const slot1 = dialog.getByRole("group", { name: "Khung giờ 1" });
   await pick(page, slot1, "Thứ", "Thứ Bảy");
-  await slot1.getByLabel("Giờ bắt đầu").fill("08:00");
-  await slot1.getByLabel("Giờ kết thúc").fill("10:00");
+  await slot1.getByLabel("Giờ bắt đầu").fill(sat.start);
+  await slot1.getByLabel("Giờ kết thúc").fill(sat.end);
   await pick(page, dialog, "Giáo viên", T3.fullName);
   await pick(page, dialog, "Phòng học", `${room201.name} (12 chỗ)`);
   await dialog.getByLabel("Sĩ số tối đa").fill("10");
   await expect(dialog.getByTestId("class-over-room")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Lưu" }).click();
   await expect(dialog).toBeHidden();
-  await expect(rowOf(page, info, code)).toContainText("T7 08:00–10:00");
+  await expect(rowOf(page, info, code)).toContainText(`T7 ${sat.start}–${sat.end}`);
 });
 
 test("the accountant reads the class list without add or edit buttons", async ({ page, baseURL }) => {

@@ -35,6 +35,8 @@ async function ThemedShell({ children }: { children: ReactNode }) {
   // Items that need a permission (the tuition ledger) are left out for roles without it. A
   // convenience only: the page and the API check the permission again.
   const hiddenSegments = NAV.staff.filter((i) => i.requires && !can(session, i.requires.action, i.requires.resource)).map((i) => i.segment);
+  // Payroll (issue #142): a teacher's `own` pay scope has no staff screen (their view is #143's), so the entry is hidden.
+  if (session.role === "teacher" && !hiddenSegments.includes("payroll")) hiddenSegments.push("payroll");
   // Commission rules (issue #151, defaults row 36): sales see the entry only when the center allows it.
   if (session.role === "sales" && !hiddenSegments.includes("settings/commission-rules") && !(await withTenant(session.ctx, (tx) => salesMaySeeRules(tx)))) {
     hiddenSegments.push("settings/commission-rules");

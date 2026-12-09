@@ -4,14 +4,14 @@
 //   `rooms`; the room_manage_* policies check the role again, room's branch policy the branch).
 // - The name is unique within the branch (room_tenant_branch_name_key); capacity is a whole
 //   number above 0; the equipment note is optional.
-// - A room used by a class or a session is deactivated, never deleted: the service refuses
+// - A room used by a class, a session or a room booking is deactivated, never deleted: the service refuses
 //   with `rooms.in_use`, and the foreign keys from class and class_session are the backstop.
 //   Deactivation keeps the room on the classes and sessions that already have it (class_guard
 //   only checks a room when it is set or changed).
 // - A room of a branch the user does not have is not visible (RLS) and answers `not_found`.
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { branch, classSession, room, schoolClass, type Tx } from "@/db";
+import { branch, classSession, room, roomBooking, schoolClass, type Tx } from "@/db";
 import type { AuditRequest } from "@/lib/audit";
 import { writeAudit } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
@@ -77,7 +77,10 @@ const isUniqueName = (e: unknown) => {
 const isForeignKeyUse = (e: unknown) => {
   const err = e as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
   const c = err.cause ?? err;
-  return c.code === "23503" && (c.constraint_name === "class_room_fk" || c.constraint_name === "class_session_room_fk");
+  return (
+    c.code === "23503" &&
+    (c.constraint_name === "class_room_fk" || c.constraint_name === "class_session_room_fk" || c.constraint_name === "room_booking_room_fk")
+  );
 };
 
 const entity = (id?: string) => ({ entity: { type: "room" as const, id } });
@@ -111,9 +114,9 @@ export async function listRooms(tx: Tx, ctx: PermissionContext, branchIds: reado
   }));
 }
 
-/** Rooms among `ids` that a class or a session uses (as far as the caller can read them). */
+/** Rooms among `ids` that a class, a session or a room booking (cancelled ones too, #107) uses, as far as the caller can read them. */
 async function usedRoomIds(tx: Tx, tenantId: string, ids: string[]): Promise<Set<string>> {
-  const [classes, sessions] = await Promise.all([
+  const [classes, sessions, bookings] = await Promise.all([
     tx
       .selectDistinct({ id: schoolClass.roomId })
       .from(schoolClass)
@@ -122,8 +125,12 @@ async function usedRoomIds(tx: Tx, tenantId: string, ids: string[]): Promise<Set
       .selectDistinct({ id: classSession.roomId })
       .from(classSession)
       .where(and(eq(classSession.tenantId, tenantId), inArray(classSession.roomId, ids))),
+    tx
+      .selectDistinct({ id: roomBooking.roomId })
+      .from(roomBooking)
+      .where(and(eq(roomBooking.tenantId, tenantId), inArray(roomBooking.roomId, ids))),
   ]);
-  return new Set([...classes, ...sessions].flatMap((r) => (r.id ? [r.id] : [])));
+  return new Set([...classes, ...sessions, ...bookings].flatMap((r) => (r.id ? [r.id] : [])));
 }
 
 export type RoomDeps = { tx: Tx; request?: AuditRequest };

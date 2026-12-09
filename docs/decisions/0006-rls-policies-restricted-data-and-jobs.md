@@ -47,6 +47,30 @@ overdue definers, never by the app. The owner-role `follow_up_task` policies adm
 task at a branch where the caller writes tuition, so the per-enrolment sync of a salesperson's
 payment reaches a task assigned to someone else; the app-role policies are unchanged.
 
+2026-12-09, `drizzle/0086_availability_leave_rooms.sql` (issue #76; details in `architecture.md` §4
+"Migrated: availability, leave requests, substitutions and room bookings"). §3: the app's `SELECT`
+on `teacher_busy_slot` is column-level and excludes `source_type` and `source_id`, so "busy,
+nothing more" (defaults row 35) is enforced by grants, not only by `checkClashes`; readers that need
+the source (`app_teacher_timetable`, the sync triggers, `app_leave_request_submit`) are `SECURITY
+DEFINER`; `app_teacher_timetable` answers the `user` actor only, since the owner role also passes
+the anonymous-actor portal policy on `class_session` (0015). Slots now also come from booked room bookings with a teacher and approved leave parts
+(whole local days, branch of the part). Leave parts follow the 0077 owner-role marker pattern for the
+one branchless read (`app_leave_request_parts`: the whole request for the teacher, the owner and HR of
+the home branch).
+
+2026-12-09, `drizzle/0087_pay_and_waiting_lists.sql` (issue #116; details in `architecture.md` §4
+"Migrated: pay and waiting lists"). §2 **pay family** created: `pay_rate`, `pay_statement`,
+`pay_statement_line` (per branch; statements stay one per teacher, period and branch, the spec's
+cross-branch statement being their sum) and the tenant-level `payroll_period` (dates and status, no
+figures; read by the pay roles and teachers). Pay rows carry `teacher_id` (the `teacher` profile)
+instead of `teacher_user_id`, so the helpers are `app_can_read_pay(p_branch_id uuid, p_teacher_id
+uuid)` (own = `app_current_teacher_id()`) and `app_can_write_pay(p_branch_id uuid)`, neither naming
+`system`. The known limitation below (own rows from a former branch) is lifted for teacher pay
+(defaults row 210): a teacher reads their own **approved** statements and lines of every branch through
+the definers `app_my_pay_statements` / `app_my_pay_statement_lines` and owner-role own-rows policies
+(`TO iem_owner`, the portal-read pattern); the app role's permissive policies stay branch-scoped.
+Commission keeps the limitation.
+
 ## Context
 
 `0003` decided the mechanism (forced RLS, `iem_owner`/`iem_app`, `withTenant`, composite

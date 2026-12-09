@@ -277,6 +277,28 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
       "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
   },
+  "leave_request_part.leave_request_part_reader": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(current_setting('app.leave_request_reader'::text, true) = 'on'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "leave (0086, #76; spec 04: HR of the home branch sees the whole request and every decision): every " +
+      "part of one request, read only by the definers app_leave_request_parts (for the teacher, the owner " +
+      "and HR of the home branch) and leave_request_busy_sync (a withdrawal by one of them), which turn " +
+      "app.leave_request_reader on around that one query and put it back; applies only to iem_owner, never " +
+      "to iem_app (the role is the boundary: the setting can be set by any session)",
+  },
+  "leave_request_part.leave_request_part_submit_insert": {
+    roles: ["iem_owner"],
+    cmd: "INSERT",
+    qualIncludes: null,
+    withCheckIncludes: ["(tenant_id = app_current_tenant_id())"],
+    reason:
+      "leave (0086, #76): the parts written by the definer app_leave_request_submit(), which creates one " +
+      "part per branch where the teacher has sessions, also at branches the caller (the teacher or HR of " +
+      "the home branch) does not hold; applies only to iem_owner, and the app role has no INSERT grant",
+  },
   "transfer_amount.transfer_amount_portal_read": {
     roles: ["iem_owner"],
     cmd: "SELECT",
@@ -287,6 +309,31 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "functions app_portal_student_tuition / _instalments / _payments, which filter to the account's " +
       "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
       "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
+  },
+  "pay_statement.pay_statement_own_select": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(status = 'approved'::text)", "app_can_read_own_pay(teacher_id)"],
+    withCheckIncludes: null,
+    reason:
+      "teacher pay (0087, #116, defaults row 210): applies only to the definer role iem_owner, never to iem_app; " +
+      "read only by app_my_pay_statements / app_my_pay_statement_lines, which return the caller's own APPROVED " +
+      "statements also at branches no longer in their list (architecture.md §5); app_can_read_own_pay is true only " +
+      "for the teacher role and the active profile linked to the login (app_current_teacher_id()), so no other " +
+      "role and no other teacher's row ever matches",
+  },
+  "pay_statement_line.pay_statement_line_own_select": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: [
+      "(tenant_id = app_current_tenant_id())",
+      "app_can_read_own_pay(teacher_id)",
+      "(s.status = 'approved'::text)",
+    ],
+    withCheckIncludes: null,
+    reason:
+      "teacher pay (0087, #116, defaults row 210): the lines of pay_statement_own_select's statements (own " +
+      "teacher, statement approved, any branch of the center); iem_owner only, read only by app_my_pay_statement_lines",
   },
 };
 

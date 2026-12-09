@@ -440,7 +440,7 @@ export type TeacherLoginFixture = { userId: string; teacherId: string; email: st
  */
 export async function insertTeacherLoginFixture(
   t: SeedCenter,
-  input: { email: string; fullName: string; branchId: string; password: string },
+  input: { email: string; fullName: string; branchId: string; password: string; isActive?: boolean; extraBranchIds?: string[] },
 ): Promise<TeacherLoginFixture> {
   const ids = await asOwner(t, async (tx) => {
     const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
@@ -450,9 +450,14 @@ export async function insertTeacherLoginFixture(
     await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${t.id}, ${user.id}, ${input.branchId})`);
     const profile = await one<{ id: string }>(
       sql`insert into teacher (tenant_id, full_name, home_branch_id, employment_type, app_user_id, is_active)
-          values (${t.id}, ${input.fullName}, ${input.branchId}, 'part_time', ${user.id}, false) returning id`,
+          values (${t.id}, ${input.fullName}, ${input.branchId}, 'part_time', ${user.id}, ${input.isActive ?? false}) returning id`,
     );
-    await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${profile.id}, ${input.branchId})`);
+    for (const b of input.extraBranchIds ?? []) {
+      await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${t.id}, ${user.id}, ${b})`);
+    }
+    for (const b of new Set([input.branchId, ...(input.extraBranchIds ?? [])])) {
+      await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${profile.id}, ${b})`);
+    }
     return { userId: user.id, teacherId: profile.id };
   });
   // Credentials are written by the anonymous actor, as the invite flow does (drizzle/0008).
@@ -2451,4 +2456,252 @@ export async function withMakeupSettingLock<T>(mode: "shared" | "exclusive", fn:
   } finally {
     await s.end();
   }
+}
+
+export type PayRateRow = { id: string; branch_id: string; unit: string; amount_vnd: string; course_id: string | null; level: string | null; effective_from: string };
+
+/** Adds a pay rate for a fixture teacher (issue #141 end-to-end tests). Remove with deletePayRatesOf. */
+export async function insertPayRateFixture(
+  t: SeedCenter,
+  input: { teacherId: string; branchId: string; unit: "per_session" | "per_hour"; amountVnd: number; courseId?: string | null; level?: string | null; effectiveFrom: string },
+): Promise<void> {
+  await asOwner(t, (tx) =>
+    tx.execute(sql`insert into pay_rate (tenant_id, branch_id, teacher_id, unit, amount_vnd, course_id, level, effective_from)
+      values (${t.id}, ${input.branchId}, ${input.teacherId}, ${input.unit}, ${input.amountVnd}, ${input.courseId ?? null}, ${input.level ?? null}, ${input.effectiveFrom})`),
+  );
+}
+
+/** The stored pay rates of a teacher, oldest start first. */
+export async function payRatesOf(t: SeedCenter, teacherId: string): Promise<PayRateRow[]> {
+  return asOwner(
+    t,
+    async (tx) =>
+      (await tx.execute(
+        sql`select id, branch_id, unit, amount_vnd::text as amount_vnd, course_id, level, effective_from::text as effective_from
+              from pay_rate where tenant_id = ${t.id} and teacher_id = ${teacherId} order by effective_from, amount_vnd`,
+      )) as unknown as PayRateRow[],
+  );
+}
+
+/** Removes every pay rate of a fixture teacher (before the teacher itself goes). */
+export async function deletePayRatesOf(t: SeedCenter, teacherId: string | undefined): Promise<void> {
+  if (!teacherId) return;
+  await asOwner(t, (tx) => tx.execute(sql`delete from pay_rate where tenant_id = ${t.id} and teacher_id = ${teacherId}`));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Room calendar and bookings (issue #107)
+
+/** Adds a room booking (fixture for an end-to-end test; remove with deleteRoomBookingFixtures). The note marks it. */
+export async function insertRoomBookingFixture(
+  t: SeedCenter,
+  input: { branchId: string; roomId: string; startsAt: string; endsAt: string; purpose: string; peopleCount: number; teacherId?: string | null; note: string },
+): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(
+      sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, people_count, teacher_id, note)
+          values (${t.id}, ${input.branchId}, ${input.roomId}, ${input.startsAt}::timestamptz, ${input.endsAt}::timestamptz, ${input.purpose},
+                  ${input.peopleCount}, ${input.teacherId ?? null}, ${input.note}) returning id::text`,
+    )) as unknown as { id: string }[];
+    return row.id;
+  });
+}
+
+/** Adds a class session in a room (fixture; sequence numbers far above the generated ones; remove with deleteRoomBookingFixtures). */
+export async function insertRoomSessionFixture(
+  t: SeedCenter,
+  input: { classId: string; branchId: string; roomId: string; teacherId: string; sequenceNo: number; startsAt: string; endsAt: string },
+): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(
+      sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id)
+          values (${t.id}, ${input.branchId}, ${input.classId}, ${input.sequenceNo}, ${input.startsAt}::timestamptz, ${input.endsAt}::timestamptz, ${input.roomId}, ${input.teacherId})
+          returning id::text`,
+    )) as unknown as { id: string }[];
+    return row.id;
+  });
+}
+
+/** Booking fields as stored, by note prefix (the end-to-end tests mark every booking they make or add). */
+export async function roomBookingsNoted(t: SeedCenter, notePrefix: string): Promise<{ id: string; status: string; room_id: string; starts_at: Date; ends_at: Date; people_count: number; version: number }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(
+      sql`select id::text, status, room_id::text, starts_at, ends_at, people_count, version from room_booking
+          where tenant_id = ${t.id} and note like ${`${notePrefix}%`} order by starts_at`,
+    )) as unknown as { id: string; status: string; room_id: string; starts_at: Date; ends_at: Date; people_count: number; version: number }[],
+  );
+}
+
+// ---- Payroll (issue #142) ----------------------------------------------------------------------------------------
+
+export type PaySessionFixture = { classId: string; sessionIds: string[] };
+export type PaySessionInput = { startsAt: Date; endsAt: Date; status: "taught" | "scheduled" | "cancelled"; substituteTeacherId?: string };
+
+/**
+ * A class (own room) at `branchId` taught by `teacherId` with the given sessions, no students (issue #142). `taught`
+ * sessions get taught_at = their start. Remove with deletePayrollFixtures (it removes the pay rows first).
+ */
+export async function insertPaySessionsFixture(
+  t: SeedCenter,
+  input: { code: string; branchId: string; courseId: string; teacherId: string; startDate: string; sessions: PaySessionInput[] },
+): Promise<PaySessionFixture & { roomId: string }> {
+  const f = await insertRosterFixture(t, { code: input.code, branchId: input.branchId, courseId: input.courseId, teacherId: input.teacherId, startDate: input.startDate, max: 12, roomCapacity: 12, names: [] });
+  const sessionIds = await asOwner(t, async (tx) => {
+    const ids: string[] = [];
+    for (const [i, s] of input.sessions.entries()) {
+      const [row] = (await tx.execute(
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, status, taught_at)
+            values (${t.id}, ${input.branchId}, ${f.classId}, ${i + 1}, ${s.startsAt.toISOString()}, ${s.endsAt.toISOString()}, ${f.roomId},
+                    ${input.teacherId}, ${s.status}, ${s.status === "taught" ? s.startsAt.toISOString() : null}) returning id`,
+      )) as unknown as { id: string }[];
+      if (s.substituteTeacherId) await tx.execute(sql`update class_session set substitute_teacher_id = ${s.substituteTeacherId} where id = ${row.id}`);
+      ids.push(row.id);
+    }
+    return ids;
+  });
+  return { classId: f.classId, roomId: f.roomId, sessionIds };
+}
+
+/** Opens a payroll period (open status) as the owner and returns its id. */
+export async function insertPayrollPeriod(t: SeedCenter, startsOn: string, endsOn: string): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [p] = (await tx.execute(sql`insert into payroll_period (tenant_id, starts_on, ends_on) values (${t.id}, ${startsOn}, ${endsOn}) returning id`)) as unknown as { id: string }[];
+    return p.id;
+  });
+}
+
+export async function payrollPeriodIdStarting(t: SeedCenter, startsOn: string): Promise<string | null> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(sql`select id from payroll_period where tenant_id = ${t.id} and starts_on = ${startsOn}`)) as unknown as { id: string }[];
+    return rows[0]?.id ?? null;
+  });
+}
+
+/** Calculates the drafts of a period as the owner (what "Tính lương" does). */
+export async function buildPayStatements(t: SeedCenter, periodId: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`select * from app_pay_build_statements(${periodId}::uuid)`);
+  });
+}
+
+/** Pay lines of a teacher in a period: kind session, amount (null = unpriced) and the session's id. */
+export async function payLinesOf(t: SeedCenter, periodId: string, teacherId: string): Promise<{ branch_id: string; class_session_id: string | null; amount_vnd: string | null; unit: string | null }[]> {
+  return asOwner(
+    t,
+    async (tx) =>
+      (await tx.execute(
+        sql`select s.branch_id, l.class_session_id, l.amount_vnd::text as amount_vnd, l.unit
+              from pay_statement_line l join pay_statement s on s.id = l.statement_id
+             where s.tenant_id = ${t.id} and s.period_id = ${periodId} and s.teacher_id = ${teacherId} and l.kind = 'session'
+             order by s.branch_id, l.class_session_id`,
+      )) as unknown as { branch_id: string; class_session_id: string | null; amount_vnd: string | null; unit: string | null }[],
+  );
+}
+
+/**
+ * Removes the bookings whose note starts with `notePrefix` and their audit entries (the app may
+ * not delete either), and the sessions of `sessions` (class id and sequence numbers added by
+ * insertRoomSessionFixture).
+ */
+export async function deleteRoomBookingFixtures(t: SeedCenter, input: { notePrefix: string; sessions?: { classId: string; sequenceNos: number[] } }): Promise<void> {
+  if (input.sessions) {
+    const { classId, sequenceNos } = input.sessions;
+    await asOwner(t, async (tx) => {
+      for (const n of sequenceNos) await tx.execute(sql`delete from class_session where tenant_id = ${t.id} and class_id = ${classId} and sequence_no = ${n}`);
+    });
+  }
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove room booking fixtures (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log", "room_booking"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and entity_type = 'room_booking'
+            and entity_id in (select id::text from room_booking where tenant_id = ${t.id} and note like ${`${input.notePrefix}%`})`;
+    await q`delete from room_booking where tenant_id = ${t.id} and note like ${`${input.notePrefix}%`}`;
+  });
+}
+
+/**
+ * Removes what a payroll test made: the draft statements and lines of the periods starting on `periodStarts`, the periods,
+ * their audit entries, then the classes with their sessions and rooms and the rates of the teachers. Never approve a
+ * statement in a test: approved statements cannot be deleted.
+ */
+export async function deletePayrollFixtures(t: SeedCenter, input: { periodStarts: string[]; fixtures: (PaySessionFixture & { roomId: string })[]; teacherIds: string[] }): Promise<void> {
+  const ids = await asOwner(t, async (tx) => {
+    const periods = (await tx.execute(sql`select id from payroll_period where tenant_id = ${t.id} and starts_on = any(${sql.raw(`array[${input.periodStarts.map((d) => `'${d}'::date`).join(",") || "null::date"}]`)})`)) as unknown as { id: string }[];
+    const periodIds = periods.map((p) => p.id);
+    const statements = periodIds.length
+      ? ((await tx.execute(sql`select id from pay_statement where tenant_id = ${t.id} and period_id = any(${sql.raw(`array[${periodIds.map((i) => `'${i}'::uuid`).join(",")}]`)})`)) as unknown as { id: string }[]).map((s) => s.id)
+      : [];
+    for (const s of statements) {
+      await tx.execute(sql`delete from pay_statement_line where tenant_id = ${t.id} and statement_id = ${s}`);
+      await tx.execute(sql`delete from pay_statement where tenant_id = ${t.id} and id = ${s}`);
+    }
+    for (const p of periodIds) await tx.execute(sql`delete from payroll_period where tenant_id = ${t.id} and id = ${p}`);
+    return [...periodIds, ...statements];
+  });
+  if (ids.length > 0) {
+    const ownerUrl = process.env.DATABASE_OWNER_URL;
+    if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove payroll audit entries (see .env.example)");
+    await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
+      await q`delete from audit_log where tenant_id = ${t.id} and entity_id = any(${ids}::text[]) and (action like 'payroll_period.%' or action like 'pay_statement.%')`;
+    });
+  }
+  for (const f of input.fixtures) {
+    await asOwner(t, async (tx) => {
+      await tx.execute(sql`delete from class where id = ${f.classId}`);
+      await tx.execute(sql`delete from room where id = ${f.roomId}`);
+    });
+  }
+  for (const id of input.teacherIds) await deletePayRatesOf(t, id);
+}
+
+// ----- Trial lessons (issue #154) ------------------------------------------------------------------
+
+/** The lead's stage as stored. */
+export async function leadStageOf(t: SeedCenter, studentId: string): Promise<string | null> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select stage from lead where tenant_id = ${t.id} and student_id = ${studentId}`)) as unknown as { stage: string }[];
+    return r?.stage ?? null;
+  });
+}
+
+/** The lead's trial places (tag trial), with the class and the day they cover. */
+export async function trialPlacesOf(t: SeedCenter, studentId: string): Promise<{ id: string; class_id: string; joined_on: string; left_on: string }[]> {
+  return asOwner(
+    t,
+    async (tx) =>
+      (await tx.execute(sql`select id::text, class_id::text, joined_on::text, left_on::text from class_enrolment
+        where tenant_id = ${t.id} and student_id = ${studentId} and tag = 'trial' order by joined_on`)) as unknown as { id: string; class_id: string; joined_on: string; left_on: string }[],
+  );
+}
+
+/** Audit entries of an action about a student (entity or metadata.studentId), oldest first. */
+export async function auditEntriesAboutStudent(t: SeedCenter, action: string, studentId: string): Promise<AuditEntry[]> {
+  return asOwner(
+    t,
+    async (tx) =>
+      (await tx.execute(sql`select action, entity_type, entity_id::text, branch_id::text, data from audit_log
+        where tenant_id = ${t.id} and action = ${action} and (entity_id::text = ${studentId} or data->>'studentId' = ${studentId}) order by id`)) as unknown as AuditEntry[],
+  );
+}
+
+/**
+ * Removes what trial tests made: the roster fixtures (classes, trial places, attendance), the trial
+ * confirmations and trial.* audit entries of the named leads, then the leads themselves (with their
+ * history and audit entries). Committed trial.* audit entries would block the 0094 rollback tests.
+ */
+export async function deleteTrialFixtures(t: SeedCenter, f: { leadNames: string[]; classes: RosterFixture[] }): Promise<void> {
+  const ids =
+    f.leadNames.length === 0
+      ? []
+      : await asOwner(t, async (tx) => ((await tx.execute(sql`select id::text from student where tenant_id = ${t.id} and full_name in ${f.leadNames}`)) as unknown as { id: string }[]).map((r) => r.id));
+  for (const c of f.classes) await deleteRosterFixture(t, c);
+  await deleteMessagesOf(t, ids);
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove trial audit entries (see .env.example)");
+  if (ids.length > 0) {
+    await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
+      await q`delete from audit_log where tenant_id = ${t.id} and action in ('trial.booked', 'trial.cancelled') and data->>'studentId' in ${q(ids)}`;
+    });
+  }
+  await deleteLeadAssignmentFixtures(t, { studentNames: f.leadNames, userIds: [] });
 }

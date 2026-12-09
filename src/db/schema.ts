@@ -2826,8 +2826,13 @@ export const CLASS_STATUSES = ["planned", "open", "finished", "cancelled"] as co
 export type ClassStatus = (typeof CLASS_STATUSES)[number];
 export const CLASS_SESSION_STATUSES = ["scheduled", "moved", "cancelled", "taught"] as const;
 export type ClassSessionStatus = (typeof CLASS_SESSION_STATUSES)[number];
-/** Roster tags (spec 03). Only `regular` for now; `makeup` and `trial` come with their stories. */
-export const CLASS_ENROLMENT_TAGS = ["regular"] as const;
+/**
+ * Roster tags (spec 03; migration 0086, #76). `regular`: the student's place in their class
+ * through their enrolment. `makeup`: a one-day place (left_on = joined_on) of an active enrolment
+ * in another class of the same course (#126). `trial`: a one-day place of a student (usually a
+ * lead) without an enrolment (enrolment_id NULL; #154).
+ */
+export const CLASS_ENROLMENT_TAGS = ["regular", "makeup", "trial"] as const;
 export type ClassEnrolmentTag = (typeof CLASS_ENROLMENT_TAGS)[number];
 /** defaults.md row 1 (confirmed). */
 export const ATTENDANCE_STATUSES = ["present", "absent", "late", "excused"] as const;
@@ -2845,8 +2850,31 @@ export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 export const ATTENDANCE_OPENS_MINUTES_BEFORE_SETTING = "attendance.opens_minutes_before";
 export const ATTENDANCE_TEACHER_EDIT_DAYS_AFTER_SETTING = "attendance.teacher_edit_days_after";
 export const ATTENDANCE_WINDOW_DEFAULTS = { opensMinutesBefore: 30, teacherEditDaysAfter: 1 } as const;
-/** What made a teacher busy (ADR 0006 §3). Leave and substitutions add values later. */
-export const BUSY_SLOT_SOURCES = ["class_session"] as const;
+/**
+ * What made a teacher busy (ADR 0006 §3; migration 0086 adds room bookings with a teacher and
+ * approved leave parts). The app role cannot read `source_type`/`source_id` (column grants,
+ * defaults row 35): other branches see only that the teacher is busy.
+ */
+export const BUSY_SLOT_SOURCES = ["class_session", "room_booking", "leave_request_part"] as const;
+/** teacher_availability.kind (spec 04, #76): weekly hours the teacher is available, or a day off. */
+export const TEACHER_AVAILABILITY_KINDS = ["available", "day_off"] as const;
+export type TeacherAvailabilityKind = (typeof TEACHER_AVAILABILITY_KINDS)[number];
+/** leave_request.status: a request is withdrawn as a whole (its parts keep their decisions). */
+export const LEAVE_REQUEST_STATUSES = ["active", "withdrawn"] as const;
+export type LeaveRequestStatus = (typeof LEAVE_REQUEST_STATUSES)[number];
+/** leave_request_part.status: the decision of one affected branch (spec 04). */
+export const LEAVE_PART_STATUSES = ["pending", "approved", "declined"] as const;
+export type LeavePartStatus = (typeof LEAVE_PART_STATUSES)[number];
+/** room_booking.purpose (spec 03: rooms bookable for these besides classes). */
+export const ROOM_BOOKING_PURPOSES = ["placement_test", "trial", "makeup", "meeting", "event"] as const;
+export type RoomBookingPurpose = (typeof ROOM_BOOKING_PURPOSES)[number];
+export const ROOM_BOOKING_STATUSES = ["booked", "cancelled"] as const;
+/** Largest head count of a room booking (= the rooms service's MAX_ROOM_CAPACITY; migration 0090). */
+export const ROOM_BOOKING_PEOPLE_MAX = 500;
+export type RoomBookingStatus = (typeof ROOM_BOOKING_STATUSES)[number];
+/** Longest leave reason and booking or decision note, in characters. */
+export const LEAVE_REASON_MAX = 1000;
+export const SCHEDULE_NOTE_MAX = 500;
 /** ISO weekday of a class pattern: 1 = Monday ... 7 = Sunday (`extract(isodow ...)`). */
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
@@ -3207,6 +3235,13 @@ export const classSession = pgTable(
  * student (composite key) and same course (trigger). Leaving sets `left_on`; rows are not
  * deleted once attendance refers to them. Teachers do not read this table; they get names
  * for their own sessions from `app_session_roster()`.
+ * Since 0086 (#76): `makeup` and `trial` rows are one-day places (`left_on = joined_on`); a
+ * trial row has no enrolment (`enrolment_id` NULL, the student must be at the class's branch);
+ * only `regular` rows follow the one-row-per-class and no-overlap rules of an enrolment.
+ * Since 0094 (#154): a `trial` place is a lead's trial lesson (booked by owner, branch manager or
+ * sales; cancelled by deleting it while it has no attendance); attendance present or late on it
+ * moves the lead from `trial` to `trial_done` (app_trial_sync_done). A teacher sees a trial place
+ * only on the roster of that day's session (app_session_roster), not in app_class_roster.
  */
 export const classEnrolment = pgTable(
   "class_enrolment",
@@ -3217,7 +3252,8 @@ export const classEnrolment = pgTable(
       .references(() => tenant.id, { onDelete: "cascade" }),
     branchId: uuid("branch_id").notNull(),
     classId: uuid("class_id").notNull(),
-    enrolmentId: uuid("enrolment_id").notNull(),
+    /** NULL only for a `trial` row (a lead has no enrolment). */
+    enrolmentId: uuid("enrolment_id"),
     studentId: uuid("student_id").notNull(),
     /** Local dates (tenant time zone), both included: on the roster of sessions on these days. */
     joinedOn: date("joined_on").notNull(),
@@ -3231,7 +3267,22 @@ export const classEnrolment = pgTable(
     unique("class_enrolment_tenant_id_id_key").on(t.tenantId, t.id),
     // Target for attendance: an attendance row carries its roster row's class and student.
     unique("class_enrolment_tenant_id_id_class_id_student_id_key").on(t.tenantId, t.id, t.classId, t.studentId),
-    unique("class_enrolment_tenant_class_enrolment_key").on(t.tenantId, t.classId, t.enrolmentId),
+    // One regular place per class and enrolment (0086: a partial unique index, same name, so
+    // make-up places in a class the enrolment once left, or several make-ups there, fit).
+    uniqueIndex("class_enrolment_tenant_class_enrolment_key")
+      .on(t.tenantId, t.classId, t.enrolmentId)
+      .where(sql`${t.tag} = 'regular'`),
+    // One make-up or trial place per student, class and day.
+    uniqueIndex("class_enrolment_tenant_class_student_day_key")
+      .on(t.tenantId, t.classId, t.studentId, t.joinedOn)
+      .where(sql`${t.tag} <> 'regular'`),
+    // The student of every row, also of trial rows (the enrolment key below is skipped when
+    // enrolment_id is NULL).
+    foreignKey({
+      name: "class_enrolment_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }),
     foreignKey({
       name: "class_enrolment_class_fk",
       columns: [t.tenantId, t.classId, t.branchId],
@@ -3249,9 +3300,15 @@ export const classEnrolment = pgTable(
       .on(t.tenantId, t.enrolmentId)
       .where(sql`${t.leftOn} is null`),
     index("class_enrolment_tenant_student_idx").on(t.tenantId, t.studentId),
+    // Every place of a class, whatever its tag (0094, #154): the day counts of the roster, the
+    // trial booking's capacity check and app_class_roster. Since 0086 the (class, enrolment) key
+    // is partial (regular places only), so no full index led by the class was left.
+    index("class_enrolment_tenant_class_idx").on(t.tenantId, t.classId),
     index("class_enrolment_tenant_branch_idx").on(t.tenantId, t.branchId),
     check("class_enrolment_tag_check", sql`${t.tag} in (${inList(CLASS_ENROLMENT_TAGS)})`),
     check("class_enrolment_dates_check", sql`${t.leftOn} is null or ${t.leftOn} >= ${t.joinedOn}`),
+    check("class_enrolment_trial_check", sql`(${t.tag} = 'trial') = (${t.enrolmentId} is null)`),
+    check("class_enrolment_one_day_check", sql`${t.tag} = 'regular' or (${t.leftOn} is not null and ${t.leftOn} = ${t.joinedOn})`),
   ],
 );
 
@@ -3362,6 +3419,318 @@ export const teacherBusySlot = pgTable(
     index("teacher_busy_slot_tenant_branch_starts_idx").on(t.tenantId, t.branchId, t.startsAt),
     check("teacher_busy_slot_source_type_check", sql`${t.sourceType} in (${inList(BUSY_SLOT_SOURCES)})`),
     check("teacher_busy_slot_times_check", sql`${t.endsAt} > ${t.startsAt}`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Availability, leave, substitutions and room bookings (issue #76, slice C, schema v3 part 5,
+// drizzle/0086_availability_leave_rooms.sql). Policies, triggers and functions are in that
+// migration; the access model is in docs/specs/architecture.md §4, "Migrated: availability,
+// leave requests, substitutions and room bookings".
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A teacher's weekly availability at one branch (spec 04): `available` hours, or a `day_off`
+ * (whole day when both times are NULL). Local wall-clock times in the tenant's time zone, like
+ * class patterns. The teacher writes their own rows; the owner, HR and branch managers write rows
+ * of teachers of their branches. The teacher must teach at the branch (key to teacher_branch;
+ * removing the link removes its availability). Teachers read only their own rows.
+ */
+export const teacherAvailability = pgTable(
+  "teacher_availability",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    teacherId: uuid("teacher_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    weekday: smallint("weekday").notNull(),
+    kind: text("kind").$type<TeacherAvailabilityKind>().notNull(),
+    startTime: time("start_time"),
+    endTime: time("end_time"),
+    /** Local calendar dates, both included; `valid_to` NULL = until further notice. */
+    validFrom: date("valid_from").notNull(),
+    validTo: date("valid_to"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("teacher_availability_tenant_id_id_key").on(t.tenantId, t.id),
+    // Migration: ON DELETE CASCADE (availability at a branch the teacher no longer teaches at
+    // means nothing; whoever removes the link manages that branch).
+    foreignKey({
+      name: "teacher_availability_teacher_branch_fk",
+      columns: [t.tenantId, t.teacherId, t.branchId],
+      foreignColumns: [teacherBranch.tenantId, teacherBranch.teacherId, teacherBranch.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "teacher_availability_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    index("teacher_availability_tenant_teacher_idx").on(t.tenantId, t.teacherId, t.branchId, t.weekday),
+    index("teacher_availability_tenant_branch_idx").on(t.tenantId, t.branchId, t.weekday),
+    check("teacher_availability_weekday_check", sql`${t.weekday} between 1 and 7`),
+    check("teacher_availability_kind_check", sql`${t.kind} in (${inList(TEACHER_AVAILABILITY_KINDS)})`),
+    check(
+      "teacher_availability_times_check",
+      sql`(${t.startTime} is null) = (${t.endTime} is null)
+          and (${t.endTime} is null or ${t.endTime} > ${t.startTime})
+          and (${t.kind} = 'day_off' or ${t.startTime} is not null)`,
+    ),
+    check("teacher_availability_dates_check", sql`${t.validTo} is null or ${t.validTo} >= ${t.validFrom}`),
+  ],
+);
+
+/**
+ * A teacher's leave (spec 04): local dates, both included, and the reason. Tenant-level (a
+ * teacher spans branches); `home_branch_id` is the teacher's home branch when it was requested
+ * (HR scope, defaults row 54). Readable only by the teacher, and by whoever may read one of its
+ * parts (managers of an affected branch, HR of the home branch or of an affected branch, the
+ * owner): the reason is never shown elsewhere (defaults row 35). Written only by
+ * `app_leave_request_submit()`; the app may only withdraw it (status).
+ */
+export const leaveRequest = pgTable(
+  "leave_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    teacherId: uuid("teacher_id").notNull(),
+    homeBranchId: uuid("home_branch_id").notNull(),
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on").notNull(),
+    reason: text("reason"),
+    status: text("status").$type<LeaveRequestStatus>().notNull().default("active"),
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("leave_request_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for the parts: a part carries its request's teacher and home branch.
+    unique("leave_request_tenant_id_id_teacher_home_key").on(t.tenantId, t.id, t.teacherId, t.homeBranchId),
+    foreignKey({
+      name: "leave_request_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    foreignKey({
+      name: "leave_request_home_branch_fk",
+      columns: [t.tenantId, t.homeBranchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // Migration: ON DELETE SET NULL (created_by).
+    foreignKey({
+      name: "leave_request_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("set null"),
+    index("leave_request_tenant_teacher_starts_idx").on(t.tenantId, t.teacherId, t.startsOn),
+    index("leave_request_tenant_home_branch_idx").on(t.tenantId, t.homeBranchId, t.startsOn),
+    index("leave_request_tenant_created_by_idx").on(t.tenantId, t.createdBy).where(sql`${t.createdBy} is not null`),
+    check("leave_request_dates_check", sql`${t.endsOn} >= ${t.startsOn} and ${t.endsOn} - ${t.startsOn} < 366`),
+    check(
+      "leave_request_reason_check",
+      sql`${t.reason} is null or (btrim(${t.reason}) <> '' and char_length(${t.reason}) <= ${sql.raw(String(LEAVE_REASON_MAX))})`,
+    ),
+    check("leave_request_status_check", sql`${t.status} in (${inList(LEAVE_REQUEST_STATUSES)})`),
+    check("leave_request_withdrawn_check", sql`(${t.status} = 'withdrawn') = (${t.withdrawnAt} is not null)`),
+  ],
+);
+
+/**
+ * One affected branch of a leave request and its decision (spec 04): the branches where the
+ * teacher has sessions on those days, or the home branch when there are none (defaults row 54).
+ * Read by the teacher, managers of that branch, HR of that branch or of the home branch, and the
+ * owner; decided only by the owner or a branch manager of that branch (`decided_by`/`decided_at`
+ * stamped by the database). An approved part of an active request makes the teacher busy for the
+ * whole days (teacher_busy_slot, branch of the part, no leave details).
+ */
+export const leaveRequestPart = pgTable(
+  "leave_request_part",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    leaveRequestId: uuid("leave_request_id").notNull(),
+    teacherId: uuid("teacher_id").notNull(),
+    homeBranchId: uuid("home_branch_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    status: text("status").$type<LeavePartStatus>().notNull().default("pending"),
+    decidedBy: uuid("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    note: text("note"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("leave_request_part_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("leave_request_part_tenant_request_branch_key").on(t.tenantId, t.leaveRequestId, t.branchId),
+    // Lines of the request: removed with it.
+    foreignKey({
+      name: "leave_request_part_request_fk",
+      columns: [t.tenantId, t.leaveRequestId, t.teacherId, t.homeBranchId],
+      foreignColumns: [leaveRequest.tenantId, leaveRequest.id, leaveRequest.teacherId, leaveRequest.homeBranchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "leave_request_part_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // Migration: ON DELETE SET NULL (decided_by).
+    foreignKey({
+      name: "leave_request_part_decided_by_fk",
+      columns: [t.tenantId, t.decidedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("set null"),
+    index("leave_request_part_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
+    index("leave_request_part_tenant_teacher_idx").on(t.tenantId, t.teacherId),
+    index("leave_request_part_tenant_home_branch_idx").on(t.tenantId, t.homeBranchId),
+    index("leave_request_part_tenant_decided_by_idx").on(t.tenantId, t.decidedBy).where(sql`${t.decidedBy} is not null`),
+    check("leave_request_part_status_check", sql`${t.status} in (${inList(LEAVE_PART_STATUSES)})`),
+    check(
+      "leave_request_part_decided_check",
+      sql`(${t.status} = 'pending') = (${t.decidedAt} is null) and (${t.decidedBy} is null or ${t.decidedAt} is not null)`,
+    ),
+    check(
+      "leave_request_part_note_check",
+      sql`${t.note} is null or (btrim(${t.note}) <> '' and char_length(${t.note}) <= ${sql.raw(String(SCHEDULE_NOTE_MAX))})`,
+    ),
+  ],
+);
+
+/**
+ * History of substitute assignments (spec 04, #76): one row each time a session's substitute is
+ * set, changed or removed (`substitute_teacher_id` NULL), with the session's teacher at that time,
+ * who did it and when. Written only by the trigger on class_session; `class_session.
+ * substitute_teacher_id` stays the single source of who covers a session (pay basis, #56).
+ */
+export const substitution = pgTable(
+  "substitution",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    classSessionId: uuid("class_session_id").notNull(),
+    teacherId: uuid("teacher_id"),
+    substituteTeacherId: uuid("substitute_teacher_id"),
+    assignedBy: uuid("assigned_by"),
+    assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("substitution_tenant_id_id_key").on(t.tenantId, t.id),
+    // Lines of the session: removed with it (regeneration deletes untaught sessions).
+    foreignKey({
+      name: "substitution_session_fk",
+      columns: [t.tenantId, t.classSessionId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "substitution_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    foreignKey({
+      name: "substitution_substitute_fk",
+      columns: [t.tenantId, t.substituteTeacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    // Migration: ON DELETE SET NULL (assigned_by).
+    foreignKey({
+      name: "substitution_assigned_by_fk",
+      columns: [t.tenantId, t.assignedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("set null"),
+    index("substitution_tenant_session_idx").on(t.tenantId, t.classSessionId, t.assignedAt),
+    index("substitution_tenant_branch_idx").on(t.tenantId, t.branchId, t.assignedAt),
+    index("substitution_tenant_teacher_idx").on(t.tenantId, t.teacherId).where(sql`${t.teacherId} is not null`),
+    index("substitution_tenant_substitute_idx")
+      .on(t.tenantId, t.substituteTeacherId)
+      .where(sql`${t.substituteTeacherId} is not null`),
+    index("substitution_tenant_assigned_by_idx").on(t.tenantId, t.assignedBy).where(sql`${t.assignedBy} is not null`),
+  ],
+);
+
+/**
+ * A room booked outside a class (spec 03): placement test, trial, separate make-up session,
+ * meeting or event. Never overlaps another live booking or a class session that is not cancelled
+ * in the same room (trigger + advisory lock per room, not an exclusion constraint: 0086). An
+ * optional teacher (who must teach at the branch) is busy for the booking (teacher_busy_slot).
+ * Planned by the owner, branch managers and sales; teachers read only bookings they lead.
+ * Never deleted by the app (0090): a booking is cancelled (`status`), and every create, move and
+ * cancel is an audit entry (room_booking.*, #107).
+ */
+export const roomBooking = pgTable(
+  "room_booking",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    purpose: text("purpose").$type<RoomBookingPurpose>().notNull(),
+    teacherId: uuid("teacher_id"),
+    note: text("note"),
+    /**
+     * How many people the booking is for (#107 AC3, migration 0090): never above the room's
+     * capacity when the booking is made, given another room or a new count (room_booking_guard,
+     * 23514 room_booking_over_capacity). Bookings made before 0090 got 1.
+     */
+    peopleCount: smallint("people_count").notNull(),
+    status: text("status").$type<RoomBookingStatus>().notNull().default("booked"),
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("room_booking_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("room_booking_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
+    foreignKey({
+      name: "room_booking_room_fk",
+      columns: [t.tenantId, t.roomId, t.branchId],
+      foreignColumns: [room.tenantId, room.id, room.branchId],
+    }),
+    // Migration: ON DELETE SET NULL (teacher_id): removing a teacher from the branch keeps the
+    // booking without them.
+    foreignKey({
+      name: "room_booking_teacher_branch_fk",
+      columns: [t.tenantId, t.teacherId, t.branchId],
+      foreignColumns: [teacherBranch.tenantId, teacherBranch.teacherId, teacherBranch.branchId],
+    }).onDelete("set null"),
+    // Migration: ON DELETE SET NULL (created_by).
+    foreignKey({
+      name: "room_booking_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("set null"),
+    index("room_booking_tenant_branch_starts_idx").on(t.tenantId, t.branchId, t.startsAt),
+    index("room_booking_tenant_room_starts_idx").on(t.tenantId, t.roomId, t.startsAt),
+    index("room_booking_tenant_teacher_idx")
+      .on(t.tenantId, t.teacherId, t.branchId)
+      .where(sql`${t.teacherId} is not null`),
+    index("room_booking_tenant_created_by_idx").on(t.tenantId, t.createdBy).where(sql`${t.createdBy} is not null`),
+    check("room_booking_times_check", sql`${t.endsAt} > ${t.startsAt} and ${t.endsAt} - ${t.startsAt} <= interval '24 hours'`),
+    check("room_booking_purpose_check", sql`${t.purpose} in (${inList(ROOM_BOOKING_PURPOSES)})`),
+    check("room_booking_status_check", sql`${t.status} in (${inList(ROOM_BOOKING_STATUSES)})`),
+    check("room_booking_people_count_check", sql`${t.peopleCount} between 1 and ${sql.raw(String(ROOM_BOOKING_PEOPLE_MAX))}`),
+    check(
+      "room_booking_note_check",
+      sql`${t.note} is null or (btrim(${t.note}) <> '' and char_length(${t.note}) <= ${sql.raw(String(SCHEDULE_NOTE_MAX))})`,
+    ),
   ],
 );
 
@@ -3761,6 +4130,8 @@ export const MESSAGE_TYPES = [
   "makeup_reminder",
   "schedule_change",
   "consent_request",
+  /** A lead's trial lesson was booked (#154 AC3, migration 0094); sent only with recorded consent. */
+  "trial_confirmation",
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 /** Types sent without recorded `messages` consent (defaults row 27). One-time codes never queue. */
@@ -3806,6 +4177,7 @@ export const MESSAGE_RELATED_TYPE_OF = {
   makeup_reminder: "class_session",
   schedule_change: "class_session",
   consent_request: "student",
+  trial_confirmation: "class_session",
 } as const satisfies Record<MessageType, MessageRelatedType>;
 /**
  * Which message types a signed-in staff role may enqueue (message_insert through
@@ -3826,6 +4198,7 @@ export const MESSAGE_TYPES_BY_ROLE = {
     "overdue_reminder",
     "renewal_reminder",
     "consent_request",
+    "trial_confirmation",
   ],
   hr: [],
   teacher: [
@@ -3909,7 +4282,7 @@ export const MESSAGE_ERRORS = [
 export type MessageError = (typeof MESSAGE_ERRORS)[number];
 /**
  * Error codes of a `failed` message the owner or a branch manager may retry once from the
- * message log (issue #131, 0088, ADR 0011 §3e): every code but `send_unknown`, whose message may
+ * message log (issue #131, 0096, ADR 0011 §3e): every code but `send_unknown`, whose message may
  * already have reached the family (defaults row 106 keeps that question open). Checked by
  * message_retry_check (retry_error_code), message_update and message_guard.
  */
@@ -4109,7 +4482,7 @@ export const PORTAL_LINK_TOKEN_IN_TEXT_PATTERN = "/l/[A-Za-z0-9_-]{16}";
  * branch managers of the branch and by the system actor; inserted by staff (queued, nothing
  * rendered, requested_by = themselves) or the system actor; updated by the system actor (the
  * worker renders, sends and records the outcome) and, once per message, by the owner or a branch
- * manager retrying a `failed` row (0088, #131: `failed` -> `queued`, message_guard). The idempotency key (#80 AC6) is the
+ * manager retrying a `failed` row (0096, #131: `failed` -> `queued`, message_guard). The idempotency key (#80 AC6) is the
  * unique constraint on related record, type, recipient and occasion.
  */
 export const message = pgTable(
@@ -4152,14 +4525,14 @@ export const message = pgTable(
     /** Staff user on whose action it was queued; NULL for system jobs. */
     requestedBy: uuid("requested_by"),
     /**
-     * The recipient's phone at the last channel call, masked (`*******123`, maskPhone(); 0088,
+     * The recipient's phone at the last channel call, masked (`*******123`, maskPhone(); 0096,
      * issue #131): what the message log shows, so the owner can tell a family which number was
      * used without the log holding full numbers. Set by the worker with `sending`; NULL before
-     * any call and on rows older than 0088.
+     * any call and on rows older than 0096.
      */
     recipientPhoneMasked: text("recipient_phone_masked"),
     /**
-     * Retried once by hand from the message log (issue #131 AC4, 0088, ADR 0011 §3e): when, by
+     * Retried once by hand from the message log (issue #131 AC4, 0096, ADR 0011 §3e): when, by
      * whom (owner or branch manager of the branch) and the error the row had then. All three set
      * together, once, by the `failed` -> `queued` transition message_guard admits; never changed
      * afterwards.
@@ -4222,7 +4595,7 @@ export const message = pgTable(
       columns: [t.tenantId, t.retriedBy],
       foreignColumns: [appUser.tenantId, appUser.id],
     }),
-    // Message log (#131, 0088): keyset pages (created_at DESC, id DESC) per branch, and across the
+    // Message log (#131, 0096): keyset pages (created_at DESC, id DESC) per branch, and across the
     // tenant for an owner's "all branches" view.
     index("message_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt.desc(), t.id.desc()),
     index("message_tenant_created_idx").on(t.tenantId, t.createdAt.desc(), t.id.desc()),
@@ -4333,12 +4706,12 @@ export const message = pgTable(
       "message_cancelled_check",
       sql`${t.status} <> 'cancelled' or (${t.providerMessageId} is null and ${t.costVnd} is null)`,
     ),
-    // 0088 (#131): a masked number only, never a full phone.
+    // 0096 (#131): a masked number only, never a full phone.
     check(
       "message_recipient_phone_masked_check",
       sql`${t.recipientPhoneMasked} is null or ${t.recipientPhoneMasked} ~ '${sql.raw(MASKED_PHONE_PATTERN)}'`,
     ),
-    // 0088 (#131): the retry columns are set together, with the retryable error the row had.
+    // 0096 (#131): the retry columns are set together, with the retryable error the row had.
     check(
       "message_retry_check",
       sql`(${t.retriedAt} is null) = (${t.retriedBy} is null) and (${t.retriedAt} is null) = (${t.retryErrorCode} is null) and (${t.retryErrorCode} is null or ${t.retryErrorCode} in (${inList(MESSAGE_RETRYABLE_ERRORS)}))`,
@@ -6118,5 +6491,402 @@ export const inboundMessage = pgTable(
           and (${t.payload} is null or jsonb_typeof(${t.payload}) = 'object')`,
     ),
     check("inbound_message_reviewed_check", sql`(${t.reviewedBy} is null) or (${t.reviewedAt} is not null)`),
+  ],
+);
+
+// ===== Slice C, week 4 (#116, migration 0087): teacher pay and waiting lists ====================
+// Pay family (ADR 0006 §2, roles.md "Teacher pay"): pay_rate, pay_statement, pay_statement_line
+// are restricted per branch; payroll_period is a tenant-level calendar row with no figures. Read:
+// owner, branch managers, accountants and HR of the branch; a teacher their own rows (statements
+// and lines only once approved, also from branches they no longer work at, architecture.md §4
+// "Migrated: pay and waiting lists"). Write: owner, accountants and HR of the branch. Sales, the
+// portal, anonymous and system contexts read nothing. RLS, guards and grants are in the migration.
+
+export const PAY_RATE_UNITS = ["per_session", "per_hour"] as const;
+export type PayRateUnit = (typeof PAY_RATE_UNITS)[number];
+/**
+ * What a rate applies to, derived from its row (not stored): `course` (course_id set), `level`
+ * (level set), `general` (neither). The most specific wins (course > level > general, defaults
+ * row 64; app_pay_rate_pick, migration 0089). Used by the #141 screen and pay_rate.* audit metadata.
+ */
+export const PAY_RATE_SCOPES = ["course", "level", "general"] as const;
+export type PayRateScope = (typeof PAY_RATE_SCOPES)[number];
+export const PAYROLL_PERIOD_STATUSES = ["open", "in_review", "approved"] as const;
+export type PayrollPeriodStatus = (typeof PAYROLL_PERIOD_STATUSES)[number];
+export const PAY_STATEMENT_STATUSES = ["draft", "approved"] as const;
+export type PayStatementStatus = (typeof PAY_STATEMENT_STATUSES)[number];
+/**
+ * What app_pay_build_statements (migration 0093, #142) did to a statement, one row each:
+ * `created` (a new draft), `rebuilt` (a draft's session lines rebuilt, adjustments kept),
+ * `discarded` (a draft left with no line was deleted), `approved` (untouched; reported for its
+ * unpaid sessions).
+ */
+export const PAY_STATEMENT_BUILD_OUTCOMES = ["created", "rebuilt", "discarded", "approved"] as const;
+export type PayStatementBuildOutcome = (typeof PAY_STATEMENT_BUILD_OUTCOMES)[number];
+/** pay_statement.built / .rebuilt metadata: the whole period, or one teacher (p_teacher_id). */
+export const PAY_STATEMENT_BUILD_SCOPES = ["period", "teacher"] as const;
+export type PayStatementBuildScope = (typeof PAY_STATEMENT_BUILD_SCOPES)[number];
+/** pay_statement.discarded metadata: a recalculation left it empty, or a pay writer discarded it. */
+export const PAY_STATEMENT_DISCARD_REASONS = ["empty", "by_user"] as const;
+export type PayStatementDiscardReason = (typeof PAY_STATEMENT_DISCARD_REASONS)[number];
+export const PAY_STATEMENT_LINE_KINDS = ["session", "adjustment"] as const;
+export type PayStatementLineKind = (typeof PAY_STATEMENT_LINE_KINDS)[number];
+export const WAITING_LIST_STATUSES = ["waiting", "placed", "withdrawn"] as const;
+export type WaitingListStatus = (typeof WAITING_LIST_STATUSES)[number];
+
+/**
+ * A teacher's pay rate at one branch, from a date (#141, spec 04 "Pay"). A center-wide rate is one
+ * row per branch (ADR 0006 §2). Optionally for one course or one level (`course.level`), never
+ * both; the most specific rate effective on a session's day applies (course > level > general,
+ * defaults row 64), chosen by app_pay_rate_pick (migration 0089), which the #141 preview and the
+ * #142 build share. A newer rate is a new row with a later `effective_from` (there is no end date:
+ * a rate applies until a rate of the same scope starts); statement lines copy the rate, so
+ * approved statements never change. Unit, amount and date may be corrected only while no line of
+ * an approved statement uses the rate (pay_rate_locked); a rate no line uses may be deleted.
+ */
+export const payRate = pgTable(
+  "pay_rate",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    teacherId: uuid("teacher_id").notNull(),
+    unit: text("unit").$type<PayRateUnit>().notNull(),
+    /** Whole đồng per session or per hour. */
+    amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
+    courseId: uuid("course_id"),
+    /** Compared with `course.level` (free text, like `teacher.levels`). */
+    level: text("level"),
+    effectiveFrom: date("effective_from").notNull(),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("pay_rate_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for pay_statement_line: a line uses a rate of its own branch and teacher.
+    unique("pay_rate_tenant_id_id_branch_teacher_key").on(t.tenantId, t.id, t.branchId, t.teacherId),
+    // One rate per teacher, branch, scope and start day.
+    unique("pay_rate_tenant_teacher_branch_scope_key")
+      .on(t.tenantId, t.teacherId, t.branchId, t.courseId, t.level, t.effectiveFrom)
+      .nullsNotDistinct(),
+    foreignKey({
+      name: "pay_rate_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "pay_rate_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    foreignKey({
+      name: "pay_rate_course_fk",
+      columns: [t.tenantId, t.courseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
+    foreignKey({
+      name: "pay_rate_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("pay_rate_tenant_branch_teacher_idx").on(t.tenantId, t.branchId, t.teacherId, t.effectiveFrom),
+    index("pay_rate_tenant_course_idx").on(t.tenantId, t.courseId).where(sql`${t.courseId} is not null`),
+    index("pay_rate_tenant_created_by_idx").on(t.tenantId, t.createdBy).where(sql`${t.createdBy} is not null`),
+    check("pay_rate_unit_check", sql`${t.unit} in (${inList(PAY_RATE_UNITS)})`),
+    check("pay_rate_amount_check", sql`${t.amountVnd} between 1 and 999999999999`),
+    check(
+      "pay_rate_scope_check",
+      sql`(${t.courseId} is null or ${t.level} is null)
+          and (${t.level} is null or (btrim(${t.level}) <> '' and char_length(${t.level}) <= 50))`,
+    ),
+  ],
+);
+
+/**
+ * A payroll period of the center (#142; monthly by default, defaults row 13, built by slice C as
+ * the calendar month). Tenant-level, no figures: read by the pay roles and teachers, written by
+ * the owner, accountants and HR. Periods of a center never overlap. open -> in_review -> approved
+ * (and back from in_review to open); approved only when no statement of the period is a draft,
+ * by someone holding every branch; an approved period is locked. Dates never change (delete an
+ * open period with no statements instead).
+ */
+export const payrollPeriod = pgTable(
+  "payroll_period",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    /** First and last day, both inclusive, in the tenant's time zone. */
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on").notNull(),
+    status: text("status").$type<PayrollPeriodStatus>().notNull().default("open"),
+    /** Set by the database on approval. */
+    approvedBy: uuid("approved_by"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("payroll_period_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("payroll_period_tenant_starts_key").on(t.tenantId, t.startsOn),
+    foreignKey({
+      name: "payroll_period_approved_by_fk",
+      columns: [t.tenantId, t.approvedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "payroll_period_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("payroll_period_tenant_approved_by_idx").on(t.tenantId, t.approvedBy).where(sql`${t.approvedBy} is not null`),
+    index("payroll_period_tenant_created_by_idx").on(t.tenantId, t.createdBy).where(sql`${t.createdBy} is not null`),
+    check("payroll_period_dates_check", sql`${t.endsOn} >= ${t.startsOn} and ${t.endsOn} - ${t.startsOn} < 366`),
+    check("payroll_period_status_check", sql`${t.status} in (${inList(PAYROLL_PERIOD_STATUSES)})`),
+    check(
+      "payroll_period_approved_check",
+      sql`(${t.status} = 'approved') = (${t.approvedAt} is not null)
+          and (${t.status} = 'approved') = (${t.approvedBy} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * A teacher's pay statement for one period at one branch (ADR 0006 §2: per branch). The spec's
+ * "one statement per teacher per month across branches" is the set of these rows for the teacher
+ * and period; its total is the sum of their lines (nothing stored). Draft -> approved by the
+ * owner, an accountant or HR of the branch; approval refuses unpriced lines and lines whose rate
+ * changed since they were built; an approved statement and its lines never change (corrections
+ * are adjustment lines on a later period's statement).
+ */
+export const payStatement = pgTable(
+  "pay_statement",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    periodId: uuid("period_id").notNull(),
+    teacherId: uuid("teacher_id").notNull(),
+    status: text("status").$type<PayStatementStatus>().notNull().default("draft"),
+    /** Set by the database on approval. */
+    approvedBy: uuid("approved_by"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("pay_statement_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for pay_statement_line: a line belongs to a statement of its branch and teacher.
+    unique("pay_statement_tenant_id_id_branch_teacher_key").on(t.tenantId, t.id, t.branchId, t.teacherId),
+    unique("pay_statement_tenant_period_teacher_branch_key").on(t.tenantId, t.periodId, t.teacherId, t.branchId),
+    foreignKey({
+      name: "pay_statement_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "pay_statement_period_fk",
+      columns: [t.tenantId, t.periodId],
+      foreignColumns: [payrollPeriod.tenantId, payrollPeriod.id],
+    }),
+    foreignKey({
+      name: "pay_statement_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    foreignKey({
+      name: "pay_statement_approved_by_fk",
+      columns: [t.tenantId, t.approvedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "pay_statement_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("pay_statement_tenant_branch_period_idx").on(t.tenantId, t.branchId, t.periodId),
+    index("pay_statement_tenant_teacher_period_idx").on(t.tenantId, t.teacherId, t.periodId),
+    index("pay_statement_tenant_approved_by_idx").on(t.tenantId, t.approvedBy).where(sql`${t.approvedBy} is not null`),
+    index("pay_statement_tenant_created_by_idx").on(t.tenantId, t.createdBy).where(sql`${t.createdBy} is not null`),
+    check("pay_statement_status_check", sql`${t.status} in (${inList(PAY_STATEMENT_STATUSES)})`),
+    check(
+      "pay_statement_approved_check",
+      sql`(${t.status} = 'approved') = (${t.approvedAt} is not null)
+          and (${t.status} = 'approved') = (${t.approvedBy} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * One line of a pay statement (#142, #143). `session`: a taught session of the statement's
+ * teacher (as teacher or substitute) at the branch, in the period; `quantity` is 1 session for a
+ * per-session rate or the minutes taught for a per-hour rate; `rate_vnd` and `unit` are copied
+ * from `pay_rate_id`; `amount_vnd` is worked out by slice C's shared rounding function (defaults
+ * row 33). A session line with no rate has NULL rate and amount (flagged; the statement cannot be
+ * approved, #142 AC2). `adjustment`: a bonus (positive) or deduction (negative) with a note,
+ * optionally about a session or correcting a line of an earlier approved period
+ * (`corrects_line_id`, #116 AC5). Lines are added and removed only while the statement is a draft
+ * and never updated; a session is paid on at most one session line.
+ */
+export const payStatementLine = pgTable(
+  "pay_statement_line",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    statementId: uuid("statement_id").notNull(),
+    teacherId: uuid("teacher_id").notNull(),
+    kind: text("kind").$type<PayStatementLineKind>().notNull(),
+    classSessionId: uuid("class_session_id"),
+    payRateId: uuid("pay_rate_id"),
+    unit: text("unit").$type<PayRateUnit>(),
+    /** Sessions (per_session) or minutes (per_hour). */
+    quantity: integer("quantity"),
+    rateVnd: bigint("rate_vnd", { mode: "number" }),
+    amountVnd: bigint("amount_vnd", { mode: "number" }),
+    correctsLineId: uuid("corrects_line_id"),
+    note: text("note"),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("pay_statement_line_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for corrects_line_id: a correction stays with its branch and teacher.
+    unique("pay_statement_line_tenant_id_id_branch_teacher_key").on(t.tenantId, t.id, t.branchId, t.teacherId),
+    // Migration: ON DELETE CASCADE (lines of a discarded draft go with it; an approved statement
+    // cannot be deleted).
+    foreignKey({
+      name: "pay_statement_line_statement_fk",
+      columns: [t.tenantId, t.statementId, t.branchId, t.teacherId],
+      foreignColumns: [payStatement.tenantId, payStatement.id, payStatement.branchId, payStatement.teacherId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "pay_statement_line_class_session_fk",
+      columns: [t.tenantId, t.classSessionId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.branchId],
+    }),
+    foreignKey({
+      name: "pay_statement_line_pay_rate_fk",
+      columns: [t.tenantId, t.payRateId, t.branchId, t.teacherId],
+      foreignColumns: [payRate.tenantId, payRate.id, payRate.branchId, payRate.teacherId],
+    }),
+    foreignKey({
+      name: "pay_statement_line_corrects_fk",
+      columns: [t.tenantId, t.correctsLineId, t.branchId, t.teacherId],
+      foreignColumns: [t.tenantId, t.id, t.branchId, t.teacherId],
+    }),
+    foreignKey({
+      name: "pay_statement_line_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("pay_statement_line_tenant_statement_idx").on(t.tenantId, t.statementId),
+    index("pay_statement_line_tenant_class_session_idx")
+      .on(t.tenantId, t.classSessionId)
+      .where(sql`${t.classSessionId} is not null`),
+    uniqueIndex("pay_statement_line_tenant_session_key")
+      .on(t.tenantId, t.classSessionId)
+      .where(sql`${t.kind} = 'session'`),
+    index("pay_statement_line_tenant_pay_rate_idx").on(t.tenantId, t.payRateId).where(sql`${t.payRateId} is not null`),
+    index("pay_statement_line_tenant_corrects_idx")
+      .on(t.tenantId, t.correctsLineId)
+      .where(sql`${t.correctsLineId} is not null`),
+    index("pay_statement_line_tenant_created_by_idx").on(t.tenantId, t.createdBy).where(sql`${t.createdBy} is not null`),
+    check("pay_statement_line_kind_check", sql`${t.kind} in (${inList(PAY_STATEMENT_LINE_KINDS)})`),
+    check("pay_statement_line_unit_check", sql`${t.unit} is null or ${t.unit} in (${inList(PAY_RATE_UNITS)})`),
+    check(
+      "pay_statement_line_shape_check",
+      sql`(${t.kind} = 'session' and ${t.classSessionId} is not null and ${t.correctsLineId} is null
+           and ${t.quantity} between 1 and 100000
+           and ((${t.payRateId} is not null and ${t.unit} is not null and ${t.rateVnd} between 1 and 999999999999
+                 and ${t.amountVnd} between 0 and 999999999999
+                 and (${t.unit} <> 'per_session' or (${t.quantity} = 1 and ${t.amountVnd} = ${t.rateVnd})))
+                or (${t.payRateId} is null and ${t.unit} is null and ${t.rateVnd} is null and ${t.amountVnd} is null)))
+          or (${t.kind} = 'adjustment' and ${t.classSessionId} is null and ${t.payRateId} is null and ${t.unit} is null and ${t.quantity} is null
+              and ${t.rateVnd} is null and ${t.note} is not null and ${t.amountVnd} <> 0
+              and ${t.amountVnd} between -999999999999 and 999999999999)`,
+    ),
+    check(
+      "pay_statement_line_note_check",
+      sql`${t.note} is null or (btrim(${t.note}) <> '' and char_length(${t.note}) <= 1000)`,
+    ),
+  ],
+);
+
+/**
+ * A student waiting for a class to open (spec 03 "Opening new classes", slice C). Branch-scoped at
+ * the class's branch, with the student-records rules: read by the owner, branch managers,
+ * accountants and sales of the branch; written by the owner, branch managers and sales; HR and
+ * teachers none. One waiting entry per student and class; the list is ordered by `added_at`.
+ */
+export const waitingListEntry = pgTable(
+  "waiting_list_entry",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    classId: uuid("class_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    status: text("status").$type<WaitingListStatus>().notNull().default("waiting"),
+    note: text("note"),
+    /** Set by the database (the context's user) on insert. */
+    addedBy: uuid("added_by"),
+    /** Set by the database on insert. */
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set by the database when the status changes. */
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("waiting_list_entry_tenant_id_id_key").on(t.tenantId, t.id),
+    // Migration: ON DELETE CASCADE (a deleted planned class takes its waiting list with it).
+    foreignKey({
+      name: "waiting_list_entry_class_fk",
+      columns: [t.tenantId, t.classId, t.branchId],
+      foreignColumns: [schoolClass.tenantId, schoolClass.id, schoolClass.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "waiting_list_entry_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }),
+    foreignKey({
+      name: "waiting_list_entry_added_by_fk",
+      columns: [t.tenantId, t.addedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("waiting_list_entry_tenant_class_status_idx").on(t.tenantId, t.classId, t.status, t.addedAt),
+    uniqueIndex("waiting_list_entry_tenant_class_student_waiting_key")
+      .on(t.tenantId, t.classId, t.studentId)
+      .where(sql`${t.status} = 'waiting'`),
+    index("waiting_list_entry_tenant_student_idx").on(t.tenantId, t.studentId),
+    index("waiting_list_entry_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
+    index("waiting_list_entry_tenant_added_by_idx").on(t.tenantId, t.addedBy).where(sql`${t.addedBy} is not null`),
+    check("waiting_list_entry_status_check", sql`${t.status} in (${inList(WAITING_LIST_STATUSES)})`),
+    check(
+      "waiting_list_entry_note_check",
+      sql`${t.note} is null or (btrim(${t.note}) <> '' and char_length(${t.note}) <= 500)`,
+    ),
   ],
 );

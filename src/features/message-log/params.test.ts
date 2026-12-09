@@ -97,6 +97,6 @@ describe("Vietnamese texts are complete", () => {
     for (const t of MESSAGE_TYPES) expect((m.type as Record<string, string>)[t], `type.${t}`).toBeTruthy();
     for (const c of LOG_CHANNELS) expect((m.channel as Record<string, string>)[c], `channel.${c}`).toBeTruthy();
     for (const r of RETRY_REFUSALS) expect((m.retry.result as Record<string, string>)[r], `retry.result.${r}`).toBeTruthy();
-    expect(MESSAGE_TYPES).toHaveLength(11);
+    expect(MESSAGE_TYPES).toHaveLength(12);
   });
 });

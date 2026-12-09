@@ -14,7 +14,8 @@ import { anonymousContext, contextSettings, type RequestContext } from "@/db/con
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { sentMessageSeedId } from "../../scripts/db/seed-lib.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
-import { ROLLBACK_0088, UP_0088 } from "./rollback-0088";
+import { DOWN_0094, REAPPLY_0094, ROLLBACK_0094 } from "./rollback-0094";
+import { DOWN_0096 } from "./rollback-0096";
 
 const [A, B] = SEED_TENANTS;
 
@@ -187,6 +188,8 @@ const NEEDED: Record<MessageType, string[]> = {
   // previous_starts_at: no session-move record yet (value_missing).
   schedule_change: ["center_name", "class_name", "portal_account_id", "session_starts_at", "student_name"],
   consent_request: ["center_name", "portal_account_id", "student_name"],
+  // 0094 (#154): as the make-up reminder; no portal link (a lead's family has no account yet).
+  trial_confirmation: ["branch_name", "center_name", "class_name", "session_starts_at", "student_name"],
 };
 
 describe("app_message_render_values (system actor only)", () => {
@@ -689,8 +692,11 @@ describe("rollback of 0033", () => {
     try {
       await owner.begin(async (tx) => {
         seen.push(await state(tx));
-        await dropAuditRowsOutside(tx, [down45, down37, downSql]);
-        await tx.unsafe(ROLLBACK_0088); // 0088 (#131) replaces message_guard and adds message checks: rolled back first
+        // 0094 (#154) redefines app_message_render_values and the message CHECKs, and 0096 (#131)
+        // message_guard and the message CHECKs: ROLLBACK_0094 rolls back 0096 then 0094 first, and
+        // REAPPLY_0094 re-applies both last.
+        await dropAuditRowsOutside(tx, [DOWN_0096, DOWN_0094, down45, down37, downSql]);
+        await tx.unsafe(ROLLBACK_0094);
         await tx.unsafe(down45);
         await tx.unsafe(down37);
         await tx.unsafe(downSql);
@@ -698,7 +704,7 @@ describe("rollback of 0033", () => {
         await tx.unsafe(upSql);
         await tx.unsafe(up37);
         await tx.unsafe(up45);
-        await tx.unsafe(UP_0088); // re-applied last
+        await tx.unsafe(REAPPLY_0094);
         seen.push(await state(tx));
         throw new Done();
       });

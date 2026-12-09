@@ -396,6 +396,23 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
+  it("money.rounding_unit_vnd and money.rounding_mode (0087, hourly pay lines)", async () => {
+    agree(
+      await probe(
+        "money.rounding_unit_vnd",
+        [1, 100, 500, 1000, 1.0, 0, 10, 250, 1.5, "100", true, [], {}],
+        sql`select app_vnd_rounding_unit()`,
+      ),
+    );
+    agree(
+      await probe(
+        "money.rounding_mode",
+        ["nearest", "up", "down", "NEAREST", "", 1, true, ["up"], {}],
+        sql`select app_vnd_rounding_mode()`,
+      ),
+    );
+  });
+
   it("students.code_prefix", async () => {
     const values = [
       "HV",
@@ -574,11 +591,12 @@ describe("listCenterRules (AC2, AC6)", () => {
     expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].sort());
     const byKey = new Map(all.map((r) => [r.key, r]));
     // Seeded: the travel buffer equals its default (stored row), make-up credits changed.
+    // The clash check (#100) uses the travel buffer.
     expect(byKey.get("schedule.travel_buffer_minutes")).toMatchObject({
       value: 30,
       isDefault: true,
       version: 1,
-      inUse: false,
+      inUse: true,
     });
     expect(byKey.get("makeup.credit_valid_days")).toMatchObject({
       value: 90,

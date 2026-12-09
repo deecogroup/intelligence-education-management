@@ -18,6 +18,15 @@ describe("parseStudentReportParams", () => {
   });
 });
 
+describe("hide", () => {
+  it("is parsed against the registry and round-trips through the query", () => {
+    expect(parseStudentReportParams({ hide: "left,bogus" }, NOW).hidden).toEqual(["left"]);
+    expect(parseStudentReportParams({}, NOW).hidden).toEqual([]);
+    expect(studentReportQuery({ from: "2026-01", hide: ["renewal", "left"] })).toBe("?from=2026-01&hide=renewal%2Cleft");
+    expect(studentReportQuery({ hide: [] })).toBe("");
+  });
+});
+
 describe("parseStudentReportListParams", () => {
   it("needs a known kind", () => {
     expect(parseStudentReportListParams({}, NOW)).toMatchObject({ kind: null, problem: true });
@@ -40,6 +49,8 @@ describe("queries", () => {
     expect(studentReportQuery({})).toBe("");
     expect(studentReportQuery({ branchId: UUID, from: "2026-01", to: "2026-02" })).toBe(`?branch=${UUID}&from=2026-01&to=2026-02`);
     expect(studentReportListQuery({ kind: "left", month: "2026-02", leavingReason: "none", from: "2026-01", to: "2026-03" })).toBe("?kind=left&month=2026-02&reason=none&from=2026-01&to=2026-03");
+    expect(studentReportListQuery({ kind: "new", from: "2026-01", to: "2026-03", hide: ["left"] })).toBe("?kind=new&from=2026-01&to=2026-03&hide=left");
+    expect(parseStudentReportListParams({ kind: "new", hide: "left,bogus" }, "2026-03").hidden).toEqual(["left"]);
     expect(studentReportListQuery({ kind: "new", leavingReason: "price", from: "2026-01", to: "2026-03" })).toBe("?kind=new&from=2026-01&to=2026-03");
   });
 });

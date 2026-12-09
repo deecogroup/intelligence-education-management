@@ -21,9 +21,9 @@ rows stuck in `sending` become `failed` / `send_unknown` and are never re-sent, 
 errors are `internal_error`, the per-recipient rate check of §3 runs in the worker, and two
 `message.*` audit actions record the outcomes a person should look at (§8a); business defaults
 in rows 106 and 107.
-Amended for #131 (migration `0088_message_log`, same delegation): the message log, and a failed
+Amended for #131 (migration `0096_message_log`, same delegation): the message log, and a failed
 message retried once by hand by the owner or a branch manager, as a guarded `failed` -> `queued`
-transition of the same row (§3e); business defaults in rows 207-210.
+transition of the same row (§3e); business defaults in rows 235-238.
 
 ## Context
 
@@ -439,7 +439,7 @@ and its totals. (c) would run as `iem_owner`, bound by none of the app role's re
 With (b) the row stays the one record of the message (related record, portal links, cost), and
 "once" is a column:
 
-- New columns (`0088`): `retried_at`, `retried_by` (FK to `app_user`), `retry_error_code` (the
+- New columns (`0096`): `retried_at`, `retried_by` (FK to `app_user`), `retry_error_code` (the
   code the row had; `MESSAGE_RETRYABLE_ERRORS` = every code but `send_unknown`), set together
   (`message_retry_check`) and never changed afterwards.
 - `message_update` (restrictive) admits the system actor as before, or a signed-in owner or
@@ -459,20 +459,20 @@ With (b) the row stays the one record of the message (related record, portal lin
   were used up (`MAX_DELIVERY_ATTEMPTS`), a transient failure of the retry is final at once.
 - Not for `send_unknown`: the family may already have the message (defaults row 106 keeps the
   question; a later resend of those is a migration, on this same transition). Not for skipped,
-  cancelled or forwarded rows (AC4 names failed messages; defaults row 209).
+  cancelled or forwarded rows (AC4 names failed messages; defaults row 237).
 - Audited `message.retried` (actor the staff user, entity the message, metadata `errorCode`
   only), in the same transaction.
 
 **Recipient phone.** The row has no phone (the worker reads the phone of record at send time,
 §4). The log shows `recipient_phone_masked` (`*******123`, `maskPhone()`, the pattern of
 `message_send_log`), which the worker sets with `sending` for each call: the number used, masked,
-not today's number (defaults row 208). A delivery column (system only).
+not today's number (defaults row 236). A delivery column (system only).
 
 **Opening a message** (#131 AC3) writes `message.viewed` (metadata `source`: `log` or
 `student_profile`); its text names a minor. Neither action carries a recipient, phone, text or
 message type (§8a point 4), so neither is restricted. The list does not return the text.
 
-**Rollback** (`drizzle/down/0088_message_log.sql`): refuses while a message was retried or the
+**Rollback** (`drizzle/down/0096_message_log.sql`): refuses while a message was retried or the
 audit log holds either action; drops `recipient_phone_masked` with its values (display only).
 
 ### 4. Reads the worker needs
@@ -829,12 +829,12 @@ their ranges; the Zalo and SMS channel adapters keep their call timeout at 60 se
   yet"), payment and overdue reminders cannot be rendered (the worker records `value_missing`); likewise renewal reminders of courses sold by months, and schedule
   changes until session moves are recorded (`previous_starts_at`).
 - Staff cannot resend a message about the same record (`occasion = ''`); a failed one is
-  retried once from the log (§3e, `0088`).
+  retried once from the log (§3e, `0096`).
 - Message types, statuses and error codes are `CHECK` lists: adding one is a migration.
 - A message whose outcome is unknown is never re-sent automatically (§8a): until the owner
   decides otherwise (row 106), a family may miss a notice rather than get it twice.
 - Approval of `waiting_approval` messages (week 4) needs an UPDATE path for owners and branch
   managers (a status-only policy or a definer), a later migration; retrying a `failed` message
-  from the log is `0088` (§3e), the one staff UPDATE of `message` so far.
+  from the log is `0096` (§3e), the one staff UPDATE of `message` so far.
 - `message_template_default` is the second table without `tenant_id` that the app reads
   (after `tenant`); it has forced RLS like every other table, so the suite's rules still hold.

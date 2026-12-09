@@ -28,6 +28,7 @@ export default function TeacherHomePage() {
 async function TeacherHome() {
   const session = await requireStaff();
   const t = await getTranslations("timetable");
+  const tr = await getTranslations("payRates");
   const heading = <h1 className="text-xl font-semibold lg:text-2xl">{t("today.title")}</h1>;
   if (!(await checkPageAccess(session, "read", "teacher_timetable", undefined, { ownRows: true }))) {
     return (
@@ -70,6 +71,9 @@ async function TeacherHome() {
       {day.entries.length === 0 && <EmptyState title={t("today.empty")} description={t("today.emptyBody")} />}
       <Link href="/teacher/timetable" className="inline-flex min-h-touch items-center self-start text-sm text-primary-text underline underline-offset-4">
         {t("today.weekLink")}
+      </Link>
+      <Link href="/teacher/pay-rates" className="inline-flex min-h-touch items-center self-start text-sm text-primary-text underline underline-offset-4">
+        {tr("myLink")}
       </Link>
     </div>
   );

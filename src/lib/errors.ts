@@ -42,6 +42,16 @@ export const ERROR_CODES = [
   // Rooms and holiday calendar (#35)
   "rooms.name_taken",
   "rooms.in_use",
+  // Room bookings (#107)
+  "room_bookings.clash",
+  "room_bookings.over_capacity",
+  "room_bookings.room_inactive",
+  "room_bookings.teacher_unavailable",
+  "room_bookings.cancelled",
+  "room_bookings.in_past",
+  "room_bookings.ended",
+  // A warning on a successful save, never returned as an error
+  "room_bookings.teacher_busy",
   "holidays.end_before_start",
   "holidays.too_long",
   // Enrol a student (#34)
@@ -76,6 +86,10 @@ export const ERROR_CODES = [
   "classes.teacher_not_at_branch",
   "classes.teacher_inactive",
   "classes.room_inactive",
+  "class.room_double_booked",
+  // Clash warnings when creating a class (#100)
+  "classes.clashes",
+  "classes.clash_override_not_allowed",
   "classes.schedule_locked",
   "classes.status_locked",
   // Class roster (#39)
@@ -93,6 +107,13 @@ export const ERROR_CODES = [
   "classes.left_before_joined",
   "classes.left_before_attendance",
   "classes.left_after_current",
+  // Trial lessons (#154)
+  "trials.lead_closed",
+  "trials.other_branch",
+  "trials.session_not_open",
+  "trials.already_booked",
+  "trials.clashes",
+  "trials.already_attended",
   // Attendance (#41)
   "attendance.not_open",
   "attendance.closed",
@@ -243,6 +264,22 @@ export const ERROR_CODES = [
   "commission_rule.duplicate",
   "commission_rule.in_use",
   "commission_rule.immutable",
+  // Teacher pay rates (#141)
+  "pay_rate.duplicate",
+  "pay_rate.teacher_not_at_branch",
+  "pay_rate.locked",
+  "pay_rate.in_use",
+  "pay_rate.immutable",
+  "pay_rate.course_not_at_branch",
+  "pay_rate.no_branch",
+  "pay_rate.unknown_level",
+  // Payroll periods and pay statements (#142)
+  "payroll.period_overlap",
+  "payroll.period_dates_invalid",
+  "payroll.period_not_found",
+  "payroll.period_locked",
+  "payroll.period_in_use",
+  "pay_statement.not_found",
   // Commission read side (#152)
   "commission.month_invalid",
   "commission.sales_user_invalid",
@@ -343,6 +380,14 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "courses.offer_has_fee": 422,
   "rooms.name_taken": 409,
   "rooms.in_use": 409,
+  "room_bookings.clash": 409,
+  "room_bookings.over_capacity": 409,
+  "room_bookings.room_inactive": 409,
+  "room_bookings.teacher_unavailable": 409,
+  "room_bookings.cancelled": 409,
+  "room_bookings.in_past": 409,
+  "room_bookings.ended": 409,
+  "room_bookings.teacher_busy": 409,
   "holidays.end_before_start": 422,
   "holidays.too_long": 422,
   "enrolments.invalid_date": 422,
@@ -373,6 +418,9 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "classes.teacher_not_at_branch": 422,
   "classes.teacher_inactive": 422,
   "classes.room_inactive": 422,
+  "class.room_double_booked": 409,
+  "classes.clashes": 409,
+  "classes.clash_override_not_allowed": 403,
   "classes.schedule_locked": 409,
   "classes.status_locked": 409,
   "classes.class_closed": 409,
@@ -389,6 +437,12 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "classes.left_before_joined": 422,
   "classes.left_before_attendance": 422,
   "classes.left_after_current": 422,
+  "trials.lead_closed": 409,
+  "trials.other_branch": 422,
+  "trials.session_not_open": 409,
+  "trials.already_booked": 409,
+  "trials.clashes": 409,
+  "trials.already_attended": 409,
   "attendance.not_open": 409,
   "attendance.closed": 409,
   "attendance.incomplete": 422,
@@ -525,6 +579,20 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "commission_rule.duplicate": 409,
   "commission_rule.in_use": 409,
   "commission_rule.immutable": 409,
+  "pay_rate.duplicate": 409,
+  "pay_rate.teacher_not_at_branch": 422,
+  "pay_rate.locked": 409,
+  "pay_rate.in_use": 409,
+  "pay_rate.immutable": 409,
+  "pay_rate.course_not_at_branch": 422,
+  "pay_rate.no_branch": 422,
+  "pay_rate.unknown_level": 422,
+  "payroll.period_overlap": 409,
+  "payroll.period_dates_invalid": 422,
+  "payroll.period_not_found": 404,
+  "payroll.period_locked": 409,
+  "payroll.period_in_use": 409,
+  "pay_statement.not_found": 404,
   "commission.month_invalid": 422,
   "commission.sales_user_invalid": 422,
   "commission_statement.not_found": 404,
@@ -583,6 +651,8 @@ export type AppError = {
   code: ErrorCode;
   fields?: Record<string, ErrorCode>;
   meta?: Record<string, string | number>;
+  /** Structured facts for the screen (e.g. the clashing items of a room booking), never display text. */
+  details?: Record<string, unknown>;
 };
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: AppError };

@@ -66,10 +66,10 @@ export const PERMISSION_RESOURCES = [
    */
   "makeup_credits",
   /**
-   * The message log (issue #131, migration 0088): every message sent, held, skipped or failed
+   * The message log (issue #131, migration 0096): every message sent, held, skipped or failed
    * with its cost, its text and related record, and the one retry by hand of a failed message.
    * Owner and branch managers of the branch (read and write); accountant, HR, sales and teachers:
-   * none (403, audited). Same as message_select / message_update (0030, 0088).
+   * none (403, audited). Same as message_select / message_update (0030, 0096).
    */
   "message_log",
   /** Enrolments without prices (who studies which course, at which branch). */
@@ -127,6 +127,14 @@ export const PERMISSION_RESOURCES = [
   "course_fees",
   /** Rooms of a branch: name, capacity, equipment note, active or not (issue #35). */
   "rooms",
+  /**
+   * Room bookings outside classes (issue #107, defaults row 41): placement tests, trials, make-up
+   * sessions, meetings and events. Owner, branch managers and sales book, move and cancel at their
+   * branches; accountants and HR read their branches; a teacher reads only bookings they lead
+   * (`own`: room_booking.teacher_id = the login's teacher profile, room_booking_teacher_select).
+   * Same as app_can_plan_schedule() and the room_booking policies (0086, 0090).
+   */
+  "room_bookings",
   /** Closures of one branch in the holiday calendar (issue #35, defaults row 20). */
   "holidays",
   /** Center-wide closures in the holiday calendar (no branch): the owner's (defaults row 20). */
@@ -272,7 +280,7 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // makeup_credit_insert (makeup_credit_exception_role) in agreement for all six roles.
   makeup_credits: { read: OFFICE, write: { owner: "all", branch_manager: "branch" } },
   // Issue #131: tests/db/message-log.test.ts keeps this entry and message_select / message_update
-  // (0088) in agreement for all six roles.
+  // (0096) in agreement for all six roles.
   message_log: {
     read: { owner: "all", branch_manager: "branch" },
     write: { owner: "all", branch_manager: "branch" },
@@ -361,6 +369,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // closure is written by the owner or a branch manager of that branch, a center-wide closure
   // (no branch) by the owner only. Same as app_can_write_holiday() in the database. The page
   // shows the closures of the branches in the switcher's scope.
+  // Room bookings (issue #107; see the resource's comment).
+  room_bookings: {
+    read: { ...OFFICE, hr: "branch", teacher: "own" },
+    write: { owner: "all", branch_manager: "branch", sales: "branch" },
+  },
   holidays: {
     read: { ...OFFICE, hr: "branch", teacher: "branch" },
     write: { owner: "all", branch_manager: "branch" },
@@ -569,7 +582,7 @@ export function listFilter(
 
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
-  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "holiday" | "teacher" | "class" | "class_session";
+  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "room_booking" | "holiday" | "teacher" | "class" | "class_session";
   id?: string | null;
 };
 

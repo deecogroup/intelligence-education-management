@@ -70,6 +70,7 @@
         "rooms": "Phòng học",
         "holidays": "Lịch nghỉ",
         "teachers": "Giáo viên",
+        "payroll": "Bảng lương",
         "tuition": "Học phí",
         "promotions": "Ưu đãi",
         "reports": "Báo cáo",
@@ -90,7 +91,8 @@
         "reportsCash": "Thu tiền và hoàn học phí",
         "reportsStudents": "Học viên theo tháng",
         "renewals": "Gia hạn",
-        "messages": "Tin nhắn"
+        "messages": "Tin nhắn",
+        "roomCalendar": "Lịch phòng học"
       }
     },
     "teacher": {
@@ -592,7 +594,7 @@
     },
     "rooms": {
       "name_taken": "Chi nhánh đã có phòng học với tên này.",
-      "in_use": "Phòng học đang được dùng cho lớp học nên không xóa được. Vui lòng chuyển phòng sang “Ngừng sử dụng”."
+      "in_use": "Phòng học đang được dùng cho lớp học hoặc lượt đặt phòng nên không xóa được. Vui lòng chuyển phòng sang “Ngừng sử dụng”."
     },
     "holidays": {
       "end_before_start": "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.",
@@ -617,7 +619,12 @@
       "branch_in_use": "Giáo viên còn lớp hoặc buổi học sắp tới tại chi nhánh này. Vui lòng đổi giáo viên của các lớp đó trước khi bỏ chi nhánh.",
       "link_needs_all_branches": "Chỉ chủ trung tâm hoặc người quản lý tất cả chi nhánh dạy của giáo viên này mới đổi được người dùng liên kết."
     },
+    "class": {
+      "room_double_booked": "Phòng học này vừa được dùng cho lớp hoặc lượt đặt phòng khác trong khung giờ này. Vui lòng chọn phòng khác hoặc đổi giờ học."
+    },
     "classes": {
+      "clashes": "Lớp bị trùng lịch. Vui lòng xem danh sách trùng lịch bên dưới rồi đổi giáo viên, phòng học hoặc lịch học.",
+      "clash_override_not_allowed": "Chỉ quản lý chi nhánh hoặc chủ trung tâm được lưu lớp khi bị trùng lịch giáo viên hoặc học viên. Vui lòng nhờ quản lý chi nhánh lưu lớp này.",
       "code_taken": "Chi nhánh đã có lớp học với mã lớp này. Vui lòng nhập mã khác.",
       "slot_end_before_start": "Giờ kết thúc phải sau giờ bắt đầu. Vui lòng sửa lại giờ.",
       "slots_overlap": "Khung giờ này trùng với khung giờ {n} trong cùng ngày. Vui lòng đổi giờ hoặc xóa một khung giờ.",
@@ -643,6 +650,14 @@
       "left_before_joined": "Ngày rời lớp không được trước ngày vào lớp ({date}). Vui lòng chọn ngày khác.",
       "left_before_attendance": "Học viên đã được điểm danh ngày {date}. Vui lòng chọn ngày rời lớp từ ngày đó trở đi.",
       "left_after_current": "Học viên đã có ngày rời lớp {date}. Chỉ đổi được sang ngày sớm hơn, vui lòng chọn ngày không sau {date}."
+    },
+    "trials": {
+      "lead_closed": "Học viên tiềm năng này đã ghi danh hoặc đã dừng theo dõi nên không đặt học thử được. Hãy mở lại trước khi đặt lịch.",
+      "other_branch": "Buổi học này ở chi nhánh khác với học viên tiềm năng. Vui lòng chọn buổi học cùng chi nhánh.",
+      "session_not_open": "Buổi học này đã bắt đầu, đã dạy hoặc đã hủy nên không đặt học thử được. Vui lòng chọn buổi khác.",
+      "already_booked": "Học viên đã có lịch học thử ở lớp này trong ngày đó.",
+      "clashes": "Học viên bị trùng lịch học. Vui lòng xem danh sách bên dưới rồi chọn buổi khác, hoặc nhờ quản lý chi nhánh xếp.",
+      "already_attended": "Học viên đã được điểm danh buổi học thử này nên không hủy được."
     },
     "enrolments": {
       "invalid_date": "Ngày bắt đầu không hợp lệ.",
@@ -808,6 +823,26 @@
       "in_use": "Cách tính này đã bắt đầu áp dụng hoặc đã được dùng để tính hoa hồng nên không xóa được. Vui lòng chọn ngừng áp dụng thay vì xóa.",
       "immutable": "Cách tính hoa hồng đã lưu không sửa được. Vui lòng thêm cách tính mới từ tháng muốn áp dụng."
     },
+    "pay_rate": {
+      "duplicate": "Giáo viên đã có đơn giá dạy cùng phạm vi áp dụng từ ngày này tại chi nhánh. Vui lòng chọn ngày khác hoặc sửa đơn giá đã có.",
+      "teacher_not_at_branch": "Giáo viên không dạy tại chi nhánh này. Vui lòng chọn chi nhánh giáo viên đang dạy.",
+      "locked": "Phiếu lương đã duyệt đang dùng đơn giá này nên không sửa được. Vui lòng thêm đơn giá mới áp dụng từ ngày muốn thay đổi.",
+      "in_use": "Phiếu lương đang dùng đơn giá này nên không xóa được. Vui lòng tính lại hoặc hủy phiếu lương nháp trước.",
+      "immutable": "Giáo viên, chi nhánh, khóa học và cấp độ của đơn giá đã lưu không đổi được. Vui lòng thêm đơn giá mới.",
+      "course_not_at_branch": "Khóa học này không mở tại một trong các chi nhánh đã chọn.",
+      "no_branch": "Không có chi nhánh phù hợp: giáo viên phải đang dạy tại chi nhánh bạn được phép đặt đơn giá (và khóa học phải mở tại đó).",
+      "unknown_level": "Cấp độ này không có trong danh mục khóa học. Vui lòng chọn cấp độ từ danh sách."
+    },
+    "payroll": {
+      "period_overlap": "Kỳ lương này trùng ngày với một kỳ lương đã có. Vui lòng chọn khoảng ngày khác.",
+      "period_dates_invalid": "Ngày kết thúc phải từ ngày bắt đầu trở đi và kỳ lương không dài quá một năm.",
+      "period_not_found": "Không tìm thấy kỳ lương này.",
+      "period_locked": "Kỳ lương đã duyệt hoặc không còn ở trạng thái đang mở nên không thay đổi được.",
+      "period_in_use": "Kỳ lương đã có phiếu lương nên không xóa được."
+    },
+    "pay_statement": {
+      "not_found": "Không tìm thấy phiếu lương này."
+    },
     "commission": {
       "month_invalid": "Tháng không hợp lệ. Vui lòng chọn tháng từ danh sách.",
       "sales_user_invalid": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn."
@@ -874,6 +909,16 @@
       "status_unchanged": "Ưu đãi đã thay đổi trạng thái trước đó. Vui lòng tải lại trang để xem mới nhất.",
       "ended_before_today": "Ngày kết thúc của ưu đãi đã qua. Vui lòng sửa ngày kết thúc trước khi kích hoạt.",
       "amount_over_fee_named": "Số tiền giảm lớn hơn học phí niêm yết của khóa học “{course}” tại {branch}. Vui lòng giảm số tiền hoặc bỏ khóa học hoặc chi nhánh đó khỏi ưu đãi."
+    },
+    "room_bookings": {
+      "clash": "Phòng đã có lớp học hoặc lượt đặt phòng khác trong khoảng thời gian này.",
+      "over_capacity": "Số người vượt quá sức chứa của phòng (tối đa {capacity} người).",
+      "room_inactive": "Phòng này đã ngừng sử dụng nên không đặt được. Vui lòng chọn phòng khác.",
+      "teacher_unavailable": "Giáo viên này không còn dạy ở chi nhánh hoặc đã ngừng hoạt động. Vui lòng chọn giáo viên khác.",
+      "cancelled": "Lượt đặt phòng này đã hủy nên không thay đổi được. Vui lòng đặt phòng mới.",
+      "in_past": "Giờ bắt đầu phải sau thời điểm hiện tại. Lượt đặt phòng đã bắt đầu thì không đổi được phòng hay giờ, chỉ sửa được ghi chú, số người hoặc hủy.",
+      "ended": "Lượt đặt phòng này đã kết thúc nên không sửa hoặc hủy được.",
+      "teacher_busy": "Giáo viên đã có lịch vào thời gian này. Lượt đặt phòng vẫn được lưu."
     }
   },
   "messageTemplates": {
@@ -896,6 +941,7 @@
       "makeupReminder": "Nhắc buổi học bù",
       "scheduleChange": "Thay đổi lịch học",
       "consentRequest": "Đề nghị xác nhận đồng ý",
+      "trialConfirmation": "Xác nhận buổi học thử",
       "weeklyOwnerSummary": "Báo cáo tuần"
     }
   },
@@ -1192,7 +1238,7 @@
       "done": "Đã xóa phòng học.",
       "close": "Đóng",
       "inUseTitle": "Không xóa được phòng học “{name}”",
-      "inUseBody": "Phòng đang được dùng cho lớp học nên không xóa được. Bạn có thể bấm “Sửa” và chuyển trạng thái sang “Ngừng sử dụng”."
+      "inUseBody": "Phòng đang được dùng cho lớp học hoặc lượt đặt phòng nên không xóa được. Bạn có thể bấm “Sửa” và chuyển trạng thái sang “Ngừng sử dụng”."
     }
   },
   "holidays": {
@@ -1616,7 +1662,9 @@
     "readOnly": "Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.",
     "notSet": "—",
     "timetable": "Lịch dạy",
-    "timetableLabel": "Xem lịch dạy của {name}"
+    "timetableLabel": "Xem lịch dạy của {name}",
+    "payRates": "Đơn giá dạy",
+    "payRatesLabel": "Xem đơn giá dạy của {name}"
   },
   "classes": {
     "title": "Lớp học",
@@ -1724,6 +1772,49 @@
       "cancel": "Hủy",
       "saved": "Đã lưu lớp học."
     },
+    "clash": {
+      "title": "Trùng lịch",
+      "checking": "Đang kiểm tra trùng lịch…",
+      "none": "Không trùng lịch ({count} buổi học).",
+      "unavailable": "Chưa kiểm tra được trùng lịch. Lớp vẫn được kiểm tra lại khi bạn lưu.",
+      "blockedIntro": "Chưa lưu được lớp. Vui lòng đổi phòng học, giáo viên hoặc lịch học.",
+      "overrideIntro": "Giáo viên hoặc học viên bị trùng lịch. Quản lý chi nhánh hoặc chủ trung tâm chọn lý do để vẫn lưu lớp.",
+      "managerOnly": "Giáo viên hoặc học viên bị trùng lịch. Vui lòng nhờ quản lý chi nhánh hoặc chủ trung tâm lưu lớp này.",
+      "warningIntro": "Lớp vẫn lưu được. Vui lòng lưu ý các điểm sau.",
+      "groups": {
+        "block": "Không lưu được",
+        "override": "Cần quản lý xác nhận",
+        "warning": "Cần lưu ý"
+      },
+      "date": "{weekday} {date} · {time}",
+      "showAll": "Xem tất cả {count} mục",
+      "showLess": "Thu gọn",
+      "teacherSession": "Giáo viên đang dạy lớp {code} – {name} ({time}).",
+      "teacherSubstitute": "Giáo viên đang dạy thay lớp {code} – {name} ({time}).",
+      "teacherBooking": "Giáo viên có lượt đặt phòng {purpose} ({time}).",
+      "teacherBusy": "Giáo viên bận vào giờ này.",
+      "teacherBusyOther": "Giáo viên bận ở chi nhánh khác vào giờ này.",
+      "teacherTravel": "Giáo viên bận ở chi nhánh khác và chưa đủ {minutes} phút để di chuyển.",
+      "dayOff": "Giáo viên đã đăng ký nghỉ vào ngày này.",
+      "outsideHours": "Buổi học nằm ngoài giờ giáo viên có thể dạy ở chi nhánh này.",
+      "roomSession": "Phòng học đã có lớp {code} – {name} ({time}).",
+      "roomBooking": "Phòng học đã có lượt đặt phòng {purpose} ({time}).",
+      "student": "Học viên {name} ({code}) đang học lớp {classCode} – {className} ({time}).",
+      "closedCenter": "Ngày nghỉ của trung tâm: {name}.",
+      "closedBranch": "Ngày nghỉ của chi nhánh: {name}.",
+      "capacityRoom": "Có {count} học viên, nhiều hơn sức chứa phòng ({room} chỗ).",
+      "capacityMax": "Có {count} học viên, nhiều hơn sĩ số tối đa của lớp ({max}).",
+      "reason": "Lý do vẫn lưu lớp",
+      "reasonPlaceholder": "Chọn lý do",
+      "reasonRequired": "Vui lòng chọn lý do để lưu lớp.",
+      "reasons": {
+        "teacher_agreed": "Giáo viên đồng ý",
+        "family_agreed": "Phụ huynh đồng ý",
+        "temporary_arrangement": "Sắp xếp tạm thời",
+        "manager_decision": "Quyết định của quản lý",
+        "other": "Lý do khác"
+      }
+    },
     "sessionStatus": {
       "scheduled": "Đã lên lịch",
       "moved": "Đã dời",
@@ -1815,6 +1906,7 @@
       "remove": "Cho rời lớp",
       "removeLabel": "Cho {name} rời lớp",
       "closed": "Lớp đã kết thúc hoặc đã hủy nên không thay đổi được danh sách lớp.",
+      "trialNote": "Hủy tại hồ sơ học viên tiềm năng",
       "addDialog": {
         "title": "Thêm học viên vào lớp {code}",
         "description": "Chỉ hiện học viên của chi nhánh đang học khóa {course} và chưa xếp lớp.",
@@ -2803,6 +2895,10 @@
       "travel_buffer_minutes": {
         "label": "Thời gian di chuyển giữa các chi nhánh",
         "help": "Giáo viên dạy ở hai chi nhánh cần cách nhau ít nhất số phút này."
+      },
+      "clash_override_roles": {
+        "label": "Vai trò được lưu lớp dù trùng lịch giáo viên hoặc học viên",
+        "help": "Những vai trò được lưu lớp khi giáo viên hoặc học viên bị trùng lịch, kèm lý do. Trùng phòng học hoặc vượt sức chứa phòng thì không ai được lưu."
       }
     },
     "classes": {
@@ -3759,6 +3855,219 @@
       "tierHidden": "Đã đạt một bậc"
     }
   },
+  "payroll": {
+    "title": "Bảng lương",
+    "intro": "Các kỳ lương của trung tâm. Mỗi kỳ có một phiếu lương nháp cho từng giáo viên ở từng chi nhánh, tính từ các buổi đã dạy.",
+    "introReadOnly": "Các kỳ lương và phiếu lương tại chi nhánh của bạn. Chỉ chủ trung tâm, kế toán và nhân sự được tính lương.",
+    "limitedNote": "Chỉ hiển thị chi nhánh của bạn. Giáo viên có thể còn phiếu lương ở chi nhánh khác.",
+    "periods": {
+      "caption": "Các kỳ lương",
+      "columns": {
+        "period": "Kỳ lương",
+        "status": "Trạng thái",
+        "drafts": "Phiếu nháp",
+        "approved": "Phiếu đã duyệt",
+        "unpriced": "Chưa có đơn giá",
+        "actions": "Thao tác"
+      },
+      "open": "Mở kỳ lương",
+      "view": "Xem",
+      "viewLabel": "Xem kỳ lương {period}",
+      "delete": "Xóa",
+      "deleteLabel": "Xóa kỳ lương {period}",
+      "deleteTitle": "Xóa kỳ lương này?",
+      "deleteIntro": "Kỳ lương {period} chưa có phiếu lương nên có thể xóa. Việc này được ghi vào nhật ký.",
+      "deleteConfirm": "Xóa kỳ lương",
+      "cancel": "Hủy",
+      "deleted": "Đã xóa kỳ lương.",
+      "emptyTitle": "Chưa có kỳ lương",
+      "emptyBody": "Mở kỳ lương đầu tiên để tính lương cho giáo viên từ các buổi đã dạy.",
+      "emptyReadOnly": "Chưa có kỳ lương nào. Chủ trung tâm, kế toán hoặc nhân sự sẽ mở kỳ lương."
+    },
+    "create": {
+      "title": "Mở kỳ lương",
+      "intro": "Mặc định là tháng dương lịch kế tiếp. Các kỳ lương không được trùng ngày với nhau.",
+      "startsOn": "Từ ngày",
+      "endsOn": "Đến hết ngày",
+      "cancel": "Hủy",
+      "save": "Mở kỳ lương",
+      "saving": "Đang lưu...",
+      "created": "Đã mở kỳ lương."
+    },
+    "status": {
+      "open": "Đang mở",
+      "in_review": "Đang xem xét",
+      "approved": "Đã duyệt"
+    },
+    "period": {
+      "back": "Quay lại các kỳ lương",
+      "title": "Kỳ lương {period}",
+      "introWrite": "Bấm \"Tính lương\" để tạo phiếu lương nháp từ các buổi đã dạy. Có thể tính lại nhiều lần trước khi duyệt: các dòng buổi dạy được tạo lại, các khoản điều chỉnh được giữ nguyên.",
+      "introRead": "Phiếu lương của giáo viên tại chi nhánh của bạn, tính từ các buổi đã dạy.",
+      "approvedNote": "Kỳ lương đã duyệt, không tính lại được.",
+      "calculate": "Tính lương",
+      "calculating": "Đang tính...",
+      "calculateTeacher": "Tính lại",
+      "calculateTeacherLabel": "Tính lại phiếu lương của {name}",
+      "toReview": "Chuyển sang xem xét",
+      "reopen": "Mở lại kỳ lương",
+      "statusChanged": "Đã cập nhật trạng thái kỳ lương.",
+      "unpricedTitle": "Có buổi dạy chưa có đơn giá",
+      "unpricedBody": "{count, plural, other {# dòng}} chưa có đơn giá nên chưa tính được tiền. Phiếu lương chưa duyệt được cho đến khi bổ sung đơn giá dạy rồi tính lại.",
+      "teachersCaption": "Phiếu lương của giáo viên trong kỳ {period}",
+      "empty": "Chưa có phiếu lương nào trong kỳ này.",
+      "emptyWrite": "Chưa có phiếu lương nào trong kỳ này. Bấm \"Tính lương\" để tạo từ các buổi đã dạy.",
+      "grandTotal": "Tổng cộng",
+      "columns": {
+        "teacher": "Giáo viên",
+        "branches": "Chi nhánh",
+        "lines": "Số buổi",
+        "status": "Trạng thái",
+        "total": "Tổng tiền",
+        "actions": "Thao tác"
+      },
+      "view": "Xem phiếu",
+      "viewLabel": "Xem phiếu lương của {name}",
+      "sessions": "{count, plural, other {# buổi}}",
+      "unpricedFlag": "{count, plural, other {# buổi}} chưa có đơn giá",
+      "partDraft": "Nháp",
+      "partApproved": "Đã duyệt",
+      "result": {
+        "done": "Đã tính lương: {created} phiếu mới, {rebuilt} phiếu tính lại, {discarded} phiếu bỏ vì không còn buổi dạy.",
+        "nothing": "Không có buổi đã dạy nào trong kỳ này để tính lương.",
+        "approvedKept": "{count, plural, other {# phiếu}} đã duyệt giữ nguyên, không tính lại.",
+        "unpaid": "{count, plural, other {# buổi}} dạy sau khi phiếu được duyệt chưa nằm trong phiếu nào; sẽ được điều chỉnh ở kỳ sau.",
+        "unpriced": "{count, plural, other {# dòng}} chưa có đơn giá."
+      }
+    },
+    "statement": {
+      "title": "Phiếu lương của {name}",
+      "back": "Quay lại kỳ lương",
+      "period": "Kỳ lương {period}",
+      "intro": "Các buổi đã dạy của giáo viên trong kỳ, theo từng chi nhánh. Tổng tiền là tổng các dòng.",
+      "total": "Tổng cộng",
+      "branchTotal": "Tổng chi nhánh",
+      "caption": "Các dòng phiếu lương của {name} tại {branch}",
+      "empty": "Phiếu này chưa có dòng nào.",
+      "recalculate": "Tính lại phiếu lương",
+      "columns": {
+        "date": "Ngày",
+        "time": "Giờ",
+        "class": "Lớp",
+        "quantity": "Số lượng",
+        "rate": "Đơn giá",
+        "amount": "Thành tiền"
+      },
+      "minutes": "{count} phút",
+      "sessionsCount": "{count} buổi",
+      "perSession": "{amount} / buổi",
+      "perHour": "{amount} / giờ",
+      "substitute": "Dạy thay",
+      "adjustment": "Điều chỉnh",
+      "unpriced": "Chưa có đơn giá",
+      "unpricedFix": "Thêm đơn giá dạy",
+      "unpricedWarning": "{count, plural, other {# buổi}} chưa có đơn giá nên chưa tính được tiền. Hãy thêm đơn giá dạy cho giáo viên rồi tính lại.",
+      "payRatesLink": "Đơn giá dạy của giáo viên"
+    }
+  },
+  "payRates": {
+    "title": "Đơn giá dạy",
+    "teacher": "Giáo viên: {name}",
+    "back": "Quay lại danh sách giáo viên",
+    "link": "Đơn giá dạy",
+    "linkLabel": "Đơn giá dạy của {name}",
+    "myTitle": "Đơn giá dạy của tôi",
+    "myLink": "Đơn giá dạy của tôi",
+    "intro": "Đơn giá dạy của giáo viên theo buổi hoặc theo giờ, theo từng chi nhánh. Khi nhiều đơn giá cùng phù hợp, đơn giá cụ thể nhất được dùng: khóa học, rồi cấp độ, rồi đơn giá chung. Mỗi thay đổi là một đơn giá mới áp dụng từ ngày bạn chọn.",
+    "introReadOnly": "Đơn giá dạy của giáo viên tại các chi nhánh của bạn. Chỉ chủ trung tâm, kế toán và nhân sự được thay đổi.",
+    "introOwn": "Đơn giá dạy của bạn tại các chi nhánh bạn đang dạy. Bạn chỉ xem được, không sửa được.",
+    "keepsPastNote": "Phiếu lương đã duyệt không bao giờ được tính lại. Đơn giá mới chỉ dùng cho các buổi học từ ngày áp dụng.",
+    "noBranches": "Giáo viên chưa dạy tại chi nhánh nào bạn được xem.",
+    "noRates": "Chưa có đơn giá dạy nào tại chi nhánh này.",
+    "noRatesTitle": "Chưa có đơn giá dạy",
+    "noRatesBody": "Các buổi học của giáo viên sẽ chưa có đơn giá trên phiếu lương cho đến khi có đơn giá.",
+    "add": "Thêm đơn giá",
+    "addTitle": "Thêm đơn giá dạy",
+    "addIntro": "Đơn giá chỉ áp dụng cho các buổi học từ ngày áp dụng trở đi.",
+    "editTitle": "Sửa đơn giá",
+    "editIntro": "Chỉ sửa khi nhập nhầm. Để đổi đơn giá từ một ngày mới, hãy thêm đơn giá mới.",
+    "deleteTitle": "Xóa đơn giá này?",
+    "deleteIntro": "Đơn giá chưa được phiếu lương nào dùng nên có thể xóa. Việc này được ghi vào nhật ký.",
+    "edit": "Sửa",
+    "editLabel": "Sửa đơn giá {summary}",
+    "delete": "Xóa",
+    "deleteLabel": "Xóa đơn giá {summary}",
+    "deleteConfirm": "Xóa đơn giá",
+    "cancel": "Hủy",
+    "save": "Lưu",
+    "saving": "Đang lưu...",
+    "added": "Đã thêm đơn giá dạy.",
+    "saved": "Đã lưu đơn giá dạy.",
+    "deleted": "Đã xóa đơn giá dạy.",
+    "units": {
+      "per_session": "Theo buổi",
+      "per_hour": "Theo giờ"
+    },
+    "perSession": "{amount} / buổi",
+    "perHour": "{amount} / giờ",
+    "scope": {
+      "general": "Chung (mọi khóa học)",
+      "level": "Cấp độ {level}",
+      "course": "Khóa học {course}"
+    },
+    "phase": {
+      "upcoming": "Sắp áp dụng",
+      "current": "Đang áp dụng",
+      "superseded": "Đã thay thế"
+    },
+    "from": "Áp dụng từ {date}",
+    "lockedNote": "Phiếu lương đã duyệt đang dùng đơn giá này.",
+    "inUseNote": "Phiếu lương đang dùng đơn giá này.",
+    "columns": {
+      "scope": "Áp dụng cho",
+      "rate": "Đơn giá",
+      "from": "Áp dụng từ",
+      "status": "Trạng thái",
+      "actions": "Thao tác"
+    },
+    "caption": "Đơn giá dạy của giáo viên tại {branch}",
+    "form": {
+      "branches": "Chi nhánh",
+      "allBranches": "Tất cả chi nhánh giáo viên dạy mà bạn quản lý",
+      "branchesHelp": "Mỗi chi nhánh có một đơn giá riêng. Chi nhánh giáo viên tham gia sau này cần thêm đơn giá.",
+      "scope": "Áp dụng cho",
+      "scopeGeneral": "Chung (mọi khóa học)",
+      "scopeLevel": "Một cấp độ",
+      "scopeCourse": "Một khóa học",
+      "course": "Khóa học",
+      "level": "Cấp độ",
+      "choose": "Chọn",
+      "unit": "Đơn vị",
+      "amount": "Đơn giá (đồng)",
+      "amountHelp": "Số tiền một buổi hoặc một giờ, ví dụ 250.000.",
+      "effectiveFrom": "Áp dụng từ",
+      "effectiveFromHelp": "Có thể chọn ngày đã qua. Phiếu lương đã duyệt vẫn giữ nguyên.",
+      "needBranch": "Vui lòng chọn ít nhất một chi nhánh."
+    },
+    "backdated": "Ngày này nằm trong kỳ lương đã duyệt (đến hết {date}). Phiếu lương đã duyệt không thay đổi; phiếu nháp và các kỳ sau dùng đơn giá mới khi tính lại.",
+    "preview": {
+      "title": "Xem đơn giá áp dụng cho một buổi học",
+      "intro": "Chọn chi nhánh, khóa học và ngày của một buổi học mẫu để xem đơn giá nào được dùng.",
+      "branch": "Chi nhánh",
+      "course": "Khóa học",
+      "otherCourse": "Khóa học khác (không có đơn giá riêng)",
+      "day": "Ngày học",
+      "run": "Xem đơn giá",
+      "running": "Đang tính...",
+      "applies": "Đơn giá áp dụng: {rate}",
+      "appliesDetail": "{scope} · áp dụng từ {date}",
+      "none": "Chưa có đơn giá nào áp dụng cho buổi học này: buổi học sẽ chưa có đơn giá trên phiếu lương.",
+      "draft": "Đơn giá đang nhập (chưa lưu)",
+      "withDraft": "Xem thử với đơn giá đang nhập",
+      "draftHint": "Chọn chi nhánh, khóa học và ngày ở khung xem đơn giá trước.",
+      "note": "Kết quả dùng đúng cách chọn đơn giá của phiếu lương."
+    }
+  },
   "commissionRules": {
     "title": "Cách tính hoa hồng",
     "intro": "Quy định cách tính hoa hồng cho từng chi nhánh: phần trăm trên khoản thu, số tiền cố định cho mỗi ghi danh và thưởng theo bậc doanh thu tháng. Mỗi thay đổi áp dụng từ tháng bạn chọn.",
@@ -4017,6 +4326,33 @@
       "apply": "Xem báo cáo",
       "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
     },
+    "charts": {
+      "summaryTitle": "Tổng quan",
+      "trendTitle": "Diễn biến theo tháng",
+      "branchesTitle": "So sánh chi nhánh",
+      "previousPeriod": "So với: tháng {from} đến tháng {to}",
+      "changeUp": "+{change, number} (+{percent}%) so với kỳ trước",
+      "changeDown": "−{change, number} (−{percent}%) so với kỳ trước",
+      "changeNone": "= Không đổi so với kỳ trước",
+      "previousZero": "Kỳ trước: 0",
+      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "monthTiny": "T{month}",
+      "monthTinyYear": "T{month}/{year}",
+      "share": "{count} ({percent}%)",
+      "showTable": "Xem bảng số liệu",
+      "seriesShort": {
+        "new": "Mới",
+        "renewal": "Gia hạn",
+        "returning": "Quay lại",
+        "left": "Nghỉ"
+      },
+      "legendLabel": "Chú giải",
+      "hideSeries": "Ẩn {series} khỏi biểu đồ",
+      "showSeries": "Hiện {series} trên biểu đồ",
+      "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
+      "trendCaption": "Theo tháng",
+      "branchesCaption": "Theo chi nhánh"
+    },
     "monthLabel": "Tháng {month}/{year}",
     "monthShort": "{month}/{year}",
     "period": "Từ tháng {from} đến tháng {to}",
@@ -4093,6 +4429,70 @@
       "leaversSheet": "Nghỉ học",
       "totals": "Tổng cộng",
       "stillLeft": "Chưa quay lại"
+    }
+  },
+  "trials": {
+    "tag": "Học thử",
+    "section": {
+      "title": "Học thử",
+      "empty": "Chưa đặt lịch học thử nào.",
+      "caption": "Lịch học thử của học viên tiềm năng",
+      "class": "Lớp",
+      "when": "Thời gian",
+      "state": "Trạng thái",
+      "actions": "Thao tác",
+      "noSession": "Không còn buổi học",
+      "states": {
+        "booked": "Đã đặt lịch",
+        "done": "Đã học thử",
+        "missed": "Không đến học thử",
+        "session_cancelled": "Buổi học đã hủy"
+      }
+    },
+    "book": {
+      "button": "Đặt học thử",
+      "title": "Đặt lịch học thử",
+      "description": "Chọn buổi học thử cho {name}. Học viên có tên trong danh sách lớp đúng ngày đó và được tính vào sĩ số.",
+      "course": "Khóa học",
+      "allCourses": "Tất cả khóa học",
+      "sessions": "Buổi học còn chỗ trong 30 ngày tới",
+      "loading": "Đang tải…",
+      "empty": "Chưa có buổi học nào trong 30 ngày tới ở chi nhánh này. Vui lòng kiểm tra lớp đang mở hoặc chọn khóa học khác.",
+      "more": "Chỉ hiện các buổi học đầu tiên. Chọn khóa học để thu hẹp danh sách.",
+      "loadError": "Không tải được danh sách buổi học. Vui lòng thử lại.",
+      "sessionLine": "{weekday}, {date} · {time}",
+      "room": "{room}",
+      "teacher": "Giáo viên {name}",
+      "spots": "Sĩ số {count}/{limit}",
+      "full": "Đã đủ chỗ",
+      "overMax": "Cần lý do để xếp thêm",
+      "reason": "Lý do xếp vượt sĩ số",
+      "reasonPlaceholder": "Chọn lý do",
+      "reasonError": "Vui lòng chọn lý do.",
+      "overMaxHint": "Lớp đã đủ sĩ số tối đa ({max}). Chọn lý do để xếp thêm.",
+      "pickSession": "Vui lòng chọn một buổi học.",
+      "sendConfirmation": "Gửi tin nhắn xác nhận cho phụ huynh",
+      "noConsent": "Chưa ghi nhận đồng ý nhận tin nhắn của phụ huynh nên hệ thống sẽ không gửi tin xác nhận. Có thể ghi nhận đồng ý tại hồ sơ học viên.",
+      "submit": "Đặt học thử",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "clashesIntro": "Học viên bị trùng lịch học.",
+      "clashOverrideNotAllowed": "Chỉ quản lý chi nhánh hoặc chủ trung tâm được đặt học thử khi học viên bị trùng lịch. Vui lòng nhờ quản lý chi nhánh đặt lịch này.",
+      "booked": {
+        "queued": "Đã đặt học thử và gửi tin nhắn xác nhận cho phụ huynh.",
+        "no_consent": "Đã đặt học thử. Chưa gửi tin nhắn xác nhận vì chưa ghi nhận đồng ý nhận tin nhắn.",
+        "not_sent": "Đã đặt học thử. Chưa gửi tin nhắn xác nhận."
+      }
+    },
+    "cancel": {
+      "button": "Hủy lịch",
+      "label": "Hủy lịch học thử lớp {class} ngày {date}",
+      "title": "Hủy lịch học thử?",
+      "description": "Học viên sẽ không còn tên trong danh sách lớp {class} ngày {date}. Giai đoạn của học viên tiềm năng không đổi và không gửi tin nhắn cho phụ huynh.",
+      "confirm": "Hủy lịch học thử",
+      "keep": "Giữ lại",
+      "saving": "Đang hủy…",
+      "done": "Đã hủy lịch học thử."
     }
   },
   "leads": {
@@ -4788,7 +5188,8 @@
       "makeup_confirmation": "Xác nhận học bù",
       "makeup_reminder": "Nhắc học bù",
       "schedule_change": "Thay đổi lịch học",
-      "consent_request": "Xin đồng ý nhận tin"
+      "consent_request": "Xin đồng ý nhận tin",
+      "trial_confirmation": "Xác nhận buổi học thử"
     },
     "channel": {
       "fake": "Thử nghiệm",
@@ -4859,5 +5260,99 @@
       "viewAll": "Xem trong lịch sử gửi tin",
       "more": "Xem thêm"
     }
+  },
+  "roomCalendar": {
+    "title": "Lịch phòng học",
+    "intro": "Lớp học và lượt đặt phòng của từng phòng trong tuần. Đặt phòng để kiểm tra đầu vào, học thử, học bù, họp hoặc tổ chức sự kiện.",
+    "readOnly": "Bạn chỉ xem được lịch phòng học.",
+    "teacherNote": "Bạn chỉ thấy các buổi học bạn dạy và các lượt đặt phòng có bạn phụ trách.",
+    "branch": "Chi nhánh",
+    "add": "Đặt phòng",
+    "weekNav": "Chọn tuần",
+    "previous": "Tuần trước",
+    "next": "Tuần sau",
+    "current": "Tuần này",
+    "range": "Tuần {range}",
+    "caption": "Lịch phòng học, tuần {range}",
+    "room": "Phòng học",
+    "inactive": "Ngừng sử dụng",
+    "noItemsDay": "Chưa có lịch",
+    "closedDay": "Ngày nghỉ",
+    "today": "Hôm nay",
+    "empty": {
+      "title": "Chi nhánh chưa có phòng học",
+      "body": "Thêm phòng học ở màn hình Phòng học rồi quay lại đặt phòng.",
+      "link": "Mở danh sách phòng học"
+    },
+    "session": "Lớp {code}",
+    "bookingLabel": "{purpose} · {count} người",
+    "purpose": {
+      "placement_test": "Kiểm tra đầu vào",
+      "trial": "Học thử",
+      "makeup": "Học bù",
+      "meeting": "Họp",
+      "event": "Sự kiện"
+    },
+    "details": {
+      "title": "Lượt đặt phòng",
+      "description": "Thông tin lượt đặt phòng.",
+      "room": "Phòng học",
+      "purpose": "Mục đích",
+      "time": "Thời gian",
+      "people": "Số người",
+      "teacher": "Giáo viên phụ trách",
+      "note": "Ghi chú",
+      "none": "Không có",
+      "edit": "Sửa hoặc dời",
+      "cancelBooking": "Hủy đặt phòng",
+      "close": "Đóng",
+      "ended": "Lượt đặt phòng đã kết thúc nên không thay đổi được.",
+      "sessionTitle": "Buổi học",
+      "openClass": "Mở lớp học",
+      "class": "Lớp học"
+    },
+    "form": {
+      "addTitle": "Đặt phòng",
+      "editTitle": "Sửa hoặc dời lượt đặt phòng",
+      "description": "Chọn phòng, mục đích và thời gian. Giờ theo múi giờ của trung tâm.",
+      "room": "Phòng học",
+      "roomOption": "{name} ({capacity} chỗ)",
+      "purpose": "Mục đích",
+      "startsAt": "Bắt đầu",
+      "endsAt": "Kết thúc",
+      "people": "Số người",
+      "peopleHint": "Phòng {name} chứa tối đa {capacity} người.",
+      "teacher": "Giáo viên phụ trách",
+      "teacherNone": "Không chọn",
+      "teacherHint": "Không bắt buộc.",
+      "note": "Ghi chú",
+      "noteHint": "Không bắt buộc, tối đa 500 ký tự.",
+      "closedWarning": "Ngày {date} là ngày nghỉ. Bạn vẫn đặt phòng được.",
+      "save": "Đặt phòng",
+      "saveEdit": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Đóng",
+      "created": "Đã đặt phòng.",
+      "updated": "Đã lưu lượt đặt phòng.",
+      "startsAtError": "Vui lòng chọn giờ bắt đầu.",
+      "endsAtError": "Giờ kết thúc phải sau giờ bắt đầu và không quá 24 giờ.",
+      "peopleError": "Số người phải là số nguyên từ 1 đến 500.",
+      "noteError": "Ghi chú tối đa 500 ký tự.",
+      "roomError": "Vui lòng chọn phòng học.",
+      "clashTitle": "Phòng đã có lịch vào lúc này:",
+      "clashSession": "Lớp {code} · {name}, {time}",
+      "clashBooking": "{purpose}, {time}",
+      "clashJustTaken": "Phòng vừa được người khác đặt. Vui lòng thử lại hoặc chọn thời gian khác."
+    },
+    "cancelDialog": {
+      "title": "Hủy lượt đặt phòng?",
+      "body": "Phòng sẽ trống vào thời gian này. Lượt đặt phòng vẫn được lưu trong lịch sử.",
+      "confirm": "Hủy đặt phòng",
+      "cancelling": "Đang hủy…",
+      "keep": "Giữ lại",
+      "done": "Đã hủy lượt đặt phòng."
+    },
+    "capacity": "{count} chỗ",
+    "classValue": "{code} · {name}"
   }
 }

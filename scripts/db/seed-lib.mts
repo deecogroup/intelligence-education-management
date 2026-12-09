@@ -62,6 +62,7 @@ import {
   renewal,
   renewalRule,
   room,
+  roomBooking,
   salesTarget,
   schoolClass,
   student,
@@ -70,6 +71,7 @@ import {
   syllabus,
   syllabusLesson,
   teacher,
+  teacherAvailability,
   teacherBranch,
   tenant,
   tenantDomain,
@@ -77,9 +79,14 @@ import {
   userBranch,
   userCredential,
   pause,
+  payRate,
+  payrollPeriod,
+  payStatement,
+  payStatementLine,
   transfer,
   transferAmount,
   voucher,
+  waitingListEntry,
 } from "../../src/db/schema";
 import type { Tx } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
@@ -149,8 +156,10 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
         await seedGrowth(tx, t);
         await seedPayments(tx, t);
         await seedSchedule(tx, t);
+        await seedStaffTime(tx, t);
         await seedWeek4(tx, t);
         await seedStudentCare(tx, t);
+        await seedPay(tx, t);
         await seedMessages(tx, t);
       },
       db,
@@ -691,6 +700,31 @@ async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
  * (a planner; attendance rows are therefore recorded by the owner). Busy slots are written by
  * the class_session trigger.
  */
+/**
+ * Teacher pay and waiting lists (#116, 0087), as the owner (who holds every branch, so the
+ * period can be approved). Statements and periods are inserted as drafts and open by the guards,
+ * then approved the way the app approves them: statements first, then the period (open ->
+ * in_review -> approved).
+ */
+async function seedPay(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const p = t.records.pay;
+  await tx.insert(payRate).values(p.rates.map((r) => ({ ...r, tenantId })));
+  await tx.insert(payrollPeriod).values(p.periods.map((x) => ({ id: x.id, tenantId, startsOn: x.startsOn, endsOn: x.endsOn })));
+  await tx
+    .insert(payStatement)
+    .values(p.statements.map((x) => ({ id: x.id, tenantId, branchId: x.branchId, periodId: x.periodId, teacherId: x.teacherId })));
+  await tx.insert(payStatementLine).values(p.lines.map((l) => ({ ...l, tenantId, kind: "adjustment" as const })));
+  for (const s of p.statements.filter((x) => x.approve)) {
+    await tx.execute(sql`update pay_statement set status = 'approved', version = version + 1 where id = ${s.id}`);
+  }
+  for (const x of p.periods.filter((y) => y.approve)) {
+    await tx.execute(sql`update payroll_period set status = 'in_review', version = version + 1 where id = ${x.id}`);
+    await tx.execute(sql`update payroll_period set status = 'approved', version = version + 1 where id = ${x.id}`);
+  }
+  await tx.insert(waitingListEntry).values(p.waitingList.map((w) => ({ ...w, tenantId })));
+}
+
 async function seedSchedule(tx: Tx, t: SeedTenant): Promise<void> {
   const tenantId = t.id;
   const sc = t.records.schedule;
@@ -750,6 +784,59 @@ async function seedSchedule(tx: Tx, t: SeedTenant): Promise<void> {
   await tx.insert(lessonReport).values(sc.lessonReports.map((x) => ({ ...x, tenantId })));
   await tx.insert(exercise).values(sc.exercises.map((x) => ({ ...x, tenantId })));
   await tx.insert(absenceReport).values(sc.absenceReports.map((x) => ({ ...x, tenantId })));
+}
+
+/**
+ * Availability, leave, substitutions and room bookings (#76, 0086), entered as the owner. Every
+ * table gets rows in both branches (branch-isolation suite) without changing what the schedule
+ * tests count: the leave parts stay pending and the bookings have no teacher, so no busy slot is
+ * added; the branch-2 substitution is set and cleared again (two log rows, the session as before).
+ */
+async function seedStaffTime(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const sc = t.records.schedule;
+  const [b1, b2] = t.branches.map((b) => b.id);
+  const [t1, , t3] = sc.teachers;
+  await tx.insert(teacherAvailability).values(
+    sc.teachers.flatMap((x) =>
+      x.branchIds.map((branchId) => ({
+        tenantId,
+        teacherId: x.id,
+        branchId,
+        weekday: 2,
+        kind: "available" as const,
+        startTime: "08:00",
+        endTime: "12:00",
+        validFrom: "2026-11-01",
+        validTo: null,
+      })),
+    ),
+  );
+  await tx.insert(teacherAvailability).values({
+    tenantId,
+    teacherId: t1.id,
+    branchId: b1,
+    weekday: 7,
+    kind: "day_off",
+    startTime: null,
+    endTime: null,
+    validFrom: "2026-11-01",
+    validTo: "2027-06-30",
+  });
+  // Sundays: no class meets then, so the bookings clash with nothing.
+  const [r1, , r3] = sc.rooms;
+  await tx.insert(roomBooking).values([
+    { tenantId, branchId: b1, roomId: r1.id, startsAt: new Date("2026-11-29T02:00:00Z"), endsAt: new Date("2026-11-29T03:00:00Z"), purpose: "meeting" as const, peopleCount: 6, note: "Họp giáo viên (mẫu)" },
+    { tenantId, branchId: b2, roomId: r3.id, startsAt: new Date("2026-11-29T02:00:00Z"), endsAt: new Date("2026-11-29T03:30:00Z"), purpose: "placement_test" as const, peopleCount: 2, note: null },
+  ]);
+  // Teacher 1 teaches at both branches in the week of 11 January 2027: one part per branch.
+  await tx.execute(sql`select * from app_leave_request_submit(${t1.id}::uuid, '2027-01-11'::date, '2027-01-15'::date, ${"Việc gia đình (mẫu)"})`);
+  // Teacher 1 covers the last session of teacher 3's class at branch 2, then the cover is undone.
+  const lastOfT3 = sc.sessions
+    .filter((s) => s.branchId === b2 && s.teacherId === t3.id)
+    .reduce((a, b) => (b.sequenceNo > a.sequenceNo ? b : a));
+  await tx.update(classSession).set({ substituteTeacherId: t1.id }).where(eq(classSession.id, lastOfT3.id));
+  await tx.update(classSession).set({ substituteTeacherId: null }).where(eq(classSession.id, lastOfT3.id));
 }
 
 /** The seeded message that the system actor marks sent (seedMessageDelivery). */

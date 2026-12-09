@@ -78,3 +78,23 @@ export function ensureContrast(color: string, background: string, ratio = AA_NOR
   }
   return current;
 }
+
+/** Hue in degrees (0 to 360, HSL). 0 for greys. */
+export function hueOf(hex: string): number {
+  const [r, g, b] = toRgb(hex).map((c) => c / 255);
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+/** HSL saturation, 0 (grey) to 1. */
+export function saturationOf(hex: string): number {
+  const [r, g, b] = toRgb(hex).map((c) => c / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  if (d === 0) return 0;
+  return d / (1 - Math.abs(max + min - 1));
+}

@@ -1,8 +1,8 @@
-// The message log (issue #131, migration 0088, ADR 0011 §3e) against the database, as the APP
+// The message log (issue #131, migration 0096, ADR 0011 §3e) against the database, as the APP
 // role: who reads `message` (owner and branch managers of the branch only), the retry by hand
 // (once, failed rows only, not send_unknown, owner or branch manager of the branch, nothing else
 // changes), the new columns' checks, the audit actions, and the rollback. Every case runs in one
-// transaction that is rolled back, so nothing is kept (a retried row would block ROLLBACK_0088's
+// transaction that is rolled back, so nothing is kept (a retried row would block ROLLBACK_0096's
 // down script in other files if it were committed).
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
@@ -14,7 +14,9 @@ import { contextSettings, type RequestContext } from "@/db/context";
 import { writeAudit } from "@/lib/audit/write";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { sentMessageSeedId } from "../../scripts/db/seed-lib.mts";
-import { CLEAR_0088, DOWN_0088, ROLLBACK_0088, UP_0088 } from "./rollback-0088";
+import { actionsRestoredBy } from "./audit-rollback";
+import { UP_0094 } from "./rollback-0094";
+import { CLEAR_0096, DOWN_0096, ROLLBACK_0096, UP_0096 } from "./rollback-0096";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -391,7 +393,7 @@ describe("audit actions (#131 AC3, AC4)", () => {
   });
 });
 
-describe("rollback of 0088 (drizzle/down/0088_message_log.sql)", () => {
+describe("rollback of 0096 (drizzle/down/0096_message_log.sql)", () => {
   const state = async (tx: postgres.TransactionSql) =>
     (
       await tx`select (select string_agg(attname, ',' order by attname) from pg_attribute
@@ -421,9 +423,9 @@ describe("rollback of 0088 (drizzle/down/0088_message_log.sql)", () => {
     try {
       await pg.begin(async (tx) => {
         seen.push(await state(tx));
-        await tx.unsafe(ROLLBACK_0088);
+        await tx.unsafe(ROLLBACK_0096);
         seen.push(await state(tx));
-        await tx.unsafe(UP_0088);
+        await tx.unsafe(UP_0096);
         seen.push(await state(tx));
         throw new Rollback();
       });
@@ -439,11 +441,23 @@ describe("rollback of 0088 (drizzle/down/0088_message_log.sql)", () => {
     expect(seen[1].cons).not.toContain("message.viewed");
     expect(seen[1].cons).not.toContain("message_retry_check");
     expect(seen[1].cons).toContain("makeup_credit.cancelled");
+    expect(seen[1].cons).toContain("trial.booked"); // 0094's list
     expect(seen[1].pols).toContain("message_update:COALESCE((app_current_actor_type() = 'system'::text), false):COALESCE((app_current_actor_type() = 'system'::text), false)");
     expect(seen[1].guard).not.toBe(seen[0].guard);
     expect(seen[1].grants).not.toContain("retried");
     expect(seen.map((s) => s.forced)).toEqual([true, true, true]);
     expect(seen[2]).toEqual(seen[0]);
+  });
+
+  it("restores 0094_trial_booking's audit action list verbatim and adds exactly message.viewed and message.retried on top of it", () => {
+    const listOf = (text: string) =>
+      /ADD CONSTRAINT "audit_log_action_check" CHECK \("audit_log"\."action" in \([^;]*\)\);/.exec(text)?.[0];
+    expect(listOf(DOWN_0096)).toBeDefined();
+    expect(listOf(DOWN_0096)).toBe(listOf(UP_0094));
+    const up = actionsRestoredBy(UP_0096);
+    const before = actionsRestoredBy(DOWN_0096);
+    expect(up.filter((a) => !before.includes(a))).toEqual(["message.viewed", "message.retried"]);
+    expect(before.filter((a) => !up.includes(a))).toEqual([]);
   });
 
   it("refuses while audit_log holds message.viewed or a message was retried, on the real rollback path (owner role, no app context)", async () => {
@@ -456,7 +470,7 @@ describe("rollback of 0088 (drizzle/down/0088_message_log.sql)", () => {
     for (const kind of ["audit", "retried"] as const) {
       try {
         await pg.begin(async (tx) => {
-          await tx.unsafe(CLEAR_0088);
+          await tx.unsafe(CLEAR_0096);
           if (kind === "audit") {
             await set(tx, staff("owner"));
             await tx`insert into audit_log (tenant_id, action, entity_type, actor_type, actor_user_id, data)
@@ -467,7 +481,7 @@ describe("rollback of 0088 (drizzle/down/0088_message_log.sql)", () => {
             const [m] = await tx<{ id: string }[]>`
               insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type,
                                    related_id, occasion)
-              select tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id, 'test0088'
+              select tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id, 'test0096'
                 from message where id = ${sentMessageSeedId(A)}
               returning id`;
             await tx`update message set status = 'failed', last_error_code = 'send_failed' where id = ${m.id}`;
@@ -479,7 +493,7 @@ describe("rollback of 0088 (drizzle/down/0088_message_log.sql)", () => {
           }
           await set(tx, null);
           try {
-            await tx.unsafe(DOWN_0088);
+            await tx.unsafe(DOWN_0096);
             errs.push("passed");
           } catch (e) {
             errs.push((e as Error).message);

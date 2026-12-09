@@ -1,18 +1,21 @@
 -- Message log (issue #131, slice B; spec 01 "Messages"; ADR 0011 §3e; defaults rows 26, 106,
--- 207-210; architecture.md §4 "Migrated: message log (#131)"). Journal idx 72 (`when`
--- 1796788000000), tag 0088_message_log, after 0085_portal_attendance (snapshot chained after
--- 0085's; 0086 and 0087 are held by other branches). A migration that lands after this one and
--- changes the audit action list, message_guard or message_update rechains after it, as a union.
---
+-- 235-238; architecture.md §4 "Migrated: message log (#131)"). Journal idx 79 (`when`
+-- 1796796000000), tag 0096_message_log, after 0094_trial_booking (snapshot chained after 0094's).
+-- First written as 0088 after 0085; renumbered when 0086-0094 merged first. 0095 is held by
+-- another branch (#143): whichever merges second rechains after the other. A migration that lands
+-- after this one and changes the audit action list, message_guard or message_update rechains
+-- after it, as a union. No migration 0086-0094 touched message_guard, message_update or the log
+-- indexes; 0094 changed the message CHECKs and functions, which 0096 leaves alone.
+
 -- Generated part (drizzle-kit, from src/db/schema.ts): message.recipient_phone_masked with
 -- message_recipient_phone_masked_check (a masked number only); message.retried_at, retried_by
 -- (FK to app_user, indexed) and retry_error_code with message_retry_check (set together, the code
 -- one of MESSAGE_RETRYABLE_ERRORS: every code but send_unknown); the log's keyset indexes
 -- (message_tenant_branch_created_idx and message_tenant_student_created_idx gain `id DESC`,
 -- new message_tenant_created_idx for an owner's all-branches view); the audit action list =
--- 0082's plus message.viewed and message.retried (not restricted: metadata holds a source or an
+-- 0094's plus message.viewed and message.retried (not restricted: metadata holds a source or an
 -- error code only, no recipient, phone, text or message type; app_audit_action_category is
--- unchanged).
+-- unchanged: 0093's).
 --
 -- Hand-written part (below the generated statements):
 -- 1. message_guard = 0045's plus the retry transition: a `failed` row, never retried, whose code
@@ -29,7 +32,7 @@
 -- the retry is a plain UPDATE under their own context, as ADR 0011 §3 prefers policies to
 -- definers. No backfill (no old row has a masked phone; no row was retried).
 --
--- Rollback: drizzle/down/0088_message_log.sql. Refuses while a message was retried or audit_log
+-- Rollback: drizzle/down/0096_message_log.sql. Refuses while a message was retried or audit_log
 -- holds message.viewed / message.retried (message and audit history are not rewritten by a
 -- rollback); otherwise exact, except that recipient_phone_masked values are dropped with the
 -- column (display only: the masked number at the last call; the phone of record stays on the
@@ -47,7 +50,7 @@ CREATE INDEX "message_tenant_created_idx" ON "message" USING btree ("tenant_id",
 CREATE INDEX "message_tenant_retried_by_idx" ON "message" USING btree ("tenant_id","retried_by") WHERE "message"."retried_by" is not null;--> statement-breakpoint
 CREATE INDEX "message_tenant_branch_created_idx" ON "message" USING btree ("tenant_id","branch_id","created_at" DESC NULLS LAST,"id" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "message_tenant_student_created_idx" ON "message" USING btree ("tenant_id","student_id","created_at" DESC NULLS LAST,"id" DESC NULLS LAST);--> statement-breakpoint
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'message.viewed', 'message.retried', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'sales_target.set', 'sales_target.cleared', 'student_report.list_viewed', 'student_report.exported', 'promotion.created', 'promotion.updated', 'promotion.activated', 'promotion.withdrawn', 'promotion.deleted', 'makeup_credit.created', 'makeup_credit.withheld', 'makeup_credit.granted', 'makeup_credit.expired', 'makeup_credit.cancelled'));--> statement-breakpoint
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'message.viewed', 'message.retried', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'sales_target.set', 'sales_target.cleared', 'student_report.list_viewed', 'student_report.exported', 'promotion.created', 'promotion.updated', 'promotion.activated', 'promotion.withdrawn', 'promotion.deleted', 'makeup_credit.created', 'makeup_credit.withheld', 'makeup_credit.granted', 'makeup_credit.expired', 'makeup_credit.cancelled', 'pay_rate.created', 'pay_rate.changed', 'pay_rate.deleted', 'room_booking.created', 'room_booking.updated', 'room_booking.cancelled', 'class.clash_overridden', 'payroll_period.created', 'payroll_period.status_changed', 'payroll_period.deleted', 'pay_statement.built', 'pay_statement.rebuilt', 'pay_statement.discarded', 'trial.booked', 'trial.cancelled'));--> statement-breakpoint
 ALTER TABLE "message" ADD CONSTRAINT "message_recipient_phone_masked_check" CHECK ("message"."recipient_phone_masked" is null or "message"."recipient_phone_masked" ~ '^[*]{7}[0-9]{3}$');--> statement-breakpoint
 ALTER TABLE "message" ADD CONSTRAINT "message_retry_check" CHECK (("message"."retried_at" is null) = ("message"."retried_by" is null) and ("message"."retried_at" is null) = ("message"."retry_error_code" is null) and ("message"."retry_error_code" is null or "message"."retry_error_code" in ('invalid_phone', 'fake_phone_refused', 'send_failed', 'rejected', 'channel_not_configured', 'no_address', 'not_linked', 'recipient_not_allowed', 'template_missing', 'related_mismatch', 'value_missing', 'internal_error', 'rate_limited')));
 --> statement-breakpoint
@@ -59,7 +62,7 @@ CREATE OR REPLACE FUNCTION message_guard() RETURNS trigger
   SET search_path = pg_catalog, public, pg_temp
   AS $$
 BEGIN
-  -- 0088 (#131 AC4): the owner or a branch manager retries a failed message, once. Not
+  -- 0096 (#131 AC4): the owner or a branch manager retries a failed message, once. Not
   -- send_unknown: that message may already have reached the family (defaults row 106).
   IF OLD.status = 'failed' AND NEW.status = 'queued' THEN
     IF NOT (coalesce(app_current_actor_type() = 'user', false)

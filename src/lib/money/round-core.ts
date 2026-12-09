@@ -19,6 +19,9 @@ export function roundVnd(numerator: bigint, denominator: bigint, rule: VndRoundi
   let q: bigint;
   if (rule.mode === "down") q = numerator / d;
   else if (rule.mode === "up") q = (numerator + d - BigInt(1)) / d;
+  // Any other mode rounds `nearest` here (the type allows only the three); the SQL twin
+  // app_round_vnd (drizzle/0087) raises 22023 for an unknown mode instead, so a bad setting value
+  // fails in the database even where TypeScript would have rounded it.
   else q = (BigInt(2) * numerator + d) / (BigInt(2) * d);
   const result = q * unit;
   if (result > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError("roundVnd: result is not a safe integer");

@@ -31,7 +31,7 @@ export type MessageLogFilters = {
   to: string;
   branchId: string | null;
   types: MessageType[];
-  /** Empty = every status but `forwarded` (defaults row 207). */
+  /** Empty = every status but `forwarded` (defaults row 235). */
   statuses: MessageStatus[];
   studentId: string | null;
 };

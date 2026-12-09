@@ -13,6 +13,7 @@ import {
   PROMOTION_DISCOUNT_TYPES,
   PROMOTION_KINDS,
   PROMOTION_STATUSES,
+  ROOM_BOOKING_PURPOSES,
   FOLLOW_UP_TASK_KINDS,
   FOLLOW_UP_TASK_STATUSES,
   GUARDIAN_RELATIONSHIPS,
@@ -31,6 +32,11 @@ import {
   STUDENT_REPORT_KINDS,
   MAKEUP_CREDIT_KINDS,
   MAKEUP_WITHHELD_REASONS,
+  PAY_RATE_SCOPES,
+  PAY_RATE_UNITS,
+  PAY_STATEMENT_BUILD_SCOPES,
+  PAY_STATEMENT_DISCARD_REASONS,
+  PAYROLL_PERIOD_STATUSES,
   STAFF_ROLES,
   STUDENT_STATUSES,
   TRANSFER_KINDS,
@@ -46,12 +52,16 @@ import {
   MESSAGE_SEND_RESOLVED_OUTCOMES,
   MESSAGE_VIEW_SOURCES,
   OVERRIDE_REASON_CODES,
+  CLASH_OVERRIDE_REASON_CODES,
+  CLASH_OVERRIDE_VIA,
+  OVERRIDABLE_CLASH_KINDS,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   PRICE_OVERRIDE_REASON_CODES,
   PROMOTION_AUDIT_FIELDS,
   OVERDUE_OVERRIDE_REASON_CODES,
   SIGN_IN_FAILURE_REASONS,
   SIGN_IN_METHODS,
+  TRIAL_CONFIRMATION_OUTCOMES,
   type AuditAction,
 } from "./actions";
 
@@ -96,6 +106,8 @@ const SETTING_VALUE = z.union([
 
 /** A calendar date `YYYY-MM-DD` (tenant time zone, ADR 0007). */
 const DATE = z.iso.date();
+/** A moment in UTC, ISO 8601 with `Z` (e.g. `2027-01-10T02:00:00.000Z`; no 9-digit run, so the phone scan keeps it). */
+const INSTANT = z.iso.datetime();
 /** Names of changed fields, each at most once (never their values). */
 const fieldList = <T extends readonly [string, ...string[]]>(fields: T) =>
   z
@@ -123,6 +135,25 @@ const PROMOTION_TERMS = {
   combinable: z.boolean(),
   usageLimit: COUNT.nullable(),
 };
+
+/** pay_statement.built / .rebuilt (#142, migration 0093): a row of app_pay_build_statements. */
+const PAY_STATEMENT_BUILD_METADATA = {
+  periodId: z.uuid(),
+  teacherId: z.uuid(),
+  /** `period`: the whole period was calculated; `teacher`: one teacher's statements. */
+  scope: z.enum(PAY_STATEMENT_BUILD_SCOPES),
+  /** Lines for taught sessions (`session_line_count`; "session" is a forbidden metadata key token). */
+  taughtLineCount: COUNT,
+  /** Of those, lines with no matching rate (the statement cannot be approved until they are priced). */
+  unpricedLineCount: COUNT,
+  adjustmentLineCount: COUNT,
+  /** Taught sessions of the teacher at the branch in the period on no line (`unpaid_session_count`). */
+  unpaidTaughtCount: COUNT,
+  /** Sum of the lines' amounts (unpriced lines count 0). */
+  totalVnd: SIGNED_VND,
+  /** The statement's version after the build. */
+  version: COUNT,
+} as const;
 
 export const AUDIT_METADATA_SCHEMAS = {
   "auth.sign_in": { method: z.enum(SIGN_IN_METHODS) },
@@ -607,7 +638,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     maxCount: COUNT,
     windowHours: z.number().int().min(1).max(168),
   },
-  // Message log (0088, #131): no recipient, phone, text or message type.
+  // Message log (0096, #131): no recipient, phone, text or message type.
   "message.viewed": {
     /** Where the message was opened: the message log, or the student profile's Messages section. */
     source: z.enum(MESSAGE_VIEW_SOURCES),
@@ -881,6 +912,11 @@ export const AUDIT_METADATA_SCHEMAS = {
     followUpChanged: z.boolean(),
     /** The enrolment import (#271) that moved the lead, or whose undo moved it back. */
     importJobId: z.uuid(),
+    /**
+     * The trial place (class_enrolment) whose booking moved the lead to `trial`, or whose
+     * attendance moved it to `trial_done` (#154, migration 0094; `automatic: true`).
+     */
+    trialPlaceId: z.uuid(),
   },
   "lead.list_viewed": {
     /** Leads shown on the page. */
@@ -1044,6 +1080,137 @@ export const AUDIT_METADATA_SCHEMAS = {
     classId: z.uuid(),
     missedOn: DATE,
     kind: z.enum(MAKEUP_CREDIT_KINDS),
+  },
+  // Teacher pay rates (#141, migration 0089): restricted as pay. `scope` replaces the level's text
+  // (free text stays on the row); amounts are whole đồng; days are the tenant's local dates.
+  "pay_rate.created": {
+    teacherId: z.uuid(),
+    scope: z.enum(PAY_RATE_SCOPES),
+    courseId: z.uuid().nullable(),
+    unit: z.enum(PAY_RATE_UNITS),
+    amountVnd: VND,
+    effectiveFrom: DATE,
+    /** Entered as "all branches": one rate (and one entry) per branch, `branchCount` of them. */
+    allBranches: z.boolean(),
+    branchCount: COUNT,
+  },
+  "pay_rate.changed": {
+    teacherId: z.uuid(),
+    scope: z.enum(PAY_RATE_SCOPES),
+    courseId: z.uuid().nullable(),
+    previousUnit: z.enum(PAY_RATE_UNITS),
+    unit: z.enum(PAY_RATE_UNITS),
+    previousAmountVnd: VND,
+    amountVnd: VND,
+    previousEffectiveFrom: DATE,
+    effectiveFrom: DATE,
+  },
+  "pay_rate.deleted": {
+    teacherId: z.uuid(),
+    scope: z.enum(PAY_RATE_SCOPES),
+    courseId: z.uuid().nullable(),
+    unit: z.enum(PAY_RATE_UNITS),
+    amountVnd: VND,
+    effectiveFrom: DATE,
+  },
+  // Room bookings (#107, migration 0090): ids, UTC times, the purpose code and the head count;
+  // never the note text (`fields` only says it changed).
+  "room_booking.created": {
+    roomId: z.uuid(),
+    startsAt: INSTANT,
+    endsAt: INSTANT,
+    purpose: z.enum(ROOM_BOOKING_PURPOSES),
+    peopleCount: COUNT,
+    teacherId: z.uuid().nullable(),
+  },
+  "room_booking.updated": {
+    fields: fieldList(["roomId", "startsAt", "endsAt", "purpose", "peopleCount", "teacherId", "note"] as const),
+    /** True when the room or a time changed (a move, #107 AC4). */
+    moved: z.boolean(),
+    roomId: z.uuid(),
+    startsAt: INSTANT,
+    endsAt: INSTANT,
+    peopleCount: COUNT,
+    teacherId: z.uuid().nullable(),
+    previousRoomId: z.uuid(),
+    previousStartsAt: INSTANT,
+    previousEndsAt: INSTANT,
+  },
+  "room_booking.cancelled": {
+    roomId: z.uuid(),
+    startsAt: INSTANT,
+    endsAt: INSTANT,
+    purpose: z.enum(ROOM_BOOKING_PURPOSES),
+  },
+  // Clash override (#100, migration 0092): codes, counts, ids and UTC instants only; never a class
+  // or person name, the other branch's class, or free text.
+  "class.clash_overridden": {
+    reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES),
+    via: z.enum(CLASH_OVERRIDE_VIA),
+    /** Which overridable kinds were present (teacher, student). */
+    kinds: z.array(z.enum(OVERRIDABLE_CLASH_KINDS)).min(1).max(OVERRIDABLE_CLASH_KINDS.length),
+    /** Overridden clashes in all (one per proposed session and clashing item). */
+    clashCount: COUNT,
+    /** Teachers with an overridden clash (ids only). */
+    teacherIds: z.array(z.uuid()).max(50),
+    /** Students with an overridden clash (ids only). */
+    studentIds: z.array(z.uuid()).max(500),
+    /** Start (UTC) of the first and the last proposed session with an overridden clash. */
+    firstStartsAt: INSTANT,
+    lastStartsAt: INSTANT,
+  },
+  // Payroll periods and pay statements (#142, migration 0093): restricted as pay. Days are the
+  // tenant's local dates; amounts whole đồng (a statement total may be negative: deductions);
+  // counts of lines and sessions. Never names, notes or the lines themselves.
+  "payroll_period.created": {
+    startsOn: DATE,
+    endsOn: DATE,
+  },
+  "payroll_period.status_changed": {
+    startsOn: DATE,
+    endsOn: DATE,
+    previousStatus: z.enum(PAYROLL_PERIOD_STATUSES),
+    status: z.enum(PAYROLL_PERIOD_STATUSES),
+  },
+  "payroll_period.deleted": {
+    startsOn: DATE,
+    endsOn: DATE,
+  },
+  // One entry per statement a build touched (a row of app_pay_build_statements).
+  "pay_statement.built": PAY_STATEMENT_BUILD_METADATA,
+  "pay_statement.rebuilt": PAY_STATEMENT_BUILD_METADATA,
+  "pay_statement.discarded": {
+    periodId: z.uuid(),
+    teacherId: z.uuid(),
+    /** `empty`: a recalculation left the draft with no line; `by_user`: discarded on the screen. */
+    reason: z.enum(PAY_STATEMENT_DISCARD_REASONS),
+    /** Lines the draft had when it was discarded, and their total. */
+    lineCount: COUNT,
+    totalVnd: SIGNED_VND,
+  },
+  // Trial lessons (#154, migration 0094): ids, the local day, the session's UTC start, the stage
+  // move and the confirmation outcome; never a name, a phone or free text. `classId` + `trialOn`
+  // name the lesson (a key with "session" would be dropped by the sanitiser).
+  "trial.booked": {
+    classId: z.uuid(),
+    studentId: z.uuid(),
+    /** The trial's local day (tenant time zone) = the place's joined_on = left_on. */
+    trialOn: DATE,
+    /** The booked session's start (UTC). */
+    startsAt: INSTANT,
+    /** The lead's stage before the booking, and whether the booking moved it to `trial`. */
+    fromStage: z.enum(LEAD_STAGES),
+    stageMoved: z.boolean(),
+    confirmation: z.enum(TRIAL_CONFIRMATION_OUTCOMES),
+    /** Placed past the class maximum (owner or branch manager, with a reason code; defaults row 24). */
+    overMaximum: z.boolean(),
+    reasonCode: z.enum(OVERRIDE_REASON_CODES),
+  },
+  "trial.cancelled": {
+    classId: z.uuid(),
+    studentId: z.uuid(),
+    trialOn: DATE,
+    startsAt: INSTANT,
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

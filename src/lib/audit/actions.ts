@@ -310,7 +310,7 @@ export const AUDIT_ACTIONS = [
    * the count found, the cap and the window in hours.
    */
   "message.rate_limited",
-  // Message log (#131, migration 0088, ADR 0011 §3e). Actor = the owner or a branch manager;
+  // Message log (#131, migration 0096, ADR 0011 §3e). Actor = the owner or a branch manager;
   // entity = the `message`, branch = its branch. Metadata: no recipient, phone, text or message
   // type (as above), so not restricted; opening the message needs `message` read rights.
   /**
@@ -518,6 +518,65 @@ export const AUDIT_ACTIONS = [
   "makeup_credit.expired",
   /** An unused credit was cancelled because its attendance mark was corrected (actor = who corrected it). */
   "makeup_credit.cancelled",
+  // Teacher pay rates (#141, migration 0089). Entity = the `pay_rate`, branch = the rate's branch
+  // (one row per branch: "all branches" writes one entry per row, so the branch rule of the pay
+  // family applies). Metadata: the teacher's id, scope, course id, unit, amounts in VND and dates;
+  // never the level's text (`scope` says a level rate) or names. Restricted as `pay`: read by the
+  // owner, branch managers, accountants and HR of the branch; never sales, teachers, the portal or
+  // jobs.
+  /** HR, an accountant or the owner added a rate (#141 AC1; a raise is a new rate from a later day, AC3). */
+  "pay_rate.created",
+  /** A rate's unit, amount or start day was corrected while no approved statement used it (pay_rate_locked). */
+  "pay_rate.changed",
+  /** A rate no statement line uses was deleted. Metadata: what the rate was. */
+  "pay_rate.deleted",
+  // Room bookings (#107, migration 0090). Entity = the `room_booking`, branch = the booking's
+  // (the room's). Metadata: ids, times, the purpose code and the head count; never the note text
+  // (`fields` may name `note` when it changed). Not restricted: no figure of a restricted family,
+  // and every staff role of the branch reads the bookings themselves.
+  /** A planner booked a room (#107 AC2). */
+  "room_booking.created",
+  /** A booking was moved (another room or time) or edited (#107 AC4): which fields changed, the values before and after. */
+  "room_booking.updated",
+  /** A booking was cancelled (#107 AC4); the row stays with status `cancelled`. */
+  "room_booking.cancelled",
+  // Clash checks (#100, migration 0092). Entity = the `class`, branch = the class's. Written in the
+  // same transaction as the class save when an owner or branch manager (setting
+  // `schedule.clash_override_roles`, defaults row 222) saves despite teacher or student clashes.
+  // Metadata: the reason code, which kinds were overridden, counts, teacher and student ids and the
+  // first and last session start (UTC); never a class name, a student name or free text. Not
+  // restricted: no figure of a restricted family.
+  /** A planner saved a class although its sessions clash for a teacher or a student (#100 AC4). */
+  "class.clash_overridden",
+  // Payroll periods and pay statements (#142, migration 0093). Periods: entity = the
+  // `payroll_period`, branch = none (periods are center-wide and carry no figures; the pay family
+  // with no branch is read by the owner, branch managers, accountants and HR holding a branch).
+  // Statements: entity = the `pay_statement` (one part per branch), branch = the statement's branch,
+  // one entry per statement touched by a build (app_pay_build_statements). Metadata: ids, days,
+  // statuses, counts and VND (totals may be negative); never names or notes. Restricted as `pay`:
+  // never sales, teachers, the portal or jobs.
+  /** HR, an accountant or the owner opened a payroll period (its dates; monthly by default, defaults row 13). */
+  "payroll_period.created",
+  /** A period moved between open, in review and approved (#142 opens and reviews, #143 approves). */
+  "payroll_period.status_changed",
+  /** An open period with no statement was deleted (its dates were wrong: dates never change). */
+  "payroll_period.deleted",
+  /** A calculation created a draft statement for a teacher at a branch, with its session lines (#142 AC1). */
+  "pay_statement.built",
+  /** A recalculation rebuilt a draft's session lines; its adjustments stayed (#142 AC3). */
+  "pay_statement.rebuilt",
+  /** A draft was discarded: by a recalculation that left it with no line, or by HR, an accountant or the owner. */
+  "pay_statement.discarded",
+  // Trial lessons (#154, migration 0094). Entity = the trial place (`class_enrolment`, tag
+  // `trial`), branch = the class's. Metadata: ids, the local day, the session's UTC start, the
+  // stage move and the confirmation outcome; never a name, a phone or free text. Keys avoid
+  // "lead", "note", "session" and "message" (the sanitiser drops them). Not restricted. The
+  // trial's completion is not an entry of its own: attendance.recorded and the automatic
+  // lead.moved (metadata.trialPlaceId) record it.
+  /** Owner, branch manager or sales booked a lead into a real session as a trial (#154 AC1). */
+  "trial.booked",
+  /** A trial place without attendance was cancelled (the row is deleted; this entry keeps it). */
+  "trial.cancelled",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -609,6 +668,18 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "makeup_credit.granted": "tuition",
   "makeup_credit.expired": "tuition",
   "makeup_credit.cancelled": "tuition",
+  // Teacher pay rates (migration 0089): the pay readers of the rate's branch.
+  "pay_rate.created": "pay",
+  "pay_rate.changed": "pay",
+  "pay_rate.deleted": "pay",
+  // Payroll periods and pay statements (migration 0093): the pay readers (statements: of the
+  // statement's branch; periods have no branch).
+  "payroll_period.created": "pay",
+  "payroll_period.status_changed": "pay",
+  "payroll_period.deleted": "pay",
+  "pay_statement.built": "pay",
+  "pay_statement.rebuilt": "pay",
+  "pay_statement.discarded": "pay",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -657,6 +728,10 @@ export const AUDIT_ENTITY_TYPES = [
   "sales_target",
   "promotion",
   "makeup_credit",
+  "pay_rate",
+  "room_booking",
+  "payroll_period",
+  "pay_statement",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -686,6 +761,31 @@ export const OVERRIDE_REASON_CODES = [
 ] as const;
 
 export type OverrideReasonCode = (typeof OVERRIDE_REASON_CODES)[number];
+
+/**
+ * Why an owner or branch manager saved a class despite teacher or student clashes
+ * (`class.clash_overridden` metadata.reasonCode, issue #100 AC4). A code, never free text;
+ * TypeScript only (no migration to change it); labels come from the glossary (ux-content).
+ */
+export const CLASH_OVERRIDE_REASON_CODES = ["teacher_agreed", "family_agreed", "temporary_arrangement", "manager_decision", "other"] as const;
+
+export type ClashOverrideReasonCode = (typeof CLASH_OVERRIDE_REASON_CODES)[number];
+
+/** Which clash kinds an override covers (`class.clash_overridden` metadata.kinds; #100). */
+export const OVERRIDABLE_CLASH_KINDS = ["teacher", "student"] as const;
+
+/** What the override was given with (`class.clash_overridden` metadata.via; TypeScript only, later stories add values). */
+export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked"] as const;
+
+/**
+ * What happened to the family's confirmation when a trial was booked (`trial.booked`
+ * metadata.confirmation, #154 AC3): `queued` (a trial_confirmation request was filed; the worker
+ * still applies the message settings and quiet hours), `no_consent` (no recorded `messages`
+ * consent for the student: nothing filed), `not_sent` (staff chose not to send). TypeScript only.
+ */
+export const TRIAL_CONFIRMATION_OUTCOMES = ["queued", "no_consent", "not_sent"] as const;
+
+export type TrialConfirmationOutcome = (typeof TRIAL_CONFIRMATION_OUTCOMES)[number];
 
 /**
  * Why an agreed price differs from the course fee (`enrolment.created` metadata.reasonCode,

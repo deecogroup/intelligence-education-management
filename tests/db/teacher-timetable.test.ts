@@ -198,7 +198,7 @@ describe("session page (AC3, AC7)", () => {
       .map((ce) => ce.studentId);
     expect(mine!.roster.map((r) => r.studentId).sort()).toEqual([...expected].sort());
     expect(mine!.roster.length).toBeGreaterThan(0);
-    for (const r of [...mine!.roster, ...sub!.roster]) expect(Object.keys(r).sort()).toEqual(["fullName", "studentId"]);
+    for (const r of [...mine!.roster, ...sub!.roster]) expect(Object.keys(r).sort()).toEqual(["fullName", "studentId", "tag"]);
   });
 
   it("another center's session is not found", async () => {

@@ -148,6 +148,14 @@ describe("other resources", () => {
     expect(can(ctx("sales"), "write", "import", Y)).toBe(false);
   });
 
+  it("room_bookings (#107): every role reads (teachers their own); owner, branch managers and sales book", () => {
+    expect(allowed("room_bookings", "read")).toEqual([...STAFF_ROLES]);
+    expect(allowed("room_bookings", "write")).toEqual(["owner", "branch_manager", "sales"]);
+    for (const role of ["accountant", "hr", "teacher"] as const) expect(can(ctx(role), "write", "room_bookings")).toBe(false);
+    expect(can(ctx("sales"), "write", "room_bookings", Y)).toBe(false);
+    expect(can(ctx("owner"), "write", "room_bookings", Y)).toBe(true);
+  });
+
   it("rooms (#35): every role reads its branches' rooms; owner and branch managers manage them", () => {
     expect(allowed("rooms", "read")).toEqual([...STAFF_ROLES]);
     expect(allowed("rooms", "write")).toEqual(["owner", "branch_manager"]);

@@ -404,12 +404,12 @@ describe("rollback of 0054 (owner role, rolled back)", () => {
     await pg
       .begin(async (tx) => {
         const before = await state(tx);
-        // 0085 (#133) replaced app_portal_student_sessions after 0054: rolled back first, re-applied last.
+        // 0085 (#133) and 0086 (#76) replaced app_portal_student_sessions after 0054: rolled back first (with 0087, #116, newer), re-applied last.
         await tx.unsafe(ROLLBACK_0085);
         await tx.unsafe(downSql);
         const down = await state(tx);
         await tx.unsafe(upSql);
-        await tx.unsafe(REAPPLY_0085); // 0085, then 0088 (#131)
+        await tx.unsafe(REAPPLY_0085);
         out = { before, down, up: await state(tx) };
         throw new Done();
       })

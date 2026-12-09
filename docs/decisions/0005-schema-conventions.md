@@ -9,6 +9,15 @@ from `payment`, never stored, and waivers wait for the refunds/adjustments schem
 permissive `FOR ALL` policy would otherwise allow the owner role); a payment's only change is
 its void, made by `app_void_payment()`.
 
+2026-12-09, `drizzle/0087_pay_and_waiting_lists.sql` (issue #116): `pay_statement_line` is not
+strictly append-only while its statement is a draft: the app role has `SELECT, INSERT, DELETE`
+(never `UPDATE`), and a line may be removed only from a draft (recalculation, a mistaken
+adjustment; `pay_statement_line_guard` and the delete policy). Once the statement is approved its
+lines are append-only and immutable; corrections are adjustment lines on a later period's statement
+(`corrects_line_id`). `pay_statement` statuses are `draft`/`approved` (no `paid`: payment happens
+outside the system, spec 04). Hours worked are integer minutes in `pay_statement_line.quantity`
+(no `numeric` with decimals).
+
 ## Context
 
 Schema v1 (issue #3, `drizzle/0000_schema_v1.sql`, `drizzle/0001_rls_and_grants.sql`,
