@@ -11,6 +11,7 @@ import {
   CirclePauseIcon,
   ClipboardListIcon,
   DoorOpenIcon,
+  GaugeIcon,
   GraduationCapIcon,
   HandCoinsIcon,
   HouseIcon,
@@ -42,7 +43,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -77,13 +78,14 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // Students returning from a pause (issue #123): owner, branch managers and accountants.
     { segment: "tuition/pause-returns", labelKey: "tuitionPauseReturns", icon: CirclePauseIcon, requires: { action: "read", resource: "pauses" } },
     // Commission (issue #152): owner, branch managers, accountants and sales; HR and teachers never see it.
+    { segment: "commission/dashboard", labelKey: "salesDashboard", icon: GaugeIcon, requires: { action: "read", resource: "sales_dashboard" } },
     { segment: "commission", labelKey: "commission", icon: HandCoinsIcon, requires: { action: "read", resource: "commission" } },
     { segment: "commission/unassigned", labelKey: "commissionUnassigned", icon: UserRoundXIcon, requires: { action: "read", resource: "commission_unassigned" } },
     // Commission statements (issue #153): the commission readers; the approvals list is the owner's.
     { segment: "commission/statements", labelKey: "commissionStatements", icon: FileSpreadsheetIcon, requires: { action: "read", resource: "commission_statements" } },
     { segment: "commission/approvals", labelKey: "commissionApprovals", icon: BadgeCheckIcon, requires: { action: "read", resource: "commission_statement_approval" } },
     { segment: "commission/targets", labelKey: "salesTargets", icon: TargetIcon, requires: { action: "read", resource: "sales_targets" } },
-    { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon },
+    { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon, requires: { action: "read", resource: "promotions" } },
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
     // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
     { segment: "reports/earned-outstanding", labelKey: "reportsEarnedOutstanding", icon: LandmarkIcon, requires: { action: "read", resource: "finance_reports" } },

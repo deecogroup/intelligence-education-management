@@ -29,24 +29,25 @@ ALTER TABLE "makeup_credit_withheld" ADD CONSTRAINT "makeup_credit_withheld_enro
 ALTER TABLE "makeup_credit_withheld" ADD CONSTRAINT "makeup_credit_withheld_missed_session_fk" FOREIGN KEY ("tenant_id","missed_class_session_id","branch_id") REFERENCES "public"."class_session"("tenant_id","id","branch_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "makeup_credit_withheld_tenant_student_idx" ON "makeup_credit_withheld" USING btree ("tenant_id","student_id");--> statement-breakpoint
 CREATE INDEX "makeup_credit_withheld_tenant_missed_session_idx" ON "makeup_credit_withheld" USING btree ("tenant_id","missed_class_session_id");--> statement-breakpoint
-CREATE INDEX "makeup_credit_tenant_available_expires_idx" ON "makeup_credit" USING btree ("tenant_id","expires_at") WHERE "makeup_credit"."status" = 'available' and "makeup_credit"."expires_at" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "makeup_credit_tenant_enrolment_session_live_key" ON "makeup_credit" USING btree ("tenant_id","enrolment_id","missed_class_session_id") WHERE "makeup_credit"."status" <> 'cancelled';--> statement-breakpoint
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'sales_target.set', 'sales_target.cleared', 'student_report.list_viewed', 'student_report.exported', 'makeup_credit.created', 'makeup_credit.withheld', 'makeup_credit.granted', 'makeup_credit.expired', 'makeup_credit.cancelled'));--> statement-breakpoint
+CREATE INDEX "makeup_credit_tenant_available_expires_idx" ON "makeup_credit" USING btree ("tenant_id","expires_at") WHERE "makeup_credit"."status" = 'available' and "makeup_credit"."expires_at" is not null;--> statement-breakpoint
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'sales_target.set', 'sales_target.cleared', 'student_report.list_viewed', 'student_report.exported', 'promotion.created', 'promotion.updated', 'promotion.activated', 'promotion.withdrawn', 'promotion.deleted', 'makeup_credit.created', 'makeup_credit.withheld', 'makeup_credit.granted', 'makeup_credit.expired', 'makeup_credit.cancelled'));--> statement-breakpoint
 ALTER TABLE "makeup_credit" ADD CONSTRAINT "makeup_credit_cancelled_check" CHECK (("makeup_credit"."status" = 'cancelled') = ("makeup_credit"."cancelled_at" is not null));--> statement-breakpoint
 ALTER TABLE "makeup_credit" ADD CONSTRAINT "makeup_credit_status_check" CHECK ("makeup_credit"."status" in ('available', 'scheduled', 'used', 'expired', 'cancelled'));--> statement-breakpoint
 
 -- ===== #125 hand-written part ==================================================================
 -- Make-up credits from excused absences (issue #125, slice B; spec 01 "Make-up lessons"; defaults
--- rows 5, 162, 163 and 189-193; architecture.md §4 "Migrated: make-up credits from attendance
+-- rows 5, 162, 163 and 194-198; architecture.md §4 "Migrated: make-up credits from attendance
 -- (#125)"). Above: generated by drizzle-kit from src/db/schema.ts (makeup_credit_withheld with its
 -- keys, checks and indexes; makeup_credit.cancelled_at with makeup_credit_cancelled_check and the
 -- `cancelled` status; the unique key on (tenant, enrolment, missed session) becomes a partial
 -- unique index over live credits, so a credit cancelled when its mark was corrected stays as
--- history and the mark can earn a new one; the audit action list = 0077's plus the five
--- makeup_credit.* actions). Below: hand-written. Journal idx 67 (`when` 1796778000000), tag
--- 0078_makeup_credits, after 0077_student_leaving (snapshot chained after 0077's). A migration
--- that lands after this one and changes the audit action list or app_audit_action_category
--- rechains after it, as a union of both.
+-- history and the mark can earn a new one; the audit action list = 0079's plus the five
+-- makeup_credit.* actions). Below: hand-written. Journal idx 68 (`when` 1796780000000), tag
+-- 0080_makeup_credits, after 0079_promotions (snapshot chained after 0079's; written as 0078
+-- before 0079 merged, renumbered). A migration that lands after this one and changes the audit
+-- action list or app_audit_action_category rechains after it, as a union of both.
+-- app_can_read_audit_category is 0079's, unchanged here.
 --
 -- In short:
 -- 1. Settings readers for makeup.credit_for_excused, makeup.credit_valid_days and
@@ -61,17 +62,17 @@ ALTER TABLE "makeup_credit" ADD CONSTRAINT "makeup_credit_status_check" CHECK ("
 --    saveAttendance in its savepoint after the marks are written; creates the excused credits (or
 --    records why not in makeup_credit_withheld) and reports the credits the save cancelled.
 -- 5. app_makeup_credit_expire_due(): the daily job's step, as the system actor (available
---    credits only; a booked make-up is honoured, defaults row 191).
+--    credits only; a booked make-up is honoured, defaults row 196).
 -- 6. makeup_credit_withheld row security and grants (SELECT for the student-records roles and
 --    the system actor; written only by the system inside a definer; no DELETE).
--- 7. Audit categories: 0077's function plus the five makeup_credit.* actions (tuition family).
+-- 7. Audit categories: 0079's function plus the five makeup_credit.* actions (tuition family).
 -- No backfill: excused marks saved before this migration earn no credit (they keep counting as
 -- not used, defaults row 29); credits start with the first save after deployment.
 --
--- Rollback: drizzle/down/0078_makeup_credits.sql. It refuses while audit_log holds a
+-- Rollback: drizzle/down/0080_makeup_credits.sql. It refuses while audit_log holds a
 -- makeup_credit.* entry or a credit is `cancelled` (student-care history is never deleted by a
 -- rollback; withheld decisions are also audit entries, so the table's rows alone do not block),
--- then restores 0063's functions and key and 0077's audit list and category function verbatim.
+-- then restores 0063's functions and key and 0079's audit list and category function verbatim.
 
 -- ===== 1. Settings readers and the expiry =====================================================
 -- JSON values written through the settings screen (ADR 0013); registered in
@@ -144,7 +145,7 @@ BEGIN
 END
 $$;
 --> statement-breakpoint
--- When a credit for this missed session stops being usable (defaults row 189): usable through the
+-- When a credit for this missed session stops being usable (defaults row 194): usable through the
 -- local day (session's local date + makeup.credit_valid_days), so it expires at the start of the
 -- next local day in the tenant's time zone. NULL when the setting is empty (never expires) or the
 -- session is not visible to the caller. The profile shows "valid until" = that local date
@@ -381,7 +382,7 @@ $$;
 --> statement-breakpoint
 
 -- ===== 4. Credits from saved attendance ========================================================
--- app_makeup_credit_sync_marks(session, students) (#125 AC1, AC2; defaults rows 5, 190):
+-- app_makeup_credit_sync_marks(session, students) (#125 AC1, AC2; defaults rows 5, 195):
 -- saveAttendance calls it in its savepoint, after inserting and correcting the marks, with the
 -- students whose mark it inserted or changed (any status). Caller: a `user` who may write this
 -- session's marks: the owner or a branch manager of its branch, or the teacher inside their
@@ -400,10 +401,10 @@ $$;
 -- transaction cancelled (cancelled_at = now(), the transaction's start: the save's own
 -- corrections, attendance_makeup_credit_guard) is returned as `cancelled`.
 -- The decision is taken only when a mark is inserted or changed: re-saving an unchanged excused
--- mark (or a mark saved before 0078) never creates a credit. The limit is counted under an
+-- mark (or a mark saved before 0080) never creates a credit. The limit is counted under an
 -- advisory lock per enrolment ('makeup_enrolment:' || tenant || ':' || enrolment), so two saves
 -- of different sessions cannot both pass it. Exception grants do not take it: they ignore the
--- limit (defaults row 192).
+-- limit (defaults row 197).
 -- SECURITY DEFINER: the credit and the withheld row are written as the `system` actor (the four
 -- context settings switched, branch list = the session's branch, and put back before returning),
 -- because teachers save attendance and have no write on makeup_credit (0063 "#125 needs a
@@ -549,7 +550,7 @@ GRANT EXECUTE ON FUNCTION app_makeup_credit_sync_marks(uuid, uuid[]) TO iem_app;
 --> statement-breakpoint
 
 -- ===== 5. The daily expiry ====================================================================
--- app_makeup_credit_expire_due() (#125 AC3; defaults rows 189, 191): run by the daily job as the
+-- app_makeup_credit_expire_due() (#125 AC3; defaults rows 194, 196): run by the daily job as the
 -- system actor (every branch of its tenant, withSystemActor). Marks `expired` every `available`
 -- credit whose expires_at has passed (now(); expires_at is a local midnight, so the tenant's time
 -- zone is already in it). A `scheduled` credit is left alone: a make-up booked before the expiry
@@ -619,7 +620,7 @@ ALTER TABLE "makeup_credit_withheld" FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
 
 -- ===== 7. Audit categories =====================================================================
--- 0077's function plus the five makeup_credit.* actions (tuition family: the credit readers).
+-- 0079's function plus the five makeup_credit.* actions (tuition family: the credit readers).
 CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
   LANGUAGE sql IMMUTABLE PARALLEL SAFE
   AS $$ SELECT CASE
@@ -640,4 +641,7 @@ CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
                              'commission_statement.approved', 'commission_statement.exported',
                              'sales_target.set', 'sales_target.cleared')
              THEN 'commission'
+           WHEN p_action IN ('promotion.created', 'promotion.updated', 'promotion.activated',
+                             'promotion.withdrawn', 'promotion.deleted')
+             THEN 'promotion'
          END $$;

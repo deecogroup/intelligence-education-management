@@ -163,7 +163,7 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
     // The Zalo webhook's and the AI worker's part (#135, #136; 0063): inbound messages and an
     // absence conversation, written by the system actor as they will be.
     await withSystemActor(t.id, (tx) => seedInbound(tx, t), db);
-    // The attendance save's part (#125; 0078): a withheld make-up decision per branch, written as
+    // The attendance save's part (#125; 0080): a withheld make-up decision per branch, written as
     // the system actor (as app_makeup_credit_sync_marks writes it, run here as the owner role).
     await withSystemActor(t.id, (tx) => seedMakeupWithheld(tx, t), db);
     // Sign-in rows are written as the sign-in flow writes them: before anyone is signed in
@@ -586,7 +586,7 @@ async function seedStudentCare(tx: Tx, t: SeedTenant): Promise<void> {
  * and one from an unknown Zalo user, waiting for review. Fake ids and text.
  */
 /**
- * One withheld make-up decision per branch (#125 AC2, 0078): an excused mark (or, when a branch has
+ * One withheld make-up decision per branch (#125 AC2, 0080): an excused mark (or, when a branch has
  * a single excused mark, which holds the seeded credit, an absent one) of a place whose enrolment is
  * at the branch, recorded as earning no credit because make-ups were off (`disabled`). The profile
  * shows it only while the mark is excused and no live credit stands on it.

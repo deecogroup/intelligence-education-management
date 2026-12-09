@@ -1290,7 +1290,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_lead_move(p_student_id uuid, p_to_stage text, p_lost_reason text, p_note text)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
-      // 0078 (#125 AC1, AC2): called by saveAttendance (owner, branch manager, or the session's
+      // 0080 (#125 AC1, AC2): called by saveAttendance (owner, branch manager, or the session's
       // teacher in their window; refuses anyone else first); creates excused make-up credits and
       // withheld decisions as the system actor (context switched for its writes and put back);
       // returns ids and outcomes only, never counts or limits.
@@ -1373,7 +1373,7 @@ describe("SECURITY DEFINER inventory", () => {
       // 0032, replaced by 0038, 0041 and 0048 (#87: no payment_voided request for an imported payment).
       "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
-      // 0063 (#115 review), replaced by 0078 (#125): trigger on a status change or delete of an
+      // 0063 (#115 review), replaced by 0080 (#125): trigger on a status change or delete of an
       // attendance mark; refuses while a booked or used make-up credit stands on it (a delete also
       // for an available one), else cancels the available credit as the system actor (context
       // switched for that one UPDATE and put back); reads makeup_credit through its owner-role twin

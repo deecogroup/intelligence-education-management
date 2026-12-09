@@ -1,4 +1,4 @@
-// Make-up credits from attendance (issue #125, drizzle/0078_makeup_credits.sql; architecture.md §4
+// Make-up credits from attendance (issue #125, drizzle/0080_makeup_credits.sql; architecture.md §4
 // "Migrated: make-up credits from attendance (#125)"). Runs as the APP role (iem_app) against the
 // seed (scripts/db/seed-data.mts: tenant A, the branch manager works at branch 1, sales at branch
 // 2, accountant, HR and teacher at both; makeup.credit_valid_days = 90). Every case rolls back.
@@ -6,7 +6,7 @@
 // the expiry), a corrected mark cancelling its available credit and earning a new one, exceptions
 // with the expiry helper, app_makeup_credit_expire_due (system only, available only, idempotent,
 // counted as used), makeup_credit_withheld row security, the cancelled status, the audit
-// category, and the rollback of 0078.
+// category, and the rollback of 0080.
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -17,8 +17,9 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { AUDIT_RESTRICTED_ACTIONS } from "@/lib/audit/actions";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
-import { REAPPLY_0077, ROLLBACK_0077 } from "./rollback-0077";
-import { CLEAR_0078, DOWN_0078, UP_0078 } from "./rollback-0078";
+import { DOWN_0077, REAPPLY_0077, ROLLBACK_0077 } from "./rollback-0077";
+import { DOWN_0079, REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
+import { CLEAR_0080, DOWN_0080, UP_0080 } from "./rollback-0080";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -468,7 +469,7 @@ describe("app_makeup_credit_expire_due: the daily job (#125 AC3)", () => {
 });
 
 // ===== Audit =========================================================================================
-describe("makeup_credit.* audit actions (0078)", () => {
+describe("makeup_credit.* audit actions (0080)", () => {
   const ACTIONS = ["makeup_credit.created", "makeup_credit.withheld", "makeup_credit.granted", "makeup_credit.expired", "makeup_credit.cancelled"];
   it("are in the tuition family in TypeScript and the database; HR and teachers read none, sales of another branch neither", async () => {
     expect(ACTIONS.map((a) => (AUDIT_RESTRICTED_ACTIONS as Record<string, string>)[a])).toEqual(ACTIONS.map(() => "tuition"));
@@ -490,7 +491,7 @@ describe("makeup_credit.* audit actions (0078)", () => {
 });
 
 // ===== Rollback ======================================================================================
-describe("rollback of 0078 (drizzle/down/0078_makeup_credits.sql)", () => {
+describe("rollback of 0080 (drizzle/down/0080_makeup_credits.sql)", () => {
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     let out: T | Error = new Error("not run");
     try {
@@ -509,7 +510,7 @@ describe("rollback of 0078 (drizzle/down/0078_makeup_credits.sql)", () => {
   }
   const state = async (tx: postgres.TransactionSql) =>
     (
-      await tx<{ tbl: boolean; fns: number; col: number; live_key: number; old_key: number; cat: string | null; status: string; actions: string; guard_cancels: boolean }[]>`
+      await tx<{ tbl: boolean; fns: number; col: number; live_key: number; old_key: number; cat: string | null; cat_promotion: string | null; status: string; actions: string; guard_cancels: boolean }[]>`
         select to_regclass('public.makeup_credit_withheld') is not null as tbl,
                (select count(*)::int from pg_proc where proname in ('app_makeup_credit_sync_marks', 'app_makeup_credit_expire_due', 'app_makeup_credit_expires_at',
                                                                      'app_makeup_credit_for_excused', 'app_makeup_credit_valid_days', 'app_makeup_max_credits_held')) as fns,
@@ -517,6 +518,7 @@ describe("rollback of 0078 (drizzle/down/0078_makeup_credits.sql)", () => {
                (select count(*)::int from pg_class where relname = 'makeup_credit_tenant_enrolment_session_live_key') as live_key,
                (select count(*)::int from pg_constraint where conname = 'makeup_credit_tenant_enrolment_session_key') as old_key,
                app_audit_action_category('makeup_credit.expired') as cat,
+               app_audit_action_category('promotion.created') as cat_promotion,
                (select pg_get_constraintdef(oid) from pg_constraint where conname = 'makeup_credit_status_check') as status,
                (select pg_get_constraintdef(oid) from pg_constraint where conname = 'audit_log_action_check') as actions,
                (select position('cancelled' in prosrc) > 0 from pg_proc where proname = 'attendance_makeup_credit_guard') as guard_cancels`
@@ -527,15 +529,15 @@ describe("rollback of 0078 (drizzle/down/0078_makeup_credits.sql)", () => {
       await tx`alter table audit_log no force row level security`;
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', 'makeup_credit.expired', 'makeup_credit', gen_random_uuid()::text)`;
-      await tx.unsafe(DOWN_0078);
+      await tx.unsafe(DOWN_0080);
       return "ran";
     });
-    expect((err as Error).message).toMatch(/audit_log has make-up credit entries; remove them by hand before rolling back 0078/);
+    expect((err as Error).message).toMatch(/audit_log has make-up credit entries; remove them by hand before rolling back 0080/);
   });
 
   it("refuses while a cancelled credit exists; withheld decisions alone do not block", async () => {
     const out = await ownerRolledBack(async (tx) => {
-      await dropAuditRowsOutside(tx, DOWN_0078);
+      await dropAuditRowsOutside(tx, DOWN_0080);
       await tx.unsafe(`ALTER TABLE makeup_credit_withheld NO FORCE ROW LEVEL SECURITY`);
       const [{ n: withheld }] = await tx<{ n: number }[]>`select count(*)::int as n from makeup_credit_withheld`;
       await tx.unsafe(`ALTER TABLE makeup_credit_withheld FORCE ROW LEVEL SECURITY`);
@@ -543,34 +545,39 @@ describe("rollback of 0078 (drizzle/down/0078_makeup_credits.sql)", () => {
       const [{ id }] = await tx<{ id: string }[]>`select id from makeup_credit where tenant_id = ${A.id} and status = 'available' limit 1`;
       await tx`update makeup_credit set status = 'cancelled', cancelled_at = now() where id = ${id}`;
       await tx.unsafe(`ALTER TABLE makeup_credit ENABLE TRIGGER makeup_credit_guard; ALTER TABLE makeup_credit FORCE ROW LEVEL SECURITY`);
-      const refused = await tx.savepoint((sp) => sp.unsafe(DOWN_0078)).then(() => "ran", (e: Error) => e.message);
+      const refused = await tx.savepoint((sp) => sp.unsafe(DOWN_0080)).then(() => "ran", (e: Error) => e.message);
       await tx.unsafe(`ALTER TABLE makeup_credit NO FORCE ROW LEVEL SECURITY`);
       await tx`delete from makeup_credit where id = ${id}`;
       await tx.unsafe(`ALTER TABLE makeup_credit FORCE ROW LEVEL SECURITY`);
-      await tx.unsafe(DOWN_0078);
+      await tx.unsafe(DOWN_0080);
       return { withheld, refused };
     });
     if (out instanceof Error) throw out;
     expect(out.withheld).toBeGreaterThan(0); // the seed's
-    expect(out.refused).toMatch(/cancelled make-up credits exist; export and remove them by hand before rolling back 0078/);
+    expect(out.refused).toMatch(/cancelled make-up credits exist; export and remove them by hand before rolling back 0080/);
   });
 
-  it("restores 0063's functions and key and 0077's lists; the up file restores 0078; ROLLBACK_0077 rolls 0078 back first and REAPPLY_0077 re-applies it", async () => {
+  it("restores 0063's functions and key and 0079's lists; the up file restores 0080; ROLLBACK_0079 and ROLLBACK_0077 roll 0080 back first and REAPPLY_0079 / REAPPLY_0077 re-apply it", async () => {
     const out = await ownerRolledBack(async (tx) => {
-      await dropAuditRowsOutside(tx, DOWN_0078);
+      await dropAuditRowsOutside(tx, DOWN_0080);
       const before = await state(tx);
-      await tx.unsafe(CLEAR_0078);
-      await tx.unsafe(DOWN_0078);
+      await tx.unsafe(CLEAR_0080);
+      await tx.unsafe(DOWN_0080);
       const down = await state(tx);
-      await tx.unsafe(UP_0078);
+      await tx.unsafe(UP_0080);
       const up = await state(tx);
-      await dropAuditRowsOutside(tx, [DOWN_0078]);
+      await dropAuditRowsOutside(tx, [DOWN_0080, DOWN_0079]);
+      await tx.unsafe(ROLLBACK_0079);
+      const at0077 = await state(tx);
+      await tx.unsafe(REAPPLY_0079);
+      const again0079 = await state(tx);
+      await dropAuditRowsOutside(tx, [DOWN_0080, DOWN_0079, DOWN_0077]);
       await tx.unsafe(ROLLBACK_0077);
       const at0075 = await state(tx);
       await tx.unsafe(REAPPLY_0077);
       const forced = await tx<{ relname: string; f: boolean }[]>`
         select relname, relforcerowsecurity as f from pg_class where relname in ('audit_log', 'makeup_credit', 'makeup_credit_withheld') order by 1`;
-      return { before, down, up, at0075, again: await state(tx), forced };
+      return { before, down, up, at0077, again0079, at0075, again: await state(tx), forced };
     });
     if (out instanceof Error) throw out;
     expect(out.before).toMatchObject({ tbl: true, fns: 6, col: 1, live_key: 1, old_key: 0, cat: "tuition", guard_cancels: true });
@@ -579,7 +586,12 @@ describe("rollback of 0078 (drizzle/down/0078_makeup_credits.sql)", () => {
     expect(out.down).toMatchObject({ tbl: false, fns: 0, col: 0, live_key: 0, old_key: 1, cat: null, guard_cancels: false });
     expect(out.down.status).not.toContain("cancelled");
     expect(out.down.actions).not.toContain("makeup_credit");
-    expect(out.down.actions).toContain("'student_report.exported'"); // 0077's list
+    expect(out.down.actions).toContain("'promotion.deleted'"); // 0079's list
+    expect(out.down.cat_promotion).toBe("promotion"); // 0079's category function
+    expect(out.at0077.tbl).toBe(false);
+    expect(out.at0077.actions).not.toContain("promotion.");
+    expect(out.at0077.actions).toContain("'student_report.exported'"); // 0077's list
+    expect(out.again0079).toEqual(out.before);
     expect(out.up).toEqual(out.before);
     expect(out.at0075.actions).not.toContain("student_report");
     expect(out.at0075.tbl).toBe(false);

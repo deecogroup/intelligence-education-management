@@ -91,7 +91,7 @@ const cell = (r: Awaited<ReturnType<typeof report>>, month: string, branchId: st
 async function oracleCash(tx: Tx, branchIds: string[]) {
   const all = await rows<{ branch_id: string; method: string; amount_vnd: string; paid_at: string; voided_at: string | null }>(
     tx,
-    sql`select branch_id, method, amount_vnd, paid_at::text as paid_at, voided_at::text as voided_at from payment where branch_id = any(${sql.raw(`array['${branchIds.join("','")}']::uuid[]`)})`,
+    sql`select branch_id, method, amount_vnd, to_char(paid_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as paid_at, voided_at::text as voided_at from payment where branch_id = any(${sql.raw(`array['${branchIds.join("','")}']::uuid[]`)})`,
   );
   const out = new Map<string, { total: number; count: number }>();
   for (const p of all) {

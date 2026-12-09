@@ -213,7 +213,7 @@ export async function listMakeupCredits(tx: Tx, ctx: PermissionContext, studentI
 /**
  * Grants a make-up credit as an exception for an `absent` mark (AC4): owner or branch manager of
  * the mark's branch, with a reason of 1 to 500 characters. The limit is not applied (defaults row
- * 192). An excused mark earns an excused credit, never an exception (`makeup.not_absent`). An absence whose make-up period is over is refused (`makeup.expired`).
+ * 197). An excused mark earns an excused credit, never an exception (`makeup.not_absent`). An absence whose make-up period is over is refused (`makeup.expired`).
  */
 export async function grantMakeupException(deps: MakeupDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ creditId: string }>> {
   authorize(ctx, "write", "makeup_credits", null, entity());

@@ -557,7 +557,7 @@ export const TENANT_SETTINGS = {
     nullable: false,
     default: 1,
   },
-  /** Defaults row 5: an excused absence earns a make-up credit (app_makeup_credit_for_excused, 0078). */
+  /** Defaults row 5: an excused absence earns a make-up credit (app_makeup_credit_for_excused, 0080). */
   "makeup.credit_for_excused": {
     kind: "boolean",
     group: "student_care",
@@ -568,7 +568,7 @@ export const TENANT_SETTINGS = {
     db: "sql",
     default: true,
   },
-  /** Defaults row 5: days a make-up credit stays usable after the missed session's local date (app_makeup_credit_valid_days, 0078; defaults row 189); null = no expiry (value not given in row 5). */
+  /** Defaults row 5: days a make-up credit stays usable after the missed session's local date (app_makeup_credit_valid_days, 0080; defaults row 194); null = no expiry (value not given in row 5). */
   "makeup.credit_valid_days": {
     kind: "integer",
     unit: "days",
@@ -583,7 +583,7 @@ export const TENANT_SETTINGS = {
     nullable: true,
     default: null,
   },
-  /** Defaults row 5: most unused (available or scheduled) make-up credits per enrolment (app_makeup_max_credits_held, 0078); null = no limit (value not given in row 5). */
+  /** Defaults row 5: most unused (available or scheduled) make-up credits per enrolment (app_makeup_max_credits_held, 0080); null = no limit (value not given in row 5). */
   "makeup.max_credits_held": {
     kind: "integer",
     unit: "count",
@@ -701,6 +701,21 @@ export const TENANT_SETTINGS = {
     usedBy: [117],
     db: "sql",
     default: false,
+  },
+  /**
+   * Defaults row 189 (#164): which enrolments count toward the enrolment target on the sales dashboard:
+   * new ones and renewals, or new ones only. Read by the dashboard service; the database does not.
+   */
+  "sales.enrolment_target_counts": {
+    kind: "enum",
+    group: "sales",
+    defaultsRow: 189,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [164],
+    db: null,
+    options: ["new_and_renewal", "new_only"],
+    default: "new_and_renewal",
   },
   /**
    * Defaults row 36 (#151 AC4): salespeople may read the commission rules of their branches

@@ -1,4 +1,4 @@
--- Rollback of 0078_makeup_credits (#125). Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0080_makeup_credits (#125). Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while audit_log holds a make-up credit entry (makeup_credit.*) or a credit is
 -- `cancelled` (0063's status check cannot hold it): student-care and audit history is never
 -- deleted or rewritten by a rollback (export and remove them by hand, an owner decision, first).
@@ -10,7 +10,7 @@
 -- restores verbatim from 0063 app_makeup_credit_transition_ok, makeup_credit_guard,
 -- attendance_makeup_credit_guard, the status check and the unique key on (tenant, enrolment,
 -- missed session); drops makeup_credit.cancelled_at, its check and the expiry index; and restores
--- 0077's app_audit_action_category and audit action list verbatim. Credits created by 0078's
+-- 0079's app_audit_action_category and audit action list verbatim. Credits created by 0080's
 -- definer stay (they are valid 0063 rows). Deploy the previous app first: saveAttendance calls
 -- app_makeup_credit_sync_marks.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
@@ -19,10 +19,10 @@ ALTER TABLE "makeup_credit" NO FORCE ROW LEVEL SECURITY;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "audit_log" WHERE "action" LIKE 'makeup\_credit.%') THEN
-    RAISE EXCEPTION 'audit_log has make-up credit entries; remove them by hand before rolling back 0078';
+    RAISE EXCEPTION 'audit_log has make-up credit entries; remove them by hand before rolling back 0080';
   END IF;
   IF EXISTS (SELECT 1 FROM "makeup_credit" WHERE "status" = 'cancelled') THEN
-    RAISE EXCEPTION 'cancelled make-up credits exist; export and remove them by hand before rolling back 0078';
+    RAISE EXCEPTION 'cancelled make-up credits exist; export and remove them by hand before rolling back 0080';
   END IF;
 END $$;
 ALTER TABLE "makeup_credit" FORCE ROW LEVEL SECURITY;
@@ -184,7 +184,7 @@ ALTER TABLE "makeup_credit" DROP CONSTRAINT "makeup_credit_status_check";
 ALTER TABLE "makeup_credit" ADD CONSTRAINT "makeup_credit_status_check" CHECK ("makeup_credit"."status" in ('available', 'scheduled', 'used', 'expired'));
 ALTER TABLE "makeup_credit" DROP COLUMN "cancelled_at";
 
--- 0077's category function, verbatim.
+-- 0079's category function, verbatim.
 CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
   LANGUAGE sql IMMUTABLE PARALLEL SAFE
   AS $$ SELECT CASE
@@ -203,8 +203,11 @@ CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
                              'commission_statement.approved', 'commission_statement.exported',
                              'sales_target.set', 'sales_target.cleared')
              THEN 'commission'
+           WHEN p_action IN ('promotion.created', 'promotion.updated', 'promotion.activated',
+                             'promotion.withdrawn', 'promotion.deleted')
+             THEN 'promotion'
          END $$;
 
--- 0077's action list, verbatim.
+-- 0079's action list, verbatim.
 ALTER TABLE "audit_log" DROP CONSTRAINT "audit_log_action_check";
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'sales_target.set', 'sales_target.cleared', 'student_report.list_viewed', 'student_report.exported'));
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'sales_target.set', 'sales_target.cleared', 'student_report.list_viewed', 'student_report.exported', 'promotion.created', 'promotion.updated', 'promotion.activated', 'promotion.withdrawn', 'promotion.deleted'));

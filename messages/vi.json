@@ -81,6 +81,7 @@
         "commissionUnassigned": "Khoản thu chưa có tư vấn viên",
         "commissionStatements": "Bảng hoa hồng",
         "commissionApprovals": "Duyệt bảng hoa hồng",
+        "salesDashboard": "Tổng quan bán hàng",
         "salesTargets": "Chỉ tiêu bán hàng",
         "tuitionOverdue": "Danh sách quá hạn",
         "tuitionTasks": "Việc cần làm",
@@ -820,6 +821,10 @@
       "assignee_unchanged": "Học viên đã có người phụ trách này. Vui lòng tải lại trang để xem thông tin mới nhất.",
       "no_active_sales": "Chi nhánh này chưa có tư vấn viên đang làm việc để chia lượt. Vui lòng chọn người phụ trách."
     },
+    "sales_dashboard": {
+      "month_invalid": "Tháng không hợp lệ. Vui lòng chọn tháng từ danh sách.",
+      "sales_user_invalid": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn."
+    },
     "sales_target": {
       "month_invalid": "Tháng không hợp lệ. Chỉ đặt được chỉ tiêu từ tháng 01/2020 đến 24 tháng sau tháng hiện tại.",
       "figures_required": "Vui lòng nhập ít nhất một chỉ tiêu: doanh số hoặc số ghi danh. Muốn bỏ chỉ tiêu, hãy chọn Xóa chỉ tiêu.",
@@ -850,6 +855,19 @@
       "salesperson_not_eligible": "Người này không thể phụ trách gia hạn ở chi nhánh này. Vui lòng chọn người khác.",
       "rule_trigger_required": "Vui lòng nhập điều kiện đến hạn gia hạn: số ngày trước ngày kết thúc (khóa tính theo tháng) hoặc số buổi còn lại (khóa tính theo buổi).",
       "course_not_offered": "Khóa học chưa mở tại chi nhánh đã chọn."
+    },
+    "promotion": {
+      "percent_over": "Phần trăm giảm phải từ 0,01 đến 100.",
+      "dates_invalid": "Ngày kết thúc không được trước ngày bắt đầu. Vui lòng chọn lại ngày kết thúc.",
+      "courses_required": "Vui lòng chọn ít nhất một khóa học, hoặc chọn tất cả khóa học.",
+      "branches_required": "Vui lòng chọn ít nhất một chi nhánh, hoặc chọn tất cả chi nhánh.",
+      "amount_over_fee": "Số tiền giảm lớn hơn học phí niêm yết của khóa học áp dụng. Vui lòng giảm số tiền hoặc bỏ khóa học đó khỏi ưu đãi.",
+      "usage_below_used": "Giới hạn lượt dùng không được thấp hơn số lượt đã dùng. Vui lòng nhập số lớn hơn hoặc để trống.",
+      "in_use": "Ưu đãi này đã được dùng cho học viên nên không xóa được. Vui lòng chọn ngừng áp dụng thay vì xóa.",
+      "not_editable": "Ưu đãi này không sửa được nữa. Vui lòng tạo ưu đãi mới.",
+      "status_unchanged": "Ưu đãi đã thay đổi trạng thái trước đó. Vui lòng tải lại trang để xem mới nhất.",
+      "ended_before_today": "Ngày kết thúc của ưu đãi đã qua. Vui lòng sửa ngày kết thúc trước khi kích hoạt.",
+      "amount_over_fee_named": "Số tiền giảm lớn hơn học phí niêm yết của khóa học “{course}” tại {branch}. Vui lòng giảm số tiền hoặc bỏ khóa học hoặc chi nhánh đó khỏi ưu đãi."
     }
   },
   "messageTemplates": {
@@ -2840,6 +2858,14 @@
       "targets_branch_manager_edit": {
         "label": "Quản lý chi nhánh đặt chỉ tiêu",
         "help": "Khi bật, quản lý chi nhánh được đặt chỉ tiêu hằng tháng cho tư vấn viên của chi nhánh mình. Khi tắt, chỉ chủ trung tâm đặt chỉ tiêu."
+      },
+      "enrolment_target_counts": {
+        "label": "Ghi danh tính vào chỉ tiêu",
+        "help": "Chọn loại ghi danh được tính vào chỉ tiêu ghi danh trên trang Tổng quan bán hàng. Mỗi ghi danh được tính vào tháng có khoản thanh toán đầu tiên.",
+        "options": {
+          "new_and_renewal": "Ghi danh mới và gia hạn",
+          "new_only": "Chỉ ghi danh mới"
+        }
       }
     },
     "commission": {
@@ -3369,6 +3395,101 @@
       "description": "Chi nhánh này chưa có tư vấn viên hoặc quản lý đang làm việc để đặt chỉ tiêu.",
       "mineTitle": "Chưa có chỉ tiêu",
       "mineDescription": "Bạn chưa có chỉ tiêu trong tháng này."
+    }
+  },
+  "salesDashboard": {
+    "title": "Tổng quan bán hàng",
+    "titleMine": "Tổng quan bán hàng của tôi",
+    "intro": "Doanh số, ghi danh, quy trình tư vấn và tỷ lệ chuyển đổi của từng tư vấn viên so với chỉ tiêu trong tháng. Doanh số là số tiền tính hoa hồng, giống bảng hoa hồng.",
+    "introMine": "Doanh số và ghi danh của bạn so với chỉ tiêu trong tháng, cùng quy trình tư vấn, tỷ lệ chuyển đổi và thứ hạng.",
+    "monthOption": "Tháng {month}/{year}",
+    "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
+    "salesProblem": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn.",
+    "pending": "Số liệu cập nhật sau khoảng 5 phút",
+    "filters": {
+      "label": "Bộ lọc tổng quan bán hàng",
+      "month": "Tháng",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "person": "Tư vấn viên",
+      "personAny": "Cả chi nhánh",
+      "apply": "Xem"
+    },
+    "cards": {
+      "revenue": "Doanh số",
+      "revenueOf": "Doanh số của {name}",
+      "enrolments": "Ghi danh",
+      "enrolmentsOf": "Ghi danh của {name}",
+      "target": "Chỉ tiêu: {value}",
+      "noTarget": "Chưa đặt chỉ tiêu",
+      "setTarget": "Đặt chỉ tiêu",
+      "progress": "Tiến độ {percent}%",
+      "progressNone": "Tiến độ —",
+      "enrolmentCount": "{count} ghi danh",
+      "countedNote": "Chỉ tính ghi danh mới",
+      "countedBoth": "Tính cả ghi danh mới và gia hạn"
+    },
+    "kinds": {
+      "title": "Ghi danh mới và gia hạn",
+      "titleOf": "Ghi danh mới và gia hạn của {name}",
+      "new": "Ghi danh mới",
+      "renewal": "Gia hạn",
+      "enrolments": "{count} ghi danh"
+    },
+    "pipeline": {
+      "title": "Quy trình tư vấn",
+      "note": "Các giai đoạn đang tư vấn: số hiện tại. Đã ghi danh và Không ghi danh: chỉ tính trong tháng đã chọn.",
+      "unassigned": "Chưa giao",
+      "stageCount": "{stage}: {count}",
+      "empty": {
+        "title": "Chưa có học viên tiềm năng nào được giao",
+        "titleTeam": "Chưa có học viên tiềm năng nào trong chi nhánh",
+        "description": "Học viên tiềm năng được giao cho bạn sẽ hiện ở đây."
+      }
+    },
+    "conversion": {
+      "title": "Tỷ lệ chuyển đổi theo nguồn",
+      "note": "Tính trên học viên tiềm năng mới tạo trong tháng: số đã ghi danh trên tổng số.",
+      "unknownSource": "Không rõ nguồn",
+      "row": "{enrolled}/{leads} · {percent}%",
+      "rowNone": "{enrolled}/{leads} · —",
+      "total": "Tổng cộng",
+      "empty": "Không có học viên tiềm năng mới trong tháng"
+    },
+    "leaderboard": {
+      "title": "Bảng xếp hạng",
+      "you": "Bạn",
+      "rank": "Hạng {rank}",
+      "notRanked": "Bạn chưa có doanh số trong tháng này",
+      "empty": "Chưa có ai có doanh số trong tháng này"
+    },
+    "team": {
+      "title": "Từng tư vấn viên",
+      "label": "Bảng tư vấn viên",
+      "columns": {
+        "person": "Tư vấn viên",
+        "revenue": "Doanh số",
+        "revenueTarget": "Chỉ tiêu doanh số",
+        "progress": "Tiến độ",
+        "enrolments": "Ghi danh",
+        "enrolmentTarget": "Chỉ tiêu ghi danh",
+        "new": "Ghi danh mới",
+        "renewal": "Gia hạn",
+        "open": "Đang tư vấn",
+        "conversion": "Tỷ lệ chuyển đổi",
+        "rank": "Hạng"
+      },
+      "notCurrent": "Đã nghỉ / không còn ở chi nhánh",
+      "notRanked": "Chưa có doanh số",
+      "notSet": "—",
+      "focusTitle": "Tư vấn viên: {name}",
+      "back": "Xem cả chi nhánh"
+    },
+    "empty": {
+      "mineTitle": "Chưa có số liệu bán hàng tháng này",
+      "mineDescription": "Số liệu hiện ở đây khi bạn có chỉ tiêu, doanh số hoặc học viên tiềm năng.",
+      "title": "Chi nhánh chưa có số liệu bán hàng trong tháng này",
+      "description": "Số liệu hiện ở đây khi chi nhánh có chỉ tiêu, doanh số hoặc học viên tiềm năng."
     }
   },
   "commissionStatements": {
@@ -4353,6 +4474,112 @@
       },
       "count": "{count} khoản thu"
     }
+  },
+  "promotions": {
+    "title": "Ưu đãi",
+    "intro": "Tạo ưu đãi giảm theo phần trăm hoặc giảm số tiền cho từng khóa học, chi nhánh và thời gian. Ưu đãi tự hết hiệu lực khi qua ngày kết thúc hoặc hết lượt dùng, không cần thao tác gì thêm.",
+    "introManager": "Bạn soạn bản nháp ưu đãi cho chi nhánh của mình. Bản nháp chưa có hiệu lực cho đến khi chủ trung tâm kích hoạt.",
+    "introReadOnly": "Các ưu đãi đang áp dụng tại chi nhánh của bạn. Chỉ xem, không sửa được.",
+    "introAccountant": "Các ưu đãi tại chi nhánh của bạn. Chỉ xem, không sửa được.",
+    "add": "Thêm ưu đãi",
+    "addDraft": "Soạn bản nháp",
+    "addTitle": "Thêm ưu đãi",
+    "editTitle": "Sửa ưu đãi",
+    "addIntro": "Nhập các thông tin của ưu đãi. Ưu đãi có thể lưu thành bản nháp hoặc kích hoạt ngay.",
+    "addIntroManager": "Ưu đãi được lưu thành bản nháp cho chi nhánh của bạn. Chủ trung tâm sẽ xem và kích hoạt.",
+    "filters": {
+      "label": "Lọc ưu đãi",
+      "all": "Tất cả"
+    },
+    "states": {
+      "active": "Đang áp dụng",
+      "scheduled": "Sắp áp dụng",
+      "draft": "Bản nháp",
+      "expired": "Hết hạn",
+      "used_up": "Hết lượt dùng",
+      "withdrawn": "Đã ngừng áp dụng"
+    },
+    "columns": {
+      "name": "Tên ưu đãi",
+      "discount": "Mức giảm",
+      "courses": "Khóa học",
+      "branches": "Chi nhánh",
+      "period": "Thời gian",
+      "used": "Đã dùng",
+      "combinable": "Cộng dồn",
+      "state": "Trạng thái",
+      "actions": "Thao tác"
+    },
+    "percentOff": "Giảm {percent}%",
+    "amountOff": "Giảm {amount}",
+    "allCourses": "Tất cả khóa học",
+    "allBranches": "Tất cả chi nhánh",
+    "periodFrom": "Từ {date}",
+    "periodTo": "đến {date}",
+    "noEnd": "Không giới hạn",
+    "usedWithLimit": "{used} / {limit}",
+    "usedNoLimit": "{used}",
+    "combinableYes": "Được cộng dồn",
+    "combinableNo": "Không cộng dồn",
+    "kinds": {
+      "sibling": "Ưu đãi anh chị em",
+      "early_renewal": "Ưu đãi gia hạn sớm"
+    },
+    "empty": {
+      "title": "Chưa có ưu đãi nào",
+      "description": "Bấm “Thêm ưu đãi” để tạo ưu đãi đầu tiên.",
+      "descriptionReadOnly": "Hiện chưa có ưu đãi nào áp dụng tại chi nhánh của bạn.",
+      "filtered": "Không có ưu đãi nào ở trạng thái này."
+    },
+    "form": {
+      "name": "Tên ưu đãi",
+      "nameHint": "Ví dụ: Ưu đãi đăng ký sớm (mẫu)",
+      "type": "Loại giảm",
+      "percent": "Phần trăm giảm (%)",
+      "percentHint": "Từ 0,01 đến 100, tối đa hai chữ số thập phân.",
+      "amount": "Số tiền giảm (₫)",
+      "amountHint": "Không được lớn hơn học phí niêm yết của khóa học áp dụng.",
+      "courses": "Khóa học",
+      "allCourses": "Tất cả khóa học (kể cả khóa mở sau này)",
+      "chooseCourses": "Chọn khóa học",
+      "branches": "Chi nhánh",
+      "allBranches": "Tất cả chi nhánh hiện có",
+      "allBranchesHint": "Chi nhánh mở sau này không tự thêm vào ưu đãi.",
+      "chooseBranches": "Chọn chi nhánh",
+      "validFrom": "Từ ngày",
+      "validTo": "Đến ngày",
+      "validToHint": "Để trống nếu không có ngày kết thúc. Ngày kết thúc được tính hết ngày đó.",
+      "combinable": "Được cộng dồn với ưu đãi khác",
+      "combinableHint": "Ưu đãi chỉ cộng dồn với ưu đãi khác khi được đánh dấu.",
+      "usageLimit": "Giới hạn lượt dùng",
+      "usageLimitHint": "Để trống nếu không giới hạn. Hết lượt, ưu đãi tự ngừng áp dụng.",
+      "saveDraft": "Lưu bản nháp",
+      "saveActive": "Lưu và kích hoạt",
+      "saveChanges": "Lưu thay đổi",
+      "saveDraftManager": "Lưu bản nháp"
+    },
+    "edit": "Sửa",
+    "activate": "Kích hoạt",
+    "withdraw": "Ngừng áp dụng",
+    "delete": "Xóa",
+    "created": "Đã lưu ưu đãi.",
+    "updated": "Đã lưu thay đổi.",
+    "activated": "Đã kích hoạt ưu đãi.",
+    "withdrawn": "Đã ngừng áp dụng ưu đãi.",
+    "deleted": "Đã xóa ưu đãi.",
+    "confirm": {
+      "activateTitle": "Kích hoạt ưu đãi?",
+      "activateBody": "Từ ngày bắt đầu, nhân viên có thể áp dụng ưu đãi “{name}” cho học viên.",
+      "withdrawTitle": "Ngừng áp dụng ưu đãi?",
+      "withdrawBody": "Ưu đãi “{name}” sẽ không còn xuất hiện khi tính học phí. Các học viên đã được giảm không bị thay đổi.",
+      "deleteTitle": "Xóa ưu đãi?",
+      "deleteBody": "Ưu đãi “{name}” sẽ bị xóa. Chưa có học viên nào dùng ưu đãi này.",
+      "deleteUsed": "Ưu đãi này đã được dùng nên không xóa được. Hãy chọn Ngừng áp dụng.",
+      "cancel": "Hủy",
+      "working": "Đang xử lý…"
+    },
+    "percentType": "Giảm theo phần trăm",
+    "amountType": "Giảm số tiền"
   },
   "makeupCredits": {
     "title": "Lượt học bù",

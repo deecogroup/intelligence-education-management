@@ -64,6 +64,9 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `leaderboard` | Bảng xếp hạng | | |
 | `conversionRate` | Tỷ lệ chuyển đổi | | |
 | `creditedTo` | Tư vấn viên ghi nhận | | Who gets credit for an enrolment. |
+| `salesDashboard` | Tổng quan bán hàng | Dashboard bán hàng | Screen name (issue #164); for one person: "Tổng quan bán hàng của tôi". Sales see only their own amounts; the leaderboard shows rank and name, never another person's amount. |
+| `rank` | Hạng | Vị trí, top | "Hạng 2", on one line. |
+| `enrolmentTargetCounts` | Ghi danh tính vào chỉ tiêu | | Setting `sales.enrolment_target_counts`: "Ghi danh mới và gia hạn" or "Chỉ ghi danh mới". An enrolment counts in the month of its first payment. |
 
 **Lead source** (`leadSource`, `leads.sources.*`). The list is a tenant setting; these are the default system labels.
 
@@ -349,6 +352,12 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `referralReward` | Quà giới thiệu | Thưởng giới thiệu | Can be a discount or a gift. |
 | `priceCalculator` | Tính học phí | | Screen name. |
 | `usageLimit` | Giới hạn lượt dùng | | |
+| `timesUsed` | Đã dùng | | Number of uses of a promotion, shown with the limit: "3 / 10", or "3" without a limit (#110). |
+| `validFrom` / `validTo` | Từ ngày / Đến ngày | | Inclusive calendar days in the center's time zone; an empty end date shows "Không giới hạn" (#110). |
+| `activatePromotion` | Kích hoạt | Duyệt | Owner only. A draft promotion has no effect until the owner activates it (#110). |
+| `withdrawPromotion` | Ngừng áp dụng | Xóa | Owner only; the promotion stays for history. Same word as ending a commission rule (#110). |
+
+**Promotion state** (`promotionState`, #110): `active` Đang áp dụng · `scheduled` Sắp áp dụng · `draft` Bản nháp · `expired` Hết hạn · `used_up` Hết lượt dùng · `withdrawn` Đã ngừng áp dụng. Expiry and running out of uses happen by themselves; nobody has to switch a promotion off.
 
 ## 9. Teachers, leave and pay
 

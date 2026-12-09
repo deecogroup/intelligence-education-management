@@ -327,7 +327,7 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
-  it("makeup.credit_for_excused, makeup.credit_valid_days and makeup.max_credits_held (0078)", async () => {
+  it("makeup.credit_for_excused, makeup.credit_valid_days and makeup.max_credits_held (0080)", async () => {
     agree(
       await probe(
         "makeup.credit_for_excused",

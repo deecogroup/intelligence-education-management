@@ -76,20 +76,20 @@ test("staff shell: sidebar on desktop, menu on phone", async ({ page, baseURL },
     const sheet = page.getByRole("dialog");
     await expect(sheet.getByRole("combobox", { name: "Chi nhánh" })).toHaveText("Tất cả chi nhánh");
     await attachScreenshot(page, info, "staff-menu");
-    await sheet.getByRole("link", { name: "Ưu đãi", exact: true }).click();
-    await expect(page).toHaveURL(/\/staff\/promotions$/);
+    await sheet.getByRole("link", { name: "Ghi danh", exact: true }).click();
+    await expect(page).toHaveURL(/\/staff\/enrolments$/);
     await expect(page.getByRole("dialog")).toBeHidden();
   } else {
     const sidebar = page.getByTestId("staff-sidebar");
     await expect(sidebar).toBeVisible();
     await expect(menuButton).toBeHidden();
     await expect(sidebar.getByRole("combobox", { name: "Chi nhánh" })).toHaveText("Tất cả chi nhánh");
-    await expect(sidebar.getByRole("link", { name: "Tổng quan" })).toHaveAttribute("aria-current", "page");
+    await expect(sidebar.getByRole("link", { name: "Tổng quan", exact: true })).toHaveAttribute("aria-current", "page");
     await attachScreenshot(page, info, "staff");
-    await sidebar.getByRole("link", { name: "Ưu đãi", exact: true }).click();
-    await expect(page).toHaveURL(/\/staff\/promotions$/);
+    await sidebar.getByRole("link", { name: "Ghi danh", exact: true }).click();
+    await expect(page).toHaveURL(/\/staff\/enrolments$/);
   }
-  await expect(page.getByRole("heading", { level: 1, name: "Ưu đãi" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Ghi danh" })).toBeVisible();
   // Previous routes stay mounted but hidden (cacheComponents), so match the visible one.
   await expect(page.getByText("Tính năng đang được xây dựng").filter({ visible: true })).toBeVisible();
 

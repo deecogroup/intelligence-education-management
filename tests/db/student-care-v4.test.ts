@@ -986,13 +986,13 @@ describe("each missed session counts once, whatever happens to its mark or sessi
     expect(r.cancelled.earned).toBe(r.expired.earned - 1);
   });
 
-  it("a mark with a booked credit cannot be changed or deleted, also by the session's teacher; unbooked, a correction cancels it (0078)", async () => {
+  it("a mark with a booked credit cannot be changed or deleted, also by the session's teacher; unbooked, a correction cancels it (0080)", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const [m] = await freshMarks(tx, 1, true);
       await tx.execute(sql`update attendance set status = 'excused' where id = ${m.id}`);
       const credit = await addCredit(tx, m, "excused");
       const out: Record<string, unknown> = {};
-      // Available: deleting the mark is refused (0063); a status change would cancel it (0078, below).
+      // Available: deleting the mark is refused (0063); a status change would cancel it (0080, below).
       const f0 = await attempt(tx, sql`delete from attendance where id = ${m.id}`);
       out.deleteAvailable = f0 === "ok" ? "ok" : f0.constraint;
       const slot = await one<{ id: string }>(

@@ -185,7 +185,8 @@ describe("payment import in the database", () => {
       const result = await commitImport(d, accountant, { jobId }, labels);
       const pays = await rows<{ amount: number; method: string; external_receipt_number: string | null; note: string | null; import_job_id: string; paid_at: string }>(
         tx,
-        sql`select amount_vnd::int as amount, method, external_receipt_number, note, import_job_id, paid_at::text from payment where import_job_id = ${jobId}`,
+        sql`select amount_vnd::int as amount, method, external_receipt_number, note, import_job_id,
+               to_char(paid_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as paid_at from payment where import_job_id = ${jobId}`,
       );
       const receipts = await rows(tx, sql`select 1 from receipt r join payment p on p.id = r.payment_id where p.import_job_id = ${jobId}`);
       const accruals = await rows(tx, sql`select 1 from commission_accrual_job a join payment p on p.id = a.payment_id where p.import_job_id = ${jobId}`);
