@@ -71,7 +71,7 @@ async function ApprovalsContent() {
                     <TableCell className="text-right tabular-nums">{s.lineCount}</TableCell>
                     <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">{formatVnd(s.totalVnd)}</TableCell>
                     <TableCell className="text-right">
-                      <Link href={`/staff/commission/statements/${s.id}`} className="text-primary underline-offset-4 hover:underline" data-testid="approvals-link">
+                      <Link href={`/staff/commission/statements/${s.id}`} className="whitespace-nowrap text-primary underline-offset-4 hover:underline" data-testid="approvals-link">
                         {t("approvals.view")}
                       </Link>
                     </TableCell>

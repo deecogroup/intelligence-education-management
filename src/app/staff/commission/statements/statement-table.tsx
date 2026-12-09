@@ -56,7 +56,7 @@ export function StatementTable({ statements, showSales, showBranch, showTotals }
                   {formatVnd(s.totalVnd)}
                 </TableCell>
                 <TableCell className="text-right">
-                  <Link href={href(s)} className="text-primary underline-offset-4 hover:underline" data-testid="statement-link">
+                  <Link href={href(s)} className="whitespace-nowrap text-primary underline-offset-4 hover:underline" data-testid="statement-link">
                     {t("list.view")}
                   </Link>
                 </TableCell>

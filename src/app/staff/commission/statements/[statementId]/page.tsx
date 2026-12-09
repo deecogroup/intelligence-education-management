@@ -59,7 +59,7 @@ async function StatementContent({ params }: Pick<PageProps<"/staff/commission/st
     return t("detail.tier.hidden");
   })();
   const fields: [string, React.ReactNode][] = [
-    [t("detail.fields.month"), month],
+    [t("detail.fields.month"), t("monthOption", { month: s.month.slice(5), year: s.month.slice(0, 4) })],
     [t("detail.fields.branch"), s.branchName],
     [t("detail.fields.salesperson"), s.salesName],
     [t("detail.fields.status"), <StatementStatus key="status" status={s.status} />],
@@ -170,7 +170,7 @@ async function StatementContent({ params }: Pick<PageProps<"/staff/commission/st
                         {formatDate(l.earnedOn)}
                         {l.carriedOver ? <div className="text-xs text-muted-foreground" data-testid="statement-carried-over">{t("detail.carriedOver")}</div> : null}
                       </TableCell>
-                      <TableCell>{t(`kinds.${l.kind}`)}</TableCell>
+                      <TableCell className="whitespace-nowrap">{t(`kinds.${l.kind}`)}</TableCell>
                       <TableCell className="font-medium">{studentName(l)}</TableCell>
                       <TableCell>{l.courseName}</TableCell>
                       <TableCell className="whitespace-nowrap">{l.receiptNumber ?? t("detail.none")}</TableCell>

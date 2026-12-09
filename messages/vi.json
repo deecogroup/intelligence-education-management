@@ -810,13 +810,13 @@
     "commission_statement": {
       "not_found": "Không tìm thấy bảng hoa hồng này.",
       "month_future": "Tháng này chưa bắt đầu nên chưa có bảng hoa hồng.",
-      "earlier_draft": "Một tháng trước của chi nhánh vẫn còn bản nháp. Vui lòng duyệt hoặc hủy bản nháp đó trước.",
+      "earlier_draft": "Chi nhánh còn bảng nháp của tháng trước. Vui lòng duyệt hoặc hủy bản nháp đó trước.",
       "month_open": "Chỉ duyệt được bảng hoa hồng sau khi hết tháng.",
       "tier_stale": "Thưởng bậc đã thay đổi kể từ lần tạo bảng. Vui lòng tạo lại bảng rồi duyệt.",
       "locked": "Bảng hoa hồng này đã được duyệt và bị khóa.",
       "stale": "Bảng hoa hồng vừa được thay đổi. Vui lòng tải lại trang.",
-      "format_invalid": "Định dạng tệp không hợp lệ. Vui lòng chọn Excel hoặc PDF.",
-      "export_too_large": "Tháng này có quá nhiều dòng để xuất một tệp. Vui lòng xuất từng bảng."
+      "format_invalid": "Định dạng file không hợp lệ. Vui lòng chọn Excel hoặc PDF.",
+      "export_too_large": "Tháng này có quá nhiều dòng để xuất vào một file. Vui lòng xuất từng bảng."
     }
   },
   "messageTemplates": {
@@ -3417,7 +3417,7 @@
         "month": "Tháng",
         "status": "Trạng thái",
         "approvedBy": "Người duyệt",
-        "approvedAt": "Ngày duyệt",
+        "approvedAt": "Duyệt lúc",
         "lineCount": "Số dòng",
         "revenue": "Số tiền tính hoa hồng",
         "linesTotal": "Hoa hồng các dòng",
@@ -3431,9 +3431,9 @@
         "course": "Khóa học",
         "receipt": "Số phiếu thu",
         "enrolmentKind": "Mới/Gia hạn",
-        "base": "Tiền tính hoa hồng",
+        "base": "Số tiền tính",
         "rate": "Tỷ lệ",
-        "fixed": "Tiền cố định",
+        "fixed": "Số tiền cố định",
         "amount": "Hoa hồng",
         "carriedOver": "Chuyển từ tháng trước",
         "salesperson": "Tư vấn viên",
@@ -3922,7 +3922,7 @@
       "base": "Số tiền tính hoa hồng",
       "lines": "Số dòng"
     },
-    "pending": "Có {count} khoản thu hoặc hoàn tiền đang được tính hoa hồng. Số liệu sẽ cập nhật trong khoảng 5 phút.",
+    "pending": "Có {count} khoản thu hoặc hoàn học phí đang được tính hoa hồng. Số liệu sẽ cập nhật trong khoảng 5 phút.",
     "kinds": {
       "payment": "Thu tiền",
       "payment_void": "Hủy thanh toán",
@@ -3930,7 +3930,7 @@
     },
     "enrolmentKinds": {
       "new": "Ghi danh mới",
-      "renewal": "Tái ghi danh"
+      "renewal": "Gia hạn"
     },
     "columns": {
       "date": "Ngày",
