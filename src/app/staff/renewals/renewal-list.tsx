@@ -151,7 +151,7 @@ export function RenewalTable({ items, view }: { items: RenewalRow[]; view: Renew
               <TableCell className="whitespace-normal">
                 <SalespersonCell row={row} />
               </TableCell>
-              <TableCell className="max-w-56 whitespace-normal" data-testid="renewal-last-contact">
+              <TableCell className="max-w-56 min-w-28 whitespace-normal" data-testid="renewal-last-contact">
                 {lastContact(row) ? (
                   <>
                     <span className="block text-sm">{lastContact(row)}</span>
