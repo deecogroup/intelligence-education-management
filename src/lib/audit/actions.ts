@@ -355,6 +355,17 @@ export const AUDIT_ACTIONS = [
   "follow_up_task.updated",
   /** The system closed a task (no longer overdue, #118 AC5). Entity = the `follow_up_task`. Tuition. */
   "follow_up_task.closed",
+  // Commission rules (#151, migration 0057). Entity = the `commission_rule`, branch = the rule's
+  // branch (one row per branch, so the branch rule of the commission family applies). Metadata:
+  // kind, filters, rate or amount, threshold and months; ids, enums, dates and VND only.
+  // Commission: read by the owner, branch managers and accountants of the branch, never by sales,
+  // HR, teachers, the portal or background jobs.
+  /** The owner added a commission rule (#151 AC1, AC3: a change is a new rule from a chosen month). */
+  "commission_rule.created",
+  /** The owner set or changed a rule's end month (#151 AC3). Metadata: the old and new end month. */
+  "commission_rule.ended",
+  /** The owner deleted a rule no commission line or statement uses. Metadata: what the rule was. */
+  "commission_rule.deleted",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -384,7 +395,7 @@ export type AuditRestrictedCategory = (typeof AUDIT_RESTRICTED_CATEGORIES)[numbe
  * tests/db/audit-restricted.test.ts fails until both lists agree, and
  * src/lib/audit/actions.test.ts fails when an action's metadata has a money key (`...Vnd`)
  * but the action is not listed here. Adding an action here needs a migration (architect).
- * No pay or commission action exists yet.
+ * Commission (migration 0057): owner, branch manager and accountant of the entry's branch.
  */
 export const AUDIT_RESTRICTED_ACTIONS = {
   "course.fee_changed": "tuition",
@@ -402,6 +413,9 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "follow_up_task.created": "tuition",
   "follow_up_task.updated": "tuition",
   "follow_up_task.closed": "tuition",
+  "commission_rule.created": "commission",
+  "commission_rule.ended": "commission",
+  "commission_rule.deleted": "commission",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -443,6 +457,7 @@ export const AUDIT_ENTITY_TYPES = [
   "transfer",
   "pause",
   "follow_up_task",
+  "commission_rule",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
