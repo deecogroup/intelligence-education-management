@@ -1,10 +1,11 @@
 /**
  * Rolling back an older migration inside a test: 0090 (room bookings, #107) is the newest
- * migration (journal idx 74, after 0087_pay_and_waiting_lists; 0088 and 0089 are held by other
- * branches), so every older chain rolls it back first, as `pnpm db:rollback` would (newest first):
- * ROLLBACK_0087 (tests/db/rollback-0087.ts) runs ROLLBACK_0090 first and REAPPLY_0087 re-applies
- * REAPPLY_0090 last; every older chain goes through ROLLBACK_0087 / REAPPLY_0087. 0090 sets the
- * audit action list (0082's plus room_booking.*), redefines 0086's room_booking_guard (capacity),
+ * migration (journal idx 75, after 0089_pay_rate_pick), so every older chain rolls it back first,
+ * as `pnpm db:rollback` would (newest first): ROLLBACK_0089 (tests/db/rollback-0089.ts) runs
+ * ROLLBACK_0090 first and REAPPLY_0089 re-applies
+ * REAPPLY_0090 last; every older chain goes through ROLLBACK_0089 / REAPPLY_0089 (ROLLBACK_0087
+ * runs ROLLBACK_0089 first). 0090 sets the audit action list (0089's plus room_booking.*; the
+ * category function stays 0089's), redefines 0086's room_booking_guard (capacity),
  * revokes the app's DELETE on room_booking (dropping 0086's restrictive delete policy) and adds
  * room_booking.people_count; its down script restores all of that verbatim. It refuses while a
  * room_booking.* audit entry exists, so CLEAR_0090 removes them first (owner role, inside the

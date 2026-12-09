@@ -35,6 +35,9 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/holidays": { action: "read", resource: "holidays" },
   "/staff/teachers": { action: "read", resource: "teachers" },
   "/staff/teachers/[teacherId]/timetable": { action: "read", resource: "teacher_timetable" },
+  // Teacher pay rates (issue #141): owner, accountants, HR and branch managers of the branch; a teacher only their
+  // own (the page opened here is the teacher login's own profile); sales are refused.
+  "/staff/teachers/[teacherId]/pay-rates": { action: "read", resource: "teacher_pay" },
   "/staff/classes": { action: "read", resource: "classes" },
   "/staff/classes/[classId]": { action: "read", resource: "classes" },
   "/staff/students": { action: "read", resource: "students" },
@@ -92,6 +95,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // Teacher pages not listed here (the placeholder sections) are open to all staff.
   "/teacher": { action: "read", resource: "teacher_timetable" },
   "/teacher/timetable": { action: "read", resource: "teacher_timetable" },
+  // A teacher's own pay rates, read-only (issue #141): same permission as the staff page; sales are refused.
+  "/teacher/pay-rates": { action: "read", resource: "teacher_pay" },
   "/teacher/sessions/[sessionId]": { action: "read", resource: "teacher_timetable" },
   // Attendance (issue #41): the teacher's sheet sits with the session page; a session's
   // attendance from the class detail is read by every role with attendance (writes by role).
@@ -119,6 +124,7 @@ const TN1A_SESSION = SEED.A.records.schedule.sessions.find((s) => s.classId === 
 const DYNAMIC_FILLS: Record<string, string | string[]> = {
   // Teacher 1 (the teacher login, branches 1 and 2): the teacher's own; a branch-1 manager's.
   "/staff/teachers/[teacherId]/timetable": SEED.A.records.schedule.teachers[0].id,
+  "/staff/teachers/[teacherId]/pay-rates": SEED.A.records.schedule.teachers[0].id,
   // A session of TN1-A (teacher 1, branch 1).
   "/teacher/sessions/[sessionId]": TN1A_SESSION.id,
   "/teacher/sessions/[sessionId]/attendance": TN1A_SESSION.id,

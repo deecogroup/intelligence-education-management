@@ -6445,6 +6445,13 @@ export const inboundMessage = pgTable(
 
 export const PAY_RATE_UNITS = ["per_session", "per_hour"] as const;
 export type PayRateUnit = (typeof PAY_RATE_UNITS)[number];
+/**
+ * What a rate applies to, derived from its row (not stored): `course` (course_id set), `level`
+ * (level set), `general` (neither). The most specific wins (course > level > general, defaults
+ * row 64; app_pay_rate_pick, migration 0089). Used by the #141 screen and pay_rate.* audit metadata.
+ */
+export const PAY_RATE_SCOPES = ["course", "level", "general"] as const;
+export type PayRateScope = (typeof PAY_RATE_SCOPES)[number];
 export const PAYROLL_PERIOD_STATUSES = ["open", "in_review", "approved"] as const;
 export type PayrollPeriodStatus = (typeof PAYROLL_PERIOD_STATUSES)[number];
 export const PAY_STATEMENT_STATUSES = ["draft", "approved"] as const;
@@ -6458,9 +6465,11 @@ export type WaitingListStatus = (typeof WAITING_LIST_STATUSES)[number];
  * A teacher's pay rate at one branch, from a date (#141, spec 04 "Pay"). A center-wide rate is one
  * row per branch (ADR 0006 §2). Optionally for one course or one level (`course.level`), never
  * both; the most specific rate effective on a session's day applies (course > level > general,
- * defaults row 64), chosen by slice C. A newer rate is a new row with a later `effective_from`;
- * statement lines copy the rate, so approved statements never change. Unit, amount and date may
- * be corrected only while no line of an approved statement uses the rate (pay_rate_locked).
+ * defaults row 64), chosen by app_pay_rate_pick (migration 0089), which the #141 preview and the
+ * #142 build share. A newer rate is a new row with a later `effective_from` (there is no end date:
+ * a rate applies until a rate of the same scope starts); statement lines copy the rate, so
+ * approved statements never change. Unit, amount and date may be corrected only while no line of
+ * an approved statement uses the rate (pay_rate_locked); a rate no line uses may be deleted.
  */
 export const payRate = pgTable(
   "pay_rate",

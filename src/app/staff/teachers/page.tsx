@@ -10,7 +10,7 @@ import { TeachersView } from "./teachers-view";
 
 // Teacher profiles (issue #36). Office staff screen, desktop-first, usable at 375 px. The
 // owner, HR and branch managers see the teachers of the branches in the switcher's scope; the
-// owner, HR and the home branch's managers edit them. No pay data on this screen (AC7).
+// owner, HR and the home branch's managers edit them. No pay figures on this screen (AC7); the pay rates sit one click away (issue #141).
 export default function TeachersPage() {
   return (
     <Suspense>
@@ -57,6 +57,7 @@ async function TeachersPageContent() {
         linkableUsers={users}
         canCreate={canWrite && branches.some((b) => writable.has(b.id) && b.status === "active")}
         canViewTimetable={can(session, "read", "teacher_timetable")}
+        canViewPayRates={can(session, "read", "teacher_pay")}
       />
     </div>
   );

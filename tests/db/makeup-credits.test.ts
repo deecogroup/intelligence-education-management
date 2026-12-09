@@ -20,6 +20,7 @@ import { dropAuditRowsOutside } from "./audit-rollback";
 import { DOWN_0077, REAPPLY_0077, ROLLBACK_0077 } from "./rollback-0077";
 import { DOWN_0079, REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
 import { CLEAR_0082, DOWN_0082, UP_0082 } from "./rollback-0082";
+import { REAPPLY_0089, ROLLBACK_0089 } from "./rollback-0089";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -561,10 +562,15 @@ describe("rollback of 0082 (drizzle/down/0082_makeup_credits.sql)", () => {
     const out = await ownerRolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, DOWN_0082);
       const before = await state(tx);
+      // 0089 (#141) and 0090 (#107) rebuild the audit list (0089 also the category) after 0082:
+      // ROLLBACK_0089 rolls back 0090 then 0089 and REAPPLY_0089 re-applies both after UP_0082,
+      // newest first as `pnpm db:rollback` would (they touch no other 0082 object).
+      await tx.unsafe(ROLLBACK_0089);
       await tx.unsafe(CLEAR_0082);
       await tx.unsafe(DOWN_0082);
       const down = await state(tx);
       await tx.unsafe(UP_0082);
+      await tx.unsafe(REAPPLY_0089);
       const up = await state(tx);
       await dropAuditRowsOutside(tx, [DOWN_0082, DOWN_0079]);
       await tx.unsafe(ROLLBACK_0079);
@@ -592,11 +598,7 @@ describe("rollback of 0082 (drizzle/down/0082_makeup_credits.sql)", () => {
     expect(out.at0077.actions).not.toContain("promotion.");
     expect(out.at0077.actions).toContain("'student_report.exported'"); // 0077's list
     expect(out.again0079).toEqual(out.before);
-    // UP_0082 on its own sets 0082's action list: 0090's room_booking.* actions (a newer
-    // migration, re-applied by the chains above) are not in it. Everything else is as before.
-    expect({ ...out.up, actions: null }).toEqual({ ...out.before, actions: null });
-    expect(out.up.actions).toBe(out.before.actions.replace(/, 'room_booking\.[a-z_]+'::text/g, ""));
-    expect(out.up.actions).not.toContain("room_booking");
+    expect(out.up).toEqual(out.before);
     expect(out.at0075.actions).not.toContain("student_report");
     expect(out.at0075.tbl).toBe(false);
     expect(out.again).toEqual(out.before);

@@ -14,6 +14,7 @@ import { writeAudit } from "@/lib/audit";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0086, ROLLBACK_0086 } from "./rollback-0086";
 import { CLEAR_0087, DOWN_0087, REAPPLY_0087, ROLLBACK_0087, UP_0087 } from "./rollback-0087";
+import { CLEAR_0089, DOWN_0089, REAPPLY_0089, ROLLBACK_0089, UP_0089 } from "./rollback-0089";
 import { CLEAR_0090, DOWN_0090, REAPPLY_0090, ROLLBACK_0090, UP_0090 } from "./rollback-0090";
 
 const [A, B] = SEED_TENANTS;
@@ -314,12 +315,13 @@ describe("rollback of 0090 (drizzle/down/0090_room_bookings.sql)", () => {
   }
   const state = async (tx: postgres.TransactionSql) =>
     (
-      await tx<{ col: number; del: boolean; delPolicy: number; guard: boolean; action: boolean }[]>`
+      await tx<{ col: number; del: boolean; delPolicy: number; guard: boolean; action: boolean; payAction: boolean }[]>`
         select (select count(*)::int from information_schema.columns where table_name = 'room_booking' and column_name = 'people_count') as col,
                has_table_privilege('iem_app', 'room_booking', 'DELETE') as del,
                (select count(*)::int from pg_policies where tablename = 'room_booking' and policyname = 'room_booking_plan_delete') as "delPolicy",
                (select prosrc like '%room_booking_over_capacity%' from pg_proc where proname = 'room_booking_guard') as guard,
-               (select pg_get_constraintdef(oid) like '%room_booking.created%' from pg_constraint where conname = 'audit_log_action_check') as action`
+               (select pg_get_constraintdef(oid) like '%room_booking.created%' from pg_constraint where conname = 'audit_log_action_check') as action,
+               (select pg_get_constraintdef(oid) like '%pay_rate.created%' from pg_constraint where conname = 'audit_log_action_check') as "payAction"`
     )[0];
   const entry = (tx: postgres.TransactionSql) => tx`
     insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
@@ -352,23 +354,28 @@ describe("rollback of 0090 (drizzle/down/0090_room_bookings.sql)", () => {
       return { before, down, up, n, after };
     });
     if (out instanceof Error) throw out;
-    expect(out.before).toEqual({ col: 1, del: false, delPolicy: 0, guard: true, action: true });
-    expect(out.down).toEqual({ col: 0, del: true, delPolicy: 1, guard: false, action: false });
+    expect(out.before).toEqual({ col: 1, del: false, delPolicy: 0, guard: true, action: true, payAction: true });
+    // The down file restores 0089's audit list verbatim (pay_rate.* stay; 0090 lands after 0089).
+    expect(out.down).toEqual({ col: 0, del: true, delPolicy: 1, guard: false, action: false, payAction: true });
     expect(out.up).toEqual(out.before);
     expect(out.n).toBeGreaterThan(0); // bookings stay
     expect(out.after).toBe(out.n); // and get 1 person again
   });
 
-  it("ROLLBACK_0090 clears and rolls back; ROLLBACK_0087 / ROLLBACK_0086 roll 0090 back first and REAPPLY_0087 / REAPPLY_0086 re-apply it last", async () => {
+  it("ROLLBACK_0090 clears and rolls back; ROLLBACK_0089 / ROLLBACK_0087 / ROLLBACK_0086 roll 0090 back first and REAPPLY_0089 / REAPPLY_0087 / REAPPLY_0086 re-apply it last", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx`alter table audit_log no force row level security`;
       await entry(tx);
       await tx`alter table audit_log force row level security`;
       const before = await state(tx);
       await tx.unsafe(ROLLBACK_0090);
-      const at0087 = await state(tx);
+      const at0089 = await state(tx);
       await tx.unsafe(REAPPLY_0090);
       const again = await state(tx);
+      await tx.unsafe(ROLLBACK_0089);
+      const at0087 = await state(tx);
+      await tx.unsafe(REAPPLY_0089);
+      const again0 = await state(tx);
       await tx.unsafe(ROLLBACK_0087);
       const at0086 = await state(tx);
       await tx.unsafe(REAPPLY_0087);
@@ -376,11 +383,13 @@ describe("rollback of 0090 (drizzle/down/0090_room_bookings.sql)", () => {
       await tx.unsafe(ROLLBACK_0086);
       const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from pg_class where relname = 'room_booking'`;
       await tx.unsafe(REAPPLY_0086);
-      return { before, at0087, again, at0086, again1, n, up: await state(tx) };
+      return { before, at0089, again, at0087, again0, at0086, again1, n, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
-    expect(out.at0087).toMatchObject({ col: 0, del: true, delPolicy: 1, guard: false, action: false });
+    expect(out.at0089).toEqual({ col: 0, del: true, delPolicy: 1, guard: false, action: false, payAction: true });
     expect(out.again).toEqual(out.before);
+    expect(out.at0087).toEqual({ col: 0, del: true, delPolicy: 1, guard: false, action: false, payAction: false });
+    expect(out.again0).toEqual(out.before);
     expect(out.at0086).toMatchObject({ col: 0, del: true, delPolicy: 1, guard: false, action: false });
     expect(out.again1).toEqual(out.before);
     expect(out.n).toBe(0); // 0086's table: 0086 is rolled back too
@@ -390,8 +399,10 @@ describe("rollback of 0090 (drizzle/down/0090_room_bookings.sql)", () => {
   it("is chained newest first: ROLLBACK_0087 starts with ROLLBACK_0090 and REAPPLY_0087 ends with REAPPLY_0090", () => {
     expect(ROLLBACK_0087.startsWith(`${ROLLBACK_0090}\n`)).toBe(true);
     expect(REAPPLY_0087.endsWith(`\n${REAPPLY_0090}`)).toBe(true);
-    expect(ROLLBACK_0087).toBe(`${ROLLBACK_0090}\n${CLEAR_0087}\n${DOWN_0087}`);
-    expect(REAPPLY_0087).toBe(`${UP_0087}\n${REAPPLY_0090}`);
+    expect(ROLLBACK_0089).toBe(`${ROLLBACK_0090}\n${CLEAR_0089}\n${DOWN_0089}`);
+    expect(REAPPLY_0089).toBe(`${UP_0089}\n${REAPPLY_0090}`);
+    expect(ROLLBACK_0087).toBe(`${ROLLBACK_0089}\n${CLEAR_0087}\n${DOWN_0087}`);
+    expect(REAPPLY_0087).toBe(`${UP_0087}\n${REAPPLY_0089}`);
     expect(ROLLBACK_0086.startsWith(`${ROLLBACK_0090}\n`)).toBe(true);
     expect(REAPPLY_0086.endsWith(`\n${REAPPLY_0090}`)).toBe(true);
   });

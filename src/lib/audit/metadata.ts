@@ -31,6 +31,8 @@ import {
   STUDENT_REPORT_KINDS,
   MAKEUP_CREDIT_KINDS,
   MAKEUP_WITHHELD_REASONS,
+  PAY_RATE_SCOPES,
+  PAY_RATE_UNITS,
   STAFF_ROLES,
   STUDENT_STATUSES,
   TRANSFER_KINDS,
@@ -1036,6 +1038,38 @@ export const AUDIT_METADATA_SCHEMAS = {
     classId: z.uuid(),
     missedOn: DATE,
     kind: z.enum(MAKEUP_CREDIT_KINDS),
+  },
+  // Teacher pay rates (#141, migration 0089): restricted as pay. `scope` replaces the level's text
+  // (free text stays on the row); amounts are whole đồng; days are the tenant's local dates.
+  "pay_rate.created": {
+    teacherId: z.uuid(),
+    scope: z.enum(PAY_RATE_SCOPES),
+    courseId: z.uuid().nullable(),
+    unit: z.enum(PAY_RATE_UNITS),
+    amountVnd: VND,
+    effectiveFrom: DATE,
+    /** Entered as "all branches": one rate (and one entry) per branch, `branchCount` of them. */
+    allBranches: z.boolean(),
+    branchCount: COUNT,
+  },
+  "pay_rate.changed": {
+    teacherId: z.uuid(),
+    scope: z.enum(PAY_RATE_SCOPES),
+    courseId: z.uuid().nullable(),
+    previousUnit: z.enum(PAY_RATE_UNITS),
+    unit: z.enum(PAY_RATE_UNITS),
+    previousAmountVnd: VND,
+    amountVnd: VND,
+    previousEffectiveFrom: DATE,
+    effectiveFrom: DATE,
+  },
+  "pay_rate.deleted": {
+    teacherId: z.uuid(),
+    scope: z.enum(PAY_RATE_SCOPES),
+    courseId: z.uuid().nullable(),
+    unit: z.enum(PAY_RATE_UNITS),
+    amountVnd: VND,
+    effectiveFrom: DATE,
   },
   // Room bookings (#107, migration 0090): ids, UTC times, the purpose code and the head count;
   // never the note text (`fields` only says it changed).

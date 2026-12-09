@@ -440,7 +440,7 @@ export type TeacherLoginFixture = { userId: string; teacherId: string; email: st
  */
 export async function insertTeacherLoginFixture(
   t: SeedCenter,
-  input: { email: string; fullName: string; branchId: string; password: string },
+  input: { email: string; fullName: string; branchId: string; password: string; isActive?: boolean; extraBranchIds?: string[] },
 ): Promise<TeacherLoginFixture> {
   const ids = await asOwner(t, async (tx) => {
     const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
@@ -450,9 +450,14 @@ export async function insertTeacherLoginFixture(
     await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${t.id}, ${user.id}, ${input.branchId})`);
     const profile = await one<{ id: string }>(
       sql`insert into teacher (tenant_id, full_name, home_branch_id, employment_type, app_user_id, is_active)
-          values (${t.id}, ${input.fullName}, ${input.branchId}, 'part_time', ${user.id}, false) returning id`,
+          values (${t.id}, ${input.fullName}, ${input.branchId}, 'part_time', ${user.id}, ${input.isActive ?? false}) returning id`,
     );
-    await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${profile.id}, ${input.branchId})`);
+    for (const b of input.extraBranchIds ?? []) {
+      await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${t.id}, ${user.id}, ${b})`);
+    }
+    for (const b of new Set([input.branchId, ...(input.extraBranchIds ?? [])])) {
+      await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${profile.id}, ${b})`);
+    }
     return { userId: user.id, teacherId: profile.id };
   });
   // Credentials are written by the anonymous actor, as the invite flow does (drizzle/0008).
@@ -2451,6 +2456,37 @@ export async function withMakeupSettingLock<T>(mode: "shared" | "exclusive", fn:
   } finally {
     await s.end();
   }
+}
+
+export type PayRateRow = { id: string; branch_id: string; unit: string; amount_vnd: string; course_id: string | null; level: string | null; effective_from: string };
+
+/** Adds a pay rate for a fixture teacher (issue #141 end-to-end tests). Remove with deletePayRatesOf. */
+export async function insertPayRateFixture(
+  t: SeedCenter,
+  input: { teacherId: string; branchId: string; unit: "per_session" | "per_hour"; amountVnd: number; courseId?: string | null; level?: string | null; effectiveFrom: string },
+): Promise<void> {
+  await asOwner(t, (tx) =>
+    tx.execute(sql`insert into pay_rate (tenant_id, branch_id, teacher_id, unit, amount_vnd, course_id, level, effective_from)
+      values (${t.id}, ${input.branchId}, ${input.teacherId}, ${input.unit}, ${input.amountVnd}, ${input.courseId ?? null}, ${input.level ?? null}, ${input.effectiveFrom})`),
+  );
+}
+
+/** The stored pay rates of a teacher, oldest start first. */
+export async function payRatesOf(t: SeedCenter, teacherId: string): Promise<PayRateRow[]> {
+  return asOwner(
+    t,
+    async (tx) =>
+      (await tx.execute(
+        sql`select id, branch_id, unit, amount_vnd::text as amount_vnd, course_id, level, effective_from::text as effective_from
+              from pay_rate where tenant_id = ${t.id} and teacher_id = ${teacherId} order by effective_from, amount_vnd`,
+      )) as unknown as PayRateRow[],
+  );
+}
+
+/** Removes every pay rate of a fixture teacher (before the teacher itself goes). */
+export async function deletePayRatesOf(t: SeedCenter, teacherId: string | undefined): Promise<void> {
+  if (!teacherId) return;
+  await asOwner(t, (tx) => tx.execute(sql`delete from pay_rate where tenant_id = ${t.id} and teacher_id = ${teacherId}`));
 }
 
 // ---------------------------------------------------------------------------------------------
