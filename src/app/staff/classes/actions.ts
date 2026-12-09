@@ -5,7 +5,8 @@
 // refusal is `auth.forbidden` with a permission.denied audit entry (handleStaffAction).
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
-import { createClass, updateClass, type ClassSaved } from "@/features/classes/service";
+import { createClass, previewClassClashes, updateClass, type ClassSaved } from "@/features/classes/service";
+import type { ClassClashPreview } from "@/features/clashes/types";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import type { Result } from "@/lib/errors";
@@ -24,5 +25,13 @@ export async function updateClassAction(input: unknown): Promise<Result<ClassSav
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => updateClass({ tx, request }, session, input));
+  });
+}
+
+/** Issue #100 AC2: the clashes the class form would save with (read only; the form calls it, debounced). */
+export async function previewClassClashesAction(input: unknown): Promise<Result<ClassClashPreview>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    return withTenant(session.ctx, (tx) => previewClassClashes(tx, session, input));
   });
 }

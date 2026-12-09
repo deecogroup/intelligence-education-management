@@ -78,6 +78,7 @@ describe("lesson links of a class's sessions (#99)", () => {
         roomId: roomB1.id,
         maxStudents: 10,
         minStudents: null,
+        clashOverride: { reasonCode: "other" }, // teacher 1's seeded class meets at the same times (#100)
       });
       if (!r.ok) throw new Error(JSON.stringify(r));
       const detail = await getClassDetail(tx, bm, r.data.id);

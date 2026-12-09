@@ -26,11 +26,13 @@
 // class's teacher and room.
 // planned_end_date becomes the local date of the last session.
 import { and, asc, eq, inArray, isNull, ne, or, gte, sql } from "drizzle-orm";
-import { attendance, classPattern, classSession, course, holiday, schoolClass, type Tx } from "@/db";
+import { attendance, classPattern, classSession, course, holiday, schoolClass, tenant, type Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
+import type { ProposedSession } from "@/features/clashes/types";
 import { relinkClassLessons } from "./lessons";
-import { planSessions, toLocal, type CourseLength } from "./plan";
+import { sortSlots, type Slot } from "./pattern";
+import { planSessions, toLocal, type CourseLength, type KeptSessions, type PlanSlot, type SessionPlan } from "./plan";
 
 export type RegenerateReason = "created" | "schedule_changed";
 
@@ -97,6 +99,84 @@ export type RegenerateResult = {
   plannedEndDate: string | null;
 };
 
+/**
+ * The plan of a class's sessions, as `regenerate` writes it and `planClassSessions` previews it
+ * (one function, so a preview never differs from the save): the course's length, the closed days
+ * of the center and the branch, the pattern, and the sessions that stay (`kept`).
+ */
+async function buildPlan(
+  tx: Tx,
+  ctx: PermissionContext,
+  input: { branchId: string; courseId: string; startDate: string; slots: PlanSlot[]; kept: KeptSessions | null },
+): Promise<SessionPlan> {
+  const [crs] = await tx
+    .select({ billingUnit: course.billingUnit, sessionCount: course.sessionCount, monthCount: course.monthCount })
+    .from(course)
+    .where(and(eq(course.tenantId, ctx.tenantId), eq(course.id, input.courseId)));
+  if (!crs) throw new Error("regenerate: course not found");
+  const length: CourseLength =
+    crs.billingUnit === "months" ? { unit: "months", months: crs.monthCount ?? 0 } : { unit: "sessions", count: crs.sessionCount ?? 0 };
+  const closures = await tx
+    .select({ branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate })
+    .from(holiday)
+    .where(
+      and(
+        eq(holiday.tenantId, ctx.tenantId),
+        or(isNull(holiday.branchId), eq(holiday.branchId, input.branchId)),
+        gte(holiday.endDate, input.startDate),
+      ),
+    );
+  return planSessions({ startDate: input.startDate, slots: input.slots, length, branchId: input.branchId, closures, kept: input.kept });
+}
+
+/**
+ * The sessions a class would get, without writing anything (issue #100): what `regenerate` creates
+ * for the same class, start date and pattern, as proposed sessions for the clash check, keyed by
+ * sequence number, with the class's teacher and room. An existing class (`classId`) keeps its
+ * taught sessions and those with attendance, as regeneration does.
+ */
+export async function planClassSessions(
+  tx: Tx,
+  ctx: PermissionContext,
+  input: { classId?: string; branchId: string; courseId: string; startDate: string; slots: Slot[]; teacherId: string; roomId: string },
+): Promise<{ sessions: ProposedSession[]; plannedEndDate: string | null }> {
+  const [t] = await tx.select({ tz: tenant.timeZone }).from(tenant).where(eq(tenant.id, ctx.tenantId));
+  const timeZone = t?.tz ?? "Asia/Ho_Chi_Minh";
+  let kept: KeptSessions | null = null;
+  let lastKeptStartsAt: Date | null = null;
+  if (input.classId) {
+    const existing = await tx
+      .select({
+        id: classSession.id,
+        status: classSession.status,
+        sequenceNo: classSession.sequenceNo,
+        startsAt: classSession.startsAt,
+        withAttendance: sql<boolean>`exists (select 1 from ${attendance} a where a.tenant_id = ${classSession.tenantId} and a.class_session_id = ${classSession.id})`,
+      })
+      .from(classSession)
+      .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, input.classId)))
+      .orderBy(asc(classSession.startsAt));
+    const keptRows = existing.filter((s) => s.status === "taught" || s.withAttendance);
+    const last = keptRows.at(-1);
+    if (last) {
+      kept = { count: keptRows.length, lastStartsAt: last.startsAt, sequenceNos: keptRows.map((s) => s.sequenceNo) };
+      lastKeptStartsAt = last.startsAt;
+    }
+  }
+  const plan = await buildPlan(tx, ctx, {
+    branchId: input.branchId,
+    courseId: input.courseId,
+    startDate: input.startDate,
+    slots: sortSlots(input.slots).map((s) => ({ ...s, timeZone })),
+    kept,
+  });
+  const lastPlanned = plan.sessions.at(-1)?.date ?? null;
+  return {
+    sessions: plan.sessions.map((s) => ({ key: String(s.sequenceNo), startsAt: s.startsAt, endsAt: s.endsAt, teacherId: input.teacherId, roomId: input.roomId })),
+    plannedEndDate: lastPlanned ?? (lastKeptStartsAt ? toLocal(lastKeptStartsAt, timeZone).date : null),
+  };
+}
+
 export const classSessionHooks: ClassSessionHooks = {
   async regenerate(tx, ctx, { classId, reason, request }) {
     authorize(ctx, "write", "classes", null, { entity: { type: "class", id: classId } });
@@ -117,13 +197,6 @@ export const classSessionHooks: ClassSessionHooks = {
     if (!c) throw new Error("regenerate: class not found");
     authorize(ctx, "write", "classes", c.branchId, { entity: { type: "class", id: c.id } });
 
-    const [crs] = await tx
-      .select({ billingUnit: course.billingUnit, sessionCount: course.sessionCount, monthCount: course.monthCount })
-      .from(course)
-      .where(and(eq(course.tenantId, ctx.tenantId), eq(course.id, c.courseId)));
-    if (!crs) throw new Error("regenerate: course not found");
-    const length: CourseLength =
-      crs.billingUnit === "months" ? { unit: "months", months: crs.monthCount ?? 0 } : { unit: "sessions", count: crs.sessionCount ?? 0 };
     // A course without its length (course_check requires it) makes planSessions throw.
     const slots = await tx
       .select({ weekday: classPattern.weekday, startTime: classPattern.startTime, endTime: classPattern.endTime, timeZone: classPattern.timeZone })
@@ -158,22 +231,11 @@ export const classSessionHooks: ClassSessionHooks = {
     if (reason === "schedule_changed" && kept.length > 0) throw new ScheduleLockedError(c.id);
     const lastKept = kept.at(-1);
 
-    const closures = await tx
-      .select({ branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate })
-      .from(holiday)
-      .where(
-        and(
-          eq(holiday.tenantId, ctx.tenantId),
-          or(isNull(holiday.branchId), eq(holiday.branchId, c.branchId)),
-          gte(holiday.endDate, c.startDate),
-        ),
-      );
-    const plan = planSessions({
+    const plan = await buildPlan(tx, ctx, {
+      branchId: c.branchId,
+      courseId: c.courseId,
       startDate: c.startDate,
       slots,
-      length,
-      branchId: c.branchId,
-      closures,
       kept: lastKept ? { count: kept.length, lastStartsAt: lastKept.startsAt, sequenceNos: kept.map((s) => s.sequenceNo) } : null,
     });
 
