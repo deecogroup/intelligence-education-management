@@ -1,4 +1,4 @@
-// When students left (issue #169, drizzle/0074_student_leaving.sql; architecture.md §4 "Migrated:
+// When students left (issue #169, drizzle/0077_student_leaving.sql; architecture.md §4 "Migrated:
 // students report and student_leaving (#169)"). Runs as the APP role (iem_app) against the seed
 // (scripts/db/seed-data.mts): tenant A, the branch manager works at branch 1, sales at branch 2,
 // accountant, HR and teacher at both. Every case rolls back; nothing is committed.
@@ -21,7 +21,7 @@ import { AUDIT_RESTRICTED_ACTIONS } from "@/lib/audit/actions";
 import type { StaffContext } from "@/lib/auth/session";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
-import { DOWN_0074, ROLLBACK_0074, UP_0074 } from "./rollback-0074";
+import { DOWN_0077, ROLLBACK_0077, UP_0077 } from "./rollback-0077";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -90,7 +90,7 @@ const leavings = (tx: Tx, studentId: string) =>
           from student_leaving where student_id = ${studentId}::uuid order by left_at, returned_at nulls last`,
   );
 
-describe("student_leaving: the trigger (#169, 0074)", () => {
+describe("student_leaving: the trigger (#169, 0077)", () => {
   it("leaving opens a row at the student's branch; a reason change follows; a return closes it; leaving again adds one", async () => {
     await inRollback(ctx("owner"), async (tx) => {
       const s = await newStudent(tx, B1);
@@ -359,7 +359,7 @@ describe("student_leaving: who reads it", () => {
   });
 });
 
-describe("students report audit actions (0074)", () => {
+describe("students report audit actions (0077)", () => {
   it("are tuition entries in the database and in code", async () => {
     const out = await inRollback(ctx("owner"), (tx) =>
       rows<{ a: string | null; b: string | null }>(
@@ -373,7 +373,7 @@ describe("students report audit actions (0074)", () => {
   });
 });
 
-describe("rollback of 0074 (drizzle/down/0074_student_leaving.sql)", () => {
+describe("rollback of 0077 (drizzle/down/0077_student_leaving.sql)", () => {
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     let out: T | Error = new Error("not run");
@@ -395,14 +395,15 @@ describe("rollback of 0074 (drizzle/down/0074_student_leaving.sql)", () => {
   }
   const state = async (tx: postgres.TransactionSql) =>
     (
-      await tx<{ tbl: boolean; fn: number; trg: number; actions: string; cat: string | null; renewal: string | null }[]>`
+      await tx<{ tbl: boolean; fn: number; trg: number; actions: string; cat: string | null; renewal: string | null; finance: string | null; sales: string | null }[]>`
         select to_regclass('public.student_leaving') is not null as tbl,
                (select count(*)::int from pg_proc where proname = 'app_student_leaving_track') as fn,
                (select count(*)::int from pg_trigger where tgname like 'student_leaving_track%') as trg,
                (select pg_get_constraintdef(oid) from pg_constraint where conname = 'audit_log_action_check') as actions,
                app_audit_action_category('student_report.exported') as cat,
                app_audit_action_category('renewal.contacted') as renewal,
-               app_audit_action_category('finance_report.exported') as finance`
+               app_audit_action_category('finance_report.exported') as finance,
+               app_audit_action_category('sales_target.set') as sales`
     )[0];
 
   it("refuses while a students report entry exists", async () => {
@@ -410,19 +411,19 @@ describe("rollback of 0074 (drizzle/down/0074_student_leaving.sql)", () => {
       await tx`alter table audit_log no force row level security`;
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', 'student_report.exported', 'branch', ${B1})`;
-      await tx.unsafe(DOWN_0074);
+      await tx.unsafe(DOWN_0077);
       return "ran";
     });
-    expect((err as Error).message).toMatch(/audit_log has students report entries; remove them by hand before rolling back 0074/);
+    expect((err as Error).message).toMatch(/audit_log has students report entries; remove them by hand before rolling back 0077/);
   });
 
-  it("drops the table, function and triggers and restores 0072's lists; the up file restores them and backfills from the audit log", async () => {
+  it("drops the table, function and triggers and restores 0075's lists; the up file restores them and backfills from the audit log", async () => {
     const out = await ownerRolledBack(async (tx) => {
-      await dropAuditRowsOutside(tx, DOWN_0074);
+      await dropAuditRowsOutside(tx, DOWN_0077);
       const before = await state(tx);
-      await tx.unsafe(ROLLBACK_0074);
+      await tx.unsafe(ROLLBACK_0077);
       const down = await state(tx);
-      // While 0074 is not there: one student leaves with an audit entry, one is left without one.
+      // While 0077 is not there: one student leaves with an audit entry, one is left without one.
       await tx.unsafe(`ALTER TABLE student NO FORCE ROW LEVEL SECURITY; ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY;`);
       const [withEntry, withoutEntry] = await tx<{ id: string }[]>`
         select id from student where tenant_id = ${A.id} and branch_id = ${B1} and status = 'enrolled' order by id limit 2`;
@@ -430,7 +431,7 @@ describe("rollback of 0074 (drizzle/down/0074_student_leaving.sql)", () => {
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id, data, occurred_at)
                values (${A.id}, ${B1}, 'system', 'student.updated', 'student', ${withEntry.id},
                        '{"fields": ["status"], "statusFrom": "enrolled", "statusTo": "left"}'::jsonb, '2026-03-10T03:00:00Z')`;
-      await tx.unsafe(UP_0074);
+      await tx.unsafe(UP_0077);
       const up = await state(tx);
       await tx.unsafe(`ALTER TABLE student_leaving NO FORCE ROW LEVEL SECURITY`);
       const backfilled = await tx<{ student_id: string; branch_id: string; leaving_reason: string; left_at: Date }[]>`
@@ -441,13 +442,14 @@ describe("rollback of 0074 (drizzle/down/0074_student_leaving.sql)", () => {
       return { before, down, up, backfilled, withEntry: withEntry.id, forced };
     });
     if (out instanceof Error) throw out;
-    expect(out.before).toMatchObject({ tbl: true, fn: 1, trg: 2, cat: "tuition", renewal: "tuition", finance: "tuition" });
+    expect(out.before).toMatchObject({ tbl: true, fn: 1, trg: 2, cat: "tuition", renewal: "tuition", finance: "tuition", sales: "commission" });
     expect(out.before.actions).toContain("'student_report.exported'");
-    expect(out.down).toMatchObject({ tbl: false, fn: 0, trg: 0, cat: null, renewal: "tuition", finance: "tuition" });
+    expect(out.down).toMatchObject({ tbl: false, fn: 0, trg: 0, cat: null, renewal: "tuition", finance: "tuition", sales: "commission" });
     expect(out.down.actions).not.toContain("student_report");
     expect(out.down.actions).toContain("'renewal.updated'");
     expect(out.down.actions).toContain("'finance_report.exported'");
-    expect(out.down.actions).toContain("'commission_statement.exported'"); // 0072's list
+    expect(out.down.actions).toContain("'commission_statement.exported'");
+    expect(out.down.actions).toContain("'sales_target.cleared'"); // 0075's list
     expect(out.up).toEqual(out.before);
     expect(out.backfilled).toEqual([
       { student_id: out.withEntry, branch_id: B1, leaving_reason: "price", left_at: new Date("2026-03-10T03:00:00Z") },

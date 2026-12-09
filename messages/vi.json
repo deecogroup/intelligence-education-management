@@ -81,6 +81,7 @@
         "commissionUnassigned": "Khoản thu chưa có tư vấn viên",
         "commissionStatements": "Bảng hoa hồng",
         "commissionApprovals": "Duyệt bảng hoa hồng",
+        "salesTargets": "Chỉ tiêu bán hàng",
         "tuitionOverdue": "Danh sách quá hạn",
         "tuitionTasks": "Việc cần làm",
         "tuitionPauseReturns": "Sắp hết bảo lưu",
@@ -810,6 +811,13 @@
       "assignee_not_eligible": "Người này không thể phụ trách học viên ở chi nhánh này. Vui lòng chọn người khác.",
       "assignee_unchanged": "Học viên đã có người phụ trách này. Vui lòng tải lại trang để xem thông tin mới nhất.",
       "no_active_sales": "Chi nhánh này chưa có tư vấn viên đang làm việc để chia lượt. Vui lòng chọn người phụ trách."
+    },
+    "sales_target": {
+      "month_invalid": "Tháng không hợp lệ. Chỉ đặt được chỉ tiêu từ tháng 01/2020 đến 24 tháng sau tháng hiện tại.",
+      "figures_required": "Vui lòng nhập ít nhất một chỉ tiêu: doanh số hoặc số ghi danh. Muốn bỏ chỉ tiêu, hãy chọn Xóa chỉ tiêu.",
+      "figure_out_of_range": "Chỉ tiêu phải là số nguyên không âm: doanh số tối đa 999.999.999.999 ₫, số ghi danh tối đa 100.000.",
+      "person_not_eligible": "Người này không làm tư vấn viên hoặc quản lý ở chi nhánh này nên chưa đặt được chỉ tiêu.",
+      "stale": "Chỉ tiêu vừa được người khác thay đổi. Vui lòng tải lại trang để xem số mới nhất."
     },
     "commission_statement": {
       "not_found": "Không tìm thấy bảng hoa hồng này.",
@@ -3310,6 +3318,49 @@
     "empty": {
       "title": "Không có đợt bảo lưu nào sắp hết",
       "description": "Không có đợt bảo lưu nào kết thúc trong khoảng thời gian này."
+    }
+  },
+  "salesTargets": {
+    "title": "Chỉ tiêu bán hàng",
+    "titleMine": "Chỉ tiêu của tôi",
+    "intro": "Chỉ tiêu doanh số và số ghi danh theo tháng của từng tư vấn viên và của cả chi nhánh. Doanh số hiện tại là số tiền tính hoa hồng trong tháng, giống bảng hoa hồng.",
+    "introMine": "Chỉ tiêu của bạn trong tháng và doanh số bạn đã đạt được.",
+    "monthOption": "Tháng {month}/{year}",
+    "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
+    "filtersLabel": "Bộ lọc chỉ tiêu",
+    "month": "Tháng",
+    "branch": "Chi nhánh",
+    "branchAny": "Tất cả chi nhánh",
+    "apply": "Xem",
+    "columns": {
+      "person": "Nhân viên",
+      "revenueTarget": "Chỉ tiêu doanh số",
+      "enrolmentTarget": "Chỉ tiêu ghi danh",
+      "revenueActual": "Doanh số hiện tại",
+      "progress": "Tiến độ"
+    },
+    "branchTotal": {
+      "set": "Chỉ tiêu chi nhánh",
+      "derived": "Tổng nhân viên",
+      "derivedNote": "Tổng nhân viên: {revenue} · {enrolments} ghi danh",
+      "setAction": "Đặt chỉ tiêu chi nhánh",
+      "clearAction": "Dùng tổng nhân viên"
+    },
+    "notSet": "Chưa đặt",
+    "enrolmentCount": "{count} ghi danh",
+    "notCurrent": "Đã nghỉ việc hoặc chuyển chi nhánh",
+    "save": "Lưu",
+    "clear": "Xóa chỉ tiêu",
+    "working": "Đang lưu…",
+    "saved": "Đã lưu chỉ tiêu.",
+    "cleared": "Đã xóa chỉ tiêu.",
+    "inputInvalid": "Vui lòng nhập số nguyên không âm.",
+    "readOnlyNote": "Bạn chỉ xem được chỉ tiêu. Chủ trung tâm đặt và thay đổi chỉ tiêu.",
+    "empty": {
+      "title": "Chưa có tư vấn viên",
+      "description": "Chi nhánh này chưa có tư vấn viên hoặc quản lý đang làm việc để đặt chỉ tiêu.",
+      "mineTitle": "Chưa có chỉ tiêu",
+      "mineDescription": "Bạn chưa có chỉ tiêu trong tháng này."
     }
   },
   "commissionStatements": {

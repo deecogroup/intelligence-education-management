@@ -499,7 +499,7 @@ async function seedWeek4(tx: Tx, t: SeedTenant): Promise<void> {
             ${x.effectiveOn}::date, ${x.reason}, null::text, null::timestamptz, ${x.idempotencyKey}::uuid)`,
     );
   }
-  // Students report (#169, 0074): the seeded leaver (status `left`) is at branch 2, so the last
+  // Students report (#169, 0077): the seeded leaver (status `left`) is at branch 2, so the last
   // branch-1 student enrolled by hand leaves (reason `schedule`) and comes back. The trigger keeps
   // a closed student_leaving row at branch 1, so every branch has one; the status stays `enrolled`.
   const b1 = t.branches[0].id;

@@ -21,18 +21,19 @@ CREATE INDEX "student_leaving_tenant_branch_left_at_idx" ON "student_leaving" US
 CREATE INDEX "student_leaving_tenant_student_idx" ON "student_leaving" USING btree ("tenant_id","student_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "student_leaving_tenant_student_open_key" ON "student_leaving" USING btree ("tenant_id","student_id") WHERE "student_leaving"."returned_at" is null;--> statement-breakpoint
 CREATE INDEX "enrolment_tenant_branch_start_idx" ON "enrolment" USING btree ("tenant_id","branch_id","start_date");--> statement-breakpoint
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'student_report.list_viewed', 'student_report.exported'));
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'sales_target.set', 'sales_target.cleared', 'student_report.list_viewed', 'student_report.exported'));
 -- ===== #169 hand-written part ==================================================================
 -- Students report (issue #169, Reports > Students; defaults rows 44, 131, 181-184; architecture.md
 -- §4 "Migrated: students report and student_leaving (#169)"). Above: generated by drizzle-kit
 -- from src/db/schema.ts (the table, its keys and indexes; enrolment_tenant_branch_start_idx for
--- the report's enrolments by start month; the audit action list = 0072's plus
--- student_report.list_viewed and student_report.exported). Below: hand-written. Journal idx 65
--- (`when` 1796776000000), tag 0074_student_leaving, after 0073_overdue_state (#257; snapshot
--- chained after 0073's). First numbered 0071 (after 0070); renumbered 0074 when 0072 (#153)
--- merged first; rechained after 0073, which changes neither the audit action list nor
--- app_audit_action_category, so the list and function below are still 0072's plus this one's.
--- A migration that lands after this one and changes the audit action list or
+-- the report's enrolments by start month; the audit action list = 0075's plus
+-- student_report.list_viewed and student_report.exported). Below: hand-written. Journal idx 66
+-- (`when` 1796776000000), tag 0077_student_leaving, after 0075_sales_targets (#150; snapshot
+-- chained after 0075's). First numbered 0071 (after 0070); renumbered 0074 when 0072 (#153)
+-- merged first and rechained after 0073 (#257), which changes neither the audit action list nor
+-- app_audit_action_category; renumbered 0077 and rechained after 0075 (#150), which adds the
+-- sales_target family to both, so the list and function below are 0075's plus this one's (the
+-- union of both). A migration that lands after this one and changes the audit action list or
 -- app_audit_action_category rechains after it, as a union of both.
 --
 -- Why a table: `student` says whether a student has left and why, but not when, and a return
@@ -93,8 +94,8 @@ ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_lo
 -- import, or restored by an import undo) gets no row: the day is unknown. Earlier leavings of
 -- students who came back before this migration are not rebuilt.
 --
--- Rollback: drizzle/down/0074_student_leaving.sql. It refuses while audit_log holds a
--- student_report entry, then restores 0072's app_audit_action_category and action list verbatim,
+-- Rollback: drizzle/down/0077_student_leaving.sql. It refuses while audit_log holds a
+-- student_report entry, then restores 0075's app_audit_action_category and action list verbatim,
 -- and drops the triggers, the function and the table (the rows are lost: leaving dates are not
 -- kept anywhere else; deploy the previous app first, the students report reads the table).
 
@@ -199,8 +200,8 @@ CREATE TRIGGER student_leaving_track_update AFTER UPDATE OF status, leaving_reas
 --> statement-breakpoint
 
 -- ===== 3. Audit categories =====================================================================
--- 0072's function (0070's plus the commission_statement family in `commission`) plus the two
--- students report actions (tuition family).
+-- 0075's function (0072's plus the sales_target family in `commission`) plus the two students
+-- report actions (tuition family).
 CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
   LANGUAGE sql IMMUTABLE PARALLEL SAFE
   AS $$ SELECT CASE
@@ -216,7 +217,8 @@ CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
              THEN 'tuition'
            WHEN p_action IN ('commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted',
                              'commission_statement.built', 'commission_statement.discarded',
-                             'commission_statement.approved', 'commission_statement.exported')
+                             'commission_statement.approved', 'commission_statement.exported',
+                             'sales_target.set', 'sales_target.cleared')
              THEN 'commission'
          END $$;
 --> statement-breakpoint

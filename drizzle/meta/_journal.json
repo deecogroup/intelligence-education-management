@@ -460,8 +460,15 @@
     {
       "idx": 65,
       "version": "7",
+      "when": 1796773000000,
+      "tag": "0075_sales_targets",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
       "when": 1796776000000,
-      "tag": "0074_student_leaving",
+      "tag": "0077_student_leaving",
       "breakpoints": true
     }
   ]

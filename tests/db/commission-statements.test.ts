@@ -20,7 +20,8 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { DOWN_0070, REAPPLY_0070, ROLLBACK_0070 } from "./rollback-0070";
 import { CLEAR_0072, DOWN_0072, REAPPLY_0072, ROLLBACK_0072, UP_0072 } from "./rollback-0072";
-import { DOWN_0074, ROLLBACK_0074, UP_0074 } from "./rollback-0074";
+import { DOWN_0075, REAPPLY_0075, ROLLBACK_0075 } from "./rollback-0075";
+import { DOWN_0077 } from "./rollback-0077";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -700,7 +701,7 @@ describe("rollback of 0072 (drizzle/down/0072_commission_statements.sql)", () =>
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B2}, 'system', 'commission_statement.approved', 'commission_statement', ${crypto.randomUUID()})`;
-      await tx.unsafe(ROLLBACK_0074); // newest first: 0074 (#169) restores 0072's list and function
+      await tx.unsafe(ROLLBACK_0075); // newest first: 0077 (#169), then 0075 (#150), restoring 0072's list and function
       await tx.unsafe(DOWN_0072); // the down script alone (ROLLBACK_0072 clears the entries first)
       return "ran";
     });
@@ -709,11 +710,10 @@ describe("rollback of 0072 (drizzle/down/0072_commission_statements.sql)", () =>
 
   it("restores 0055's two guards and 0070's category and action list verbatim, drops the function and indexes; the up file restores them", async () => {
     const out = await ownerRolledBack(async (tx) => {
+      await dropAuditRowsOutside(tx, [DOWN_0077, DOWN_0075, DOWN_0072]);
+      await tx.unsafe(ROLLBACK_0075); // newest first: 0077 (students report, #169), then 0075 (sales targets, #150), restoring 0072's list and function
       await tx.unsafe(CLEAR_0072);
-      await dropAuditRowsOutside(tx, [DOWN_0074, DOWN_0072]);
       const before = await state(tx);
-      await tx.unsafe(ROLLBACK_0074); // newest first: 0074 (#169) restores 0072's list and function
-      const at0072 = await state(tx);
       await tx.unsafe(DOWN_0072);
       const down = await state(tx);
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`); // reach the CHECK, not the tenant policy
@@ -724,17 +724,17 @@ describe("rollback of 0072 (drizzle/down/0072_commission_statements.sql)", () =>
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       await tx.unsafe(UP_0072);
-      await tx.unsafe(UP_0074);
-      return { before, at0072, down, refused, up: await state(tx) };
+      const up = await state(tx);
+      await tx.unsafe(REAPPLY_0075); // 0075, then 0077
+      return { before, down, refused, up };
     });
     if (out instanceof Error) throw out;
     expect(out.before).toMatchObject({ fn: 1, idx: 3, cat: "commission", finCat: "tuition" });
     expect(out.before.guard).toMatch(/commission_statement_tier_stale/);
     expect(out.before.lineGuard).toMatch(/FOR SHARE/);
     expect(out.before.actions).toContain("'commission_statement.exported'");
-    expect(out.at0072).toMatchObject({ fn: 1, idx: 3, cat: "commission", finCat: "tuition" });
-    expect(out.at0072.actions).toContain("'commission_statement.exported'");
-    expect(out.at0072.actions).not.toContain("student_report");
+    expect(out.before.actions).not.toContain("student_report"); // 0072's list: 0077 and 0075 rolled back
+    expect(out.before.actions).not.toContain("sales_target");
     expect(out.down).toMatchObject({ fn: 0, idx: 0, cat: null, finCat: "tuition" });
     expect(out.down.guard).toBe(guard0055);
     expect(out.down.lineGuard).toBe(lineGuard0055);
@@ -745,7 +745,7 @@ describe("rollback of 0072 (drizzle/down/0072_commission_statements.sql)", () =>
     expect(out.up).toEqual(out.before);
   });
 
-  it("ROLLBACK_0072 (0074 first) clears the statement entries first; ROLLBACK_0070 rolls 0072 back before 0070 and REAPPLY_0070 re-applies it last", async () => {
+  it("ROLLBACK_0072 (0077 and 0075 first) clears the statement entries first; ROLLBACK_0070 rolls 0072 back before 0070 and REAPPLY_0070 re-applies it last", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const insertEntry = async () => {
         await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
@@ -757,16 +757,16 @@ describe("rollback of 0072 (drizzle/down/0072_commission_statements.sql)", () =>
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await tx`delete from audit_log where action = 'finance_report.exported'`;
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
-      await dropAuditRowsOutside(tx, [DOWN_0074, DOWN_0072, DOWN_0070]);
+      await dropAuditRowsOutside(tx, [DOWN_0077, DOWN_0075, DOWN_0072, DOWN_0070]);
       const before = await state(tx);
       await insertEntry();
-      await tx.unsafe(ROLLBACK_0072); // newest first: 0074 (#169), 0073 (#257), then 0072
+      await tx.unsafe(ROLLBACK_0072); // newest first: 0077 (#169), 0075 (#150), 0073 (#257), then 0072
       const at0070 = await state(tx);
-      await tx.unsafe(REAPPLY_0072); // 0072, 0073, then 0074
+      await tx.unsafe(REAPPLY_0072); // 0072, 0073, 0075, then 0077
       await insertEntry();
-      await tx.unsafe(ROLLBACK_0070); // newest first: 0074, 0073, 0072, then 0070
+      await tx.unsafe(ROLLBACK_0070); // newest first: 0077, 0075, 0073, 0072, then 0070
       const at0068 = await state(tx);
-      await tx.unsafe(REAPPLY_0070); // 0070, 0072, 0073, then 0074
+      await tx.unsafe(REAPPLY_0070); // 0070, 0072, 0073, 0075, then 0077
       return { before, at0070, at0068, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

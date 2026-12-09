@@ -457,7 +457,16 @@ export const AUDIT_ACTIONS = [
   "commission_statement.approved",
   /** A statement (or a month's statements of one branch) was exported to Excel or PDF. */
   "commission_statement.exported",
-  // Students report (#169, migration 0074): new enrolments, renewals and leavers per month and
+  // Sales targets (#150, migration 0075). Entity = the `sales_target` row (`cleared`: the id of the
+  // deleted row), branch = the target's branch. Metadata: the month, the salesperson (null = the
+  // branch target), the figures before and after, ids and counts only. Commission: read by the
+  // owner, branch managers and accountants of the branch, never by sales, HR, teachers, the portal
+  // or background jobs.
+  /** The owner (or a branch manager, when the center allows it) set or changed a monthly target. */
+  "sales_target.set",
+  /** A monthly target was removed (a branch target removed falls back to the team total). */
+  "sales_target.cleared",
+  // Students report (#169, migration 0077): new enrolments, renewals and leavers per month and
   // branch. Entity = the branch listed, or the tenant for several branches. Metadata: codes,
   // months and counts; never names, codes of students or note text. Restricted as `tuition`, like
   // the renewal entries: its readers (owner, branch manager, accountant and sales of the branch)
@@ -533,7 +542,10 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "commission_statement.discarded": "commission",
   "commission_statement.approved": "commission",
   "commission_statement.exported": "commission",
-  // Students report (migration 0074): the same readers as renewals.
+  // Sales targets (migration 0075): the commission readers of the branch.
+  "sales_target.set": "commission",
+  "sales_target.cleared": "commission",
+  // Students report (migration 0077): the same readers as renewals.
   "student_report.list_viewed": "tuition",
   "student_report.exported": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
@@ -581,6 +593,7 @@ export const AUDIT_ENTITY_TYPES = [
   "renewal",
   "renewal_rule",
   "commission_statement",
+  "sales_target",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

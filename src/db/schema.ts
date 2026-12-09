@@ -2071,14 +2071,14 @@ export const studentFormerBranch = pgTable(
 );
 
 /**
- * One time a student left (migration 0074, issue #169): the student's status became `left`, at
+ * One time a student left (migration 0077, issue #169): the student's status became `left`, at
  * the branch they were managed at then, with the leaving reason. The leavers report counts these
  * rows by the month of `left_at` (tenant time zone), so a later return does not rewrite history.
  * Written only by the `student_leaving_track` trigger on `student` (SECURITY DEFINER; the app has
  * SELECT only): a move to `left` inserts the open row, a reason change while still left updates
  * it, a move away from `left` closes it (`returned_at`). The updates reach the open row at any
  * branch of the tenant (the student may have changed branch since) through owner-role policies
- * gated on `app.student_leaving_writer` (migration 0074). Students saved as left by an Excel import
+ * gated on `app.student_leaving_writer` (migration 0077). Students saved as left by an Excel import
  * get no row (the day they left is unknown, defaults row 44). Read by the student-records roles of
  * the branch (owner, branch manager, accountant, sales); HR and teachers read nothing.
  */
