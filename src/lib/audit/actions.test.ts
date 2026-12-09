@@ -78,6 +78,17 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "commission_rule.created",
         "commission_rule.ended",
         "commission_rule.deleted",
+        // 0068 (#127): renewal entries are read by the renewal readers, who are the tuition readers.
+        "renewal_rule.saved",
+        "renewal_rule.deleted",
+        "renewal.list_viewed",
+        "renewal.created",
+        "renewal.renewed",
+        "renewal.marked_lost",
+        "renewal.reopened",
+        "renewal.closed",
+        "renewal.contacted",
+        "renewal.updated",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();
@@ -88,5 +99,11 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
       expect(AUDIT_ACTIONS).toContain(action);
       expect(auditActionCategory(action), action).toBeNull();
     }
+  });
+
+  it("restricts every renewal action of #127 to the tuition readers (= the renewal readers; 0068)", () => {
+    const renewal = AUDIT_ACTIONS.filter((a) => a.startsWith("renewal.") || a.startsWith("renewal_rule."));
+    expect(renewal).toHaveLength(10);
+    for (const action of renewal) expect(auditActionCategory(action), action).toBe("tuition");
   });
 });

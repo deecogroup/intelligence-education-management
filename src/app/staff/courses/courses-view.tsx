@@ -28,12 +28,15 @@ export function CoursesView({
   canCreate,
   showFees,
   canSetFee,
+  showRenewalRules,
 }: {
   courses: CourseView[];
   branches: BranchOption[];
   canCreate: boolean;
   showFees: boolean;
   canSetFee: boolean;
+  /** The user reads renewal rules (owner, branch managers, sales, accountant; issue #127). */
+  showRenewalRules: boolean;
 }) {
   const t = useTranslations("courses");
   const [editing, setEditing] = useState<CourseView | "new" | null>(null);
@@ -98,6 +101,13 @@ export function CoursesView({
                           {t("syllabus.link")}
                         </Link>
                       </Button>
+                      {showRenewalRules && (
+                        <Button asChild variant="ghost" size="sm">
+                          <Link href={`/staff/courses/${c.id}/renewal`} aria-label={t("renewalRule.linkLabel", { name: c.name })}>
+                            {t("renewalRule.link")}
+                          </Link>
+                        </Button>
+                      )}
                       {c.canEdit && (
                         <Button type="button" variant="outline" size="sm" aria-label={t("editLabel", { name: c.name })} onClick={() => setEditing(c)}>
                           {t("edit")}
@@ -127,6 +137,13 @@ export function CoursesView({
                       {t("syllabus.link")}
                     </Link>
                   </Button>
+                  {showRenewalRules && (
+                    <Button asChild variant="ghost" size="sm">
+                      <Link href={`/staff/courses/${c.id}/renewal`} aria-label={t("renewalRule.linkLabel", { name: c.name })}>
+                        {t("renewalRule.link")}
+                      </Link>
+                    </Button>
+                  )}
                   {c.canEdit && (
                     <Button type="button" variant="outline" size="sm" aria-label={t("editLabel", { name: c.name })} onClick={() => setEditing(c)}>
                       {t("edit")}

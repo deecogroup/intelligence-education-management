@@ -1357,7 +1357,7 @@ describe("rollback of 0064 (drizzle/down/0064_commission_reversal_fix.sql)", () 
                        ALTER TABLE commission_accrual_job DISABLE TRIGGER commission_accrual_job_guard;`);
       await tx`insert into commission_accrual_job (tenant_id, branch_id, refund_id, event, paid_before_vnd)
                values (${A.id}, ${refund.branch_id}, ${refund.id}, 'refund_recorded', 1000000000000)`;
-      await tx.unsafe(ROLLBACK_0064); // newest first: 0067, then 0064
+      await tx.unsafe(ROLLBACK_0064); // newest first: 0068, 0067, then 0064
       return "ran";
     });
     expect((err as Error).message).toMatch(/resolve by hand before rolling back 0064/);
@@ -1366,9 +1366,9 @@ describe("rollback of 0064 (drizzle/down/0064_commission_reversal_fix.sql)", () 
   it("restores 0057's accrual job verbatim, the old check and no index; the up file restores them", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await tx.unsafe(ROLLBACK_0064); // newest first: 0067, then 0064
+      await tx.unsafe(ROLLBACK_0064); // newest first: 0068, 0067, then 0064
       const down = await state(tx);
-      await tx.unsafe(REAPPLY_0064); // 0064, then 0067
+      await tx.unsafe(REAPPLY_0064); // 0064, 0067, then 0068
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

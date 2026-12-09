@@ -722,7 +722,7 @@ describe("rollback of 0022", () => {
         seen.up = await state();
         await tx.unsafe(up25);
         await tx.unsafe(up37);
-        await tx.unsafe(REAPPLY_0063); // 0063, 0064, then 0067
+        await tx.unsafe(REAPPLY_0063); // 0063, 0064, 0067, then 0068
         throw new Rollback();
       });
     } catch (e) {
