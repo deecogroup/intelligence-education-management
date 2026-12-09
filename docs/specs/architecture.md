@@ -374,7 +374,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `assessment`, `makeup_credit`, `renewal`, `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommission` (restricted), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -1645,7 +1645,7 @@ the action list (tested). Tested as `iem_app` in `tests/db/payments.test.ts`.
 | `payment` (strictly append-only) | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition` (for the definers); restrictive DELETE `false`; trigger `payment_guard`: `created_at`/`last_write_xact` stamped, inserted unvoided, an update may only set the three void columns once | S |
 | `receipt` (strictly append-only) | branch | read `app_can_read_tuition`; insert `app_can_write_tuition`; restrictive UPDATE and DELETE `false` | S |
 | `receipt_counter` | branch | read `app_can_read_tuition`; insert and update `app_can_write_tuition`; restrictive DELETE `false` | S |
-| `commission_accrual_job` (outbox, ids only) | branch | read: `system` actor or `app_can_read_tuition`; insert `app_can_write_tuition` (the definers); update: `system` actor only; trigger `commission_accrual_job_guard`: new rows `pending`, only `pending` -> `done` with `processed_at` stamped | S, U on `status`, `processed_at`, `updated_at` |
+| `commission_accrual_job` (outbox; ids only in 0032, since `0055` also `paid_before_vnd` of a refund request, a tuition figure read like tuition: see "Migrated: referrals, vouchers, discount requests, targets and commission") | branch | read: `system` actor or `app_can_read_tuition`; insert `app_can_write_tuition` (the definers); update: `system` actor only; trigger `commission_accrual_job_guard`: new rows `pending`, only `pending` -> `done` with `processed_at` stamped | S, U on `status`, `processed_at`, `updated_at` |
 
 - **Restricted as whole tables** (`0006` §2, AC1-AC2): every table has `branch_id NOT NULL`, the
   `tenant_branch_isolation` policy and restrictive per-command tuition policies. Teacher, HR,
@@ -1737,12 +1737,13 @@ app_tuition_status(p_enrolment_ids uuid[])   -- SECURITY INVOKER, STABLE; at mos
   settings change never locks a branch out of recording payments (tested).
 - **Commission accrual** (AC6, `0006` §2). The payment's transaction only inserts a
   `commission_accrual_job` row (`payment_recorded` or `payment_voided`, unique per payment and
-  event, ids only). Smallest reversible option until #117: a plain outbox table, no pg-boss
+  event, ids only as of 0032). Smallest reversible option until #117: a plain outbox table, no pg-boss
   call from SQL. #117's worker runs as the `system` actor, reads pending rows per tenant
   (index `commission_accrual_job_tenant_pending_idx`), writes commission rows and marks the
-  request `done`. It will also need the payment amount: either the commission read helpers
-  get a `system` clause on `payment` or a definer returns the figures (decide with #117; today
-  `system` reads no payment row).
+  request `done`. Superseded by `0055` (#117): the job is the definer `app_commission_accrue_pending`,
+  which reads the payment itself, and refund requests carry one figure, `paid_before_vnd` (the
+  table is no longer "ids only"; its select policy already admits tuition readers and `system`
+  only). Current rules: "Migrated: commission reversal fix (#264, #152)".
 - **Who records and voids** (defaults row 45, an owner question): tenant settings
   `payments.record_roles` (default owner, branch_manager, accountant, sales),
   `payments.void_roles` (default owner, branch_manager, accountant) and
@@ -4412,6 +4413,101 @@ excludes their closed leads. Two parallel `createLead` at one branch (two connec
 different users. Playwright at 375 and 1280 px: a manager reassigns from a card; sales have no
 reassign control on others' leads; the unassigned filter shows a deactivated user's lead; the auto
 option is hidden in manual mode.
+
+### Migrated: commission reversal fix (issues #264 and #152, `drizzle/0064_commission_reversal_fix.sql`)
+
+Journal idx 58, tag `0064_commission_reversal_fix` (`when` 1796760000000, after
+`0061_lead_assigned_audit`; snapshot `0064_snapshot.json` chained after `0061_snapshot.json`).
+Numbers 0062 and 0063 were claimed by work not on `main` when this was written: a migration that
+merges after this one takes a `when` above 1796760000000, the next idx and a snapshot chained after
+`0064_snapshot.json` (`scripts/db/migrations-journal.test.mts`). Drizzle-visible: the paid-before
+check and the partial index below. Hand-written: `app_commission_accrue_job` (0057's body except
+the lines marked `-- 0064`). Rollback `drizzle/down/0064_commission_reversal_fix.sql` refuses while
+a refund request's `paid_before_vnd` is above 999 999 999 999 (tested), restores 0057's job body
+verbatim and 0055's check, and drops the index; lines already written stay as they are. Rolling
+back an older migration in a test rolls 0064 back first (`ROLLBACK_0061` runs `ROLLBACK_0064`,
+`tests/db/rollback-0064.ts`). No backfill (no production data accrued yet). Tested in
+`tests/db/commission.test.ts` ("commission reversal fix", "rollback of 0064").
+
+- **Fixed amount on refunds (#264 item 1).** A refund line now records the fixed share it takes
+  back: the salesperson's fixed amount still held on the enrolment (sum of `fixed_vnd` on the lines
+  of earlier requests) × refund ÷ `paid_before_vnd`, rounded half up, never more than held nor more
+  than the refund line's amount. Its `fixed_rule_id` is the rule of that salesperson's payment line
+  whose fixed amount still stands (no earlier void line; else the latest). The amount taken back
+  is unchanged (the fixed share was always part of it); only the split is recorded.
+- **Voids reverse only the fixed amount still held.** Fixed reversed = least(line fixed, held
+  fixed); amount reversed = least(line amount − line fixed + fixed reversed, held amount); base as
+  before. A void after refunds no longer takes the fixed amount back twice. #264's example (5 %,
+  fixed 100 000): A 10 000 000 → +600 000 (fixed +100 000); B 10 000 000 → +500 000; refund
+  2 000 000 → −110 000 (fixed −10 000); refund 3 000 000 → −165 000 (fixed −15 000); void A →
+  −575 000 (fixed −75 000). Net 250 000, net fixed 0 (was 225 000).
+- **"Fixed amount already earned?"** = the enrolment has a payment line with a fixed amount whose
+  payment has no `payment_void` line (was: the enrolment's `fixed_vnd` sum is above zero, which a
+  full refund's fixed share would now bring to zero). A refund never makes it earnable again; a
+  void does.
+- **`commission_accrual_job_paid_before_check` (#264 item 2)**: lower bound only (`>= 1`); an
+  enrolment's paid total has no cap, so a refund on an enrolment paid above 999 999 999 999 no
+  longer fails approval.
+- **Index** `commission_accrual_job_tenant_branch_unassigned_idx` on `(tenant_id, branch_id,
+  created_at) WHERE outcome = 'no_salesperson'`, for the unassigned-payments list.
+
+**Known limit: imported payments dilute the refund share (#264 item 4).** Payments brought in by
+the payment history import (0048) have no accrual request, so they earn no line, yet they count in
+the enrolment's paid total and so in `paid_before_vnd`. A refund then takes back held × refund ÷
+(paid including imported money): a smaller share of the salesperson's commission than if every
+payment had a line. Accepted: imported payments predate the center's use of commission here, and
+the refund is still never more than held. If a center needs it, a later change can stamp the paid
+total from non-imported payments only.
+
+**Read contract (#152, builder: `src/features/commission/{service,form,access}.ts`).** Pattern of
+`src/features/commission-rules/service.ts`: deps `{ tx, request?, now? }`, `PermissionContext`,
+raw input parsed with zod, returns `Result<T>`. Reads run in the user's own transaction (RLS); never
+`withSystemActor`.
+
+- *Permissions* (`src/lib/permissions/map.ts`): reuse `commission` (read: owner all, branch manager
+  and accountant their branches, sales own; HR and teachers denied; the entry point audits the 403).
+  New resource `commission_unassigned`: read owner (all), branch manager and accountant (branch);
+  no write. Update `roles.md` "In code", `sections.ts`, `map.test.ts`. Sales asking for someone
+  else's lines or for the team view → 403 (`ForbiddenError`, reason own).
+- *Input*: `month` `"YYYY-MM"` optional, default the current month in the tenant's time zone
+  (`tenantToday`). Lines filter `earned_on >= first day AND earned_on < first day of next month`
+  (`earned_on` is already a tenant-local date: no time-zone maths). The unassigned list filters
+  `payment.paid_at` with UTC bounds computed in TypeScript from the tenant's time zone.
+- `getCommissionSummary(deps, ctx, { month?, branchId? })` → `{ month, rows: [{ branchId,
+  branchName, salesUserId, salesName, baseVnd, amountVnd, lineCount }], totals: { baseVnd,
+  amountVnd }, pendingCount }`. Sales: their own rows only (the running total on "My commission").
+  Others: one row per salesperson × branch. Sums every kind (voids and refunds are negative).
+  `pendingCount` = pending accrual requests on the caller's own enrolments (sales) or branches
+  (others), for the "updates within about 5 minutes" note.
+- `listCommissionLines(deps, ctx, { month?, branchId?, salesUserId? })` → `{ lines: [{ id,
+  earnedOn, kind: payment | payment_void | refund, branchId, enrolmentId, studentName, courseName,
+  receiptNumber | null, baseVnd, amountVnd, enrolmentKind: new | renewal, percentBp | null,
+  fixedVnd | null }] }`. Sales: `salesUserId` forced to the caller; another id → 403. `percentBp`
+  and `fixedVnd` are null for sales unless `commission.sales_see_rules` is on (defaults row for
+  question 3 below). Sorted by `earned_on` desc, then `created_at`.
+- `listUnassignedPayments(deps, ctx, { month?, branchId? })`, resource `commission_unassigned`:
+  requests with `outcome = 'no_salesperson'` and event `payment_recorded`, joined to a payment that
+  is not voided → `[{ paymentId, paidAt (ISO, UTC), amountVnd, branchId, branchName, enrolmentId,
+  studentId, studentName, courseName, receiptNumber | null }]`. Informational only: a salesperson
+  cannot be named later (defaults, question 1). Sales are refused by the service.
+- *Money*: integer VND as `number`; sums cast `::bigint`; `Number.isSafeInteger` checked.
+- *Errors* (`src/lib/errors.ts` + `vi.json`): `commission.month_invalid` (422),
+  `commission.sales_user_invalid` (422: not a salesperson at a branch the caller holds). Forbidden
+  via `ForbiddenError`. No new audit action (reads); denials are `permission.denied` as today.
+- *Pages*: `/staff/commission` (nav "Hoa hồng", read `commission`). Sales: month total, month
+  picker, their lines; phone-first at 375 px. Owner, branch manager, accountant: per-salesperson
+  table, branch filter, drill-down `?salesUserId=`, link to the unassigned list; desktop-first.
+  `/staff/commission/unassigned` (read `commission_unassigned`; nav and `sections.ts`). Copy via
+  i18n only. Pages call `const session = await requireStaff()` first, then `checkPageAccess`.
+- *Tests*: unit (month parsing and the default at a month boundary in the tenant's time zone; rule
+  columns hidden for sales when the setting is off). DB service tests
+  `tests/db/commission-read-service.test.ts`: sales own only and 403 for another `salesUserId`;
+  branch manager their branches; accountant assigned branches; owner all; HR and teacher 403 on all
+  three; sales 403 on the unassigned list; month bounds include the 1st and exclude the next 1st;
+  a void or refund lowers the total in its own month; an unassigned payment appears and disappears
+  once voided; tenant B sees nothing of A. Playwright: sales see the running total after a payment
+  once the job ran (helper calling `accrueCommissionTenant`); the owner sees an unassigned payment;
+  teacher and HR get the 403 page and no nav entry; 375 and 1280 px.
 
 ## 5. Open items
 
