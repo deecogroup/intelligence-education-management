@@ -7,7 +7,7 @@ This applies to every report and dashboard in the app (finance, students, pay, c
 ## 1. Page layout, top to bottom
 
 1. **Title and filters/period** (URL parameters, a plain GET form, works before JavaScript). Export button stays here.
-2. **Figure cards** (`Tổng quan`): the headline figures of the period, each with the change against the previous period (`Kỳ trước`: the same number of months immediately before) as text with a sign, for example `+3 (+12%) so với kỳ trước`. Previous period zero: show "Kỳ trước: 0", never a percentage.
+2. **Figure cards** (`Tổng quan`): the headline figures of the period, each with the change against the previous period (`Kỳ trước`: the same number of months immediately before) as text with a sign, for example `+3 (+12%) so với kỳ trước`. Previous period zero: show "Kỳ trước: 0" (proposed glossary term, see §6), never a percentage.
 3. **Main trend chart**: the figures over the selected months, one combined chart, series from the registry (section 6).
 4. **Breakdown charts**: parts of a total (by method, reason, type, course, stage, source).
 5. **Branch comparison**: only when the user may see more than one branch (for this report's data, not for all data). Omitted for one branch, and never shown to a role that has no branch totals for this data (for example sales on money figures: they see their own figures only).
@@ -30,12 +30,12 @@ No pie or donut, no dual axes, no line or area chart (ADR 0014: revisit only for
 
 - **One unit per chart.** All series in one `GroupedBars` share one scale, so they must share a unit: money with money, counts with counts. Revenue and enrolments are two charts, never one.
 - **No stacked bars** (the primitives do not stack). Parts of one figure (approved and draft, cash and refunds) are separate series side by side.
-- **Targets** are their own series (`chart-neutral` with an outline or pattern, labelled `Chỉ tiêu` (glossary `target`)) or a progress bar; a month without a target has no target cell, not a zero. There is no reference-line primitive; adding one is a change to `src/components/charts/` with tests.
+- **Targets** are their own series (`chart-neutral` with a distinct pattern, labelled `Chỉ tiêu` (glossary `target`)) or a progress bar; a month without a target has no target cell, not a zero. There is no reference-line primitive; adding one is a change to `src/components/charts/` with tests.
 - **Negative values** (net after refunds can be below zero) draw no bar (`barPercent` returns 0) and print the signed value in the label, accessible name and table.
 
 ## 3. Drill-down
 
-Every figure card, bar and list row is a real link (`next/link`) to the rows behind it, filtered the same way (same month, branch, series). It is reachable by keyboard (Tab, Enter) and by tap, with a touch target of at least 2.75rem on phones. If no list exists yet for a figure, the figure is plain text, never a dead link. Opening a list that carries restricted data is audited as it is today. A drill-down never shows more than the user could already open from the existing screens.
+Every figure card, bar and list row is a real link (`next/link`) to the rows behind it, filtered the same way (same month, branch, series). `GroupedBars` and `BarList` link only bars with a value above 0; a zero or negative value is not a link, and the folded table is the route to its rows. It is reachable by keyboard (Tab, Enter) and by tap, with a touch target of at least 2.75rem on phones. If no list exists yet for a figure, the figure is plain text, never a dead link. Opening a list that carries restricted data is audited as it is today. A drill-down never shows more than the user could already open from the existing screens.
 
 ## 4. Money
 
@@ -55,14 +55,19 @@ Every figure card, bar and list row is a real link (`next/link`) to the rows beh
 
 ## 6. Reuse and series registry
 
-- Build with `src/components/charts/` (`GroupedBars`, `BarList`, scale, chart-style). New shared needs (progress bar, figure card with change) are added there with unit tests, not hand-rolled per page.
+- Build with `src/components/charts/` (`GroupedBars`, `BarList`, scale, chart-style). New shared needs are added there with unit tests, not hand-rolled per page. Required shared additions, each made by the first story that needs it and reused by later ones:
+  - Progress bar and figure card with change.
+  - (a) A text label per `GroupedBars` bar. `ChartCell` has no label field and prints the raw `cell.value` today, so money would show `12500000` instead of `12,5 triệu`; `BarList` already has `valueText`, and `GroupedBars` gets the equivalent.
+  - (b) A provisional flag per bar in `GroupedBars`: one month's bar is marked by pattern plus label, not a whole series.
+  - (c) A highlighted row in `BarList` (own row in a leaderboard, best and worst in the owner dashboard), marked by label and pattern, not by colour alone.
+- **Proposed glossary terms** (for ux-content to confirm before use; builders do not invent wording): `Tạm tính`, `Bản nháp`, `Kỳ trước: 0`, `Tháng hiện tại chưa kết thúc`.
 - One **series registry** per report in `src/features/<report>/series.ts` (as `src/features/student-reports/series.ts`): key, glossary label, short label, colour token (`chart-1..5`, `chart-neutral`), pattern, value getter, drill-down kind. Cards, chart, legend and the folded table iterate it; a new measure is one registry entry plus its glossary strings.
 - Series can be hidden through legend links that write `hide=` into the URL; the last visible series cannot be hidden. No client JavaScript is required.
 - No new chart dependency without a new decision record.
 
 ## 7. Provisional and draft values
 
-Values from drafts (a pay or commission statement not yet approved, the current unfinished month, estimates) are visually different **and** labelled: a distinct pattern or outline plus the word (`Tạm tính`, or `Bản nháp` for statements), in the legend, in the accessible name and in the folded table. Colour alone is never the signal. The current month is marked `Tháng hiện tại chưa kết thúc`. Provisional values are never added into an approved total without saying so.
+Values from drafts (a pay or commission statement not yet approved, the current unfinished month, estimates) are visually different **and** labelled: a distinct pattern plus the word (`Tạm tính`, or `Bản nháp` for statements), in the legend, in the accessible name and in the folded table. Colour alone is never the signal. The current month is marked `Tháng hiện tại chưa kết thúc`. Provisional values are never added into an approved total without saying so.
 
 ## 8. States
 
@@ -82,7 +87,7 @@ Values from drafts (a pay or commission statement not yet approved, the current 
 
 - Where a report has an export (Excel, PDF), it is unchanged in content, route, audit entry and permissions; the chart-first change must not touch it. A screen without an export does not gain one.
 - Filters, URL parameters and defaults are unchanged unless the story says so.
-- A report with an existing time target keeps it (for example under 2 seconds at pilot size). Charts add no extra database round trip beyond the figures the page already needs (the previous-period figures excepted, one extra query at most).
+- A report with an existing time target keeps it (for example under 2 seconds at pilot size). A new trend (for example earned and outstanding over six month ends, payroll over the last six periods, sales monthly trends) may add one query covering the whole range, never one query per month (no N+1), plus at most one query for the previous period. The existing time target stays. Where a trend is too heavy for that, the architect decides between fewer months and a snapshot before building (note kept in #323).
 
 ## 11. Acceptance checklist for any report story or conversion
 
