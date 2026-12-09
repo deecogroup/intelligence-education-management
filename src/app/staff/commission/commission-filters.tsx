@@ -23,7 +23,7 @@ export function CommissionFilters({
   hidden?: Record<string, string>;
 }) {
   const t = useTranslations("commission");
-  const label = (m: string) => t("monthLabel", { month: m.slice(5), year: m.slice(0, 4) });
+  const label = (m: string) => t("monthOption", { month: m.slice(5), year: m.slice(0, 4) });
   return (
     <form method="get" action={action} role="search" aria-label={t("filters.label")} className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="commission-filters">
       {Object.entries(hidden).map(([k, v]) => (

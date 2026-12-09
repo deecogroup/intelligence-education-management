@@ -3692,9 +3692,10 @@
   "commission": {
     "title": "Hoa hồng",
     "titleMine": "Hoa hồng của tôi",
-    "introMine": "Hoa hồng từ các khoản thu trên ghi danh bạn phụ trách. Hủy phiếu thu hoặc hoàn học phí sẽ trừ lại hoa hồng trong tháng xảy ra việc đó.",
-    "introTeam": "Hoa hồng của từng tư vấn viên trong tháng, gồm cả các khoản đã trừ do hủy phiếu thu hoặc hoàn học phí.",
+    "introMine": "Hoa hồng từ các khoản thu trên ghi danh bạn phụ trách. Hủy thanh toán hoặc hoàn học phí sẽ trừ lại hoa hồng trong tháng xảy ra việc đó.",
+    "introTeam": "Hoa hồng của từng tư vấn viên trong tháng, gồm cả các khoản đã trừ do hủy thanh toán hoặc hoàn học phí.",
     "monthLabel": "tháng {month}/{year}",
+ "monthOption": "Tháng {month}/{year}",
     "filters": {
       "label": "Bộ lọc hoa hồng",
       "month": "Tháng",
@@ -3713,7 +3714,7 @@
     "pending": "Có {count} khoản thu hoặc hoàn tiền đang được tính hoa hồng. Số liệu sẽ cập nhật trong khoảng 5 phút.",
     "kinds": {
       "payment": "Thu tiền",
-      "payment_void": "Hủy phiếu thu",
+      "payment_void": "Hủy thanh toán",
       "refund": "Hoàn học phí"
     },
     "enrolmentKinds": {
