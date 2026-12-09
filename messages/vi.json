@@ -2839,7 +2839,7 @@
       },
       "enrolment_target_counts": {
         "label": "Ghi danh tính vào chỉ tiêu",
-        "help": "Chọn loại ghi danh được đếm vào chỉ tiêu ghi danh trên trang Tổng quan bán hàng. Một ghi danh được tính vào tháng có khoản thanh toán đầu tiên của nó.",
+        "help": "Chọn loại ghi danh được tính vào chỉ tiêu ghi danh trên trang Tổng quan bán hàng. Mỗi ghi danh được tính vào tháng có khoản thanh toán đầu tiên.",
         "options": {
           "new_and_renewal": "Ghi danh mới và gia hạn",
           "new_only": "Chỉ ghi danh mới"
@@ -3379,7 +3379,7 @@
     "title": "Tổng quan bán hàng",
     "titleMine": "Tổng quan bán hàng của tôi",
     "intro": "Doanh số, ghi danh, quy trình tư vấn và tỷ lệ chuyển đổi của từng tư vấn viên so với chỉ tiêu trong tháng. Doanh số là số tiền tính hoa hồng, giống bảng hoa hồng.",
-    "introMine": "Doanh số và ghi danh của bạn so với chỉ tiêu, quy trình tư vấn, tỷ lệ chuyển đổi và thứ hạng của bạn trong tháng.",
+    "introMine": "Doanh số và ghi danh của bạn so với chỉ tiêu trong tháng, cùng quy trình tư vấn, tỷ lệ chuyển đổi và thứ hạng.",
     "monthOption": "Tháng {month}/{year}",
     "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
     "salesProblem": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn.",
@@ -3413,24 +3413,24 @@
     },
     "pipeline": {
       "title": "Quy trình tư vấn",
-      "note": "Các giai đoạn đang tư vấn là số hiện tại. Đã ghi danh và Không ghi danh chỉ tính trong tháng.",
+      "note": "Các giai đoạn đang tư vấn: số hiện tại. Đã ghi danh và Không ghi danh: chỉ tính trong tháng đã chọn.",
       "unassigned": "Chưa giao",
       "unassignedTitle": "Chưa giao cho tư vấn viên",
       "stageCount": "{stage}: {count}",
       "empty": {
-        "title": "Chưa có khách hàng tiềm năng nào được giao",
-        "titleTeam": "Chưa có khách hàng tiềm năng nào trong chi nhánh",
-        "description": "Khách hàng tiềm năng được giao cho bạn sẽ hiện ở đây."
+        "title": "Chưa có học viên tiềm năng nào được giao",
+        "titleTeam": "Chưa có học viên tiềm năng nào trong chi nhánh",
+        "description": "Học viên tiềm năng được giao cho bạn sẽ hiện ở đây."
       }
     },
     "conversion": {
       "title": "Tỷ lệ chuyển đổi theo nguồn",
-      "note": "Tính trên khách hàng tiềm năng mới tạo trong tháng: đã ghi danh trên tổng số.",
+      "note": "Tính trên học viên tiềm năng mới tạo trong tháng: số đã ghi danh trên tổng số.",
       "unknownSource": "Không rõ nguồn",
       "row": "{enrolled}/{leads} · {percent}%",
       "rowNone": "{enrolled}/{leads} · —",
       "total": "Tổng cộng",
-      "empty": "Không có khách hàng tiềm năng mới trong tháng"
+      "empty": "Không có học viên tiềm năng mới trong tháng"
     },
     "leaderboard": {
       "title": "Bảng xếp hạng",
@@ -3451,7 +3451,7 @@
         "progress": "Tiến độ",
         "enrolments": "Ghi danh",
         "enrolmentTarget": "Chỉ tiêu ghi danh",
-        "new": "Mới",
+        "new": "Ghi danh mới",
         "renewal": "Gia hạn",
         "open": "Đang tư vấn",
         "conversion": "Tỷ lệ chuyển đổi",
@@ -3466,9 +3466,9 @@
     "branchTotal": "Cả chi nhánh",
     "empty": {
       "mineTitle": "Chưa có số liệu bán hàng tháng này",
-      "mineDescription": "Số liệu hiện ở đây khi bạn có chỉ tiêu, doanh số hoặc khách hàng tiềm năng.",
+      "mineDescription": "Số liệu hiện ở đây khi bạn có chỉ tiêu, doanh số hoặc học viên tiềm năng.",
       "title": "Chi nhánh chưa có số liệu bán hàng trong tháng này",
-      "description": "Số liệu hiện ở đây khi chi nhánh có chỉ tiêu, doanh số hoặc khách hàng tiềm năng."
+      "description": "Số liệu hiện ở đây khi chi nhánh có chỉ tiêu, doanh số hoặc học viên tiềm năng."
     }
   },
   "commissionStatements": {

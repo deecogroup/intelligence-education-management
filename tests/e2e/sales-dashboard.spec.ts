@@ -246,7 +246,7 @@ test("AC2: a branch manager sees each salesperson of their branch with amounts, 
   // The leaderboard shows amounts to managers.
   await expect(page.getByTestId("sd-leaderboard")).toContainText(dots(p.s1Amount));
   if (isDesktop(info)) {
-    for (const head of ["Doanh số", "Chỉ tiêu doanh số", "Tiến độ", "Ghi danh", "Chỉ tiêu ghi danh", "Mới", "Gia hạn", "Đang tư vấn", "Tỷ lệ chuyển đổi", "Hạng"]) {
+    for (const head of ["Doanh số", "Chỉ tiêu doanh số", "Tiến độ", "Ghi danh", "Chỉ tiêu ghi danh", "Ghi danh mới", "Gia hạn", "Đang tư vấn", "Tỷ lệ chuyển đổi", "Hạng"]) {
       await expect(table.getByRole("columnheader", { name: head, exact: true })).toBeVisible();
     }
   }
