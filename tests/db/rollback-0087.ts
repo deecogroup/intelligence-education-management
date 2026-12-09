@@ -3,8 +3,9 @@
  * and waiting lists, #116) is journal idx 73, after 0086_availability_leave_rooms. 0089 (pay rate
  * pick and pay_rate.* audit actions, #141; tests/db/rollback-0089.ts, idx 74) is newer and its
  * function returns the pay_rate row type, so ROLLBACK_0087 runs ROLLBACK_0089 first (which itself
- * runs ROLLBACK_0090, room bookings #107, idx 75, first) and REAPPLY_0087 (= UP_0087 +
- * REAPPLY_0089, which ends with REAPPLY_0090) re-applies them last (DOWN_0087 and UP_0087 are 0087's own
+ * runs ROLLBACK_0090, room bookings #107, idx 75, first, which runs ROLLBACK_0092, #100, idx 76,
+ * first, which runs ROLLBACK_0093, #142, idx 77, first) and REAPPLY_0087 (= UP_0087 +
+ * REAPPLY_0089, which ends with REAPPLY_0090, REAPPLY_0092 and REAPPLY_0093) re-applies them last (DOWN_0087 and UP_0087 are 0087's own
  * files only). Every older chain rolls 0087 back first, as `pnpm db:rollback`
  * would (newest first): ROLLBACK_0086 (tests/db/rollback-0086.ts) runs ROLLBACK_0087 first and
  * REAPPLY_0086 re-applies REAPPLY_0087 last; ROLLBACK_0085 / REAPPLY_0085 use those, and every

@@ -1,0 +1,164 @@
+import { ArrowLeftIcon, TriangleAlertIcon } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { Suspense } from "react";
+import { z } from "zod";
+import { PeriodStatusBadge } from "@/components/payroll/status-badge";
+import { ForbiddenState } from "@/components/shells/forbidden-state";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { STACKED_ON_PHONE, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { withTenant } from "@/db";
+import { listPayStatements } from "@/features/payroll/service";
+import { requireStaff } from "@/lib/auth";
+import { formatDateRange } from "@/lib/format/date";
+import { formatVnd } from "@/lib/format/money";
+import { checkPageAccess } from "@/lib/permissions";
+import { CalculateButton } from "../calculate-button";
+import { StatusButton } from "../status-button";
+
+// Payroll → period → statements (issue #142). One row per teacher with their parts (one per branch) and the total, the
+// sum of the parts. Owner, accountants and HR calculate (all teachers, or one) and move the period between open and in
+// review; branch managers read their branches' parts only and are told the list is limited. A period that does not
+// exist for the center is a 404; teachers and sales get the refusal page (403, audited). Approval is #143.
+export default function PayrollPeriodPage({ params }: PageProps<"/staff/payroll/[periodId]">) {
+  return (
+    <Suspense>
+      <PayrollPeriodContent params={params} />
+    </Suspense>
+  );
+}
+
+async function PayrollPeriodContent({ params }: Pick<PageProps<"/staff/payroll/[periodId]">, "params">) {
+  const session = await requireStaff();
+  const t = await getTranslations("payroll");
+  if (!(await checkPageAccess(session, "read", "teacher_pay"))) {
+    return (
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+        <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>
+        <ForbiddenState />
+      </div>
+    );
+  }
+  const id = z.uuid().safeParse((await params).periodId);
+  if (!id.success) notFound();
+  const result = await withTenant(session.ctx, (tx) => listPayStatements({ tx }, session, { periodId: id.data.toLowerCase() }));
+  if (!result.ok) {
+    if (result.error.code === "payroll.period_not_found") notFound();
+    throw new Error(`payroll statements failed: ${result.error.code}`);
+  }
+  const s = result.data;
+  const range = formatDateRange(s.period.startsOn, s.period.endsOn);
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <Link href="/staff/payroll" className="inline-flex min-h-touch items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground md:min-h-0">
+          <ArrowLeftIcon aria-hidden className="size-4" />
+          {t("period.back")}
+        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-xl font-semibold lg:text-2xl" data-testid="period-heading">
+            {t("period.title", { period: range })}
+          </h1>
+          <PeriodStatusBadge status={s.period.status} />
+        </div>
+        <p className="max-w-prose text-sm text-muted-foreground">{s.period.status === "approved" ? t("period.approvedNote") : s.canEdit ? t("period.introWrite") : t("period.introRead")}</p>
+      </div>
+      {s.canEdit && s.period.status !== "approved" && (
+        <div className="flex flex-wrap items-start gap-3">
+          {s.canCalculate && <CalculateButton periodId={s.period.id} />}
+          <StatusButton periodId={s.period.id} version={s.period.version} status={s.period.status} />
+        </div>
+      )}
+      {s.limitedToOwnBranches && (
+        <p role="note" className="rounded-md border border-dashed p-3 text-sm" data-testid="payroll-limited-note">
+          {t("limitedNote")}
+        </p>
+      )}
+      {s.unpricedLineCount > 0 && (
+        <div role="alert" className="flex gap-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm" data-testid="payroll-unpriced-warning">
+          <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <div className="flex flex-col gap-1">
+            <p className="font-medium">{t("period.unpricedTitle")}</p>
+            <p>{t("period.unpricedBody", { count: s.unpricedLineCount })}</p>
+          </div>
+        </div>
+      )}
+      {s.teachers.length === 0 ? (
+        <EmptyState title={t("period.empty")} description={s.canCalculate ? t("period.emptyWrite") : undefined} />
+      ) : (
+        <Table className={STACKED_ON_PHONE}>
+          <TableCaption className="sr-only">{t("period.teachersCaption", { period: range })}</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("period.columns.teacher")}</TableHead>
+              <TableHead>{t("period.columns.branches")}</TableHead>
+              <TableHead className="text-right">{t("period.columns.lines")}</TableHead>
+              <TableHead className="text-right">{t("period.columns.total")}</TableHead>
+              <TableHead className="text-right">{t("period.columns.actions")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {s.teachers.map((row) => (
+              <TableRow key={row.teacherId} data-testid="payroll-teacher-row" data-teacher-id={row.teacherId}>
+                <TableCell className="min-w-40 whitespace-normal font-medium max-md:w-full">
+                  <Link href={`/staff/payroll/${s.period.id}/teachers/${row.teacherId}`} className="underline-offset-4 hover:underline" aria-label={t("period.viewLabel", { name: row.teacherName })}>
+                    {row.teacherName}
+                  </Link>
+                  {row.unpricedLineCount > 0 && (
+                    <Badge variant="warning" className="ml-2" data-testid="payroll-unpriced-flag">
+                      {t("period.unpricedFlag", { count: row.unpricedLineCount })}
+                    </Badge>
+                  )}
+                </TableCell>
+                <TableCell className="whitespace-normal">
+                  <ul className="flex flex-col gap-0.5 text-sm">
+                    {row.parts.map((p) => (
+                      <li key={p.statementId} data-testid="payroll-part" data-status={p.status}>
+                        {p.branchName}: <span className="tabular-nums">{formatVnd(p.totalVnd)}</span>
+                        <span className="text-muted-foreground"> · {p.status === "approved" ? t("period.partApproved") : t("period.partDraft")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-right tabular-nums">{t("period.sessions", { count: row.taughtLineCount })}</TableCell>
+                <TableCell className="whitespace-nowrap text-right font-medium tabular-nums" data-testid="payroll-teacher-total">
+                  {formatVnd(row.totalVnd)}
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-right">
+                  <div className="flex flex-wrap items-start justify-end gap-2">
+                    <Button asChild variant="outline" size="sm" className="min-h-touch min-w-touch md:min-h-0 md:min-w-0">
+                      <Link href={`/staff/payroll/${s.period.id}/teachers/${row.teacherId}`} aria-label={t("period.viewLabel", { name: row.teacherName })}>
+                        {t("period.view")}
+                      </Link>
+                    </Button>
+                    {s.canCalculate && (
+                      <CalculateButton
+                        periodId={s.period.id}
+                        teacherId={row.teacherId}
+                        label={t("period.calculateTeacher")}
+                        ariaLabel={t("period.calculateTeacherLabel", { name: row.teacherName })}
+                        variant="outline"
+                        testId="payroll-calculate-teacher"
+                      />
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {s.teachers.length > 0 && (
+        <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border p-3 font-medium">
+          <span>{t("period.grandTotal")}</span>
+          <span className="font-semibold tabular-nums" data-testid="payroll-grand-total">
+            {formatVnd(s.grandTotalVnd)}
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}

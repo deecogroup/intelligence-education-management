@@ -14,6 +14,7 @@ import { withTenant } from "@/db/tenant";
 import type { RequestContext, UserContext } from "@/db/context";
 import { writeAudit } from "@/lib/audit";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 import { REAPPLY_0086, ROLLBACK_0086 } from "./rollback-0086";
 import { REAPPLY_0089, ROLLBACK_0089 } from "./rollback-0089";
 import { CLEAR_0090, DOWN_0090, REAPPLY_0090, ROLLBACK_0090, UP_0090 } from "./rollback-0090";
@@ -169,6 +170,8 @@ describe("rollback of 0092 (drizzle/down/0092_class_clash_override.sql)", () => 
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
       await tx.unsafe(CLEAR_0092);
+      // 0093 (#142) is newer: drop its audit rows, which 0090's list (restored here) does not allow.
+      await dropAuditRowsOutside(tx, DOWN_0092);
       await tx.unsafe(DOWN_0092);
       const down = await state(tx);
       await tx.unsafe(UP_0092);

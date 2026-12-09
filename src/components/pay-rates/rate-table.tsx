@@ -3,14 +3,10 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { STACKED_ON_PHONE, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { PayRateItem } from "@/features/pay-rates/service";
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
-
-/** Classes that turn a table into stacked cards on phones, so no column is hidden behind sideways scroll. */
-export const STACKED_ON_PHONE =
-  "max-md:block max-md:[&_thead]:sr-only max-md:[&_tbody]:block max-md:[&_tr]:flex max-md:[&_tr]:flex-wrap max-md:[&_tr]:items-center max-md:[&_tr]:gap-x-4 max-md:[&_tr]:gap-y-2 max-md:[&_tr]:p-3 max-md:[&_td]:p-0";
 
 type RateLike = Pick<PayRateItem, "unit" | "amountVnd" | "scope" | "courseName" | "level">;
 

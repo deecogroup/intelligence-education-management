@@ -300,8 +300,9 @@ describe("rollback of 0089 (drizzle/down/0089_pay_rate_pick.sql)", () => {
       await insertEntry(tx);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       const before = await state(tx);
-      // 0090 (#107) sets the audit list on top of 0089's: rolled back first and re-applied after
-      // UP_0089, newest first as `pnpm db:rollback` would.
+      // 0090 (#107), 0092 (#100) and 0093 (#142) rebuild the audit list (0093 also the category)
+      // on top of 0089's: ROLLBACK_0090 rolls back 0093, 0092 then 0090, and REAPPLY_0090
+      // re-applies them after UP_0089, newest first as `pnpm db:rollback` would.
       await tx.unsafe(ROLLBACK_0090);
       await tx.unsafe(CLEAR_0089);
       await tx.unsafe(DOWN_0089);
@@ -318,6 +319,8 @@ describe("rollback of 0089 (drizzle/down/0089_pay_rate_pick.sql)", () => {
       return { before, down, up, again, at0086, last: await state(tx) };
     });
     if (out instanceof Error) throw out;
+    expect(out.before.actions).toContain("'pay_statement.rebuilt'");
+    expect(out.before.actions).toContain("'room_booking.cancelled'");
     expect(out.before).toMatchObject({ fns: 1, cat: "pay", makeup: "tuition", pay_rate: 1 });
     expect(out.before.actions).toContain("'pay_rate.deleted'");
     expect(out.down).toMatchObject({ fns: 0, cat: null, makeup: "tuition", pay_rate: 1 });

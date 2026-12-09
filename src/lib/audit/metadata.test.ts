@@ -474,3 +474,49 @@ describe("pay_rate.* metadata (#141, migration 0089)", () => {
     expect(validateAuditMetadata("pay_rate.deleted", { scope: "branch" }).dropped).toEqual(["scope"]);
   });
 });
+
+describe("payroll_period.* and pay_statement.* metadata (#142, migration 0093)", () => {
+  const periodId = "3f2a1c4e-0000-4000-8000-000000000021";
+  const teacherId = "3f2a1c4e-0000-4000-8000-000000000022";
+  const built = {
+    periodId,
+    teacherId,
+    scope: "period",
+    taughtLineCount: 8,
+    unpricedLineCount: 1,
+    adjustmentLineCount: 1,
+    unpaidTaughtCount: 0,
+    totalVnd: -50000,
+    version: 2,
+  } as const;
+
+  it("keeps days, statuses, ids, counts and (signed) totals", async () => {
+    const { sanitizeAuditMetadata } = await import("./sanitize");
+    const cases = [
+      ["payroll_period.created", { startsOn: "2027-01-01", endsOn: "2027-01-31" }],
+      ["payroll_period.status_changed", { startsOn: "2027-01-01", endsOn: "2027-01-31", previousStatus: "open", status: "in_review" }],
+      ["payroll_period.deleted", { startsOn: "2027-01-01", endsOn: "2027-01-31" }],
+      ["pay_statement.built", built],
+      ["pay_statement.rebuilt", { ...built, scope: "teacher" }],
+      ["pay_statement.discarded", { periodId, teacherId, reason: "empty", lineCount: 0, totalVnd: 0 }],
+    ] as const;
+    for (const [action, input] of cases) {
+      const v = validateAuditMetadata(action, input);
+      expect(v, action).toEqual({ data: input, dropped: [] });
+      expect(sanitizeAuditMetadata(v.data), action).toEqual({ data: input, dropped: [] });
+    }
+  });
+
+  it("drops names, notes, unknown statuses, scopes and reasons, and fractional amounts", () => {
+    const r = validateAuditMetadata("pay_statement.built", {
+      ...built,
+      teacherName: "Giáo Viên Mẫu (mẫu)",
+      note: "Thưởng (mẫu)",
+      scope: "branch",
+      totalVnd: 10.5,
+    });
+    expect(r.dropped.sort()).toEqual(["note", "scope", "teacherName", "totalVnd"]);
+    expect(validateAuditMetadata("payroll_period.status_changed", { status: "closed" }).dropped).toEqual(["status"]);
+    expect(validateAuditMetadata("pay_statement.discarded", { reason: "stale" }).dropped).toEqual(["reason"]);
+  });
+});

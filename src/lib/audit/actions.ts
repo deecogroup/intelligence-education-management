@@ -534,6 +534,25 @@ export const AUDIT_ACTIONS = [
   // restricted: no figure of a restricted family.
   /** A planner saved a class although its sessions clash for a teacher or a student (#100 AC4). */
   "class.clash_overridden",
+  // Payroll periods and pay statements (#142, migration 0093). Periods: entity = the
+  // `payroll_period`, branch = none (periods are center-wide and carry no figures; the pay family
+  // with no branch is read by the owner, branch managers, accountants and HR holding a branch).
+  // Statements: entity = the `pay_statement` (one part per branch), branch = the statement's branch,
+  // one entry per statement touched by a build (app_pay_build_statements). Metadata: ids, days,
+  // statuses, counts and VND (totals may be negative); never names or notes. Restricted as `pay`:
+  // never sales, teachers, the portal or jobs.
+  /** HR, an accountant or the owner opened a payroll period (its dates; monthly by default, defaults row 13). */
+  "payroll_period.created",
+  /** A period moved between open, in review and approved (#142 opens and reviews, #143 approves). */
+  "payroll_period.status_changed",
+  /** An open period with no statement was deleted (its dates were wrong: dates never change). */
+  "payroll_period.deleted",
+  /** A calculation created a draft statement for a teacher at a branch, with its session lines (#142 AC1). */
+  "pay_statement.built",
+  /** A recalculation rebuilt a draft's session lines; its adjustments stayed (#142 AC3). */
+  "pay_statement.rebuilt",
+  /** A draft was discarded: by a recalculation that left it with no line, or by HR, an accountant or the owner. */
+  "pay_statement.discarded",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -625,6 +644,14 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "pay_rate.created": "pay",
   "pay_rate.changed": "pay",
   "pay_rate.deleted": "pay",
+  // Payroll periods and pay statements (migration 0093): the pay readers (statements: of the
+  // statement's branch; periods have no branch).
+  "payroll_period.created": "pay",
+  "payroll_period.status_changed": "pay",
+  "payroll_period.deleted": "pay",
+  "pay_statement.built": "pay",
+  "pay_statement.rebuilt": "pay",
+  "pay_statement.discarded": "pay",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -675,6 +702,8 @@ export const AUDIT_ENTITY_TYPES = [
   "makeup_credit",
   "pay_rate",
   "room_booking",
+  "payroll_period",
+  "pay_statement",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
