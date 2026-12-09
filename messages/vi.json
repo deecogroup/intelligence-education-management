@@ -84,6 +84,7 @@
         "tuitionPauseReturns": "Sắp hết bảo lưu",
         "reportsEarnedOutstanding": "Doanh thu và công nợ",
         "reportsCash": "Thu tiền và hoàn học phí",
+        "reportsStudents": "Học viên theo tháng",
         "renewals": "Gia hạn"
       }
     },
@@ -3536,6 +3537,96 @@
       "totals": "Tổng cộng",
       "yes": "Có",
       "no": "Không"
+    }
+  },
+  "studentReport": {
+    "title": "Học viên theo tháng",
+    "intro": "Số ghi danh mới, gia hạn, ghi danh lại và học viên nghỉ học theo từng tháng và chi nhánh, kèm lý do nghỉ học. Ghi danh tính theo ngày bắt đầu học, không gồm ghi danh đã hủy và ghi danh do chuyển chi nhánh hoặc chuyển khóa. Học viên nghỉ học tính theo ngày chuyển sang trạng thái Đã nghỉ, mỗi học viên một lần trong tháng. Báo cáo này không có số tiền.",
+    "filters": {
+      "label": "Bộ lọc báo cáo",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "from": "Từ tháng",
+      "to": "Đến tháng",
+      "apply": "Xem báo cáo",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+    },
+    "monthLabel": "Tháng {month}/{year}",
+    "monthShort": "{month}/{year}",
+    "period": "Từ tháng {from} đến tháng {to}",
+    "allBranches": "Tất cả chi nhánh",
+    "exportButton": "Xuất Excel",
+    "totalRow": "Tổng cộng",
+    "totals": {
+      "label": "Tổng của báo cáo",
+      "new": "Ghi danh mới",
+      "renewal": "Gia hạn",
+      "returning": "Ghi danh lại",
+      "left": "Nghỉ học"
+    },
+    "columns": {
+      "month": "Tháng",
+      "branch": "Chi nhánh",
+      "new": "Ghi danh mới",
+      "renewal": "Gia hạn",
+      "returning": "Ghi danh lại",
+      "left": "Nghỉ học",
+      "none": "Chưa ghi lý do",
+      "kind": "Loại",
+      "studentCode": "Mã học viên",
+      "studentName": "Học viên",
+      "course": "Khóa học",
+      "startDate": "Ngày bắt đầu",
+      "salesperson": "Nhân viên tư vấn",
+      "leftOn": "Ngày nghỉ",
+      "reason": "Lý do",
+      "returnedOn": "Ngày quay lại"
+    },
+    "reasons": {
+      "finished": "Học xong",
+      "moved": "Chuyển nơi ở",
+      "unhappy": "Không hài lòng",
+      "price": "Học phí",
+      "schedule": "Lịch học không phù hợp",
+      "other": "Khác",
+      "none": "Chưa ghi lý do"
+    },
+    "kinds": {
+      "new": "Ghi danh mới",
+      "renewal": "Gia hạn",
+      "returning": "Ghi danh lại",
+      "left": "Nghỉ học"
+    },
+    "sections": {
+      "enrolments": "Ghi danh theo tháng",
+      "leavers": "Học viên nghỉ học và lý do"
+    },
+    "empty": {
+      "title": "Chưa có số liệu trong khoảng thời gian này",
+      "description": "Khi có ghi danh hoặc học viên nghỉ học, số liệu sẽ hiện ở đây."
+    },
+    "openList": "Xem danh sách {kind}, {month}, {branch}: {count, number} học viên",
+    "list": {
+      "title": "Danh sách: {kind}",
+      "back": "Về báo cáo học viên",
+      "scope": "{range}",
+      "scopeMonth": "Tháng {month}/{year}",
+      "scopeReason": "Lý do: {reason}",
+      "count": "{count, number} học viên",
+      "none": "Không có học viên nào trong bộ lọc này.",
+      "truncated": "Chỉ hiện {count, number} dòng đầu. Thu hẹp bộ lọc hoặc xuất Excel để xem thêm.",
+      "openStudent": "Mở hồ sơ {name}",
+      "notVisible": "Hồ sơ ở chi nhánh khác",
+      "noSalesperson": "–",
+      "stillLeft": "Chưa quay lại",
+      "problem": "Bộ lọc danh sách không hợp lệ."
+    },
+    "export": {
+      "summarySheet": "Tổng hợp",
+      "enrolmentsSheet": "Đăng ký",
+      "leaversSheet": "Nghỉ học",
+      "totals": "Tổng cộng",
+      "stillLeft": "Chưa quay lại"
     }
   },
   "leads": {

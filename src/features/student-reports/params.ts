@@ -1,0 +1,59 @@
+// "Students" report (issue #169): the URL state. Pure. The month range and the branch are the cash
+// report's (a plain GET form); the drill-down adds the kind, an optional month and a reason.
+import { LEAVING_REASONS, STUDENT_REPORT_KINDS, type LeavingReason, type StudentReportKind } from "@/db/schema";
+import { addMonths, monthsBetween, parseCashParams, type CashReportParams } from "@/features/finance-reports/cash-params";
+
+export { addMonths, monthsBetween };
+export { monthBounds } from "@/features/finance-reports/cash-params";
+export { monthOf, reportMonths } from "@/features/finance-reports/params";
+
+type Raw = Record<string, string | string[] | undefined>;
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+export type LeavingReasonKey = LeavingReason | "none";
+export const LEAVING_REASON_KEYS: readonly LeavingReasonKey[] = [...LEAVING_REASONS, "none"];
+
+export type StudentReportParams = CashReportParams;
+export const parseStudentReportParams = parseCashParams;
+
+export type StudentReportListParams = StudentReportParams & {
+  kind: StudentReportKind | null;
+  /** One month of the range; null = the whole range. */
+  month: string | null;
+  leavingReason: LeavingReasonKey | null;
+  /** `kind`, `month` or `reason` was given but is not valid for this list. */
+  problem: boolean;
+};
+
+export function parseStudentReportListParams(raw: Raw, currentMonth: string): StudentReportListParams {
+  const base = parseCashParams(raw, currentMonth);
+  const kindRaw = (first(raw.kind) ?? "").trim();
+  const kind = (STUDENT_REPORT_KINDS as readonly string[]).includes(kindRaw) ? (kindRaw as StudentReportKind) : null;
+  const monthRaw = (first(raw.month) ?? "").trim();
+  const months = monthsBetween(base.from, base.to);
+  const month = months.includes(monthRaw) ? monthRaw : null;
+  const reasonRaw = (first(raw.reason) ?? "").trim();
+  const reason = (LEAVING_REASON_KEYS as readonly string[]).includes(reasonRaw) ? (reasonRaw as LeavingReasonKey) : null;
+  const problem = kind === null || (monthRaw !== "" && month === null) || (reasonRaw !== "" && (reason === null || kind !== "left"));
+  return { ...base, kind, month, leavingReason: kind === "left" ? reason : null, problem };
+}
+
+export function studentReportQuery(p: { branchId?: string | null; from?: string | null; to?: string | null }): string {
+  const s = new URLSearchParams();
+  if (p.branchId) s.set("branch", p.branchId);
+  if (p.from) s.set("from", p.from);
+  if (p.to) s.set("to", p.to);
+  const out = s.toString();
+  return out ? `?${out}` : "";
+}
+
+export function studentReportListQuery(p: { kind: StudentReportKind; month?: string | null; leavingReason?: LeavingReasonKey | null; branchId?: string | null; from: string; to: string }): string {
+  const s = new URLSearchParams();
+  s.set("kind", p.kind);
+  if (p.month) s.set("month", p.month);
+  if (p.kind === "left" && p.leavingReason) s.set("reason", p.leavingReason);
+  if (p.branchId) s.set("branch", p.branchId);
+  s.set("from", p.from);
+  s.set("to", p.to);
+  return `?${s.toString()}`;
+}

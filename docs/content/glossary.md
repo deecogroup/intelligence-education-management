@@ -172,6 +172,17 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `schedule` | Lịch học không phù hợp |
 | `other` | Khác |
 
+**Students report** (`studentReport`, issue #169, Reports > Học viên theo tháng)
+
+| Code key | Vietnamese | Avoid | Notes |
+|---|---|---|---|
+| `studentReport` | Học viên theo tháng | | Report title and menu entry. |
+| `newEnrolments` | Ghi danh mới | Đăng ký mới | An enrolment that is neither a renewal nor a re-enrolment of a returning student. Follows `enrolment` = Ghi danh (Q5). |
+| `renewals` | Gia hạn | Tái tục | Enrolments that renewed a renewal task (#127). |
+| `returningStudents` | Ghi danh lại | Học lại | A further enrolment of a student who already has an earlier one and is not a renewal. |
+| `leavers` | Nghỉ học | | Students whose status became "Đã nghỉ" in the month; counted once per student, branch and month. |
+| `leavingReasonNone` | Chưa ghi lý do | | Leavers with no leaving reason recorded. |
+
 ## 4. Classes, sessions and rooms
 
 | Code key | Vietnamese | Avoid | Notes |
