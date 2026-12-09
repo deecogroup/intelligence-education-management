@@ -107,7 +107,7 @@ async function audits(tx: Tx, entityId: string) {
   await setRequestContext(tx, ctx("owner"));
   return rows<{ action: string; data: Record<string, unknown>; actor_user_id: string }>(
     tx,
-    sql`select action, data, actor_user_id from audit_log where entity_id = ${entityId} and action like 'lesson_report.%' order by occurred_at, id`,
+    sql`select action, data, actor_user_id from audit_log where entity_id = ${entityId} and action like 'lesson_report.%' order by id`,
   );
 }
 

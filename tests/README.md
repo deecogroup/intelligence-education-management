@@ -16,7 +16,7 @@ End-to-end fixtures clean up after themselves where foreign keys allow. The port
 
 - Prefer rolled-back transactions. Files that commit rows (for example `portal-links`, `portal-link-route` and `message-worker` commit `portal.link_sign_in` audit rows; sign-in tests commit `auth.*` and `permission.denied`) must clean up in `afterAll`, and no test may rely on the audit log, or any table, being empty.
 - Migration rollback tests (down, then up, in one rolled-back transaction) restore an older `audit_log_action_check`, which fails if the log holds an action only a later migration allows. Call `dropAuditRowsOutside(tx, downSql)` (`tests/db/audit-rollback.ts`; pass the chain of down scripts, newest first, when the test rolls back several) first: it deletes those rows inside the transaction that is rolled back. Production protections are untouched.
-- Never depend on physical row order (no unordered `limit`, no "the first row updated"). Order by a key; order audit rows by `occurred_at, id`, because several entries of one transaction share `occurred_at`.
+- Never depend on physical row order (no unordered `limit`, no "the first row updated"). Order by a key; order audit rows by `id` (identity column = insertion order).
 - Do not match money words such as `fee` in raw JSON: UUIDs are hex and can contain it. Strip UUIDs first.
 
 ## Tenant-isolation and permission suite (issue #7)

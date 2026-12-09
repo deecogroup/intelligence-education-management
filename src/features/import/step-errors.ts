@@ -41,6 +41,7 @@ const RETRY: ReadonlySet<ErrorCode> = new Set(["rate_limited", "conflict.stale"]
  */
 export function commitErrorView(status: number, body: unknown): CommitErrorView {
   if (status === 403) return { text: "forbidden", recheck: false, final: true };
+  if (status === 401) return { text: { code: "auth.unauthenticated" }, recheck: false, final: true };
   const error = appErrorOf(body);
   if (!error || status >= 500) return { text: "fallback", recheck: false, final: true };
   if (RECHECK.has(error.code)) return { text: error, recheck: true, final: false };
@@ -55,6 +56,7 @@ export function commitErrorView(status: number, body: unknown): CommitErrorView 
  */
 export function checkErrorText(status: number, body: unknown): StepErrorText {
   if (status === 403) return "forbidden";
+  if (status === 401) return { code: "auth.unauthenticated" };
   if (status >= 500) return "fallback";
   return appErrorOf(body) ?? "fallback";
 }

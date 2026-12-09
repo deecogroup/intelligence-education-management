@@ -72,3 +72,15 @@ describe("check step errors (#70)", () => {
     expect(checkErrorText(status, b)).toBe("fallback");
   });
 });
+
+describe("an expired session (issue #62)", () => {
+  const unauthenticated = body("auth.unauthenticated");
+
+  it("check and commit steps show errors.auth.unauthenticated on 401", () => {
+    expect(checkErrorText(401, unauthenticated)).toEqual({ code: "auth.unauthenticated" });
+    expect(commitErrorView(401, unauthenticated).text).toEqual({ code: "auth.unauthenticated" });
+    // Even when the body is not JSON (e.g. an HTML answer from a proxy).
+    expect(checkErrorText(401, null)).toEqual({ code: "auth.unauthenticated" });
+    expect(commitErrorView(401, null).text).toEqual({ code: "auth.unauthenticated" });
+  });
+});

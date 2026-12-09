@@ -29,7 +29,7 @@ async function TeacherHome() {
   const session = await requireStaff();
   const t = await getTranslations("timetable");
   const heading = <h1 className="text-xl font-semibold lg:text-2xl">{t("today.title")}</h1>;
-  if (!(await checkPageAccess(session, "read", "teacher_timetable"))) {
+  if (!(await checkPageAccess(session, "read", "teacher_timetable", undefined, { ownRows: true }))) {
     return (
       <div className="flex flex-col gap-4">
         {heading}

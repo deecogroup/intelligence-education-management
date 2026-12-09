@@ -34,7 +34,7 @@ async function TeacherAttendance({ params }: Pick<PageProps<"/teacher/sessions/[
   const session = await requireStaff();
   const t = await getTranslations("attendance");
   const tt = await getTranslations("timetable");
-  if (!(await checkPageAccess(session, "read", "teacher_timetable"))) {
+  if (!(await checkPageAccess(session, "read", "teacher_timetable", undefined, { ownRows: true }))) {
     return (
       <div className="flex flex-col gap-4">
         <h1 className="text-xl font-semibold">{t("title")}</h1>

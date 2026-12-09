@@ -32,7 +32,7 @@ async function SessionAttendance({ params }: Pick<PageProps<"/staff/classes/[cla
   const session = await requireStaff();
   const t = await getTranslations("attendance");
   const tt = await getTranslations("timetable");
-  if (!(await checkPageAccess(session, "read", "attendance"))) {
+  if (!(await checkPageAccess(session, "read", "attendance", undefined, { ownRows: true }))) {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>

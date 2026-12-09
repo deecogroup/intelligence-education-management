@@ -7,6 +7,7 @@ import {
   authorize,
   can,
   ForbiddenError,
+  listFilter,
   PERMISSION_ACTIONS,
   PERMISSION_RESOURCES,
   PERMISSIONS,
@@ -306,5 +307,66 @@ describe("staff sections", () => {
     expect(can(ctx("sales"), tuition.action, tuition.resource)).toBe(true);
     const settings = STAFF_SECTION_PERMISSIONS.settings!;
     expect(can(ctx("branch_manager"), settings.action, settings.resource)).toBe(false);
+  });
+});
+
+// Issue #62 AC1: own-scoped permissions cannot be used without saying whose rows.
+describe("own-scoped permissions need a subject or an explicit own-rows flag", () => {
+  const own = [
+    ["teacher", "teacher_pay"],
+    ["sales", "commission"],
+  ] as const;
+
+  it.each(own)("%s reading %s: authorize() without a subject user refuses", (role, resource) => {
+    const c = ctx(role);
+    expect(() => authorize(c, "read", resource, X)).toThrow(ForbiddenError);
+    expect(() => authorize(c, "read", resource)).toThrow(ForbiddenError);
+    try {
+      authorize(c, "read", resource, X);
+      expect.unreachable();
+    } catch (e) {
+      expect(e).toMatchObject({ reason: "own", permission: `${resource}.read` });
+    }
+  });
+
+  it.each(own)("%s reading %s: allowed with the caller as subject; ownRows is not honoured", (role, resource) => {
+    const c = ctx(role);
+    expect(() => authorize(c, "read", resource, X, { subjectUserId: ME })).not.toThrow();
+    // ownRows stands in for the row's owner on attendance and reports only, never on pay or commission.
+    expect(() => authorize(c, "read", resource, X, { ownRows: true })).toThrow(ForbiddenError);
+    expect(() => authorize(c, "read", resource, X, { ownRows: true, subjectUserId: ME })).not.toThrow();
+    expect(() => authorize(c, "read", resource, X, { subjectUserId: SOMEONE_ELSE })).toThrow(ForbiddenError);
+    expect(() => authorize(c, "read", resource, X, { subjectUserId: null })).toThrow(ForbiddenError);
+  });
+
+  it("ownRows does not widen anything: other roles and branches are still refused", () => {
+    expect(() => authorize(ctx("sales"), "read", "teacher_pay", X, { ownRows: true })).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("teacher"), "read", "teacher_pay", Y, { ownRows: true })).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("teacher"), "write", "teacher_pay", X, { ownRows: true })).toThrow(ForbiddenError);
+  });
+
+  it("branch and all scopes are unaffected", () => {
+    expect(() => authorize(ctx("accountant"), "read", "teacher_pay", X)).not.toThrow();
+    expect(() => authorize(ctx("owner"), "read", "commission", Y)).not.toThrow();
+  });
+
+  it("a list call without a subject is refused; listFilter says what to filter by", () => {
+    const teacher = ctx("teacher");
+    expect(() => authorize(teacher, "read", "teacher_pay")).toThrow(ForbiddenError);
+    expect(listFilter(teacher, "read", "teacher_pay")).toEqual({ branchIds: [X], ownUserId: ME });
+    expect(listFilter(ctx("sales"), "read", "commission")).toEqual({ branchIds: [X], ownUserId: ME });
+    expect(listFilter(ctx("accountant", [X, Y]), "read", "commission")).toEqual({ branchIds: [X, Y], ownUserId: null });
+    expect(listFilter(ctx("owner"), "read", "teacher_pay")).toEqual({ branchIds: [X, Y], ownUserId: null });
+  });
+
+  it("listFilter refuses a role without the permission, and a user without branches", () => {
+    expect(() => listFilter(ctx("sales"), "read", "teacher_pay")).toThrow(ForbiddenError);
+    expect(() => listFilter(ctx("teacher"), "write", "teacher_pay")).toThrow(ForbiddenError);
+    expect(() => listFilter(ctx("hr"), "read", "commission")).toThrow(ForbiddenError);
+    expect(() => listFilter(ctx("teacher", []), "read", "teacher_pay")).toThrow(ForbiddenError);
+  });
+
+  it("can() still answers the menu question for own scope without a subject", () => {
+    expect(can(ctx("teacher"), "read", "teacher_pay", X)).toBe(true);
   });
 });

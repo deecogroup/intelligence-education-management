@@ -17,9 +17,10 @@ import { authorizeImportAnywhere, authorizeImportKindSync } from "@/features/imp
 // Never logs the file or its contents.
 export function POST(request: Request) {
   return handleStaffRoute(request, async () => {
-    if (!importWizardEnabled()) return errorResponse("not_found");
     const session = await requireStaffRoute();
+    if (!importWizardEnabled()) return errorResponse("not_found");
     // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
+    // Not audited on purpose (see isSameOriginRequest()).
     if (!isSameOriginRequest(request.headers)) return errorResponse("auth.forbidden");
     // Roles that may not import anywhere are refused before the body is read.
     authorizeImportAnywhere(session, "write", { type: "import_job" });

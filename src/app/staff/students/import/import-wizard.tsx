@@ -98,6 +98,7 @@ export function ImportWizard({
       if (!res.ok) {
         // 403: role or branch not allowed; the import screen says so for the chosen branch.
         if (res.status === 403) return setError(t("errors.forbidden"));
+        if (res.status === 401) return setError(errorText({ code: "auth.unauthenticated" }, t("errors.generic")));
         return setError(errorText(appErrorOf(body), t("errors.generic")));
       }
       setUploaded({ ...(body as Uploaded), course });
@@ -125,6 +126,7 @@ export function ImportWizard({
         return setChecking(true);
       }
       if (res.status === 403) return setError(t("errors.forbidden"));
+      if (res.status === 401) return setError(errorText({ code: "auth.unauthenticated" }, t("errors.generic")));
       setError(errorText(appErrorOf(body), t("errors.generic")));
     } catch {
       setError(t("errors.generic"));

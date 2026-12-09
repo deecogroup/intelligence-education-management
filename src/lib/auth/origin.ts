@@ -4,6 +4,11 @@
 import { env } from "@/lib/env";
 
 /**
+ * Same-origin refusals (403 `auth.forbidden`) are intentionally NOT written to the audit log
+ * (issue #62): they come from other sites' pages or scripts, not from a signed-in user's
+ * permissions, can be triggered by anyone without a session, and would let a third party fill
+ * the log. Only permission denials (ForbiddenError, `permission.denied`) are audited.
+ *
  * False when the request was sent by a page of another origin: an `Origin` header whose host
  * differs from the request's host, an `Origin` of `null`, or a browser-reported
  * `Sec-Fetch-Site` of `cross-site` or `same-site` (another subdomain). Requests without either

@@ -182,6 +182,7 @@ describe("proxy(): session cookie presence (0004 §6)", () => {
   it("answers 403 on staff route handlers for someone signed in to the portal only", async () => {
     const res = await proxy(request("mau-a.localhost:3000", "/api/import/files", `__Host-iem_portal_session=${TOKEN}`));
     expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
     const staff = await proxy(
       request("mau-a.localhost:3000", "/api/import/files", `__Host-iem_session=${TOKEN}; __Host-iem_portal_session=${TOKEN}`),
     );
