@@ -29,8 +29,8 @@ async function run<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => command({ tx, request }, session, input));
   });
-  // A stale-version refusal also revalidates: the screen shows an old row, and the take button refreshed on any outcome.
-  if (result.ok || result.error.code === "conflict.stale") {
+  // A stale-version or not-found refusal also revalidates (the card of a removed lead disappears): the screen shows an old row, and the take button refreshed on any outcome.
+  if (result.ok || result.error.code === "conflict.stale" || result.error.code === "not_found") {
     revalidatePath("/staff/leads", "layout");
     revalidatePath("/staff/students", "layout");
   }

@@ -3,6 +3,8 @@ import { CENTER_A, centerUrl } from "./center-url";
 import {
   addGuardiansTo,
   auditEntriesOf,
+  auditEntriesTagged,
+  auditMarker,
   deleteMessageLogRows,
   deleteScheduleFixture,
   findScheduleFixtures,
@@ -15,7 +17,7 @@ import {
   type ScheduleFixture,
 } from "./db";
 import { uniqueFakePhone } from "./fake-phone";
-import { signIn } from "./sign-in";
+import { signIn, signInTagged } from "./sign-in";
 
 // Message log (issue #131) on the seeded fake center A, at 375 px and 1280 px. Each project (phone, desktop) builds its
 // own fake students and messages (the projects run in parallel), cleans them up, and removes the message.* audit entries
@@ -193,20 +195,43 @@ test("owner retries a failed message once; the button goes and a second retry is
 
 const tagOf = (info: { project: { name: string } }) => (info.project.name === "phone" ? "P" : "D");
 
-test("opening a student profile writes exactly one student.viewed entry, by direct navigation and by link click", async ({ page, baseURL }) => {
+test("opening a student profile writes exactly one student.viewed entry, by direct navigation and by link click", async ({ browser, baseURL }, info) => {
+  const ua = auditMarker();
   const since = new Date(Date.now() - 2000);
-  await signIn(page, baseURL, CENTER_A.label, "owner");
-  const count = async () => (await auditEntriesOf(A, OWNER.id, "student.viewed", since)).filter((e) => e.entity_id === s2.sf.studentId).length;
-  await page.goto(url(baseURL, `/staff/students/${s2.sf.studentId}`));
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  expect(await count()).toBe(1);
-  // From the list: a link click (soft navigation, after the list's prefetching).
-  await page.goto(url(baseURL, `/staff/students?q=${encodeURIComponent(`Tin Hai ${tagOf(test.info())}`)}`));
-  await page.getByRole("link", { name: /Học Viên Tin Hai/ }).first().click();
-  await expect(page).toHaveURL(new RegExp(`/staff/students/${s2.sf.studentId}$`));
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.waitForTimeout(500);
-  expect(await count()).toBe(2); // the direct visit and the click: one entry each
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", ua, info.project.use.viewport ?? null);
+  const count = async () => (await auditEntriesTagged(A, "student.viewed", ua, since)).filter((e) => e.entity_id === s2.sf.studentId).length;
+  try {
+    await page.goto(url(baseURL, `/staff/students/${s2.sf.studentId}`));
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await count()).toBe(1);
+    // From the list: a link click (soft navigation, after the list's prefetching).
+    await page.goto(url(baseURL, `/staff/students?q=${encodeURIComponent(`Tin Hai ${tagOf(info)}`)}`));
+    await page.getByRole("link", { name: /Học Viên Tin Hai/ }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/staff/students/${s2.sf.studentId}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await count()).toBe(2); // the direct visit and the click: one entry each
+  } finally {
+    await context.close();
+  }
+});
+
+test("a GET with a forged next-action header still writes the student.viewed entry (issue #314)", async ({ browser, baseURL }, info) => {
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", ua, info.project.use.viewport ?? null);
+  try {
+    // The browser resolves the center's host name (the request API does not): add the header to the document request.
+    await page.route("**/staff/students/*", (route) => route.continue({ headers: { ...route.request().headers(), "next-action": "forged" } }));
+    const res = await page.goto(url(baseURL, `/staff/students/${s2.sf.studentId}`));
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForTimeout(500);
+    const entries = (await auditEntriesTagged(A, "student.viewed", ua, since)).filter((e) => e.entity_id === s2.sf.studentId);
+    expect(entries).toHaveLength(1);
+  } finally {
+    await context.close();
+  }
 });
 
 test("a branch manager sees only the own branch's messages; another branch's message is not found", async ({ page, baseURL }) => {

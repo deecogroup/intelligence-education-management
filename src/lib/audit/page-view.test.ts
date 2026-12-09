@@ -25,17 +25,17 @@ describe("beginPageView (issue #314)", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(done).toBe(false); // a render that never gets a connection never resolves
     release();
-    expect((await pending).record).toBe(true);
+    expect((await pending).serverAction).toBe(false);
   });
 
   it("records a normal page render and carries the user agent", async () => {
     const view = await beginPageView();
-    expect(view.record).toBe(true);
+    expect(view.serverAction).toBe(false);
     expect(view.userAgent).toBe("test-agent");
   });
 
-  it("does not record the re-render inside a Server Action request", async () => {
+  it("flags a render that carries a next-action header (a hint only; auditPageView decides)", async () => {
     incoming.set("next-action", "abc123");
-    expect((await beginPageView()).record).toBe(false);
+    expect((await beginPageView()).serverAction).toBe(true);
   });
 });

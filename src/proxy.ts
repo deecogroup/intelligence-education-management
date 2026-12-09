@@ -45,12 +45,30 @@ function notFound(request: NextRequest) {
   return NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.url));
 }
 
+/**
+ * `next-action` is how Next recognises a Server Action, and only on a POST. On any other method
+ * it is meaningless, so drop it: a forged header must not make a page render look like an action
+ * refresh (page-view audit, issue #314). Returns the request headers to forward, or null.
+ */
+function withoutStrayActionHeader(request: NextRequest): Headers | null {
+  if (request.method === "POST" || !request.headers.has("next-action")) return null;
+  const h = new Headers(request.headers);
+  h.delete("next-action");
+  return h;
+}
+
 export async function proxy(request: NextRequest) {
+  return proxyRequest(request, withoutStrayActionHeader(request));
+}
+
+/** `forward`: the request headers to pass on instead of the original ones, or null. */
+async function proxyRequest(request: NextRequest, forward: Headers | null) {
+  const next = () => (forward ? NextResponse.next({ request: { headers: forward } }) : NextResponse.next());
   // The raw Host header: the same value server components read through headers().
   const site = await resolveSite(request.headers.get("host"));
   switch (site.kind) {
     case "apex":
-      return isApexPath(request.nextUrl.pathname) ? NextResponse.next() : notFound(request);
+      return isApexPath(request.nextUrl.pathname) ? next() : notFound(request);
     case "not-found":
       return notFound(request);
     case "suspended":
@@ -97,7 +115,7 @@ export async function proxy(request: NextRequest) {
         }
         return NextResponse.redirect(new URL(PORTAL_SIGN_IN_PATH, request.url));
       }
-      return NextResponse.next();
+      return next();
     }
   }
 }

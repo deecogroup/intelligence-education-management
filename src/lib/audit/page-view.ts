@@ -16,12 +16,15 @@ import type { PageViewRequest } from "./view";
  *    prefetch or prerender render, so only the render that answers the real request goes on.
  *    It is called before the transaction opens, so a hanging prefetch render holds no
  *    database connection.
- * 2. A render inside a Server Action request (`next-action` header: the action called
- *    revalidatePath and Next re-rendered the page in the same round trip) is a refresh after a
- *    write, not a view: `record` is false and the entry is skipped.
+ * 2. A render with a `next-action` header may be the refresh after a Server Action (the action
+ *    called revalidatePath and Next re-rendered the page in the same round trip). The header is
+ *    client-controlled and the request method is not readable here, so the flag is only a hint:
+ *    `auditPageView()` skips the entry only if the same actor already viewed the same record
+ *    within a short window. A forged or replayed request for a record never opened is logged.
+ *    src/proxy.ts also drops the header from non-POST requests.
  */
 export async function beginPageView(): Promise<PageViewRequest> {
   await connection();
   const h = await headers();
-  return { ...auditRequestFromHeaders(h), record: !h.has("next-action") };
+  return { ...auditRequestFromHeaders(h), serverAction: h.has("next-action") };
 }
