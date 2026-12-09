@@ -10,7 +10,7 @@ This applies to every report and dashboard in the app (finance, students, pay, c
 2. **Figure cards** (`Tổng quan`): the headline figures of the period, each with the change against the previous period (`Kỳ trước`: the same number of months immediately before) as text with a sign, for example `+3 (+12%) so với kỳ trước`. Previous period zero: show "Kỳ trước: 0", never a percentage.
 3. **Main trend chart**: the figures over the selected months, one combined chart, series from the registry (section 6).
 4. **Breakdown charts**: parts of a total (by method, reason, type, course, stage, source).
-5. **Branch comparison**: only when the user may see more than one branch (for this report's data, not for all data). Omitted for one branch.
+5. **Branch comparison**: only when the user may see more than one branch (for this report's data, not for all data). Omitted for one branch, and never shown to a role that has no branch totals for this data (for example sales on money figures: they see their own figures only).
 6. **Detail table(s)**, folded under `Xem bảng số liệu`: the former table, unchanged in content. It is the accessible text alternative and the place for exact amounts.
 
 A section with nothing the user may see, or no data, is omitted (section 5 and 8), not shown as zeros.
@@ -22,11 +22,16 @@ A section with nothing the user may see, or no data, is omitted (section 5 and 8
 | How did it move over months | Grouped vertical bars, one group per month | `GroupedBars` |
 | Which parts make up the total (method, reason, type, age bucket) | Horizontal bar list with count/amount and share | `BarList` |
 | Who or what ranks highest (leaderboard, courses, branches on one figure) | Horizontal bar list, sorted, own row marked | `BarList` |
-| One value against a target (sales target, fill rate) | Progress bar with `role="progressbar"`, the value and the target printed | existing `ProgressBar` (sales dashboard); move to `src/components/charts/` when reused |
+| One value against a target (sales target, fill rate) | Progress bar with `role="progressbar"`, the value and the target printed | existing `ProgressBar` in `src/app/staff/commission/dashboard/parts.tsx`; move to `src/components/charts/` (with tests) when a second screen uses it |
 | Branches against each other over several measures | Grouped bars, one group per branch | `GroupedBars` |
 | Single figure | Figure card, no chart | |
 
-No pie or donut, no dual axes, no line or area chart (ADR 0014: revisit only for a screen that needs one). Bars start at zero. Stacked and signed series (refunds against cash) use separate series, not negative bars hidden in a stack.
+No pie or donut, no dual axes, no line or area chart (ADR 0014: revisit only for a screen that needs one). Bars start at zero.
+
+- **One unit per chart.** All series in one `GroupedBars` share one scale, so they must share a unit: money with money, counts with counts. Revenue and enrolments are two charts, never one.
+- **No stacked bars** (the primitives do not stack). Parts of one figure (approved and draft, cash and refunds) are separate series side by side.
+- **Targets** are their own series (`chart-neutral` with an outline or pattern, labelled `Chỉ tiêu` (glossary `target`)) or a progress bar; a month without a target has no target cell, not a zero. There is no reference-line primitive; adding one is a change to `src/components/charts/` with tests.
+- **Negative values** (net after refunds can be below zero) draw no bar (`barPercent` returns 0) and print the signed value in the label, accessible name and table.
 
 ## 3. Drill-down
 
@@ -43,7 +48,8 @@ Every figure card, bar and list row is a real link (`next/link`) to the rows beh
 
 - Charts are built from the same service call, as the same user, as the table. No separate, wider query. Figures, bars, axes (max value), legend entries, tooltips and accessible names all use only rows the user may read.
 - Restricted data (`roles.md`): tuition and payments (owner, branch manager, accountant, sales of the branch; finance totals not for sales), teacher pay (owner, accountant, HR, branch managers of their branches, teacher own approved only), commission (owner, accountant of assigned branches, branch managers of their branches, sales own only). Leaderboard shows rank without other people's amounts for sales.
-- A series or section the user may not see is **omitted** (no bar, no legend entry, no zero, no "hidden" placeholder). A bar's scale and a total must not let a user compute a hidden figure (no total that includes hidden branches or hidden series; the branch comparison lists only the user's branches).
+- A series or section the user may not see is **omitted** (no bar, no legend entry, no zero, no placeholder). A bar's scale and a total must not let a user compute a figure they may not see (no total that includes branches or series outside their permission; the branch comparison lists only the user's branches). Series the user hid with a `hide=` legend link are a view choice and do not change totals.
+- Draft values follow the read rules too: a teacher never sees a draft pay figure, and a salesperson never sees a draft commission statement amount (their current month may show the running total of their own commission lines, labelled `Tạm tính`).
 - Branch scope: one branch, all of the user's branches, never others. Roles refused today (403, audited) stay refused, before anything is looked up.
 - Export contains only what the user may see, as today. Charts are view-only and not exported.
 
@@ -74,21 +80,21 @@ Values from drafts (a pay or commission statement not yet approved, the current 
 
 ## 10. Export, filters, performance
 
-- Export (Excel, PDF) is unchanged in content, route, audit entry and permissions; the chart-first change must not touch it.
+- Where a report has an export (Excel, PDF), it is unchanged in content, route, audit entry and permissions; the chart-first change must not touch it. A screen without an export does not gain one.
 - Filters, URL parameters and defaults are unchanged unless the story says so.
 - A report with an existing time target keeps it (for example under 2 seconds at pilot size). Charts add no extra database round trip beyond the figures the page already needs (the previous-period figures excepted, one extra query at most).
 
 ## 11. Acceptance checklist for any report story or conversion
 
 1. Layout order of section 1; omitted sections when empty or not permitted.
-2. Cards with previous-period change; trend; at least one breakdown where the data has one; branch comparison for users with more than one branch.
+2. Cards with previous-period change; trend (one unit per chart, no stacking); at least one breakdown where the data has one; branch comparison for users with more than one branch.
 3. Each figure, bar and row links to its rows; keyboard and tap tested.
 4. Money: compact label, full amount in accessible name and table; integers only.
 5. Provisional values distinct by pattern and label.
 6. Permission tests: each denied role gets 403 as before; a restricted series or branch is absent from the HTML (query the page as that role, not only the UI); sales see own only where `roles.md` says so.
 7. 375 px and 1280 px screenshots; contrast; series distinguishable in greyscale.
 8. Folded table present and equals the chart's figures to the đồng.
-9. Export unchanged (existing export test passes untouched).
+9. Export unchanged where one exists (existing export test passes untouched); no export added where there was none.
 10. Vietnamese from the glossary; no strings outside the i18n files.
 
 ## Where each report stands

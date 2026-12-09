@@ -19,7 +19,7 @@ Totals payments received per salesperson, applies rules and tier bonuses, deduct
 
 ## Reports and charts
 
-Every sales report follows `reports.md` (issues #324, #325). Sales dashboard: cards (revenue, enrolments, new, renewals, change against last month), progress against target, monthly trend of revenue and enrolments with the target marked, pipeline and conversion by source as bar lists, ranked leaderboard (rank only for sales), branch comparison for owner and accountant. Commission: cards (total, base revenue, lines, tier bonuses), monthly trend with drafts provisional, commission per salesperson ranked, branch comparison; a salesperson sees their own last months only. Statement review and approval, and the targets entry page, stay as they are.
+Every sales report follows `reports.md` (issues #324, #325). Sales dashboard: cards (revenue, enrolments, new, renewals, change against last month), progress against target, monthly trends of revenue and of enrolments (two charts, one unit each), each with the monthly target as its own series, pipeline and conversion by source as bar lists, ranked leaderboard (rank only for sales), branch comparison for the owner, accountants and branch managers holding more than one branch (never sales). Commission: cards (total, base revenue, lines, tier bonuses), monthly trend with drafts provisional, commission per salesperson ranked, branch comparison (not for sales); a salesperson sees only their own approved months plus the current month's running total of their own lines marked provisional, never a draft statement. Statement review and approval, and the targets entry page, stay as they are.
 
 ## Key screens
 
