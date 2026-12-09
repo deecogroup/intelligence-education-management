@@ -76,6 +76,8 @@ const input = (over: Record<string, unknown> = {}) => ({
   courseId: SHARED.id,
   startDate: "2027-01-04",
   salespersonUserId: user("sales").id,
+  // The form always sends the price it showed; tests that care about it pass their own.
+  ...(Array.isArray(over.promotionIds) && over.promotionIds.length > 0 ? { expectedAgreedPriceVnd: FEE } : {}),
   ...over,
 });
 const auditOf = (tx: Tx, id: string) =>
@@ -172,7 +174,7 @@ describe("createEnrolment with promotions (AC3, AC4, AC5)", () => {
       await inRollback("owner", async (tx) => {
         const p = await makePromotion(tx, { percent: 500, branches: [branch] });
         await setRequestContext(tx, ctx(role));
-        const r = await createEnrolment({ tx }, ctx(role), input({ studentId: student.id, salespersonUserId: "", promotionIds: [p] }));
+        const r = await createEnrolment({ tx }, ctx(role), input({ studentId: student.id, salespersonUserId: "", promotionIds: [p], expectedAgreedPriceVnd: FEE - Math.round(FEE / 20) }));
         expect(r.ok, role).toBe(true);
         expect(await timesUsed(tx, p)).toBe(1);
       });
@@ -186,6 +188,15 @@ describe("createEnrolment with promotions (AC3, AC4, AC5)", () => {
       if (!r.ok) return;
       const [log] = await auditOf(tx, r.data.id);
       expect(log.data).toMatchObject({ promotionIds: [], discountVnd: 0, agreedPriceVnd: FEE });
+    });
+  });
+
+  it("promotions without an expected price are refused as validation.invalid on that field", async () => {
+    await inRollback("owner", async (tx) => {
+      const p = await makePromotion(tx, { percent: 1000 });
+      await setRequestContext(tx, ctx("sales"));
+      const r = await createEnrolment({ tx }, ctx("sales"), input({ promotionIds: [p], expectedAgreedPriceVnd: undefined }));
+      expect(r).toMatchObject({ ok: false, error: { code: "validation.invalid", fields: { expectedAgreedPriceVnd: "validation.invalid" } } });
     });
   });
 
@@ -224,7 +235,7 @@ describe("createEnrolment with promotions (AC3, AC4, AC5)", () => {
     await inRollback("owner", async (tx) => {
       const p = await makePromotion(tx, { percent: 1000, limit: 1 });
       await setRequestContext(tx, ctx("sales"));
-      const first = await createEnrolment({ tx }, ctx("sales"), input({ promotionIds: [p] }));
+      const first = await createEnrolment({ tx }, ctx("sales"), input({ promotionIds: [p], expectedAgreedPriceVnd: FEE - Math.round(FEE / 10) }));
       expect(first.ok).toBe(true);
       const second = await createEnrolment({ tx }, ctx("sales"), input({ overrideDuplicate: true, promotionIds: [p] }));
       expect(second).toMatchObject({ ok: false, error: { code: "enrolments.promotion_unavailable" } });
@@ -269,7 +280,7 @@ describe("createEnrolment with promotions (AC3, AC4, AC5)", () => {
       const p = await makePromotion(tx, { percent: 1000 });
       const bad = await createEnrolment({ tx }, ctx("owner"), input({ promotionIds: [p], agreedPriceVnd: "1000000", reasonCode: "agreed_discount" }));
       expect(bad).toMatchObject({ ok: false, error: { code: "validation.invalid", fields: { agreedPriceVnd: "enrolments.override_with_promotions" } } });
-      const same = await createEnrolment({ tx }, ctx("owner"), input({ overrideDuplicate: true, promotionIds: [p], agreedPriceVnd: String(FEE) }));
+      const same = await createEnrolment({ tx }, ctx("owner"), input({ overrideDuplicate: true, promotionIds: [p], agreedPriceVnd: String(FEE), expectedAgreedPriceVnd: FEE - Math.round(FEE / 10) }));
       expect(same.ok).toBe(true);
       const typed = await createEnrolment({ tx }, ctx("owner"), input({ overrideDuplicate: true, agreedPriceVnd: "1000000", reasonCode: "agreed_discount" }));
       expect(typed.ok).toBe(true);

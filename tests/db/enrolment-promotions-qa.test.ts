@@ -26,9 +26,7 @@ const user = (role: StaffRole) => A.users.find((u) => u.role === role)!;
 
 const SHARED = A.records.courses.find((c) => c.branchIds.length === 2)!;
 const FEE = SHARED.feeVnd;
-const LEAD1 = A.records.students.find((s) => s.branchId === B1 && s.status === "lead")!;
 const LEAD2 = A.records.students.find((s) => s.branchId === B2 && s.status === "lead")!;
-const SEED_PROMO = A.records.growth.promotions.find((p) => p.status === "active")!;
 const SEED_DRAFT = A.records.growth.promotions.find((p) => p.status === "draft")!;
 const TODAY = todayIn("Asia/Ho_Chi_Minh");
 
@@ -105,6 +103,8 @@ const input = (over: Record<string, unknown> = {}) => ({
   courseId: SHARED.id,
   startDate: "2027-01-04",
   salespersonUserId: user("sales").id,
+  // The form always sends the price it showed; tests that care about it pass their own.
+  ...(Array.isArray(over.promotionIds) && over.promotionIds.length > 0 ? { expectedAgreedPriceVnd: FEE } : {}),
   ...over,
 });
 
@@ -139,6 +139,7 @@ describe("tenant isolation of promotions (#111)", () => {
         startDate: "2027-01-04",
         salespersonUserId: "",
         promotionIds: [a],
+        expectedAgreedPriceVnd: bCourse.feeVnd,
       });
       expect(r).toMatchObject({ ok: false, error: { code: "enrolments.promotion_unavailable", meta: { promotionId: a } } });
       expect(await enrolmentCount(tx, bStudent.id)).toBe(TB.records.enrolments.filter((e) => e.studentId === bStudent.id).length);
@@ -195,7 +196,7 @@ describe("a promotion that does not apply here is refused (#111 AC4, AC5)", () =
     await inRollback(ctx("owner"), async (tx) => {
       const mine = await makePromotion(tx, { percent: 1000, courseIds: [SHARED.id] });
       await setRequestContext(tx, ctx("sales"));
-      const r = await createEnrolment({ tx }, ctx("sales"), input({ promotionIds: [mine] }));
+      const r = await createEnrolment({ tx }, ctx("sales"), input({ promotionIds: [mine], expectedAgreedPriceVnd: FEE - Math.round(FEE / 10) }));
       expect(r.ok).toBe(true);
     });
   });
@@ -284,7 +285,7 @@ describe("audit entry of an enrolment with promotions", () => {
       const a = await makePromotion(tx, { percent: 1000, name: "A (mẫu)" });
       const b = await makePromotion(tx, { amount: 100_000, name: "B (mẫu)" });
       await setRequestContext(tx, ctx("sales"));
-      const r = await createEnrolment({ tx }, ctx("sales"), input({ promotionIds: [b, a] }));
+      const r = await createEnrolment({ tx }, ctx("sales"), input({ promotionIds: [b, a], expectedAgreedPriceVnd: FEE - Math.round(FEE / 10) - 100_000 }));
       expect(r.ok).toBe(true);
       if (!r.ok) return;
       const read = async (c: Ctx) => {
@@ -329,7 +330,7 @@ describe("overdue block and the owner's own price", () => {
       expect(r).toMatchObject({ ok: false, error: { code: "enrolments.overdue_blocked" } });
       await setRequestContext(tx, ctx("owner"));
       expect(await timesUsed(tx, p)).toBe(0);
-      const ok = await createEnrolment({ tx }, ctx("owner"), make({ salespersonUserId: "", promotionIds: [p], overdueOverride: { reasonCode: "payment_promised" } }));
+      const ok = await createEnrolment({ tx }, ctx("owner"), make({ salespersonUserId: "", promotionIds: [p], expectedAgreedPriceVnd: other.feeVnd - Math.round(other.feeVnd / 10), overdueOverride: { reasonCode: "payment_promised" } }));
       expect(ok.ok).toBe(true);
       expect(await timesUsed(tx, p)).toBe(1);
     });

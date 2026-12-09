@@ -27,7 +27,6 @@ const E2 = rec.enrolments.find((e) => e.id === rec.payments.find((p) => p.branch
 const otherCourse = (e: { branchId: string; courseId: string }) => rec.courses.find((c) => c.branchIds.includes(e.branchId) && c.id !== e.courseId && c.feeVnd)!;
 // A lead has no enrolments, so nothing is overdue for them (the seed leaves some instalments overdue).
 const LEAD1 = rec.students.find((x) => x.branchId === B1 && x.status === "lead")!;
-const LEAD2 = rec.students.find((x) => x.branchId === B2 && x.status === "lead")!;
 const TODAY = todayIn("Asia/Ho_Chi_Minh");
 const daysAgo = (n: number) => new Date(Date.parse(`${TODAY}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -67,9 +66,6 @@ async function dueOn(tx: Tx, enrolmentId: string, due: string, back: StaffRole) 
   await tx.execute(sql`select * from app_replace_payment_schedule(${enrolmentId}::uuid, ${s}, ${JSON.stringify(body)}::jsonb)`);
   await setRequestContext(tx, seeded(back));
 }
-const setBlock = (tx: Tx, value: boolean) =>
-  tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'payments.overdue_blocks_enrolment', ${JSON.stringify(value)}::jsonb)
-                 on conflict (tenant_id, key) do update set value = excluded.value`);
 const auditActions = (tx: Tx, action: string) =>
   rows<{ data: Record<string, unknown>; branch_id: string | null }>(tx, sql`select data, branch_id from audit_log where action = ${action} and entity_id in (${E1.studentId}, ${E2.studentId}, ${LEAD1.id}) order by occurred_at`);
 

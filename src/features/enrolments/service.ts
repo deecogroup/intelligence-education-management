@@ -127,6 +127,10 @@ export const createEnrolmentSchema = z.strictObject({
   overdueOverride: z
     .strictObject({ reasonCode: z.enum(OVERDUE_OVERRIDE_REASON_CODES) })
     .optional(),
+}).refine((v) => v.promotionIds.length === 0 || v.expectedAgreedPriceVnd !== undefined, {
+  // A discounted price nobody confirmed is never saved.
+  path: ["expectedAgreedPriceVnd"],
+  message: "validation.invalid",
 });
 
 const FEE_GUARD = new Set([
