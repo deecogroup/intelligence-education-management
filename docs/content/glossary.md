@@ -49,6 +49,13 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `referrer` | Người giới thiệu | | The referring parent. |
 | `target` | Chỉ tiêu | KPI, mục tiêu | |
 | `salesFigures` | Doanh số | | |
+| `salesTarget` | Chỉ tiêu bán hàng | KPI, mục tiêu, target | Screen name (issue #150); for one person: "Chỉ tiêu của tôi". Set per month, per salesperson and per branch. |
+| `revenueTarget` | Chỉ tiêu doanh số | Chỉ tiêu doanh thu | Amount in full VND with ₫. "Doanh số" is the commission base (same figure as "Số tiền tính hoa hồng" on the commission statement), not "doanh thu". |
+| `enrolmentTarget` | Chỉ tiêu ghi danh | Chỉ tiêu học viên mới | Count, shown as "10 ghi danh". |
+| `salesToDate` | Doanh số hiện tại | Doanh số đến nay | Commission-base amount so far in the month. |
+| `targetProgress` | Tiến độ | Đạt được | Percent of the revenue target reached; "—" when no target. |
+| `branchTarget` | Chỉ tiêu chi nhánh | | Set by the owner. Without one the screen shows "Tổng nhân viên" (sum of the people's targets); button "Dùng tổng nhân viên" removes the branch's own target. |
+| `clearTarget` | Xóa chỉ tiêu | Hủy chỉ tiêu | A target is a setting, not a record with history, so "Xóa" is right here (unlike payments). |
 | `commission` | Hoa hồng | | |
 | `commissionRule` | Cách tính hoa hồng | Công thức | |
 | `commissionStatement` | Bảng hoa hồng | | Monthly, per salesperson. |

@@ -3320,8 +3320,8 @@
   "salesTargets": {
     "title": "Chỉ tiêu bán hàng",
     "titleMine": "Chỉ tiêu của tôi",
-    "intro": "Chỉ tiêu doanh số và số ghi danh theo tháng của từng tư vấn viên và của cả chi nhánh. Doanh số hiện tại là số tiền đã ghi nhận cho tư vấn viên trong tháng, giống bảng hoa hồng.",
-    "introMine": "Chỉ tiêu tháng này của bạn và doanh số bạn đã đạt được.",
+    "intro": "Chỉ tiêu doanh số và số ghi danh theo tháng của từng tư vấn viên và của cả chi nhánh. Doanh số hiện tại là số tiền tính hoa hồng trong tháng, giống bảng hoa hồng.",
+    "introMine": "Chỉ tiêu của bạn trong tháng và doanh số bạn đã đạt được.",
     "monthOption": "Tháng {month}/{year}",
     "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
     "filtersLabel": "Bộ lọc chỉ tiêu",
@@ -3334,18 +3334,18 @@
       "revenueTarget": "Chỉ tiêu doanh số",
       "enrolmentTarget": "Chỉ tiêu ghi danh",
       "revenueActual": "Doanh số hiện tại",
-      "progress": "Đạt được"
+      "progress": "Tiến độ"
     },
     "branchTotal": {
       "set": "Chỉ tiêu chi nhánh",
-      "derived": "Tổng của nhân viên",
-      "derivedNote": "Tổng của nhân viên: {revenue} · {enrolments} ghi danh",
+      "derived": "Tổng nhân viên",
+      "derivedNote": "Tổng nhân viên: {revenue} · {enrolments} ghi danh",
       "setAction": "Đặt chỉ tiêu chi nhánh",
-      "clearAction": "Dùng tổng của nhân viên"
+      "clearAction": "Dùng tổng nhân viên"
     },
     "notSet": "Chưa đặt",
     "enrolmentCount": "{count} ghi danh",
-    "notCurrent": "Đã nghỉ hoặc chuyển chi nhánh",
+    "notCurrent": "Đã nghỉ việc hoặc chuyển chi nhánh",
     "save": "Lưu",
     "clear": "Xóa chỉ tiêu",
     "working": "Đang lưu…",

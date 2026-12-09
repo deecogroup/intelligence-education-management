@@ -15,7 +15,7 @@ import { clearSalesTargetAction, setSalesTargetAction } from "./actions";
 
 // One branch of the month's targets. One DOM for both widths: each row is a stacked card on a phone
 // (labels above the figures) and a table-like grid row from lg up (labels in the header row).
-const GRID = "lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,0.7fr)_minmax(0,1.5fr)] lg:items-center lg:gap-3";
+const GRID = "lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,0.7fr)_minmax(0,1.9fr)] lg:items-center lg:gap-3";
 const group = (n: number) => n.toLocaleString("vi-VN");
 
 function Cell({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
@@ -91,18 +91,32 @@ function TargetRow(p: RowProps) {
   const clear = () =>
     startTransition(() => call(() => clearSalesTargetAction({ branchId: p.branchId, month: p.month, salesUserId: p.salesUserId, version: p.version }), t("cleared")));
 
-  const field = (label: string, value: string, set: (v: string) => void, placeholder: string | undefined, id: string) => (
-    <Input
-      inputMode="numeric"
-      autoComplete="off"
-      aria-label={`${label}: ${p.name}`}
-      aria-invalid={value.trim() !== "" && parseFigure(value, Number.MAX_SAFE_INTEGER) === undefined ? true : undefined}
-      value={value}
-      placeholder={placeholder}
-      onChange={(e) => set(e.target.value)}
-      data-testid={id}
-    />
-  );
+  const field = (label: string, value: string, set: (v: string) => void, placeholder: string | undefined, id: string, money = false) => {
+    const input = (
+      <Input
+        inputMode="numeric"
+        autoComplete="off"
+        aria-label={`${label}: ${p.name}`}
+        aria-invalid={value.trim() !== "" && parseFigure(value, Number.MAX_SAFE_INTEGER) === undefined ? true : undefined}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => set(e.target.value)}
+        className={money ? "pr-7" : undefined}
+        data-testid={id}
+      />
+    );
+    // Amounts show the currency sign inside the box, like the read-only figures.
+    return money ? (
+      <div className="relative">
+        {input}
+        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted-foreground">
+          ₫
+        </span>
+      </div>
+    ) : (
+      input
+    );
+  };
   const text = (v: number | null, fmt: (n: number) => string, id: string) => (
     <span className="tabular-nums" data-testid={id}>
       {v === null ? t("notSet") : fmt(v)}
@@ -123,7 +137,7 @@ function TargetRow(p: RowProps) {
         ) : null}
       </div>
       <Cell label={t("columns.revenueTarget")}>
-        {p.canEdit ? field(t("columns.revenueTarget"), revenue, setRevenue, p.hint?.revenueTargetVnd != null ? group(p.hint.revenueTargetVnd) : undefined, "target-revenue-input") : text(p.figures.revenueTargetVnd, (n) => formatVnd(n), "target-revenue")}
+        {p.canEdit ? field(t("columns.revenueTarget"), revenue, setRevenue, p.hint?.revenueTargetVnd != null ? group(p.hint.revenueTargetVnd) : undefined, "target-revenue-input", true) : text(p.figures.revenueTargetVnd, (n) => formatVnd(n), "target-revenue")}
       </Cell>
       <Cell label={t("columns.enrolmentTarget")}>
         {p.canEdit ? field(t("columns.enrolmentTarget"), enrolments, setEnrolments, p.hint?.enrolmentTarget != null ? String(p.hint.enrolmentTarget) : undefined, "target-enrolment-input") : text(p.figures.enrolmentTarget, (n) => t("enrolmentCount", { count: n }), "target-enrolment")}

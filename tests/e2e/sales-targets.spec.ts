@@ -57,7 +57,7 @@ test("AC1-AC2: the owner sets a salesperson's target and the branch total switch
 
   // No branch target yet: the total is the team's (shown as the hint) and the action sets the branch's own.
   const total = page.getByTestId("branch-total");
-  await expect(total.getByTestId("target-note")).toContainText("Tổng của nhân viên: 20.000.000");
+  await expect(total.getByTestId("target-note")).toContainText("Tổng nhân viên: 20.000.000");
   await expect(total.getByTestId("target-revenue-input")).toHaveValue("");
   await expect(total.getByTestId("target-revenue-input")).toHaveAttribute("placeholder", "20.000.000");
   await expect(total.getByRole("button", { name: "Đặt chỉ tiêu chi nhánh" })).toBeVisible();
@@ -67,13 +67,13 @@ test("AC1-AC2: the owner sets a salesperson's target and the branch total switch
   await total.getByRole("button", { name: "Đặt chỉ tiêu chi nhánh" }).click();
   await expect(page.getByText("Đã lưu chỉ tiêu.")).toBeVisible();
   await expect(total.getByTestId("target-revenue-input")).toHaveValue("50.000.000");
-  await expect(total.getByTestId("target-note")).toContainText("Tổng của nhân viên: 20.000.000");
-  await expect(total.getByRole("button", { name: "Dùng tổng của nhân viên" })).toBeVisible();
+  await expect(total.getByTestId("target-note")).toContainText("Tổng nhân viên: 20.000.000");
+  await expect(total.getByRole("button", { name: "Dùng tổng nhân viên" })).toBeVisible();
   await shot(page, "sales-targets-owner");
   await noOverflow(page);
 
   // Clearing it returns to the team total.
-  await total.getByRole("button", { name: "Dùng tổng của nhân viên" }).click();
+  await total.getByRole("button", { name: "Dùng tổng nhân viên" }).click();
   await expect(page.getByText("Đã xóa chỉ tiêu.")).toBeVisible();
   await expect(total.getByTestId("target-revenue-input")).toHaveValue("");
   await expect(total.getByRole("button", { name: "Đặt chỉ tiêu chi nhánh" })).toBeVisible();
@@ -115,10 +115,10 @@ test("AC4: the salesperson sees 'Chỉ tiêu của tôi' with their own target o
   await expect(page.getByTestId("branch-total")).toHaveCount(0);
   await expect(page.getByTestId("target-revenue-input")).toHaveCount(0);
   await expect(page.getByTestId("target-readonly-note")).toHaveCount(0);
+  await shot(page, "sales-targets-sales");
   // The branch of another branch's filter is refused, not shown.
   await page.goto(url(baseURL, `?month=${SEEDED}&branchId=${A1.id}`));
   await expect(page.getByText(FORBIDDEN)).toBeVisible();
-  await shot(page, "sales-targets-sales");
 });
 
 test("the accountant reads every branch's targets, read-only", async ({ page, baseURL }) => {
