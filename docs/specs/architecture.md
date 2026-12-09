@@ -371,7 +371,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0074`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`; renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0074`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
@@ -3082,8 +3082,9 @@ A requested or rejected refund counts nowhere.
   **Not here:** the roster effect (#123 AC1, AC3, defaults row 117). Done in `0054` (§ "Migrated:
   pause effects"), which also narrows the read to the owner, branch managers and accountants.
 - **Overdue follow-up tasks are created by one definer, `app_follow_up_overdue_sync(as_of)`.** It
-  is run daily by the job as `system`, or by owner/branch manager/accountant for their branches
-  (e.g. right after a payment).
+  is run daily by the job as `system`, or by owner/branch manager/accountant for their branches.
+  Since `0073` (#257) the post-payment sync is `app_follow_up_overdue_sync_enrolments(ids)` (same
+  rules, those enrolments only, sales too; § "Migrated: stored overdue state").
   - Only the `system` actor may pass a date other than today; a user passes `NULL` or today in
     the tenant time zone, else 42501 `follow_up_sync_as_of`. A future date would open tasks for
     instalments not yet overdue (and done is final for its instalment); a past date would close
@@ -4300,10 +4301,10 @@ number 0062 is retired: this migration first carried it and was renumbered to 00
 above every snapshot on main, with 0065 and 0066 claimed by other work (0065 became 0068, #127); 0061, 0063 and 0064 replace none of the functions, triggers or policies 0067 replaces, so its
 down script restores the 0044/0053/0060 bodies that are still current on main). Follow-ups of the
 #167 review. Rolled back before 0064 and after 0068 (renewal audit actions, #127, idx 61), 0070
-(finance report audit action, #270, idx 62), 0072 (commission statements, #153, idx 63) and 0074
-(students report, #169, idx 64):
-`ROLLBACK_0067` in `tests/db/rollback-0067.ts` runs `ROLLBACK_0068` (0074, 0072, 0070, then 0068), then
-`DOWN_0067`, and `REAPPLY_0067` re-applies `UP_0067`, then `REAPPLY_0068` (0068, 0070, 0072, then 0074); `ROLLBACK_0064` in `tests/db/rollback-0064.ts`
+(finance report audit action, #270, idx 62), 0072 (commission statements, #153, idx 63), 0073
+(stored overdue state, #257, idx 64) and 0074 (students report, #169, idx 65):
+`ROLLBACK_0067` in `tests/db/rollback-0067.ts` runs `ROLLBACK_0068` (0074, 0073, 0072, 0070, then 0068), then
+`DOWN_0067`, and `REAPPLY_0067` re-applies `UP_0067`, then `REAPPLY_0068` (0068, 0070, 0072, 0073, then 0074); `ROLLBACK_0064` in `tests/db/rollback-0064.ts`
 runs `ROLLBACK_0067` before 0064's down and `REAPPLY_0064` re-applies `REAPPLY_0067` after
 `UP_0064`; `ROLLBACK_0063` / `REAPPLY_0063`, `ROLLBACK_0061` / `REAPPLY_0061`,
 `DOWN_0060` / `UP_0060` (`tests/db/rollback-0060.ts`) and so `ROLLBACK_0059` and every older
@@ -5038,11 +5039,11 @@ no index uses it).
 - **Rollback.** `drizzle/down/0070_finance_report_audit.sql` refuses while `audit_log` holds a
   `finance_report.exported` entry, then restores 0068's `app_audit_action_category` and 0068's
   action list verbatim. No data changes. In tests, `tests/db/rollback-0070.ts` (`ROLLBACK_0070`
-  rolls 0074 and 0072 back first, then clears 0070's entries and runs its down script; `REAPPLY_0070`
-  re-applies `UP_0070`, then `REAPPLY_0072` (`UP_0072`, then `UP_0074`)): `ROLLBACK_0068` runs it before 0068's down script and
+  rolls 0074, 0073 and 0072 back first, then clears 0070's entries and runs its down script; `REAPPLY_0070`
+  re-applies `UP_0070`, then `REAPPLY_0072` (`UP_0072`, `UP_0073`, then `UP_0074`)): `ROLLBACK_0068` runs it before 0068's down script and
   `REAPPLY_0068` re-applies `REAPPLY_0070` after `UP_0068` (`tests/db/rollback-0068.ts`);
   `ROLLBACK_0067` / `REAPPLY_0067` wrap those, `ROLLBACK_0064` / `REAPPLY_0064` use those, and so
-  every older chain rolls back 0074, 0072 and 0070 first and re-applies them last. Tested in
+  every older chain rolls back 0074, 0073, 0072 and 0070 first and re-applies them last. Tested in
   `tests/db/finance-report-audit.test.ts`.
 - **Concurrent migration (resolved).** PR #281 (commission statements) also rewrites the audit
   action list and `app_audit_action_category`. This one merged first, so #281's migration was
@@ -5075,8 +5076,10 @@ lock and the policies. Rollback `drizzle/down/0072_commission_statements.sql` re
 `commission_statement.*` audit entry exists (tested), restores 0055's two guards, 0070's category and
 0070's action list verbatim, and drops the function and indexes; statements and filed lines stay.
 Rolling back an older migration in a test rolls 0072 back first (after 0074, the students report,
-#169, which is newer): `ROLLBACK_0072` (`tests/db/rollback-0072.ts`: `ROLLBACK_0074`, then
-`CLEAR_0072` and `DOWN_0072`; `REAPPLY_0072` = `UP_0072`, then `UP_0074`) heads every older chain:
+#169, and 0073, the stored overdue state, #257, which are newer): `ROLLBACK_0072`
+(`tests/db/rollback-0072.ts`: `ROLLBACK_0073` (`ROLLBACK_0074`, then `DOWN_0073`), then
+`CLEAR_0072` and `DOWN_0072`; `REAPPLY_0072` = `UP_0072`, then `REAPPLY_0073` (`UP_0073`, then
+`UP_0074`)) heads every older chain:
 `ROLLBACK_0070` (`tests/db/rollback-0070.ts`) runs it before 0070's own rollback and
 `REAPPLY_0070` re-applies `REAPPLY_0072` after `UP_0070`; `ROLLBACK_0068` / `REAPPLY_0068` use those,
 and `ROLLBACK_0067` / `REAPPLY_0067` and `ROLLBACK_0064` / `REAPPLY_0064` wrap them, so every
@@ -5119,12 +5122,142 @@ Defaults rows 145, 166 and 177-180.
   `/api/commission/statements/export?month=&branchId=`). Audit metadata allowlists are in
   `src/lib/audit/metadata.ts`.
 
+### Migrated: stored overdue state (issue #257, `drizzle/0073_overdue_state.sql`)
+
+Journal idx 64, tag `0073_overdue_state` (`when` 1796772000000, after `0072_commission_statements`;
+snapshot `0073_snapshot.json` chained after `0072_snapshot.json`; 0071 is claimed by other work).
+It touches no object 0072 changes, so its down script restores the 0050/0044/0067 bodies and the
+0063 policies unchanged; test chains roll it back first (`ROLLBACK_0072` runs `ROLLBACK_0073`). Follow-up of the #118 review: the overdue features scanned every active enrolment.
+Drizzle-visible: the table `enrolment_overdue_state`, the key `enrolment_tenant_id_id_branch_id_status_key`
+it references and the column `enrolment.created_xact`. No audit action changes.
+
+- **The state.** `enrolment_overdue_state` (slice A, tuition-restricted): one row per enrolment
+  with an instalment the allocation rule does not cover; `oldest_unpaid_due_date` = the due date
+  of the oldest such instalment (from `app_payment_allocation_rows`, i.e. the one money rule).
+  It does not depend on the date or on `payments.overdue_grace_days`, so **overdue as of D** =
+  `enrolment_status = 'active' AND oldest_unpaid_due_date < app_tuition_overdue_before(D)`
+  (= D − grace days), exactly the test of `app_tuition_overdue_rows`, whose `overdue_since` is
+  then the same date. No row = nothing unpaid. `branch_id` and `enrolment_status` follow the
+  enrolment through the composite foreign key `(tenant_id, enrolment_id, branch_id,
+  enrolment_status)` ON UPDATE / ON DELETE CASCADE (referential actions bypass row security), so
+  a status change by any path (an app UPDATE, `app_enrolment_end`) is reflected with no trigger.
+  Consequence: `enrolment.status` is now part of a unique key, so a status UPDATE takes the
+  stronger row lock (FOR UPDATE) and waits for in-flight inserts of rows that reference the
+  enrolment (they hold KEY SHARE until they commit). Partial indexes `(tenant_id,
+  oldest_unpaid_due_date, enrolment_id)` and `(tenant_id, branch_id, oldest_unpaid_due_date)`,
+  both `WHERE enrolment_status = 'active'`.
+- **Row security.** `tenant_branch_isolation`; `restricted_tuition_select` TO `iem_app`
+  (`app_can_read_tuition(branch_id)`): owner, branch managers, accountants and sales of the row's
+  branch (the fact sits at the enrolment's branch, like every money row of it); HR, teachers,
+  portal and the app role as `system` read nothing. `restricted_tuition_owner_all` TO `iem_owner`
+  (tuition reader of the branch or the `system` actor) for the definers. The app role has SELECT
+  only.
+- **Maintenance (no definer changed).** Statement-level AFTER INSERT / UPDATE / DELETE triggers
+  (transition tables) on `payment`, `payment_schedule`, `refund`, `transfer_amount` and
+  `enrolment_price` call `app_enrolment_overdue_state_sync()` (SECURITY DEFINER), which runs
+  `app_enrolment_overdue_state_refresh(ids, false)` for the enrolments the statement touched:
+  takes each enrolment's **money lock** (the advisory lock `'payment_schedule:<tenant>:<enrolment>'`
+  every money writer already takes, `app_enrolment_money_lock`; re-taking a lock the transaction
+  holds adds no lock-table entry), then recomputes in a later statement
+  (`app_enrolment_overdue_state_write`; fresh snapshot: whoever held the lock before has
+  committed), so the last refresh to commit saw every earlier write. **Enrolments inserted by the
+  current transaction take no lock** (`app_xact_wrote(enrolment.created_xact)`): no other
+  transaction can see them before commit. `enrolment.created_xact` (xid8) is stamped by the
+  trigger `enrolment_stamp_created_xact` on INSERT and kept on UPDATE; NULL for older rows (fails
+  closed: locked). `last_write_xact` would not do: it also names a transaction that only updated
+  an older, visible enrolment. Why: advisory locks share the lock table
+  (`max_locks_per_transaction` × connections, 6,400 entries by default); an enrolment import of
+  up to 10,000 rows fires the `enrolment_price` trigger per 500-row batch and would otherwise hold
+  one lock per enrolment until commit ("out of shared memory"). Bulk writes on **existing**
+  enrolments still hold one lock per enrolment, as before 0073 (the payment import and its undo
+  take them themselves; the per-enrolment sync is capped at 1000 ids per call). Covers recording, voiding, correcting and importing payments,
+  import undo, schedule edits, refunds, transfers, pauses (they change schedules or end
+  enrolments) and price revisions. A signed-in caller must read tuition at the branch (always
+  true for a money writer); otherwise 42501 `enrolment_overdue_state_rights`. A status change
+  racing the insert fails the foreign key; the refresh retries (3 times).
+- **Per-enrolment task sync (AC1).** `app_follow_up_overdue_sync_enrolments(ids uuid[])`
+  (SECURITY DEFINER, EXECUTE for `iem_app`): the rules of `app_follow_up_overdue_sync`
+  (`app_follow_up_overdue_apply`, internal) for those enrolments only, as of today: closes the
+  open overdue task of an enrolment no longer overdue, opens one when it is overdue again (a
+  void). No scan, no tenant lock: it waits only for those enrolments' money locks, which the
+  payment command in the same transaction holds. Callers: owner, branch manager, accountant,
+  **sales** (42501 `follow_up_sync_role` otherwise) or `system`; ids of another tenant, outside
+  the caller's branches or tuition write are ignored; at most 1000 (54000). Returns task ids and
+  changes only. The owner-role `follow_up_task` policies (`follow_up_task_owner_select`,
+  `_owner_update`, new `_owner_insert`) also admit an overdue task at a branch where the caller
+  writes tuition, so a salesperson's sync closes a task assigned to someone else; the app role
+  keeps the 0050 policies (`follow_up_task_insert` now applies TO `iem_app`; staff still never
+  insert an overdue task, `follow_up_task_app_insert` / `follow_up_task_kind`).
+- **The daily job stays the full reconciler.** `app_follow_up_overdue_sync(as_of)` (same
+  signature, rights and result) (1) compares the state of every active enrolment in scope with
+  the rule and refreshes the ones that differ (try-lock), then (2) takes the candidates from the
+  state (overdue without an open or same-date done task; open tasks the state no longer shows as
+  overdue), try-locks their money locks and applies the rules with the rule's figures. The
+  tenant-wide advisory lock `'follow_up_overdue:<tenant>'` is gone. The job never waits for a
+  payment (a locked enrolment is skipped: its writer or the next run handles it); a payment waits
+  for the job only when the job is deciding that same enrolment, until the job commits.
+- **Readers.** `app_tuition_overdue_page(branch_ids, min_days, max_days, after_since,
+  after_enrolment_id, limit 1..1000)` (invoker, EXECUTE for `iem_app`): one keyset page of the
+  overdue list, oldest unpaid due date then enrolment id, candidates from the state, figures from
+  `app_tuition_overdue_rows` for the page's rows only; sales only enrolments with a non-closed
+  overdue task they see; 22023 `tuition_overdue_page` on bad input. `app_tuition_overdue_before(as_of)`
+  (invoker): the cut-off date. `app_tuition_ledger_rows` accepts the status `'overdue'` (a row
+  matches when its tuition status is listed OR `'overdue'` is listed and it is overdue today, from
+  the state); `app_tuition_ledger` (dropped and recreated, same arguments and grants) returns two
+  more columns, `overdue_vnd` and `overdue_since` (the rule, page rows only; NULL when nothing is
+  overdue). `app_tuition_ledger_totals` follows the filter.
+- **App contract.** `syncOverdueFollowUpsFor(tx, ids)` (`src/modules/records/overdue-sync.ts`,
+  chunks of 1000); `syncOverdueAfterPayment(deps, ctx, enrolmentIds)` and
+  `runThenSyncOverdue(deps, session, command, enrolmentIds(value), opts)` /
+  `syncOverdueSafely(...)`, `inputEnrolment(input)` (`src/features/follow-ups/after-payment.ts`):
+  the student Server Actions pass the enrolments each command changed (record, void, correct,
+  refund request and decision, both enrolments of a transfer, a saved payment schedule, a pause
+  and its end change, cancellation or early end; marking a student as left changes no enrolment
+  and syncs nothing); the payment import's repository syncs the imported (and undone)
+  enrolments. Audited as before (`follow_up_task.created` / `.closed`, actor the user).
+  `listOverdue` pages through `app_tuition_overdue_page`; `listOverdueFigures` takes its candidates
+  from the state. Ledger: filter value `overdue` (`LEDGER_STATUS_FILTERS` in `src/db/schema.ts`,
+  also allowed in the `ledger.exported` metadata), `TuitionLedgerRow.overdueVnd` /
+  `overdueSince`, two export columns ("Số tiền quá hạn", "Quá hạn từ ngày", from the overdue list's
+  copy).
+- **Backfill.** The migration writes the state of every enrolment of every tenant as the `system`
+  actor with `app_enrolment_overdue_state_write` (no money locks: one per enrolment of every
+  tenant would overflow the lock table). Safe because the `CREATE TRIGGER` statements earlier in
+  the same transaction hold SHARE ROW EXCLUSIVE on the five money tables until commit, so no money
+  write runs meanwhile (FORCE RLS lifted on `tenant` only to list tenants, same transaction).
+- **Rollback.** `drizzle/down/0073_overdue_state.sql` drops the triggers, the new functions, the
+  owner insert policy, the table, the key and `enrolment.created_xact` with its stamp trigger,
+  and restores verbatim `app_follow_up_overdue_sync` (0050), `app_tuition_ledger` (0044), `app_tuition_ledger_rows` (0067) and the `follow_up_task`
+  policies (0050, 0063). The state is derived: nothing is lost; tasks changed stay as they are.
+  Roll the app back first (it calls the new functions). Verified: the catalog (functions, grants,
+  policies, constraints, triggers, relations) after down equals main's before 0073, and up again
+  equals 0073's. In tests, `tests/db/rollback-0073.ts`: `ROLLBACK_0073` runs `ROLLBACK_0074`
+  (students report, #169, idx 65; disjoint objects) before `DOWN_0073`, and `REAPPLY_0073`
+  re-applies `UP_0073`, then `UP_0074`; `ROLLBACK_0072` runs `ROLLBACK_0073` first and
+  `REAPPLY_0072` re-applies `REAPPLY_0073` last (`tests/db/rollback-0072.ts`), and every older
+  chain wraps those.
+- **Tests.** `tests/db/overdue-state.test.ts` (as `iem_app` per role, branch and tenant B, and
+  the owner role): the state equals the rule for every enrolment of both tenants as seeded and
+  after a battery of writes (schedules, payments by owner, sales and accountant, voids,
+  corrections, an approved refund releasing value, a transfer, status changes, three grace
+  settings); the job repairs a tampered state; row security; no app writes or internal calls; the
+  per-enrolment sync (sales closing a task assigned to someone else, a void reopening, rights,
+  limits); page = rule over every enrolment, keyset, buckets, branches, sales; ledger filter and
+  columns = rule; concurrency (no tenant lock, the job skips a locked enrolment without waiting,
+  a payment does not wait for the job except on the enrolment it is deciding); rollback round
+  trip; lock-table use (an import of 1,500 enrolments with prices holds no advisory lock per
+  enrolment, a payment holds one money lock per enrolment, the backfill takes none). Unit tests:
+  `src/app/staff/students/actions.test.ts` (which actions sync which enrolments).
+  `tests/db/tuition-definers.test.ts` lists the two new definers that may run as `system`.
+
 ### Migrated: students report and student_leaving (issue #169, `drizzle/0074_student_leaving.sql`)
 
-Journal idx 64, tag `0074_student_leaving` (`when` 1796768000000, after
-`0072_commission_statements`; snapshot `0074_snapshot.json` chained after `0072_snapshot.json`).
+Journal idx 65, tag `0074_student_leaving` (`when` 1796776000000, after
+`0073_overdue_state`; snapshot `0074_snapshot.json` chained after `0073_snapshot.json`).
 First numbered 0071 (chained after 0070); renumbered 0074 when 0072 (#153) merged first, so its
-tag sorts above every snapshot on main (0071 is a retired number). A migration that lands
+tag sorts above every snapshot on main (0071 is a retired number); rechained after 0073 (#257),
+which merged first and changes neither the audit action list nor `app_audit_action_category`, so
+0074 still builds on 0072's and its down script restores 0072's verbatim. A migration that lands
 after this one and changes the audit action list or `app_audit_action_category` rechains after
 it, as a union of both. Drizzle-visible: the table `student_leaving`, the index
 `enrolment_tenant_branch_start_idx` (tenant, branch, start_date) and the audit action list (0072's
@@ -5132,9 +5265,10 @@ plus the two actions below). Hand-written: row security, the trigger, the catego
 (0072's plus the two actions) and the backfill. Rollback `drizzle/down/0074_student_leaving.sql`
 refuses while `audit_log` holds a `student_report.*` entry, then restores 0072's category function
 and action list verbatim and drops the triggers, the function, the table and the index (the
-leaving dates are lost). Rolling back 0072 or older in a test rolls 0074 back first
-(`ROLLBACK_0074` in `tests/db/rollback-0074.ts`; `ROLLBACK_0072` runs it before 0072's own
-rollback and `REAPPLY_0072` re-applies `UP_0074` after `UP_0072`; `ROLLBACK_0070` /
+leaving dates are lost). Rolling back 0073 or older in a test rolls 0074 back first
+(`ROLLBACK_0074` in `tests/db/rollback-0074.ts`; `ROLLBACK_0073` runs it before 0073's own
+rollback and `REAPPLY_0073` re-applies `UP_0074` after `UP_0073`; `ROLLBACK_0072` /
+`REAPPLY_0072` wrap those, and `ROLLBACK_0070` /
 `REAPPLY_0070` and `ROLLBACK_0068` / `REAPPLY_0068` use those, so every older chain does too).
 Tested in `tests/db/student-leaving.test.ts`.
 
@@ -5155,13 +5289,17 @@ left updates the open row; leaving `left` closes it (`returned_at`, `returned_xa
 changes branch, but the student can (a branch transfer of an active enrolment while `left`,
 `app_transfer_enrolment`, does not look at the status), so the UPDATEs must reach the open row at
 any branch of the tenant: two permissive policies `TO iem_owner`, `student_leaving_writer_read`
-(SELECT) and `student_leaving_writer_update` (UPDATE), are tenant-only and gated on
-`current_setting('app.student_leaving_writer', true) = 'on'`, which the function turns on around
-each of its UPDATEs and puts back right after (allowlisted in `BRANCHLESS_PERMISSIVE_POLICIES`,
-`tests/db/catalog.ts`). They never apply to `iem_app` (which has no UPDATE grant either), the
-tenant predicate holds, and the trigger only touches rows of the student the caller just updated
-under `student`'s own row security (review B1 on PR #284; regression test in
-`tests/db/student-leaving.test.ts`). Times are `clock_timestamp()`; "the last leaving" is ordered
+(SELECT) and `student_leaving_writer_update` (UPDATE), are tenant-only and apply only inside a
+trigger (`pg_trigger_depth() > 0`) while `current_setting('app.student_leaving_writer', true) =
+'on'`, which the function turns on around each of its UPDATEs and puts back right after
+(allowlisted in `BRANCHLESS_PERMISSIVE_POLICIES`, `tests/db/catalog.ts`). The setting is not a
+security boundary (any session can set it); the role is: the policies never apply to `iem_app`
+(which has no UPDATE grant either), the only owner-role code that writes `student_leaving` is
+this trigger, which only touches rows of the student the caller just updated under `student`'s
+own row security, and the tenant predicate always holds. The setting and the trigger depth only
+keep another owner-role definer outside a trigger at the caller's branches (review B1 and S1 on
+PR #284; regression tests in `tests/db/student-leaving.test.ts`, including an import undo by a
+user of the new branch). Times are `clock_timestamp()`; "the last leaving" is ordered
 by `left_at`, then `seq`, never by the random `id`; a student
 INSERTed with `import_job_id` set and status `left` gets no row (defaults row 44: the day is
 unknown); an enrolment import's undo (the job's `undone_xact` is the current transaction and the
@@ -5275,8 +5413,9 @@ export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: Stude
   `left_at`, `seq`. Names come from `student` by a left join, for leavers **and enrolments**
   (amended after review of PR #284: an enrolment stays at the branch where it was sold, while a
   branch transfer moves the student, so a counted enrolment's student can be at a branch the user
-  does not hold). `studentCode` / `studentName` are then null and the screen and the file show
-  `studentReport...notVisible` ("Hồ sơ ở chi nhánh khác"), as for leavers; the row still counts.
+  does not hold). `studentCode` / `studentName` are then null: the screen shows
+  `studentReport...notVisible` ("Hồ sơ ở chi nhánh khác"), the Excel file leaves both cells empty
+  (as for leavers); the row still counts.
   No fallback to `student_former_branch`, which only finance roles read. The leaving note is not shown (the profile has it). Course name from `course`,
   salesperson from `app_user.full_name` (enrolment's `salesperson_user_id`). Each list load writes
   `student_report.list_viewed`.

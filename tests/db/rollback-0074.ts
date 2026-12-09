@@ -2,10 +2,10 @@
  * Rolling back an older migration inside a test: 0074 (student_leaving and the students report
  * audit actions, #169) sets the audit action list (0072's plus student_report.*) and
  * app_audit_action_category, and adds a trigger on `student`, so it is rolled back first, as
- * `pnpm db:rollback` would (newest first). It is the newest migration (journal idx 64, after
- * 0072) and its down script restores 0072's list and function: ROLLBACK_0072
- * (tests/db/rollback-0072.ts) runs ROLLBACK_0074 first and REAPPLY_0072 re-applies UP_0074 after
- * UP_0072; ROLLBACK_0070 / REAPPLY_0070 and ROLLBACK_0068 / REAPPLY_0068 use those, so every older
+ * `pnpm db:rollback` would (newest first). It is the newest migration (journal idx 65, after
+ * 0073) and its down script restores 0072's list and function (0073 changes neither):
+ * ROLLBACK_0073 (tests/db/rollback-0073.ts) runs ROLLBACK_0074 first and REAPPLY_0073 re-applies
+ * UP_0074 after UP_0073; ROLLBACK_0072 / REAPPLY_0072 wrap those, and ROLLBACK_0070 / REAPPLY_0070 and ROLLBACK_0068 / REAPPLY_0068 use those, so every older
  * chain (ROLLBACK_0067, ROLLBACK_0064, ...) rolls it back too. Its down script refuses while
  * students report audit entries exist, so they are cleared first (owner role, inside the test's
  * rolled-back transaction).

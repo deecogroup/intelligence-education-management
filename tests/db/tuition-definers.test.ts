@@ -29,6 +29,12 @@ const ALLOWLIST: Record<string, string> = {
   // 0050 (#118): system job or owner/branch manager/accountant; returns task ids and changes,
   // never an amount (reads overdue amounts to decide only).
   app_follow_up_overdue_sync: "returns task ids only",
+  // 0073 (#257): the statement trigger of the money tables; refreshes the stored overdue state
+  // (enrolment_overdue_state) of the enrolments a statement touched. A trigger: returns nothing.
+  app_enrolment_overdue_state_sync: "trigger: writes the stored overdue state, returns nothing",
+  // 0073 (#257 AC1): system job or a tuition writer (owner, branch manager, accountant, sales) for
+  // the enrolments given, in their branches; returns task ids and changes, never an amount.
+  app_follow_up_overdue_sync_enrolments: "returns task ids only",
   // 0063 (#127 AC2): system job or owner/branch manager; reads transfer_amount only to know that an
   // enrolment came from a transfer (app_enrolment_is_transfer_target); returns renewal and task ids.
   app_renewal_sync: "returns renewal and task ids only; reads no amount",

@@ -2517,7 +2517,9 @@
       "status": "Trạng thái học phí",
       "statusShort": "Trạng thái",
       "nextDue": "Hạn đóng tiếp theo",
-      "nextDueAmount": "Số tiền đợt tiếp theo"
+      "nextDueAmount": "Số tiền đợt tiếp theo",
+      "overdueAmount": "Số tiền quá hạn",
+      "overdueSince": "Quá hạn từ ngày"
     },
     "totals": {
       "label": "Tổng cộng của danh sách đã lọc",

@@ -1,7 +1,7 @@
 // Tuition ledger screen and export (issue #89): the URL state, shared by the page and the
 // export route so the file always holds what the screen shows. Pure: no I/O, unit tested.
 import { z } from "zod";
-import { ENROLMENT_STATUSES, TUITION_STATUSES, type EnrolmentStatus, type TuitionStatus } from "@/db/schema";
+import { ENROLMENT_STATUSES, LEDGER_STATUS_FILTERS, type EnrolmentStatus, type LedgerStatusFilter } from "@/db/schema";
 import {
   decodeTuitionLedgerCursor,
   tuitionLedgerFilterSchema,
@@ -23,7 +23,8 @@ export const ENROLMENT_FILTER_ALL = "all";
 export type LedgerParams = {
   /** A branch named in the URL; the page checks it against the user's branches. */
   branchId: string | null;
-  status: TuitionStatus | null;
+  /** Tuition status, or `overdue` (overdue today, #257). */
+  status: LedgerStatusFilter | null;
   /** One status, or null = every status ("all" in the URL). Absent in the URL = the default. */
   enrolmentStatuses: readonly EnrolmentStatus[] | null;
   courseId: string | null;
@@ -63,7 +64,7 @@ export function parseLedgerParams(raw: Raw): LedgerParams {
     const p = z.uuid().safeParse(first(v));
     return p.success ? p.data.toLowerCase() : null;
   };
-  const status = z.enum(TUITION_STATUSES).safeParse(first(raw.status));
+  const status = z.enum(LEDGER_STATUS_FILTERS).safeParse(first(raw.status));
   const enrolment = first(raw.enrolment);
   const enrolmentStatus = z.enum(ENROLMENT_STATUSES).safeParse(enrolment);
   const typedFrom = (first(raw.from) ?? "").trim();

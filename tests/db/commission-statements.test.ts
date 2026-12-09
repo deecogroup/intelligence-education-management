@@ -760,13 +760,13 @@ describe("rollback of 0072 (drizzle/down/0072_commission_statements.sql)", () =>
       await dropAuditRowsOutside(tx, [DOWN_0074, DOWN_0072, DOWN_0070]);
       const before = await state(tx);
       await insertEntry();
-      await tx.unsafe(ROLLBACK_0072); // newest first: 0074 (#169), then 0072
+      await tx.unsafe(ROLLBACK_0072); // newest first: 0074 (#169), 0073 (#257), then 0072
       const at0070 = await state(tx);
-      await tx.unsafe(REAPPLY_0072); // 0072, then 0074
+      await tx.unsafe(REAPPLY_0072); // 0072, 0073, then 0074
       await insertEntry();
-      await tx.unsafe(ROLLBACK_0070); // newest first: 0074, 0072, then 0070
+      await tx.unsafe(ROLLBACK_0070); // newest first: 0074, 0073, 0072, then 0070
       const at0068 = await state(tx);
-      await tx.unsafe(REAPPLY_0070); // 0070, 0072, then 0074
+      await tx.unsafe(REAPPLY_0070); // 0070, 0072, 0073, then 0074
       return { before, at0070, at0068, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

@@ -1,6 +1,6 @@
 {
   "id": "0252b061-65b3-4304-90c6-4490575cd9e2",
-  "prevId": "909ff121-7020-40c6-90a9-12a2e1b77766",
+  "prevId": "7764d056-35cd-4423-aa9a-b23626465da7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5704,6 +5704,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "created_xact": {
+          "name": "created_xact",
+          "type": "xid8",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5758,33 +5764,6 @@
             },
             {
               "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "enrolment_tenant_branch_start_idx": {
-          "name": "enrolment_tenant_branch_start_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "branch_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "start_date",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5856,6 +5835,33 @@
           ],
           "isUnique": false,
           "where": "\"enrolment\".\"import_job_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "enrolment_tenant_branch_start_idx": {
+          "name": "enrolment_tenant_branch_start_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "start_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5978,6 +5984,16 @@
             "id",
             "branch_id",
             "student_id"
+          ]
+        },
+        "enrolment_tenant_id_id_branch_id_status_key": {
+          "name": "enrolment_tenant_id_id_branch_id_status_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "status"
           ]
         }
       },
@@ -6535,6 +6551,169 @@
           "value": "\"enrolment_gift\".\"value_vnd\" is null or \"enrolment_gift\".\"value_vnd\" between 0 and 999999999999"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.enrolment_overdue_state": {
+      "name": "enrolment_overdue_state",
+      "schema": "",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_id": {
+          "name": "enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_status": {
+          "name": "enrolment_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "oldest_unpaid_due_date": {
+          "name": "oldest_unpaid_due_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "enrolment_overdue_state_tenant_due_idx": {
+          "name": "enrolment_overdue_state_tenant_due_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "oldest_unpaid_due_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"enrolment_overdue_state\".\"enrolment_status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "enrolment_overdue_state_tenant_branch_due_idx": {
+          "name": "enrolment_overdue_state_tenant_branch_due_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "oldest_unpaid_due_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"enrolment_overdue_state\".\"enrolment_status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "enrolment_overdue_state_tenant_id_tenant_id_fk": {
+          "name": "enrolment_overdue_state_tenant_id_tenant_id_fk",
+          "tableFrom": "enrolment_overdue_state",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "enrolment_overdue_state_enrolment_fk": {
+          "name": "enrolment_overdue_state_enrolment_fk",
+          "tableFrom": "enrolment_overdue_state",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "enrolment_id",
+            "branch_id",
+            "enrolment_status"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "status"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "cascade"
+        },
+        "enrolment_overdue_state_branch_fk": {
+          "name": "enrolment_overdue_state_branch_fk",
+          "tableFrom": "enrolment_overdue_state",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "enrolment_overdue_state_pkey": {
+          "name": "enrolment_overdue_state_pkey",
+          "columns": [
+            "tenant_id",
+            "enrolment_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.enrolment_price": {
@@ -17613,219 +17792,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.student_leaving": {
-      "name": "student_leaving",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "student_id": {
-          "name": "student_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "leaving_reason": {
-          "name": "leaving_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "left_at": {
-          "name": "left_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "returned_at": {
-          "name": "returned_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "returned_xact": {
-          "name": "returned_xact",
-          "type": "xid8",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "seq": {
-          "name": "seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "student_leaving_seq_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        }
-      },
-      "indexes": {
-        "student_leaving_tenant_branch_left_at_idx": {
-          "name": "student_leaving_tenant_branch_left_at_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "branch_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "left_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "student_leaving_tenant_student_idx": {
-          "name": "student_leaving_tenant_student_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "student_leaving_tenant_student_open_key": {
-          "name": "student_leaving_tenant_student_open_key",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"student_leaving\".\"returned_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "student_leaving_tenant_id_tenant_id_fk": {
-          "name": "student_leaving_tenant_id_tenant_id_fk",
-          "tableFrom": "student_leaving",
-          "tableTo": "tenant",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "student_leaving_branch_fk": {
-          "name": "student_leaving_branch_fk",
-          "tableFrom": "student_leaving",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "tenant_id",
-            "branch_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "student_leaving_student_fk": {
-          "name": "student_leaving_student_fk",
-          "tableFrom": "student_leaving",
-          "tableTo": "student",
-          "columnsFrom": [
-            "tenant_id",
-            "student_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "student_leaving_tenant_id_id_key": {
-          "name": "student_leaving_tenant_id_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "student_leaving_reason_check": {
-          "name": "student_leaving_reason_check",
-          "value": "\"student_leaving\".\"leaving_reason\" is null or \"student_leaving\".\"leaving_reason\" in ('finished', 'moved', 'unhappy', 'price', 'schedule', 'other')"
-        },
-        "student_leaving_returned_check": {
-          "name": "student_leaving_returned_check",
-          "value": "(\"student_leaving\".\"returned_at\" is null) = (\"student_leaving\".\"returned_xact\" is null) and (\"student_leaving\".\"returned_at\" is null or \"student_leaving\".\"returned_at\" >= \"student_leaving\".\"left_at\")"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.syllabus": {
       "name": "syllabus",
       "schema": "",
@@ -19895,6 +19861,219 @@
         "voucher_status_check": {
           "name": "voucher_status_check",
           "value": "\"voucher\".\"status\" in ('active', 'withdrawn')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.student_leaving": {
+      "name": "student_leaving",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "leaving_reason": {
+          "name": "leaving_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "left_at": {
+          "name": "left_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "returned_at": {
+          "name": "returned_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "returned_xact": {
+          "name": "returned_xact",
+          "type": "xid8",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "seq": {
+          "name": "seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "student_leaving_seq_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        }
+      },
+      "indexes": {
+        "student_leaving_tenant_branch_left_at_idx": {
+          "name": "student_leaving_tenant_branch_left_at_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "left_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "student_leaving_tenant_student_idx": {
+          "name": "student_leaving_tenant_student_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "student_leaving_tenant_student_open_key": {
+          "name": "student_leaving_tenant_student_open_key",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"student_leaving\".\"returned_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "student_leaving_tenant_id_tenant_id_fk": {
+          "name": "student_leaving_tenant_id_tenant_id_fk",
+          "tableFrom": "student_leaving",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "student_leaving_branch_fk": {
+          "name": "student_leaving_branch_fk",
+          "tableFrom": "student_leaving",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "student_leaving_student_fk": {
+          "name": "student_leaving_student_fk",
+          "tableFrom": "student_leaving",
+          "tableTo": "student",
+          "columnsFrom": [
+            "tenant_id",
+            "student_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "student_leaving_tenant_id_id_key": {
+          "name": "student_leaving_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "student_leaving_reason_check": {
+          "name": "student_leaving_reason_check",
+          "value": "\"student_leaving\".\"leaving_reason\" is null or \"student_leaving\".\"leaving_reason\" in ('finished', 'moved', 'unhappy', 'price', 'schedule', 'other')"
+        },
+        "student_leaving_returned_check": {
+          "name": "student_leaving_returned_check",
+          "value": "(\"student_leaving\".\"returned_at\" is null) = (\"student_leaving\".\"returned_xact\" is null) and (\"student_leaving\".\"returned_at\" is null or \"student_leaving\".\"returned_at\" >= \"student_leaving\".\"left_at\")"
         }
       },
       "isRLSEnabled": false

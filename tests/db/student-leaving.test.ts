@@ -4,7 +4,9 @@
 // accountant, HR and teacher at both. Every case rolls back; nothing is committed.
 // * The trigger: a move to `left` opens a row at the student's branch with the reason, a reason
 //   change while left follows, a return closes the row and leaving again opens a second one; after
-//   a branch transfer while left, a user of the new branch still reaches the row at the old one.
+//   a branch transfer while left, a user of the new branch still reaches the row at the old one
+//   (also an import undo by that user); the owner role gains nothing from the writer's flag
+//   outside a trigger.
 // * Students saved as left by an Excel import get no row; an enrolment import's undo reopens the
 //   row its commit closed and writes no new one.
 // * Who reads the rows: the student-records roles of the branch; nobody writes them from the app.
@@ -230,6 +232,55 @@ describe("student_leaving: the trigger (#169, 0074)", () => {
       expect(await leavings(tx, imported)).toEqual([]);
     });
   });
+  it("an import undo after a branch transfer reopens the row at a branch the undoing user does not hold", async () => {
+    // Review S3 on PR #284: the student leaves at branch 1, a transfer moves them to branch 2
+    // (the open row stays at branch 1), an enrolment import at branch 2 brings them back (closes
+    // that row), and a branch-2-only user undoes the import: the row at branch 1 is reopened
+    // (the writer's reach), and the user still cannot read it.
+    await inRollback(ctx("owner"), async (tx) => {
+      const s = await newStudent(tx, B1);
+      const [e] = await rows<{ id: string }>(
+        tx,
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased)
+            values (${A.id}, ${B1}, ${s}, ${COURSE.id}, '2026-01-05', ${COURSE.sessionCount}) returning id`,
+      );
+      await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+                           select ${A.id}, ${B1}, ${e.id}, 1, f.fee_vnd, 20000000
+                             from enrolment x left join course_fee f on f.tenant_id = x.tenant_id and f.course_id = x.course_id and f.branch_id = x.branch_id
+                            where x.id = ${e.id}`);
+      await setStatus(tx, s, "left", "price");
+      const to = A.records.courses.find((c) => c.branchIds.includes(B2))!;
+      await tx.execute(sql`select * from app_transfer_enrolment(${e.id}::uuid, ${to.id}::uuid, ${B2}::uuid, '2026-02-05'::date,
+            '2026-02-05'::date, null::integer, null::bigint, null::uuid, 0::bigint, 0::bigint, null::integer, 'Chuyển theo nguyện vọng (mẫu)',
+            ${crypto.randomUUID()}::uuid)`);
+
+      // A branch-2-only user imports enrolments at branch 2: the student comes back.
+      await setRequestContext(tx, ctx("branch_manager", [B2]));
+      const [job] = await rows<{ id: string }>(
+        tx,
+        sql`insert into import_job (tenant_id, branch_id, created_by, kind, file_key, file_name, headers, total_rows, status)
+            values (${A.id}, ${B2}, ${user("branch_manager").id}, 'enrolments', 'imports/e2.xlsx', 'e2.xlsx', '{a}', 1, 'validated') returning id`,
+      );
+      await tx.execute(sql`insert into import_row (tenant_id, branch_id, import_job_id, row_number, data, status, action, student_id)
+          values (${A.id}, ${B2}, ${job.id}, 2, '{}', 'valid', 'create', ${s})`);
+      await tx.execute(sql`update import_job set status = 'committed' where id = ${job.id}`);
+      await tx.execute(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source, import_job_id)
+          values (${A.id}, ${B2}, ${s}, ${to.id}, '2026-03-02', 'import', ${job.id})`);
+      await setStatus(tx, s, "enrolled", null);
+      expect(await leavings(tx, s)).toEqual([]); // the row is at branch 1
+      await setRequestContext(tx, ctx("owner"));
+      expect(await leavings(tx, s)).toEqual([{ branch_id: B1, leaving_reason: "price", open: false, xact: true }]);
+
+      // The same user undoes the import: the row at branch 1 reopens, no new row at branch 2.
+      await setRequestContext(tx, ctx("branch_manager", [B2]));
+      await tx.execute(sql`delete from enrolment where import_job_id = ${job.id}`);
+      await tx.execute(sql`update import_job set status = 'undone' where id = ${job.id}`);
+      await setStatus(tx, s, "left", "price");
+      expect(await leavings(tx, s)).toEqual([]);
+      await setRequestContext(tx, ctx("owner"));
+      expect(await leavings(tx, s)).toEqual([{ branch_id: B1, leaving_reason: "price", open: true, xact: false }]);
+    });
+  });
 });
 
 describe("student_leaving: who reads it", () => {
@@ -263,6 +314,38 @@ describe("student_leaving: who reads it", () => {
       expect(await code(tx, sql`select app_student_leaving_track()`)).toBe("42501");
       expect(await leavings(tx, s)).toHaveLength(1);
     });
+  });
+
+  it("the owner role gains nothing from the writer's flag outside a trigger", async () => {
+    // Review S1 on PR #284: the writer policies also need pg_trigger_depth() > 0, so an owner-role
+    // definer that reads or writes student_leaving outside a trigger stays at the caller's
+    // branches even when the caller has set app.student_leaving_writer.
+    const owner = createDb(process.env.DATABASE_OWNER_URL!, { max: 1 });
+    try {
+      await withTenant(
+        ctx("owner"),
+        async (tx) => {
+          const s = await newStudent(tx, B1);
+          await setStatus(tx, s, "left", "price");
+          await setRequestContext(tx, ctx("branch_manager", [B2]));
+          await tx.execute(sql`select set_config('app.student_leaving_writer', 'on', true)`);
+          expect(await leavings(tx, s)).toEqual([]);
+          const upd = await rows<{ id: string }>(
+            tx,
+            sql`update student_leaving set leaving_reason = 'moved' where student_id = ${s}::uuid returning id`,
+          );
+          expect(upd).toEqual([]);
+          await setRequestContext(tx, ctx("owner"));
+          expect(await leavings(tx, s)).toEqual([{ branch_id: B1, leaving_reason: "price", open: true, xact: false }]);
+          throw new Rollback();
+        },
+        owner.db,
+      ).catch((e) => {
+        if (!(e instanceof Rollback)) throw e;
+      });
+    } finally {
+      await owner.close();
+    }
   });
 
   it("a deleted student takes their rows along", async () => {

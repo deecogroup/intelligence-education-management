@@ -5,6 +5,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import {
   auditEntriesOf,
   changeAgreedPrice,
+  deleteFollowUpTasksOf,
   deletePaymentFixture,
   insertScheduleFixture,
   recordPaymentFixture,
@@ -62,7 +63,20 @@ async function retried<T>(fn: () => Promise<T>): Promise<T> {
 
 const fixtures: ScheduleFixture[] = [];
 test.afterEach(async () => {
-  for (const f of fixtures.splice(0)) await retried(() => deletePaymentFixture(A, f));
+  const done = fixtures.splice(0);
+  // The daily overdue job of another worker may have opened a task for an overdue fixture (#257 tests).
+  // Another worker's job can open a task between the two deletes: take the tasks again and retry.
+  for (const f of done) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await retried(() => deleteFollowUpTasksOf(A, [f.enrolmentId]));
+        await retried(() => deletePaymentFixture(A, f));
+        break;
+      } catch (e) {
+        if (attempt >= 4 || !/follow_up_task_enrolment_fk/.test(String((e as { cause?: unknown }).cause ?? e))) throw e;
+      }
+    }
+  }
 });
 
 type Fx = ScheduleFixture & { name: string };
@@ -303,4 +317,135 @@ test("the ledger is in the menu under Tuition for tuition roles and opens from i
   // The default shows active enrolments only.
   await expect(page.getByLabel("Trạng thái ghi danh")).toHaveValue("");
   await noOverflow(page);
+});
+
+// ---- Overdue filter and export columns (issue #257) ----
+// Fixtures are dated from today in the tenant's time zone (not fixed dates), so "overdue" stays true
+// whenever the suite runs: phone and desktop use different days (-40 and -41) so their rows never mix.
+const TZ = "Asia/Ho_Chi_Minh";
+const todayLocal = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const shiftDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+const span = (from: string, to: string) => `from=${encodeURIComponent(dmy(from))}&to=${encodeURIComponent(dmy(to))}`;
+const overdueDue = (info: TestInfo) => shiftDays(todayLocal(), isDesktop(info) ? -41 : -40);
+const futureDue = (info: TestInfo) => shiftDays(todayLocal(), isDesktop(info) ? 31 : 30);
+
+/**
+ * Three branch 1 fake enrolments: overdue (3M due long ago, 1M paid), not overdue (1M due long ago and paid,
+ * 2M due in a month), and not yet due (3M due in a month). The due-date range of the ledger looks at the next
+ * unpaid instalment, so a range from the old date to the future one holds all three.
+ */
+async function overdueFixtures(info: TestInfo) {
+  const course = courseAt(B1.id);
+  const mk = (label: string, due: string, startDate: string, instalments?: { dueDate: string; amountVnd: number }[]) => {
+    const tag = `${label}${isDesktop(info) ? "D" : "P"}${Date.now().toString(36)}`;
+    const name = `Học Viên Quá Hạn Sổ ${tag} (mẫu)`;
+    return retried(() => insertScheduleFixture(A, { code: `E2E-SO-${tag}`.slice(0, 40), fullName: name, branchId: B1.id, courseId: course.id, startDate, priceVnd: 3_000_000, instalments: instalments ?? [{ dueDate: due, amountVnd: 3_000_000 }] })).then((f) => {
+      fixtures.push(f);
+      return { ...f, name, due };
+    });
+  };
+  const od = overdueDue(info);
+  const overdue = await mk("O", od, shiftDays(od, -30));
+  await retried(() => recordPaymentFixture(A, overdue.enrolmentId, { amountVnd: 1_000_000 }));
+  const settled = await mk("S", od, shiftDays(od, -30), [{ dueDate: od, amountVnd: 1_000_000 }, { dueDate: futureDue(info), amountVnd: 2_000_000 }]);
+  await retried(() => recordPaymentFixture(A, settled.enrolmentId, { amountVnd: 1_000_000 }));
+  const notDue = await mk("N", futureDue(info), shiftDays(od, -30));
+  return { overdue, settled, notDue };
+}
+
+test("#257: the Quá hạn status filter lists only overdue enrolments, with the overdue badge and days", async ({ page, baseURL }, info) => {
+  const f = await overdueFixtures(info);
+  const days = isDesktop(info) ? 41 : 40;
+  await signIn(page, baseURL, CENTER_A.label, "accountant");
+  // Through the form: the option exists and is applied to the URL.
+  await page.goto(ledgerUrl(baseURL, `?${span(f.overdue.due, f.notDue.due)}&branch=${B1.id}`));
+  // Without the status filter all three fixtures show.
+  for (const x of [f.overdue, f.settled, f.notDue]) await expect(rows(page).filter({ hasText: x.name })).toHaveCount(1);
+  await page.getByLabel("Trạng thái học phí").selectOption({ label: "Quá hạn" });
+  await page.getByRole("button", { name: "Lọc", exact: true }).click();
+  await expect(page).toHaveURL(/status=overdue/);
+  const row = rows(page).filter({ hasText: f.overdue.name });
+  await expect(row).toHaveCount(1);
+  await expect(row.getByTestId("ledger-overdue")).toContainText(`Quá hạn · ${days} ngày`);
+  // Same part-paid status and an old instalment already paid, and one not yet due: not overdue, not listed.
+  await expect(rows(page).filter({ hasText: f.settled.name })).toHaveCount(0);
+  await expect(rows(page).filter({ hasText: f.notDue.name })).toHaveCount(0);
+  // Every row shown (other fake rows may be overdue too) carries the overdue badge.
+  expect(await rows(page).count()).toBeGreaterThan(0);
+  await expect(page.locator(isDesktopLayout(page) ? '[data-testid="ledger-row"]:not(:has([data-testid="ledger-overdue"]))' : '[data-testid="ledger-card"]:not(:has([data-testid="ledger-overdue"]))')).toHaveCount(0);
+  await noOverflow(page);
+  await shot(page, info, "ledger-overdue-filter");
+
+  // The money statuses still work: the not-yet-due enrolment is unpaid, never overdue; the part-paid ones include the overdue one.
+  await page.goto(ledgerUrl(baseURL, `?${span(f.overdue.due, f.notDue.due)}&branch=${B1.id}&status=unpaid`));
+  await expect(rows(page).filter({ hasText: f.notDue.name })).toHaveCount(1);
+  await expect(rows(page).filter({ hasText: f.notDue.name }).getByTestId("ledger-overdue")).toHaveCount(0);
+  await expect(rows(page).filter({ hasText: f.overdue.name })).toHaveCount(0);
+  await page.goto(ledgerUrl(baseURL, `?${span(f.overdue.due, f.notDue.due)}&branch=${B1.id}&status=partly_paid`));
+  await expect(rows(page).filter({ hasText: f.overdue.name })).toHaveCount(1);
+  await expect(rows(page).filter({ hasText: f.settled.name })).toHaveCount(1);
+});
+
+for (const role of ["hr", "teacher"] as const) {
+  test(`#257: ${role} is refused the ledger with the Quá hạn filter, page and export`, async ({ page, baseURL }) => {
+    await signIn(page, baseURL, CENTER_A.label, role);
+    await page.goto(ledgerUrl(baseURL, "?status=overdue"));
+    await expect(page.getByText("Bạn không có quyền xem trang này")).toBeVisible();
+    await expect(page.getByTestId("ledger-totals")).toHaveCount(0);
+    const res = await apiGet(page, baseURL, "/api/tuition/ledger/export?status=overdue");
+    expect(res.status()).toBe(403);
+    expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
+  });
+}
+
+const serial = (iso: string) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse("1899-12-30T00:00:00Z")) / 86_400_000);
+
+/** Cell text of the sheet rows by student name: { column letter: value } (shared strings resolved). */
+function sheetRows(file: Record<string, Uint8Array>) {
+  const shared = [...strFromU8(file["xl/sharedStrings.xml"]).matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => [...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join(""));
+  const out: Record<string, string>[] = [];
+  for (const r of strFromU8(file["xl/worksheets/sheet1.xml"]).matchAll(/<row [^>]*>([\s\S]*?)<\/row>/g)) {
+    const cells: Record<string, string> = {};
+    for (const c of r[1].matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const v = /<v>([\s\S]*?)<\/v>/.exec(c[3] ?? "")?.[1];
+      if (v !== undefined) cells[c[1]] = /t="s"/.test(c[2]) ? shared[Number(v)] : v;
+    }
+    out.push(cells);
+  }
+  return out;
+}
+
+test("#257: the export has Số tiền quá hạn and Quá hạn từ ngày: values for an overdue row, empty for the others", async ({ page, baseURL }, info) => {
+  const f = await overdueFixtures(info);
+  await signIn(page, baseURL, CENTER_A.label, "accountant");
+  const range = `from=${encodeURIComponent(dmy(f.overdue.due))}&to=${encodeURIComponent(dmy(f.notDue.due))}&branch=${B1.id}`;
+  const res = await apiGet(page, baseURL, `/api/tuition/ledger/export?${range}`);
+  expect(res.status()).toBe(200);
+  const table = sheetRows(unzipSync(new Uint8Array(await res.body())));
+  const header = table[0];
+  expect(header.N).toBe("Số tiền quá hạn");
+  expect(header.O).toBe("Quá hạn từ ngày");
+  const find = (name: string) => table.find((r) => r.A === name);
+  const od = find(f.overdue.name)!;
+  expect(od, "overdue row").toBeTruthy();
+  // The money status column keeps the money status; the overdue columns carry the overdue state.
+  expect(od.K).toBe("Đóng một phần");
+  // 3M instalment with 1M paid: 2M overdue since the due date.
+  expect(od.N).toBe("2000000");
+  expect(Number(od.O)).toBe(serial(f.overdue.due));
+  for (const other of [f.settled, f.notDue]) {
+    const r = find(other.name)!;
+    expect(r, other.name).toBeTruthy();
+    expect(r.N).toBeUndefined();
+    expect(r.O).toBeUndefined();
+  }
+  // The same file with the Quá hạn filter holds the overdue row and not the others.
+  const only = sheetRows(unzipSync(new Uint8Array(await (await apiGet(page, baseURL, `/api/tuition/ledger/export?${range}&status=overdue`)).body())));
+  expect(only.find((r) => r.A === f.overdue.name)).toBeTruthy();
+  expect(only.find((r) => r.A === f.settled.name)).toBeUndefined();
+  expect(only.find((r) => r.A === f.notDue.name)).toBeUndefined();
+  // The visible export link carries the filter too.
+  await page.goto(ledgerUrl(baseURL, `?${range}&status=overdue`));
+  await expect(page.getByTestId("ledger-export")).toHaveAttribute("href", /status=overdue/);
 });
