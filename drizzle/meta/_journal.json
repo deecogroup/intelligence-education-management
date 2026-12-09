@@ -393,6 +393,13 @@
       "when": 1796752000000,
       "tag": "0059_lead_pipeline",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796756000000,
+      "tag": "0061_lead_assigned_audit",
+      "breakpoints": true
     }
   ]
 }

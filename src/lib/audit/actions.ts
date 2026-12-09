@@ -394,6 +394,14 @@ export const AUDIT_ACTIONS = [
    * load, like student.list_viewed. Entity = the branch listed, or the tenant for several branches.
    */
   "lead.list_viewed",
+  // Lead assignment (#109, migration 0061). Entity = the lead's `student`, branch = the lead's
+  // branch. Metadata: ids, the mode and a flag only. Not restricted, like the other lead actions.
+  /**
+   * A lead's salesperson was set, changed or cleared after creation (#109): by a manager's choice,
+   * by round-robin, or a salesperson taking an unassigned lead. Metadata names the history row
+   * (`eventId`, the lead_stage_event of kind `assignment`).
+   */
+  "lead.assigned",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -295,7 +295,7 @@ describe("lead pipeline metadata (issue #108)", () => {
   it("keeps lead.created, lead.moved and lead.list_viewed through both layers", async () => {
     const { sanitizeAuditMetadata } = await import("./sanitize");
     const cases = [
-      ["lead.created", { stage: "enquiry", sourceId: id, assignedUserId: null, followUpSet: true, memoSet: false }],
+      ["lead.created", { stage: "enquiry", sourceId: id, assignedUserId: null, followUpSet: true, memoSet: false, assignment: "none" }],
       [
         "lead.moved",
         { eventId: id, fromStage: "enquiry", toStage: "lost", lostReason: "price", automatic: false, memoSet: true, followUpChanged: false },
@@ -322,5 +322,41 @@ describe("lead pipeline metadata (issue #108)", () => {
     expect(r.dropped.sort()).toEqual(["guardianPhone", "note", "stage", "studentFullName"]);
     expect(validateAuditMetadata("lead.moved", { lostReason: "too_far" }).dropped).toEqual(["lostReason"]);
     expect(validateAuditMetadata("lead.list_viewed", { view: "table" }).dropped).toEqual(["view"]);
+  });
+});
+
+describe("lead assignment metadata (issue #109)", () => {
+  const id = "3f2a1c4e-0000-4000-8000-000000000001";
+  const id2 = "3f2a1c4e-0000-4000-8000-000000000002";
+
+  it("keeps lead.assigned and lead.created's assignment through both layers", async () => {
+    const { sanitizeAuditMetadata } = await import("./sanitize");
+    const cases = [
+      ["lead.assigned", { eventId: id, fromUserId: id, toUserId: id2, mode: "manual", memoSet: true }],
+      ["lead.assigned", { eventId: id, fromUserId: id, toUserId: null, mode: "manual", memoSet: false }],
+      ["lead.assigned", { eventId: id, fromUserId: null, toUserId: id2, mode: "round_robin", memoSet: false }],
+      ["lead.assigned", { eventId: id, fromUserId: null, toUserId: id2, mode: "take", memoSet: false }],
+      ["lead.created", { stage: "enquiry", sourceId: null, assignedUserId: id2, followUpSet: false, memoSet: false, assignment: "round_robin" }],
+      ["lead.created", { stage: "enquiry", sourceId: null, assignedUserId: id2, followUpSet: false, memoSet: false, assignment: "self" }],
+      ["lead.created", { stage: "enquiry", sourceId: null, assignedUserId: id2, followUpSet: false, memoSet: false, assignment: "chosen" }],
+    ] as const;
+    for (const [action, input] of cases) {
+      const v = validateAuditMetadata(action, input);
+      expect(v, action).toEqual({ data: input, dropped: [] });
+      expect(sanitizeAuditMetadata(v.data), action).toEqual({ data: input, dropped: [] });
+    }
+  });
+
+  it("drops unknown modes, names and the note text", () => {
+    const r = validateAuditMetadata("lead.assigned", {
+      eventId: id,
+      mode: "steal",
+      toUserFullName: "Trần Thị Bình",
+      note: "Chuyển cho chị Bình",
+      memoSet: true,
+    });
+    expect(r.data).toEqual({ eventId: id, memoSet: true });
+    expect(r.dropped.sort()).toEqual(["mode", "note", "toUserFullName"]);
+    expect(validateAuditMetadata("lead.created", { assignment: "auto" }).dropped).toEqual(["assignment"]);
   });
 });
