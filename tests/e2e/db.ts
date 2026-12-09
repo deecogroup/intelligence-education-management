@@ -1862,3 +1862,93 @@ export async function salesTargetAuditActions(t: SeedCenter, branchId: string, m
     return rows.map((r) => r.action);
   });
 }
+
+/** The sales target rows of `month` at `branchId` as the owner reads them (RLS applies). */
+export async function salesTargetRowsOf(
+  t: SeedCenter,
+  branchId: string,
+  month: string,
+): Promise<
+  {
+    id: string;
+    sales_user_id: string | null;
+    revenue_target_vnd: string | null;
+    enrolment_target: number | null;
+    version: number;
+  }[]
+> {
+  return asOwner(
+    t,
+    async (tx) =>
+      (await tx.execute(
+        sql`select id::text, sales_user_id::text, revenue_target_vnd::text, enrolment_target, version from sales_target
+          where branch_id = ${branchId} and month = ${`${month}-01`}::date order by sales_user_id nulls first`,
+      )) as unknown as {
+        id: string;
+        sales_user_id: string | null;
+        revenue_target_vnd: string | null;
+        enrolment_target: number | null;
+        version: number;
+      }[],
+  );
+}
+
+/** Changes a person's target as a second user would (fixture for the stale-version test): new figure, version + 1. */
+export async function changeSalesTargetBehindTheScreen(
+  t: SeedCenter,
+  branchId: string,
+  month: string,
+  personId: string | null,
+  revenueVnd: number,
+): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(
+      sql`update sales_target set revenue_target_vnd = ${revenueVnd}, version = version + 1, updated_at = now()
+        where branch_id = ${branchId} and month = ${`${month}-01`}::date and sales_user_id is not distinct from ${personId}::uuid`,
+    );
+  });
+}
+
+/**
+ * Serialises tests that turn `sales.targets_branch_manager_edit` on (exclusive) against tests that rely on its
+ * default (shared): the setting is tenant-wide and the phone and desktop projects run in parallel. A session
+ * advisory lock on a dedicated connection, held while `fn` runs.
+ */
+export async function withTargetSettingLock<T>(
+  mode: "shared" | "exclusive",
+  fn: () => Promise<T>,
+): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url)
+    throw new Error(
+      "DATABASE_URL is needed for end-to-end database checks (see .env.example)",
+    );
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  const KEY = 150150;
+  try {
+    if (mode === "shared") await s`select pg_advisory_lock_shared(${KEY})`;
+    else await s`select pg_advisory_lock(${KEY})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}
+
+/** Sets a target as the owner would (fixture): `personId` null = the branch row. Remove with deleteSalesTargetsOf. */
+export async function insertSalesTargetFixture(
+  t: SeedCenter,
+  input: {
+    branchId: string;
+    month: string;
+    personId: string | null;
+    revenueVnd: number | null;
+    enrolments: number | null;
+  },
+): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(
+      sql`insert into sales_target (tenant_id, branch_id, month, sales_user_id, revenue_target_vnd, enrolment_target, updated_by)
+        values (${t.id}, ${input.branchId}, ${`${input.month}-01`}::date, ${input.personId}, ${input.revenueVnd}, ${input.enrolments}, ${seedUser(t, "owner").id})`,
+    );
+  });
+}

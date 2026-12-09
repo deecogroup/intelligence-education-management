@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { deleteSalesTargetsOf, salesTargetAuditActions, SEED, seedUser } from "./db";
+import { deleteSalesTargetsOf, salesTargetAuditActions, SEED, seedUser, withTargetSettingLock } from "./db";
 import { signIn } from "./sign-in";
 
 // Monthly sales targets (issue #150) on the seeded fake center A, at 375 px and 1280 px.
@@ -89,20 +89,23 @@ test("AC1-AC2: the owner sets a salesperson's target and the branch total switch
 });
 
 test("AC3: a branch manager reads their branch's targets and cannot edit (setting off by default)", async ({ page, baseURL }) => {
-  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
-  await page.goto(url(baseURL, `?month=${SEEDED}`));
-  await expect(page.getByRole("heading", { name: NAV, level: 1 })).toBeVisible();
-  const total = page.getByTestId("branch-total");
-  await expect(total).toContainText(/50\.000\.000/);
-  await expect(total).toContainText(/10 ghi danh/);
-  await expect(page.getByTestId("target-readonly-note")).toBeVisible();
-  await expect(page.getByTestId("target-revenue-input")).toHaveCount(0);
-  await expect(page.getByTestId("target-save")).toHaveCount(0);
-  // Only their own branch is listed.
-  await expect(page.getByTestId("targets-branch")).toHaveCount(1);
-  await expect(page.getByTestId("targets-branch")).toHaveAttribute("data-branch", A1.id);
-  await shot(page, "sales-targets-manager");
-  await noOverflow(page);
+  // Shared lock: waits while the edit-setting test has the setting on (sales-targets-access.spec.ts).
+  await withTargetSettingLock("shared", async () => {
+    await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+    await page.goto(url(baseURL, `?month=${SEEDED}`));
+    await expect(page.getByRole("heading", { name: NAV, level: 1 })).toBeVisible();
+    const total = page.getByTestId("branch-total");
+    await expect(total).toContainText(/50\.000\.000/);
+    await expect(total).toContainText(/10 ghi danh/);
+    await expect(page.getByTestId("target-readonly-note")).toBeVisible();
+    await expect(page.getByTestId("target-revenue-input")).toHaveCount(0);
+    await expect(page.getByTestId("target-save")).toHaveCount(0);
+    // Only their own branch is listed.
+    await expect(page.getByTestId("targets-branch")).toHaveCount(1);
+    await expect(page.getByTestId("targets-branch")).toHaveAttribute("data-branch", A1.id);
+    await shot(page, "sales-targets-manager");
+    await noOverflow(page);
+  });
 });
 
 test("AC4: the salesperson sees 'Chỉ tiêu của tôi' with their own target only", async ({ page, baseURL }) => {
