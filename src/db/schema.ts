@@ -4865,6 +4865,22 @@ export const commissionRule = pgTable(
     index("commission_rule_tenant_created_by_idx")
       .on(t.tenantId, t.createdBy)
       .where(sql`${t.createdBy} is not null`),
+    // One percent or fixed rule per scope (course or all courses, enrolment kind) and start month
+    // at a branch, and one tier per threshold and start month (0057, #151): two rules that tie on
+    // every ordering key would otherwise be picked by created_at, invisibly to the owner.
+    uniqueIndex("commission_rule_scope_month_key")
+      .on(
+        t.tenantId,
+        t.branchId,
+        t.kind,
+        sql`coalesce(${t.courseId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+        t.enrolmentKind,
+        t.fromMonth,
+      )
+      .where(sql`${t.kind} in ('percent', 'fixed_per_enrolment')`),
+    uniqueIndex("commission_rule_tier_month_key")
+      .on(t.tenantId, t.branchId, t.fromMonth, t.thresholdVnd)
+      .where(sql`${t.kind} = 'tier_bonus'`),
     check("commission_rule_kind_check", sql`${t.kind} in (${inList(COMMISSION_RULE_KINDS)})`),
     check(
       "commission_rule_enrolment_kind_check",

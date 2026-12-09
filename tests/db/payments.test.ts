@@ -20,7 +20,7 @@ import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { getTuitionStatus, recordPayment, voidPayment as voidPaymentService } from "@/modules/records/payments";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
-import { DOWN_0056, ROLLBACK_0056_0055 } from "./rollback-0055";
+import { DOWN_0056, ROLLBACK_0055 } from "./rollback-0055";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -888,7 +888,7 @@ describe("rollback of 0032 (drizzle/down/0032_payments.sql)", () => {
                 ('payment_schedule', 'payment', 'receipt', 'receipt_counter', 'commission_accrual_job') and relkind = 'r'`)[0].n;
     const r = await ownerRolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, [DOWN_0056, down0048, downSql]);
-      await tx.unsafe(ROLLBACK_0056_0055); // newest first: 0056, then 0055
+      await tx.unsafe(ROLLBACK_0055); // newest first: 0057, 0056, then 0055
       await tx.unsafe(`ALTER TABLE commission_accrual_job NO FORCE ROW LEVEL SECURITY; DELETE FROM commission_accrual_job;
                        ALTER TABLE receipt NO FORCE ROW LEVEL SECURITY; DELETE FROM receipt;
                        ALTER TABLE payment NO FORCE ROW LEVEL SECURITY; DELETE FROM payment;`);

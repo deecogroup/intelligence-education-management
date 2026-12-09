@@ -18,6 +18,7 @@ import {
   NotebookPenIcon,
   ReceiptTextIcon,
   SettingsIcon,
+  PercentIcon,
   SlidersHorizontalIcon,
   SunIcon,
   UserIcon,
@@ -34,7 +35,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "settings" | "center_rules" | "pauses" | "finance_reports" };
+  requires?: { action: "read"; resource: "tuition" | "settings" | "center_rules" | "pauses" | "finance_reports" | "commission_rules" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -73,6 +74,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // read, so a branch manager sees only the second entry. Other roles see neither.
     { segment: "settings", labelKey: "settings", icon: SettingsIcon, requires: { action: "read", resource: "settings" } },
     { segment: "settings/rules", labelKey: "centerRules", icon: SlidersHorizontalIcon, requires: { action: "read", resource: "center_rules" } },
+    // Commission rules (issue #151): owner edits; accountant and branch manager read; sales only when the center allows (layout checks the setting).
+    { segment: "settings/commission-rules", labelKey: "commissionRules", icon: PercentIcon, requires: { action: "read", resource: "commission_rules" } },
   ],
   // Bottom navigation: four items for teachers; the portal has a fifth, the absence form (#97),
   // the one thing a family does rather than reads (BOTTOM_NAV_MAX).

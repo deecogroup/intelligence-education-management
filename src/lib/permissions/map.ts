@@ -104,6 +104,14 @@ export const PERMISSION_RESOURCES = [
    * rules that affect their work; only the owner changes them.
    */
   "center_rules",
+  /**
+   * Commission rules (issue #151, defaults row 36): percent, fixed and tier rules per branch,
+   * shown on Settings → Commission rules. The owner edits; accountants and branch managers read
+   * the rules of their branches; sales read only when the center turns on
+   * `commission.sales_see_rules` (a setting, so the map cannot decide it: use
+   * authorizeCommissionRules() in src/features/commission-rules/access.ts). HR and teachers: none.
+   */
+  "commission_rules",
   /** Staff accounts, roles and branch assignments. */
   "users",
 ] as const;
@@ -274,6 +282,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // database also allows only the owner (or a system/platform actor) to write tenant_setting
   // (0015); every actor of the center still reads it, because SQL rules read it as the caller.
   center_rules: { read: { owner: "all", branch_manager: "branch" }, write: OWNER_ONLY },
+  // Issue #151 AC4, defaults row 36: the owner edits (rules are the owner's decision); accountants and
+  // branch managers read their branches (app_can_read_commission_rule, 0055; decided with 0057); sales
+  // read only when `commission.sales_see_rules` is on, which a pure map cannot know: their entry here
+  // only says "may be allowed", and authorizeCommissionRules() reads the setting. HR and teachers: 403.
+  commission_rules: { read: OFFICE, write: OWNER_ONLY },
   users: { read: OWNER_ONLY, write: OWNER_ONLY },
 };
 

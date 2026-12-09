@@ -50,7 +50,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `commission` | Hoa hồng | | |
 | `commissionRule` | Cách tính hoa hồng | Công thức | |
 | `commissionStatement` | Bảng hoa hồng | | Monthly, per salesperson. |
-| `tier` | Bậc | | Commission tiers. |
+| `tier` | Bậc | | Commission tiers. A set of tiers that start in the same month is a "bảng bậc" (never "bộ bậc"). |
 | `leaderboard` | Bảng xếp hạng | | |
 | `conversionRate` | Tỷ lệ chuyển đổi | | |
 | `creditedTo` | Tư vấn viên ghi nhận | | Who gets credit for an enrolment. |
