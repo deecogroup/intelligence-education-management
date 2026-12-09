@@ -97,10 +97,18 @@ jobs:
       - run: pnpm test:db
 
   e2e:
-    name: Playwright end-to-end (375 px and 1280 px)
+    # Playwright splits the flat test list across shards in project order, so a shard may run only one
+    # project (phone 375 px or desktop 1280 px); across the three shards nothing is lost. Each shard has its own
+    # Postgres service and seeded database. If "Playwright end-to-end" is a required status check
+    # on main, replace it with the three shard names "Playwright end-to-end (shard 1/3)" ... "(shard 3/3)".
+    name: Playwright end-to-end (shard ${{ matrix.shard }}/3)
     needs: checks
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       postgres:
         image: postgres:16
@@ -141,13 +149,28 @@ jobs:
           name: next-build
       - name: Unpack build (keeps symlinks)
         run: tar -xf next-build.tar && rm next-build.tar
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e --trace off
+      - name: Get Playwright version
+        id: pw
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+      # With a cache hit the browser download is skipped; the OS packages are still installed.
+      - name: Install Playwright browser and system dependencies
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Install Playwright system dependencies (browser cached)
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      - run: pnpm test:e2e --trace off --shard=${{ matrix.shard }}/3
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-shard-${{ matrix.shard }}
           path: playwright-report
           retention-days: 7
 

@@ -229,6 +229,9 @@ export const ERROR_CODES = [
   "commission_rule.duplicate",
   "commission_rule.in_use",
   "commission_rule.immutable",
+  // Commission read side (#152)
+  "commission.month_invalid",
+  "commission.sales_user_invalid",
   // Lead pipeline (#108)
   "leads.possible_duplicate",
   "leads.source_retired",
@@ -454,6 +457,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "commission_rule.duplicate": 409,
   "commission_rule.in_use": 409,
   "commission_rule.immutable": 409,
+  "commission.month_invalid": 422,
+  "commission.sales_user_invalid": 422,
   "leads.possible_duplicate": 409,
   "leads.source_retired": 422,
   "leads.follow_up_in_past": 422,

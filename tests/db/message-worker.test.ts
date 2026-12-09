@@ -27,6 +27,8 @@ import { UP_0057 } from "./rollback-0057";
 import { UP_0059 } from "./rollback-0059";
 import { UP_0060 } from "./rollback-0060";
 import { UP_0061 } from "./rollback-0061";
+import { UP_0063 } from "./rollback-0063";
+import { UP_0064 } from "./rollback-0064";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -1416,7 +1418,7 @@ describe("rollback of 0045", () => {
       await pg.begin(async (tx) => {
         seen.push(await state(tx));
         await dropAuditRowsOutside(tx, [down56, down50, down49, down47, downSql]);
-        await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would: 0061, 0060, 0059, 0057, 0056, then 0055
+        await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would: 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055
         await tx.unsafe(clear50);
         await tx.unsafe(down50);
         await tx.unsafe(down49);
@@ -1433,6 +1435,8 @@ describe("rollback of 0045", () => {
         await tx.unsafe(UP_0059);
         await tx.unsafe(UP_0060);
         await tx.unsafe(UP_0061); // 0056, 0057, 0059 and 0061 add audit actions: back to the state before
+        await tx.unsafe(UP_0063);
+        await tx.unsafe(UP_0064);
         seen.push(await state(tx));
         throw new Done();
       });

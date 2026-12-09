@@ -129,6 +129,12 @@ export const PERMISSION_RESOURCES = [
    * authorizeCommissionRules() in src/features/commission-rules/access.ts). HR and teachers: none.
    */
   "commission_rules",
+  /**
+   * Payments that earned no commission because their enrolment has no credited salesperson
+   * (issue #152 AC4, defaults rows 165 and 168): informational list for the owner and, in their
+   * branches, branch managers and accountants. Sales, HR and teachers: none. Never written.
+   */
+  "commission_unassigned",
   /** Staff accounts, roles and branch assignments. */
   "users",
 ] as const;
@@ -314,6 +320,8 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // read only when `commission.sales_see_rules` is on, which a pure map cannot know: their entry here
   // only says "may be allowed", and authorizeCommissionRules() reads the setting. HR and teachers: 403.
   commission_rules: { read: OFFICE, write: OWNER_ONLY },
+  // Issue #152 AC4, defaults rows 165 and 168: informational, read-only; sales, HR and teachers: 403.
+  commission_unassigned: { read: { owner: "all", branch_manager: "branch", accountant: "branch" }, write: {} },
   users: { read: OWNER_ONLY, write: OWNER_ONLY },
 };
 

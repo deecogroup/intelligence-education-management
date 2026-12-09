@@ -2,12 +2,13 @@ import { expect, test } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #34: sales enrols a student in a course from the profile, at 375 px and 1280 px. The
 // student is made here (fresh fake phone), so seed records stay as other specs expect them.
 const A = SEED.A;
 const COURSE = A.records.courses.find((c) => c.branchIds.length === 2)!;
-const freshPhone = () => `0100${String(800000 + Math.floor(Math.random() * 99999)).padStart(6, "0")}`;
+const freshPhone = uniqueFakePhone;
 const digits = (s: string) => s.replace(/\D/g, "");
 
 test("sales enrols a new lead at the course fee; a second enrolment in the same course is warned", async ({ page, baseURL }) => {

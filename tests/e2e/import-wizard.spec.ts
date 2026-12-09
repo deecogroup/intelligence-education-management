@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
+import { uniqueFakePhone } from "./fake-phone";
 import { deleteEnrolmentsOf, deniedEntriesOf, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
 
@@ -171,10 +172,7 @@ test("sales cannot upload for a branch they do not work in (403, audited)", asyn
 
 test("save a checked file: confirm, then see the students created", async ({ page, baseURL }, testInfo) => {
   // Unique per run and per project (both widths commit), so a rerun never meets its own rows.
-  const seedPhones = new Set(SEED.A.records.guardians.map((g) => g.phone));
-  let phone: string;
-  do phone = `01009${String(Math.floor(Math.random() * 100_000)).padStart(5, "0")}`;
-  while (seedPhones.has(phone));
+  const phone = uniqueFakePhone();
   const tag = `${testInfo.project.name.replace(/\D/g, "")}${Date.now().toString(36).slice(-4).toUpperCase()}`;
   await signIn(page, baseURL, CENTER_A.label);
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
