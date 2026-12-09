@@ -13,7 +13,7 @@ import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { getVndRoundingRule } from "@/lib/money/round";
 import type { VndRoundingRule } from "@/lib/money/round-core";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { computeQuote, type Quote, type QuoteError, type QuotePromotion, type QuoteResult } from "./quote";
 
 export type PricingDeps = { tx: Tx; now?: () => Date };

@@ -10,7 +10,7 @@ import { withTenant } from "@/db";
 import { listPayRates } from "@/features/pay-rates/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
-import { auditForbidden, checkPageAccess, isForbiddenError } from "@/lib/permissions";
+import { auditForbidden, can, checkPageAccess, isForbiddenError } from "@/lib/permissions";
 import { PayRatesView } from "./pay-rates-view";
 
 // Teacher profile → Pay rates (issue #141, defaults rows 13 and 64). The owner, accountants and HR of a
@@ -49,12 +49,14 @@ async function PayRates({ params }: Pick<PageProps<"/staff/teachers/[teacherId]/
   }
   if (!result.ok) notFound();
   const screen = result.data;
+  // Roles that cannot open the teacher list (the accountant) go back to the pay list (issue #306).
+  const backToList = can(session, "read", "teachers");
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <Link href="/staff/teachers" className="inline-flex min-h-touch items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground md:min-h-0">
+        <Link href={backToList ? "/staff/teachers" : "/staff/payroll/rates"} className="inline-flex min-h-touch items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground md:min-h-0">
           <ArrowLeftIcon aria-hidden className="size-4" />
-          {t("back")}
+          {t(backToList ? "back" : "backToPayList")}
         </Link>
         {heading}
         <p className="font-medium" data-testid="pay-rates-teacher">

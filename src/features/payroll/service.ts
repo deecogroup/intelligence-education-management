@@ -18,7 +18,7 @@ import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import { allowedBranchIdsFor, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { authorizePayroll } from "./access";
 import { calculatePeriodSchema, createPeriodSchema, deletePeriodSchema, getStatementSchema, listStatementsSchema, proposePeriod, setPeriodStatusSchema } from "./form";
 

@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { withTenant } from "@/db";
 import { getMessage } from "@/features/message-log/service";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format/date";

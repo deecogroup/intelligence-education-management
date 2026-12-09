@@ -43,9 +43,9 @@ import {
   insertStudentWithParent,
   isUnique,
   matchPhone,
-  tenantToday,
   type StudentDeps,
 } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import {
   addDaysIso,
   assignLeadSchema,

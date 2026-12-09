@@ -23,6 +23,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   teachers: { action: "read", resource: "teachers" },
   // Payroll (issue #142): owner, accountants, HR and branch managers (their branches); sales and teachers: 403.
   payroll: { action: "read", resource: "teacher_pay" },
+  // Teacher pay rates list (issue #306): the pay readers; teachers and sales: 403.
+  "payroll/rates": { action: "read", resource: "teacher_pay" },
   tuition: { action: "read", resource: "tuition" },
   "tuition/ledger": { action: "read", resource: "tuition" },
   "tuition/overdue": { action: "read", resource: "tuition" },

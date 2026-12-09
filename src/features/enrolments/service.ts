@@ -45,7 +45,7 @@ import {
 } from "@/modules/records/overdue";
 import { getTenantSetting } from "@/lib/settings/read";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { markLeadEnrolled } from "@/features/leads/service";
 import { priceDecision } from "@/features/pricing/service";
 

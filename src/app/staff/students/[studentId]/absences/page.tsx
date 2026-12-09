@@ -7,7 +7,7 @@ import { z } from "zod";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { student, withTenant } from "@/db";
 import { listStudentAbsences } from "@/features/absences/service";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { requireStaff } from "@/lib/auth";
 import { authorize, checkPageAccess } from "@/lib/permissions";
 import { eq } from "drizzle-orm";

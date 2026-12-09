@@ -10,7 +10,7 @@ import { withTenant } from "@/db";
 import { MESSAGE_STATUSES, MESSAGE_TYPES } from "@/db/schema";
 import { branchParam, messageLogQuery, parseMessageLogParams } from "@/features/message-log/params";
 import { listMessages } from "@/features/message-log/service";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { formatVnd } from "@/lib/format/money";

@@ -9,7 +9,7 @@ import type { PayRateUnit } from "@/db";
 import { fail, ok, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import type { PermissionContext } from "@/lib/permissions/map";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { authorizeOwnPay } from "./access";
 import { adjustmentKindOf } from "./form";
 import { inUuids, namesOf, refuser, pgError, type PayrollDeps } from "./service";
