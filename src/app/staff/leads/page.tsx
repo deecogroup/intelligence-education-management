@@ -1,4 +1,3 @@
-import { headers } from "next/headers";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
@@ -16,7 +15,7 @@ import { getLeadBoard, getLeadFormOptions, leadAssignKind, listLeads } from "@/f
 import { tenantToday } from "@/features/students/service";
 import { LEAD_STAGES } from "@/db/schema";
 import { requireStaff } from "@/lib/auth";
-import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
+import { auditPageView, beginPageView } from "@/lib/audit";
 import { formatDate } from "@/lib/format/date";
 import { can, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { formatVnPhone } from "@/lib/phone";
@@ -58,7 +57,7 @@ async function LeadsPageContent({ searchParams }: Pick<PageProps<"/staff/leads">
   }
   const scope = await getBranchScope();
   const branchIds = params.branchId ? [params.branchId] : scope.branchIds;
-  const request = auditRequestFromHeaders(await headers());
+  const request = await beginPageView();
   const [branches, data] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, async (tx) => {
@@ -69,13 +68,12 @@ async function LeadsPageContent({ searchParams }: Pick<PageProps<"/staff/leads">
       const list = params.view === "list" ? await listLeads(tx, session, { ...filters, stage: params.stage, page: params.page }) : null;
       const rows = board ? board.columns.reduce((n, c) => n + c.items.length, 0) : (list?.items.length ?? 0);
       // One entry per page load (ADR 0007 step 5): names and phones of minors' families.
-      await writeAudit(tx, {
+      await auditPageView(tx, request, {
         action: "lead.list_viewed",
         entityType: branchIds.length === 1 ? "branch" : "tenant",
         entityId: branchIds.length === 1 ? branchIds[0] : session.ctx.tenantId,
         branchId: branchIds.length === 1 ? branchIds[0] : null,
         metadata: { rows, view: params.view, filtered: hasLeadFilters(params) },
-        request,
       });
       return { options, today, board, list };
     }),

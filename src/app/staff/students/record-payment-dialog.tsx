@@ -2,7 +2,6 @@
 
 import { CheckCircle2Icon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -51,7 +50,6 @@ export function RecordPaymentDialog({
   const t = useTranslations("payments");
   const te = useTranslations("errors");
   const ids = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
@@ -119,7 +117,6 @@ export function RecordPaymentDialog({
       if (result.ok) {
         setConfirm(null);
         setDone(result.data);
-        router.refresh();
         return;
       }
       const error = result.error;

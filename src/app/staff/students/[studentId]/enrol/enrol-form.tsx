@@ -145,7 +145,6 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
       }
       toast.success(t("saved"));
       router.push(`/staff/students/${s.id}`);
-      router.refresh();
     });
   }
 

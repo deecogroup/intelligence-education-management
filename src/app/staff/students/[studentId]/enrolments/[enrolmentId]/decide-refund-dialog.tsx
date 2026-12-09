@@ -1,7 +1,6 @@
 "use client";
 
 import { CheckCircle2Icon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +15,7 @@ import { REFUND_METHOD_OPTIONS, REFUND_TEXT_MAX, type RefundMethodOption } from 
 import type { RefundDecided } from "@/features/refunds/service";
 import type { AppError, Result } from "@/lib/errors";
 import { formatVnd } from "@/lib/format/money";
-import { decideRefundAction } from "../../../actions";
+import { decideRefundAction, refreshStudentPagesAction } from "../../../actions";
 import { messageValues } from "../../../payment-fields";
 
 // Approve (record) or reject a requested refund (issue #121 AC2). Approving needs the method and
@@ -44,7 +43,6 @@ export function DecideRefundDialog({
   const td = useTranslations("refunds.decide");
   const te = useTranslations("errors");
   const ids = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
@@ -58,7 +56,9 @@ export function DecideRefundDialog({
   function openChange(next: boolean) {
     if (!next && inFlight.current) return;
     // Refresh when the success message is closed: the buttons leave the list once decided.
-    if (!next && done) router.refresh();
+    if (!next && done) startTransition(async () => {
+      await refreshStudentPagesAction();
+    });
     if (next) {
       setMethod((REFUND_METHOD_OPTIONS as readonly string[]).includes(requestedMethod ?? "") ? (requestedMethod as RefundMethodOption) : "");
       setPaidOn(toDisplayDate(requestedPaidOn ?? today));

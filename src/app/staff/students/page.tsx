@@ -1,4 +1,3 @@
-import { headers } from "next/headers";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
@@ -11,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withTenant } from "@/db";
 import { requireStaff } from "@/lib/auth";
-import { auditRequestFromHeaders, writeAudit } from "@/lib/audit";
+import { auditPageView, beginPageView } from "@/lib/audit";
 import { formatDate } from "@/lib/format/date";
 import { can, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { formatVnPhone } from "@/lib/phone";
@@ -52,20 +51,19 @@ async function StudentsPageContent({ searchParams }: Pick<PageProps<"/staff/stud
   }
   const scope = await getBranchScope();
   const branchIds = params.branchId ? [params.branchId] : scope.branchIds;
-  const request = auditRequestFromHeaders(await headers());
+  const request = await beginPageView();
   const [branches, { page, courses }] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, async (tx) => {
       const page = await listStudents(tx, { ...params, branchIds });
       const courses = await listCourseOptions(tx);
       // One entry per list load (ADR 0007 step 5): names, birth dates and parent phones of minors.
-      await writeAudit(tx, {
+      await auditPageView(tx, request, {
         action: "student.list_viewed",
         entityType: branchIds.length === 1 ? "branch" : "tenant",
         entityId: branchIds.length === 1 ? branchIds[0] : session.ctx.tenantId,
         branchId: branchIds.length === 1 ? branchIds[0] : null,
         metadata: { rows: page.items.length, searched: params.q !== null },
-        request,
       });
       return { page, courses };
     }),

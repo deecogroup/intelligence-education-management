@@ -1,7 +1,6 @@
 "use client";
 
 import { CheckCircle2Icon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -15,7 +14,7 @@ import type { PauseDone } from "@/features/pauses/service";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { pauseLengthDays } from "@/modules/records/pause-model";
-import { pauseEnrolmentAction } from "../../../actions";
+import { pauseEnrolmentAction, refreshStudentPagesAction } from "../../../actions";
 import { messageValues } from "../../../payment-fields";
 
 // Pause an enrolment (issue #123 AC1, AC2, AC4): from, to and a reason. The dialog shows what the
@@ -40,7 +39,6 @@ export function PauseDialog(p: Props) {
   const tf = useTranslations("pauses.form");
   const te = useTranslations("errors");
   const ids = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
@@ -58,7 +56,9 @@ export function PauseDialog(p: Props) {
       setFormError(null);
       setDone(null);
     } else if (done) {
-      router.refresh();
+      startTransition(async () => {
+        await refreshStudentPagesAction();
+      });
     }
     setOpen(next);
   }

@@ -8,8 +8,8 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, deniedEntriesOf, SEED, seedUser } from "./db";
-import { signIn } from "./sign-in";
+import { auditEntriesOf, auditEntriesTagged, auditMarker, deleteLeadAssignmentFixtures, deniedEntriesOf, insertLeadFixture, SEED, seedUser } from "./db";
+import { signIn, signInTagged } from "./sign-in";
 import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #108: sales add a lead and move it through the pipeline; the accountant reads only; HR and
@@ -384,4 +384,56 @@ test("a branch manager sees the pipeline of their branch; a branch outside the l
       (d) => d.data?.permission === "leads.read" && d.branch_id === b2.id,
     ).length,
   ).toBeGreaterThanOrEqual(1);
+});
+
+test("each load of the lead list writes exactly one lead.list_viewed entry (issue #314)", async ({ browser, baseURL }) => {
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", ua, test.info().project.use.viewport ?? null);
+  const count = async () => (await auditEntriesTagged(A, "lead.list_viewed", ua, since)).length;
+  try {
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/leads"));
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(1);
+    // A soft navigation to the list view (the link is prefetched), then a reload: one entry each.
+    await page.getByRole("link", { name: "Danh sách", exact: true }).click();
+    await expect(page).toHaveURL(/view=list/);
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(2);
+    await page.reload();
+    await expect(page.getByTestId("lead-filters")).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(3);
+  } finally {
+    await context.close();
+  }
+});
+
+test("moving a lead refreshes the board without a new lead.list_viewed entry (issue #314)", async ({ browser, baseURL }, info) => {
+  const name = `Bé Xem Một Lần ${info.project.name} ${Date.now() % 1000000} (Mẫu)`;
+  await insertLeadFixture(A, { name, branchId: A.branches[0].id, assignee: null });
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", ua, info.project.use.viewport ?? null);
+  const count = async () => (await auditEntriesTagged(A, "lead.list_viewed", ua, since)).length;
+  try {
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/leads"));
+    const card = cardOf(page, name);
+    await expect(card).toHaveCount(1);
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(1);
+    await card.getByTestId("move-lead").click();
+    const dialog = page.getByTestId("move-lead-dialog");
+    await dialog.getByTestId("move-stage").selectOption("placement_test");
+    await dialog.getByTestId("move-lead-submit").click();
+    await expect(dialog).toBeHidden();
+    await showStage(page, info, "placement_test");
+    await expect(page.getByTestId("lead-column-placement_test").getByTestId("lead-card").filter({ hasText: name })).toHaveCount(1);
+    await page.waitForTimeout(1000);
+    expect(await count()).toBe(1);
+  } finally {
+    await context.close();
+    await deleteLeadAssignmentFixtures(A, { studentNames: [name], userIds: [] });
+  }
 });

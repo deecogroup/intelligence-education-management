@@ -4,6 +4,8 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import {
   auditEntriesOf,
+  auditEntriesTagged,
+  auditMarker,
   changeAgreedPrice,
   deleteFollowUpTasksOf,
   deletePaymentFixture,
@@ -13,7 +15,7 @@ import {
   seedUser,
   type ScheduleFixture,
 } from "./db";
-import { signIn } from "./sign-in";
+import { signIn, signInTagged } from "./sign-in";
 
 // Tuition ledger (issue #89) on the seeded fake center A, at 375 px and 1280 px (both projects run
 // the visible tests). Fake enrolments are due in March (desktop) or April (phone) 2031, so the due-date filter isolates them
@@ -448,4 +450,24 @@ test("#257: the export has Số tiền quá hạn and Quá hạn từ ngày: val
   // The visible export link carries the filter too.
   await page.goto(ledgerUrl(baseURL, `?${range}&status=overdue`));
   await expect(page.getByTestId("ledger-export")).toHaveAttribute("href", /status=overdue/);
+});
+
+test("opening an enrolment writes exactly one student.viewed entry per load (issue #314)", async ({ browser, baseURL }, info) => {
+  const f = await makeFixtures(info);
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "branch_manager", ua, info.project.use.viewport ?? null);
+  const count = async () => (await auditEntriesTagged(A, "student.viewed", ua, since)).filter((e) => e.entity_id === f.unpaid.studentId).length;
+  try {
+    await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${f.unpaid.studentId}/enrolments/${f.unpaid.enrolmentId}`));
+    await expect(page.getByTestId("enrolment-tuition")).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(1);
+    await page.reload();
+    await expect(page.getByTestId("enrolment-tuition")).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(2);
+  } finally {
+    await context.close();
+  }
 });

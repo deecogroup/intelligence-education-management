@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -21,7 +20,6 @@ export function LeavePrompt({ studentId, version }: { studentId: string; version
   const t = useTranslations("refunds.leave");
   const te = useTranslations("errors");
   const ids = useId();
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
   const [hidden, setHidden] = useState(false);
@@ -60,7 +58,6 @@ export function LeavePrompt({ studentId, version }: { studentId: string; version
       }
       if (result.ok) {
         setSaved(true);
-        router.refresh();
         return;
       }
       setFormError(result.error);

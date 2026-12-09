@@ -1,4 +1,3 @@
-import { headers } from "next/headers";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
@@ -11,7 +10,7 @@ import { hasRenewalFilters, parseRenewalListParams, renewalListQuery } from "@/f
 import { listRenewalCourses, listRenewalSalespeople, listRenewals } from "@/features/renewals/service";
 import { RENEWAL_STATUS_FILTERS } from "@/features/renewals/types";
 import { tenantToday } from "@/features/students/service";
-import { auditRequestFromHeaders } from "@/lib/audit";
+import { beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { can, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { RenewalCards, RenewalTable, type RenewalView } from "./renewal-list";
@@ -51,7 +50,7 @@ async function RenewalsPageContent({ searchParams }: Pick<PageProps<"/staff/rene
   // Sales see every renewal of their branches; their starting view is their own.
   const params = { ...raw, salesperson: raw.salesperson ?? (session.role === "sales" ? "me" : null) };
   const scope = await getBranchScope();
-  const request = auditRequestFromHeaders(await headers());
+  const request = await beginPageView();
   const [branches, data] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, async (tx) => {

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -49,7 +48,6 @@ export function AssignLeadControl({ view, ...lead }: AssignLeadProps & { view: L
 export function TakeLeadButton({ studentId, studentName, version, userId, size = "sm" }: AssignLeadProps & { userId: string }) {
   const t = useTranslations("leads");
   const te = useTranslations("errors");
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
   function take() {
@@ -66,7 +64,6 @@ export function TakeLeadButton({ studentId, studentName, version, userId, size =
       }
       if (result.ok) toast.success(t("assign.taken"));
       else toast.error(result.error.code === "auth.forbidden" ? t("assign.forbidden") : te(result.error.code as never));
-      router.refresh();
     });
   }
   return (
@@ -89,7 +86,6 @@ export function AssignLeadDialog({
   const t = useTranslations("leads");
   const te = useTranslations("errors");
   const ids = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
@@ -131,7 +127,6 @@ export function AssignLeadDialog({
         if (result.data.unchanged) toast.info(t("assign.unchanged"));
         else toast.success(t("assign.saved"));
         setOpen(false);
-        router.refresh();
         return;
       }
       setError(result.error);

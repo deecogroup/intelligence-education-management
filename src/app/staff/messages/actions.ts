@@ -17,6 +17,11 @@ const input = z.object({ id: z.uuid() });
 
 export type RetryActionResult = { ok: true } | { ok: false; reason: RetryRefusal } | { ok: false; error: AppError };
 
+/** A success, or a refusal other than "not found" (stale screen): the screen has a message to refresh. */
+function screenStillExists(result: RetryActionResult): boolean {
+  return result.ok || (!("error" in result) && result.reason !== "not_found");
+}
+
 /** Retries a failed message once (owner and branch managers of its branch). */
 export async function retryMessageAction(raw: unknown): Promise<RetryActionResult> {
   return handleStaffAction(async (): Promise<RetryActionResult> => {
@@ -25,7 +30,10 @@ export async function retryMessageAction(raw: unknown): Promise<RetryActionResul
     if (!parsed.success) return { ok: false, reason: "not_found" };
     const request = auditRequestFromHeaders(await headers());
     const result = await retryMessage(session, parsed.data.id, undefined, { request });
-    if (result.ok) {
+    // The revalidation refreshes the open screen in this same round trip (no router.refresh() needed on
+    // the client). A refusal other than "not found" means the screen is stale (already retried), so it
+    // refreshes too. That render happens inside this action request and is not a view (issue #314).
+    if (screenStillExists(result)) {
       revalidatePath("/staff/messages");
       revalidatePath(`/staff/messages/${parsed.data.id}`);
     }

@@ -3,6 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import {
   auditEntriesOf,
+  auditEntriesTagged,
   deletePaymentFixture,
   deniedEntriesTagged,
   insertScheduleFixture,
@@ -15,7 +16,7 @@ import {
   voidPaymentFixture,
   type ScheduleFixture,
 } from "./db";
-import { signIn } from "./sign-in";
+import { signIn, signInTagged } from "./sign-in";
 
 // Receipt view, A5 print layout and PDF (issue #85) on the seeded fake center A, at 375 px and
 // 1280 px (both projects run every test, AC7). Each test makes its own fake student, enrolment
@@ -258,4 +259,58 @@ test("AC5: HR and teachers get 403 on the page and the PDF; sales of another bra
   const own = await paid(info, "Q", { branchId: B2.id });
   await page.goto(receiptUrl(baseURL, own.receipt.id));
   await expect(page.getByTestId("receipt-number")).toHaveText(`Số phiếu thu: ${own.receipt.number}`);
+});
+
+test("opening a receipt writes exactly one student.viewed entry per load (issue #314)", async ({ browser, baseURL }, info) => {
+  const { f, receipt } = await paid(info, "W");
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "accountant", ua, info.project.use.viewport ?? null);
+  const count = async () => (await auditEntriesTagged(A, "student.viewed", ua, since)).filter((e) => e.entity_id === f.studentId).length;
+  try {
+    await page.goto(receiptUrl(baseURL, receipt.id));
+    await expect(page.getByTestId("receipt-paper")).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(1);
+    await page.reload();
+    await expect(page.getByTestId("receipt-paper")).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(2);
+  } finally {
+    await context.close();
+  }
+});
+
+test("recording a payment refreshes the enrolment page without a new student.viewed entry (issue #314)", async ({ browser, baseURL }, info) => {
+  const tag = `V${isDesktop(info) ? "D" : "P"}${Date.now().toString(36)}`;
+  const f = await insertScheduleFixture(A, {
+    code: `E2E-RC-${tag}`.slice(0, 40),
+    fullName: `Học Viên Phiếu Thu ${tag} (mẫu)`,
+    branchId: B1.id,
+    courseId: courseAt(B1.id).id,
+    startDate: "2027-01-04",
+    priceVnd: 3_000_000,
+  });
+  fixtures.push(f);
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "accountant", ua, info.project.use.viewport ?? null);
+  const count = async () => (await auditEntriesTagged(A, "student.viewed", ua, since)).filter((e) => e.entity_id === f.studentId).length;
+  try {
+    await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${f.studentId}/enrolments/${f.enrolmentId}`));
+    await expect(page.getByTestId("enrolment-tuition")).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await count()).toBe(1);
+    await page.getByTestId("enrolment-tuition").getByTestId("record-payment").click();
+    const dialog = page.getByTestId("record-payment-dialog");
+    await dialog.getByLabel("Số tiền (đồng)").fill("1000000");
+    await dialog.getByLabel("Hình thức thanh toán").click();
+    await page.getByRole("option", { name: "Tiền mặt" }).click();
+    await dialog.getByRole("button", { name: "Ghi nhận", exact: true }).click();
+    await expect(dialog.getByTestId("receipt-number")).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(await count()).toBe(1);
+  } finally {
+    await context.close();
+  }
 });
