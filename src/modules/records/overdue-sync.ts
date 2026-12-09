@@ -10,15 +10,38 @@ export type SyncChange = "created" | "closed";
 export type SyncedTask = { taskId: string; enrolmentId: string; branchId: string; change: SyncChange };
 
 /**
- * Runs app_follow_up_overdue_sync(NULL) (today in the tenant time zone): opens a task for each
- * enrolment that became overdue and closes the open tasks of enrolments that are not overdue any
- * more (AC2, AC5). Returns the rows changed; the caller writes one audit entry per row.
+ * Runs app_follow_up_overdue_sync(NULL) (today in the tenant time zone): the full reconciler of
+ * the daily job. Repairs any stored overdue state that differs from the money rule, opens a task
+ * for each enrolment that became overdue and closes the open tasks of enrolments that are not
+ * overdue any more (AC2, AC5). Returns the rows changed; the caller writes one audit entry per row.
  */
 export async function syncOverdueFollowUps(tx: Tx): Promise<SyncedTask[]> {
   const rows = (await tx.execute(
     sql`select follow_up_task_id, enrolment_id, branch_id, change from app_follow_up_overdue_sync(null::date)`,
   )) as unknown as { follow_up_task_id: string; enrolment_id: string; branch_id: string; change: SyncChange }[];
   return rows.map((r) => ({ taskId: r.follow_up_task_id, enrolmentId: r.enrolment_id, branchId: r.branch_id, change: r.change }));
+}
+
+/**
+ * Runs app_follow_up_overdue_sync_enrolments(ids) (#257): the same rules for the given enrolments
+ * only, as of today, with no scan and no tenant-wide lock (it waits only for these enrolments'
+ * money locks, which a payment command in the same transaction already holds). For a signed-in
+ * owner, branch manager, accountant or salesperson (others: 42501) or the system actor; ids
+ * outside the caller's branches or tuition rights are ignored. Up to 1000 ids per call (chunked
+ * here). Returns the rows changed; the caller writes one audit entry per row (auditSyncedTasks).
+ */
+export async function syncOverdueFollowUpsFor(tx: Tx, enrolmentIds: readonly string[]): Promise<SyncedTask[]> {
+  const ids = [...new Set(enrolmentIds.map((id) => id.toLowerCase()))].sort();
+  const out: SyncedTask[] = [];
+  for (let i = 0; i < ids.length; i += 1000) {
+    const chunk = ids.slice(i, i + 1000);
+    const rows = (await tx.execute(
+      sql`select follow_up_task_id, enrolment_id, branch_id, change
+            from app_follow_up_overdue_sync_enrolments(array[${sql.join(chunk.map((id) => sql`${id}`), sql`, `)}]::uuid[])`,
+    )) as unknown as { follow_up_task_id: string; enrolment_id: string; branch_id: string; change: SyncChange }[];
+    for (const r of rows) out.push({ taskId: r.follow_up_task_id, enrolmentId: r.enrolment_id, branchId: r.branch_id, change: r.change });
+  }
+  return out;
 }
 
 /**

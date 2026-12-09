@@ -42,20 +42,28 @@ async function run<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
 }
 
 /**
- * Like run(), for the payment commands (issue #118 AC5): once the payment is saved, the manager's
- * overdue sync runs in a savepoint of the same transaction, so a task closes at once when the
- * payment clears the overdue amount. A failure there never undoes the payment: the daily job
- * closes the task. Sales cannot run the sync; the daily job closes their tasks.
+ * Like run(), for the payment commands (issue #118 AC5, issue #257 AC1): once the command has
+ * succeeded, the overdue sync of the enrolments it changed runs in a savepoint of the same
+ * transaction, as the signed-in user (sales too), so an open overdue task closes at once when the
+ * payment clears the overdue amount (and opens again after a void). Only those enrolments, no
+ * tenant-wide lock. A failure there never undoes the payment: the daily job does the same work.
  */
-async function runPayment<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
+async function runPayment<T>(command: Command<T>, input: unknown, enrolmentIds: (value: T) => readonly string[]): Promise<Result<T>> {
   return handleStaffAction(async () => {
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, async (tx) => {
-      return runThenSyncOverdue({ tx, request }, session, () => command({ tx, request }, session, input));
+      return runThenSyncOverdue({ tx, request }, session, () => command({ tx, request }, session, input), enrolmentIds);
     });
   });
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The `enrolmentId` of an input the command accepted (it validated it), else none. */
+const inputEnrolment = (input: unknown): string[] => {
+  const v = typeof input === "object" && input !== null ? (input as { enrolmentId?: unknown }).enrolmentId : undefined;
+  return typeof v === "string" && UUID.test(v) ? [v.toLowerCase()] : [];
+};
 
 export async function createStudentAction(input: unknown) {
   return run(createStudent, input);
@@ -115,27 +123,27 @@ export async function savePaymentScheduleAction(input: unknown) {
  * when it opened, so a double click or a resend replays the first payment (AC7).
  */
 export async function recordPaymentAction(input: unknown) {
-  return runPayment(recordEnrolmentPayment, input);
+  return runPayment(recordEnrolmentPayment, input, () => inputEnrolment(input));
 }
 
 /** Issue #86: void a payment with a required reason (the payment stays, shown struck through). */
 export async function voidPaymentAction(input: unknown) {
-  return runPayment(voidEnrolmentPayment, input);
+  return runPayment(voidEnrolmentPayment, input, (v) => [v.enrolmentId]);
 }
 
 /** Issue #86: correct a payment (void plus a new linked payment); the dialog's idempotency key makes a resend a replay. */
 export async function correctPaymentAction(input: unknown) {
-  return runPayment(correctEnrolmentPayment, input);
+  return runPayment(correctEnrolmentPayment, input, (v) => [v.enrolmentId]);
 }
 
 /** Issue #121: request a refund of an enrolment (recorded at once when the center needs no approval). */
 export async function requestRefundAction(input: unknown) {
-  return runPayment(requestEnrolmentRefund, input);
+  return runPayment(requestEnrolmentRefund, input, () => inputEnrolment(input));
 }
 
 /** Issue #121: approve (record) or reject a requested refund. */
 export async function decideRefundAction(input: unknown) {
-  return runPayment(decideEnrolmentRefund, input);
+  return runPayment(decideEnrolmentRefund, input, (v) => [v.enrolmentId]);
 }
 
 /** Issue #121 AC1: the proposed refund for another effective date. */
@@ -154,7 +162,7 @@ export async function markStudentLeftAction(input: unknown) {
  * enrolment ended (and may owe), the new one has a schedule to follow.
  */
 export async function transferEnrolmentAction(input: unknown) {
-  return runPayment(transferEnrolmentCommand, input);
+  return runPayment(transferEnrolmentCommand, input, (v) => [...inputEnrolment(input), v.toEnrolmentId]);
 }
 
 /** Issue #122 AC1: the proposed transfer for another transfer date. */

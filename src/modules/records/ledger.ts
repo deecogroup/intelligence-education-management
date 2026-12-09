@@ -20,7 +20,9 @@ import {
 // resolved the branches with the switcher scope (AC5) and validated the filter with
 // tuitionLedgerFilterSchema; they pass the transaction from withTenant().
 // Agreed price, paid, balance and status follow app_tuition_status (0032); the next due date
-// follows app_payment_allocation (0038). Neither rule is restated here or in the ledger SQL.
+// follows app_payment_allocation (0038); overdue (#257, 0073) follows app_tuition_overdue_rows, and
+// the status filter value `overdue` the stored overdue state kept equal to it. No rule is restated
+// here or in the ledger SQL.
 
 /**
  * Constraint names the ledger functions put on their 22023 errors (err.cause.constraint_name).
@@ -65,6 +67,13 @@ export type TuitionLedgerRow = {
   nextDueDate: string | null;
   /** What is still open on that instalment (amount - allocated); null with nextDueDate. */
   nextDueVnd: number | null;
+  /**
+   * Overdue today (#257, app_tuition_overdue_rows): the open amount of the overdue instalments,
+   * or null when nothing is overdue (also for enrolments that are not active).
+   */
+  overdueVnd: number | null;
+  /** Due date (`YYYY-MM-DD`) of the oldest overdue instalment; null when nothing is overdue. */
+  overdueSince: string | null;
 };
 
 export type TuitionLedgerPage = {
@@ -108,6 +117,8 @@ type LedgerDbRow = {
   status: TuitionStatus;
   next_due_date: string | null;
   next_due_vnd: string | null;
+  overdue_vnd: string | null;
+  overdue_since: string | null;
 };
 
 const num = (v: string | null) => (v === null ? null : Number(v));
@@ -143,7 +154,8 @@ async function ledgerRows(
     sql`select enrolment_id, enrolment_status, start_date::text as start_date, student_id, student_code,
                student_name, sort_name, course_id, course_name, branch_id, branch_name, salesperson_id,
                salesperson_name, agreed_price_vnd, paid_vnd, balance_vnd, status,
-               next_due_date::text as next_due_date, next_due_vnd
+               next_due_date::text as next_due_date, next_due_vnd,
+               overdue_vnd, overdue_since::text as overdue_since
           from app_tuition_ledger(${filterArgs(f)},
                                   ${cursor?.sortName ?? null}::text, ${cursor?.studentId ?? null}::uuid,
                                   ${cursor?.enrolmentId ?? null}::uuid, ${limit}::integer)`,
@@ -169,6 +181,8 @@ const toRow = (r: LedgerDbRow): TuitionLedgerRow => ({
   status: r.status,
   nextDueDate: r.next_due_date,
   nextDueVnd: num(r.next_due_vnd),
+  overdueVnd: num(r.overdue_vnd),
+  overdueSince: r.overdue_since,
 });
 
 /**

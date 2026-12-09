@@ -17,7 +17,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0059, UP_0059 } from "./rollback-0059";
 import { UP_0060 } from "./rollback-0060";
 import { DOWN_0068, ROLLBACK_0068, UP_0068 } from "./rollback-0068";
-import { ROLLBACK_0070, UP_0070 } from "./rollback-0070";
+import { REAPPLY_0070, ROLLBACK_0070 } from "./rollback-0070";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -204,7 +204,7 @@ describe("rollback of 0068 (drizzle/down/0068_renewal_audit.sql)", () => {
       await tx.unsafe(CLEAR);
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', ${action}, 'renewal', ${crypto.randomUUID()})`;
-      await tx.unsafe(ROLLBACK_0070); // newest first: 0070 (finance report audit action, #270), then 0068
+      await tx.unsafe(ROLLBACK_0070); // newest first: 0073 (stored overdue state, #257), 0070 (finance report audit action, #270), then 0068
       await tx.unsafe(DOWN_0068);
       return "ran";
     });
@@ -215,7 +215,7 @@ describe("rollback of 0068 (drizzle/down/0068_renewal_audit.sql)", () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(CLEAR);
       const before = await state(tx);
-      await tx.unsafe(ROLLBACK_0070); // newest first: 0070 restores 0068's list and function, then 0068
+      await tx.unsafe(ROLLBACK_0070); // newest first: 0073, then 0070 restores 0068's list and function, then 0068
       await tx.unsafe(DOWN_0068);
       const down = await state(tx);
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`); // reach the CHECK, not the tenant policy
@@ -226,7 +226,7 @@ describe("rollback of 0068 (drizzle/down/0068_renewal_audit.sql)", () => {
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       await tx.unsafe(UP_0068);
-      await tx.unsafe(UP_0070);
+      await tx.unsafe(REAPPLY_0070); // 0070, then 0073
       return { before, down, refused, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

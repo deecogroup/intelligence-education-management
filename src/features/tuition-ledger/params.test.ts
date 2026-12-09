@@ -31,7 +31,10 @@ describe("parseLedgerParams", () => {
   it("reads filters and drops malformed values", () => {
     const p = parseLedgerParams({ branch: ID.toUpperCase(), status: "partly_paid", enrolment: "all", course: "nope", salesperson: ID, from: "01/12/2026", to: "31/12/2026" });
     expect(p).toMatchObject({ branchId: ID, status: "partly_paid", enrolmentStatuses: null, courseId: null, salespersonId: ID, dueFrom: "2026-12-01", dueTo: "2026-12-31" });
-    expect(parseLedgerParams({ status: "overdue", enrolment: "bogus" })).toMatchObject({ status: null, enrolmentStatuses: ["active"] });
+    expect(parseLedgerParams({ status: "late", enrolment: "bogus" })).toMatchObject({ status: null, enrolmentStatuses: ["active"] });
+    // #257: overdue is a status filter value (overdue today).
+    expect(parseLedgerParams({ status: "overdue" })).toMatchObject({ status: "overdue" });
+    expect(ledgerFilter(parseLedgerParams({ status: "overdue" }), [ID]).statuses).toEqual(["overdue"]);
     expect(parseLedgerParams({ enrolment: "finished" }).enrolmentStatuses).toEqual(["finished"]);
   });
 

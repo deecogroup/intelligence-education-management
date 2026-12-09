@@ -20,6 +20,7 @@ import {
 } from "@/db";
 import { getTenantSetting } from "@/lib/settings";
 import { getStudentsOverdue } from "@/modules/records/overdue";
+import { auditSyncedTasks, syncOverdueFollowUpsFor } from "@/modules/records/overdue-sync";
 import { relinkSessions, taughtLessonIds } from "@/features/syllabus/service";
 import { getTuitionStatus, importPayment, listEnrolmentPayments, undoImportedPayments } from "@/modules/records";
 import { todayIn } from "@/lib/format/date";
@@ -1448,11 +1449,37 @@ export class DbImportRepository implements ImportRepository {
       });
       out.push({ rowNumber: p.rowNumber, paymentId });
     }
+    await this.syncOverdue([...new Set(payments.map((p) => p.enrolmentId))]);
     return out;
   }
 
-  async deleteJobPayments(_tenantId: string, jobId: string) {
-    return undoImportedPayments(this.tx, jobId);
+  async deleteJobPayments(tenantId: string, jobId: string) {
+    const enrolmentIds = (
+      await this.tx
+        .selectDistinct({ id: payment.enrolmentId })
+        .from(payment)
+        .where(and(eq(payment.tenantId, tenantId), eq(payment.importJobId, jobId)))
+    ).map((r) => r.id);
+    const n = await undoImportedPayments(this.tx, jobId);
+    await this.syncOverdue(enrolmentIds);
+    return n;
+  }
+
+  /**
+   * #257 AC1: the overdue tasks of the enrolments whose payments were imported or undone close at
+   * once (or open again), audited, for those enrolments only. In a savepoint: a failure leaves it to
+   * the daily job and never undoes the import (the database already holds each enrolment's money
+   * lock).
+   */
+  private async syncOverdue(enrolmentIds: readonly string[]) {
+    if (enrolmentIds.length === 0) return;
+    try {
+      await this.tx.transaction(async (sp) => {
+        await auditSyncedTasks(sp, await syncOverdueFollowUpsFor(sp, enrolmentIds));
+      });
+    } catch (e) {
+      console.error(`import: overdue sync after payments failed (${e instanceof Error ? e.constructor.name : typeof e}), the daily job will do it`);
+    }
   }
 
   // ----- Syllabus imports (#91, migration 0025) -----------------------------------------------

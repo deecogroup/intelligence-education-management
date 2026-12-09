@@ -26,7 +26,7 @@ import {
   STAFF_ROLES,
   STUDENT_STATUSES,
   TRANSFER_KINDS,
-  TUITION_STATUSES,
+  LEDGER_STATUS_FILTERS,
 } from "@/db/schema";
 import { SETTING_KEYS } from "@/lib/settings/registry";
 import {
@@ -519,7 +519,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Branches the export covered; one entry per branch, the branch is the entry's entity. */
     branchCount: COUNT,
     /** Tuition status filter; absent = every status. */
-    tuitionStatuses: z.array(z.enum(TUITION_STATUSES)).max(TUITION_STATUSES.length),
+    tuitionStatuses: z.array(z.enum(LEDGER_STATUS_FILTERS)).max(LEDGER_STATUS_FILTERS.length),
     /** Enrolment status filter; absent = every status. */
     enrolmentStatuses: z.array(z.enum(ENROLMENT_STATUSES)).max(ENROLMENT_STATUSES.length),
     courseId: z.uuid(),
