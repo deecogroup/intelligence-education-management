@@ -588,7 +588,7 @@ describe("rollback of 0085", () => {
         seen.before = await state(tx);
         await tx.unsafe(ROLLBACK_0085);
         seen.down = await state(tx);
-        await tx.unsafe(REAPPLY_0085);
+        await tx.unsafe(REAPPLY_0085); // 0085, then 0086 (#76) and 0087 (#116), which ROLLBACK_0085 rolled back first
         seen.up = await state(tx);
         await dropAuditRowsOutside(tx, [DOWN_0085, DOWN_0082]);
         await tx.unsafe(ROLLBACK_0082);

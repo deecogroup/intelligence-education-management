@@ -5,7 +5,8 @@
  * idx 71, after 0084_promotion_price_decisions. 0086 (availability, leave and room bookings, #76;
  * tests/db/rollback-0086.ts, idx 72) is newer and redefines 0085's app_portal_student_attendance
  * and app_portal_student_sessions (make-up and trial places), so ROLLBACK_0085 runs ROLLBACK_0086
- * first (its down script restores 0085's text verbatim) and REAPPLY_0085 re-applies REAPPLY_0086
+ * first (its down script restores 0085's text verbatim; ROLLBACK_0086 itself rolls 0087, #116,
+ * idx 73, back first) and REAPPLY_0085 re-applies REAPPLY_0086 (0086, then 0087)
  * after UP_0085. ROLLBACK_0084 (tests/db/rollback-0084.ts) runs ROLLBACK_0085 first and
  * REAPPLY_0084 (= UP_0084 + REAPPLY_0085) re-applies it; ROLLBACK_0083 / REAPPLY_0083 and
  * ROLLBACK_0082 / REAPPLY_0082 use those, and so every older chain inherits it. A test that runs

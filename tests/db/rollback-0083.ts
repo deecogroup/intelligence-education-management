@@ -5,14 +5,15 @@
  * script restores 0055's function verbatim (no migration between 0055 and 0083 redefines it) and
  * has no precondition, so nothing is cleared first. 0084 (price decisions with promotions, #111;
  * tests/db/rollback-0084.ts, idx 70), 0085 (portal attendance, #133; idx 71) and 0086
- * (availability, leave and room bookings, #76; idx 72) are newer: ROLLBACK_0083 runs
- * ROLLBACK_0084 first (which runs ROLLBACK_0085, which runs ROLLBACK_0086, first) and REAPPLY_0083
- * re-applies REAPPLY_0084 (= UP_0084 + UP_0085 + UP_0086) after UP_0083 (0084 touches none of 0083's objects and 0083 none
+ * (availability, leave and room bookings, #76; idx 72) and 0087 (pay and waiting lists, #116;
+ * idx 73) are newer: ROLLBACK_0083 runs ROLLBACK_0084 first (which runs ROLLBACK_0085, which runs
+ * ROLLBACK_0086, which runs ROLLBACK_0087, first) and REAPPLY_0083 re-applies REAPPLY_0084
+ * (= UP_0084 + UP_0085 + UP_0086 + UP_0087) after UP_0083 (0084 touches none of 0083's objects and 0083 none
  * of 0084's, so a test may still run DOWN_0083 / UP_0083 on their own).
  * ROLLBACK_0082 (tests/db/rollback-0082.ts) runs ROLLBACK_0083 first and REAPPLY_0082 re-applies
  * REAPPLY_0083 after UP_0082; REAPPLY_0079 uses REAPPLY_0082 and ROLLBACK_0077 / REAPPLY_0077 use
  * ROLLBACK_0079 / REAPPLY_0079, so every older chain (ROLLBACK_0075, ROLLBACK_0073, ...
- * ROLLBACK_0055) rolls 0086, 0085, 0084 and 0083 back first and re-applies them last.
+ * ROLLBACK_0055) rolls 0087, 0086, 0085, 0084 and 0083 back first and re-applies them last.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

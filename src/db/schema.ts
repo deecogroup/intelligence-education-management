@@ -6423,3 +6423,377 @@ export const inboundMessage = pgTable(
     check("inbound_message_reviewed_check", sql`(${t.reviewedBy} is null) or (${t.reviewedAt} is not null)`),
   ],
 );
+
+// ===== Slice C, week 4 (#116, migration 0087): teacher pay and waiting lists ====================
+// Pay family (ADR 0006 §2, roles.md "Teacher pay"): pay_rate, pay_statement, pay_statement_line
+// are restricted per branch; payroll_period is a tenant-level calendar row with no figures. Read:
+// owner, branch managers, accountants and HR of the branch; a teacher their own rows (statements
+// and lines only once approved, also from branches they no longer work at, architecture.md §4
+// "Migrated: pay and waiting lists"). Write: owner, accountants and HR of the branch. Sales, the
+// portal, anonymous and system contexts read nothing. RLS, guards and grants are in the migration.
+
+export const PAY_RATE_UNITS = ["per_session", "per_hour"] as const;
+export type PayRateUnit = (typeof PAY_RATE_UNITS)[number];
+export const PAYROLL_PERIOD_STATUSES = ["open", "in_review", "approved"] as const;
+export type PayrollPeriodStatus = (typeof PAYROLL_PERIOD_STATUSES)[number];
+export const PAY_STATEMENT_STATUSES = ["draft", "approved"] as const;
+export type PayStatementStatus = (typeof PAY_STATEMENT_STATUSES)[number];
+export const PAY_STATEMENT_LINE_KINDS = ["session", "adjustment"] as const;
+export type PayStatementLineKind = (typeof PAY_STATEMENT_LINE_KINDS)[number];
+export const WAITING_LIST_STATUSES = ["waiting", "placed", "withdrawn"] as const;
+export type WaitingListStatus = (typeof WAITING_LIST_STATUSES)[number];
+
+/**
+ * A teacher's pay rate at one branch, from a date (#141, spec 04 "Pay"). A center-wide rate is one
+ * row per branch (ADR 0006 §2). Optionally for one course or one level (`course.level`), never
+ * both; the most specific rate effective on a session's day applies (course > level > general,
+ * defaults row 64), chosen by slice C. A newer rate is a new row with a later `effective_from`;
+ * statement lines copy the rate, so approved statements never change. Unit, amount and date may
+ * be corrected only while no line of an approved statement uses the rate (pay_rate_locked).
+ */
+export const payRate = pgTable(
+  "pay_rate",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    teacherId: uuid("teacher_id").notNull(),
+    unit: text("unit").$type<PayRateUnit>().notNull(),
+    /** Whole đồng per session or per hour. */
+    amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
+    courseId: uuid("course_id"),
+    /** Compared with `course.level` (free text, like `teacher.levels`). */
+    level: text("level"),
+    effectiveFrom: date("effective_from").notNull(),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("pay_rate_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for pay_statement_line: a line uses a rate of its own branch and teacher.
+    unique("pay_rate_tenant_id_id_branch_teacher_key").on(t.tenantId, t.id, t.branchId, t.teacherId),
+    // One rate per teacher, branch, scope and start day.
+    unique("pay_rate_tenant_teacher_branch_scope_key")
+      .on(t.tenantId, t.teacherId, t.branchId, t.courseId, t.level, t.effectiveFrom)
+      .nullsNotDistinct(),
+    foreignKey({
+      name: "pay_rate_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "pay_rate_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    foreignKey({
+      name: "pay_rate_course_fk",
+      columns: [t.tenantId, t.courseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
+    foreignKey({
+      name: "pay_rate_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("pay_rate_tenant_branch_teacher_idx").on(t.tenantId, t.branchId, t.teacherId, t.effectiveFrom),
+    index("pay_rate_tenant_course_idx").on(t.tenantId, t.courseId).where(sql`${t.courseId} is not null`),
+    index("pay_rate_tenant_created_by_idx").on(t.tenantId, t.createdBy).where(sql`${t.createdBy} is not null`),
+    check("pay_rate_unit_check", sql`${t.unit} in (${inList(PAY_RATE_UNITS)})`),
+    check("pay_rate_amount_check", sql`${t.amountVnd} between 1 and 999999999999`),
+    check(
+      "pay_rate_scope_check",
+      sql`(${t.courseId} is null or ${t.level} is null)
+          and (${t.level} is null or (btrim(${t.level}) <> '' and char_length(${t.level}) <= 50))`,
+    ),
+  ],
+);
+
+/**
+ * A payroll period of the center (#142; monthly by default, defaults row 13, built by slice C as
+ * the calendar month). Tenant-level, no figures: read by the pay roles and teachers, written by
+ * the owner, accountants and HR. Periods of a center never overlap. open -> in_review -> approved
+ * (and back from in_review to open); approved only when no statement of the period is a draft,
+ * by someone holding every branch; an approved period is locked. Dates never change (delete an
+ * open period with no statements instead).
+ */
+export const payrollPeriod = pgTable(
+  "payroll_period",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    /** First and last day, both inclusive, in the tenant's time zone. */
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on").notNull(),
+    status: text("status").$type<PayrollPeriodStatus>().notNull().default("open"),
+    /** Set by the database on approval. */
+    approvedBy: uuid("approved_by"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("payroll_period_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("payroll_period_tenant_starts_key").on(t.tenantId, t.startsOn),
+    foreignKey({
+      name: "payroll_period_approved_by_fk",
+      columns: [t.tenantId, t.approvedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "payroll_period_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("payroll_period_tenant_approved_by_idx").on(t.tenantId, t.approvedBy).where(sql`${t.approvedBy} is not null`),
+    index("payroll_period_tenant_created_by_idx").on(t.tenantId, t.createdBy).where(sql`${t.createdBy} is not null`),
+    check("payroll_period_dates_check", sql`${t.endsOn} >= ${t.startsOn} and ${t.endsOn} - ${t.startsOn} < 366`),
+    check("payroll_period_status_check", sql`${t.status} in (${inList(PAYROLL_PERIOD_STATUSES)})`),
+    check(
+      "payroll_period_approved_check",
+      sql`(${t.status} = 'approved') = (${t.approvedAt} is not null)
+          and (${t.status} = 'approved') = (${t.approvedBy} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * A teacher's pay statement for one period at one branch (ADR 0006 §2: per branch). The spec's
+ * "one statement per teacher per month across branches" is the set of these rows for the teacher
+ * and period; its total is the sum of their lines (nothing stored). Draft -> approved by the
+ * owner, an accountant or HR of the branch; approval refuses unpriced lines and lines whose rate
+ * changed since they were built; an approved statement and its lines never change (corrections
+ * are adjustment lines on a later period's statement).
+ */
+export const payStatement = pgTable(
+  "pay_statement",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    periodId: uuid("period_id").notNull(),
+    teacherId: uuid("teacher_id").notNull(),
+    status: text("status").$type<PayStatementStatus>().notNull().default("draft"),
+    /** Set by the database on approval. */
+    approvedBy: uuid("approved_by"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("pay_statement_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for pay_statement_line: a line belongs to a statement of its branch and teacher.
+    unique("pay_statement_tenant_id_id_branch_teacher_key").on(t.tenantId, t.id, t.branchId, t.teacherId),
+    unique("pay_statement_tenant_period_teacher_branch_key").on(t.tenantId, t.periodId, t.teacherId, t.branchId),
+    foreignKey({
+      name: "pay_statement_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "pay_statement_period_fk",
+      columns: [t.tenantId, t.periodId],
+      foreignColumns: [payrollPeriod.tenantId, payrollPeriod.id],
+    }),
+    foreignKey({
+      name: "pay_statement_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }),
+    foreignKey({
+      name: "pay_statement_approved_by_fk",
+      columns: [t.tenantId, t.approvedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "pay_statement_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("pay_statement_tenant_branch_period_idx").on(t.tenantId, t.branchId, t.periodId),
+    index("pay_statement_tenant_teacher_period_idx").on(t.tenantId, t.teacherId, t.periodId),
+    index("pay_statement_tenant_approved_by_idx").on(t.tenantId, t.approvedBy).where(sql`${t.approvedBy} is not null`),
+    index("pay_statement_tenant_created_by_idx").on(t.tenantId, t.createdBy).where(sql`${t.createdBy} is not null`),
+    check("pay_statement_status_check", sql`${t.status} in (${inList(PAY_STATEMENT_STATUSES)})`),
+    check(
+      "pay_statement_approved_check",
+      sql`(${t.status} = 'approved') = (${t.approvedAt} is not null)
+          and (${t.status} = 'approved') = (${t.approvedBy} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * One line of a pay statement (#142, #143). `session`: a taught session of the statement's
+ * teacher (as teacher or substitute) at the branch, in the period; `quantity` is 1 session for a
+ * per-session rate or the minutes taught for a per-hour rate; `rate_vnd` and `unit` are copied
+ * from `pay_rate_id`; `amount_vnd` is worked out by slice C's shared rounding function (defaults
+ * row 33). A session line with no rate has NULL rate and amount (flagged; the statement cannot be
+ * approved, #142 AC2). `adjustment`: a bonus (positive) or deduction (negative) with a note,
+ * optionally about a session or correcting a line of an earlier approved period
+ * (`corrects_line_id`, #116 AC5). Lines are added and removed only while the statement is a draft
+ * and never updated; a session is paid on at most one session line.
+ */
+export const payStatementLine = pgTable(
+  "pay_statement_line",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    statementId: uuid("statement_id").notNull(),
+    teacherId: uuid("teacher_id").notNull(),
+    kind: text("kind").$type<PayStatementLineKind>().notNull(),
+    classSessionId: uuid("class_session_id"),
+    payRateId: uuid("pay_rate_id"),
+    unit: text("unit").$type<PayRateUnit>(),
+    /** Sessions (per_session) or minutes (per_hour). */
+    quantity: integer("quantity"),
+    rateVnd: bigint("rate_vnd", { mode: "number" }),
+    amountVnd: bigint("amount_vnd", { mode: "number" }),
+    correctsLineId: uuid("corrects_line_id"),
+    note: text("note"),
+    /** Set by the database (the context's user) on insert. */
+    createdBy: uuid("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("pay_statement_line_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for corrects_line_id: a correction stays with its branch and teacher.
+    unique("pay_statement_line_tenant_id_id_branch_teacher_key").on(t.tenantId, t.id, t.branchId, t.teacherId),
+    // Migration: ON DELETE CASCADE (lines of a discarded draft go with it; an approved statement
+    // cannot be deleted).
+    foreignKey({
+      name: "pay_statement_line_statement_fk",
+      columns: [t.tenantId, t.statementId, t.branchId, t.teacherId],
+      foreignColumns: [payStatement.tenantId, payStatement.id, payStatement.branchId, payStatement.teacherId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "pay_statement_line_class_session_fk",
+      columns: [t.tenantId, t.classSessionId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.branchId],
+    }),
+    foreignKey({
+      name: "pay_statement_line_pay_rate_fk",
+      columns: [t.tenantId, t.payRateId, t.branchId, t.teacherId],
+      foreignColumns: [payRate.tenantId, payRate.id, payRate.branchId, payRate.teacherId],
+    }),
+    foreignKey({
+      name: "pay_statement_line_corrects_fk",
+      columns: [t.tenantId, t.correctsLineId, t.branchId, t.teacherId],
+      foreignColumns: [t.tenantId, t.id, t.branchId, t.teacherId],
+    }),
+    foreignKey({
+      name: "pay_statement_line_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("pay_statement_line_tenant_statement_idx").on(t.tenantId, t.statementId),
+    index("pay_statement_line_tenant_class_session_idx")
+      .on(t.tenantId, t.classSessionId)
+      .where(sql`${t.classSessionId} is not null`),
+    uniqueIndex("pay_statement_line_tenant_session_key")
+      .on(t.tenantId, t.classSessionId)
+      .where(sql`${t.kind} = 'session'`),
+    index("pay_statement_line_tenant_pay_rate_idx").on(t.tenantId, t.payRateId).where(sql`${t.payRateId} is not null`),
+    index("pay_statement_line_tenant_corrects_idx")
+      .on(t.tenantId, t.correctsLineId)
+      .where(sql`${t.correctsLineId} is not null`),
+    index("pay_statement_line_tenant_created_by_idx").on(t.tenantId, t.createdBy).where(sql`${t.createdBy} is not null`),
+    check("pay_statement_line_kind_check", sql`${t.kind} in (${inList(PAY_STATEMENT_LINE_KINDS)})`),
+    check("pay_statement_line_unit_check", sql`${t.unit} is null or ${t.unit} in (${inList(PAY_RATE_UNITS)})`),
+    check(
+      "pay_statement_line_shape_check",
+      sql`(${t.kind} = 'session' and ${t.classSessionId} is not null and ${t.correctsLineId} is null
+           and ${t.quantity} between 1 and 100000
+           and ((${t.payRateId} is not null and ${t.unit} is not null and ${t.rateVnd} between 1 and 999999999999
+                 and ${t.amountVnd} between 0 and 999999999999
+                 and (${t.unit} <> 'per_session' or (${t.quantity} = 1 and ${t.amountVnd} = ${t.rateVnd})))
+                or (${t.payRateId} is null and ${t.unit} is null and ${t.rateVnd} is null and ${t.amountVnd} is null)))
+          or (${t.kind} = 'adjustment' and ${t.classSessionId} is null and ${t.payRateId} is null and ${t.unit} is null and ${t.quantity} is null
+              and ${t.rateVnd} is null and ${t.note} is not null and ${t.amountVnd} <> 0
+              and ${t.amountVnd} between -999999999999 and 999999999999)`,
+    ),
+    check(
+      "pay_statement_line_note_check",
+      sql`${t.note} is null or (btrim(${t.note}) <> '' and char_length(${t.note}) <= 1000)`,
+    ),
+  ],
+);
+
+/**
+ * A student waiting for a class to open (spec 03 "Opening new classes", slice C). Branch-scoped at
+ * the class's branch, with the student-records rules: read by the owner, branch managers,
+ * accountants and sales of the branch; written by the owner, branch managers and sales; HR and
+ * teachers none. One waiting entry per student and class; the list is ordered by `added_at`.
+ */
+export const waitingListEntry = pgTable(
+  "waiting_list_entry",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    classId: uuid("class_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    status: text("status").$type<WaitingListStatus>().notNull().default("waiting"),
+    note: text("note"),
+    /** Set by the database (the context's user) on insert. */
+    addedBy: uuid("added_by"),
+    /** Set by the database on insert. */
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set by the database when the status changes. */
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("waiting_list_entry_tenant_id_id_key").on(t.tenantId, t.id),
+    // Migration: ON DELETE CASCADE (a deleted planned class takes its waiting list with it).
+    foreignKey({
+      name: "waiting_list_entry_class_fk",
+      columns: [t.tenantId, t.classId, t.branchId],
+      foreignColumns: [schoolClass.tenantId, schoolClass.id, schoolClass.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "waiting_list_entry_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }),
+    foreignKey({
+      name: "waiting_list_entry_added_by_fk",
+      columns: [t.tenantId, t.addedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("waiting_list_entry_tenant_class_status_idx").on(t.tenantId, t.classId, t.status, t.addedAt),
+    uniqueIndex("waiting_list_entry_tenant_class_student_waiting_key")
+      .on(t.tenantId, t.classId, t.studentId)
+      .where(sql`${t.status} = 'waiting'`),
+    index("waiting_list_entry_tenant_student_idx").on(t.tenantId, t.studentId),
+    index("waiting_list_entry_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
+    index("waiting_list_entry_tenant_added_by_idx").on(t.tenantId, t.addedBy).where(sql`${t.addedBy} is not null`),
+    check("waiting_list_entry_status_check", sql`${t.status} in (${inList(WAITING_LIST_STATUSES)})`),
+    check(
+      "waiting_list_entry_note_check",
+      sql`${t.note} is null or (btrim(${t.note}) <> '' and char_length(${t.note}) <= 500)`,
+    ),
+  ],
+);
