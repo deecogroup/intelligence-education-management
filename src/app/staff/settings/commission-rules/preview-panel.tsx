@@ -14,17 +14,17 @@ import type { PreviewLine, RulesScreen } from "@/features/commission-rules/servi
 import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { formatVnd } from "@/lib/format/money";
 import { previewCommissionAction } from "./actions";
-import { useMonthLabel, useRuleText } from "./rule-text";
+import { STACKED_ON_PHONE, useMonthInline, useMonthLabel, useRuleText } from "./rule-text";
 
 /** The result table of a preview: each rule, what happened to it on the sample, and what it pays. */
 export function PreviewTable({ lines, courses }: { lines: PreviewLine[]; courses: RulesScreen["courses"] }) {
   const t = useTranslations("commissionRules");
   const text = useRuleText();
-  const monthLabel = useMonthLabel();
+  const monthLabel = useMonthInline();
   if (lines.length === 0) return <p className="text-sm text-muted-foreground" data-testid="preview-empty">{t("preview.noRules")}</p>;
   const courseName = (id: string | null) => courses.find((c) => c.id === id)?.name ?? null;
   return (
-    <Table data-testid="preview-table">
+    <Table className={STACKED_ON_PHONE} data-testid="preview-table">
       <TableHeader>
         <TableRow>
           <TableHead>{t("preview.rule")}</TableHead>
@@ -35,9 +35,9 @@ export function PreviewTable({ lines, courses }: { lines: PreviewLine[]; courses
       <TableBody>
         {lines.map((l) => (
           <TableRow key={l.ruleId} data-testid="preview-row" data-outcome={l.outcome} data-kind={l.kind}>
-            <TableCell className="min-w-56 whitespace-normal">
+            <TableCell className="min-w-56 whitespace-normal max-md:w-full max-md:min-w-0">
               <div className="font-medium">
-                {l.kind === "tier_bonus" ? t("preview.tier", { threshold: formatVnd(l.thresholdVnd), pays: text.pays(l) }) : text.pays(l)}
+                {l.kind === "tier_bonus" ? t("preview.tier", { threshold: formatVnd(l.thresholdVnd), pays: text.tierPays(l) }) : text.pays(l)}
                 {l.draft && <Badge variant="outline" className="ml-2">{t("preview.draft")}</Badge>}
               </div>
               <div className="text-xs text-muted-foreground">
@@ -46,10 +46,10 @@ export function PreviewTable({ lines, courses }: { lines: PreviewLine[]; courses
                 {` · ${t("fromMonth", { month: monthLabel(l.fromMonth) })}`}
               </div>
             </TableCell>
-            <TableCell className="min-w-44 whitespace-normal">
+            <TableCell className="min-w-44 whitespace-normal max-md:min-w-0">
               <Badge variant={l.outcome === "applies" ? "success" : "secondary"}>{t(`outcomes.${l.outcome}` as never)}</Badge>
             </TableCell>
-            <TableCell className="text-right whitespace-nowrap tabular-nums" data-testid="preview-commission">
+            <TableCell className="text-right whitespace-nowrap tabular-nums max-md:ml-auto" data-testid="preview-commission">
               {l.commissionVnd === null ? "—" : formatVnd(l.commissionVnd)}
             </TableCell>
           </TableRow>

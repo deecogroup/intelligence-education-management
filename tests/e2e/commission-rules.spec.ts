@@ -79,7 +79,7 @@ test("AC1, AC2, AC3: the owner adds a percent rule from next month, previews it 
   await expect(dialog.getByTestId("rule-branch")).toHaveCount(A.branches.length);
   await dialog.getByLabel(A2.name).uncheck();
   await expect(dialog.getByTestId("rule-from-month")).toContainText(monthText(NEXT));
-  await expect(dialog.getByTestId("rule-kind-pending")).toContainText("đang chờ chủ trung tâm xác nhận");
+  await expect(dialog.getByTestId("rule-kind-pending")).toContainText("chưa được chốt");
   await pick(page, dialog, "rule-enrolment-kind", m.kind);
   // An empty percent is refused next to the field, then a value with three decimals.
   await dialog.getByTestId("rule-save").click();
@@ -104,7 +104,7 @@ test("AC1, AC2, AC3: the owner adds a percent rule from next month, previews it 
   const row = card.getByTestId("rule-row").filter({ hasText: `${m.typed}% khoản thu` });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Sắp áp dụng");
-  await expect(row).toContainText(`Từ ${monthText(NEXT)}`);
+  await expect(row).toContainText(`Từ t${monthText(NEXT).slice(1)}`);
   await expect(row).toContainText(m.kind);
   const stored = await commissionRulesWithPercent(A, m.bp);
   expect(stored).toHaveLength(1);
@@ -136,7 +136,7 @@ test("the owner ends a rule that has not started, then deletes it", async ({ pag
   await shot(page, info, "commission-rules-end");
   await act.getByTestId("act-confirm").click();
   await expect(act).toBeHidden();
-  await expect(row).toContainText(`đến hết ${monthText(from)}`);
+  await expect(row).toContainText(`đến hết tháng ${monthText(from).replace(/^Tháng /, "")}`);
   expect((await commissionRulesWithPercent(A, bp))[0].to_month).toBe(from);
   await row.getByTestId("rule-delete").click();
   await act.getByTestId("act-confirm").click();

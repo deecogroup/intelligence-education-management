@@ -19,7 +19,7 @@ import { formatVnd } from "@/lib/format/money";
 import { deleteCommissionRuleAction, endCommissionRuleAction } from "./actions";
 import { AddRuleDialog } from "./add-rule-dialog";
 import { initialPreviewDraft, PreviewPanel } from "./preview-panel";
-import { useMonthLabel, useRuleText } from "./rule-text";
+import { STACKED_ON_PHONE, useMonthInline, useMonthLabel, useRuleText } from "./rule-text";
 
 type Pending = { rules: RuleItem[]; action: "end" | "delete" };
 
@@ -120,7 +120,7 @@ function PhaseBadge({ rule }: { rule: RuleItem }) {
 
 function Period({ rule }: { rule: RuleItem }) {
   const t = useTranslations("commissionRules");
-  const monthLabel = useMonthLabel();
+  const monthLabel = useMonthInline();
   return (
     <>
       {t("fromMonth", { month: monthLabel(rule.fromMonth) })}
@@ -154,7 +154,7 @@ function ScopedTable({ rules, screen, onAct }: { rules: RuleItem[]; screen: Rule
   const t = useTranslations("commissionRules");
   const text = useRuleText();
   return (
-    <Table>
+    <Table className={STACKED_ON_PHONE}>
       <TableHeader>
         <TableRow>
           <TableHead>{t("columns.course")}</TableHead>
@@ -168,7 +168,7 @@ function ScopedTable({ rules, screen, onAct }: { rules: RuleItem[]; screen: Rule
       <TableBody>
         {rules.map((r) => (
           <TableRow key={r.id} data-testid="rule-row" data-rule-id={r.id} data-phase={r.phase}>
-            <TableCell className="min-w-36 whitespace-normal">{text.course(r.courseName)}</TableCell>
+            <TableCell className="min-w-36 whitespace-normal max-md:w-full max-md:font-medium">{text.course(r.courseName)}</TableCell>
             <TableCell className="whitespace-nowrap">{text.enrolmentKind(r.enrolmentKind)}</TableCell>
             <TableCell className="whitespace-nowrap font-medium tabular-nums">{text.pays(r)}</TableCell>
             <TableCell className="whitespace-nowrap">
@@ -178,7 +178,7 @@ function ScopedTable({ rules, screen, onAct }: { rules: RuleItem[]; screen: Rule
               <PhaseBadge rule={r} />
             </TableCell>
             {screen.canEdit && (
-              <TableCell>
+              <TableCell className="max-md:ml-auto">
                 <Actions rules={[r]} screen={screen} onAct={onAct} />
               </TableCell>
             )}
@@ -215,7 +215,7 @@ function TierSet({ rules, screen, onAct }: { rules: RuleItem[]; screen: RulesScr
           {sorted.map((r) => (
             <TableRow key={r.id} data-testid="tier-row">
               <TableCell className="whitespace-nowrap tabular-nums">{t("tierFrom", { threshold: formatVnd(r.thresholdVnd) })}</TableCell>
-              <TableCell className="whitespace-nowrap font-medium tabular-nums">{r.percentBp !== null ? t("bonusPercent", { pays: text.pays(r) }) : text.pays(r)}</TableCell>
+              <TableCell className="whitespace-nowrap font-medium tabular-nums">{text.tierPays(r)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -229,7 +229,8 @@ function ActDialog({ pending, screen, onClose }: { pending: Pending; screen: Rul
   const t = useTranslations("commissionRules");
   const te = useTranslations("errors");
   const router = useRouter();
-  const monthLabel = useMonthLabel();
+  const monthLabel = useMonthInline();
+  const monthName = useMonthLabel();
   const [busy, startTransition] = useTransition();
   const [error, setError] = useState<AppError | null>(null);
   const first = pending.rules[0];
@@ -280,7 +281,7 @@ function ActDialog({ pending, screen, onClose }: { pending: Pending; screen: Rul
               <SelectContent>
                 {months.map((m) => (
                   <SelectItem key={m} value={m}>
-                    {monthLabel(m)}
+                    {monthName(m)}
                   </SelectItem>
                 ))}
               </SelectContent>
