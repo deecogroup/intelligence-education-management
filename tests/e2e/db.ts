@@ -2102,3 +2102,10 @@ export async function promotionNamed(
     return rows[0] ?? null;
   });
 }
+
+/** Another session saved the promotion first: bumps its version (and nothing else), as the owner. */
+export async function bumpPromotionVersion(t: SeedCenter, id: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update promotion set version = version + 1 where id = ${id}`);
+  });
+}

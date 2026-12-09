@@ -1,8 +1,8 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { todayIn } from "../../src/lib/format/date";
-import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, deletePromotionsNamed, deniedEntriesOf, insertPromotionFixture, promotionNamed, SEED, seedUser } from "./db";
+import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
+import { auditEntriesOf, bumpPromotionVersion, deletePromotionsNamed, deniedEntriesOf, insertPromotionFixture, promotionNamed, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
 
 // Promotions (issue #110, defaults rows 36, 56, 126, 189-191) on the seeded fake center A, at 375 px and 1280 px.
@@ -31,10 +31,15 @@ const NAMES = (info: TestInfo) => [
   name(info, "Sắp chạy"),
   name(info, "Đã hết hạn"),
   name(info, "Nháp ẩn"),
+  name(info, "Chỉ của A"),
+  name(info, "Chỉ của B"),
+  name(info, "Kế toán xem"),
+  name(info, "Phiên bản cũ"),
 ];
 
 test.afterEach(async ({}, info) => {
   await deletePromotionsNamed(A, NAMES(info));
+  await deletePromotionsNamed(SEED.B, NAMES(info));
 });
 
 async function shot(page: Page, info: TestInfo, label: string) {
@@ -107,7 +112,7 @@ test("AC2: a percent above 100 and an amount above a course's list price are ref
   await dialog.getByTestId("promotion-all-branches").check();
   await dialog.getByTestId("promotion-percent").fill("150");
   await dialog.getByTestId("promotion-save-draft").click();
-  await expect(dialog.getByTestId("error-percentBp")).toContainText("từ 0,01% đến 100%");
+  await expect(dialog.getByTestId("error-percentBp")).toContainText("từ 0,01 đến 100");
 
   await dialog.getByTestId("promotion-type").selectOption("amount");
   await dialog.getByTestId("promotion-amount").fill("99.000.000");
@@ -196,4 +201,67 @@ test("AC6: sales see only the promotions active today, read only; accountant rea
     expect(denied.some((e) => e.data?.permission === "promotions.read"), role).toBe(true);
     await context.close();
   }
+});
+
+test("isolation: center B's owner sees none of A's promotions and A's owner none of B's", async ({ browser, baseURL }, info) => {
+  const mineA = name(info, "Chỉ của A");
+  const mineB = name(info, "Chỉ của B");
+  await insertPromotionFixture(A, { name: mineA, status: "active", branchIds: [A1.id], validFrom: shiftDay(TODAY, -1) });
+  await insertPromotionFixture(SEED.B, { name: mineB, status: "active", branchIds: [SEED.B.branches[0].id], validFrom: shiftDay(TODAY, -1) });
+  const viewport = isPhone(info) ? { width: 375, height: 800 } : { width: 1280, height: 800 };
+  const a = await browser.newContext({ viewport });
+  const pa = await a.newPage();
+  await signIn(pa, baseURL, CENTER_A.label, "owner");
+  await pa.goto(url(baseURL));
+  await expect(rowOf(pa, mineA)).toHaveCount(1);
+  await expect(rowOf(pa, mineB)).toHaveCount(0);
+  await a.close();
+  const b = await browser.newContext({ viewport });
+  const pb = await b.newPage();
+  await signIn(pb, baseURL, CENTER_B.label, "owner");
+  await pb.goto(centerUrl(baseURL, CENTER_B.label, "/staff/promotions"));
+  await expect(rowOf(pb, mineB)).toHaveCount(1);
+  await expect(rowOf(pb, mineA)).toHaveCount(0);
+  await expect(pb.getByText(mineA)).toHaveCount(0);
+  await b.close();
+});
+
+test("AC6: the accountant sees drafts and active promotions without activate, withdraw, delete, edit or add", async ({ browser, baseURL }, info) => {
+  const n = name(info, "Kế toán xem");
+  await insertPromotionFixture(A, { name: n, status: "draft", branchIds: [A1.id], validFrom: TODAY });
+  const context = await browser.newContext({ viewport: isPhone(info) ? { width: 375, height: 800 } : { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  await signIn(page, baseURL, CENTER_A.label, "accountant");
+  await page.goto(url(baseURL));
+  await expect(rowOf(page, n)).toHaveCount(1);
+  for (const id of ["promotion-add", "promotion-edit", "promotion-activate", "promotion-withdraw", "promotion-delete"]) await expect(page.getByTestId(id), id).toHaveCount(0);
+  await context.close();
+});
+
+test("AC5: a used promotion has no delete button but can be withdrawn; an unused draft can be deleted", async ({ page, baseURL }, info) => {
+  const n = name(info, "Chỉ của A");
+  await insertPromotionFixture(A, { name: n, status: "draft", branchIds: [A1.id], validFrom: TODAY });
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(url(baseURL));
+  await expect(rowOf(page, n).getByTestId("promotion-delete")).toHaveCount(1);
+  const used = page.getByTestId("promotion-row").filter({ hasText: "Ưu đãi khai giảng" });
+  await expect(used.first().getByTestId("promotion-used")).not.toHaveText(/^0(\s|$)/);
+  await expect(used.first().getByTestId("promotion-delete")).toHaveCount(0);
+  await expect(used.first().getByTestId("promotion-withdraw")).toHaveCount(1);
+});
+
+test("a stale edit (another session saved first) is refused with the reload message and nothing is overwritten", async ({ page, baseURL }, info) => {
+  const n = name(info, "Phiên bản cũ");
+  const id = await insertPromotionFixture(A, { name: n, status: "draft", branchIds: [A1.id], validFrom: TODAY, percentBp: 500 });
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(url(baseURL));
+  await rowOf(page, n).getByTestId("promotion-edit").click();
+  const dialog = page.getByTestId("promotion-dialog");
+  await expect(dialog).toBeVisible();
+  await bumpPromotionVersion(A, id);
+  await dialog.getByTestId("promotion-percent").fill("20");
+  await dialog.getByTestId("promotion-save").click();
+  await expect(dialog.getByTestId("promotion-error")).toContainText("vừa được người khác thay đổi");
+  await expect(dialog).toBeVisible();
+  expect((await promotionNamed(A, n))?.percent_bp).toBe(500);
 });
