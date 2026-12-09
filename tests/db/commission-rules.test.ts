@@ -21,6 +21,7 @@ import { DOWN_0057, UP_0057 } from "./rollback-0057";
 import { ROLLBACK_0059, UP_0059 } from "./rollback-0059";
 import { UP_0060 } from "./rollback-0060";
 import { UP_0061 } from "./rollback-0061";
+import { UP_0065 } from "./rollback-0065";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -432,6 +433,7 @@ describe("rollback of 0057 (drizzle/down/0057_commission_rule_preview.sql)", () 
       await tx.unsafe(UP_0059);
       await tx.unsafe(UP_0060);
       await tx.unsafe(UP_0061);
+      await tx.unsafe(UP_0065);
       const up = await state(tx);
       return { before, down, refused, up };
     });

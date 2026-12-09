@@ -21,6 +21,8 @@ import {
   SYLLABUS_IMPORT_MODES,
   MESSAGE_RECIPIENTS,
   PAYMENT_METHODS,
+  RENEWAL_DUE_REASONS,
+  RENEWAL_LOST_REASONS,
   STAFF_ROLES,
   STUDENT_STATUSES,
   TRANSFER_KINDS,
@@ -747,6 +749,79 @@ export const AUDIT_METADATA_SCHEMAS = {
     mode: z.enum(["manual", "round_robin", "take"]),
     /** A note was given (its text stays on the history row). */
     memoSet: z.boolean(),
+  },
+  // Renewals (#127, migration 0065). Entity = the renewal or the renewal_rule, branch = its branch.
+  // Keys avoid "note" and person words: the generic sanitiser drops free text and person keys
+  // unless they end in Id.
+  "renewal_rule.saved": {
+    courseId: z.uuid(),
+    /**
+     * The rule as saved: days before the end date (month courses) and the sessions-left threshold
+     * (session courses; `leftThreshold` because "session" is a forbidden key part, sanitize.ts).
+     */
+    daysBeforeEnd: z.number().int().min(1).max(365).nullable(),
+    leftThreshold: z.number().int().min(1).max(200).nullable(),
+    nextCourseId: z.uuid().nullable(),
+    /** A new row (true) or a change to the branch's existing rule (false). */
+    created: z.boolean(),
+  },
+  "renewal_rule.deleted": {
+    courseId: z.uuid(),
+    /** What the rule was. */
+    daysBeforeEnd: z.number().int().min(1).max(365).nullable(),
+    leftThreshold: z.number().int().min(1).max(200).nullable(),
+    nextCourseId: z.uuid().nullable(),
+  },
+  "renewal.list_viewed": {
+    /** Renewals shown on the page. */
+    rows: COUNT,
+    /** Whether any filter (status, salesperson, course, due dates) was applied; never its values. */
+    filtered: z.boolean(),
+  },
+  "renewal.created": {
+    enrolmentId: z.uuid(),
+    dueOn: DATE,
+    dueReason: z.enum(RENEWAL_DUE_REASONS),
+    salespersonUserId: z.uuid().nullable(),
+    nextCourseId: z.uuid().nullable(),
+  },
+  "renewal.renewed": {
+    enrolmentId: z.uuid(),
+    renewedEnrolmentId: z.uuid(),
+    /** Matched by the renewal job (true) or linked by hand by staff (false). */
+    automatic: z.boolean(),
+  },
+  "renewal.marked_lost": {
+    enrolmentId: z.uuid(),
+    lostReason: z.enum(RENEWAL_LOST_REASONS),
+    /** A note was given (its text stays on the renewal; required for `other`). */
+    memoSet: z.boolean(),
+  },
+  "renewal.reopened": {
+    enrolmentId: z.uuid(),
+    fromStatus: z.enum(["renewed", "lost"]),
+    /** Reopened by the renewal job because the renewing enrolment was cancelled (true) or by a manager (false). */
+    automatic: z.boolean(),
+    /** A manager reopened a renewed renewal: the enrolment taken off it (renewal.unlinked_enrolment_id; "link" is a forbidden key part), not matched again automatically. */
+    detachedEnrolmentId: z.uuid().nullable(),
+  },
+  "renewal.closed": {
+    enrolmentId: z.uuid(),
+  },
+  "renewal.contacted": {
+    enrolmentId: z.uuid(),
+    /** A note was given (its text stays on the renewal as the last contact note). */
+    memoSet: z.boolean(),
+    /** The open renewal task was marked done with the same note as its outcome. */
+    taskDone: z.boolean(),
+  },
+  "renewal.updated": {
+    enrolmentId: z.uuid(),
+    /** Which fields changed. */
+    fields: fieldList(["nextCourseId", "salespersonUserId"] as const),
+    /** The values after the change (ids only). */
+    nextCourseId: z.uuid().nullable(),
+    salespersonUserId: z.uuid().nullable(),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

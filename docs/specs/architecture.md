@@ -372,7 +372,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()`; renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommission` (restricted), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
@@ -4617,11 +4617,244 @@ foreign key; the job retries the next day.
 `makeup_credit_expires_before_session`, `attendance_makeup_credit`; `assessment_student_branch`; `absence_conversation_staff`,
 `absence_conversation_follow_ups`, `absence_conversation_student`, `absence_conversation_report`.
 
+### Migrated: renewal list and renewal rules (issue #127, `drizzle/0065_renewal_audit.sql`)
+
+Journal idx 59, tag `0065_renewal_audit` (`when` 1796758000000, after
+`0063_student_care_renewals`; snapshot `0065_snapshot.json` chained after `0063_snapshot.json`).
+0062 and 0064 are claimed by other branches: whichever merges later rechains its journal entry and
+snapshot after the other and regenerates the audit action list as the union of both (the list is
+generated from `AUDIT_ACTIONS`). Drizzle-visible: the audit action list (0063's = 0061's, plus the
+ten renewal actions below). Hand-written: `app_audit_action_category` puts the ten actions in the
+`tuition` family. **No renewal table, column, policy or function changes**: the database layer is
+0063's (see "Migrated: make-up credits, renewals, ..." above), and the list reads it directly under
+row security. Rollback `drizzle/down/0065_renewal_audit.sql` refuses while `audit_log` holds a
+`renewal.*` / `renewal_rule.*` entry, then restores 0057's category function and 0063's action
+list verbatim. It does not depend on 0063 (0063 can be rolled back with 0065 applied). Rolling back
+0061 or older in a test rolls 0065 back first (`ROLLBACK_0065` in `tests/db/rollback-0065.ts`;
+`ROLLBACK_0061` runs it, so every older chain does too; a test that re-applies `UP_0061`
+re-applies `UP_0065` after it). Tested in `tests/db/renewal-audit-schema.test.ts` (actions and
+category, audit visibility = renewal visibility for all six roles, map vs 0063 helpers and
+`renewal_guard` for all six roles, rollback).
+
+**Audit** (entity type `renewal` or `renewal_rule`, both added to `AUDIT_ENTITY_TYPES`;
+`branchId` = the row's branch). All ten are `tuition`-restricted: its readers
+(`app_can_read_audit_category`: owner, branch manager, accountant, sales of the branch) are
+exactly the renewal readers, so HR and teachers read none (leaving reasons such as `unhappy` or
+`price` are about a family). Keys avoid "note", "link" and "session" (sanitiser).
+
+| Action | Written by | Metadata |
+|---|---|---|
+| `renewal_rule.saved` | rule editor, one per branch row | `courseId`, `daysBeforeEnd` \| null, `leftThreshold` \| null (= `sessions_left_threshold`), `nextCourseId` \| null, `created` |
+| `renewal_rule.deleted` | rule editor, one per branch row | `courseId`, `daysBeforeEnd`, `leftThreshold`, `nextCourseId` (what it was) |
+| `renewal.list_viewed` | list page load | `rows`, `filtered` (entity = the branch, or the tenant for several branches, as `lead.list_viewed`) |
+| `renewal.created` | sync change `created` | `enrolmentId`, `dueOn`, `dueReason`, `salespersonUserId` \| null, `nextCourseId` \| null |
+| `renewal.renewed` | sync change `renewed` (`automatic: true`), staff link (`false`) | `enrolmentId`, `renewedEnrolmentId`, `automatic` |
+| `renewal.marked_lost` | staff | `enrolmentId`, `lostReason`, `memoSet` |
+| `renewal.reopened` | sync change `reopened` (`automatic: true`, `fromStatus: renewed`), managers (`false`) | `enrolmentId`, `fromStatus` `renewed` \| `lost`, `automatic`, `detachedEnrolmentId` \| null (= the row's `unlinked_enrolment_id` after a manager reopens a renewed one) |
+| `renewal.closed` | sync change `closed` | `enrolmentId` |
+| `renewal.contacted` | staff | `enrolmentId`, `memoSet`, `taskDone` |
+| `renewal.updated` | staff (next course), managers (salesperson) | `enrolmentId`, `fields` (`nextCourseId`, `salespersonUserId`), `nextCourseId`, `salespersonUserId` (values after) |
+
+Sync change `task` keeps writing `follow_up_task.created` (`kind: 'renewal'`, `assignedUserId`,
+`dueOn`; no `overdueSince`). A renewal marked renewed by the `enrolment_renewal_match` trigger at
+enrolment save has no entry of its own (the enrolment's `enrolment.created` is the record; the row
+keeps `renewed_at` and `renewed_enrolment_id`). A task closed by `app_renewal_close_tasks` has no
+`follow_up_task.closed` entry (the renewal's own entry covers it).
+
+**Permission resources** (`src/lib/permissions/map.ts`, roles.md):
+
+| Resource | Read | Write | Database |
+|---|---|---|---|
+| `renewals` | owner all; branch manager, accountant, sales `branch` | owner all; branch manager, sales `branch` | `app_can_read_renewal` / `app_can_write_renewal` |
+| `renewal_rules` | as `renewals` | owner all; branch manager `branch` | `app_can_manage_renewal_rule` |
+| `renewal_management` (reopen; change the credited salesperson) | owner, branch manager | owner, branch manager | `renewal_guard` (`renewal_reopen_role`, `renewal_salesperson_role`) |
+
+HR and teachers: 403 (audited `permission.denied`) on the list, the rule editor and every action
+(AC5). The accountant: list and rules read-only (defaults row 161); every write control hidden and
+refused. Sales see every renewal of their branches (the database does not narrow them to their
+own); the list's default filter for sales is "mine" (`salesperson = me`), changeable. Add the staff
+section `renewals: { action: "read", resource: "renewals" }` to `src/lib/permissions/sections.ts`.
+
+**No new tenant setting.** The rule is per course and branch data (defaults row 61), not a setting.
+Leaving reasons are the fixed `renewal_lost_check` list (see Open items: same as lead lost reasons).
+Reminder timing (defaults row 3) is #128's.
+
+**Contract for the #127 service** (slice B, `src/features/renewals/`: `service.ts`, `rules.ts`,
+`params.ts` (list URL params and cursor), `types.ts`; server actions in
+`src/app/staff/renewals/actions.ts` and the course page's actions; the `run()` pattern). Every
+function: `authorize()` first (before any lookup), then `withTenant`; the database checks again.
+Inputs are zod `strictObject`s; text is trimmed, NFC, whitespace collapsed, empty = absent.
+
+`listRenewals(tx, ctx, params): Promise<{ items: RenewalRow[]; nextCursor: string | null }>`
+- `authorize(read, renewals, branch)` for a single branch filter, else `allowedBranchIdsFor(ctx,
+  "read", "renewals")` (empty → empty list).
+- Params (URL): `branchId?`; `status?` `open` (default: `due` + `reminded`) \| `due` \| `reminded`
+  \| `renewed` \| `lost` \| `closed` \| `all`; `salesperson?` uuid \| `me` \| `none`; `courseId?`
+  (the enrolment's course); `dueFrom?`, `dueTo?` (on `renewal.due_on`, the day it became due,
+  inclusive); `after?` (cursor). Page size 50. A filter value the user cannot see simply matches
+  nothing.
+- One statement under row security: `renewal r` JOIN `enrolment e` (`r.tenant_id, r.enrolment_id`)
+  JOIN `course c` (e's course) LEFT JOIN `student s`, LEFT JOIN `course nc` (`r.next_course_id`),
+  LEFT JOIN `app_user sp` (`r.salesperson_user_id`), LEFT JOIN `app_user lc` (`r.last_contact_by`),
+  LEFT JOIN LATERAL the newest renewal task (`follow_up_task t WHERE t.renewal_id = r.id ORDER BY
+  t.created_at DESC LIMIT 1`; sales see only tasks assigned to them, so the task columns may be
+  null for them: show "assigned to someone else" only when `taskVisible` is false and the renewal
+  is open). `ORDER BY r.due_on, r.id`; keyset `(r.due_on, r.id) > (cursor)`; index
+  `renewal_tenant_branch_status_idx (tenant_id, branch_id, status, due_on)`.
+- End date (month courses; shown for every course whose enrolment has one): exactly the sync's
+  rule, `coalesce(e.end_date, CASE WHEN c.billing_unit = 'months' THEN (e.start_date +
+  make_interval(months => c.month_count))::date - 1 END)`. Put it in one SQL fragment in
+  `service.ts` with a comment pointing at `app_renewal_sync` step 3; do not re-derive it in TS.
+- Sessions left: after the page query, one call `select * from app_enrolment_sessions_left($ids)`
+  for the page's enrolment ids (NULL for month courses). It raises 42501 `sessions_left_role` for
+  any role but owner, branch manager, accountant, sales: never reached after `authorize()`.
+- `RenewalRow`: `{ id, version, branchId, enrolmentId, studentId, studentCode, studentName,
+  courseId, courseName, billingUnit, endOn: string | null, sessionsLeft: number | null,
+  sessionsPurchased: number | null, dueOn, dueReason, status, remindersSent, nextCourseId,
+  nextCourseName, salespersonUserId, salespersonName, salespersonInactive (not
+  app_renewal_assignable at the branch), lastContactAt (ISO UTC), lastContactByName,
+  lastContactNote, lostReason, lostNote, renewedEnrolmentId, task: { id, version, status,
+  dueOn, assignedUserId, assignedName, outcome } | null, taskVisible: boolean }`.
+- Audit `renewal.list_viewed` once per load (`rows`, `filtered`).
+
+Writes (each: lock and read the renewal `FOR UPDATE` under row security; missing → `not_found`;
+`version` mismatch → `conflict.stale`; then one `UPDATE renewal ... SET version = version + 1`;
+re-read `version`; audit; return `{ version }`):
+- `recordRenewalContact(deps, ctx, { renewalId, version, contactedAt?, note?, markTaskDone? })`:
+  `authorize(write, renewals, branch)`. Sets `last_contact_at` (default now; a past time allowed,
+  never more than 5 minutes ahead: 23514 `renewal_last_contact_future` →
+  `renewals.contact_in_future`) and `last_contact_note` (<= 1000; empty keeps NULL);
+  `renewal_guard` stamps `last_contact_by`. **This is the "last contact" of the list** (one value:
+  the latest contact; the history of contacts is the audit trail). With `markTaskDone`, the open
+  renewal task of this renewal (if the caller sees it) is set `done` with `outcome` = the note, in
+  the same transaction (sales: only their own task; follow_up_task_guard). The sync gives a renewal
+  with a done task no new task, so the UI offers this as an explicit choice, default off. Open
+  renewals only (`renewals.not_open`, 409). Audit `renewal.contacted`.
+- `markRenewalLost(deps, ctx, { renewalId, version, reason, note? })`: `authorize(write,
+  renewals)`. `reason` in `RENEWAL_LOST_REASONS`; `other` requires a note (422
+  `renewals.lost_note_required` before the database; 23514 `renewal_lost_check` maps there too);
+  missing reason → `renewals.lost_reason_required`. Sets `status = 'lost'`, `lost_reason`,
+  `lost_note`; the guard stamps `lost_at` / `lost_by`; `app_renewal_close_tasks` closes the open
+  task. Not open → `renewals.not_open`. Audit `renewal.marked_lost`.
+- `linkRenewal(deps, ctx, { renewalId, version, enrolmentId })`: staff link a later enrolment by
+  hand (`authorize(write, renewals)`). `status = 'renewed', renewed_enrolment_id`. 23514
+  `renewal_renewed_enrolment` → 422 `renewals.renewing_enrolment_invalid` (must be a later, not
+  cancelled, non-transfer enrolment of the same student at the same branch). Offer only candidates
+  from that rule (list the student's later enrolments at the branch). Audit `renewal.renewed`
+  (`automatic: false`).
+- `reopenRenewal(deps, ctx, { renewalId, version })`: `authorize(write, renewal_management,
+  branch)`. From `renewed` or `lost` to `due` (the guard derives `reminded` and clears the fields;
+  reopening a renewed one stamps `unlinked_enrolment_id`, which automatic matching then skips).
+  42501 `renewal_reopen_role` → `auth.forbidden`; `closed` (final, 23514 `renewal_final`) →
+  `renewals.closed`. The next sync gives it a new task. Audit `renewal.reopened` (`automatic:
+  false`, `fromStatus`, `detachedEnrolmentId` = the re-read `unlinked_enrolment_id` when
+  `fromStatus = 'renewed'`, else null).
+- `updateRenewal(deps, ctx, { renewalId, version, nextCourseId?, salespersonUserId? })` (absent
+  = unchanged; null clears): next course needs `write renewals` (23514
+  `renewal_next_course_branch` → field error `renewals.next_course_not_offered`); the salesperson
+  needs `write renewal_management` (23514 `renewal_salesperson` → field error
+  `renewals.salesperson_not_eligible`; pickers offer users passing `app_renewal_assignable(user,
+  branch)`). Changing the salesperson does not reassign the open task (managers do that on the task,
+  follow-ups service, kept separate). Audit `renewal.updated`.
+
+Rules (course detail → "Renewal rule", `rules.ts`):
+- `getRenewalRules(tx, ctx, courseId): { billingUnit, branches: [{ branchId, branchName,
+  rule: { id, version, daysBeforeEnd, sessionsLeftThreshold, nextCourseId } | null,
+  canEdit }] }`: one entry per `course_branch` of the course the caller reads (`read
+  renewal_rules`); `canEdit = can(write, renewal_rules, branchId)`. Next-course options per branch:
+  active courses offered there (`course_branch`).
+- `saveRenewalRule(deps, ctx, { courseId, branchIds: uuid[] (1..n, distinct), daysBeforeEnd,
+  sessionsLeftThreshold, nextCourseId, versions?: Record<branchId, number> })`: `authorize(write,
+  renewal_rules, b)` for **every** branch first (any refusal → 403, nothing written). AC1 per
+  billing unit, checked in the service before the database: `months` → `daysBeforeEnd` required
+  (1..365), `sessionsLeftThreshold` must be null; `sessions` → `sessionsLeftThreshold` required
+  (1..200), `daysBeforeEnd` optional (fires on an enrolment end date, whichever comes first).
+  Errors: `renewals.rule_trigger_required` (422). Then **one row per (course, branch) in one
+  transaction**: insert, or update the existing row with its `version` (stale →
+  `conflict.stale`); 23514 `renewal_rule_next_course_branch` → field error
+  `renewals.next_course_not_offered` naming the branch; 23503 on the `course_branch` FK → 422
+  `renewals.course_not_offered`. One `renewal_rule.saved` per row. Existing renewals keep their
+  due date and next course (a rule change affects enrolments not yet due).
+- `deleteRenewalRule(deps, ctx, { courseId, branchId, version })`: `authorize(write,
+  renewal_rules, branchId)`; existing renewals stay. Audit `renewal_rule.deleted`.
+- After a successful save, the action may run `syncRenewalsNow` (below) in a **separate**
+  transaction so newly reached enrolments appear at once; its failure does not undo the rule.
+
+Sync (`app_renewal_sync`, 0063):
+- **Daily job**: new pg-boss queue `renewal.sync` in `src/lib/messaging/queue/queues.ts`
+  (`RENEWAL_SYNC_QUEUE`, cron `RENEWAL_SYNC_CRON = "45 0 * * *"` with `RENEWAL_SYNC_TZ =
+  "Asia/Ho_Chi_Minh"`, after `tuition.overdue_sync` at 00:30; `QUEUES` entry like the overdue
+  sync's: `singleton`, `retryLimit: 1`, `retryDelay: 300`, `expireInSeconds: 1800`,
+  `deleteAfterSeconds: 7 days`; no job data). The migrate step creates it from `QUEUES`
+  (`scripts/db/pgboss.mts`). Worker: `src/jobs/renewal-sync.ts` modelled on
+  `src/jobs/overdue-sync.ts` (`syncRenewalTenant(tenantId)` → `withSystemActor`, `select * from
+  app_renewal_sync(null::date)`, audit each returned row in the same transaction, counts only;
+  `syncRenewalTenants(ids, onError)` per tenant, a failing tenant logged by class name and the next
+  one runs; `TenantNotActiveError` → zeros); register `boss.work` + `boss.schedule` in
+  `src/jobs/message-worker.ts`. The call and the audit mapping live in
+  `src/features/renewals/sync.ts` (no `server-only`, like `src/modules/records/overdue-sync.ts`)
+  so the job and `syncRenewalsNow` share them. Idempotent: a second run the same day changes
+  nothing.
+- `syncRenewalsNow(deps, ctx)`: owner or branch manager only (`authorize(write,
+  renewal_management)` for the branches in scope; the database also refuses sales, 42501
+  `renewal_sync_role`), today only (`p_as_of` NULL), their branches only (the function's policies).
+  Returns counts per change.
+- Audit mapping per returned row: `created` → `renewal.created` (read the row for `dueOn`,
+  `dueReason`, salesperson, next course); `renewed` → `renewal.renewed` (`automatic: true`,
+  `renewedEnrolmentId` from the row); `reopened` → `renewal.reopened` (`automatic: true`,
+  `fromStatus: 'renewed'`, `detachedEnrolmentId: null`); `closed` → `renewal.closed`; `task` →
+  `follow_up_task.created` (entity = the task, `kind: 'renewal'`). Actor `system` in the job, the
+  user in `syncRenewalsNow`.
+
+**Deadlock rule (binding for the UI and every service).** Never update a `renewal` or its
+`follow_up_task` **and** insert an enrolment in the same transaction (e.g. "mark contacted and
+enrol", or "link" by creating the enrolment). The renewal row lock is held until commit, where the
+deferred `enrolment_renewal_match` waits for the `renewal_sync` advisory lock, while a sync holding
+that lock waits for the renewal row: Postgres aborts one as a deadlock. The renewal screen's
+"Enrol in next course" opens the normal enrolment form (its own transaction; the trigger then marks
+the renewal renewed). Tests that enrol a seeded student (seed students have overdue tuition) turn
+`payments.overdue_blocks_enrolment` off inside the test transaction, and run `SET CONSTRAINTS
+enrolment_renewal_match IMMEDIATE` when they assert the renewal before commit.
+
+**Leaving reasons and the glossary.** `renewal.lost_reason` codes are the glossary's "Leaving
+reason" (`leavingReason`) values one for one: `finished` Học xong, `moved` Chuyển nơi ở, `unhappy`
+Không hài lòng, `price` Học phí, `schedule` Lịch học không phù hợp, `other` Khác (`other` needs a
+note). i18n keys `renewals.lostReasons.<code>` (ux-content adds them from the glossary). Statuses:
+`due` "Đến hạn gia hạn", `reminded` "Đã nhắc", `renewed` "Đã gia hạn", `lost` "Không gia hạn",
+`closed` "Đã đóng" are proposals for ux-content; the glossary term for renewal is "Gia hạn".
+
+**Error codes** (`src/lib/errors.ts` + `messages/vi.json`): `renewals.not_open` (409),
+`renewals.closed` (409), `renewals.lost_reason_required` (422), `renewals.lost_note_required`
+(422), `renewals.contact_in_future` (422), `renewals.renewing_enrolment_invalid` (422),
+`renewals.next_course_not_offered` (422), `renewals.salesperson_not_eligible` (422),
+`renewals.rule_trigger_required` (422), `renewals.course_not_offered` (422). 42501 from
+`renewal_guard` (`renewal_lost_role`, `renewal_reopen_role`, `renewal_salesperson_role`) →
+`auth.forbidden` (never reached after `authorize()`; map defensively).
+
+**Tests** (real database, like `tests/db/lead-assignment-service.test.ts`): list by role (owner
+both branches; branch manager branch 1; sales branch 2 with `me` default; accountant read-only;
+HR and teacher 403 + `permission.denied`), each filter, keyset paging across a page boundary,
+sessions left for a session course and end date for a month course (enrolment with and without
+`end_date`), task columns hidden from sales for a task assigned to someone else. Contact (with and
+without `markTaskDone`; future time refused; stale). Lost (reason required; `other` needs a
+note; task closed). Link by hand (valid, earlier enrolment refused). Reopen (manager only;
+renewed → `unlinked_enrolment_id` set and the next sync does not re-link that enrolment; sales
+403). Next course not offered at the branch. Rules: save for two branches in one call (one row
+each, two audit entries); a branch manager naming a branch they do not hold → 403 and nothing
+written; month course with a threshold → 422; delete. Sync job: creates renewals and tasks, audit
+rows by change, second run no-op, one failing tenant does not stop the next. AC4: saving an
+enrolment in the next course marks the renewal renewed (trigger; separate transaction). Playwright
+at 375 and 1280 px: sales record a contact and mark lost from the list; a manager edits the rule on
+the course page; HR gets 403.
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
   the reason list is a tenant setting. If the owner wants per-center reasons, a migration turns it
   into rows like `lead_source` (codes kept as built-in keys).
+- **Renewal leaving reasons** (`0063`, #127): a fixed `CHECK` list (`renewal_lost_check`), while
+  the glossary says the reasons are a tenant setting. Same fix as lead lost reasons if the owner
+  wants per-center reasons.
 - **Price decisions with promotions** (`0051`, #111): see "Migrated: leads, lead sources and
   promotions", follow-up for `enrolment_price_fee_guard`. Until then only the owner records
   discount lines.
