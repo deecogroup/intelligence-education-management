@@ -19,7 +19,7 @@
 // - No pay data anywhere (AC "Roles denied"). Times are UTC in the database and shown as local
 //   `HH:mm` in the tenant's time zone.
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import { branch, classSession, course, holiday, room, schoolClass, teacher, teacherBranch, tenant, type ClassSessionStatus, type Tx } from "@/db";
+import { branch, classSession, course, holiday, room, schoolClass, teacher, teacherBranch, tenant, type ClassEnrolmentTag, type ClassSessionStatus, type Tx } from "@/db";
 import { isoWeekday, toLocal } from "@/features/classes/plan";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import type { TimetableWeek } from "./week";
@@ -76,7 +76,7 @@ export type SessionPageView = {
   roomName: string | null;
   branchName: string | null;
   /** Names only (defaults row 23). */
-  roster: { studentId: string; fullName: string }[];
+  roster: { studentId: string; fullName: string; tag: ClassEnrolmentTag }[];
 };
 
 const teacherEntity = (id?: string) => ({ entity: { type: "teacher" as const, id } });
@@ -284,8 +284,8 @@ export async function getSessionPage(tx: Tx, ctx: PermissionContext, sessionId: 
   if (s.teacherId !== viewer && s.substituteTeacherId !== viewer) return null;
   const kind: SessionPageView["kind"] = s.substituteTeacherId === viewer ? "substitute" : s.substituteTeacherId !== null ? "replaced" : "teacher";
   const roster = (await tx.execute(
-    sql`select student_id, full_name from app_session_roster(${sessionId}::uuid)`,
-  )) as unknown as { student_id: string; full_name: string }[];
+    sql`select student_id, full_name, tag from app_session_roster(${sessionId}::uuid)`,
+  )) as unknown as { student_id: string; full_name: string; tag: ClassEnrolmentTag }[];
   const start = toLocal(s.startsAt, timeZone);
   return {
     id: s.id,
@@ -300,6 +300,6 @@ export async function getSessionPage(tx: Tx, ctx: PermissionContext, sessionId: 
     courseName: s.courseName,
     roomName: s.roomName,
     branchName: s.branchName,
-    roster: roster.map((r) => ({ studentId: r.student_id, fullName: r.full_name })),
+    roster: roster.map((r) => ({ studentId: r.student_id, fullName: r.full_name, tag: r.tag })),
   };
 }

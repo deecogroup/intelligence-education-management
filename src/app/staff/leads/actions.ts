@@ -5,7 +5,10 @@
 // with a permission.denied audit entry (handleStaffAction).
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
+import { listTrialSessions, type TrialSessionOption } from "@/features/classes/trial-places";
 import { assignLead, createLead, moveLead, type LeadDeps } from "@/features/leads/service";
+import { bookTrial, cancelTrial } from "@/features/trials/service";
+import type { TrialBooked } from "@/features/trials/types";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import type { Result } from "@/lib/errors";
@@ -34,4 +37,22 @@ export async function moveLeadAction(input: unknown) {
 /** #109: give a lead to a salesperson, unassign it, share it out in turn, or (sales) take it. */
 export async function assignLeadAction(input: unknown) {
   return run(assignLead, input);
+}
+
+/** #154 AC1-AC3: book a lead into a session as a trial (clash check, capacity, stage, confirmation). */
+export async function bookTrialAction(input: unknown): Promise<Result<TrialBooked>> {
+  return run(bookTrial, input);
+}
+
+/** #154: cancel a trial that has no attendance yet. */
+export async function cancelTrialAction(input: unknown): Promise<Result<{ placeId: string }>> {
+  return run(cancelTrial, input);
+}
+
+/** #154 AC1: the sessions of a branch a lead can be booked into, with their places left. */
+export async function listTrialSessionsAction(input: unknown): Promise<Result<{ items: TrialSessionOption[]; more: boolean }>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    return withTenant(session.ctx, (tx) => listTrialSessions(tx, session, input));
+  });
 }
