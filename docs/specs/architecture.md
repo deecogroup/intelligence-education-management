@@ -6442,32 +6442,44 @@ INVOKER`, pinned `search_path`):
   built or does not apply on the session's day (`pay_statement_rate_stale`: rebuild), and a session
   line whose session is no longer `taught`, no longer taught by the statement's teacher
   (`coalesce(substitute_teacher_id, teacher_id)`) or no longer on a day of the period
-  (`pay_statement_session_stale`: rebuild). It first locks the period, the rates and the sessions
+  (`pay_statement_session_stale`: rebuild), or for a `per_hour` line whose `quantity` no longer
+  equals the session's minutes (a session shortened or lengthened after the line was built; same
+  constraint). It first locks the period, the rates and the sessions
   it uses `FOR SHARE`, in that order (pay rows before sessions; session writers never lock pay
   rows). The session lock needs the `class_session` UPDATE policy (planners), so it holds for the
   owner; for accountants and HR row security leaves the sessions unlocked (§5). Stamps
   `approved_by` / `approved_at`.
 - `pay_statement_line_guard`: lines are added only to a draft (`pay_statement_line_locked`; the
   statement is locked `FOR SHARE`, so a line and an approval of its statement run one after the
-  other), never updated (`pay_statement_line_immutable`) and removed only from a draft. A `session`
+  other) whose period is not approved (55000 `pay_statement_period_locked`, the period locked
+  `FOR SHARE` after the statement: a draft left at a closed branch, §5, takes no new lines and can
+  only be discarded), never updated (`pay_statement_line_immutable`) and removed only from a draft. A `session`
   line needs a `taught` session (`pay_statement_line_untaught`, row 8) whose effective teacher
   (`coalesce(substitute_teacher_id, teacher_id)`, row 40) is the statement's
   (`pay_statement_line_teacher`) on a day of the period (`pay_statement_line_period`); a session is
-  paid on at most one session line (unique index). A rate is copied as it is
+  paid on at most one session line (unique index). **Quantity is tied to the session:** a
+  `per_session` line's `quantity` is 1 (shape check); a `per_hour` line's is the session's
+  scheduled length in **whole minutes, seconds dropped**:
+  `floor((extract(epoch from ends_at) - extract(epoch from starts_at)) / 60)` (23514
+  `pay_statement_line_minutes`). Sessions are planned on whole minutes, so nothing is dropped in
+  practice; flooring means pay never covers time that was not scheduled. `starts_at` / `ends_at`
+  are `timestamptz` (microseconds), so the rule is stated rather than assumed. The builder computes
+  `Math.floor((endsAt - startsAt) / 60000)`. A rate is copied as it is
   (`pay_statement_line_rate_mismatch`) and must apply on the session's day
   (`pay_statement_line_rate_not_effective`); the rate, the corrected line and the statement have the
   line's branch and teacher (composite foreign keys). A **correction** is an `adjustment` (note
   required, amount not zero; positive bonus, negative deduction) on a draft of a later period with
   `corrects_line_id` naming a line of an approved statement of an earlier period
   (`pay_statement_line_correction`); an adjustment names no session (shape check). **Amounts:** a
-  `per_session` line's `amount_vnd = quantity × rate_vnd` (shape check); a `per_hour` line's
+  `per_session` line's `amount_vnd = rate_vnd` (quantity 1, shape check); a `per_hour` line's
   `amount_vnd = app_round_vnd(quantity × rate_vnd, 60, unit, mode)` with the center's rule
   (`money.rounding_unit_vnd`, `money.rounding_mode`, read by `app_vnd_rounding_unit()` /
   `app_vnd_rounding_mode()`; 23514 `pay_statement_line_amount_rounding`), checked when the line is
   added (a draft built before the rule changed keeps its amounts until rebuilt).
   `app_round_vnd(numerator numeric, denominator numeric, unit integer, mode text) RETURNS bigint`
   (`IMMUTABLE STRICT`) is the SQL twin of `roundVnd` (`src/lib/money/round-core.ts`; the DB test
-  compares them); the builder computes `roundVnd(BigInt(minutes × rate), 60n, rule)`.
+  compares them; it raises 22023 for `NaN` / `Infinity`, bad numbers and an unknown mode, where
+  `roundVnd` rounds an unknown mode as `nearest`); the builder computes `roundVnd(BigInt(minutes × rate), 60n, rule)`.
 - `pay_rate_guard`: a rate is added only for a teacher who teaches at its branch (`teacher_branch`;
   23514 `pay_rate_teacher_branch`, on insert only, as `class_guard`: leaving a branch keeps the
   rates); teacher, branch, course and level never change (`pay_rate_immutable`, and no
@@ -6520,7 +6532,8 @@ at a former branch is shown by date and branch only (its `class_session` row is 
   A rate used by an approved statement is replaced by a new row from a later day.
 - #142: one statement per (period, teacher, branch); recalculation deletes the draft's `session`
   lines and inserts them again (adjustments stay); `amount_vnd` comes from the shared rounding
-  function (row 33), `quantity` is 1 or the minutes taught (`ends_at - starts_at`). A session with
+  function (row 33), `quantity` is 1 (`per_session`) or the session's whole minutes
+  (`per_hour`, `floor((ends_at - starts_at) / 1 minute)`; both enforced, see the guard above). A session with
   no rate is inserted unpriced (rate, unit and amount NULL) so the statement shows the flag. Monthly
   periods are the calendar month (row 13); a tenant setting for period start and payday can come
   with #142 without a migration (periods store their dates).
@@ -6674,8 +6687,10 @@ each, one waiting entry per branch, in both centers. Tests: `tests/db/pay-waitin
     change after approval (item above). The owner's approval does lock them.
   - **Drafts at a closed branch**: period approval needs every *active* branch; a draft left at a
     closed branch the approver does not hold is not seen by `payroll_period_draft_statements` and
-    stays a draft in an approved period (it can be discarded; its pay moves to a later period as
-    an adjustment). The branch-closing flow must approve or discard the branch's drafts first.
+    stays a draft in an approved period (it takes no new lines and cannot be approved,
+    `pay_statement_period_locked`; it can be discarded and its pay moves to a later period as an
+    adjustment). **The branch-closing flow must approve or discard the branch's drafts first**
+    (follow-up issue to be filed for the branch-closing story).
   - **Import undo and waiting lists**: `app_import_used_records` (0019) does not list
     `waiting_list_entry` among the references that keep an imported student; undoing an import whose
     student was put on a waiting list then fails on `waiting_list_entry_student_fk` when the student

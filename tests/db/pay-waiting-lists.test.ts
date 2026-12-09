@@ -698,7 +698,10 @@ describe("approval re-checks each session; amounts follow quantity x rate and th
         sql`insert into pay_rate (tenant_id, branch_id, teacher_id, unit, amount_vnd, effective_from)
             values (${A.id}, ${B1}, ${T2}, 'per_hour', 100001, '2026-01-01') returning id`,
       );
-      // 7 minutes x 100 001 / 60 = 11 666.78...
+      // A 7-minute session (an hourly line's quantity is the session's minutes): 7 x 100 001 / 60 = 11 666.78...
+      await tx.execute(
+        sql`update class_session set ends_at = starts_at + interval '7 minutes', taught_at = starts_at + interval '7 minutes' where id = ${s1}`,
+      );
       const line = (amount: number) =>
         sql`insert into pay_statement_line (tenant_id, branch_id, statement_id, teacher_id, kind, class_session_id, pay_rate_id, unit, quantity, rate_vnd, amount_vnd)
             values (${A.id}, ${B1}, ${st}, ${T2}, 'session', ${s1}, ${rate.id}, 'per_hour', 7, 100001, ${amount}) returning id`;
@@ -732,6 +735,71 @@ describe("approval re-checks each session; amounts follow quantity x rate and th
     expect(r.brokenSetting).toMatchObject({ code: "22023" });
   });
 
+  it("a session line's quantity is tied to its session: 1 for per_session, the session's minutes for per_hour (#116 re-review B1)", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const period = await novemberPeriod(tx);
+      const out: Record<string, unknown> = {};
+      // Repro 1: a per-session line with quantity 5 (five times the pay for one session).
+      const st1 = await statement(tx, period, B1, T1);
+      const [s1] = await sessions(tx, B1, T1, "taught");
+      const ps = rateOf(T1, B1);
+      out.perSessionFive = await fails(
+        tx,
+        sql`insert into pay_statement_line (tenant_id, branch_id, statement_id, teacher_id, kind, class_session_id, pay_rate_id, unit, quantity, rate_vnd, amount_vnd)
+            values (${A.id}, ${B1}, ${st1}, ${T1}, 'session', ${s1}, ${ps.id}, 'per_session', 5, ${ps.amountVnd}, ${5 * ps.amountVnd})`,
+      );
+      // Repro 2: a per-hour line with quantity 9000 on a 90-minute session.
+      const st2 = await statement(tx, period, B1, T2);
+      const [s2] = await sessions(tx, B1, T2, "taught");
+      await tx.execute(
+        sql`update class_session set ends_at = starts_at + interval '90 minutes', taught_at = starts_at + interval '90 minutes' where id = ${s2}`,
+      );
+      const ph = rateOf(T2, B1); // per_hour, 180 000
+      const hourly = (minutes: number) =>
+        sql`insert into pay_statement_line (tenant_id, branch_id, statement_id, teacher_id, kind, class_session_id, pay_rate_id, unit, quantity, rate_vnd, amount_vnd)
+            values (${A.id}, ${B1}, ${st2}, ${T2}, 'session', ${s2}, ${ph.id}, 'per_hour', ${minutes}, ${ph.amountVnd},
+                    ${(minutes * ph.amountVnd) / 60}) returning id`;
+      out.hourly9000 = await fails(tx, hourly(9000));
+      out.hourly60 = await fails(tx, hourly(60));
+      out.hourly90 = (await rows(tx, hourly(90))).length;
+      // Repro 3: the session is shortened to 30 minutes after the 90-minute line was built: approval
+      // refuses until the line is rebuilt.
+      await tx.execute(
+        sql`update class_session set ends_at = starts_at + interval '30 minutes', taught_at = starts_at + interval '30 minutes' where id = ${s2}`,
+      );
+      out.shortened = await fails(tx, approve(st2));
+      await tx.execute(sql`delete from pay_statement_line where statement_id = ${st2} and kind = 'session'`);
+      await tx.execute(hourly(30));
+      out.rebuilt = await rows(tx, approve(st2));
+      return out;
+    });
+    expect(r.perSessionFive).toMatchObject({ code: "23514", constraint: "pay_statement_line_shape_check" });
+    expect(r.hourly9000).toMatchObject({ code: "23514", constraint: "pay_statement_line_minutes" });
+    expect(r.hourly60).toMatchObject({ code: "23514", constraint: "pay_statement_line_minutes" });
+    expect(r.hourly90).toBe(1);
+    expect(r.shortened).toMatchObject({ code: "23514", constraint: "pay_statement_session_stale" });
+    expect(r.rebuilt).toEqual([{ status: "approved", approved_by: user("owner") }]);
+  });
+
+  it("an hourly line pays whole minutes: seconds of a session's length are dropped", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const period = await novemberPeriod(tx);
+      const st = await statement(tx, period, B1, T2);
+      const [s] = await sessions(tx, B1, T2, "taught");
+      await tx.execute(
+        sql`update class_session set ends_at = starts_at + interval '45 minutes 59.5 seconds', taught_at = starts_at + interval '45 minutes' where id = ${s}`,
+      );
+      const ph = rateOf(T2, B1);
+      const hourly = (minutes: number) =>
+        sql`insert into pay_statement_line (tenant_id, branch_id, statement_id, teacher_id, kind, class_session_id, pay_rate_id, unit, quantity, rate_vnd, amount_vnd)
+            values (${A.id}, ${B1}, ${st}, ${T2}, 'session', ${s}, ${ph.id}, 'per_hour', ${minutes}, ${ph.amountVnd},
+                    ${(minutes * ph.amountVnd) / 60}) returning id`;
+      return { up: await fails(tx, hourly(46)), down: (await rows(tx, hourly(45))).length };
+    });
+    expect(r.up).toMatchObject({ code: "23514", constraint: "pay_statement_line_minutes" });
+    expect(r.down).toBe(1);
+  });
+
   it("app_round_vnd agrees with roundVnd (src/lib/money/round-core.ts) for every unit and mode", async () => {
     const cases: [bigint, bigint][] = [
       [BigInt(0), BigInt(1)], [BigInt(10), BigInt(3)], [BigInt(20), BigInt(3)], [BigInt(1), BigInt(2)],
@@ -755,6 +823,9 @@ describe("approval re-checks each session; amounts follow quantity x rate and th
         negative: await fails(tx, sql`select app_round_vnd(-1, 1, 1, 'nearest')`),
         zeroDenominator: await fails(tx, sql`select app_round_vnd(1, 0, 1, 'nearest')`),
         badMode: await fails(tx, sql`select app_round_vnd(1, 1, 1, 'half_even')`),
+        nanNumerator: await fails(tx, sql`select app_round_vnd('NaN', 60, 1, 'nearest')`),
+        nanDenominator: await fails(tx, sql`select app_round_vnd(1, 'NaN', 1, 'nearest')`),
+        infiniteNumerator: await fails(tx, sql`select app_round_vnd('Infinity', 60, 1, 'down')`),
         nullIn: (await rows<{ v: string | null }>(tx, sql`select app_round_vnd(null, 1, 1, 'up') as v`))[0].v,
       };
     });
@@ -762,6 +833,9 @@ describe("approval re-checks each session; amounts follow quantity x rate and th
     expect(got.negative).toMatchObject({ code: "22023" });
     expect(got.zeroDenominator).toMatchObject({ code: "22023" });
     expect(got.badMode).toMatchObject({ code: "22023" });
+    expect(got.nanNumerator).toMatchObject({ code: "22023" });
+    expect(got.nanDenominator).toMatchObject({ code: "22023" });
+    expect(got.infiniteNumerator).toMatchObject({ code: "22023" });
     expect(got.nullIn).toBeNull();
   });
 
@@ -790,13 +864,24 @@ describe("approval re-checks each session; amounts follow quantity x rate and th
       await as(tx, ctx("hr", [B1]));
       const whileOpen = await fails(tx, sql`update payroll_period set status = 'approved' where id = ${nov}`);
       await as(tx, ctx("owner"));
+      // A draft left at branch 2 (the branch-closing flow should approve or discard it first).
+      const left = await statement(tx, nov, B2, T3);
       await tx.execute(sql`update branch set status = 'closed' where id = ${B2}`);
       await as(tx, ctx("hr", [B1]));
       const [done] = await rows<{ status: string }>(tx, sql`update payroll_period set status = 'approved' where id = ${nov} returning status`);
-      return { whileOpen, done };
+      // The draft stays a draft in an approved period: it takes no new line and cannot be approved,
+      // but it can be discarded.
+      await as(tx, ctx("owner"));
+      const addLine = await fails(tx, adjustment(left, B2, T3, 100_000));
+      const approveLeft = await fails(tx, approve(left));
+      const discard = await rows(tx, sql`delete from pay_statement where id = ${left} returning 1`);
+      return { whileOpen, done, addLine, approveLeft, discard };
     });
     expect(r.whileOpen).toMatchObject({ code: "42501", constraint: "payroll_period_approve_scope" });
     expect(r.done).toEqual({ status: "approved" });
+    expect(r.addLine).toMatchObject({ code: "55000", constraint: "pay_statement_period_locked" });
+    expect(r.approveLeft).toMatchObject({ code: "55000", constraint: "pay_statement_period_locked" });
+    expect(r.discard).toHaveLength(1);
   });
 });
 

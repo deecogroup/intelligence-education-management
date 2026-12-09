@@ -67,7 +67,7 @@ CREATE TABLE "pay_statement_line" (
            and "pay_statement_line"."quantity" between 1 and 100000
            and (("pay_statement_line"."pay_rate_id" is not null and "pay_statement_line"."unit" is not null and "pay_statement_line"."rate_vnd" between 1 and 999999999999
                  and "pay_statement_line"."amount_vnd" between 0 and 999999999999
-                 and ("pay_statement_line"."unit" <> 'per_session' or "pay_statement_line"."amount_vnd" = "pay_statement_line"."quantity"::bigint * "pay_statement_line"."rate_vnd"))
+                 and ("pay_statement_line"."unit" <> 'per_session' or ("pay_statement_line"."quantity" = 1 and "pay_statement_line"."amount_vnd" = "pay_statement_line"."rate_vnd")))
                 or ("pay_statement_line"."pay_rate_id" is null and "pay_statement_line"."unit" is null and "pay_statement_line"."rate_vnd" is null and "pay_statement_line"."amount_vnd" is null)))
           or ("pay_statement_line"."kind" = 'adjustment' and "pay_statement_line"."class_session_id" is null and "pay_statement_line"."pay_rate_id" is null and "pay_statement_line"."unit" is null and "pay_statement_line"."quantity" is null
               and "pay_statement_line"."rate_vnd" is null and "pay_statement_line"."note" is not null and "pay_statement_line"."amount_vnd" <> 0
@@ -234,9 +234,10 @@ CREATE FUNCTION app_can_write_payroll_period() RETURNS boolean
 -- The shared VND rounding of defaults row 33, in SQL: numerator / denominator rounded to a
 -- multiple of p_unit, `nearest` half up, `up`, or `down`. The same arithmetic as roundVnd in
 -- src/lib/money/round-core.ts (exact: numeric, no float); tests/db/pay-waiting-lists.test.ts
--- compares the two. 22023 for a negative or fractional numerator, a denominator that is not a
--- positive whole number, a unit below 1 or an unknown mode (roundVnd's RangeError). STRICT: NULL in,
--- NULL out. Used by pay_statement_line_guard for per_hour lines; other calculations stay in
+-- compares the two. 22023 for NaN or Infinity, a negative or fractional numerator, a denominator
+-- that is not a positive whole number, a unit below 1 or an unknown mode (roundVnd throws
+-- RangeError for the numbers; its type admits only the three modes and it rounds any other as
+-- `nearest`). STRICT: NULL in, NULL out. Used by pay_statement_line_guard for per_hour lines; other calculations stay in
 -- TypeScript and may call it later.
 CREATE FUNCTION app_round_vnd(p_numerator numeric, p_denominator numeric, p_unit integer, p_mode text)
   RETURNS bigint
@@ -247,7 +248,9 @@ DECLARE
   v_d numeric;
   v_q numeric;
 BEGIN
-  IF p_numerator < 0 OR p_numerator <> trunc(p_numerator)
+  -- numeric accepts 'NaN' (equal to itself, above every number) and 'Infinity': refused explicitly.
+  IF p_numerator IN ('NaN'::numeric, 'Infinity'::numeric) OR p_denominator IN ('NaN'::numeric, 'Infinity'::numeric)
+     OR p_numerator < 0 OR p_numerator <> trunc(p_numerator)
      OR p_denominator <= 0 OR p_denominator <> trunc(p_denominator) OR p_unit < 1 THEN
     RAISE EXCEPTION 'app_round_vnd: whole numerator >= 0, whole denominator > 0 and unit >= 1'
       USING ERRCODE = 'invalid_parameter_value';
@@ -556,7 +559,8 @@ CREATE TRIGGER pay_statement_touch_updated_at BEFORE UPDATE ON pay_statement
 -- was built or does not apply on the session's day (23514 pay_statement_rate_stale: rebuild
 -- first), and a session line whose session is no longer taught, no longer taught by the
 -- statement's teacher (teacher or substitute) or no longer on a day of the period (23514
--- pay_statement_session_stale: rebuild first); it locks the period, the rates and the sessions
+-- pay_statement_session_stale, also when an hourly line's minutes no longer match the session's
+-- length: rebuild first); it locks the period, the rates and the sessions
 -- FOR SHARE first, in that order. Stamps approved_by / approved_at.
 -- Delete: drafts only (also the delete policy); a cascade from tenant offboarding is not checked
 -- (pg_trigger_depth() > 1). INVOKER: the writer reads every line, rate and session of the
@@ -649,7 +653,7 @@ BEGIN
     END IF;
     -- Each session line's session as the line guard checked it on insert: still taught, still
     -- taught by the statement's teacher (as teacher or substitute, defaults row 40), still on a
-    -- day of the period. A session the caller cannot read counts as changed (fails closed).
+    -- day of the period, and for an hourly line still as many minutes long as the line pays. A session the caller cannot read counts as changed (fails closed).
     IF EXISTS (SELECT 1 FROM public.pay_statement_line l
                  JOIN public.payroll_period p ON p.tenant_id = NEW.tenant_id AND p.id = NEW.period_id
                  LEFT JOIN public.class_session cs ON cs.tenant_id = l.tenant_id AND cs.id = l.class_session_id
@@ -658,7 +662,10 @@ BEGIN
                        OR cs.status <> 'taught'
                        OR coalesce(cs.substitute_teacher_id, cs.teacher_id) IS DISTINCT FROM NEW.teacher_id
                        OR (cs.starts_at AT TIME ZONE coalesce(v_tz, 'Asia/Ho_Chi_Minh'))::date
-                          NOT BETWEEN p.starts_on AND p.ends_on)) THEN
+                          NOT BETWEEN p.starts_on AND p.ends_on
+                       OR (l.unit = 'per_hour'
+                           AND l.quantity IS DISTINCT FROM
+                               pg_catalog.floor((EXTRACT(EPOCH FROM cs.ends_at) - EXTRACT(EPOCH FROM cs.starts_at)) / 60)::integer))) THEN
       RAISE EXCEPTION 'a session on this statement changed since it was calculated; calculate it again'
         USING ERRCODE = 'check_violation', CONSTRAINT = 'pay_statement_session_stale';
     END IF;
@@ -722,15 +729,18 @@ CREATE POLICY restricted_pay_delete ON pay_statement_line AS RESTRICTIVE FOR DEL
 GRANT SELECT, INSERT, DELETE ON pay_statement_line TO iem_app;
 --> statement-breakpoint
 -- Insert (into a draft only, 23514 pay_statement_line_locked; the statement is locked FOR SHARE,
--- so an approval and a new line run one after the other): created_by the user. A session line
+-- so an approval and a new line run one after the other; and not while the period is approved,
+-- 55000 pay_statement_period_locked, the period locked FOR SHARE after the statement): created_by
+-- the user. A session line
 -- needs a taught session (pay_statement_line_untaught, defaults row 8; cancelled and untaught
 -- sessions are not paid, #142 AC4) taught by the statement's teacher, as teacher or substitute
 -- (pay_statement_line_teacher, defaults row 40), on a day of the period in the tenant's time zone
--- (pay_statement_line_period). A rate must be copied as it is (pay_statement_line_rate_mismatch)
+-- (pay_statement_line_period); an hourly line's quantity is the session's whole minutes, seconds
+-- dropped (pay_statement_line_minutes); a per-session line's is 1 (shape check). A rate must be copied as it is (pay_statement_line_rate_mismatch)
 -- and apply on the session's day (pay_statement_line_rate_not_effective). An hourly line's amount
 -- is app_round_vnd(quantity x rate, 60, the center's rounding rule) (pay_statement_line_amount_rounding,
 -- defaults row 33; read when the line is added: a draft built before the rule changed keeps its
--- amounts until it is rebuilt); a per-session line's is quantity x rate (shape check); an
+-- amounts until it is rebuilt); a per-session line's is its rate (shape check); an
 -- adjustment names no session (shape check). A correction
 -- (corrects_line_id) names a line of an approved statement of an earlier period
 -- (pay_statement_line_correction, #116 AC5). Same branch and teacher throughout: foreign keys.
@@ -751,6 +761,8 @@ DECLARE
   v_session_status text;
   v_taught_by uuid;
   v_day date;
+  v_minutes integer;
+  v_period_status text;
   v_unit text;
   v_rate bigint;
   v_effective date;
@@ -789,13 +801,25 @@ BEGIN
     RAISE EXCEPTION 'the pay statement is approved; add corrections to a later period'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'pay_statement_line_locked';
   END IF;
-  SELECT p.starts_on, p.ends_on INTO v_from, v_to FROM public.payroll_period p
-   WHERE p.tenant_id = NEW.tenant_id AND p.id = v_period;
+  -- The period after the statement (the order of pay_statement_guard): a draft left in an approved
+  -- period (a closed branch's, architecture.md §5 follow-ups of 0087) takes no new lines.
+  SELECT p.starts_on, p.ends_on, p.status INTO v_from, v_to, v_period_status FROM public.payroll_period p
+   WHERE p.tenant_id = NEW.tenant_id AND p.id = v_period
+     FOR SHARE;
+  IF FOUND AND v_period_status = 'approved' THEN
+    RAISE EXCEPTION 'the payroll period is approved; add corrections to a later period'
+      USING ERRCODE = 'object_not_in_prerequisite_state', CONSTRAINT = 'pay_statement_period_locked';
+  END IF;
   SELECT t.time_zone INTO v_tz FROM public.tenant t WHERE t.id = NEW.tenant_id;
   IF NEW.class_session_id IS NOT NULL THEN
+    -- Minutes taught: the scheduled length, whole minutes, seconds dropped (floor; sessions are
+    -- planned on whole minutes, so nothing is dropped in practice and pay never covers time that
+    -- was not scheduled). The same expression in pay_statement_guard; the builder computes
+    -- Math.floor((endsAt - startsAt) / 60000).
     SELECT cs.status, coalesce(cs.substitute_teacher_id, cs.teacher_id),
-           (cs.starts_at AT TIME ZONE coalesce(v_tz, 'Asia/Ho_Chi_Minh'))::date
-      INTO v_session_status, v_taught_by, v_day
+           (cs.starts_at AT TIME ZONE coalesce(v_tz, 'Asia/Ho_Chi_Minh'))::date,
+           pg_catalog.floor((EXTRACT(EPOCH FROM cs.ends_at) - EXTRACT(EPOCH FROM cs.starts_at)) / 60)::integer
+      INTO v_session_status, v_taught_by, v_day, v_minutes
       FROM public.class_session cs
      WHERE cs.tenant_id = NEW.tenant_id AND cs.id = NEW.class_session_id;
     IF FOUND AND NEW.kind = 'session' THEN
@@ -829,9 +853,17 @@ BEGIN
       END IF;
     END IF;
   END IF;
+  -- An hourly line pays the session's minutes (a per-session line's quantity is 1: shape check);
+  -- checked after the rate, like the amount below (a rate of another teacher or branch is left to
+  -- the foreign key).
+  IF NEW.kind = 'session' AND NEW.unit = 'per_hour' AND v_rate_owner_ok AND v_session_status IS NOT NULL
+     AND NEW.quantity IS DISTINCT FROM v_minutes THEN
+    RAISE EXCEPTION 'an hourly line''s quantity is the session''s minutes'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'pay_statement_line_minutes';
+  END IF;
   -- An hourly line's amount is its minutes x the hourly rate / 60, rounded by the center's rule
   -- (defaults row 33, app_round_vnd; the same as roundVnd(quantity x rate, 60, rule) in
-  -- TypeScript). A per-session line's amount is quantity x rate (pay_statement_line_shape_check).
+  -- TypeScript). A per-session line's amount is its rate (quantity 1, pay_statement_line_shape_check).
   -- A rate of another teacher or branch is left to pay_statement_line_pay_rate_fk.
   IF NEW.kind = 'session' AND NEW.unit = 'per_hour' AND NEW.quantity IS NOT NULL AND NEW.rate_vnd IS NOT NULL
      AND v_rate_owner_ok
