@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { branch, course, type Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import type { StaffContext } from "@/lib/auth/session";
@@ -53,7 +53,7 @@ export async function getEarnedOutstandingReport(
   const { groups, total } = groupEarnedOutstanding(earned.lines);
   const [branches, courses, figures] = await Promise.all([
     groups.length ? tx.select({ id: branch.id, name: branch.name }).from(branch).where(inArray(branch.id, [...new Set(groups.map((g) => g.branchId))])) : [],
-    groups.length ? tx.select({ id: course.id, name: course.name }).from(course).where(inArray(course.id, [...new Set(groups.map((g) => g.courseId))])).orderBy(asc(course.name)) : [],
+    groups.length ? tx.select({ id: course.id, name: course.name }).from(course).where(inArray(course.id, [...new Set(groups.map((g) => g.courseId))])) : [],
     listOverdueFigures(tx, q.branchIds),
   ]);
   const branchName = new Map(branches.map((b) => [b.id, b.name]));

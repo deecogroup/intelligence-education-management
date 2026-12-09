@@ -2868,6 +2868,8 @@
       },
       "studentCount": "{count, number} học viên",
       "enrolmentCount": "{count, number} ghi danh",
+      "bucketCounts": "{students, number} học viên · {enrolments, number} ghi danh",
+      "totalLine": "Tổng quá hạn: {amount} · {students, number} học viên",
       "openList": "Xem danh sách quá hạn {bucket}",
       "total": "Tổng quá hạn",
       "none": "Không có khoản quá hạn."
@@ -3386,6 +3388,7 @@
       "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
     },
     "monthLabel": "Tháng {month}/{year}",
+    "monthRowName": "{month} · {name}",
     "allBranches": "Tất cả chi nhánh",
     "exportButton": "Xuất Excel",
     "period": "Từ tháng {from} đến tháng {to}",
@@ -3473,7 +3476,11 @@
       "none": "Không có trong khoảng thời gian này.",
       "truncated": "Chỉ hiện {count, number} dòng đầu; tổng ở trên vẫn đầy đủ. Xuất Excel để xem thêm.",
       "openStudent": "Mở hồ sơ {name}",
-      "endsEnrolment": "Kết thúc ghi danh"
+      "endsEnrolment": "Kết thúc ghi danh",
+      "effectiveOnWithEnd": "{date} · Kết thúc ghi danh",
+      "codeBranch": "{code} · {branch}",
+      "codeCourse": "{code} · {course}",
+      "codeCourseBranch": "{code} · {course} · {branch}"
     },
     "export": {
       "summarySheet": "Thu tiền theo tháng",
