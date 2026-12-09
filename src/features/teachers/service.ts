@@ -27,6 +27,7 @@
 //   editor manages. Only logins that already work at one of the editor's branches are offered
 //   or accepted (owner: every teacher login of the center).
 // - No pay data here (AC7): pay rates are `pay_rate`, week 4.
+import { canOpenPayRates } from "@/features/pay-rates/access";
 import { and, asc, eq, exists, gt, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { appUser, branch, classSession, EMPLOYMENT_TYPES, schoolClass, teacher, teacherBranch, userBranch, type EmploymentType, type Tx } from "@/db";
@@ -59,6 +60,8 @@ export type TeacherView = {
   linkedUser: LinkedUser | null;
   /** Whether this user may edit the profile (owner, or HR / branch manager of the home branch). */
   canEdit: boolean;
+  /** Whether this user reads the teacher's pay at one of the teacher's branches (the pay-rates button; issue #306). */
+  canViewPayRates: boolean;
 };
 
 const text = (max: number) =>
@@ -187,6 +190,8 @@ function toView(ctx: PermissionContext, t: typeof teacher.$inferSelect, branchId
     version: t.version,
     linkedUser: user?.id ? user : null,
     canEdit: mayEdit(ctx, t.homeBranchId),
+    // Decided on all of the teacher's branches, also those the `teachers` permission hides from this user.
+    canViewPayRates: canOpenPayRates(ctx, all),
   };
 }
 

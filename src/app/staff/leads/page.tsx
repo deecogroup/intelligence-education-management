@@ -12,7 +12,7 @@ import { withTenant } from "@/db";
 import { FOLLOW_UP_FILTERS, LEAD_LIST_PAGE_SIZE } from "@/features/leads/types";
 import { hasLeadFilters, leadListQuery, parseLeadListParams, type LeadListParams } from "@/features/leads/form";
 import { getLeadBoard, getLeadFormOptions, leadAssignKind, listLeads } from "@/features/leads/service";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { LEAD_STAGES } from "@/db/schema";
 import { requireStaff } from "@/lib/auth";
 import { auditPageView, beginPageView } from "@/lib/audit";

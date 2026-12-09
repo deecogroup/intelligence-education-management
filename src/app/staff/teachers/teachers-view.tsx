@@ -32,7 +32,6 @@ export function TeachersView({
   linkableUsers,
   canCreate,
   canViewTimetable = false,
-  canViewPayRates = false,
 }: {
   teachers: TeacherView[];
   branches: BranchOption[];
@@ -40,8 +39,6 @@ export function TeachersView({
   canCreate: boolean;
   /** Owner and branch managers open a teacher's timetable (issue #40); HR does not. */
   canViewTimetable?: boolean;
-  /** Owner, HR and branch managers open a teacher's pay rates (issue #141); the figures are on that page, not here. */
-  canViewPayRates?: boolean;
 }) {
   const t = useTranslations("teachers");
   const [editing, setEditing] = useState<TeacherView | "new" | null>(null);
@@ -66,7 +63,7 @@ export function TeachersView({
       </Button>
     ) : null;
   const payRatesLink = (x: TeacherView, className?: string) =>
-    canViewPayRates ? (
+    x.canViewPayRates ? (
       <Button asChild variant="outline" size="sm" className={className}>
         <Link href={`/staff/teachers/${x.id}/pay-rates`} aria-label={t("payRatesLabel", { name: x.fullName })}>
           {t("payRates")}
@@ -92,10 +89,9 @@ export function TeachersView({
             <TableHeader>
               <TableRow>
                 <TableHead>{t("table.name")}</TableHead>
-                <TableHead className="whitespace-normal">{t("table.homeBranch")}</TableHead>
+                <TableHead className="min-w-24 whitespace-normal">{t("table.homeBranch")}</TableHead>
                 <TableHead>{t("table.branches")}</TableHead>
-                <TableHead>{t("table.levels")}</TableHead>
-                <TableHead className="whitespace-normal">{t("table.employment")}</TableHead>
+                <TableHead className="whitespace-normal">{t("table.levelsEmployment")}</TableHead>
                 <TableHead className="whitespace-normal">{t("table.user")}</TableHead>
                 <TableHead>{t("table.status")}</TableHead>
                 <TableHead>
@@ -106,20 +102,22 @@ export function TeachersView({
             <TableBody>
               {teachers.map((x) => (
                 <TableRow key={x.id} data-teacher={x.fullName}>
-                  <TableCell className="min-w-44">
+                  <TableCell className="min-w-32">
                     <div className="font-medium">{x.fullName}</div>
                     {x.displayName && <div className="text-xs text-muted-foreground">{t("shownAs", { name: x.displayName })}</div>}
                   </TableCell>
                   <TableCell>{home(x)}</TableCell>
                   <TableCell>{names(x)}</TableCell>
-                  <TableCell className="whitespace-nowrap">{x.levels.join(", ") || t("notSet")}</TableCell>
-                  <TableCell>{employment(x)}</TableCell>
-                  <TableCell className="max-w-40 truncate" title={x.linkedUser?.email}>
+                  <TableCell>
+                    <div className="whitespace-nowrap">{x.levels.join(", ") || t("notSet")}</div>
+                    <div className="text-xs text-muted-foreground">{employment(x)}</div>
+                  </TableCell>
+                  <TableCell className="max-w-28 truncate" title={x.linkedUser?.email}>
                     {login(x)}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{status(x)}</TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-2">
+                  <TableCell className="w-px text-right whitespace-nowrap">
+                    <div className="flex flex-nowrap items-center justify-end gap-1.5">
                       {timetableLink(x)}
                       {payRatesLink(x)}
                       {x.canEdit ? (
@@ -127,7 +125,7 @@ export function TeachersView({
                           {t("edit")}
                         </Button>
                       ) : (
-                        <span className="block w-32 text-left text-xs text-muted-foreground">{t("readOnly")}</span>
+                        <span className="block text-left text-xs text-muted-foreground">{t("readOnly")}</span>
                       )}
                     </div>
                   </TableCell>

@@ -17,7 +17,7 @@ import { enabledStages } from "@/features/leads/service";
 import { monthDateBounds, monthOfDate, monthUtcBounds, parseMonth } from "@/features/commission/form";
 import { getCommissionSummary } from "@/features/commission/service";
 import { listSalesTargets } from "@/features/sales-targets/service";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { fail, ok, type Result } from "@/lib/errors";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { getTenantSetting } from "@/lib/settings/read";

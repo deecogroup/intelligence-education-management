@@ -140,7 +140,10 @@ describe("creating a teacher profile (AC1, AC2, AC5)", () => {
       },
     ]);
     // AC7: no pay data in the view.
-    expect(Object.keys(seen.view).some((k) => /pay|rate|salary|vnd/i.test(k))).toBe(false);
+    // The only allowed match is the menu permission flag, which must be a plain boolean (no pay data under it).
+    const { canViewPayRates, ...rest } = seen.view;
+    expect(typeof canViewPayRates).toBe("boolean");
+    expect(Object.keys(rest).some((k) => /pay|rate|salary|vnd/i.test(k))).toBe(false);
   });
 
   it("a login already linked to a profile, or a user who is not an active teacher, cannot be linked (AC2)", async () => {

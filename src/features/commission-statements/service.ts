@@ -13,7 +13,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { tenant, type Tx } from "@/db";
 import type { CommissionLineItem } from "@/features/commission/service";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";

@@ -23,6 +23,11 @@ describe("navigation config", () => {
     expect(isActive("/staff/students", "staff", "")).toBe(false);
     expect(isActive("/staff/students/42", "staff", "students")).toBe(true);
     expect(isActive("/staff/studentsx", "staff", "students")).toBe(false);
+    // Nested item (#306): on payroll/rates only "Đơn giá dạy" is active, not "Bảng lương".
+    expect(isActive("/staff/payroll/rates", "staff", "payroll/rates")).toBe(true);
+    expect(isActive("/staff/payroll/rates", "staff", "payroll")).toBe(false);
+    expect(isActive("/staff/payroll", "staff", "payroll")).toBe(true);
+    expect(isActive("/staff/payroll/rates", "staff", "payroll/rates")).toBe(true);
     expect(sectionSegments("portal")).toEqual(["schedule", "learning", "absence", "tuition"]);
   });
 });

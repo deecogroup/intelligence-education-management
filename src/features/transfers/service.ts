@@ -25,7 +25,7 @@ import { branch, classEnrolment, course, courseBranch, courseFee, enrolment, sch
 import type { AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { allowedBranchIdsFor, authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { cleanNote } from "@/features/payments/form";
 import { sessionsReturnedOf } from "@/features/refunds/service";
 import {

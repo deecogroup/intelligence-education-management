@@ -22,7 +22,7 @@ import type { AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { allowedBranchIdsFor, authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { getTenantSettings } from "@/lib/settings/read";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { cleanNote, noteLength } from "@/features/payments/form";
 import { sessionsReturnedOf } from "@/features/refunds/service";
 import {

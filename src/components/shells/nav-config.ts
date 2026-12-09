@@ -17,6 +17,7 @@ import {
   HandCoinsIcon,
   HouseIcon,
   BanknoteIcon,
+  CoinsIcon,
   CalculatorIcon,
   LandmarkIcon,
   LayoutDashboardIcon,
@@ -76,6 +77,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "teachers", labelKey: "teachers", icon: BookOpenIcon },
     // Payroll (issue #142): owner, accountants, HR and branch managers (their branches); sales and teachers never see it.
     { segment: "payroll", labelKey: "payroll", icon: CalculatorIcon, requires: { action: "read", resource: "teacher_pay" } },
+    // Teacher pay rates (issue #306): the pay roles reach each teacher's rates without the teacher list (accountants cannot open it).
+    { segment: "payroll/rates", labelKey: "payrollRates", icon: CoinsIcon, requires: { action: "read", resource: "teacher_pay" } },
     { segment: "tuition", labelKey: "tuition", icon: WalletIcon },
     // Under Tuition (issue #89): the ledger, for tuition readers only; HR and teachers never see it.
     { segment: "tuition/ledger", labelKey: "tuitionLedger", icon: ReceiptTextIcon, requires: { action: "read", resource: "tuition" } },

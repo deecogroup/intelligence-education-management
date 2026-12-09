@@ -19,7 +19,7 @@ import { branch, course, promotion, promotionBranch, promotionCourse, type Promo
 import { writeAudit, type AuditRequest, type PromotionAuditField } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { allowedBranchIdsFor, authorize, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import {
   applicableSchema,
   createPromotionSchema,

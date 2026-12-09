@@ -16,7 +16,7 @@ import type { Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
-import { tenantToday } from "@/features/students/service";
+import { tenantToday } from "@/lib/tenancy/today";
 import { monthOfDate, parseMonth } from "@/features/commission/form";
 import { getCommissionSummary, type CommissionSummary } from "@/features/commission/service";
 import { authorizeSalesTargetWrite, branchManagersMaySetTargets, salesTargetScope } from "./access";
