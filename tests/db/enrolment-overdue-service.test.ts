@@ -116,11 +116,14 @@ describe("createEnrolment with overdue tuition", () => {
     });
   });
 
-  it("refuses an override from sales (403) and writes no entry", async () => {
+  it("refuses an override from sales with a ForbiddenError (handleStaffAction audits it as permission.denied) and writes no override entry", async () => {
     const c = seeded("sales");
     await inRollback(c, async (tx) => {
       await dueOn(tx, E2.id, daysAgo(40), "sales");
-      expect(await createEnrolment({ tx }, c, make(E2, "sales", { overdueOverride: { reasonCode: "other" } }))).toEqual({ ok: false, error: { code: "auth.forbidden" } });
+      const err = await createEnrolment({ tx }, c, make(E2, "sales", { overdueOverride: { reasonCode: "other" } })).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ForbiddenError);
+      // What the audit entry is built from: the permission key, the student and the branch.
+      expect(err).toMatchObject({ permission: "overdue_override.write", resource: "overdue_override", branchId: E2.branchId, entity: { type: "student", id: E2.studentId } });
       expect(await auditActions(tx, "enrolment.overdue_override")).toHaveLength(0);
     });
   });

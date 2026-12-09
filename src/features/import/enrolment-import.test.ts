@@ -127,6 +127,21 @@ describe("checkEnrolmentRows", () => {
     expect(summary).toMatchObject({ total: 9, error: 5, blocking: 5, skipped: 1, duplicate: 1 });
   });
 
+  it("flags a student with overdue tuition when the check is given their amount", () => {
+    const run = (overdueVnd?: Map<string, number>) =>
+      checkEnrolmentRows([{ rowNumber: 2, cells: ["HV1", "Tiếng Anh Mầm Non 1", "2026-09-01"] }], ["studentCode", "courseName", "startDate"], {
+        today: "2026-12-07",
+        students: branchStudents,
+        courses,
+        existing: [],
+        overdueVnd,
+      })[0];
+    expect(run(new Map([["s1", 2_000_000]]))).toMatchObject({ result: "error", action: null, plan: null });
+    expect(run(new Map([["s1", 2_000_000]])).problems).toContainEqual({ code: "studentOverdue", level: "error", studentCode: "HV1", value: expect.stringContaining("2.000.000") });
+    expect(run(new Map([["s2", 2_000_000]])).result).toBe("warning");
+    expect(run(undefined).problems.map((p) => p.code)).toEqual(["priceMissing"]);
+  });
+
   it("flags an enrolment the student already has", () => {
     const checked = checkEnrolmentRows([{ rowNumber: 2, cells: ["HV1", "Tiếng Anh Mầm Non 1", "2026-09-01"] }], ["studentCode", "courseName", "startDate"], {
       today: "2026-12-07",
@@ -200,6 +215,27 @@ describe("enrolment import service", () => {
     repo.courses = [...courses, { id: "c9", name: "Khóa Lạ", billingUnit: "sessions", sessionCount: 8, offeredHere: true, feeVnd: null }];
     expect(await commitImport(deps, ctx(), { jobId }, { guardianFallbackName: (x) => x })).toEqual({ ok: false, status: 409, reason: "checkChanged" });
     expect(repo.enrolments.size).toBe(0);
+  });
+
+  it("flags rows of an overdue student for sales, not for a branch manager or the owner (#120)", async () => {
+    repo.overdueByStudent = new Map([["s1", 1_500_000]]);
+    const sales = await checkedJob(ctx("sales"));
+    const rows = await listImportRows(deps, ctx("sales"), { jobId: sales.jobId, afterRow: 0, limit: 50, problemsOnly: false });
+    if (!rows.ok) throw new Error("rows");
+    const flagged = rows.items.filter((r) => r.problems.some((p) => p.code === "studentOverdue"));
+    expect(flagged.map((r) => r.rowNumber)).toEqual([2, 7]);
+    expect(flagged[0]).toMatchObject({ result: "error", action: null });
+    expect(flagged[0].problems.find((p) => p.code === "studentOverdue")).toMatchObject({ level: "error", studentCode: "HV1" });
+    expect(sales.summary.blocking).toBe(7);
+    for (const role of ["branch_manager", "owner"] as const) {
+      const job = await checkedJob(ctx(role));
+      expect(job.summary.blocking).toBe(5);
+    }
+  });
+
+  it("does not flag anyone when nothing is overdue (setting off or paid up)", async () => {
+    repo.overdueByStudent = new Map();
+    expect((await checkedJob(ctx("sales"))).summary.blocking).toBe(5);
   });
 
   it("refuses roles that may not import", async () => {

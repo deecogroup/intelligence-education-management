@@ -55,7 +55,7 @@ test("sales sees the overdue amount up front and cannot save (AC1)", async ({ pa
   const box = page.getByTestId("enrol-overdue");
   await expect(box).toBeVisible();
   await expect(box).toContainText("Học viên đang có học phí quá hạn");
-  await expect(page.getByTestId("enrol-overdue-detail")).toContainText("1 khoản");
+  await expect(page.getByTestId("enrol-overdue-detail")).toContainText("1 khóa ghi danh");
   await expect(page.getByTestId("enrol-overdue-detail")).toContainText("01/10/2026");
   expect((await page.getByTestId("enrol-overdue-detail").innerText()).replace(/\D/g, "")).toContain("3000000");
   await page.getByLabel("Khóa học").selectOption(courseId);

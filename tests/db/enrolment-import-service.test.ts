@@ -8,7 +8,7 @@ import { strToU8 } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
-import { withTenant } from "@/db/tenant";
+import { setRequestContext, withTenant } from "@/db/tenant";
 import { commitImport, getImportResult } from "@/features/import/commit";
 import { DbImportRepository } from "@/features/import/repository";
 import { chooseRowAction, listImportRows, runImportCheck, saveImportMapping, uploadImportFile, type ImportDeps } from "@/features/import/service";
@@ -106,8 +106,9 @@ async function checkedJob(c: StaffContext) {
 }
 
 describe("enrolment import in the database", () => {
-  it("matches seed students and courses of the job's branch (sales, branch 2)", async () => {
-    const sales = ctx("sales");
+  it("matches seed students and courses of the job's branch (branch 2)", async () => {
+    // The owner imports here: the seed student who left has overdue tuition, which blocks sales (see the overdue tests below).
+    const sales = ctx("owner");
     const { jobId, summary } = await checkedJob(sales);
     expect(summary.enrolments).toEqual({
       toCreate: 2,
@@ -132,7 +133,8 @@ describe("enrolment import in the database", () => {
   });
 
   it("commits enrolments, a price only where the file has one, and enrols the students", async () => {
-    const sales = ctx("sales");
+    // The owner imports here: the seed student who left has overdue tuition, which blocks sales (see the overdue tests below).
+    const sales = ctx("owner");
     const { jobId } = await checkedJob(sales);
     for (const rowNumber of [4, 5, 6]) await run(sales, (d) => chooseRowAction(d, sales, { jobId, rowNumber, action: "skip" }));
 
@@ -202,7 +204,8 @@ describe("enrolment import in the database", () => {
   });
 
   it("sees the price-less enrolment as a duplicate on a second import of the same file", async () => {
-    const sales = ctx("sales");
+    // The owner imports here: the seed student who left has overdue tuition, which blocks sales (see the overdue tests below).
+    const sales = ctx("owner");
     const first = await checkedJob(sales);
     for (const rowNumber of [4, 5, 6]) await run(sales, (d) => chooseRowAction(d, sales, { jobId: first.jobId, rowNumber, action: "skip" }));
     const codes = await rolledBack(sales, async (d) => {
@@ -221,5 +224,31 @@ describe("enrolment import in the database", () => {
       ["skip", ["existingEnrolment"]],
       ["skip", ["priceMissing", "existingEnrolment"]],
     ]);
+  });
+
+  // #120: the seed student who left (branch 2) has overdue tuition. The check flags their row for
+  // sales, so sales see it before the commit; the owner is not flagged; with the setting off nobody is.
+  it("flags a row of a student with overdue tuition for sales, not for the owner, and not with the setting off", async () => {
+    const problemsOfRow3 = async (c: StaffContext, settingOff = false) =>
+      rolledBack(c, async (d, tx) => {
+        if (settingOff) {
+          await setRequestContext(tx, ctx("owner"));
+          await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'payments.overdue_blocks_enrolment', 'false'::jsonb)
+                               on conflict (tenant_id, key) do update set value = excluded.value`);
+          await setRequestContext(tx, c);
+        }
+        const up = await uploadImportFile(d, c, { branchId: B2, kind: "enrolments", fileName: "e.csv", contentType: "text/csv", bytes: csv() });
+        if (!up.ok) throw new Error("upload");
+        await saveImportMapping(d, c, { jobId: up.jobId, mapping: MAPPING });
+        await runImportCheck(d, c, { jobId: up.jobId });
+        const rows = await listImportRows(d, c, { jobId: up.jobId, afterRow: 0, limit: 50, problemsOnly: false });
+        if (!rows.ok) throw new Error("rows");
+        return rows.items.find((r) => r.rowNumber === 3)!;
+      });
+    const sales = await problemsOfRow3(ctx("sales"));
+    expect(sales).toMatchObject({ result: "error", action: null });
+    expect(sales.problems).toContainEqual(expect.objectContaining({ code: "studentOverdue", level: "error", studentCode: left.studentCode }));
+    expect((await problemsOfRow3(ctx("owner"))).problems.map((p) => p.code)).toEqual(["priceMissing"]);
+    expect((await problemsOfRow3(ctx("sales"), true)).problems.map((p) => p.code)).toEqual(["priceMissing"]);
   });
 });

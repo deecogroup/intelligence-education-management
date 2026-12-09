@@ -372,7 +372,10 @@ export async function createEnrolment(
           },
         });
       }
-      if (!canOverride) return fail("auth.forbidden");
+      // Not allowed to override: a refusal that is audited (permission.denied) like any other.
+      if (!canOverride) {
+        authorize(ctx, "write", "overdue_override", s.branchId, { entity: { type: "student", id: s.id } });
+      }
       await writeAudit(tx, {
         action: "enrolment.overdue_override",
         entityType: "student",

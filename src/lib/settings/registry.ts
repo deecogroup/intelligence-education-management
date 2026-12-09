@@ -269,7 +269,7 @@ export const TENANT_SETTINGS = {
   "payments.overdue_blocks_enrolment": {
     kind: "boolean",
     group: "tuition",
-    defaultsRow: 140,
+    defaultsRow: 143,
     scope: "center",
     managerVisible: true,
     usedBy: [120],
