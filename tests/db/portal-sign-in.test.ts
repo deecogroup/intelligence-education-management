@@ -1323,6 +1323,13 @@ describe("SECURITY DEFINER inventory", () => {
       // requests (the app has SELECT only on them); bound by the tables' policies in the caller's context.
       // 0038_payment_record (#84): no instalment argument; note and overpayment confirmation.
       "app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_allow_overpayment boolean, p_idempotency_key uuid)",
+      // 0063 (#115): trigger on renewal leaving the open statuses; closes the renewal's open task
+      // (sales see only their own tasks), through follow_up_task's owner-role twins that still need
+      // a renewal writer of the task's branch. Not executable by the app.
+      "app_renewal_close_tasks()",
+      // 0063 (#115, #127 AC2): the only INSERT path of renewal; system job or owner/branch manager;
+      // bound by the renewal and task policies in the caller's context; returns ids only.
+      "app_renewal_sync(p_as_of date)",
       // 0036_payment_schedule_edit: the only writer of payment_schedule (the app has SELECT only);
       // bound by the table's policies in the caller's context.
       "app_replace_payment_schedule(p_enrolment_id uuid, p_expected_stamp text, p_instalments jsonb)",
@@ -1338,6 +1345,10 @@ describe("SECURITY DEFINER inventory", () => {
       // student_former_branch (code and name at the branch left; the app has SELECT only), bound by
       // the table's tenant and branch policy in the mover's context. Not executable by the app.
       "app_student_former_branch_track()",
+      // 0063 (#115 AC3): true/false only; the signed-in teacher's class and its roster, past the
+      // TO iem_app teacher restriction on class_enrolment (tenant and branch policies still apply).
+      "app_teacher_class_student(p_class_id uuid, p_student_id uuid)",
+      "app_teacher_teaches_student(p_student_id uuid)",
       // 0040_portal_links (#230 item 3): the tenant's subdomain for the portal address (system actor only).
       "app_tenant_subdomain()",
       // 0050 (#122): the only writer of transfer and transfer_amount; creates the new enrolment.
@@ -1345,6 +1356,10 @@ describe("SECURITY DEFINER inventory", () => {
       // 0032, replaced by 0038, 0041 and 0048 (#87: no payment_voided request for an imported payment).
       "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
+      // 0063 (#115 review): trigger refusing a status change or delete of an attendance mark a live or
+      // used make-up credit stands on; reads makeup_credit through its owner-role twin (teachers
+      // correct marks); refuses or not, returns nothing. Not executable by the app.
+      "attendance_makeup_credit_guard()",
       "class_session_busy_sync()",
       // 0051_leads_promotions (#75): a discount line's checks raise the promotion's usage count
       // (no app grant on times_used), and its removal gives the use back.
