@@ -32,3 +32,22 @@ describe("cash report params", () => {
     expect(cashQuery({})).toBe("");
   });
 });
+
+describe("cash report params: range edges", () => {
+  it("accepts the oldest listed month (24 months back) and refuses the one before it", () => {
+    const oldest = addMonths("2026-05", -23);
+    expect(parseCashParams({ from: oldest, to: "2026-05" }, "2026-05")).toMatchObject({ from: oldest, to: "2026-05" });
+    expect(parseCashParams({ from: addMonths("2026-05", -24), to: "2026-05" }, "2026-05").from).toBe("2025-12");
+  });
+  it("repairs each end on its own and never returns a reversed range", () => {
+    expect(parseCashParams({ from: "garbage", to: "2026-03" }, "2026-05")).toMatchObject({ from: "2025-12", to: "2026-03" });
+    expect(parseCashParams({ from: "2026-04", to: "garbage" }, "2026-05")).toMatchObject({ from: "2026-04", to: "2026-05" });
+    for (const [a, b] of [["2026-05", "2025-06"], ["2026-01", "2026-01"]]) {
+      const p = parseCashParams({ from: a, to: b }, "2026-05");
+      expect(p.from <= p.to).toBe(true);
+    }
+  });
+  it("takes the first value of a repeated parameter", () => {
+    expect(parseCashParams({ from: ["2026-02", "2026-04"], to: ["2026-03"] }, "2026-05")).toMatchObject({ from: "2026-02", to: "2026-03" });
+  });
+});

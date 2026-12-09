@@ -7,8 +7,8 @@ import type { CashPauseDetail, CashRefundDetail, CashTransferDetail } from "@/fe
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 
-// Cash collected, refunds, transfers and pauses (issue #167). Two tables per month and branch
-// (cash and refunds; transfers and pauses), each a table from lg up and one card per row below,
+// Cash collected, refunds, transfers and pauses (issue #167). Four small tables per month and branch
+// (cash by method; refunds; transfers; pauses), so none needs a horizontal scroll at 1280 px, each a table from lg up and one card per row below,
 // then the drill-down lists. No page overflow at 375 px: cards wrap.
 type Col = { key: string; label: string; value: (f: CashFigures) => string };
 
@@ -16,33 +16,49 @@ export function CashTables({ rows, total }: { rows: CashRow[]; total: CashFigure
   const t = useTranslations("cashReport");
   const monthText = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const rowName = (r: CashRow) => (r.branchId === null ? t("allBranches") : r.branchName);
+  const c = (key: string, label: string, value: (f: CashFigures) => string): Col => ({ key, label, value });
+  const money = (n: number) => formatVnd(n);
   const sets: { id: string; title: string; intro?: string; cols: Col[] }[] = [
     {
       id: "cash",
       title: t("cashSection.title"),
       cols: [
-        { key: "cash", label: t("columns.cash"), value: (f) => formatVnd(f.byMethodVnd.cash) },
-        { key: "bankTransfer", label: t("columns.bankTransfer"), value: (f) => formatVnd(f.byMethodVnd.bank_transfer) },
-        { key: "card", label: t("columns.card"), value: (f) => formatVnd(f.byMethodVnd.card) },
-        { key: "other", label: t("columns.other"), value: (f) => formatVnd(f.byMethodVnd.other) },
-        { key: "collected", label: t("columns.collected"), value: (f) => formatVnd(f.collectedVnd) },
-        { key: "refundCount", label: t("columns.refundCount"), value: (f) => String(f.refundCount) },
-        { key: "refundAmount", label: t("columns.refundAmount"), value: (f) => formatVnd(f.refundVnd) },
-        { key: "net", label: t("columns.net"), value: (f) => formatVnd(f.netVnd) },
+        c("cash", t("columns.cash"), (f) => money(f.byMethodVnd.cash)),
+        c("bankTransfer", t("columns.bankTransfer"), (f) => money(f.byMethodVnd.bank_transfer)),
+        c("card", t("columns.card"), (f) => money(f.byMethodVnd.card)),
+        c("other", t("columns.other"), (f) => money(f.byMethodVnd.other)),
+        c("collected", t("columns.collected"), (f) => money(f.collectedVnd)),
       ],
     },
     {
-      id: "moves",
+      id: "refunds",
+      title: t("refundSection.title"),
+      cols: [
+        c("collected", t("columns.collected"), (f) => money(f.collectedVnd)),
+        c("refundCount", t("columns.refundCount"), (f) => String(f.refundCount)),
+        c("refundAmount", t("columns.refundAmount"), (f) => money(f.refundVnd)),
+        c("net", t("columns.net"), (f) => money(f.netVnd)),
+      ],
+    },
+    {
+      id: "transfers",
       title: t("transferSection.title"),
       intro: t("transferSection.intro"),
       cols: [
-        { key: "transferOutCount", label: t("columns.transferOutCount"), value: (f) => String(f.transferOutCount) },
-        { key: "transferOutAmount", label: t("columns.transferOutAmount"), value: (f) => formatVnd(f.transferOutVnd) },
-        { key: "transferInCount", label: t("columns.transferInCount"), value: (f) => String(f.transferInCount) },
-        { key: "transferInAmount", label: t("columns.transferInAmount"), value: (f) => formatVnd(f.transferInVnd) },
-        { key: "pausesStarted", label: t("columns.pausesStarted"), value: (f) => String(f.pausesStarted) },
-        { key: "pausesEnded", label: t("columns.pausesEnded"), value: (f) => String(f.pausesEnded) },
-        { key: "pausesActive", label: t("columns.pausesActive"), value: (f) => (f.pausesActive === null ? "–" : String(f.pausesActive)) },
+        c("transferOutCount", t("columns.transferOutCount"), (f) => String(f.transferOutCount)),
+        c("transferOutAmount", t("columns.transferOutAmount"), (f) => money(f.transferOutVnd)),
+        c("transferInCount", t("columns.transferInCount"), (f) => String(f.transferInCount)),
+        c("transferInAmount", t("columns.transferInAmount"), (f) => money(f.transferInVnd)),
+      ],
+    },
+    {
+      id: "pauses",
+      title: t("pauseSection.title"),
+      intro: t("pauseSection.intro"),
+      cols: [
+        c("pausesStarted", t("columns.pausesStarted"), (f) => String(f.pausesStarted)),
+        c("pausesEnded", t("columns.pausesEnded"), (f) => String(f.pausesEnded)),
+        c("pausesActive", t("columns.pausesActive"), (f) => (f.pausesActive === null ? "–" : String(f.pausesActive))),
       ],
     },
   ];
@@ -54,7 +70,7 @@ export function CashTables({ rows, total }: { rows: CashRow[]; total: CashFigure
             {set.title}
           </h2>
           {set.intro ? <p className="text-sm text-muted-foreground">{set.intro}</p> : null}
-          <div className="hidden overflow-x-auto text-sm lg:block [&_td]:px-1.5 [&_th]:px-1.5" data-testid={`cash-table-${set.id}`}>
+          <div className="hidden text-sm lg:block [&_td]:px-1.5 [&_th]:px-1.5" data-testid={`cash-table-${set.id}`}>
             <Table>
               <TableHeader>
                 <TableRow>

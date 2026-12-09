@@ -3351,7 +3351,7 @@
   },
   "cashReport": {
     "title": "Thu tiền và hoàn học phí",
-    "intro": "Tiền đã thu theo hình thức thanh toán, tiền hoàn học phí, số tiền mang sang khi chuyển khóa học hoặc chi nhánh và các đợt bảo lưu, theo từng tháng và chi nhánh. Tiền thu tính theo ngày nhận tiền, không gồm phiếu thu đã hủy; phiếu thu được sửa chỉ tính một lần theo phiếu thay thế. Tiền hoàn tính theo ngày hoàn học phí. Số tiền mang sang là học phí đã đóng chuyển từ ghi danh cũ sang ghi danh mới, không phải tiền thu thêm nên không cộng vào tiền thu.",
+    "intro": "Tiền thu, hoàn học phí, chuyển khóa học, chuyển chi nhánh và bảo lưu theo từng tháng và chi nhánh. Tiền thu tính theo ngày nhận tiền, không gồm phiếu thu đã hủy; phiếu thu đã sửa chỉ tính một lần. Tiền hoàn tính theo ngày hoàn học phí. Số tiền mang sang không cộng vào tiền thu.",
     "filters": {
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
@@ -3376,12 +3376,19 @@
       "pausesStarted": "Bắt đầu bảo lưu"
     },
     "cashSection": {
-      "title": "Tiền thu và hoàn học phí",
+      "title": "Tiền thu theo hình thức thanh toán",
       "totalRow": "Tổng cộng"
     },
+    "refundSection": {
+      "title": "Hoàn học phí và tiền thu sau hoàn"
+    },
     "transferSection": {
-      "title": "Chuyển khóa học, chuyển chi nhánh và bảo lưu",
-      "intro": "Số tiền mang sang không phải tiền thu. Đang bảo lưu là số đợt bảo lưu có ngày nằm trong tháng; dòng tổng không cộng cột này vì một đợt có thể kéo dài qua nhiều tháng."
+      "title": "Chuyển khóa học và chuyển chi nhánh",
+      "intro": "Số tiền mang sang là học phí đã đóng, không phải tiền thu."
+    },
+    "pauseSection": {
+      "title": "Bảo lưu",
+      "intro": "Đang bảo lưu là số đợt bảo lưu có ngày nằm trong tháng. Dòng tổng cộng không cộng cột này vì một đợt có thể kéo dài qua nhiều tháng."
     },
     "columns": {
       "month": "Tháng",
@@ -3396,9 +3403,9 @@
       "refundAmount": "Số tiền hoàn",
       "net": "Thu sau hoàn",
       "transferOutCount": "Số lần chuyển ra",
-      "transferOutAmount": "Số tiền mang sang (chuyển ra)",
+      "transferOutAmount": "Mang sang (chuyển ra)",
       "transferInCount": "Số lần chuyển vào",
-      "transferInAmount": "Số tiền mang sang (chuyển vào)",
+      "transferInAmount": "Mang sang (chuyển vào)",
       "pausesStarted": "Bắt đầu bảo lưu",
       "pausesEnded": "Kết thúc bảo lưu",
       "pausesActive": "Đang bảo lưu",

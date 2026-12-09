@@ -27,13 +27,13 @@ async function noOverflow(page: Page) {
 const digits = (s: string | null) => Number((s ?? "").replace(/[^\d-]/g, ""));
 
 for (const role of ["owner", "accountant", "branch_manager"] as const) {
-  test(`AC1, AC2: ${role} sees the totals, both tables (or cards) and the lists, without overflow`, async ({ page, baseURL }, info) => {
+  test(`AC1, AC2: ${role} sees the totals, the tables (or cards) and the lists, without overflow`, async ({ page, baseURL }, info) => {
     await signIn(page, baseURL, CENTER_A.label, role);
     await page.goto(reportUrl(baseURL));
     await expect(page.getByRole("heading", { level: 1, name: "Thu tiền và hoàn học phí" })).toBeVisible();
     await expect(page.getByTestId("cash-period")).toContainText("Từ tháng");
     for (const key of ["collected", "refund", "net", "transferOut", "transferIn", "pausesStarted"]) await expect(page.getByTestId(`cash-total-${key}`).first()).toBeVisible();
-    for (const id of ["cash", "moves"]) {
+    for (const id of ["cash", "refunds", "transfers", "pauses"]) {
       if (isDesktop(info)) await expect(page.getByTestId(`cash-table-${id}`)).toBeVisible();
       else await expect(page.getByTestId(`cash-cards-${id}`)).toBeVisible();
     }
