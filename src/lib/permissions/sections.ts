@@ -48,6 +48,7 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   "reports/earned-outstanding": { action: "read", resource: "finance_reports" },
   // Reports > Finance > Cash collected, refunds, transfers and pauses (issue #167): the same roles.
   "reports/cash-collected": { action: "read", resource: "finance_reports" },
+  "reports/pay-commission": { action: "read", resource: "pay_report" },
   // Reports > Students (issue #169): owner, branch managers, accountants and sales (counts, no money); HR and teachers: 403.
   "reports/students": { action: "read", resource: "student_reports" },
   settings: { action: "read", resource: "settings" },

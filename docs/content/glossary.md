@@ -395,6 +395,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `bonus` / `deduction` | Thưởng / Khấu trừ | Phạt | Added with a required note to a draft pay statement part by HR, the accountant or the owner (#143, defaults row 64). Stored as a signed adjustment line; the teacher sees the note. |
 | `approvePayStatement` | Duyệt phiếu lương | Chốt lương, Khóa phiếu | Approves the draft parts of a teacher's statement that the approver holds (a branch's part by the owner, accountant or HR of that branch, defaults row 211). The part is then locked and the teacher sees it. "Duyệt kỳ lương" approves the period once every statement is approved (#143). |
 | `myPay` | Lương của tôi | Lương cá nhân | The teacher's own approved pay statements on the phone (#143). |
+| `provisional` | Tạm tính | Dự kiến, Chưa chốt | Marks a pay or commission amount that is not approved yet (draft statements, commission not yet on a statement); never added to approved totals (#170, defaults row 240). |
+| `payCommissionReport` | Lương và hoa hồng | | Reports > Finance entry and screen: approved pay and commission per month and branch (#170). |
 | `fullTime` / `partTime` | Toàn thời gian / Bán thời gian | | |
 | `employmentType` | Hình thức làm việc | Loại hợp đồng | Teacher profile: full time or part time. |
 | `branchesTaught` | Chi nhánh dạy | | Branches a teacher teaches at; always includes the home branch. |

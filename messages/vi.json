@@ -89,6 +89,7 @@
         "tuitionPauseReturns": "Sắp hết bảo lưu",
         "reportsEarnedOutstanding": "Doanh thu và công nợ",
         "reportsCash": "Thu tiền và hoàn học phí",
+        "reportsPayCommission": "Lương và hoa hồng",
         "reportsStudents": "Học viên theo tháng",
         "renewals": "Gia hạn",
         "messages": "Tin nhắn",
@@ -4318,6 +4319,68 @@
       "no_revenue": "Tháng này chưa có doanh thu",
       "below_threshold": "Doanh thu chưa đạt mức này",
       "lower_tier": "Đã đạt bậc cao hơn"
+    }
+  },
+  "payCommissionReport": {
+    "title": "Lương và hoa hồng",
+    "intro": "Lương giáo viên và hoa hồng theo từng tháng và chi nhánh. Số liệu đã duyệt là số cuối cùng; số liệu tạm tính (bản nháp, hoa hồng chưa vào bảng) còn có thể thay đổi nên không cộng vào số đã duyệt. Lương tính theo tháng bắt đầu của kỳ lương; hoa hồng tính theo tháng của bảng hoa hồng, khoản chưa vào bảng tính theo tháng phát sinh.",
+    "filters": {
+      "label": "Bộ lọc báo cáo",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "from": "Từ tháng",
+      "to": "Đến tháng",
+      "apply": "Xem báo cáo",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+    },
+    "monthLabel": "Tháng {month}/{year}",
+    "monthShort": "{month}/{year}",
+    "monthRowName": "{month} · {name}",
+    "period": "Từ tháng {from} đến tháng {to}",
+    "exportButton": "Xuất Excel",
+    "provisional": "Tạm tính",
+    "provisionalHint": "Tạm tính: chưa duyệt, còn có thể thay đổi",
+    "totalRow": "Tổng cộng",
+    "allBranches": "Tất cả chi nhánh",
+    "pay": {
+      "title": "Lương giáo viên",
+      "intro": "Phiếu lương đã duyệt và phiếu lương nháp (tạm tính) theo tháng bắt đầu của kỳ lương."
+    },
+    "commission": {
+      "title": "Hoa hồng",
+      "intro": "Bảng hoa hồng đã duyệt, bản nháp và các khoản chưa vào bảng nào. Tạm tính gồm bản nháp và khoản chưa vào bảng."
+    },
+    "unpriced": "{count, number} dòng chưa có đơn giá",
+    "unpricedWarning": "Có buổi dạy chưa có đơn giá: số tiền của các dòng này chưa nằm trong số tạm tính và phiếu lương chưa thể duyệt.",
+    "columns": {
+      "month": "Tháng",
+      "branch": "Chi nhánh",
+      "approvedAmount": "Đã duyệt",
+      "approvedStatements": "Số phiếu đã duyệt",
+      "approvedTeachers": "Giáo viên đã duyệt",
+      "approvedSales": "Nhân viên bán hàng đã duyệt",
+      "provisionalDraft": "Tạm tính (bản nháp)",
+      "draftStatements": "Số phiếu nháp",
+      "draftTeachers": "Giáo viên có phiếu nháp",
+      "unpricedLines": "Dòng chưa có đơn giá",
+      "provisionalUnfiled": "Tạm tính (chưa vào bảng)",
+      "unfiledLines": "Số khoản chưa vào bảng",
+      "provisionalTotal": "Tạm tính (cộng)"
+    },
+    "links": {
+      "payroll": "Mở bảng lương",
+      "commission": "Mở bảng hoa hồng"
+    },
+    "empty": {
+      "title": "Chưa có số liệu trong khoảng thời gian này",
+      "description": "Khi có phiếu lương hoặc bảng hoa hồng, số liệu sẽ hiện ở đây."
+    },
+    "export": {
+      "paySheet": "Lương giáo viên",
+      "commissionSheet": "Hoa hồng",
+      "totals": "Tổng cộng",
+      "monthTotal": "Cộng {month}",
+      "note": "Tạm tính là số chưa duyệt, còn có thể thay đổi; không cộng vào số đã duyệt."
     }
   },
   "cashReport": {
