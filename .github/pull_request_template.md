@@ -19,4 +19,4 @@ Closes #
 - [ ] User-facing text in Vietnamese from the glossary, in i18n files
 - [ ] No schema change (or architect's migration PR merged first)
 - [ ] No secrets, real data, customer names or pricing in the diff
-- [ ] Reviewer approved
+- [ ] Architect approved (the only review that counts)

@@ -23,22 +23,22 @@ A multi-tenant SaaS web app that runs language centers end to end: students and 
 | Agent | Owns |
 |---|---|
 | `analyst` | Stories, acceptance criteria, backlog (GitHub Issues), decisions-and-defaults register |
-| `architect` | Schema and migrations (sole owner), tenancy and RLS design, API contracts, decision records |
+| `architect` | Schema and migrations (sole owner), tenancy and RLS design, API contracts, decision records, **the only reviewer and approver of PRs** |
 | `platform-engineer` | Infra, CI/CD, environments, subdomains, auth, permissions plumbing, audit log, backups, monitoring |
-| `ux-content` | Design system, theming, Vietnamese copy and glossary, message templates, UI review |
+| `ux-content` | Design system, theming, Vietnamese copy and glossary, message templates, UI checks on request |
 | `fullstack-builder` | One vertical slice per session: API + screens + unit tests |
 | `integrations-ai` | Zalo, SMS one-time codes, email, AI features, message queue |
 | `qa` | Test plans, Playwright end-to-end tests, tenant-isolation and permission tests |
-| `reviewer` | Independent read-only review of every PR |
 
 The owner (a human) is the Product Owner and makes all business decisions. The main session acts as orchestrator.
 
 ### How work is run: always through subagents
 
 - **The main session is only the orchestrator.** It picks issues, plans the order, delegates, checks results, keeps the owner informed and opens or updates PRs. It does not write feature code, migrations, tests, copy or reviews itself.
-- **Every task is delegated to the named agent as a subagent** (Agent tool with `subagent_type` set to the agent's name, e.g. `architect`, `fullstack-builder`). Each agent runs on the model set in its file: `architect` and `reviewer` on Opus, all others on Sonnet.
+- **Every task is delegated to the named agent as a subagent** (Agent tool with `subagent_type` set to the agent's name, e.g. `architect`, `fullstack-builder`). Each agent runs on the model set in its file: `architect` on Opus, all others on Sonnet.
 - **One subagent per issue.** Give it the issue number, the slice, the branch name and the acceptance criteria; ask it to report what it changed, what it tested and any open question.
-- **Follow the workflow order with subagents:** `architect` first if the schema or a contract changes, then `fullstack-builder` (or `integrations-ai` / `platform-engineer` / `ux-content`), then `ux-content` review for user-facing changes, `qa` for tests, and `reviewer` last on the finished PR. The reviewer must not be the agent that wrote the code.
+- **Follow the workflow order with subagents:** `architect` first if the schema or a contract changes, then `fullstack-builder` (or `integrations-ai` / `platform-engineer` / `ux-content`), then `qa` for tests, and `architect` last to review the finished PR.
+- **Only the `architect` reviews and approves PRs.** No other agent posts PR reviews or approvals. The architect may ask `ux-content` for a UI and wording check and `qa` for test results as input to its review. For a PR the architect wrote itself (e.g. a migration), start a separate `architect` subagent run that did not write it to do the review.
 - **Parallel work:** independent issues from different slices can run as parallel subagents, each on its own branch. Keep at most 2 builders running at once to stay within usage limits.
 - **Usage limits:** if a subagent stops because of a usage limit, record where it stopped in the issue and continue later from that point; do not restart the work from scratch.
 
@@ -52,7 +52,7 @@ The owner (a human) is the Product Owner and makes all business decisions. The m
 ## Workflow
 
 ```
-analyst story → architect (schema/contract OK) → fullstack-builder → ux-content review → qa tests → reviewer → owner merges
+analyst story → architect (schema/contract OK) → fullstack-builder → qa tests → architect review (sole approver) → owner merges
 ```
 
 1. Work only from a GitHub Issue with acceptance criteria. No issue, no code.
@@ -79,10 +79,10 @@ analyst story → architect (schema/contract OK) → fullstack-builder → ux-co
 - [ ] Meets the issue's acceptance criteria
 - [ ] Unit tests and relevant Playwright tests added and passing
 - [ ] Tenant-isolation and permission tests pass
-- [ ] Works at 375 px (phone) and 1280 px (desktop); UX review done for user-facing changes
+- [ ] Works at 375 px (phone) and 1280 px (desktop); screenshots in the PR for user-facing changes
 - [ ] All user-facing text in Vietnamese from the glossary; no hard-coded strings outside the i18n files
 - [ ] No secrets, real data or customer names in the diff
-- [ ] Reviewer approved
+- [ ] Architect approved (the only review that counts)
 
 ## Where things live
 
