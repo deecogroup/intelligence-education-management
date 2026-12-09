@@ -180,7 +180,17 @@ async function LeadsPageContent({ searchParams }: Pick<PageProps<"/staff/leads">
         filtered ? (
           <EmptyState title={t("noResults.title")} description={t("noResults.description")} />
         ) : (
-          <EmptyState title={t("empty.title")} description={t("empty.description")} />
+          <EmptyState
+            title={t("empty.title")}
+            description={t("empty.description")}
+            action={
+              view.canWrite ? (
+                <Button asChild>
+                  <Link href="/staff/leads/new">{t("add")}</Link>
+                </Button>
+              ) : undefined
+            }
+          />
         )
       ) : data.board ? (
         <LeadBoardView columns={data.board.columns} view={view} params={params} />

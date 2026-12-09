@@ -3420,7 +3420,7 @@
       "duplicatePossibleTitle": "Có thể đã có hồ sơ của học viên có tên gần giống",
       "duplicateOpen": "Mở hồ sơ {code}",
       "duplicateOther": "Hồ sơ {code} ở {branch}.",
-      "duplicateConfirm": "Đây là học viên khác, vẫn thêm học viên tiềm năng",
+      "duplicateConfirm": "Đây là học viên khác, vẫn thêm mới",
       "save": "Lưu",
       "saving": "Đang lưu…",
       "cancel": "Hủy",
@@ -3442,7 +3442,7 @@
       "submitting": "Đang lưu…",
       "cancel": "Hủy",
       "saved": "Đã chuyển giai đoạn.",
-      "forbidden": "Bạn không được phép chuyển giai đoạn của học viên này."
+      "forbidden": "Bạn không có quyền chuyển giai đoạn của học viên này."
     },
     "history": {
       "title": "Lịch sử tư vấn",
