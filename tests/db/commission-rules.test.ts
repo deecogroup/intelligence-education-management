@@ -18,6 +18,8 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0057, UP_0057 } from "./rollback-0057";
+import { ROLLBACK_0059, UP_0059 } from "./rollback-0059";
+import { UP_0060 } from "./rollback-0060";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -404,6 +406,7 @@ describe("rollback of 0057 (drizzle/down/0057_commission_rule_preview.sql)", () 
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', 'commission_rule.created', 'commission_rule', ${crypto.randomUUID()})`;
+      await tx.unsafe(ROLLBACK_0059); // newest first, as `pnpm db:rollback` would: 0060, 0059, then 0057
       await tx.unsafe(DOWN_0057);
       return "ran";
     });
@@ -414,6 +417,7 @@ describe("rollback of 0057 (drizzle/down/0057_commission_rule_preview.sql)", () 
     const src0055 = readFileSync(path.join(DIR, "0055_commission_referrals.sql"), "utf8");
     const job0055 = /CREATE FUNCTION app_commission_accrue_job\(p_job_id uuid\) RETURNS text[\s\S]*?AS \$\$([\s\S]*?)\$\$;/.exec(src0055)![1];
     const out = await ownerRolledBack(async (tx) => {
+      await tx.unsafe(ROLLBACK_0059); // newest first, as `pnpm db:rollback` would: 0060, 0059, then 0057
       const before = await state(tx);
       await tx.unsafe(DOWN_0057);
       const down = await state(tx);
@@ -424,6 +428,8 @@ describe("rollback of 0057 (drizzle/down/0057_commission_rule_preview.sql)", () 
         .then(() => "inserted")
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(UP_0057);
+      await tx.unsafe(UP_0059);
+      await tx.unsafe(UP_0060);
       const up = await state(tx);
       return { before, down, refused, up };
     });

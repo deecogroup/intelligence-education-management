@@ -782,6 +782,17 @@
       "duplicate": "Chi nhánh đã có cách tính cùng phạm vi bắt đầu từ tháng này. Vui lòng chọn tháng khác hoặc kết thúc cách tính cũ.",
       "in_use": "Cách tính này đã bắt đầu áp dụng hoặc đã được dùng để tính hoa hồng nên không xóa được. Vui lòng chọn ngừng áp dụng thay vì xóa.",
       "immutable": "Cách tính hoa hồng đã lưu không sửa được. Vui lòng thêm cách tính mới từ tháng muốn áp dụng."
+    },
+    "leads": {
+      "possible_duplicate": "Trung tâm có thể đã có hồ sơ của học viên này (cùng số điện thoại phụ huynh và tên giống nhau).",
+      "source_retired": "Nguồn này đã ngừng sử dụng. Vui lòng chọn nguồn khác.",
+      "follow_up_in_past": "Ngày liên hệ tiếp theo không được trước hôm nay.",
+      "follow_up_too_far": "Ngày liên hệ tiếp theo không được quá 365 ngày kể từ hôm nay.",
+      "enrolled_automatic": "Học viên tiềm năng chuyển sang “Đã ghi danh” tự động khi được ghi danh vào khóa học. Hãy ghi danh cho học viên.",
+      "stage_not_used": "Trung tâm không dùng giai đoạn này. Vui lòng chọn giai đoạn khác.",
+      "stage_unchanged": "Học viên đã ở giai đoạn này. Vui lòng tải lại trang để xem giai đoạn mới nhất.",
+      "lost_reason_required": "Vui lòng chọn lý do không ghi danh.",
+      "has_active_enrolment": "Học viên đang có ghi danh còn hiệu lực nên chưa chuyển khỏi “Đã ghi danh” được."
     }
   },
   "messageTemplates": {
@@ -3459,6 +3470,175 @@
       "totals": "Tổng cộng",
       "yes": "Có",
       "no": "Không"
+    }
+  },
+  "leads": {
+    "title": "Học viên tiềm năng",
+    "pipeline": "Quy trình tư vấn",
+    "add": "Thêm học viên tiềm năng",
+    "views": {
+      "label": "Cách xem",
+      "board": "Bảng theo giai đoạn",
+      "list": "Danh sách"
+    },
+    "stages": {
+      "enquiry": "Mới liên hệ",
+      "placement_test": "Kiểm tra đầu vào",
+      "trial": "Học thử",
+      "trial_done": "Đã học thử",
+      "enrolled": "Đã ghi danh",
+      "lost": "Không ghi danh"
+    },
+    "sources": {
+      "walk_in": "Đến trực tiếp",
+      "phone": "Điện thoại",
+      "facebook": "Facebook",
+      "zalo": "Zalo",
+      "website": "Website",
+      "referral": "Giới thiệu",
+      "other": "Khác"
+    },
+    "lostReasons": {
+      "price": "Học phí",
+      "schedule": "Lịch học",
+      "location": "Địa điểm",
+      "competitor": "Chọn trung tâm khác",
+      "no_response": "Không liên lạc được",
+      "not_ready": "Chưa sẵn sàng",
+      "other": "Lý do khác"
+    },
+    "filters": {
+      "label": "Bộ lọc",
+      "branch": "Chi nhánh",
+      "assigned": "Người phụ trách",
+      "source": "Nguồn",
+      "followUp": "Liên hệ tiếp theo",
+      "stage": "Giai đoạn",
+      "any": "Tất cả",
+      "assignedMe": "Của tôi",
+      "assignedUnassigned": "Chưa có người phụ trách",
+      "followUpOptions": {
+        "overdue": "Đã quá hạn",
+        "today": "Hôm nay",
+        "next_7_days": "Trong 7 ngày tới",
+        "not_set": "Chưa đặt ngày"
+      },
+      "apply": "Lọc",
+      "clear": "Xóa bộ lọc"
+    },
+    "board": {
+      "tabs": "Giai đoạn",
+      "column": "Giai đoạn {stage}",
+      "count": "{count, plural, other {# học viên}}",
+      "empty": "Chưa có học viên ở giai đoạn này.",
+      "unused": "Trung tâm không còn dùng giai đoạn này.",
+      "more": "Đang hiển thị {shown} trong {count} học viên. Xem toàn bộ ở dạng danh sách.",
+      "seeList": "Xem danh sách",
+      "closedHint": "Chỉ hiện học viên chuyển sang giai đoạn này trong 30 ngày gần đây."
+    },
+    "list": {
+      "columns": {
+        "name": "Học viên",
+        "parent": "Phụ huynh",
+        "stage": "Giai đoạn",
+        "source": "Nguồn",
+        "assignee": "Người phụ trách",
+        "followUp": "Liên hệ tiếp theo",
+        "note": "Ghi chú",
+        "moved": "Cập nhật",
+        "actions": "Thao tác",
+        "branch": "Chi nhánh"
+      }
+    },
+    "card": {
+      "own": "Của tôi",
+      "unassigned": "Chưa có người phụ trách",
+      "followUp": "Liên hệ tiếp theo: {date}",
+      "overdue": "Quá hạn",
+      "noFollowUp": "Chưa đặt ngày liên hệ",
+      "parent": "Phụ huynh: {name}",
+      "moveButton": "Chuyển giai đoạn",
+      "moveFor": "Chuyển giai đoạn của {name}",
+      "lostReason": "Lý do: {reason}",
+      "note": "Ghi chú: {note}"
+    },
+    "empty": {
+      "title": "Chưa có học viên tiềm năng",
+      "description": "Thêm học viên tiềm năng đầu tiên để theo dõi từng bước tư vấn."
+    },
+    "noResults": {
+      "title": "Không có học viên tiềm năng phù hợp",
+      "description": "Hãy thử bỏ bớt bộ lọc."
+    },
+    "page": {
+      "previous": "Trang trước",
+      "next": "Trang sau",
+      "summary": "Trang {page} · {total, plural, other {# học viên}}"
+    },
+    "form": {
+      "title": "Thêm học viên tiềm năng",
+      "studentSection": "Học viên",
+      "parentSection": "Phụ huynh",
+      "contactSection": "Tư vấn",
+      "studentName": "Họ tên học viên",
+      "parentName": "Họ tên phụ huynh",
+      "parentPhone": "Số điện thoại phụ huynh",
+      "relationship": "Quan hệ với học viên",
+      "relationshipBlank": "Chưa rõ",
+      "relationshipHint": "Không bắt buộc. Để trống sẽ lưu là “Khác”; có thể sửa trong hồ sơ học viên.",
+      "branch": "Chi nhánh",
+      "source": "Nguồn",
+      "sourcePlaceholder": "Chọn nguồn",
+      "learningGoal": "Mục tiêu học",
+      "note": "Ghi chú",
+      "noteHint": "Phụ huynh hỏi gì, cần lưu ý gì. Tối đa 1000 ký tự.",
+      "nextFollowUp": "Ngày liên hệ tiếp theo",
+      "nextFollowUpHint": "Không bắt buộc. Từ hôm nay đến 365 ngày tới.",
+      "existingParent": "Số điện thoại này thuộc phụ huynh {name} của trung tâm. Học viên tiềm năng sẽ được liên kết với phụ huynh này.",
+      "existingChildren": "Anh chị em đang có hồ sơ:",
+      "otherBranchChild": "{code} · {branch}",
+      "duplicateLikelyTitle": "Có thể đã có hồ sơ của học viên này",
+      "duplicatePossibleTitle": "Có thể đã có hồ sơ của học viên có tên gần giống",
+      "duplicateOpen": "Mở hồ sơ {code}",
+      "duplicateOther": "Hồ sơ {code} ở {branch}.",
+      "duplicateConfirm": "Đây là học viên khác, vẫn thêm mới",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã thêm học viên tiềm năng."
+    },
+    "move": {
+      "title": "Chuyển giai đoạn",
+      "description": "Học viên: {name}. Giai đoạn hiện tại: {stage}.",
+      "stage": "Giai đoạn mới",
+      "lostReason": "Lý do không ghi danh",
+      "lostReasonPlaceholder": "Chọn lý do",
+      "note": "Ghi chú",
+      "noteHint": "Không bắt buộc. Lưu trong lịch sử của học viên.",
+      "nextFollowUp": "Ngày liên hệ tiếp theo",
+      "clearFollowUp": "Xóa ngày liên hệ tiếp theo",
+      "enrolledHint": "Để chuyển sang “Đã ghi danh”, hãy ghi danh cho học viên vào một khóa học.",
+      "enrol": "Ghi danh học viên",
+      "submit": "Lưu",
+      "submitting": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã chuyển giai đoạn.",
+      "forbidden": "Bạn không có quyền chuyển giai đoạn của học viên này."
+    },
+    "history": {
+      "title": "Lịch sử tư vấn",
+      "currentNote": "Ghi chú hiện tại: {note}",
+      "empty": "Chưa có lịch sử tư vấn.",
+      "created": "Thêm vào quy trình tư vấn, giai đoạn {stage}",
+      "moved": "Chuyển từ {from} sang {to}",
+      "movedAuto": "Chuyển từ {from} sang {to} khi ghi danh",
+      "assigned": "Giao cho {user}",
+      "assignedNone": "Bỏ người phụ trách",
+      "assignedFrom": "Đổi người phụ trách từ {from} sang {to}",
+      "by": "Người thực hiện: {name}",
+      "system": "Hệ thống",
+      "reason": "Lý do: {reason}",
+      "note": "Ghi chú: {note}"
     }
   }
 }

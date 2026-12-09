@@ -376,6 +376,24 @@ export const AUDIT_ACTIONS = [
   "commission_rule.ended",
   /** The owner deleted a rule no commission line or statement uses. Metadata: what the rule was. */
   "commission_rule.deleted",
+  // Lead pipeline (#108, migration 0059). Entity = the lead's `student` (a lead is keyed by its
+  // student), branch = the lead's branch. Metadata: stages, reason codes, ids and flags only; never
+  // names, phones or the note's text. Not restricted: every role that reads leads reads them.
+  /**
+   * Staff added a lead with the lead form (#108 AC1): a student in status `lead`, a parent and a
+   * `lead` row in the first stage. Written after student.created and student.guardian_linked.
+   */
+  "lead.created",
+  /**
+   * A lead moved to another stage (#108 AC2-AC4), by hand or automatically when the student's
+   * first enrolment was saved (`automatic`). Metadata names the history row (`eventId`).
+   */
+  "lead.moved",
+  /**
+   * Staff loaded the lead board or list (#108): names and parent phones of minors. One entry per
+   * load, like student.list_viewed. Entity = the branch listed, or the tenant for several branches.
+   */
+  "lead.list_viewed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

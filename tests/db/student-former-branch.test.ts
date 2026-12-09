@@ -1,5 +1,5 @@
 // Students who left a branch (issue #167 QA, drizzle/0060_student_former_branch.sql; defaults row
-// 146). Runs as the APP role (iem_app) against the seed (scripts/db/seed-data.mts): tenant A, the
+// 152). Runs as the APP role (iem_app) against the seed (scripts/db/seed-data.mts): tenant A, the
 // branch manager works at branch 1, sales at branch 2, accountant, HR and teacher at both. Every
 // case rolls back; nothing is committed.
 // * A branch transfer keeps the student's code and name at the branch left; the old branch's

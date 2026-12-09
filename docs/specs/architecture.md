@@ -3283,7 +3283,7 @@ add theirs (promotion changes carrying values go into the `tuition` category of
 | Table | Scope (RLS) | Extra restriction | App grants |
 |---|---|---|---|
 | `lead_source` | tenant | read `app_can_see_student_records()`; writes owner only (`TO iem_app`): insert custom rows only (`system_key IS NULL`), delete custom rows only | S I D, U on `name`, `status`, `sort_order`, `version`, `updated_at` |
-| `lead` (PK `tenant_id, student_id`) | branch | read `app_can_see_student_records()`; insert/update `app_can_write_student_records()` (PUBLIC, so the definers are bound too); delete false for every role | S I, U on `branch_id`, `lead_source_id`, `next_follow_up_date`, `version`, `updated_at` |
+| `lead` (PK `tenant_id, student_id`) | branch | read `app_can_see_student_records()`; insert/update `app_can_write_student_records()` (PUBLIC, so the definers are bound too); delete false for every role | S I, U on `branch_id`, `lead_source_id`, `next_follow_up_date`, `version`, `updated_at` (and `note` since `0059`) |
 | `lead_stage_event` (no branch column) | tenant | read: records roles and the lead visible (`EXISTS lead`), so history follows the lead; insert: lead writers (definers only); update/delete false for every role | S |
 | `lead_assignment_pointer` (PK `tenant_id, branch_id`) | branch | read records roles; insert/update lead writers (definer only); delete false | S |
 | `promotion` (tenant-level, restricted) | tenant | read `app_can_read_promotion(id, status) OR app_xact_wrote(last_write_xact)`; insert/update owner, or branch manager with `status = 'draft'`; update/delete `app_can_manage_promotion(id)` (writes `TO iem_app`) | S I D, U on every column but `times_used`, `created_by`, `created_at`, `last_write_xact` |
@@ -3294,13 +3294,14 @@ add theirs (promotion changes carrying values go into the `tuition` category of
 **Lead contract (slice D, #108, #109).**
 - A lead is a `student` (slice A) plus one `lead` row keyed by the student. Creating a lead = A's
   student insert, then `INSERT INTO lead (tenant_id, student_id, branch_id, assigned_user_id,
-  lead_source_id, next_follow_up_date)` in the same transaction; a new lead is always in the
+  lead_source_id, next_follow_up_date, note)` (`note` since `0059`) in the same transaction; a new lead is always in the
   first stage, `enquiry` (any other `stage` is refused, `lead_initial_stage`), and later stages,
   `enrolled` and `lost` included, are reached only through `app_lead_move`. The database sets
   `created_by`, `created_at`, `stage_changed_at` and writes the `created` history row
-  (`lead_created_event`, definer). Students imported or entered before #108 have no `lead` row:
-  the pipeline lists `student` (status `lead`) left-joined to `lead` and creates the row on the
-  first action (no backfill in `0051`).
+  (`lead_created_event`, definer). **Changed with #108 (`0059`, defaults row 146):** the pipeline
+  lists `lead` rows only (inner join to `student`). Students in status `lead` without a `lead` row
+  (imported, or entered with the student form) are **not** on the pipeline and no row is created
+  for them on the fly; only the lead form creates leads. No backfill.
 - Checks after row security (trigger `lead_guard`, 23514 unless noted): `lead_student_branch`
   (the lead is at its student's current branch, on insert and when `branch_id` changes; a
   transfer moves the student, then the lead; see "Branch transfer moves the lead" in §5), `lead_assignee` (`app_lead_assignee_ok`: active
@@ -3313,9 +3314,9 @@ add theirs (promotion changes carrying values go into the `tuition` category of
   (`lead_enrolled_needs_enrolment`, 23514). Which stages a
   center uses is the settings `leads.placement_test_stage` and `leads.trial_stages` (registry,
   ADR 0013; TypeScript only), checked by the lead service. Slice A's enrolment flow calls D's
-  `markLeadEnrolled` (to be written in #108) after inserting the enrolment, in the same
-  transaction; it calls `app_lead_move(..., 'enrolled', ...)` when the student has a lead row in
-  another stage (#108 AC4).
+  `markLeadEnrolled` (written in #108; see "Migrated: lead pipeline") after inserting the
+  enrolment, in the same transaction; it calls `app_lead_move(..., 'enrolled', ...)` when the
+  student has a lead row in another stage (#108 AC4).
 - An imported student who became a lead blocks the undo of the import that created them
   (`app_import_used_records` reason `lead`, `0051`; Vietnamese `import.undo.reasons.lead`),
   instead of the delete failing on `lead_student_fk`.
@@ -4103,8 +4104,154 @@ month a rule may start: defaults row 144 (checked in the service, not the databa
 for unused rules only (foreign keys from lines and statements answer 23503: "in use, end it
 instead"). Approved statements never change: lines keep their rule ids and rates.
 
+### Migrated: lead pipeline (issue #108, `drizzle/0059_lead_pipeline.sql`)
+
+Journal idx 55, tag `0059_lead_pipeline` (`when` 1796752000000, after
+`0057_commission_rule_preview`; snapshot `0059_snapshot.json` chained after `0057_snapshot.json`;
+0058 is unused).
+Drizzle-visible: the audit action list (0057's plus `lead.created`, `lead.moved`,
+`lead.list_viewed`), `lead.note` (text, NULL) and `lead_note_check` (NULL, or 1..1000 characters
+after `btrim`; 23514). Hand-written: `GRANT UPDATE (note) ON lead TO iem_app` (the 0051
+`lead_update` policy covers it: owner, branch manager, sales of the lead's branch).
+`app_audit_action_category` is unchanged (lead entries are not restricted). No policy, function,
+trigger or index change: the 0051 indexes cover the board's filters. Rollback
+`drizzle/down/0059_lead_pipeline.sql` refuses while `audit_log` holds a `lead.*` entry or any lead
+has a note, then revokes the grant, drops the check and the column and restores 0057's action list
+verbatim. Rolling back 0057 or older in a test rolls 0059 back first (`ROLLBACK_0059` in
+`tests/db/rollback-0059.ts`; `ROLLBACK_0057` runs it first, so `ROLLBACK_0055` does too). Tested
+in `tests/db/lead-pipeline.test.ts` (note check, grant, audit actions, can() against the lead
+policies for all six roles, rollback).
+
+**Permission resource `leads`** (`src/lib/permissions/map.ts`, roles.md): read owner `all`,
+branch manager, accountant and sales `branch`; write owner `all`, branch manager and sales
+`branch`; HR and teachers none. Same as `lead_read` (`app_can_see_student_records`) and
+`lead_insert` / `lead_update` / `app_lead_*` (`app_can_write_student_records`).
+`STAFF_SECTION_PERMISSIONS.leads = { action: "read", resource: "leads" }`, so `/staff/leads` (the
+placeholder until the page ships) refuses HR and teachers with an audited 403.
+
+**Audit** (entity type `student`, entity id = the lead's student id, `branchId` = the lead's
+branch; never names, phones or note text; keys avoid "lead" and "note", which the sanitiser drops):
+
+| Action | Metadata |
+|---|---|
+| `lead.created` | `stage` (`enquiry`), `sourceId` \| null, `assignedUserId` \| null, `followUpSet`, `memoSet` (a note was given) |
+| `lead.moved` | `eventId` (the `lead_stage_event` row), `fromStage`, `toStage`, `lostReason` \| null, `automatic` (markLeadEnrolled), `memoSet`, `followUpChanged` |
+| `lead.list_viewed` | `rows` (count shown), `view` `board` \| `list`, `filtered`; entity and branch as `student.list_viewed` (the branch listed, or the tenant for several) |
+
+**Contract for the #108 service** (`src/features/leads/service.ts`, slice D, built next; same
+shape as `src/features/students/service.ts`). Deps `{ tx, request?, now? }` like `StudentDeps`;
+results are `Result<T>`; `authorize()` before parsing and again on the re-read row. A database
+error aborts the transaction: catch it, map it, return the failure.
+
+`createLead(deps, ctx, raw): Result<{ studentId }>` (AC1)
+- Input (zod, strict): `studentFullName` (person name); `guardian { fullName (person name), phone
+  (required phone), relationship (GUARDIAN_RELATIONSHIPS, optional: blank saved as "other",
+  defaults row 149) }`; `branchId` uuid; `leadSourceId` uuid, **required** (defaults row 150);
+  `learningGoal` optional text <= 500 → `student.learning_goal`; `note` optional, trimmed, empty →
+  NULL, <= 1000 → `lead.note`; `nextFollowUpDate` optional ISO date from today to today + 365 in the
+  tenant zone (`tenantToday`); `overrideDuplicate` boolean, default false. No date of birth or
+  school (minors' data kept minimal).
+- Steps: `authorize(write, leads, null)`, then `authorize(write, leads, branchId)`. Duplicate check
+  via `app_import_match_students(phone)` + `compareNames` (same name → likely, similar → possible);
+  without the override → `leads.possible_duplicate` with `meta { match, studentCode, branchId,
+  studentId (only when the matched student is at one of the user's branches) }`. Insert the student
+  and parent through a helper refactored out of `createStudent` in
+  `src/features/students/service.ts`, `insertStudentWithParent(deps, ctx, input, { duplicateLevel })`,
+  with no behaviour change for #33: an existing parent phone is reused and linked (row 38),
+  `student.created` and `student.guardian_linked` are still written, `student.status` stays the
+  default `lead`, `student.lead_source` stays NULL, no consent is recorded. Then `INSERT INTO lead
+  (tenant_id, student_id, branch_id, assigned_user_id, lead_source_id, next_follow_up_date, note)`
+  with `assigned_user_id = ctx.userId` for sales and NULL otherwise (defaults row 151; #109 adds
+  assignment), stage left to the default `enquiry`. Audit `lead.created`.
+- Errors: `validation.invalid`, `auth.forbidden`, `leads.possible_duplicate` (status per ADR 0007),
+  `leads.source_retired` (23514 `lead_source_retired`), `leads.follow_up_in_past`,
+  `leads.follow_up_too_far`, `conflict.stale` (23505 `guardian_tenant_phone_key` /
+  `student_tenant_code_key`, as `createStudent`). One `withTenant` transaction as `iem_app`: the
+  student, guardian and link inserts pass the 0018 policies (owner, branch manager, sales of the
+  branch), the lead insert passes `lead_insert`, and `lead_created_event` writes the `created`
+  history row. The accountant is refused by the database as well; HR and teachers see nothing.
+
+`moveLead(deps, ctx, raw): Result<{ eventId, version }>` (AC2, AC3)
+- Input: `studentId` uuid; `version` int >= 1; `toStage` (LEAD_STAGES); `lostReason`
+  (LEAD_LOST_REASONS) nullable; `note` optional <= 1000 (goes on the history row);
+  `nextFollowUpDate` undefined = unchanged, null = clear, a date = same range as above.
+- Steps, in this order: re-read the lead under row security (missing → `not_found`);
+  `authorize(write, leads, lead.branchId)` (accountant 403); version mismatch → `conflict.stale`;
+  `toStage = enrolled` → `leads.enrolled_automatic` (only an enrolment moves a lead there); the
+  target stage must be enabled by `leads.placement_test_stage` / `leads.trial_stages`, else
+  `leads.stage_not_used` (moving **out of** a disabled stage is allowed); same stage →
+  `leads.stage_unchanged`; `lost` needs a reason (field error on `lostReason`:
+  `leads.lost_reason_required`) and a reason on another stage is `validation.invalid`; moving out
+  of `enrolled` while the student has an active enrolment → `leads.has_active_enrolment`. Then
+  `select app_lead_move(studentId, toStage, lostReason, note)`; if `nextFollowUpDate` was given,
+  `UPDATE lead SET next_follow_up_date`. Audit `lead.moved`.
+- Database errors: P0002 → `not_found`; 42501 → `auth.forbidden`; 23514 `lead_lost_reason_check`
+  → `leads.lost_reason_required`; 23514 `lead_stage_unchanged` → `leads.stage_unchanged`; 23514
+  `lead_enrolled_needs_enrolment` → `internal`.
+
+`markLeadEnrolled(deps, ctx, studentId): Promise<{ moved }>` (AC4, called by slice A)
+- Called by `createEnrolment` (`src/features/enrolments/service.ts`) right after the student's
+  status update and before the `enrolment.created` audit, in the same transaction. Not a trigger.
+  No `authorize()` (the caller passed `enrolments.write`; the database checks again). No lead row,
+  or already `enrolled` → `{ moved: false }`. Otherwise `app_lead_move(studentId, 'enrolled', null,
+  null)` (clears a lost reason) and audit `lead.moved` with `automatic: true`. Lock order: student,
+  then lead (`moveLead` never locks the student). Errors are not caught: the enrolment rolls back.
+- Not called by the Excel enrolment import in #108 (defaults row 147: a follow-up issue, because
+  an import undo would leave the lead `enrolled`). Transfers need nothing (a branch transfer already
+  moves the lead with the student, #122).
+
+Reads (one statement each, under row security; the accountant included):
+- `listLeads(tx, ctx, params): { items, total, page }`, 50 per page, `stage_changed_at` desc.
+- `getLeadBoard(tx, ctx, params): { columns: [{ stage, enabled, count, items }] }`: columns follow
+  `LEAD_STAGES` filtered by the settings; a disabled stage's column shows only while it holds leads
+  (no moves into it); open columns show at most 200 cards with a "see list" link; `enrolled` and
+  `lost` show the last 30 days by `stage_changed_at`.
+- params: `branchId?` (must be in `ctx.branchIds`, else 403; otherwise the branch switcher's scope
+  as on the students page); `assigned?` uuid \| `"unassigned"` \| `"me"`; `sourceId?`;
+  `followUp?` `"overdue"` \| `"today"` \| `"next_7_days"` \| `"not_set"` (tenant zone); list only:
+  `stage?`, `page`.
+- `LeadRow`: `studentId`, `studentCode`, `studentFullName`, `guardianFullName` \| null,
+  `guardianPhone` \| null (primary parent), `branchId`, `stage`, `lostReason` \| null, `source {
+  id, systemKey | null, name | null } | null` (label = `name ?? t("leads.sources." + systemKey)`),
+  `assignedUser { id, fullName } | null`, `nextFollowUpDate` \| null, `stageChangedAt` (UTC ISO),
+  `createdAt`, `version`, `isOwn` (`assigned_user_id = ctx.userId`, AC5).
+- `getLeadFormOptions(tx, ctx)`: the allowed branches, active sources by `sort_order`, enabled
+  stages, salespeople for the filter (users `app_lead_assignee_ok` accepts at the visible branches,
+  plus "unassigned").
+- `getLeadHistory(tx, studentId)` for the lead history section of the student profile (slice A
+  page, AC4): events `{ id, kind, fromStage, toStage, lostReason, fromUser, toUser, byUser { id,
+  fullName } | null, note, occurredAt }`; row security returns `[]` to roles that do not see leads.
+
+Pages and actions:
+- `src/app/staff/leads/page.tsx`: board by default, `?view=list`. `const session = await
+  requireStaff()` first, then `checkPageAccess(session, "read", "leads", params.branchId)`. One
+  `lead.list_viewed` per load. The page replaces the `/staff/[section]` placeholder for `leads`.
+- Lead form at `/staff/leads/new` (or a dialog) with a write check; the Add button only when
+  `can(session, "write", "leads")`. Reuse `lookupParentPhoneAction` for the sibling hint.
+- `src/app/staff/leads/actions.ts` (`"use server"`): `createLeadAction`, `moveLeadAction` through
+  the `run()` pattern: `handleStaffAction` → `await requireStaff()` → `withTenant` → service.
+- Move dialog on a card: stage select, reason when lost, note, follow-up date; drag and drop is
+  optional on desktop. At 375 px the board is a stage tab strip showing one column at a time. The
+  accountant gets no add or move controls. A card opens `/staff/students/[id]`, which gets the lead
+  history section.
+- Error codes (`src/lib/errors.ts` + `messages/vi.json`): `leads.possible_duplicate`,
+  `leads.source_retired`, `leads.follow_up_in_past`, `leads.follow_up_too_far`,
+  `leads.enrolled_automatic`, `leads.stage_not_used`, `leads.stage_unchanged`,
+  `leads.lost_reason_required`, `leads.has_active_enrolment`.
+
+Isolation (AC6, AC7): another tenant's or an unheld branch's lead id is hidden by row security →
+`not_found` (P0002 from the functions → `not_found`). A request naming an unheld branch → 403
+`auth.forbidden` with one `permission.denied` entry. `/staff/leads` is walked by
+`tests/e2e/isolation-pages.spec.ts` through the section permission. Server actions are not walked
+by the route isolation suite, so the service gets isolation tests in `tests/db/lead-service.test.ts`
+(other tenant's ids → `not_found`; unheld branch → `auth.forbidden` and one `permission.denied`;
+each with an own-branch control).
 
 ### Migrated: students who left a branch (issue #167 QA, `drizzle/0060_student_former_branch.sql`)
+
+Journal idx 56, tag `0060_student_former_branch` (`when` 1796753000000, after `0059_lead_pipeline`;
+snapshot `0060_snapshot.json` chained after `0059_snapshot.json`). Rolled back before 0059: test
+helpers run `DOWN_0060` first (`tests/db/rollback-0059.ts`).
 
 **Problem.** A branch transfer moves `student.branch_id` to the new branch; the old enrolment, its
 refunds, pauses and its `out` `transfer_amount` row stay at the old branch. `student` is visible
@@ -4114,7 +4261,7 @@ never affected (the new enrolment and the student are both at the new branch).
 
 **Decision.** Per the rule above (a fact needed at a second branch is stored on a row of that
 branch): `student_former_branch` keeps, at the branch left, the student's **code and full name as
-on leaving** and nothing else (defaults row 146, an owner question: name or code only).
+on leaving** and nothing else (defaults row 152, an owner question: name or code only).
 
 - Written only by `app_student_former_branch_track()` (SECURITY DEFINER, pinned `search_path`, no
   EXECUTE for anyone), fired `AFTER UPDATE OF branch_id ON student` when the branch changes, in the

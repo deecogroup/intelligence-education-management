@@ -40,6 +40,7 @@ import {
 import { getTenantSetting } from "@/lib/settings/read";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
 import { tenantToday } from "@/features/students/service";
+import { markLeadEnrolled } from "@/features/leads/service";
 
 export type EnrolmentDeps = {
   tx: Tx;
@@ -441,6 +442,9 @@ export async function createEnrolment(
       .set({ status: "enrolled", leavingReason: null, leavingNote: null })
       .where(eq(student.id, s.id));
   }
+  // The student's lead (if any) moves to "enrolled" in the same transaction, with its history
+  // row (issue #108 AC4). The student is locked above; the lead is locked inside.
+  await markLeadEnrolled({ tx, request: deps.request, now: deps.now }, s.id);
   await writeAudit(tx, {
     action: "enrolment.created",
     entityType: "enrolment",

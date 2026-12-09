@@ -36,7 +36,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "settings" | "center_rules" | "pauses" | "finance_reports" | "commission_rules" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "settings" | "center_rules" | "pauses" | "finance_reports" | "commission_rules" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -50,7 +50,8 @@ export const SHELL_BASE: Record<ShellKind, string> = {
 export const NAV: Record<ShellKind, NavItem[]> = {
   staff: [
     { segment: "", labelKey: "dashboard", icon: LayoutDashboardIcon },
-    { segment: "leads", labelKey: "leads", icon: UserPlusIcon },
+    // Lead pipeline (issue #108): the student-records roles; HR and teachers never see it.
+    { segment: "leads", labelKey: "leads", icon: UserPlusIcon, requires: { action: "read", resource: "leads" } },
     { segment: "students", labelKey: "students", icon: UsersIcon },
     { segment: "enrolments", labelKey: "enrolments", icon: ClipboardListIcon },
     { segment: "courses", labelKey: "courses", icon: LibraryIcon },

@@ -288,3 +288,39 @@ describe("enrolment.transferred lead flags (issue #122)", () => {
     expect(validateAuditMetadata("enrolment.transferred", { ...input, enquiryMoved: "yes" }).dropped).toEqual(["enquiryMoved"]);
   });
 });
+
+describe("lead pipeline metadata (issue #108)", () => {
+  const id = "3f2a1c4e-0000-4000-8000-000000000001";
+
+  it("keeps lead.created, lead.moved and lead.list_viewed through both layers", async () => {
+    const { sanitizeAuditMetadata } = await import("./sanitize");
+    const cases = [
+      ["lead.created", { stage: "enquiry", sourceId: id, assignedUserId: null, followUpSet: true, memoSet: false }],
+      [
+        "lead.moved",
+        { eventId: id, fromStage: "enquiry", toStage: "lost", lostReason: "price", automatic: false, memoSet: true, followUpChanged: false },
+      ],
+      ["lead.moved", { eventId: id, fromStage: "trial", toStage: "enrolled", lostReason: null, automatic: true, memoSet: false, followUpChanged: false }],
+      ["lead.list_viewed", { rows: 12, view: "board", filtered: false }],
+    ] as const;
+    for (const [action, input] of cases) {
+      const v = validateAuditMetadata(action, input);
+      expect(v, action).toEqual({ data: input, dropped: [] });
+      expect(sanitizeAuditMetadata(v.data), action).toEqual({ data: input, dropped: [] });
+    }
+  });
+
+  it("drops names, phones, the note text and unknown stages or reasons", () => {
+    const r = validateAuditMetadata("lead.created", {
+      stage: "won",
+      studentFullName: "Nguyễn Văn An",
+      guardianPhone: "0901234567",
+      note: "Gọi lại sau",
+      memoSet: true,
+    });
+    expect(r.data).toEqual({ memoSet: true });
+    expect(r.dropped.sort()).toEqual(["guardianPhone", "note", "stage", "studentFullName"]);
+    expect(validateAuditMetadata("lead.moved", { lostReason: "too_far" }).dropped).toEqual(["lostReason"]);
+    expect(validateAuditMetadata("lead.list_viewed", { view: "table" }).dropped).toEqual(["view"]);
+  });
+});

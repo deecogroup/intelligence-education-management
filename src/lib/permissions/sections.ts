@@ -7,7 +7,8 @@ export type SectionPermission = { action: PermissionAction; resource: Permission
 
 export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   "": null,
-  leads: null,
+  // Lead pipeline (issue #108): the student-records roles; HR and teachers are refused (403).
+  leads: { action: "read", resource: "leads" },
   students: { action: "read", resource: "students" },
   enrolments: { action: "read", resource: "enrolments" },
   courses: { action: "read", resource: "courses" },
