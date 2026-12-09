@@ -16,7 +16,7 @@ import { can } from "@/lib/permissions";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0059 } from "./rollback-0059";
 import { DOWN_0061, UP_0061 } from "./rollback-0061";
-import { CLEAR_0069, DOWN_0069 } from "./rollback-0069";
+import { REAPPLY_0068, ROLLBACK_0068 } from "./rollback-0068";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -165,6 +165,7 @@ describe("rollback of 0061 (drizzle/down/0061_lead_assigned_audit.sql)", () => {
       await tx.unsafe(CLEAR);
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', 'lead.assigned', 'student', ${seedLead(B1)})`;
+      await tx.unsafe(ROLLBACK_0068); // newest first, as `pnpm db:rollback` would: 0069, 0068, then 0061 (0067, 0064 and 0063 leave the audit action list alone)
       await tx.unsafe(DOWN_0061);
       return "ran";
     });
@@ -174,9 +175,8 @@ describe("rollback of 0061 (drizzle/down/0061_lead_assigned_audit.sql)", () => {
   it("restores 0060's (= 0059's) action list, and the up file restores 0061's", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(CLEAR);
-      await tx.unsafe(CLEAR_0069); // newest first, as `pnpm db:rollback` would: 0069 (a later action list), then 0061
-      await tx.unsafe(DOWN_0069);
       const before = await actions(tx);
+      await tx.unsafe(ROLLBACK_0068); // newest first, as `pnpm db:rollback` would: 0069, 0068, then 0061 (0067, 0064 and 0063 leave the audit action list alone)
       await tx.unsafe(DOWN_0061);
       const down = await actions(tx);
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`); // reach the CHECK, not the tenant policy
@@ -186,6 +186,7 @@ describe("rollback of 0061 (drizzle/down/0061_lead_assigned_audit.sql)", () => {
         .then(() => "inserted")
         .catch((e: { constraint_name?: string }) => e.constraint_name);
       await tx.unsafe(UP_0061);
+      await tx.unsafe(REAPPLY_0068); // 0068, then 0069
       return { before, down, refused, up: await actions(tx) };
     });
     if (out instanceof Error) throw out;

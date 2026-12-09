@@ -433,6 +433,13 @@
       "idx": 61,
       "version": "7",
       "when": 1796764000000,
+      "tag": "0068_renewal_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796765000000,
       "tag": "0069_commission_statements",
       "breakpoints": true
     }

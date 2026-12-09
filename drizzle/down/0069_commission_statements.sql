@@ -2,8 +2,8 @@
 -- Refuses while audit_log holds a commission_statement.* entry (audit history is never deleted or
 -- rewritten; remove them by hand, an owner decision, first). Then restores 0055's
 -- commission_statement_guard (no stale-tier check on approval) and commission_line_guard (no
--- FOR SHARE on the statements), 0057's app_audit_action_category
--- and 0061's audit action list (0063, 0064 and 0067 do not touch audit_log), verbatim, and drops the build
+-- FOR SHARE on the statements), 0068's app_audit_action_category
+-- and 0068's audit action list (0068 is the migration before this one), verbatim, and drops the build
 -- function and the three indexes. Statements, their approval and the lines filed on them stay as
 -- they are: commission history is not rewritten.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
@@ -120,7 +120,7 @@ BEGIN
 END
 $$;
 
--- 0057's definition, verbatim.
+-- 0068's definition, verbatim.
 CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
   LANGUAGE sql IMMUTABLE PARALLEL SAFE
   AS $$ SELECT CASE
@@ -128,7 +128,10 @@ CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
                              'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported',
                              'registration_form.printed', 'refund.requested', 'refund.approved',
                              'refund.rejected', 'enrolment.transferred', 'follow_up_task.created',
-                             'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override')
+                             'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override',
+                             'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed',
+                             'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened',
+                             'renewal.closed', 'renewal.contacted', 'renewal.updated')
              THEN 'tuition'
            WHEN p_action IN ('commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted')
              THEN 'commission'
@@ -138,6 +141,6 @@ DROP INDEX IF EXISTS "commission_line_tenant_unfiled_idx";
 DROP INDEX IF EXISTS "commission_statement_tenant_branch_month_idx";
 DROP INDEX IF EXISTS "commission_statement_tenant_draft_month_idx";
 
--- 0061's action list, verbatim (0067 is the migration before this one; 0063, 0064 and 0067 do not touch audit_log).
+-- 0068's action list, verbatim (0068 is the migration before this one).
 ALTER TABLE "audit_log" DROP CONSTRAINT IF EXISTS "audit_log_action_check";
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned'));
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated'));

@@ -55,6 +55,7 @@ export const ERROR_CODES = [
   "enrolments.price_required",
   "enrolments.already_enrolled",
   "enrolments.overdue_blocked",
+  "enrolments.overdue_setting_invalid",
   // Teacher profiles (#36)
   "teachers.user_taken",
   "teachers.branch_in_use",
@@ -137,6 +138,7 @@ export const ERROR_CODES = [
   "import.check_first",
   "import.check_changed",
   "import.overdue_blocked",
+  "import.overdue_setting_invalid",
   "import.no_mapping",
   "import.file_missing",
   "import.file_changed",
@@ -257,6 +259,17 @@ export const ERROR_CODES = [
   "leads.assignee_not_eligible",
   "leads.assignee_unchanged",
   "leads.no_active_sales",
+  // Renewal list and rules (#127)
+  "renewals.not_open",
+  "renewals.closed",
+  "renewals.lost_reason_required",
+  "renewals.lost_note_required",
+  "renewals.contact_in_future",
+  "renewals.renewing_enrolment_invalid",
+  "renewals.next_course_not_offered",
+  "renewals.salesperson_not_eligible",
+  "renewals.rule_trigger_required",
+  "renewals.course_not_offered",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -310,6 +323,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "enrolments.price_required": 422,
   "enrolments.already_enrolled": 409,
   "enrolments.overdue_blocked": 409,
+  "enrolments.overdue_setting_invalid": 409,
   "teachers.user_taken": 409,
   "teachers.branch_in_use": 409,
   "teachers.link_needs_all_branches": 422,
@@ -383,6 +397,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "import.check_first": 409,
   "import.check_changed": 409,
   "import.overdue_blocked": 409,
+  "import.overdue_setting_invalid": 409,
   "import.no_mapping": 409,
   "import.file_missing": 409,
   "import.file_changed": 409,
@@ -493,6 +508,16 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "leads.assignee_not_eligible": 422,
   "leads.assignee_unchanged": 409,
   "leads.no_active_sales": 422,
+  "renewals.not_open": 409,
+  "renewals.closed": 409,
+  "renewals.lost_reason_required": 422,
+  "renewals.lost_note_required": 422,
+  "renewals.contact_in_future": 422,
+  "renewals.renewing_enrolment_invalid": 422,
+  "renewals.next_course_not_offered": 422,
+  "renewals.salesperson_not_eligible": 422,
+  "renewals.rule_trigger_required": 422,
+  "renewals.course_not_offered": 422,
 };
 
 export type AppError = {

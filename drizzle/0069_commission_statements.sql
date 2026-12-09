@@ -2,16 +2,16 @@ ALTER TABLE "audit_log" DROP CONSTRAINT "audit_log_action_check";--> statement-b
 CREATE INDEX "commission_line_tenant_unfiled_idx" ON "commission_line" USING btree ("tenant_id","branch_id","sales_user_id","earned_on") WHERE "commission_line"."statement_id" is null;--> statement-breakpoint
 CREATE INDEX "commission_statement_tenant_branch_month_idx" ON "commission_statement" USING btree ("tenant_id","branch_id","period_month");--> statement-breakpoint
 CREATE INDEX "commission_statement_tenant_draft_month_idx" ON "commission_statement" USING btree ("tenant_id","period_month") WHERE "commission_statement"."status" = 'draft';--> statement-breakpoint
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported'));--> statement-breakpoint
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported'));--> statement-breakpoint
 -- ===== #153 hand-written part ==================================================================
 -- Monthly commission statements: build, approve, lock (issue #153; defaults rows 9, 34, 140, 145,
--- 166, 170-173). Above: generated by drizzle-kit from src/db/schema.ts (the audit action list with
+-- 166, 174-177). Above: generated by drizzle-kit from src/db/schema.ts (the audit action list with
 -- the four commission_statement actions, the unfiled-lines index on commission_line and two
--- indexes on commission_statement). Below: hand-written. Journal idx 61 (`when` 1796764000000),
--- after 0067_student_branch_move (snapshot chained after 0067's; the audit list is 0061's
--- plus the commission_statement family: 0063, 0064 and 0067 do not touch audit_log). Rollback:
--- drizzle/down/0069_commission_statements.sql (refuses while audit_log holds a
--- commission_statement.* entry; restores 0061's audit list, 0057's app_audit_action_category and
+-- indexes on commission_statement). Below: hand-written. Journal idx 62 (`when` 1796765000000),
+-- after 0068_renewal_audit (snapshot chained after 0068's; the audit action list and
+-- app_audit_action_category are 0068's plus the commission_statement family: the union of both).
+-- Rollback: drizzle/down/0069_commission_statements.sql (refuses while audit_log holds a
+-- commission_statement.* entry; restores 0068's audit list, 0068's app_audit_action_category and
 -- 0055's commission_statement_guard and commission_line_guard verbatim, drops the build function
 -- and the three indexes; statements and the lines filed on them stay). architecture.md §4 "Migrated: commission
 -- statements (#153)".
@@ -25,8 +25,8 @@ ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_lo
 -- No table or column changes.
 
 -- ===== 1. Restricted audit actions =============================================================
--- Mirrors AUDIT_RESTRICTED_ACTIONS (src/lib/audit/actions.ts): 0057's list plus the statement
--- family. Every entry's branch is the statement's branch, so app_can_read_audit_category (0034)
+-- Mirrors AUDIT_RESTRICTED_ACTIONS (src/lib/audit/actions.ts): 0068's definition (0057's plus the
+-- renewal actions in `tuition`) plus the statement family in `commission`. Every entry's branch is the statement's branch, so app_can_read_audit_category (0034)
 -- lets the owner, branch managers and accountants of that branch read them; sales (even about
 -- their own statement), HR, teachers, the portal and jobs never.
 CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
@@ -36,7 +36,10 @@ CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
                              'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported',
                              'registration_form.printed', 'refund.requested', 'refund.approved',
                              'refund.rejected', 'enrolment.transferred', 'follow_up_task.created',
-                             'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override')
+                             'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override',
+                             'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed',
+                             'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened',
+                             'renewal.closed', 'renewal.contacted', 'renewal.updated')
              THEN 'tuition'
            WHEN p_action IN ('commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted',
                              'commission_statement.built', 'commission_statement.discarded',
@@ -187,7 +190,7 @@ END
 $$;
 --> statement-breakpoint
 
--- ===== 4. Building a month's statements (#153 AC1; defaults rows 145, 170-172) =================
+-- ===== 4. Building a month's statements (#153 AC1; defaults rows 145, 174-176) =================
 -- Builds or rebuilds the draft statements of one branch for one month, as the caller (INVOKER: the
 -- row policies of commission_statement and commission_line apply; nothing is read or written that
 -- the caller could not read or write itself):
@@ -202,17 +205,17 @@ $$;
 --    an unfiled line of the branch earned before the month whose salesperson has no statement of
 --    the line's month at the branch. That month was never built for them (or a line came in after
 --    its last build and before its approval): build and approve it first, oldest first, so its
---    revenue counts toward its own tier and not this month's (row 171).
+--    revenue counts toward its own tier and not this month's (row 175).
 -- 2. Creates a draft for every salesperson with a line to file (below) at the branch. A
 --    salesperson whose statement of the month is already approved gets none: their unfiled lines
---    wait for the next month's statement (row 166, row 171).
+--    wait for the next month's statement (row 166, row 175).
 -- 3. Locks every draft of the branch and month (FOR UPDATE, in salesperson order: two builds of the
 --    same month run one after the other), files each salesperson's lines to file on their draft,
 --    and works out the tier bonus again from the statement's revenue (sum of base_vnd of every
---    line on it, row 170) with app_commission_tier_bonus, bumping version.
+--    line on it, row 174) with app_commission_tier_bonus, bumping version.
 -- A line to file: unfiled, of the branch, earned in the month, or earned in an earlier month for
 -- which the salesperson has a statement at the branch (after step 1 an approved one: a late void,
--- refund or back-dated payment of a month already approved, row 171). The same condition in the
+-- refund or back-dated payment of a month already approved, row 175). The same condition in the
 -- insert and the update keeps a line that slips in between step 1 and step 3 (a back-dated
 -- payment of a skipped month) unfiled rather than on this month's statement.
 -- Returns one row per draft of the branch and month (also drafts that gained nothing), ordered by

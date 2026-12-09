@@ -117,6 +117,11 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `courseActive` | Đang mở | | Course status: open for new enrolments and classes. |
 | `courseRetired` | Ngừng mở | Đã xóa, ngưng | Course status: kept for history, hidden from new enrolments and classes. |
 | `renewal` | Gia hạn ⚠️ | Tái tục, tái đăng ký | Q6. |
+| `renewalRule` | Quy tắc gia hạn | | Per course and branch: when an enrolment becomes due for renewal (issue #127). |
+| `renewalContact` | Ghi nhận liên hệ | Ghi liên hệ, Ghi lại liên hệ | Action that records a call or message to the family about a renewal. Same "Ghi nhận" verb as payments. |
+| `renewalLostReason` | Lý do không gia hạn | | Required when a renewal is marked "Không gia hạn". Uses the leaving reasons list above (Học xong, Chuyển nơi ở, Không hài lòng, Học phí, Lịch học không phù hợp, Khác); "Khác" needs a note. Tenant setting. |
+| `renewalLinkEnrolment` | Chọn ghi danh mới | Gắn ghi danh | Pick the student's new enrolment, which marks the renewal as renewed. |
+| `renewalStatus` | Đang theo dõi / Đến hạn gia hạn / Đã nhắc / Đã gia hạn / Không gia hạn / Đã đóng | | Renewal list statuses. "Đang theo dõi" is the filter for all open ones (due and reminded). "Đã đóng" = the enrolment was cancelled or transferred. Reminders are shown as the follow-up task ("Việc cần làm"), never "Việc nhắc". |
 | `pause` | Bảo lưu | Tạm dừng, tạm nghỉ | |
 | `pausePeriod` | Đợt bảo lưu | Kỳ bảo lưu, lần bảo lưu | One date range of a pause on an enrolment (issue #123). Phases: Sắp bắt đầu, Đang bảo lưu, Đã kết thúc, Đã hủy. |
 | `plannedEnd` | Ngày kết thúc dự kiến | | End date of a course sold by months after pauses move it (issue #123). |

@@ -1,15 +1,15 @@
 // Monthly commission statements (issue #153, slice D; architecture.md "Migrated: commission statements";
-// defaults rows 9, 34, 145, 166, 167, 170-173). Rules:
+// defaults rows 9, 34, 145, 166, 167, 174-177). Rules:
 // - Who: the owner, branch managers and accountants read the statements of their branches, drafts
 //   included; sales only their own approved ones (a draft, someone else's or a missing id is `not_found`,
 //   never 403 with details). Build and discard: owner and accountant of the branch. Approval: the owner
-//   only, and only once the month has ended in the center's time zone (row 172). HR and teachers get 403
+//   only, and only once the month has ended in the center's time zone (row 176). HR and teachers get 403
 //   (ForbiddenError, audited by the entry point) before anything is looked up.
 // - The database does the work (do not re-implement it here): app_commission_build_statements builds
 //   and rebuilds, the commission_statement guard stamps the approval, refuses a stale tier bonus and
 //   locks an approved statement. Every read and write runs in the caller's own transaction.
 // - The total is never stored: sum of the lines' amount_vnd + tier_bonus_vnd, computed in one query. It
-//   may be negative (row 171).
+//   may be negative (row 175).
 import { sql, type SQL } from "drizzle-orm";
 import { tenant, type Tx } from "@/db";
 import type { CommissionLineItem } from "@/features/commission/service";
@@ -68,7 +68,7 @@ export type CommissionStatementSummary = {
 };
 
 export type CommissionStatementLine = CommissionLineItem & {
-  /** Earned before the statement's month: a late line carried over (row 171). */
+  /** Earned before the statement's month: a late line carried over (row 175). */
   carriedOver: boolean;
 };
 

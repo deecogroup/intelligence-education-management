@@ -4,10 +4,11 @@
  * rolled back first, as `pnpm db:rollback` would (newest first). Its down script refuses while
  * lead.assigned entries exist, so they are cleared first (owner role, inside the test's
  * rolled-back transaction). Four later migrations come after it and are rolled back before it,
- * newest first: 0069 (commission statements, #153), 0067 (a student changes branch only by a
- * transfer, #273), 0064 (commission reversal fix, #264) and 0063 (renewals, #115): ROLLBACK_0061 runs ROLLBACK_0063 (tests/db/rollback-0063.ts),
- * which runs ROLLBACK_0064 (0069, 0067, then 0064) first. REAPPLY_0061 re-applies 0061, 0063,
- * 0064, 0067, then 0069. DOWN_0061 and UP_0061 are 0061's own files only.
+ * newest first: 0069 (commission statements, #153), 0068 (renewal audit actions, #127), 0067 (a student changes branch only by a
+ * transfer, #273), 0064 (commission reversal fix, #264) and 0063 (renewals, #115): ROLLBACK_0061
+ * runs ROLLBACK_0063 (tests/db/rollback-0063.ts), which runs ROLLBACK_0064 (0069, 0068, 0067, then 0064)
+ * first. REAPPLY_0061 re-applies 0061, 0063, 0064, 0067, 0068, then 0069. DOWN_0061 and UP_0061 are
+ * 0061's own files only.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -22,7 +23,7 @@ export const CLEAR_0061 = [
 ].join("\n");
 export const DOWN_0061 = readFileSync(path.join(DIR, "down", "0061_lead_assigned_audit.sql"), "utf8");
 export const UP_0061 = readFileSync(path.join(DIR, "0061_lead_assigned_audit.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0069, 0067, 0064, 0063, then 0061 (entries cleared). */
+/** Newest first: 0069, 0068, 0067, 0064, 0063, then 0061 (entries cleared). */
 export const ROLLBACK_0061 = `${ROLLBACK_0063}\n${CLEAR_0061}\n${DOWN_0061}`;
-/** Back after ROLLBACK_0061: 0061, 0063, 0064, 0067, then 0069. */
+/** Back after ROLLBACK_0061: 0061, 0063, 0064, 0067, 0068, then 0069. */
 export const REAPPLY_0061 = `${UP_0061}\n${REAPPLY_0063}`;

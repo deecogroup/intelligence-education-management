@@ -13,3 +13,14 @@ by hand, then run the rollback again. The refusal message names what is in the w
   `audit_log` holds entries of the actions 0050 added. This is intended, not a bug.
 - Earlier migrations that refuse while data exists are listed with each migration in
   `docs/specs/architecture.md` ("The rollback refuses while ...").
+
+## The migration role must be named `iem_owner`
+
+The overdue enrolment guard (`enrolment_overdue_guard`, 0056, ADR 0003) lets the transfer
+definer `app_transfer_enrolment` through by testing `current_user = 'iem_owner'`; the seed and
+maintenance scripts rely on it too. If the migration role is ever renamed (a different role name
+in `DATABASE_OWNER_URL`, a restore into a cluster with another owner), the bypass stops matching
+and the guard checks the transfer like any other insert. Transfers of a student with overdue
+tuition by the owner or a branch manager then fail with `enrolment_overdue_block`. This fails
+closed (nothing is enrolled by mistake), but it is a breakage: keep the role name `iem_owner`, or
+change the guard in a new migration together with the rename.

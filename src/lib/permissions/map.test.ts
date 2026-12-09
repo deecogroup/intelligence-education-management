@@ -278,6 +278,29 @@ describe("other resources", () => {
     expect(permissionScope(ctx("sales"), "write", "lead_assignment")).toBe("own");
   });
 
+  it("renewals (issue #127): office roles read, the accountant does not write, rules and reopening are the managers', HR and teachers nothing", () => {
+    expect(allowed("renewals", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("renewals", "write")).toEqual(["owner", "branch_manager", "sales"]);
+    expect(allowed("renewal_rules", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("renewal_rules", "write")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("renewal_management", "read")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("renewal_management", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of STAFF_ROLES) {
+      for (const resource of ["renewals", "renewal_rules", "renewal_management"] as const) {
+        // Another branch: only the owner, who holds every branch.
+        expect(can(ctx(role), "read", resource, Y), `${role} ${resource} read Y`).toBe(role === "owner");
+        expect(can(ctx(role), "write", resource, Y), `${role} ${resource} write Y`).toBe(role === "owner");
+      }
+    }
+    for (const role of ["hr", "teacher"] as const) {
+      expect(() => authorize(ctx(role), "read", "renewals", X), role).toThrow(ForbiddenError);
+      expect(() => authorize(ctx(role), "read", "renewal_rules", X), role).toThrow(ForbiddenError);
+    }
+    expect(() => authorize(ctx("accountant"), "write", "renewals", X)).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("sales"), "write", "renewal_rules", X)).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("sales"), "write", "renewal_management", X)).toThrow(ForbiddenError);
+  });
+
   it("commission rules (issue #151, defaults row 36): the owner edits, accountants and branch managers read, sales may be allowed by a setting, HR and teachers 403", () => {
     expect(allowed("commission_rules", "write")).toEqual(["owner"]);
     // Sales are in the map's read list; authorizeCommissionRules() then needs `commission.sales_see_rules`.
@@ -293,7 +316,7 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["settings/commission-rules"]).toEqual({ action: "read", resource: "commission_rules" });
   });
 
-  it("commission statements (issue #153, rows 34, 172, 173): read by the commission readers, build and discard by owner and accountant, approval by the owner only", () => {
+  it("commission statements (issue #153, rows 34, 176, 177): read by the commission readers, build and discard by owner and accountant, approval by the owner only", () => {
     expect(allowed("commission_statements", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
     expect(allowed("commission_statements", "write")).toEqual(["owner", "accountant"]);
     expect(allowed("commission_statement_approval", "read")).toEqual(["owner"]);

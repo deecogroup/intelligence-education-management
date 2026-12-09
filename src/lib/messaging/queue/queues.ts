@@ -21,6 +21,14 @@ export const OVERDUE_SYNC_QUEUE = "tuition.overdue_sync";
 export const OVERDUE_SYNC_CRON = "30 0 * * *";
 export const OVERDUE_SYNC_TZ = "Asia/Ho_Chi_Minh";
 /**
+ * Scheduled daily (issue #127): creates due renewals and their follow-up tasks, closes, reopens and
+ * renews them (app_renewal_sync), per active tenant, as the system actor. No job data.
+ */
+export const RENEWAL_SYNC_QUEUE = "renewal.sync";
+/** 00:45 in RENEWAL_SYNC_TZ, after the overdue sync (00:30) so the day has turned over for the center. */
+export const RENEWAL_SYNC_CRON = "45 0 * * *";
+export const RENEWAL_SYNC_TZ = "Asia/Ho_Chi_Minh";
+/**
  * Scheduled every five minutes (issue #117, architecture.md §4 "Migrated: referrals, vouchers,
  * discount requests, targets and commission"): per active tenant, as the system actor, turns
  * pending commission accrual requests (written with payments, voids and refunds) into commission
@@ -59,6 +67,15 @@ export const QUEUES = {
     policy: "singleton",
     // One retry after 5 minutes: a short database outage at 00:30 must not skip the day. The sync
     // is idempotent (a second run changes nothing), so a retry is safe.
+    retryLimit: 1,
+    retryDelay: 300,
+    expireInSeconds: 1800,
+    deleteAfterSeconds: 7 * 24 * 3600,
+  },
+  [RENEWAL_SYNC_QUEUE]: {
+    policy: "singleton",
+    // Like the overdue sync: one retry after 5 minutes. The sync is idempotent (a second run the
+    // same day changes nothing), so a retry is safe.
     retryLimit: 1,
     retryDelay: 300,
     expireInSeconds: 1800,

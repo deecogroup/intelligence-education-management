@@ -402,6 +402,38 @@ export const AUDIT_ACTIONS = [
    * (`eventId`, the lead_stage_event of kind `assignment`).
    */
   "lead.assigned",
+  // Renewals (#127, migration 0068). Entity = the `renewal` (or the `renewal_rule`), branch = its
+  // branch. Metadata: ids, enums, dates, thresholds and flags; never names, phones or note text.
+  // Restricted as `tuition`: its readers (owner, branch manager, accountant and sales of the
+  // branch) are exactly the renewal readers (app_can_read_renewal), so HR and teachers, who read
+  // no renewal, read none of these entries either (defaults rows 23, 42).
+  /** The owner or a branch manager saved a course's renewal rule at one branch (#127 AC1). One entry per branch row. */
+  "renewal_rule.saved",
+  /** The owner or a branch manager removed a course's renewal rule at one branch. Existing renewals stay. */
+  "renewal_rule.deleted",
+  /**
+   * Staff loaded the renewal list (#127 AC3): names of minors with their course. One entry per
+   * load, like lead.list_viewed. Entity = the branch listed, or the tenant for several branches.
+   */
+  "renewal.list_viewed",
+  /** The renewal job opened a renewal for an enrolment that reached its course's rule (#127 AC2). Actor = system. */
+  "renewal.created",
+  /**
+   * A renewal became `renewed` (#127 AC4): matched by the renewal job (`automatic`), or linked by
+   * hand by staff. Renewals marked by the enrolment trigger at save time have no entry of their own
+   * (the enrolment's `enrolment.created` is the record; the row keeps `renewed_at`).
+   */
+  "renewal.renewed",
+  /** Staff marked a renewal lost with a leaving reason (#127 AC4). */
+  "renewal.marked_lost",
+  /** A renewed or lost renewal was opened again: by the owner or a branch manager, or by the job when the renewing enrolment was cancelled (`automatic`). */
+  "renewal.reopened",
+  /** The renewal job closed a renewal whose enrolment was cancelled or transferred away. */
+  "renewal.closed",
+  /** Staff recorded a contact with the family (the renewal's last contact; the note stays on the row). */
+  "renewal.contacted",
+  /** Staff changed a renewal's next course, or the owner or a branch manager its credited salesperson. */
+  "renewal.updated",
   // Commission statements (#153, migration 0069). Entity = the `commission_statement` (export of a
   // month: the `branch`), branch = the statement's branch. Metadata: ids, the month, counts and VND
   // only (totals may be negative). Commission: read by the owner, branch managers and accountants of
@@ -468,6 +500,17 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "commission_rule.created": "commission",
   "commission_rule.ended": "commission",
   "commission_rule.deleted": "commission",
+  // Renewals (migration 0068): the tuition readers are exactly the renewal readers.
+  "renewal_rule.saved": "tuition",
+  "renewal_rule.deleted": "tuition",
+  "renewal.list_viewed": "tuition",
+  "renewal.created": "tuition",
+  "renewal.renewed": "tuition",
+  "renewal.marked_lost": "tuition",
+  "renewal.reopened": "tuition",
+  "renewal.closed": "tuition",
+  "renewal.contacted": "tuition",
+  "renewal.updated": "tuition",
   "commission_statement.built": "commission",
   "commission_statement.discarded": "commission",
   "commission_statement.approved": "commission",
@@ -514,6 +557,8 @@ export const AUDIT_ENTITY_TYPES = [
   "pause",
   "follow_up_task",
   "commission_rule",
+  "renewal",
+  "renewal_rule",
   "commission_statement",
 ] as const;
 

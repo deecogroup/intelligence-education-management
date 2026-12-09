@@ -61,3 +61,30 @@ export function daysInclusive(start: string, end: string): number {
   const ms = Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`);
   return Math.round(ms / 86_400_000) + 1;
 }
+
+const LOCAL_INPUT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
+/** A point in time as the value of `<input type="datetime-local">` (`YYYY-MM-DDTHH:mm`) in `timeZone`. */
+export function toLocalInput(value: Date, timeZone: string): string {
+  const [d, t] = formatDateTime(value, timeZone).split(" ");
+  const [dd, mm, yyyy] = d.split("/");
+  return `${yyyy}-${mm}-${dd}T${t}`;
+}
+
+/** The instant a `datetime-local` value means in `timeZone`; null when the value is not a valid date and time. */
+export function fromLocalInput(value: string, timeZone: string): Date | null {
+  const m = LOCAL_INPUT.exec(value);
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  const wall = Date.UTC(y, mo - 1, d, h, mi);
+  const offsetAt = (instant: number) => {
+    const [dd, tt] = formatDateTime(new Date(instant), timeZone).split(" ");
+    const [day, month, year] = dd.split("/").map(Number);
+    const [hh, mn] = tt.split(":").map(Number);
+    return Date.UTC(year, month - 1, day, hh, mn) - Math.floor(instant / 60000) * 60000;
+  };
+  let instant = wall - offsetAt(wall);
+  instant = wall - offsetAt(instant);
+  const result = new Date(instant);
+  return Number.isNaN(result.getTime()) || toLocalInput(result, timeZone) !== value ? null : result;
+}

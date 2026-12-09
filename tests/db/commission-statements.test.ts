@@ -1,5 +1,5 @@
 // Monthly commission statements (issue #153, drizzle/0069_commission_statements.sql; defaults rows
-// 9, 34, 145, 166, 170-173): app_commission_build_statements (build and rebuild, totals, tier
+// 9, 34, 145, 166, 174-177): app_commission_build_statements (build and rebuild, totals, tier
 // bonus, late lines carried to the next month, refusals), the stale-tier check on approval, the
 // lock after approval, and who reads or writes statements, attacked as the APP role (iem_app).
 // Runs against the seed (scripts/db/seed-data.mts): tenant A, the branch manager works at branch 1,
@@ -314,7 +314,7 @@ describe("app_commission_build_statements (AC1)", () => {
     expect(r.midMonthOk).toBe(true);
   });
 
-  it("refuses a month while an earlier month has commission on no statement of its salesperson (skipped month, row 171)", async () => {
+  it("refuses a month while an earlier month has commission on no statement of its salesperson (skipped month, row 175)", async () => {
     const r = await inRollback(ctx("accountant"), async (tx) => {
       await as(tx, ctx("owner"));
       await clearDrafts(tx);

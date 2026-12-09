@@ -1,4 +1,4 @@
-// Who may read, build and approve commission statements (issue #153, defaults rows 34, 172, 173; roles.md).
+// Who may read, build and approve commission statements (issue #153, defaults rows 34, 176, 177; roles.md).
 // The permission map decides the roles and branches; the database checks the same again
 // (commission_statement policies, app_commission_build_statements, commission_statement_guard).
 import type { Tx } from "@/db";

@@ -36,6 +36,27 @@ export const PERMISSION_RESOURCES = [
    * and the lead_assign_self_only rule (migration 0051).
    */
   "lead_assignment",
+  /**
+   * Renewals (issue #127): the renewal list (student, course, sessions left or end date, next
+   * course, status, salesperson, last contact, follow-up task), recording a contact, marking lost
+   * with a leaving reason, linking a renewing enrolment by hand, changing the next course. Read by
+   * the owner, branch managers, sales and the accountant of the renewal's branch (the accountant
+   * read-only, defaults row 161); written by the owner, branch managers and sales. HR and teachers:
+   * none (AC5). Same as app_can_read_renewal / app_can_write_renewal (migration 0063).
+   */
+  "renewals",
+  /**
+   * A course's renewal rule per branch (issue #127 AC1): days before the end date, sessions-left
+   * threshold, next course. Read like `renewals`; set and removed by the owner and branch managers
+   * of the branch. Same as the renewal_rule policies (app_can_manage_renewal_rule, migration 0063).
+   */
+  "renewal_rules",
+  /**
+   * The managers' part of a renewal (issue #127): reopening a renewed or lost renewal and changing
+   * its credited salesperson. Owner and branch managers of the branch; sales and the accountant
+   * cannot. Same as renewal_guard's renewal_reopen_role / renewal_salesperson_role (migration 0063).
+   */
+  "renewal_management",
   /** Enrolments without prices (who studies which course, at which branch). */
   "enrolments",
   /**
@@ -136,7 +157,7 @@ export const PERMISSION_RESOURCES = [
    */
   "commission_unassigned",
   /**
-   * Monthly commission statements (issue #153, defaults rows 34, 172, 173). Read: owner all, branch managers
+   * Monthly commission statements (issue #153, defaults rows 34, 176, 177). Read: owner all, branch managers
    * and accountants their branches (drafts included), sales `own` (the database shows them approved ones
    * only; pass `subjectUserId`). Write = build and discard: owner and accountant (app_commission_build_statements,
    * commission_statement policies). HR and teachers: none.
@@ -191,6 +212,16 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // the database refuses the rest (lead_assign_self_only, 0051: sales only while unassigned).
   // tests/db/lead-assignment-schema.test.ts keeps this entry and app_lead_assign in agreement.
   lead_assignment: { read: OFFICE, write: { owner: "all", branch_manager: "branch", sales: "own" } },
+  // Issue #127 (roles allowed: owner, branch manager, sales of their branches; the accountant reads
+  // only; HR and teachers 403). tests/db/renewal-audit-schema.test.ts keeps these three entries and
+  // app_can_read_renewal / app_can_write_renewal / app_can_manage_renewal_rule / renewal_guard in
+  // agreement for all six roles.
+  renewals: { read: OFFICE, write: { owner: "all", branch_manager: "branch", sales: "branch" } },
+  renewal_rules: { read: OFFICE, write: { owner: "all", branch_manager: "branch" } },
+  renewal_management: {
+    read: { owner: "all", branch_manager: "branch" },
+    write: { owner: "all", branch_manager: "branch" },
+  },
   // Enrolments carry no money (0006 §2): every staff role may list them in its branches.
   // Creating one (issue #34 AC7): owner, branch manager, sales; the database checks it again
   // (enrolment_records_insert, 0021). The accountant reads enrolments and prices only.
@@ -331,7 +362,7 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   commission_rules: { read: OFFICE, write: OWNER_ONLY },
   // Issue #152 AC4, defaults rows 165 and 168: informational, read-only; sales, HR and teachers: 403.
   commission_unassigned: { read: { owner: "all", branch_manager: "branch", accountant: "branch" }, write: {} },
-  // Issue #153 AC1-AC4, defaults rows 34, 172, 173. See the resource's comment.
+  // Issue #153 AC1-AC4, defaults rows 34, 176, 177. See the resource's comment.
   commission_statements: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
     write: { owner: "all", accountant: "branch" },
