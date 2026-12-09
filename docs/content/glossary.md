@@ -64,6 +64,9 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `leaderboard` | Bảng xếp hạng | | |
 | `conversionRate` | Tỷ lệ chuyển đổi | | |
 | `creditedTo` | Tư vấn viên ghi nhận | | Who gets credit for an enrolment. |
+| `salesDashboard` | Tổng quan bán hàng | Dashboard bán hàng | Screen name (issue #164); for one person: "Tổng quan bán hàng của tôi". Sales see only their own amounts; the leaderboard shows rank and name, never another person's amount. |
+| `rank` | Hạng | Vị trí, top | "Hạng 2", on one line. |
+| `enrolmentTargetCounts` | Ghi danh tính vào chỉ tiêu | | Setting `sales.enrolment_target_counts`: "Ghi danh mới và gia hạn" or "Chỉ ghi danh mới". An enrolment counts in the month of its first payment. |
 
 **Lead source** (`leadSource`, `leads.sources.*`). The list is a tenant setting; these are the default system labels.
 

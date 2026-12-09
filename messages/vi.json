@@ -81,6 +81,7 @@
         "commissionUnassigned": "Khoản thu chưa có tư vấn viên",
         "commissionStatements": "Bảng hoa hồng",
         "commissionApprovals": "Duyệt bảng hoa hồng",
+        "salesDashboard": "Tổng quan bán hàng",
         "salesTargets": "Chỉ tiêu bán hàng",
         "tuitionOverdue": "Danh sách quá hạn",
         "tuitionTasks": "Việc cần làm",
@@ -812,6 +813,10 @@
       "assignee_not_eligible": "Người này không thể phụ trách học viên ở chi nhánh này. Vui lòng chọn người khác.",
       "assignee_unchanged": "Học viên đã có người phụ trách này. Vui lòng tải lại trang để xem thông tin mới nhất.",
       "no_active_sales": "Chi nhánh này chưa có tư vấn viên đang làm việc để chia lượt. Vui lòng chọn người phụ trách."
+    },
+    "sales_dashboard": {
+      "month_invalid": "Tháng không hợp lệ. Vui lòng chọn tháng từ danh sách.",
+      "sales_user_invalid": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn."
     },
     "sales_target": {
       "month_invalid": "Tháng không hợp lệ. Chỉ đặt được chỉ tiêu từ tháng 01/2020 đến 24 tháng sau tháng hiện tại.",
@@ -2833,6 +2838,14 @@
       "targets_branch_manager_edit": {
         "label": "Quản lý chi nhánh đặt chỉ tiêu",
         "help": "Khi bật, quản lý chi nhánh được đặt chỉ tiêu hằng tháng cho tư vấn viên của chi nhánh mình. Khi tắt, chỉ chủ trung tâm đặt chỉ tiêu."
+      },
+      "enrolment_target_counts": {
+        "label": "Ghi danh tính vào chỉ tiêu",
+        "help": "Chọn loại ghi danh được tính vào chỉ tiêu ghi danh trên trang Tổng quan bán hàng. Mỗi ghi danh được tính vào tháng có khoản thanh toán đầu tiên.",
+        "options": {
+          "new_and_renewal": "Ghi danh mới và gia hạn",
+          "new_only": "Chỉ ghi danh mới"
+        }
       }
     },
     "commission": {
@@ -3362,6 +3375,101 @@
       "description": "Chi nhánh này chưa có tư vấn viên hoặc quản lý đang làm việc để đặt chỉ tiêu.",
       "mineTitle": "Chưa có chỉ tiêu",
       "mineDescription": "Bạn chưa có chỉ tiêu trong tháng này."
+    }
+  },
+  "salesDashboard": {
+    "title": "Tổng quan bán hàng",
+    "titleMine": "Tổng quan bán hàng của tôi",
+    "intro": "Doanh số, ghi danh, quy trình tư vấn và tỷ lệ chuyển đổi của từng tư vấn viên so với chỉ tiêu trong tháng. Doanh số là số tiền tính hoa hồng, giống bảng hoa hồng.",
+    "introMine": "Doanh số và ghi danh của bạn so với chỉ tiêu trong tháng, cùng quy trình tư vấn, tỷ lệ chuyển đổi và thứ hạng.",
+    "monthOption": "Tháng {month}/{year}",
+    "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
+    "salesProblem": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn.",
+    "pending": "Số liệu cập nhật sau khoảng 5 phút",
+    "filters": {
+      "label": "Bộ lọc tổng quan bán hàng",
+      "month": "Tháng",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "person": "Tư vấn viên",
+      "personAny": "Cả chi nhánh",
+      "apply": "Xem"
+    },
+    "cards": {
+      "revenue": "Doanh số",
+      "revenueOf": "Doanh số của {name}",
+      "enrolments": "Ghi danh",
+      "enrolmentsOf": "Ghi danh của {name}",
+      "target": "Chỉ tiêu: {value}",
+      "noTarget": "Chưa đặt chỉ tiêu",
+      "setTarget": "Đặt chỉ tiêu",
+      "progress": "Tiến độ {percent}%",
+      "progressNone": "Tiến độ —",
+      "enrolmentCount": "{count} ghi danh",
+      "countedNote": "Chỉ tính ghi danh mới",
+      "countedBoth": "Tính cả ghi danh mới và gia hạn"
+    },
+    "kinds": {
+      "title": "Ghi danh mới và gia hạn",
+      "titleOf": "Ghi danh mới và gia hạn của {name}",
+      "new": "Ghi danh mới",
+      "renewal": "Gia hạn",
+      "enrolments": "{count} ghi danh"
+    },
+    "pipeline": {
+      "title": "Quy trình tư vấn",
+      "note": "Các giai đoạn đang tư vấn: số hiện tại. Đã ghi danh và Không ghi danh: chỉ tính trong tháng đã chọn.",
+      "unassigned": "Chưa giao",
+      "stageCount": "{stage}: {count}",
+      "empty": {
+        "title": "Chưa có học viên tiềm năng nào được giao",
+        "titleTeam": "Chưa có học viên tiềm năng nào trong chi nhánh",
+        "description": "Học viên tiềm năng được giao cho bạn sẽ hiện ở đây."
+      }
+    },
+    "conversion": {
+      "title": "Tỷ lệ chuyển đổi theo nguồn",
+      "note": "Tính trên học viên tiềm năng mới tạo trong tháng: số đã ghi danh trên tổng số.",
+      "unknownSource": "Không rõ nguồn",
+      "row": "{enrolled}/{leads} · {percent}%",
+      "rowNone": "{enrolled}/{leads} · —",
+      "total": "Tổng cộng",
+      "empty": "Không có học viên tiềm năng mới trong tháng"
+    },
+    "leaderboard": {
+      "title": "Bảng xếp hạng",
+      "you": "Bạn",
+      "rank": "Hạng {rank}",
+      "notRanked": "Bạn chưa có doanh số trong tháng này",
+      "empty": "Chưa có ai có doanh số trong tháng này"
+    },
+    "team": {
+      "title": "Từng tư vấn viên",
+      "label": "Bảng tư vấn viên",
+      "columns": {
+        "person": "Tư vấn viên",
+        "revenue": "Doanh số",
+        "revenueTarget": "Chỉ tiêu doanh số",
+        "progress": "Tiến độ",
+        "enrolments": "Ghi danh",
+        "enrolmentTarget": "Chỉ tiêu ghi danh",
+        "new": "Ghi danh mới",
+        "renewal": "Gia hạn",
+        "open": "Đang tư vấn",
+        "conversion": "Tỷ lệ chuyển đổi",
+        "rank": "Hạng"
+      },
+      "notCurrent": "Đã nghỉ / không còn ở chi nhánh",
+      "notRanked": "Chưa có doanh số",
+      "notSet": "—",
+      "focusTitle": "Tư vấn viên: {name}",
+      "back": "Xem cả chi nhánh"
+    },
+    "empty": {
+      "mineTitle": "Chưa có số liệu bán hàng tháng này",
+      "mineDescription": "Số liệu hiện ở đây khi bạn có chỉ tiêu, doanh số hoặc học viên tiềm năng.",
+      "title": "Chi nhánh chưa có số liệu bán hàng trong tháng này",
+      "description": "Số liệu hiện ở đây khi chi nhánh có chỉ tiêu, doanh số hoặc học viên tiềm năng."
     }
   },
   "commissionStatements": {

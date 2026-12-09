@@ -5337,6 +5337,41 @@ Tested in `tests/db/sales-targets.test.ts`. Defaults rows 34, 67, 141, 186-188.
 - **Audit**: `sales_target.set` / `sales_target.cleared`, restricted as commission (owner, branch
   managers and accountants of the target's branch). Metadata allowlists in `src/lib/audit/metadata.ts`.
 
+### Contract: sales dashboard (issue #164, no migration)
+
+No schema change: every figure comes from tables and functions that already exist, read as the
+caller, so row-level security limits each role exactly as on the commission, targets and lead
+screens. Slice D owns the module `src/features/sales-dashboard/` (service, access, params) and the
+page `/staff/commission/dashboard`. It reads other modules only through their functions:
+`listSalesTargets` (targets, #150), `getCommissionSummary` (revenue, pending count, #152) and
+`app_sales_leaderboard` (0055 §12); the lead and commission-line counts are its own read-only
+queries on slice D tables. Defaults rows 34, 68, 140, 141, 186-190.
+
+- **Permission**: new resource `sales_dashboard` (read: owner all, branch managers and accountants
+  their branches, sales `own`; no write; in `OWN_ROWS_FORBIDDEN`), section `commission/dashboard`,
+  nav item after `commission`. HR and teachers get an audited 403. The rank list keeps using
+  `sales_leaderboard` (sales `branch`).
+- **Revenue**: `getCommissionSummary` (sum of `base_vnd`, row 188). **Enrolments** (row 189): a
+  salesperson's enrolment counts in the month of their first non-voided `payment` line on it, at
+  the line's branch, filtered by the setting `sales.enrolment_target_counts` (`new_and_renewal` |
+  `new_only`, TypeScript only). Branch totals are the sum of the people's figures (an enrolment that
+  changed salesperson between payments may count once for each; accepted). **New against renewal**:
+  the same lines by `enrolment_kind` (counts) and all lines of the month by `enrolment_kind`
+  (revenue). Commission lines are what the caller may read (`restricted_commission_select`), so a
+  salesperson's figures equal the manager's view of the same person.
+- **Pipeline**: `lead` by `stage` for the person (`assigned_user_id`), open stages now, `enrolled` /
+  `lost` with `stage_changed_at` in the month; stages the center does not use are hidden unless they
+  hold leads (`enabledStages`). **Conversion by source**: leads created in the month (UTC bounds of
+  the local month) per `lead_source_id`, with how many are now `enrolled` and `lost`.
+- **Rank**: `app_sales_leaderboard(month, branches)`; it already returns `revenue_vnd` NULL to
+  sales. The service never adds another person's amount to a sales payload.
+- **Indexes**: existing ones cover every path (`commission_line_tenant_branch_earned_idx`,
+  `_tenant_enrolment_idx`, `_tenant_payment_kind_key`; `lead_tenant_branch_stage_idx`,
+  `lead_tenant_assigned_user_idx`). If conversion by `created_at` gets slow on large centers, a
+  later migration adds `lead (tenant_id, branch_id, created_at)`.
+- **Audit**: viewing is not audited (no personal record is opened; commission screens are not
+  either); refusals are, by the entry point.
+
 ### Migrated: students report and student_leaving (issue #169, `drizzle/0077_student_leaving.sql`)
 
 Journal idx 66, tag `0077_student_leaving` (`when` 1796776000000, after

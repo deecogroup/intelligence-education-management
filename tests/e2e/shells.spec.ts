@@ -84,7 +84,7 @@ test("staff shell: sidebar on desktop, menu on phone", async ({ page, baseURL },
     await expect(sidebar).toBeVisible();
     await expect(menuButton).toBeHidden();
     await expect(sidebar.getByRole("combobox", { name: "Chi nhánh" })).toHaveText("Tất cả chi nhánh");
-    await expect(sidebar.getByRole("link", { name: "Tổng quan" })).toHaveAttribute("aria-current", "page");
+    await expect(sidebar.getByRole("link", { name: "Tổng quan", exact: true })).toHaveAttribute("aria-current", "page");
     await attachScreenshot(page, info, "staff");
     await sidebar.getByRole("link", { name: "Ưu đãi", exact: true }).click();
     await expect(page).toHaveURL(/\/staff\/promotions$/);
