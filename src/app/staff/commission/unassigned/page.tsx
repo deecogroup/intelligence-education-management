@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CommissionFilters } from "../commission-filters";
 
 // Payments that earned no commission because their enrolment has no salesperson (issue #152 AC4,
-// defaults rows 158 and 161). Informational. Owner, and branch managers and accountants of their
+// defaults rows 165 and 168). Informational. Owner, and branch managers and accountants of their
 // branches; sales, HR and teachers get the refusal page (403, audited) before anything is looked up.
 export default function UnassignedPage({ searchParams }: PageProps<"/staff/commission/unassigned">) {
   return (

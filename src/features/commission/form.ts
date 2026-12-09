@@ -76,7 +76,7 @@ export const linesSchema = z.strictObject({ month: optionalMonth, branchId: opti
 export const unassignedSchema = z.strictObject({ month: optionalMonth, branchId: optionalId });
 
 /**
- * The commission columns a salesperson may see (defaults rows 36 and 160): the rate and the fixed
+ * The commission columns a salesperson may see (defaults rows 36 and 167): the rate and the fixed
  * amount of a line are the commission rules, so they follow the setting `commission.sales_see_rules`.
  * Everyone else who reads commission sees them.
  */

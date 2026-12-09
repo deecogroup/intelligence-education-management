@@ -3,13 +3,14 @@
  * lead.assigned audit action, and its down script restores 0060's audit action list (= 0059's), so it is
  * rolled back first, as `pnpm db:rollback` would (newest first). Its down script refuses while
  * lead.assigned entries exist, so they are cleared first (owner role, inside the test's
- * rolled-back transaction). 0064 (commission reversal fix, #264; tests/db/rollback-0064.ts) comes after
- * it and is rolled back before it: ROLLBACK_0061 runs ROLLBACK_0064 first. A test that re-applies
- * UP_0061 to get back to the state before re-applies UP_0064 after it.
+ * rolled-back transaction). 0063 (renewals, #115; tests/db/rollback-0063.ts) and 0064 (commission
+ * reversal fix, #264) come after it and are rolled back before it: ROLLBACK_0061 runs ROLLBACK_0063,
+ * which runs ROLLBACK_0064 first. A test that re-applies UP_0061 to get back to the state before
+ * re-applies UP_0063, then UP_0064, after it.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { ROLLBACK_0064 } from "./rollback-0064";
+import { ROLLBACK_0063 } from "./rollback-0063";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -20,5 +21,5 @@ export const CLEAR_0061 = [
 ].join("\n");
 export const DOWN_0061 = readFileSync(path.join(DIR, "down", "0061_lead_assigned_audit.sql"), "utf8");
 export const UP_0061 = readFileSync(path.join(DIR, "0061_lead_assigned_audit.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0064, then 0061 (entries cleared). */
-export const ROLLBACK_0061 = `${ROLLBACK_0064}\n${CLEAR_0061}\n${DOWN_0061}`;
+/** Newest first: 0064, 0063, then 0061 (entries cleared). */
+export const ROLLBACK_0061 = `${ROLLBACK_0063}\n${CLEAR_0061}\n${DOWN_0061}`;

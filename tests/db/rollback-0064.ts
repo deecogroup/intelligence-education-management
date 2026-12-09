@@ -3,9 +3,9 @@
  * #152) redefines the accrual job and replaces commission_accrual_job_paid_before_check, so it is
  * rolled back first, as `pnpm db:rollback` would (newest first). Its down script refuses only
  * while a refund request's paid_before_vnd is above 0055's bound (none in the seed), so nothing is
- * cleared first. ROLLBACK_0061 (tests/db/rollback-0061.ts) runs it before 0061's down script, so
- * every older rollback chain rolls it back too. A test that re-applies UP_0061 to get back to the
- * state before re-applies UP_0064 after it.
+ * cleared first. ROLLBACK_0063 (tests/db/rollback-0063.ts) runs it before 0063's down script, and
+ * ROLLBACK_0061 runs ROLLBACK_0063, so every older rollback chain rolls it back too. A test that
+ * re-applies UP_0063 (or older) to get back to the state before re-applies UP_0064 last.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

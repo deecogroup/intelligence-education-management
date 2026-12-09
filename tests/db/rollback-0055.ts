@@ -4,8 +4,8 @@
  * guardian, promotion and course, so it is rolled back first, as `pnpm db:rollback` would (newest
  * first). Its down script refuses while rows exist, so they are cleared first (owner role, inside
  * the test's rolled-back transaction). The migrations after it are rolled back before it:
- * ROLLBACK_0055 runs 0057's rollback (tests/db/rollback-0057.ts, which rolls 0061, 0060 and 0059 back
- * first), then 0056's, then 0055's.
+ * ROLLBACK_0055 runs 0057's rollback (tests/db/rollback-0057.ts, which rolls 0064, 0063, 0061, 0060 and 0059
+ * back first), then 0056's, then 0055's.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

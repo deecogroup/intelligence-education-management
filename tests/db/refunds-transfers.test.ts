@@ -38,6 +38,8 @@ const PAY1 = rec.payments.find((p) => p.branchId === B1)!;
 const PAY2 = rec.payments.find((p) => p.branchId === B2)!;
 const E1 = rec.enrolments.find((e) => e.id === PAY1.enrolmentId)!;
 const E2 = rec.enrolments.find((e) => e.id === PAY2.enrolmentId)!;
+/** The seeded transfer at branch 2: its new enrolment has a renewal and a renewal task (0063). */
+const RENEWED2 = rec.week4.transfers.find((x) => x.branchId === B2)!;
 const FIRST1 = PAY1.instalments[0].amountVnd; // paid by the seed
 const SECOND1 = PAY1.instalments[1].amountVnd;
 const PLACE1 = rec.schedule.classEnrolments.find((c) => c.enrolmentId === E1.id)!;
@@ -179,9 +181,13 @@ describe("row security of the new tables (as iem_app)", () => {
     // through app_enrolment_pause_periods, tests/db/pause-effects.test.ts).
     expect(await counts(seeded("sales"))).toEqual({ refund: 1, transfer: 1, transfer_amount: 2, pause: 0, follow_up_task: 1 });
     const r = await inRollback(seeded("owner"), async (tx) => {
-      // Another task at branch 2, assigned to the accountant.
-      await tx.execute(sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id, due_on)
-                           values (${A.id}, ${B2}, ${E2.id}, ${E2.studentId}, 'renewal', ${userId("accountant")}, '2027-02-01')`);
+      // Another task at branch 2, assigned to the owner: a second follow-up of the seeded renewal
+      // there, once its first task (the salesperson's) is done (0063: a renewal task names an open
+      // renewal; one open task per enrolment; no accountant holds a renewal task).
+      await tx.execute(sql`update follow_up_task set status = 'done' where kind = 'renewal' and branch_id = ${B2}`);
+      await tx.execute(sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, renewal_id, assigned_user_id, due_on)
+                           select tenant_id, branch_id, enrolment_id, student_id, 'renewal', id, ${userId("owner")}, '2027-02-01'
+                             from renewal where branch_id = ${B2} and enrolment_id = ${RENEWED2.toEnrolmentId}`);
       await as(tx, seeded("sales"));
       const seen = await count(tx, "follow_up_task");
       // Sales cannot create a task for someone else either.
@@ -850,8 +856,12 @@ describe("overdue follow-up tasks (#118)", () => {
         sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id, due_on, overdue_since)
             values (${A.id}, ${B2}, ${E2.id}, ${E2.studentId}, 'overdue', ${userId("sales")}, '2027-02-01', '2027-01-01')`,
       );
-      await tx.execute(sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id, due_on)
-                           values (${A.id}, ${B2}, ${E2.id}, ${E2.studentId}, 'renewal', ${userId("sales")}, '2027-02-01')`);
+      // A second follow-up of the seeded renewal at branch 2 (0063: it names the renewal), after the
+      // salesperson marks the first one done.
+      await tx.execute(sql`update follow_up_task set status = 'done' where kind = 'renewal' and branch_id = ${B2}`);
+      await tx.execute(sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, renewal_id, assigned_user_id, due_on)
+                           select tenant_id, branch_id, enrolment_id, student_id, 'renewal', id, ${userId("sales")}, '2027-02-01'
+                             from renewal where branch_id = ${B2} and enrolment_id = ${RENEWED2.toEnrolmentId}`);
       // The job still opens them, after the staff attempts, with its own dates.
       await as(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
       const created = await rows<Change>(tx, sync());
@@ -1173,7 +1183,7 @@ describe("rollback of 0050 (owner role, rolled back)", () => {
   it("runs down (0049 shape back) and up again", async () => {
     const r = await rolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, [down56, downSql]);
-      await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would: 0064, 0061, 0060, 0059, 0057, 0056, then 0055
+      await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would: 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055
       await tx.unsafe(CLEAR);
       const before = await state(tx); // 0050 is the newest applied here
       await tx.unsafe(downSql);

@@ -293,7 +293,7 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["settings/commission-rules"]).toEqual({ action: "read", resource: "commission_rules" });
   });
 
-  it("unassigned commission payments (issue #152, defaults rows 158, 161): owner, branch managers and accountants of the branch read; nobody writes; sales, HR and teachers 403", () => {
+  it("unassigned commission payments (issue #152, defaults rows 165, 168): owner, branch managers and accountants of the branch read; nobody writes; sales, HR and teachers 403", () => {
     expect(allowed("commission_unassigned", "read")).toEqual(["owner", "branch_manager", "accountant"]);
     expect(allowed("commission_unassigned", "write")).toEqual([]);
     for (const role of ["sales", "hr", "teacher"] as const) {

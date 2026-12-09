@@ -17,6 +17,7 @@ import {
   inet,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   smallint,
@@ -417,7 +418,58 @@ export type PauseStatus = (typeof PAUSE_STATUSES)[number];
  */
 export const EARNED_TUITION_END_REASONS = ["refund", "transfer"] as const;
 export type EarnedTuitionEndReason = (typeof EARNED_TUITION_END_REASONS)[number];
-/** Follow-up tasks (#118 overdue, renewals later in slice B). */
+/**
+ * Renewal of one enrolment (migration 0063, issue #115 for #127). `due` (created by
+ * app_renewal_sync when the course's renewal rule is reached) -> `reminded` (set by the database
+ * when the reminder job counts a reminder) -> `renewed` (a new enrolment of the student at the
+ * branch: in the next course, or any course when the renewal names none; or staff link one) or
+ * `lost` (staff, with a leaving reason). `closed`: the renewal no longer applies (the enrolment
+ * was cancelled or transferred away); set by the sync only, final, never counted in reports.
+ */
+export const RENEWAL_STATUSES = ["due", "reminded", "renewed", "lost", "closed"] as const;
+export type RenewalStatus = (typeof RENEWAL_STATUSES)[number];
+/** Statuses in which a renewal is still followed up. */
+export const RENEWAL_OPEN_STATUSES = ["due", "reminded"] as const;
+/** Which part of the course's renewal rule made the renewal due. */
+export const RENEWAL_DUE_REASONS = ["days_before_end", "sessions_left"] as const;
+export type RenewalDueReason = (typeof RENEWAL_DUE_REASONS)[number];
+/** Leaving reasons of a lost renewal (same codes as the leavers report, #169); `other` needs a note. */
+export const RENEWAL_LOST_REASONS = ["finished", "moved", "unhappy", "price", "schedule", "other"] as const;
+export type RenewalLostReason = (typeof RENEWAL_LOST_REASONS)[number];
+/**
+ * Make-up credit lifecycle (spec 01, migration 0063): `available` -> `scheduled` -> `used`, or
+ * `expired` (from available or scheduled; counts as a used session while its missed session is
+ * still marked excused and not cancelled). A scheduled credit may go
+ * back to `available` (slot cancelled, or the student was absent at the make-up). `used` and
+ * `expired` are final. Allowed moves: app_makeup_credit_transition_ok(from, to).
+ */
+export const MAKEUP_CREDIT_STATUSES = ["available", "scheduled", "used", "expired"] as const;
+export type MakeupCreditStatus = (typeof MAKEUP_CREDIT_STATUSES)[number];
+/** `excused`: earned by an excused absence; `exception`: granted by a manager (reason required). */
+export const MAKEUP_CREDIT_KINDS = ["excused", "exception"] as const;
+export type MakeupCreditKind = (typeof MAKEUP_CREDIT_KINDS)[number];
+/** Assessment kinds (spec 01; test names and scales per center are open, defaults row 73). */
+export const ASSESSMENT_KINDS = ["placement", "mid_course", "end_of_course"] as const;
+export type AssessmentKind = (typeof ASSESSMENT_KINDS)[number];
+/** Channels parents write in on (Zalo OA first, #135; email later). */
+export const INBOUND_MESSAGE_CHANNELS = ["zalo", "email"] as const;
+export type InboundMessageChannel = (typeof INBOUND_MESSAGE_CHANNELS)[number];
+/**
+ * `received` (stored, not handled yet) -> `processed` (handled automatically, e.g. part of an
+ * absence conversation) or `needs_review` (unmatched sender, not an absence report, AI unsure) ->
+ * `dismissed` (staff looked at it and nothing is needed) or `processed`.
+ */
+export const INBOUND_MESSAGE_STATUSES = ["received", "processed", "needs_review", "dismissed"] as const;
+export type InboundMessageStatus = (typeof INBOUND_MESSAGE_STATUSES)[number];
+/**
+ * Automatic absence report from a parent's messages (#136): `collecting` (reading the messages)
+ * -> `awaiting_reply` (a follow-up question was sent) -> `completed` (absence recorded) or
+ * `needs_review` (staff queue: no answer before class, still unclear after the follow-ups, AI
+ * timeout) -> `completed` or `cancelled` (not an absence, or staff closed it).
+ */
+export const ABSENCE_CONVERSATION_STATES = ["collecting", "awaiting_reply", "completed", "needs_review", "cancelled"] as const;
+export type AbsenceConversationState = (typeof ABSENCE_CONVERSATION_STATES)[number];
+/** Follow-up tasks (#118 overdue, renewal tasks of a `renewal` since 0063). */
 export const FOLLOW_UP_TASK_KINDS = ["overdue", "renewal"] as const;
 export type FollowUpTaskKind = (typeof FOLLOW_UP_TASK_KINDS)[number];
 /**
@@ -1992,8 +2044,221 @@ export const studentFormerBranch = pgTable(
 );
 
 /**
+ * When a course's enrolments at a branch become due for renewal (migration 0063, issue #115 for
+ * #127; defaults row 61): days before the enrolment's end (courses sold by months; the end is the
+ * enrolment's end date, else start + the course's months) and/or sessions left (courses sold by
+ * sessions), whichever comes first, and the course offered next. One rule per course and branch
+ * (branch-scoped like every renewal row); set by the owner or a branch manager of the branch; read
+ * by the renewal roles (owner, branch manager, accountant, sales). Removed with the course offer.
+ */
+export const renewalRule = pgTable(
+  "renewal_rule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    courseId: uuid("course_id").notNull(),
+    /** Due this many days before the enrolment's end (1-365); NULL = not by date. */
+    daysBeforeEnd: smallint("days_before_end"),
+    /** Due when this many sessions or fewer are left (1-200, courses sold by sessions); NULL = not by sessions. */
+    sessionsLeftThreshold: smallint("sessions_left_threshold"),
+    /** Course offered next (copied to each renewal when it becomes due); NULL = any course renews. */
+    nextCourseId: uuid("next_course_id"),
+    /** Last writer, stamped by the database. */
+    updatedBy: uuid("updated_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("renewal_rule_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("renewal_rule_tenant_course_branch_key").on(t.tenantId, t.courseId, t.branchId),
+    // Migration: ON DELETE CASCADE (the course is no longer offered at the branch).
+    foreignKey({
+      name: "renewal_rule_course_branch_fk",
+      columns: [t.tenantId, t.courseId, t.branchId],
+      foreignColumns: [courseBranch.tenantId, courseBranch.courseId, courseBranch.branchId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "renewal_rule_next_course_fk",
+      columns: [t.tenantId, t.nextCourseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
+    foreignKey({
+      name: "renewal_rule_updated_by_fk",
+      columns: [t.tenantId, t.updatedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("renewal_rule_tenant_branch_idx").on(t.tenantId, t.branchId),
+    index("renewal_rule_tenant_next_course_idx")
+      .on(t.tenantId, t.nextCourseId)
+      .where(sql`${t.nextCourseId} is not null`),
+    index("renewal_rule_tenant_updated_by_idx")
+      .on(t.tenantId, t.updatedBy)
+      .where(sql`${t.updatedBy} is not null`),
+    check("renewal_rule_days_before_end_check", sql`${t.daysBeforeEnd} is null or ${t.daysBeforeEnd} between 1 and 365`),
+    check(
+      "renewal_rule_sessions_left_threshold_check",
+      sql`${t.sessionsLeftThreshold} is null or ${t.sessionsLeftThreshold} between 1 and 200`,
+    ),
+    check("renewal_rule_trigger_check", sql`${t.daysBeforeEnd} is not null or ${t.sessionsLeftThreshold} is not null`),
+  ],
+);
+
+/**
+ * The renewal decision for one enrolment (migration 0063, issue #115 for #127, #128, #169).
+ * Branch-scoped (the enrolment's branch). Created only by app_renewal_sync() (the daily job as
+ * the `system` actor, or the owner or a branch manager for their branches); the app role has no
+ * INSERT. Read by owner, branch manager, accountant and sales of the branch; updated by owner,
+ * branch manager and sales (renewal_guard decides who may make which change); HR, teachers, the
+ * portal and anonymous contexts get nothing. No amounts (prices come from quotePrice).
+ */
+export const renewal = pgTable(
+  "renewal",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    /** Course offered next (from the rule when created; staff may change it). NULL = any course renews. */
+    nextCourseId: uuid("next_course_id"),
+    /** Day (tenant calendar) the rule was reached. */
+    dueOn: date("due_on").notNull(),
+    dueReason: text("due_reason").$type<RenewalDueReason>().notNull(),
+    status: text("status").$type<RenewalStatus>().notNull().default("due"),
+    /** Reminders counted by the reminder job (#128); only grows. */
+    remindersSent: smallint("reminders_sent").notNull().default(0),
+    lastRemindedAt: timestamp("last_reminded_at", { withTimezone: true }),
+    /** Credited salesperson (the enrolment's when created); changed by the owner or a branch manager. */
+    salespersonUserId: uuid("salesperson_user_id"),
+    /** Last contact with the family (staff; not in the future); `last_contact_by` stamped. */
+    lastContactAt: timestamp("last_contact_at", { withTimezone: true }),
+    lastContactBy: uuid("last_contact_by"),
+    /** Trimmed, 1-1000 characters. */
+    lastContactNote: text("last_contact_note"),
+    /** The enrolment that renewed it: same student and branch (composite key), not cancelled, not a transfer. */
+    renewedEnrolmentId: uuid("renewed_enrolment_id"),
+    renewedAt: timestamp("renewed_at", { withTimezone: true }),
+    lostReason: text("lost_reason").$type<RenewalLostReason>(),
+    /** Trimmed, 1-1000 characters; required for `other`. */
+    lostNote: text("lost_note"),
+    lostAt: timestamp("lost_at", { withTimezone: true }),
+    lostBy: uuid("lost_by"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    /**
+     * The enrolment staff (owner or branch manager) last unlinked by reopening it from renewed;
+     * stamped by renewal_guard (kept otherwise, also when reopened from lost). Automatic matching
+     * (trigger and sync) skips this one enrolment, so it is not linked again. Same student and
+     * branch (composite key); ON DELETE SET NULL (unlinked_enrolment_id) in the migration.
+     */
+    unlinkedEnrolmentId: uuid("unlinked_enrolment_id"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("renewal_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target for follow_up_task.renewal_id, so a task carries its renewal's branch and enrolment.
+    unique("renewal_tenant_id_id_branch_id_enrolment_id_key").on(t.tenantId, t.id, t.branchId, t.enrolmentId),
+    // One renewal per enrolment.
+    unique("renewal_tenant_enrolment_key").on(t.tenantId, t.enrolmentId),
+    foreignKey({
+      name: "renewal_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId, t.studentId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
+    }),
+    foreignKey({
+      name: "renewal_renewed_enrolment_fk",
+      columns: [t.tenantId, t.renewedEnrolmentId, t.branchId, t.studentId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
+    }),
+    // Migration: ON DELETE SET NULL (unlinked_enrolment_id).
+    foreignKey({
+      name: "renewal_unlinked_enrolment_fk",
+      columns: [t.tenantId, t.unlinkedEnrolmentId, t.branchId, t.studentId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "renewal_next_course_fk",
+      columns: [t.tenantId, t.nextCourseId],
+      foreignColumns: [course.tenantId, course.id],
+    }),
+    foreignKey({
+      name: "renewal_salesperson_fk",
+      columns: [t.tenantId, t.salespersonUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "renewal_last_contact_by_fk",
+      columns: [t.tenantId, t.lastContactBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "renewal_lost_by_fk",
+      columns: [t.tenantId, t.lostBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("renewal_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status, t.dueOn),
+    index("renewal_tenant_student_idx").on(t.tenantId, t.studentId),
+    index("renewal_tenant_renewed_enrolment_idx")
+      .on(t.tenantId, t.renewedEnrolmentId)
+      .where(sql`${t.renewedEnrolmentId} is not null`),
+    index("renewal_tenant_unlinked_enrolment_idx")
+      .on(t.tenantId, t.unlinkedEnrolmentId)
+      .where(sql`${t.unlinkedEnrolmentId} is not null`),
+    index("renewal_tenant_next_course_idx")
+      .on(t.tenantId, t.nextCourseId)
+      .where(sql`${t.nextCourseId} is not null`),
+    index("renewal_tenant_salesperson_status_idx")
+      .on(t.tenantId, t.salespersonUserId, t.status)
+      .where(sql`${t.salespersonUserId} is not null`),
+    index("renewal_tenant_last_contact_by_idx")
+      .on(t.tenantId, t.lastContactBy)
+      .where(sql`${t.lastContactBy} is not null`),
+    index("renewal_tenant_lost_by_idx")
+      .on(t.tenantId, t.lostBy)
+      .where(sql`${t.lostBy} is not null`),
+    check("renewal_status_check", sql`${t.status} in (${inList(RENEWAL_STATUSES)})`),
+    check("renewal_due_reason_check", sql`${t.dueReason} in (${inList(RENEWAL_DUE_REASONS)})`),
+    check(
+      "renewal_reminders_check",
+      sql`${t.remindersSent} between 0 and 100 and (${t.status} <> 'reminded' or ${t.remindersSent} > 0)
+          and (${t.lastRemindedAt} is null) = (${t.remindersSent} = 0)`,
+    ),
+    check(
+      "renewal_renewed_check",
+      sql`(${t.status} = 'renewed') = (${t.renewedEnrolmentId} is not null)
+          and (${t.status} = 'renewed') = (${t.renewedAt} is not null)
+          and ${t.renewedEnrolmentId} is distinct from ${t.enrolmentId}`,
+    ),
+    check(
+      "renewal_lost_check",
+      sql`(${t.status} = 'lost') = (${t.lostReason} is not null)
+          and (${t.status} = 'lost') = (${t.lostAt} is not null)
+          and (${t.lostReason} is null or ${t.lostReason} in (${inList(RENEWAL_LOST_REASONS)}))
+          and (${t.lostReason} is distinct from 'other' or ${t.lostNote} is not null)
+          and (${t.lostNote} is null or ${t.status} = 'lost')`,
+    ),
+    check(
+      "renewal_lost_note_check",
+      sql`${t.lostNote} is null or (${t.lostNote} = btrim(${t.lostNote}) and char_length(${t.lostNote}) between 1 and 1000)`,
+    ),
+    check(
+      "renewal_last_contact_note_check",
+      sql`${t.lastContactNote} is null or (${t.lastContactNote} = btrim(${t.lastContactNote}) and char_length(${t.lastContactNote}) between 1 and 1000)`,
+    ),
+    check("renewal_closed_check", sql`(${t.status} = 'closed') = (${t.closedAt} is not null)`),
+  ],
+);
+
+/**
  * A task for a salesperson or manager about one enrolment (migration 0050, issue #114 for #118;
- * renewals later). No amounts (the overdue amount is read from the ledger), but an overdue task is
+ * renewal tasks name their `renewal` since 0063, #115). No amounts (the overdue amount is read from the ledger), but an overdue task is
  * a tuition fact: read by the tuition roles of the branch, sales only their own tasks; HR and
  * teachers never. Overdue tasks are created and closed by app_follow_up_overdue_sync() (the daily
  * job, `system` actor); staff record the outcome and mark them done (follow_up_task_guard).
@@ -2021,6 +2286,8 @@ export const followUpTask = pgTable(
      * other kinds.
      */
     overdueSince: date("overdue_since"),
+    /** Renewal tasks (0063): the renewal followed up (same branch and enrolment); NULL for other kinds. */
+    renewalId: uuid("renewal_id"),
     /** Last contact outcome, trimmed, 1-1000 characters; `outcome_at`/`outcome_by` stamped. */
     outcome: text("outcome"),
     outcomeAt: timestamp("outcome_at", { withTimezone: true }),
@@ -2040,6 +2307,11 @@ export const followUpTask = pgTable(
       name: "follow_up_task_enrolment_fk",
       columns: [t.tenantId, t.enrolmentId, t.branchId, t.studentId],
       foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
+    }),
+    foreignKey({
+      name: "follow_up_task_renewal_fk",
+      columns: [t.tenantId, t.renewalId, t.branchId, t.enrolmentId],
+      foreignColumns: [renewal.tenantId, renewal.id, renewal.branchId, renewal.enrolmentId],
     }),
     foreignKey({
       name: "follow_up_task_assigned_user_fk",
@@ -2082,6 +2354,9 @@ export const followUpTask = pgTable(
     index("follow_up_task_tenant_done_by_idx")
       .on(t.tenantId, t.doneBy)
       .where(sql`${t.doneBy} is not null`),
+    index("follow_up_task_tenant_renewal_idx")
+      .on(t.tenantId, t.renewalId)
+      .where(sql`${t.renewalId} is not null`),
     index("follow_up_task_tenant_created_by_idx")
       .on(t.tenantId, t.createdBy)
       .where(sql`${t.createdBy} is not null`),
@@ -2097,6 +2372,7 @@ export const followUpTask = pgTable(
     ),
     check("follow_up_task_done_check", sql`(${t.status} = 'done') = (${t.doneAt} is not null)`),
     check("follow_up_task_closed_check", sql`(${t.status} = 'closed') = (${t.closedAt} is not null)`),
+    check("follow_up_task_renewal_check", sql`(${t.kind} = 'renewal') = (${t.renewalId} is not null)`),
   ],
 );
 
@@ -5176,5 +5452,385 @@ export const commissionLine = pgTable(
           and (${t.percentBp} is null or ${t.percentBp} between 1 and 10000)
           and (${t.fixedRuleId} is null) = (${t.fixedVnd} is null)`,
     ),
+  ],
+);
+
+/**
+ * A make-up credit (migration 0063, issue #115 for #125, #126; spec 01; defaults row 5): one per
+ * enrolment and missed session, `excused` (earned by an excused absence) or `exception` (granted by
+ * the owner or a branch manager with a reason, for a plain absence). Branch-scoped (the
+ * enrolment's branch); read by the student-records roles (owner, branch manager, accountant,
+ * sales) and the `system` actor; inserted by the owner, branch managers and the `system` actor;
+ * scheduled by them and sales. Status moves only along the lifecycle (makeup_credit_guard with
+ * app_makeup_credit_transition_ok). HR and teachers read nothing (teachers see the roster tag).
+ * While a credit is available, scheduled or used, the attendance mark it stands on does not
+ * change or go (attendance_makeup_credit_guard); a manager expires the credit first.
+ */
+export const makeupCredit = pgTable(
+  "makeup_credit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    /** The session missed (same branch); the student held a place of the enrolment on that day. */
+    missedClassSessionId: uuid("missed_class_session_id").notNull(),
+    kind: text("kind").$type<MakeupCreditKind>().notNull(),
+    status: text("status").$type<MakeupCreditStatus>().notNull().default("available"),
+    /** End of validity (setting makeup.credit_valid_days); NULL = never expires. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    /** Exceptions only: why (trimmed, 1-500 characters). */
+    exceptionReason: text("exception_reason"),
+    /** Exceptions only: the manager who granted it, stamped by the database. */
+    grantedBy: uuid("granted_by"),
+    /** The make-up session (same branch) while scheduled or used. */
+    scheduledClassSessionId: uuid("scheduled_class_session_id"),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+    scheduledBy: uuid("scheduled_by"),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    expiredAt: timestamp("expired_at", { withTimezone: true }),
+    /** Stamped from the context; NULL when created by the system. */
+    createdBy: uuid("created_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("makeup_credit_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("makeup_credit_tenant_enrolment_session_key").on(t.tenantId, t.enrolmentId, t.missedClassSessionId),
+    foreignKey({
+      name: "makeup_credit_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId, t.studentId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
+    }),
+    foreignKey({
+      name: "makeup_credit_missed_session_fk",
+      columns: [t.tenantId, t.missedClassSessionId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.branchId],
+    }),
+    foreignKey({
+      name: "makeup_credit_scheduled_session_fk",
+      columns: [t.tenantId, t.scheduledClassSessionId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.branchId],
+    }),
+    foreignKey({
+      name: "makeup_credit_granted_by_fk",
+      columns: [t.tenantId, t.grantedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "makeup_credit_scheduled_by_fk",
+      columns: [t.tenantId, t.scheduledBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "makeup_credit_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("makeup_credit_tenant_student_idx").on(t.tenantId, t.studentId),
+    index("makeup_credit_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status, t.expiresAt),
+    index("makeup_credit_tenant_missed_session_idx").on(t.tenantId, t.missedClassSessionId),
+    index("makeup_credit_tenant_scheduled_session_idx")
+      .on(t.tenantId, t.scheduledClassSessionId)
+      .where(sql`${t.scheduledClassSessionId} is not null`),
+    index("makeup_credit_tenant_granted_by_idx")
+      .on(t.tenantId, t.grantedBy)
+      .where(sql`${t.grantedBy} is not null`),
+    index("makeup_credit_tenant_scheduled_by_idx")
+      .on(t.tenantId, t.scheduledBy)
+      .where(sql`${t.scheduledBy} is not null`),
+    index("makeup_credit_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check("makeup_credit_kind_check", sql`${t.kind} in (${inList(MAKEUP_CREDIT_KINDS)})`),
+    check("makeup_credit_status_check", sql`${t.status} in (${inList(MAKEUP_CREDIT_STATUSES)})`),
+    check(
+      "makeup_credit_exception_check",
+      sql`(${t.kind} = 'exception') = (${t.exceptionReason} is not null)
+          and (${t.kind} = 'exception') = (${t.grantedBy} is not null)
+          and (${t.exceptionReason} is null or (${t.exceptionReason} = btrim(${t.exceptionReason}) and char_length(${t.exceptionReason}) between 1 and 500))`,
+    ),
+    check(
+      "makeup_credit_scheduled_check",
+      sql`(${t.status} in ('scheduled', 'used')) = (${t.scheduledClassSessionId} is not null)
+          and (${t.scheduledClassSessionId} is null) = (${t.scheduledAt} is null)
+          and ${t.scheduledClassSessionId} is distinct from ${t.missedClassSessionId}`,
+    ),
+    check("makeup_credit_used_check", sql`(${t.status} = 'used') = (${t.usedAt} is not null)`),
+    check("makeup_credit_expired_check", sql`(${t.status} = 'expired') = (${t.expiredAt} is not null)`),
+  ],
+);
+
+/**
+ * A test result of one student (migration 0063, issue #115 for #173, #165; spec 01; defaults row
+ * 73 open: which tests and scales). Placement tests (leads too) or mid-/end-of-course tests of a
+ * class. Branch-scoped (the student's branch when entered). Read by the student-records roles and
+ * by teachers for students of the classes they teach (defaults row 23); written by the owner and
+ * branch managers, sales (placement only) and the teachers of the class (class tests of students
+ * on its roster, never a placement); a teacher or salesperson changes or deletes only what they
+ * entered (app_can_change_assessment). `entered_by` is stamped. Scores are exact decimals (not
+ * money).
+ */
+export const assessment = pgTable(
+  "assessment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    kind: text("kind").$type<AssessmentKind>().notNull(),
+    /** The class tested (required for mid- and end-of-course tests, same branch). */
+    classId: uuid("class_id"),
+    /** Day of the test (tenant calendar). */
+    assessedOn: date("assessed_on").notNull(),
+    /** 0 <= score <= max_score; a score needs its scale's maximum. */
+    score: numeric("score", { precision: 6, scale: 2 }),
+    maxScore: numeric("max_score", { precision: 6, scale: 2 }),
+    /** Name of the scale or test (e.g. a band scale), trimmed, 1-50 characters. */
+    scale: text("scale"),
+    /** Level reached or suggested (placement), trimmed, 1-50 characters. */
+    level: text("level"),
+    /** Trimmed, 1-2000 characters. */
+    teacherComment: text("teacher_comment"),
+    /** Stamped by the database (the signed-in user). */
+    enteredBy: uuid("entered_by").notNull(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("assessment_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "assessment_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // Migration: ON DELETE CASCADE (a deleted student or lead takes their results along).
+    foreignKey({
+      name: "assessment_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "assessment_class_fk",
+      columns: [t.tenantId, t.classId, t.branchId],
+      foreignColumns: [schoolClass.tenantId, schoolClass.id, schoolClass.branchId],
+    }),
+    foreignKey({
+      name: "assessment_entered_by_fk",
+      columns: [t.tenantId, t.enteredBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("assessment_tenant_student_idx").on(t.tenantId, t.studentId, t.assessedOn),
+    index("assessment_tenant_branch_idx").on(t.tenantId, t.branchId, t.assessedOn),
+    index("assessment_tenant_class_idx")
+      .on(t.tenantId, t.classId)
+      .where(sql`${t.classId} is not null`),
+    index("assessment_tenant_entered_by_idx").on(t.tenantId, t.enteredBy),
+    check("assessment_kind_check", sql`${t.kind} in (${inList(ASSESSMENT_KINDS)})`),
+    check("assessment_class_check", sql`${t.kind} = 'placement' or ${t.classId} is not null`),
+    check(
+      "assessment_score_check",
+      sql`(${t.score} is null or (${t.score} >= 0 and ${t.maxScore} is not null and ${t.score} <= ${t.maxScore}))
+          and (${t.maxScore} is null or ${t.maxScore} > 0)`,
+    ),
+    check("assessment_result_check", sql`${t.score} is not null or ${t.level} is not null or ${t.teacherComment} is not null`),
+    check(
+      "assessment_scale_check",
+      sql`${t.scale} is null or (${t.scale} = btrim(${t.scale}) and char_length(${t.scale}) between 1 and 50)`,
+    ),
+    check(
+      "assessment_level_check",
+      sql`${t.level} is null or (${t.level} = btrim(${t.level}) and char_length(${t.level}) between 1 and 50)`,
+    ),
+    check(
+      "assessment_teacher_comment_check",
+      sql`${t.teacherComment} is null or (${t.teacherComment} = btrim(${t.teacherComment}) and char_length(${t.teacherComment}) between 1 and 2000)`,
+    ),
+  ],
+);
+
+/**
+ * An automatic absence report in progress (migration 0063, issue #115 for #136; spec 01
+ * "AI follow-up"): one guardian's messages about an absence, the fields read from them, the
+ * follow-up questions asked and, when complete, the absence report recorded. Tenant-scoped (the
+ * child may not be known yet); read by the owner, and by branch managers and sales who can see
+ * the student (or, before the student is known, one of the guardian's children). Written by the
+ * `system` actor (the AI worker); staff resolve the review queue.
+ */
+export const absenceConversation = pgTable(
+  "absence_conversation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    guardianId: uuid("guardian_id").notNull(),
+    channel: text("channel").$type<InboundMessageChannel>().notNull(),
+    state: text("state").$type<AbsenceConversationState>().notNull().default("collecting"),
+    /** The child, once known (must be linked to the guardian). */
+    studentId: uuid("student_id"),
+    /** Fields read from the messages (student, dates or sessions, reason, confidence): a JSON object. */
+    extracted: jsonb("extracted").notNull().default(sql`'{}'::jsonb`),
+    /** Follow-up questions sent so far (the limit is a setting, defaults row 63). */
+    followUpsAsked: smallint("follow_ups_asked").notNull().default(0),
+    /** The absence report recorded from it. */
+    absenceReportId: uuid("absence_report_id"),
+    /** Why it went to the review queue (trimmed, 1-500 characters). */
+    reviewReason: text("review_reason"),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set by the database when the state becomes completed or cancelled. */
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    /** Staff user who completed or cancelled it from the review queue, stamped. */
+    resolvedBy: uuid("resolved_by"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("absence_conversation_tenant_id_id_key").on(t.tenantId, t.id),
+    // Migration: ON DELETE CASCADE.
+    foreignKey({
+      name: "absence_conversation_guardian_fk",
+      columns: [t.tenantId, t.guardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }).onDelete("cascade"),
+    // Migration: ON DELETE SET NULL (student_id).
+    foreignKey({
+      name: "absence_conversation_student_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [student.tenantId, student.id],
+    }).onDelete("set null"),
+    // Migration: ON DELETE SET NULL (absence_report_id).
+    foreignKey({
+      name: "absence_conversation_absence_report_fk",
+      columns: [t.tenantId, t.absenceReportId],
+      foreignColumns: [absenceReport.tenantId, absenceReport.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "absence_conversation_resolved_by_fk",
+      columns: [t.tenantId, t.resolvedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("absence_conversation_tenant_guardian_idx").on(t.tenantId, t.guardianId, t.state),
+    index("absence_conversation_tenant_state_idx").on(t.tenantId, t.state, t.lastMessageAt),
+    index("absence_conversation_tenant_student_idx")
+      .on(t.tenantId, t.studentId)
+      .where(sql`${t.studentId} is not null`),
+    index("absence_conversation_tenant_absence_report_idx")
+      .on(t.tenantId, t.absenceReportId)
+      .where(sql`${t.absenceReportId} is not null`),
+    index("absence_conversation_tenant_resolved_by_idx")
+      .on(t.tenantId, t.resolvedBy)
+      .where(sql`${t.resolvedBy} is not null`),
+    check("absence_conversation_channel_check", sql`${t.channel} in (${inList(INBOUND_MESSAGE_CHANNELS)})`),
+    check("absence_conversation_state_check", sql`${t.state} in (${inList(ABSENCE_CONVERSATION_STATES)})`),
+    check("absence_conversation_extracted_check", sql`jsonb_typeof(${t.extracted}) = 'object'`),
+    check("absence_conversation_follow_ups_check", sql`${t.followUpsAsked} between 0 and 20`),
+    check(
+      "absence_conversation_review_reason_check",
+      sql`${t.reviewReason} is null or (${t.reviewReason} = btrim(${t.reviewReason}) and char_length(${t.reviewReason}) between 1 and 500)`,
+    ),
+    check(
+      "absence_conversation_closed_check",
+      sql`(${t.state} in ('completed', 'cancelled')) = (${t.closedAt} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * A message a parent sent to the center (migration 0063, issue #115 for #135, #136): channel,
+ * the provider's message id (stored once per center and channel), sender phone or Zalo user id,
+ * the guardian it was matched to, text or quick-reply payload, received time. Tenant-scoped; read
+ * by the owner (unmatched messages too), and by branch managers and sales who can see one of the
+ * matched guardian's children. Inserted by the `system` actor only (the webhook); staff may match
+ * a guardian and set the review status.
+ */
+export const inboundMessage = pgTable(
+  "inbound_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<InboundMessageChannel>().notNull(),
+    /** The provider's message id (duplicate deliveries are stored once). */
+    externalId: text("external_id").notNull(),
+    senderPhone: text("sender_phone"),
+    /** Zalo user id of the sender (per OA). */
+    senderZaloUserId: text("sender_zalo_user_id"),
+    matchedGuardianId: uuid("matched_guardian_id"),
+    /** Message text (at most 5000 characters). */
+    body: text("body"),
+    /** Structured payload of a quick-reply button (a JSON object). */
+    payload: jsonb("payload"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+    status: text("status").$type<InboundMessageStatus>().notNull().default("received"),
+    absenceConversationId: uuid("absence_conversation_id"),
+    /** Staff user who last set the status, stamped (NULL when set by the system). */
+    reviewedBy: uuid("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("inbound_message_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("inbound_message_tenant_channel_external_key").on(t.tenantId, t.channel, t.externalId),
+    // Migration: ON DELETE SET NULL (matched_guardian_id).
+    foreignKey({
+      name: "inbound_message_guardian_fk",
+      columns: [t.tenantId, t.matchedGuardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }).onDelete("set null"),
+    // Migration: ON DELETE SET NULL (absence_conversation_id).
+    foreignKey({
+      name: "inbound_message_conversation_fk",
+      columns: [t.tenantId, t.absenceConversationId],
+      foreignColumns: [absenceConversation.tenantId, absenceConversation.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "inbound_message_reviewed_by_fk",
+      columns: [t.tenantId, t.reviewedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("inbound_message_tenant_status_idx").on(t.tenantId, t.status, t.receivedAt),
+    index("inbound_message_tenant_guardian_idx")
+      .on(t.tenantId, t.matchedGuardianId)
+      .where(sql`${t.matchedGuardianId} is not null`),
+    index("inbound_message_tenant_conversation_idx")
+      .on(t.tenantId, t.absenceConversationId)
+      .where(sql`${t.absenceConversationId} is not null`),
+    index("inbound_message_tenant_reviewed_by_idx")
+      .on(t.tenantId, t.reviewedBy)
+      .where(sql`${t.reviewedBy} is not null`),
+    index("inbound_message_tenant_zalo_sender_idx")
+      .on(t.tenantId, t.senderZaloUserId)
+      .where(sql`${t.senderZaloUserId} is not null`),
+    check("inbound_message_channel_check", sql`${t.channel} in (${inList(INBOUND_MESSAGE_CHANNELS)})`),
+    check("inbound_message_status_check", sql`${t.status} in (${inList(INBOUND_MESSAGE_STATUSES)})`),
+    check(
+      "inbound_message_external_id_check",
+      sql`char_length(${t.externalId}) between 1 and 200`,
+    ),
+    phoneCheck("inbound_message_sender_phone_check", t.senderPhone, true),
+    check(
+      "inbound_message_sender_check",
+      sql`(${t.senderPhone} is not null or ${t.senderZaloUserId} is not null)
+          and (${t.senderZaloUserId} is null or char_length(${t.senderZaloUserId}) between 1 and 100)`,
+    ),
+    check(
+      "inbound_message_content_check",
+      sql`(${t.body} is not null or ${t.payload} is not null)
+          and (${t.body} is null or char_length(${t.body}) between 1 and 5000)
+          and (${t.payload} is null or jsonb_typeof(${t.payload}) = 'object')`,
+    ),
+    check("inbound_message_reviewed_check", sql`(${t.reviewedBy} is null) or (${t.reviewedAt} is not null)`),
   ],
 );

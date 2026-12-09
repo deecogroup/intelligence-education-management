@@ -131,7 +131,7 @@ const summary = async (tx: Tx, c: Ctx, input: Record<string, unknown> = {}) => d
 const lines = async (tx: Tx, c: Ctx, input: Record<string, unknown> = {}) => data(await listCommissionLines({ tx }, c, input)).lines;
 const unassigned = async (tx: Tx, c: Ctx, input: Record<string, unknown> = {}) => data(await listUnassignedPayments({ tx }, c, input)).payments;
 
-describe("who reads what (AC5, defaults rows 34 and 161)", () => {
+describe("who reads what (AC5, defaults rows 34 and 168)", () => {
   it("sales read their own lines only; asking for someone else's, or the team through another id, is a 403 with reason own", async () => {
     const r = await inRollback(OWNER, async (tx) => {
       const mine = await newEnrolment(tx, B2, SALES);
@@ -414,7 +414,7 @@ describe("pending count", () => {
   });
 });
 
-describe("unassigned payments (AC4, defaults rows 158 and 161)", () => {
+describe("unassigned payments (AC4, defaults rows 165 and 168)", () => {
   it("a payment on an enrolment without a salesperson appears for the owner and the branch's manager and accountant, then disappears once voided", async () => {
     const bm = ctx("branch_manager");
     const accountantB2 = ctx("accountant", [B2]);
@@ -497,7 +497,7 @@ describe("unassigned list edge cases", () => {
   });
 });
 
-describe("rate and fixed amount for sales (defaults rows 36, 160)", () => {
+describe("rate and fixed amount for sales (defaults rows 36, 167)", () => {
   it("are null for sales while the center hides the rules, and shown once it turns the setting on; managers and the owner always see them", async () => {
     const salesCtx = ctx("sales");
     const r = await inRollback(OWNER, async (tx) => {

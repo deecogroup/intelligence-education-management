@@ -7,7 +7,7 @@ import { formatVnd } from "@/lib/format/money";
 
 // The commission lines of a month (issue #152): one card per line below lg (phone first), a table from
 // lg up. The rate and fixed amount columns appear only when the service returned them (sales: only
-// when the center shows them the commission rules, defaults row 160).
+// when the center shows them the commission rules, defaults row 167).
 const kindVariant = { payment: "success", payment_void: "destructive", refund: "warning" } as const;
 
 export function CommissionLines({ lines }: { lines: CommissionLineItem[] }) {

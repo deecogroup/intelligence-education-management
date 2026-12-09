@@ -1,5 +1,5 @@
 // Commission read side (issue #152, slice D; architecture.md "Migrated: commission reversal fix";
-// defaults rows 9, 34, 36, 158-161). Rules:
+// defaults rows 9, 34, 36, 165-168). Rules:
 // - Who: sales read only their own lines; branch managers and accountants the lines of their branches;
 //   the owner all (permission map `commission`, database: restricted_commission_select). HR and teachers
 //   get 403 (ForbiddenError, audited by the entry point) before anything is looked up. A salesperson who
@@ -9,7 +9,7 @@
 //   The unassigned list filters `payment.paid_at` with the UTC instants of the month's local bounds.
 // - Every kind is summed: voids and refunds are negative lines, so they lower the total of the month
 //   they were made in (AC2).
-// - Defaults row 160: the rate and fixed amount of a line are hidden from sales unless the center turns
+// - Defaults row 167: the rate and fixed amount of a line are hidden from sales unless the center turns
 //   on `commission.sales_see_rules`.
 import { sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db";
@@ -252,7 +252,7 @@ export async function listCommissionLines(deps: CommissionDeps, ctx: PermissionC
 
 /**
  * Payments of the month that earned no commission because their enrolment has no salesperson, and are
- * not voided (defaults rows 158, 161). Informational. Sales, HR and teachers: 403.
+ * not voided (defaults rows 165, 168). Informational. Sales, HR and teachers: 403.
  */
 export async function listUnassignedPayments(deps: CommissionDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ payments: UnassignedPayment[] }>> {
   const { tx } = deps;

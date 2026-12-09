@@ -1,9 +1,355 @@
 {
   "id": "951fcda4-cfde-473f-a353-26dbf66aa4bb",
-  "prevId": "82a2fb0c-20ad-4fc4-aff9-f416e8eecd7b",
+  "prevId": "e1cd8fda-9484-4e91-b276-3f43ea76976f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.absence_conversation": {
+      "name": "absence_conversation",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "guardian_id": {
+          "name": "guardian_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'collecting'"
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "extracted": {
+          "name": "extracted",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "follow_ups_asked": {
+          "name": "follow_ups_asked",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "absence_report_id": {
+          "name": "absence_report_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "review_reason": {
+          "name": "review_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_message_at": {
+          "name": "last_message_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_by": {
+          "name": "resolved_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "absence_conversation_tenant_guardian_idx": {
+          "name": "absence_conversation_tenant_guardian_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "guardian_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "state",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "absence_conversation_tenant_state_idx": {
+          "name": "absence_conversation_tenant_state_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "state",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "last_message_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "absence_conversation_tenant_student_idx": {
+          "name": "absence_conversation_tenant_student_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"absence_conversation\".\"student_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "absence_conversation_tenant_absence_report_idx": {
+          "name": "absence_conversation_tenant_absence_report_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "absence_report_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"absence_conversation\".\"absence_report_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "absence_conversation_tenant_resolved_by_idx": {
+          "name": "absence_conversation_tenant_resolved_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "resolved_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"absence_conversation\".\"resolved_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "absence_conversation_tenant_id_tenant_id_fk": {
+          "name": "absence_conversation_tenant_id_tenant_id_fk",
+          "tableFrom": "absence_conversation",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "absence_conversation_guardian_fk": {
+          "name": "absence_conversation_guardian_fk",
+          "tableFrom": "absence_conversation",
+          "tableTo": "guardian",
+          "columnsFrom": [
+            "tenant_id",
+            "guardian_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "absence_conversation_student_fk": {
+          "name": "absence_conversation_student_fk",
+          "tableFrom": "absence_conversation",
+          "tableTo": "student",
+          "columnsFrom": [
+            "tenant_id",
+            "student_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "absence_conversation_absence_report_fk": {
+          "name": "absence_conversation_absence_report_fk",
+          "tableFrom": "absence_conversation",
+          "tableTo": "absence_report",
+          "columnsFrom": [
+            "tenant_id",
+            "absence_report_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "absence_conversation_resolved_by_fk": {
+          "name": "absence_conversation_resolved_by_fk",
+          "tableFrom": "absence_conversation",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "resolved_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "absence_conversation_tenant_id_id_key": {
+          "name": "absence_conversation_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "absence_conversation_channel_check": {
+          "name": "absence_conversation_channel_check",
+          "value": "\"absence_conversation\".\"channel\" in ('zalo', 'email')"
+        },
+        "absence_conversation_state_check": {
+          "name": "absence_conversation_state_check",
+          "value": "\"absence_conversation\".\"state\" in ('collecting', 'awaiting_reply', 'completed', 'needs_review', 'cancelled')"
+        },
+        "absence_conversation_extracted_check": {
+          "name": "absence_conversation_extracted_check",
+          "value": "jsonb_typeof(\"absence_conversation\".\"extracted\") = 'object'"
+        },
+        "absence_conversation_follow_ups_check": {
+          "name": "absence_conversation_follow_ups_check",
+          "value": "\"absence_conversation\".\"follow_ups_asked\" between 0 and 20"
+        },
+        "absence_conversation_review_reason_check": {
+          "name": "absence_conversation_review_reason_check",
+          "value": "\"absence_conversation\".\"review_reason\" is null or (\"absence_conversation\".\"review_reason\" = btrim(\"absence_conversation\".\"review_reason\") and char_length(\"absence_conversation\".\"review_reason\") between 1 and 500)"
+        },
+        "absence_conversation_closed_check": {
+          "name": "absence_conversation_closed_check",
+          "value": "(\"absence_conversation\".\"state\" in ('completed', 'cancelled')) = (\"absence_conversation\".\"closed_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.absence_report": {
       "name": "absence_report",
       "schema": "",
@@ -512,6 +858,331 @@
         "app_user_email_lower_check": {
           "name": "app_user_email_lower_check",
           "value": "\"app_user\".\"email\" = lower(btrim(\"app_user\".\"email\"))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.assessment": {
+      "name": "assessment",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "class_id": {
+          "name": "class_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assessed_on": {
+          "name": "assessed_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "score": {
+          "name": "score",
+          "type": "numeric(6, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_score": {
+          "name": "max_score",
+          "type": "numeric(6, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scale": {
+          "name": "scale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "level": {
+          "name": "level",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "teacher_comment": {
+          "name": "teacher_comment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "entered_by": {
+          "name": "entered_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "assessment_tenant_student_idx": {
+          "name": "assessment_tenant_student_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "assessed_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "assessment_tenant_branch_idx": {
+          "name": "assessment_tenant_branch_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "assessed_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "assessment_tenant_class_idx": {
+          "name": "assessment_tenant_class_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "class_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"assessment\".\"class_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "assessment_tenant_entered_by_idx": {
+          "name": "assessment_tenant_entered_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entered_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "assessment_tenant_id_tenant_id_fk": {
+          "name": "assessment_tenant_id_tenant_id_fk",
+          "tableFrom": "assessment",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "assessment_branch_fk": {
+          "name": "assessment_branch_fk",
+          "tableFrom": "assessment",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assessment_student_fk": {
+          "name": "assessment_student_fk",
+          "tableFrom": "assessment",
+          "tableTo": "student",
+          "columnsFrom": [
+            "tenant_id",
+            "student_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "assessment_class_fk": {
+          "name": "assessment_class_fk",
+          "tableFrom": "assessment",
+          "tableTo": "class",
+          "columnsFrom": [
+            "tenant_id",
+            "class_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assessment_entered_by_fk": {
+          "name": "assessment_entered_by_fk",
+          "tableFrom": "assessment",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "entered_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "assessment_tenant_id_id_key": {
+          "name": "assessment_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "assessment_kind_check": {
+          "name": "assessment_kind_check",
+          "value": "\"assessment\".\"kind\" in ('placement', 'mid_course', 'end_of_course')"
+        },
+        "assessment_class_check": {
+          "name": "assessment_class_check",
+          "value": "\"assessment\".\"kind\" = 'placement' or \"assessment\".\"class_id\" is not null"
+        },
+        "assessment_score_check": {
+          "name": "assessment_score_check",
+          "value": "(\"assessment\".\"score\" is null or (\"assessment\".\"score\" >= 0 and \"assessment\".\"max_score\" is not null and \"assessment\".\"score\" <= \"assessment\".\"max_score\"))\n          and (\"assessment\".\"max_score\" is null or \"assessment\".\"max_score\" > 0)"
+        },
+        "assessment_result_check": {
+          "name": "assessment_result_check",
+          "value": "\"assessment\".\"score\" is not null or \"assessment\".\"level\" is not null or \"assessment\".\"teacher_comment\" is not null"
+        },
+        "assessment_scale_check": {
+          "name": "assessment_scale_check",
+          "value": "\"assessment\".\"scale\" is null or (\"assessment\".\"scale\" = btrim(\"assessment\".\"scale\") and char_length(\"assessment\".\"scale\") between 1 and 50)"
+        },
+        "assessment_level_check": {
+          "name": "assessment_level_check",
+          "value": "\"assessment\".\"level\" is null or (\"assessment\".\"level\" = btrim(\"assessment\".\"level\") and char_length(\"assessment\".\"level\") between 1 and 50)"
+        },
+        "assessment_teacher_comment_check": {
+          "name": "assessment_teacher_comment_check",
+          "value": "\"assessment\".\"teacher_comment\" is null or (\"assessment\".\"teacher_comment\" = btrim(\"assessment\".\"teacher_comment\") and char_length(\"assessment\".\"teacher_comment\") between 1 and 2000)"
         }
       },
       "isRLSEnabled": false
@@ -6244,6 +6915,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "renewal_id": {
+          "name": "renewal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "outcome": {
           "name": "outcome",
           "type": "text",
@@ -6497,6 +7174,28 @@
           "method": "btree",
           "with": {}
         },
+        "follow_up_task_tenant_renewal_idx": {
+          "name": "follow_up_task_tenant_renewal_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "renewal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"follow_up_task\".\"renewal_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "follow_up_task_tenant_created_by_idx": {
           "name": "follow_up_task_tenant_created_by_idx",
           "columns": [
@@ -6549,6 +7248,25 @@
             "id",
             "branch_id",
             "student_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "follow_up_task_renewal_fk": {
+          "name": "follow_up_task_renewal_fk",
+          "tableFrom": "follow_up_task",
+          "tableTo": "renewal",
+          "columnsFrom": [
+            "tenant_id",
+            "renewal_id",
+            "branch_id",
+            "enrolment_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "enrolment_id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -6650,6 +7368,10 @@
         "follow_up_task_closed_check": {
           "name": "follow_up_task_closed_check",
           "value": "(\"follow_up_task\".\"status\" = 'closed') = (\"follow_up_task\".\"closed_at\" is not null)"
+        },
+        "follow_up_task_renewal_check": {
+          "name": "follow_up_task_renewal_check",
+          "value": "(\"follow_up_task\".\"kind\" = 'renewal') = (\"follow_up_task\".\"renewal_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -7981,6 +8703,348 @@
         "import_row_row_number_check": {
           "name": "import_row_row_number_check",
           "value": "\"import_row\".\"row_number\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.inbound_message": {
+      "name": "inbound_message",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sender_phone": {
+          "name": "sender_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sender_zalo_user_id": {
+          "name": "sender_zalo_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "matched_guardian_id": {
+          "name": "matched_guardian_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'received'"
+        },
+        "absence_conversation_id": {
+          "name": "absence_conversation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_by": {
+          "name": "reviewed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "inbound_message_tenant_status_idx": {
+          "name": "inbound_message_tenant_status_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "received_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "inbound_message_tenant_guardian_idx": {
+          "name": "inbound_message_tenant_guardian_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "matched_guardian_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"inbound_message\".\"matched_guardian_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "inbound_message_tenant_conversation_idx": {
+          "name": "inbound_message_tenant_conversation_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "absence_conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"inbound_message\".\"absence_conversation_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "inbound_message_tenant_reviewed_by_idx": {
+          "name": "inbound_message_tenant_reviewed_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reviewed_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"inbound_message\".\"reviewed_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "inbound_message_tenant_zalo_sender_idx": {
+          "name": "inbound_message_tenant_zalo_sender_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sender_zalo_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"inbound_message\".\"sender_zalo_user_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "inbound_message_tenant_id_tenant_id_fk": {
+          "name": "inbound_message_tenant_id_tenant_id_fk",
+          "tableFrom": "inbound_message",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "inbound_message_guardian_fk": {
+          "name": "inbound_message_guardian_fk",
+          "tableFrom": "inbound_message",
+          "tableTo": "guardian",
+          "columnsFrom": [
+            "tenant_id",
+            "matched_guardian_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "inbound_message_conversation_fk": {
+          "name": "inbound_message_conversation_fk",
+          "tableFrom": "inbound_message",
+          "tableTo": "absence_conversation",
+          "columnsFrom": [
+            "tenant_id",
+            "absence_conversation_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "inbound_message_reviewed_by_fk": {
+          "name": "inbound_message_reviewed_by_fk",
+          "tableFrom": "inbound_message",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "reviewed_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "inbound_message_tenant_id_id_key": {
+          "name": "inbound_message_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "inbound_message_tenant_channel_external_key": {
+          "name": "inbound_message_tenant_channel_external_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "channel",
+            "external_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "inbound_message_channel_check": {
+          "name": "inbound_message_channel_check",
+          "value": "\"inbound_message\".\"channel\" in ('zalo', 'email')"
+        },
+        "inbound_message_status_check": {
+          "name": "inbound_message_status_check",
+          "value": "\"inbound_message\".\"status\" in ('received', 'processed', 'needs_review', 'dismissed')"
+        },
+        "inbound_message_external_id_check": {
+          "name": "inbound_message_external_id_check",
+          "value": "char_length(\"inbound_message\".\"external_id\") between 1 and 200"
+        },
+        "inbound_message_sender_phone_check": {
+          "name": "inbound_message_sender_phone_check",
+          "value": "\"inbound_message\".\"sender_phone\" is null or \"inbound_message\".\"sender_phone\" ~ '^0[0-9]{9}$'"
+        },
+        "inbound_message_sender_check": {
+          "name": "inbound_message_sender_check",
+          "value": "(\"inbound_message\".\"sender_phone\" is not null or \"inbound_message\".\"sender_zalo_user_id\" is not null)\n          and (\"inbound_message\".\"sender_zalo_user_id\" is null or char_length(\"inbound_message\".\"sender_zalo_user_id\") between 1 and 100)"
+        },
+        "inbound_message_content_check": {
+          "name": "inbound_message_content_check",
+          "value": "(\"inbound_message\".\"body\" is not null or \"inbound_message\".\"payload\" is not null)\n          and (\"inbound_message\".\"body\" is null or char_length(\"inbound_message\".\"body\") between 1 and 5000)\n          and (\"inbound_message\".\"payload\" is null or jsonb_typeof(\"inbound_message\".\"payload\") = 'object')"
+        },
+        "inbound_message_reviewed_check": {
+          "name": "inbound_message_reviewed_check",
+          "value": "(\"inbound_message\".\"reviewed_by\" is null) or (\"inbound_message\".\"reviewed_at\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -9332,6 +10396,463 @@
         "login_attempt_success_reason_check": {
           "name": "login_attempt_success_reason_check",
           "value": "\"login_attempt\".\"success\" = (\"login_attempt\".\"reason\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.makeup_credit": {
+      "name": "makeup_credit",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_id": {
+          "name": "enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "missed_class_session_id": {
+          "name": "missed_class_session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'available'"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "exception_reason": {
+          "name": "exception_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "granted_by": {
+          "name": "granted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scheduled_class_session_id": {
+          "name": "scheduled_class_session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scheduled_at": {
+          "name": "scheduled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scheduled_by": {
+          "name": "scheduled_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expired_at": {
+          "name": "expired_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "makeup_credit_tenant_student_idx": {
+          "name": "makeup_credit_tenant_student_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "makeup_credit_tenant_branch_status_idx": {
+          "name": "makeup_credit_tenant_branch_status_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "makeup_credit_tenant_missed_session_idx": {
+          "name": "makeup_credit_tenant_missed_session_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "missed_class_session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "makeup_credit_tenant_scheduled_session_idx": {
+          "name": "makeup_credit_tenant_scheduled_session_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "scheduled_class_session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"makeup_credit\".\"scheduled_class_session_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "makeup_credit_tenant_granted_by_idx": {
+          "name": "makeup_credit_tenant_granted_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "granted_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"makeup_credit\".\"granted_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "makeup_credit_tenant_scheduled_by_idx": {
+          "name": "makeup_credit_tenant_scheduled_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "scheduled_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"makeup_credit\".\"scheduled_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "makeup_credit_tenant_created_by_idx": {
+          "name": "makeup_credit_tenant_created_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"makeup_credit\".\"created_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "makeup_credit_tenant_id_tenant_id_fk": {
+          "name": "makeup_credit_tenant_id_tenant_id_fk",
+          "tableFrom": "makeup_credit",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "makeup_credit_enrolment_fk": {
+          "name": "makeup_credit_enrolment_fk",
+          "tableFrom": "makeup_credit",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "enrolment_id",
+            "branch_id",
+            "student_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "student_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "makeup_credit_missed_session_fk": {
+          "name": "makeup_credit_missed_session_fk",
+          "tableFrom": "makeup_credit",
+          "tableTo": "class_session",
+          "columnsFrom": [
+            "tenant_id",
+            "missed_class_session_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "makeup_credit_scheduled_session_fk": {
+          "name": "makeup_credit_scheduled_session_fk",
+          "tableFrom": "makeup_credit",
+          "tableTo": "class_session",
+          "columnsFrom": [
+            "tenant_id",
+            "scheduled_class_session_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "makeup_credit_granted_by_fk": {
+          "name": "makeup_credit_granted_by_fk",
+          "tableFrom": "makeup_credit",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "granted_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "makeup_credit_scheduled_by_fk": {
+          "name": "makeup_credit_scheduled_by_fk",
+          "tableFrom": "makeup_credit",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "scheduled_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "makeup_credit_created_by_fk": {
+          "name": "makeup_credit_created_by_fk",
+          "tableFrom": "makeup_credit",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "makeup_credit_tenant_id_id_key": {
+          "name": "makeup_credit_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "makeup_credit_tenant_enrolment_session_key": {
+          "name": "makeup_credit_tenant_enrolment_session_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "enrolment_id",
+            "missed_class_session_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "makeup_credit_kind_check": {
+          "name": "makeup_credit_kind_check",
+          "value": "\"makeup_credit\".\"kind\" in ('excused', 'exception')"
+        },
+        "makeup_credit_status_check": {
+          "name": "makeup_credit_status_check",
+          "value": "\"makeup_credit\".\"status\" in ('available', 'scheduled', 'used', 'expired')"
+        },
+        "makeup_credit_exception_check": {
+          "name": "makeup_credit_exception_check",
+          "value": "(\"makeup_credit\".\"kind\" = 'exception') = (\"makeup_credit\".\"exception_reason\" is not null)\n          and (\"makeup_credit\".\"kind\" = 'exception') = (\"makeup_credit\".\"granted_by\" is not null)\n          and (\"makeup_credit\".\"exception_reason\" is null or (\"makeup_credit\".\"exception_reason\" = btrim(\"makeup_credit\".\"exception_reason\") and char_length(\"makeup_credit\".\"exception_reason\") between 1 and 500))"
+        },
+        "makeup_credit_scheduled_check": {
+          "name": "makeup_credit_scheduled_check",
+          "value": "(\"makeup_credit\".\"status\" in ('scheduled', 'used')) = (\"makeup_credit\".\"scheduled_class_session_id\" is not null)\n          and (\"makeup_credit\".\"scheduled_class_session_id\" is null) = (\"makeup_credit\".\"scheduled_at\" is null)\n          and \"makeup_credit\".\"scheduled_class_session_id\" is distinct from \"makeup_credit\".\"missed_class_session_id\""
+        },
+        "makeup_credit_used_check": {
+          "name": "makeup_credit_used_check",
+          "value": "(\"makeup_credit\".\"status\" = 'used') = (\"makeup_credit\".\"used_at\" is not null)"
+        },
+        "makeup_credit_expired_check": {
+          "name": "makeup_credit_expired_check",
+          "value": "(\"makeup_credit\".\"status\" = 'expired') = (\"makeup_credit\".\"expired_at\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -13804,6 +15325,806 @@
         "refund_approved_check": {
           "name": "refund_approved_check",
           "value": "\"refund\".\"status\" <> 'approved' or (\"refund\".\"method\" is not null and \"refund\".\"paid_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.renewal": {
+      "name": "renewal",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enrolment_id": {
+          "name": "enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "next_course_id": {
+          "name": "next_course_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "due_on": {
+          "name": "due_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "due_reason": {
+          "name": "due_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'due'"
+        },
+        "reminders_sent": {
+          "name": "reminders_sent",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_reminded_at": {
+          "name": "last_reminded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "salesperson_user_id": {
+          "name": "salesperson_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_contact_at": {
+          "name": "last_contact_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_contact_by": {
+          "name": "last_contact_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_contact_note": {
+          "name": "last_contact_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "renewed_enrolment_id": {
+          "name": "renewed_enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "renewed_at": {
+          "name": "renewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lost_reason": {
+          "name": "lost_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lost_note": {
+          "name": "lost_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lost_at": {
+          "name": "lost_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lost_by": {
+          "name": "lost_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unlinked_enrolment_id": {
+          "name": "unlinked_enrolment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "renewal_tenant_branch_status_idx": {
+          "name": "renewal_tenant_branch_status_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "due_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "renewal_tenant_student_idx": {
+          "name": "renewal_tenant_student_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "renewal_tenant_renewed_enrolment_idx": {
+          "name": "renewal_tenant_renewed_enrolment_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "renewed_enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"renewal\".\"renewed_enrolment_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "renewal_tenant_unlinked_enrolment_idx": {
+          "name": "renewal_tenant_unlinked_enrolment_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "unlinked_enrolment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"renewal\".\"unlinked_enrolment_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "renewal_tenant_next_course_idx": {
+          "name": "renewal_tenant_next_course_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "next_course_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"renewal\".\"next_course_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "renewal_tenant_salesperson_status_idx": {
+          "name": "renewal_tenant_salesperson_status_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "salesperson_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"renewal\".\"salesperson_user_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "renewal_tenant_last_contact_by_idx": {
+          "name": "renewal_tenant_last_contact_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "last_contact_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"renewal\".\"last_contact_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "renewal_tenant_lost_by_idx": {
+          "name": "renewal_tenant_lost_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lost_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"renewal\".\"lost_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "renewal_tenant_id_tenant_id_fk": {
+          "name": "renewal_tenant_id_tenant_id_fk",
+          "tableFrom": "renewal",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "renewal_enrolment_fk": {
+          "name": "renewal_enrolment_fk",
+          "tableFrom": "renewal",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "enrolment_id",
+            "branch_id",
+            "student_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "student_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "renewal_renewed_enrolment_fk": {
+          "name": "renewal_renewed_enrolment_fk",
+          "tableFrom": "renewal",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "renewed_enrolment_id",
+            "branch_id",
+            "student_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "student_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "renewal_unlinked_enrolment_fk": {
+          "name": "renewal_unlinked_enrolment_fk",
+          "tableFrom": "renewal",
+          "tableTo": "enrolment",
+          "columnsFrom": [
+            "tenant_id",
+            "unlinked_enrolment_id",
+            "branch_id",
+            "student_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "student_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "renewal_next_course_fk": {
+          "name": "renewal_next_course_fk",
+          "tableFrom": "renewal",
+          "tableTo": "course",
+          "columnsFrom": [
+            "tenant_id",
+            "next_course_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "renewal_salesperson_fk": {
+          "name": "renewal_salesperson_fk",
+          "tableFrom": "renewal",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "salesperson_user_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "renewal_last_contact_by_fk": {
+          "name": "renewal_last_contact_by_fk",
+          "tableFrom": "renewal",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "last_contact_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "renewal_lost_by_fk": {
+          "name": "renewal_lost_by_fk",
+          "tableFrom": "renewal",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "lost_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "renewal_tenant_id_id_key": {
+          "name": "renewal_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "renewal_tenant_id_id_branch_id_enrolment_id_key": {
+          "name": "renewal_tenant_id_id_branch_id_enrolment_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "branch_id",
+            "enrolment_id"
+          ]
+        },
+        "renewal_tenant_enrolment_key": {
+          "name": "renewal_tenant_enrolment_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "enrolment_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "renewal_status_check": {
+          "name": "renewal_status_check",
+          "value": "\"renewal\".\"status\" in ('due', 'reminded', 'renewed', 'lost', 'closed')"
+        },
+        "renewal_due_reason_check": {
+          "name": "renewal_due_reason_check",
+          "value": "\"renewal\".\"due_reason\" in ('days_before_end', 'sessions_left')"
+        },
+        "renewal_reminders_check": {
+          "name": "renewal_reminders_check",
+          "value": "\"renewal\".\"reminders_sent\" between 0 and 100 and (\"renewal\".\"status\" <> 'reminded' or \"renewal\".\"reminders_sent\" > 0)\n          and (\"renewal\".\"last_reminded_at\" is null) = (\"renewal\".\"reminders_sent\" = 0)"
+        },
+        "renewal_renewed_check": {
+          "name": "renewal_renewed_check",
+          "value": "(\"renewal\".\"status\" = 'renewed') = (\"renewal\".\"renewed_enrolment_id\" is not null)\n          and (\"renewal\".\"status\" = 'renewed') = (\"renewal\".\"renewed_at\" is not null)\n          and \"renewal\".\"renewed_enrolment_id\" is distinct from \"renewal\".\"enrolment_id\""
+        },
+        "renewal_lost_check": {
+          "name": "renewal_lost_check",
+          "value": "(\"renewal\".\"status\" = 'lost') = (\"renewal\".\"lost_reason\" is not null)\n          and (\"renewal\".\"status\" = 'lost') = (\"renewal\".\"lost_at\" is not null)\n          and (\"renewal\".\"lost_reason\" is null or \"renewal\".\"lost_reason\" in ('finished', 'moved', 'unhappy', 'price', 'schedule', 'other'))\n          and (\"renewal\".\"lost_reason\" is distinct from 'other' or \"renewal\".\"lost_note\" is not null)\n          and (\"renewal\".\"lost_note\" is null or \"renewal\".\"status\" = 'lost')"
+        },
+        "renewal_lost_note_check": {
+          "name": "renewal_lost_note_check",
+          "value": "\"renewal\".\"lost_note\" is null or (\"renewal\".\"lost_note\" = btrim(\"renewal\".\"lost_note\") and char_length(\"renewal\".\"lost_note\") between 1 and 1000)"
+        },
+        "renewal_last_contact_note_check": {
+          "name": "renewal_last_contact_note_check",
+          "value": "\"renewal\".\"last_contact_note\" is null or (\"renewal\".\"last_contact_note\" = btrim(\"renewal\".\"last_contact_note\") and char_length(\"renewal\".\"last_contact_note\") between 1 and 1000)"
+        },
+        "renewal_closed_check": {
+          "name": "renewal_closed_check",
+          "value": "(\"renewal\".\"status\" = 'closed') = (\"renewal\".\"closed_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.renewal_rule": {
+      "name": "renewal_rule",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "course_id": {
+          "name": "course_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "days_before_end": {
+          "name": "days_before_end",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sessions_left_threshold": {
+          "name": "sessions_left_threshold",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_course_id": {
+          "name": "next_course_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "renewal_rule_tenant_branch_idx": {
+          "name": "renewal_rule_tenant_branch_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "renewal_rule_tenant_next_course_idx": {
+          "name": "renewal_rule_tenant_next_course_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "next_course_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"renewal_rule\".\"next_course_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "renewal_rule_tenant_updated_by_idx": {
+          "name": "renewal_rule_tenant_updated_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"renewal_rule\".\"updated_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "renewal_rule_tenant_id_tenant_id_fk": {
+          "name": "renewal_rule_tenant_id_tenant_id_fk",
+          "tableFrom": "renewal_rule",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "renewal_rule_course_branch_fk": {
+          "name": "renewal_rule_course_branch_fk",
+          "tableFrom": "renewal_rule",
+          "tableTo": "course_branch",
+          "columnsFrom": [
+            "tenant_id",
+            "course_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "course_id",
+            "branch_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "renewal_rule_next_course_fk": {
+          "name": "renewal_rule_next_course_fk",
+          "tableFrom": "renewal_rule",
+          "tableTo": "course",
+          "columnsFrom": [
+            "tenant_id",
+            "next_course_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "renewal_rule_updated_by_fk": {
+          "name": "renewal_rule_updated_by_fk",
+          "tableFrom": "renewal_rule",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "updated_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "renewal_rule_tenant_id_id_key": {
+          "name": "renewal_rule_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "renewal_rule_tenant_course_branch_key": {
+          "name": "renewal_rule_tenant_course_branch_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "course_id",
+            "branch_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "renewal_rule_days_before_end_check": {
+          "name": "renewal_rule_days_before_end_check",
+          "value": "\"renewal_rule\".\"days_before_end\" is null or \"renewal_rule\".\"days_before_end\" between 1 and 365"
+        },
+        "renewal_rule_sessions_left_threshold_check": {
+          "name": "renewal_rule_sessions_left_threshold_check",
+          "value": "\"renewal_rule\".\"sessions_left_threshold\" is null or \"renewal_rule\".\"sessions_left_threshold\" between 1 and 200"
+        },
+        "renewal_rule_trigger_check": {
+          "name": "renewal_rule_trigger_check",
+          "value": "\"renewal_rule\".\"days_before_end\" is not null or \"renewal_rule\".\"sessions_left_threshold\" is not null"
         }
       },
       "isRLSEnabled": false

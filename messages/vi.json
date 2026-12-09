@@ -523,7 +523,8 @@
         "taught": "đã có buổi học được dạy theo bài này",
         "lesson_report": "đã có báo cáo buổi học",
         "payment": "ghi danh đã có khoản thanh toán",
-        "voided": "khoản thanh toán đã bị hủy hoặc sửa"
+        "voided": "khoản thanh toán đã bị hủy hoặc sửa",
+        "renewal": "đã có trong danh sách gia hạn"
       }
     }
   },

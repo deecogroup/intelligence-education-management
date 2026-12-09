@@ -37,7 +37,7 @@ describe("commission months", () => {
   });
 });
 
-describe("rule columns for sales (defaults rows 36, 160)", () => {
+describe("rule columns for sales (defaults rows 36, 167)", () => {
   it("are hidden from sales unless the center shows them the rules", () => {
     expect(ruleColumnsVisible("sales", false)).toBe(false);
     expect(ruleColumnsVisible("sales", true)).toBe(true);

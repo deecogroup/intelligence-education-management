@@ -1,4 +1,4 @@
-// Who may read commission (issue #152, defaults rows 34, 158, 160, 161; roles.md). The permission map
+// Who may read commission (issue #152, defaults rows 34, 165, 167, 168; roles.md). The permission map
 // decides the roles and branches; the database checks the same again (app_can_read_commission,
 // restricted_commission_select). Server only: HR and teachers are refused here (403, audited by the
 // entry point) before anything is looked up.
