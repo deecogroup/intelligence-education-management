@@ -1,12 +1,12 @@
 -- Rollback of 0086_availability_leave_rooms (#76). Applied by `pnpm db:rollback` as the owner role.
--- Refuses while a make-up or trial roster place exists (the 0083 schema cannot hold a place
+-- Refuses while a make-up or trial roster place exists (the 0084 schema cannot hold a place
 -- without an enrolment or a second place of an enrolment in one class): attendance may refer to
 -- them, so they are removed by hand (an owner decision), never by a rollback. Then drops
 -- teacher_availability, leave_request, leave_request_part, substitution and room_booking WITH
 -- THEIR ROWS (export leave requests and bookings first if they matter), the busy slots of
 -- bookings and leave parts, and every 0086 function and trigger; restores verbatim 0005's
 -- app_teacher_timetable (SECURITY INVOKER) and the app's table-level SELECT on teacher_busy_slot,
--- 0015's class_enrolment_course_guard and its trigger, and the 0083 class_enrolment shape
+-- 0015's class_enrolment_course_guard and its trigger, and the 0084 class_enrolment shape
 -- (enrolment_id NOT NULL, tag `regular` only, the unique key on (tenant, class, enrolment)).
 -- Deploy the previous app first. No audit actions to check: 0086 adds none.
 -- FORCE RLS applies to the owner too; lifted for the check and the deletes only (same transaction).
@@ -127,7 +127,7 @@ CREATE OR REPLACE FUNCTION app_teacher_timetable(p_teacher_id uuid, p_from times
 ALTER TABLE "teacher_busy_slot" DROP CONSTRAINT "teacher_busy_slot_source_type_check";
 ALTER TABLE "teacher_busy_slot" ADD CONSTRAINT "teacher_busy_slot_source_type_check" CHECK ("teacher_busy_slot"."source_type" in ('class_session'));
 
--- class_enrolment as in 0083 (every row is a regular place with an enrolment, checked above).
+-- class_enrolment as in 0084 (every row is a regular place with an enrolment, checked above).
 ALTER TABLE "class_enrolment" DROP CONSTRAINT "class_enrolment_trial_check";
 ALTER TABLE "class_enrolment" DROP CONSTRAINT "class_enrolment_one_day_check";
 ALTER TABLE "class_enrolment" DROP CONSTRAINT "class_enrolment_tag_check";

@@ -157,9 +157,8 @@ ALTER TABLE "teacher_busy_slot" ADD CONSTRAINT "teacher_busy_slot_source_type_ch
 -- checks, the student key, the one-regular-place key as a partial unique index under its old
 -- name, one make-up or trial place per student, class and day; the busy-slot source list). The
 -- SET NULL keys were edited by hand to name their column (architecture.md §1). Below:
--- hand-written. Journal idx 70 (`when` 1796782000000), tag 0086_availability_leave_rooms, after
--- 0083_commission_kind_tiebreak (snapshot chained after 0083's; 0084 and 0085 are held by other
--- branches). No audit actions: each story adds its own (architecture.md §4 lists the names).
+-- hand-written. Journal idx 71 (`when` 1796783000000), tag 0086_availability_leave_rooms, after
+-- 0084_promotion_price_decisions (snapshot chained after 0084's; 0085 is not used). No audit actions: each story adds its own (architecture.md §4 lists the names).
 --
 -- In short:
 -- 1. Double bookings of a room (class sessions that are not cancelled and booked room bookings)
